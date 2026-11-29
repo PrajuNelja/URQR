@@ -24,9 +24,15 @@ const filterOptions: FilterOption[] = [
 export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProps) {
   const [search, setSearch] = useState("");
   const [currentMode, setCurrentMode] = useState<PaymentFilterMode>("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const dropdownBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, currentMode]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -67,6 +73,14 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
     });
   }, [currentMode, search]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * pageSize;
+
+  const paginatedOrders = useMemo(() => {
+    return filteredOrders.slice(startIndex, startIndex + pageSize);
+  }, [filteredOrders, startIndex, pageSize]);
+
   const getPaymentDotColor = (paymentMode: string) => {
     const pm = paymentMode.toLowerCase();
     if (pm.includes("upi")) return "#5C3D26";
@@ -97,9 +111,7 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
             className="px-2.5 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] font-ticket-mono text-xs font-bold text-[#8B5E3C]"
             style={{ fontFamily: "'JetBrains Mono', monospace" }}
           >
-            {search.trim() === "" && currentMode === "all"
-              ? "128 Orders"
-              : filteredOrders.length === 1
+            {filteredOrders.length === 1
               ? "1 Order"
               : `${filteredOrders.length} Orders`}
           </span>
@@ -228,7 +240,7 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
                 </td>
               </tr>
             ) : (
-              filteredOrders.map((order) => {
+              paginatedOrders.map((order) => {
                 const isCancelled = order.status.toLowerCase() === "cancelled";
                 return (
                   <tr
@@ -321,42 +333,47 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
         <div>
           Showing{" "}
           <span className="font-bold text-[#3B2A1E]" id="paginationShowingRange">
-            {filteredOrders.length > 0 ? `1–${filteredOrders.length}` : "0"}
+            {filteredOrders.length > 0
+              ? `${startIndex + 1}–${Math.min(startIndex + pageSize, filteredOrders.length)}`
+              : "0"}
           </span>{" "}
           of{" "}
           <span className="font-bold text-[#3B2A1E]" id="paginationTotalCount">
-            128
+            {filteredOrders.length}
           </span>{" "}
           recorded transactions
         </div>
         <div className="flex items-center gap-1">
           <button
             type="button"
-            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold"
+            disabled={safeCurrentPage <= 1}
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Previous
           </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => {
+            const isActive = pageNum === safeCurrentPage;
+            return (
+              <button
+                key={pageNum}
+                type="button"
+                onClick={() => setCurrentPage(pageNum)}
+                className={`w-7 h-7 rounded text-xs transition-colors cursor-pointer ${
+                  isActive
+                    ? "bg-[#5C3D26] text-[#FFFFFF] font-bold shadow-sm"
+                    : "border border-[#E4D8C3] bg-[#FFFDF8] hover:bg-[#FAF3E6] text-[#3B2A1E] font-semibold"
+                }`}
+              >
+                {pageNum}
+              </button>
+            );
+          })}
           <button
             type="button"
-            className="w-7 h-7 rounded bg-[#5C3D26] text-[#FFFFFF] font-bold text-xs shadow-sm"
-          >
-            1
-          </button>
-          <button
-            type="button"
-            className="w-7 h-7 rounded border border-[#E4D8C3] bg-[#FFFDF8] hover:bg-[#FAF3E6] text-[#3B2A1E] font-semibold text-xs transition-colors cursor-pointer"
-          >
-            2
-          </button>
-          <button
-            type="button"
-            className="w-7 h-7 rounded border border-[#E4D8C3] bg-[#FFFDF8] hover:bg-[#FAF3E6] text-[#3B2A1E] font-semibold text-xs transition-colors cursor-pointer"
-          >
-            3
-          </button>
-          <button
-            type="button"
-            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold"
+            disabled={safeCurrentPage >= totalPages}
+            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Next
           </button>

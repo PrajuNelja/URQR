@@ -89,12 +89,11 @@ const posRoute = createRoute({
 
 // 5. Dashboard route (PROTECTED)
 const dashboardRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/pos/dashboard",
+  getParentRoute: () => posRoute,
+  path: "dashboard",
   component: Dashboard,
   validateSearch: (search) => dashboardSearchSchema.parse(search),
   beforeLoad: ({ location }) => {
-    // Guard + Redirect with query param
     if (!useAuthStore.getState().isAuthenticated()) {
       throw redirect({
         to: "/login",
@@ -131,9 +130,8 @@ const showcaseRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
-  dashboardRoute,
   legacyDashboardRoute,
-  posRoute.addChildren([billingRoute]),
+  posRoute.addChildren([billingRoute, dashboardRoute]), // <--- Both share PosLayout!
   showcaseRoute,
 ]);
 

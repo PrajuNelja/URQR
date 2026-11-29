@@ -21,7 +21,9 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
   ) => {
     const hasValue = typeof value === "string" && value.length > 0;
 
-    const handleClear = () => {
+    const handleClear = (e?: React.MouseEvent) => {
+      e?.preventDefault();
+      e?.stopPropagation();
       onClear?.();
       if (onChange) {
         const event = {
@@ -34,7 +36,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     return (
       <InputField
         ref={ref}
-        type="search"
+        type="text"
         placeholder={placeholder}
         value={value}
         onChange={onChange}
@@ -51,6 +53,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
           hasValue && (onClear || onChange) ? (
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={handleClear}
               aria-label="Clear search"
               title="Clear search"
@@ -64,7 +67,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
             </kbd>
           ) : undefined
         }
-        className={className}
+        className={`[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-ms-clear]:hidden ${className}`}
         {...rest}
       />
     );

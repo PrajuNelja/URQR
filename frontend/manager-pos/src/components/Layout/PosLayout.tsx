@@ -1,4 +1,3 @@
-
 import {
   useMemo,
   useRef,
@@ -55,18 +54,13 @@ export default function PosLayout() {
   return (
     <PosLayoutContext.Provider value={context}>
       <div
-        className={`dashboard-shell pos-shared-layout ${
-          isBilling
-            ? "urqr-billing-screen"
-            : "urqr-dashboard-screen antialiased"
-        }${
+        className={`dashboard-shell pos-shared-layout urqr-billing-screen${
           sidebarCollapsed
             ? " dashboard-shell--collapsed"
             : ""
         }`}
       >
-        {/* Persistent Header */}
-
+        {/* Persistent Header (Identical across Billing & Dashboard) */}
         <PosHeader
           searchText={pageHeader?.searchText ?? ""}
           onSearchChange={
@@ -85,6 +79,10 @@ export default function PosLayout() {
           onToggleKeyboard={
             pageHeader?.onToggleKeyboard ?? noop
           }
+          isSkeletonPreview={pageHeader?.isSkeletonPreview}
+          onToggleSkeleton={pageHeader?.onToggleSkeleton}
+          isDark={pageHeader?.isDark}
+          onToggleTheme={pageHeader?.onToggleTheme}
           onMenuClick={() => {
             if (!pageHeader?.navigationLocked) {
               setSidebarCollapsed(
@@ -95,15 +93,21 @@ export default function PosLayout() {
           menuOpen={!sidebarCollapsed}
         />
 
-        {/* Persistent Sidebar */}
-
-        <PosSidebar
+        {/* Persistent Sidebar (Identical across Billing & Dashboard) */}
+        <PosSidebar 
           collapsed={sidebarCollapsed}
-        />
+        />          
 
-        {/* Only page content changes */}
-
-        <Outlet />
+        {/* Content Area: Only page content changes */}
+        <main
+          className={
+            isBilling
+              ? "urqr-billing-main"
+             : "flex-1 min-w-0 w-full overflow-y-auto"
+          }
+        >
+          <Outlet />
+        </main>
       </div>
     </PosLayoutContext.Provider>
   );
