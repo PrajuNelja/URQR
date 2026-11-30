@@ -485,7 +485,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`[MOCK-SERVER] Mock backend server listening on http://127.0.0.1:${PORT}`);
 
   const collectionPath = path.join(__dirname, '..', 'qa', 'postman', 'URQR_Phase1_POS_API_Collection.json');
-  const envPath = path.join(__dirname, '..', 'qa', 'postman', 'environments', 'Local_Docker.postman_environment.json');
+  const envPath = path.join(__dirname, '..', 'qa', 'postman', 'environments', 'Local_Mock.postman_environment.json');
 
   const junitReportPath = path.join(evidenceDir, 'newman-results.xml');
   const htmlReportPath = path.join(evidenceDir, 'newman-report.html');

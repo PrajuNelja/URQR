@@ -16,8 +16,8 @@ interface BillingCatalogProps {
   activeTab: string;
   setActiveTab: (value: string) => void;
   filteredDishes: Dish[];
-  addToCart: (dishId: number) => void | Promise<void>;
-  cart: Record<number, number>;
+  addToCart: (dishId: string | number) => void | Promise<void>;
+  cart: Record<string | number, number>;
   isLoading?: boolean;
 }
 
@@ -36,13 +36,13 @@ export function BillingCatalog({
   );
 
   // LOADING STATE
-  const [loadingIds, setLoadingIds] = useState<number[]>([]);
+  const [loadingIds, setLoadingIds] = useState<(string | number)[]>([]);
 
   // PREVENT DUPLICATE API REQUESTS
-  const pendingRequests = useRef(new Set<number>());
+  const pendingRequests = useRef(new Set<string | number>());
 
   // ADD PRODUCT TO CART
-  const handleAddToCart = async (dishId: number) => {
+  const handleAddToCart = async (dishId: string | number) => {
     if (pendingRequests.current.has(dishId)) return;
 
     // Mark request as pending immediately

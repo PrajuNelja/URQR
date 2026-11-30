@@ -11,7 +11,7 @@ interface BillingCartProps {
   items: CartItem[];
 
   updateQuantity: (
-    id: number,
+    id: string | number,
     delta: number
   ) => void;
 

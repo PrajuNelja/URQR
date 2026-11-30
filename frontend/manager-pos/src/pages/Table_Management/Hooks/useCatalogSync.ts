@@ -7,47 +7,77 @@ import type { Dish } from "../Types/billing.types";
 // Only successful API responses are written to IndexedDB.
 async function fetchCatalog(signal: AbortSignal, token: string): Promise<Dish[]> {
   // 1. Pointing to the live Spring Boot backend via Vite proxy
-  const endpoint = "/api/v1/menu/items"; 
-  
+  const endpoint = "/api/v1/menu/items/all";
+
   const response = await fetch(endpoint, {
     signal,
     headers: { Authorization: `Bearer ${token}` },
   });
-  
+
   if (!response.ok) {
     throw new CatalogHttpError(response.status);
   }
-  
+
   const data: unknown = await response.json();
   if (!Array.isArray(data)) throw new Error("Invalid catalog response");
-  
-  const seen = new Set<number>();
-  return data.map((value: unknown): Dish => {
+
+  const seen = new Set<string>();
+  const dishes: Dish[] = [];
+  for (const value of data) {
     if (typeof value !== "object" || value === null) {
       throw new Error("Invalid catalog product");
     }
     const item = value as Record<string, unknown>;
-    
-    const id = typeof item.id === "number" || typeof item.id === "string" && item.id.trim() !== "" ? Number(item.id) : NaN;
-    const price = typeof item.price === "number" || typeof item.price === "string" && item.price.trim() !== "" ? Number(item.price) : NaN;
-    
-    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id) || !Number.isFinite(price) || price < 0 || typeof item.name !== "string" || !item.name.trim()) {
+    if (item.available === false) {
+      continue;
+    }
+
+    const rawId = item.id;
+    const id: string | number | null =
+      typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0
+        ? rawId
+        : typeof rawId === "string" && rawId.trim().length > 0
+          ? rawId.trim()
+          : null;
+    const price =
+      typeof item.price === "number" ||
+      (typeof item.price === "string" && item.price.trim() !== "")
+        ? Number(item.price)
+        : NaN;
+
+    if (
+      id === null ||
+      seen.has(String(id)) ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      typeof item.name !== "string" ||
+      !item.name.trim()
+    ) {
       throw new Error("Invalid catalog product identity or price");
     }
-    seen.add(id);
-    
-    return {
+    seen.add(String(id));
+
+    dishes.push({
       id,
       name: item.name,
-      category: typeof item.category === "string" ? item.category : "Main Course",
+      category:
+        typeof item.categoryName === "string" && item.categoryName.trim()
+          ? item.categoryName
+          : typeof item.category === "string" && item.category.trim()
+            ? item.category
+            : "Main Course",
       description: typeof item.description === "string" ? item.description : "",
       // Backend MenuItemController returns BigDecimal price in Rupees
-      price, 
+      price,
       stock: typeof item.stock === "number" ? item.stock : undefined,
-      lowStockThreshold: typeof item.lowStockThreshold === "number" ? item.lowStockThreshold : undefined,
+      lowStockThreshold:
+        typeof item.lowStockThreshold === "number"
+          ? item.lowStockThreshold
+          : undefined,
       imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : undefined,
-    };
-  });
+    });
+  }
+  return dishes;
 }
 
 class CatalogHttpError extends Error {
