@@ -13,6 +13,7 @@ import { useCatalogSync } from "./useCatalogSync";
 
 import {
   CheckoutRequestSchema,
+  type Category,
   type CheckoutRequest,
 } from "@urqr/types";
 
@@ -179,16 +180,37 @@ export const useBilling = () => {
     isLoading: isCatalogLoading,
   } = useCatalogSync();
 
+  const categories = useMemo<Category[]>(() => {
+    if (dishes.length === 0) return CATEGORIES;
+    const seen = new Set<string>();
+    const dynamic: Category[] = [{ key: "all", label: "All" }];
+    for (const dish of dishes) {
+      const label = dish.category.trim();
+      const key = label.toLowerCase();
+      if (!label || seen.has(key)) continue;
+      seen.add(key);
+      dynamic.push({ key, label });
+    }
+    return dynamic;
+  }, [dishes]);
+
   // ==========================================
   // PRODUCT SEARCH AND CATEGORY FILTER
   // ==========================================
 
   const filteredDishes = useMemo(() => {
+    const normalizedTab = activeTab.trim().toLowerCase();
+    const tabCategory = categories.find(
+      (category) => category.key.toLowerCase() === normalizedTab
+    );
+    const normalizedLabel = tabCategory?.label.trim().toLowerCase();
+
     return dishes.filter((dish) => {
+      const dishCategory = dish.category.trim().toLowerCase();
       const matchesCategory =
-        activeTab === "all" ||
-        dish.category.toLowerCase() ===
-          activeTab.toLowerCase();
+        normalizedTab === "all" ||
+        dishCategory === normalizedTab ||
+        (normalizedLabel !== undefined && dishCategory === normalizedLabel);
 
       const matchesSearch =
         dish.name
@@ -201,6 +223,7 @@ export const useBilling = () => {
     });
   }, [
     dishes,
+    categories,
     activeTab,
     searchQuery,
   ]);
@@ -1087,6 +1110,7 @@ export const useBilling = () => {
 
     filteredDishes,
     dishes,
+    categories,
 
     isCatalogLoading,
     refreshCatalog,

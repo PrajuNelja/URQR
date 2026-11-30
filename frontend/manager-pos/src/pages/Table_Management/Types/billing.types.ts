@@ -5,6 +5,10 @@ export interface Dish extends ProductItem {
   stock?: number;
   lowStockThreshold?: number;
   imageUrl?: string;
+  cgstRate?: number;
+  sgstRate?: number;
+  vatRate?: number;
+  discountPercent?: number;
 }
 
 export interface CartItem {

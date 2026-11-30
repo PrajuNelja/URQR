@@ -43,6 +43,7 @@ export default function Billing() {
     setSearchQuery,
 
     filteredDishes,
+    categories,
     isCatalogLoading,
 
     cart,
@@ -312,6 +313,8 @@ export default function Billing() {
               activeTab={activeTab}
 
               setActiveTab={setActiveTab}
+
+              categories={categories}
 
               filteredDishes={filteredDishes}
 

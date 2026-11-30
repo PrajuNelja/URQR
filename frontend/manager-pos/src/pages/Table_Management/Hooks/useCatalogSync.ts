@@ -4,6 +4,15 @@ import { getCatalog, saveCatalog } from "../../../lib/indexedDB/catalogStorage";
 import { POS_CATALOG_QUERY_KEY } from "../../../queryClient";
 import type { Dish } from "../Types/billing.types";
 
+function toOptionalNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
 // Only successful API responses are written to IndexedDB.
 async function fetchCatalog(signal: AbortSignal, token: string): Promise<Dish[]> {
   // 1. Pointing to the live Spring Boot backend via Vite proxy
@@ -75,6 +84,10 @@ async function fetchCatalog(signal: AbortSignal, token: string): Promise<Dish[]>
           ? item.lowStockThreshold
           : undefined,
       imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : undefined,
+      cgstRate: toOptionalNumber(item.cgstRate),
+      sgstRate: toOptionalNumber(item.sgstRate),
+      vatRate: toOptionalNumber(item.vatRate),
+      discountPercent: toOptionalNumber(item.discountPercent),
     });
   }
   return dishes;

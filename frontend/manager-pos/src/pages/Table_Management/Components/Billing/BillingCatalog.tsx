@@ -6,6 +6,7 @@ import { Card } from "../../../../components/DataCard/Card";
 import { Tabs } from "../../../../components/Header/Tabs";
 import { ProductCard } from "../../../../components/DataCard/ProductCard";
 
+import type { Category } from "@urqr/types";
 import { CATEGORIES } from "../../Config/billing.config";
 import type { Dish } from "../../Types/billing.types";
 import { BillingCatalogSkeleton } from "./BillingSkeleton";
@@ -15,6 +16,7 @@ interface BillingCatalogProps {
   setSearchQuery?: (value: string) => void;
   activeTab: string;
   setActiveTab: (value: string) => void;
+  categories?: Category[];
   filteredDishes: Dish[];
   addToCart: (dishId: string | number) => void | Promise<void>;
   cart: Record<string | number, number>;
@@ -26,12 +28,13 @@ export function BillingCatalog({
   setSearchQuery,
   activeTab,
   setActiveTab,
+  categories = CATEGORIES,
   filteredDishes,
   addToCart,
   cart,
   isLoading = false,
 }: BillingCatalogProps) {
-  const selectedCategory = CATEGORIES.find(
+  const selectedCategory = categories.find(
     (category) => category.key === activeTab
   );
 
@@ -96,7 +99,7 @@ export function BillingCatalog({
           aria-label="Dish categories"
         >
           <Tabs
-            items={CATEGORIES}
+            items={categories}
             value={activeTab}
             onChange={setActiveTab}
             className="urqr-billing-tabs"
