@@ -136,7 +136,7 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
 
       } catch (refreshError) {
-        // If refresh fails, clear auth and log out
+        // If refresh fails, clear auth and notify session expiration
         processQueue(refreshError, null);
         try {
           useAuthStore.getState().clearAuth();
@@ -146,11 +146,7 @@ apiClient.interceptors.response.use(
           localStorage.removeItem("tenant_id");
         }
         if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-          try {
-            window.location.href = "/login";
-          } catch {
-            // Ignore navigation error in test environments
-          }
+          window.dispatchEvent(new CustomEvent("urqr:session-expired"));
         }
         return Promise.reject(refreshError);
       } finally {
@@ -168,11 +164,7 @@ apiClient.interceptors.response.use(
         localStorage.removeItem("tenant_id");
       }
       if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-        try {
-          window.location.href = "/login";
-        } catch {
-          // Ignore navigation error in test environments
-        }
+        window.dispatchEvent(new CustomEvent("urqr:session-expired"));
       }
     }
 

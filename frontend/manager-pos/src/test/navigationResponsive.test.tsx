@@ -1,0 +1,89 @@
+// src/test/navigationResponsive.test.tsx
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { PosSidebar } from "../components/SideBar/PosSidebar";
+import { useAuthStore } from "../lib/authStore";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+// Mock router navigate
+const mockNavigate = vi.fn();
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, to, className, ...props }: any) => (
+    <a href={to} className={className} {...props}>
+      {children}
+    </a>
+  ),
+  useNavigate: () => mockNavigate,
+}));
+
+describe("Day 7 Afternoon Tasks 2 & 3: Navigation flow and responsive layout readiness", () => {
+  let queryClient: QueryClient;
+
+  beforeEach(() => {
+    queryClient = new QueryClient();
+    useAuthStore.getState().clearAuth();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    useAuthStore.getState().clearAuth();
+  });
+
+  it("renders PosSidebar with Billing and Dashboard links", () => {
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar collapsed={false} />
+      </QueryClientProvider>
+    );
+
+    const billingLink = screen.getByRole("link", { name: /^Billing$/i });
+    const dashboardLink = screen.getByRole("link", { name: /^Dashboard$/i });
+
+    expect(billingLink.getAttribute("href")).toBe("/pos/billing");
+    expect(dashboardLink.getAttribute("href")).toBe("/pos/dashboard");
+  });
+
+  it("preserves auth state across navigation and clears it completely on confirmed logout", async () => {
+    useAuthStore.setState({
+      accessToken: "active-session-jwt",
+      refreshToken: "active-refresh-jwt",
+      tenantId: "hotel-01",
+      user: { id: "mgr-01", name: "pos_manager_1", role: "MANAGER" },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar collapsed={false} />
+      </QueryClientProvider>
+    );
+
+    // Auth remains intact while browsing
+    expect(useAuthStore.getState().isAuthenticated()).toBe(true);
+
+    // Trigger logout confirmation
+    const logoutBtn = screen.getByRole("button", { name: /^Logout$/i });
+    fireEvent.click(logoutBtn);
+
+    // Confirm dialog appears
+    const confirmLogoutBtn = screen.getByRole("button", { name: /^Log Out$/i });
+    fireEvent.click(confirmLogoutBtn);
+
+    // Auth cleared and navigated to /login
+    expect(useAuthStore.getState().accessToken).toBeNull();
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/login", replace: true });
+  });
+
+  it("applies collapsed CSS modifier class when sidebar is collapsed", () => {
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar collapsed={true} />
+      </QueryClientProvider>
+    );
+
+    const aside = container.querySelector("aside");
+    expect(aside?.classList.contains("dashboard-sidebar--collapsed")).toBe(true);
+  });
+});

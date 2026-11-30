@@ -8,6 +8,10 @@ import { bridgeClient, isTauriRuntime } from "./lib/bridge/bridgeClient";
 
 // ADD THESE IMPORTS
 import { useAuthStore } from "./lib/authStore"; 
+import { useCartStore } from "./lib/cartStore";
+import { apiClient } from "./lib/apiClient";
+import { decodeJWT } from "./lib/jwt";
+import axios from "axios";
 import { SessionTimeoutModal } from "./components/PopupModal/SessionTimeoutModal";
 import { useNotification } from "./components/Notification/useNotification";
 
@@ -61,26 +65,27 @@ function AppContent() {
   const [isTimeoutOpen, setIsTimeoutOpen] = useState(false);
   const isExpiringRef = useRef(false);
 
+  // 1. Listen for real session expiration event from apiClient / auth interceptor
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setIsTimeoutOpen(true);
+    };
+
+    window.addEventListener("urqr:session-expired", handleSessionExpired);
+    return () => {
+      window.removeEventListener("urqr:session-expired", handleSessionExpired);
+    };
+  }, []);
+
+  // 2. Preemptive warning before JWT expires (if not refreshed silently)
   useEffect(() => {
     if (!accessToken) return;
 
     try {
-      // Decode JWT to get expiration
-      const base64Url = accessToken.split(".")[1];
-      if (!base64Url) return;
-      
-      const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-      const jsonPayload = decodeURIComponent(
-        window.atob(base64)
-          .split("")
-          .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-          .join("")
-      );
-      
-      const { exp } = JSON.parse(jsonPayload);
-      if (!exp) return;
+      const payload = decodeJWT(accessToken);
+      if (!payload || !payload.exp) return;
 
-      const expirationTimeMs = exp * 1000;
+      const expirationTimeMs = payload.exp * 1000;
 
       const checkTime = () => {
         const timeLeftMs = expirationTimeMs - Date.now();
@@ -94,10 +99,7 @@ function AppContent() {
         } 
         // Token has expired completely
         else if (timeLeftMs <= 0) {
-          setIsTimeoutOpen(false);
-          clearAuth();
-          notification.error("Session expired. Please log in again.");
-          window.location.href = "/login";
+          setIsTimeoutOpen(true);
         }
       };
 
@@ -108,7 +110,46 @@ function AppContent() {
     } catch (err) {
       console.error("Failed to parse JWT for session timeout", err);
     }
-  }, [accessToken, clearAuth, notification]);
+  }, [accessToken]);
+
+  const handleLogoutTeardown = () => {
+    setIsTimeoutOpen(false);
+    isExpiringRef.current = false;
+    // Wipe in-memory cart and held carts to ensure zero stale cart/session leaks
+    useCartStore.setState({ items: [], heldCarts: [] });
+    clearAuth();
+    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+      try {
+        window.location.href = "/login";
+      } catch {
+        // Ignore navigation error in test environments
+      }
+    }
+  };
+
+  const handleExtendSession = async () => {
+    try {
+      const storedRefreshToken = localStorage.getItem("refresh_token");
+      if (!storedRefreshToken) {
+        notification.error("No refresh token available. Please sign in again.");
+        handleLogoutTeardown();
+        return;
+      }
+      const response = await axios.post(
+        `${apiClient.defaults.baseURL}/auth/refresh`,
+        { refreshToken: storedRefreshToken }
+      );
+      const newToken = response.data.accessToken;
+      const newRefreshToken = response.data.refreshToken;
+      useAuthStore.getState().setAuth(newToken, newRefreshToken);
+      setIsTimeoutOpen(false);
+      isExpiringRef.current = false;
+      notification.success("Session extended successfully.");
+    } catch {
+      notification.error("Session expired. Please sign in again.");
+      handleLogoutTeardown();
+    }
+  };
 
   return (
     <>
@@ -116,19 +157,10 @@ function AppContent() {
       
       <SessionTimeoutModal
         isOpen={isTimeoutOpen}
-        onClose={() => setIsTimeoutOpen(false)}
+        onClose={handleLogoutTeardown}
         initialSeconds={60}
-        onExtend={() => {
-          setIsTimeoutOpen(false);
-          isExpiringRef.current = false; // Reset flag
-          notification.success("Session extended.");
-          // Note: In production, you'd call a refresh token API here.
-        }}
-        onLogout={() => {
-          setIsTimeoutOpen(false);
-          clearAuth();
-          window.location.href = "/login";
-        }}
+        onExtend={handleExtendSession}
+        onLogout={handleLogoutTeardown}
       />
     </>
   );

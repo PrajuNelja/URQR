@@ -15,6 +15,7 @@ import ManagerLogin from "./pages/Table_Management/Components/ManagerLogin";
 import Billing from "./pages/Table_Management/Components/Billing/Billing";
 import PosLayout from "./components/Layout/PosLayout";
 import { useAuthStore } from "./lib/authStore";
+import { RouteErrorFallback } from "./components/ErrorBoundary/RouteErrorFallback";
 
 // 1. Define the search schema for the login route (Day 3 Afternoon Task 2)
 const loginSearchSchema = z.object({
@@ -51,6 +52,7 @@ const dashboardSearchSchema = z
 const rootRoute = createRootRoute({
   component: () => <Outlet />,
   notFoundComponent: () => <Navigate to="/" replace />,
+  errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} />,
 });
 
 // 3. Default Login route
@@ -58,6 +60,7 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   component: ManagerLogin,
+  errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Login Error" />,
   validateSearch: (search) => loginSearchSchema.parse(search),
   beforeLoad: () => {
     // If already logged in, don't show the login page, send to billing
@@ -72,6 +75,7 @@ const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
   component: ManagerLogin,
+  errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Login Error" />,
   validateSearch: (search) => loginSearchSchema.parse(search),
   beforeLoad: () => {
     // If already logged in, don't show the login page, send to billing
@@ -85,6 +89,7 @@ const posRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/pos",
   component: PosLayout,
+  errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} />,
 });
 
 // 5. Dashboard route (PROTECTED)
@@ -92,6 +97,7 @@ const dashboardRoute = createRoute({
   getParentRoute: () => posRoute,
   path: "dashboard",
   component: Dashboard,
+  errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Dashboard Error" />,
   validateSearch: (search) => dashboardSearchSchema.parse(search),
   beforeLoad: ({ location }) => {
     if (!useAuthStore.getState().isAuthenticated()) {
@@ -116,6 +122,7 @@ const billingRoute = createRoute({
   getParentRoute: () => posRoute,
   path: "billing",
   component: Billing,
+  errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Billing Screen Error" />,
   beforeLoad: ({ location }) => {
     if (!useAuthStore.getState().isAuthenticated()) {
       throw redirect({
