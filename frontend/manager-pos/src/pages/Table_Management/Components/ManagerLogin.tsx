@@ -4,6 +4,7 @@ import { Sparkles, Eye, EyeOff } from "lucide-react";
 import { Button } from "../../../components/Buttons/Button";
 import { InputField } from "../../../components/InputField/InputField";
 import { Notification } from "../../../components/Notification/Notification";
+import { Alert } from "../../../components/Notification/Alert";
 import { SessionTimeoutModal } from "../../../components/PopupModal/SessionTimeoutModal";
 
 import { LOGIN_COPY, LOGIN_HIGHLIGHTS } from "../Config/Login.config";
@@ -70,7 +71,7 @@ const ManagerLogin = () => {
   return (
     <main className="flex h-screen flex-col overflow-hidden bg-bg font-sans transition-colors duration-200">
       <Notification
-        isOpen={feedback.isOpen}
+        isOpen={feedback.isOpen && feedback.type !== "error"}
         type={feedback.type}
         message={feedback.message}
         onClose={dismissFeedback}
@@ -204,6 +205,16 @@ const ManagerLogin = () => {
                 aria-busy={isSubmitting}
                 className="mt-[28px] space-y-[20px] lg:mt-[28px] xl:mt-[40px] xl:space-y-[24px]"
               >
+                {/* INLINE ERROR ALERT */}
+                {feedback.isOpen && feedback.type === "error" && (
+                  <Alert
+                    type="error"
+                    className="w-full text-left"
+                  >
+                    {feedback.message}
+                  </Alert>
+                )}
+
                 {/* MANAGER ID */}
                 <InputField
                   label={LOGIN_COPY.usernameLabel}
