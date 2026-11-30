@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "../../../lib/authStore";
 import { getCatalog, saveCatalog } from "../../../lib/indexedDB/catalogStorage";
@@ -106,7 +107,7 @@ export function useCatalogSync() {
   const token = useAuthStore((state) => state.accessToken);
   const storeId = tenantId ? `${import.meta.env.DEV ? "dev" : "prod"}:${tenantId}` : null;
 
-  return useQuery<Dish[]>({
+  const query = useQuery<Dish[]>({
     queryKey: [...POS_CATALOG_QUERY_KEY, storeId],
     enabled: Boolean(storeId && token),
     networkMode: "always",
@@ -138,4 +139,18 @@ export function useCatalogSync() {
       }
     },
   });
+
+  useEffect(() => {
+    const handleBackendOnline = () => {
+      if (storeId && token) {
+        void query.refetch();
+      }
+    };
+    window.addEventListener("urqr:backend-online", handleBackendOnline);
+    return () => {
+      window.removeEventListener("urqr:backend-online", handleBackendOnline);
+    };
+  }, [query, storeId, token]);
+
+  return query;
 }
