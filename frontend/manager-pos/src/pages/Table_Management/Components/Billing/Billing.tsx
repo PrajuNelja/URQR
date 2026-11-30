@@ -60,6 +60,8 @@ export default function Billing() {
     isCheckoutSubmitting,
 
     receipt,
+    receiptError,
+    loadConfirmedReceipt,
     isReceiptOpen,
     setIsReceiptOpen,
   } = useBilling();
@@ -261,18 +263,14 @@ export default function Billing() {
   // TASK 5 - VIEW CONFIRMED RECEIPT
   // ==========================================
 
-  const handleViewReceipt = () => {
-    if (
-      isCheckoutSubmitting ||
-      !receipt
-    ) {
+  const handleViewReceipt = async () => {
+    if (isCheckoutSubmitting) return;
+    const confirmedReceipt = receipt ?? await loadConfirmedReceipt();
+    if (!confirmedReceipt) {
+      notification.info(receiptError ?? "Payment confirmed. Receipt unavailable. Select View Receipt again to retry.");
       return;
     }
-
-    // Close the success popup.
     setCheckoutOpen(false);
-
-    // Open the existing receipt modal.
     setIsReceiptOpen(true);
   };
 
@@ -708,7 +706,7 @@ export default function Billing() {
         }}
 
         // Open receipt after success popup.
-        onViewReceipt={handleViewReceipt}
+        onViewReceipt={() => void handleViewReceipt()}
       />
 
       {/* =====================================

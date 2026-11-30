@@ -87,7 +87,7 @@ apiClient.interceptors.response.use(
         const newToken = response.data.accessToken;
         const newRefreshToken = response.data.refreshToken;
         
-        // Update stored tokens
+        // Update LocalStorage
         localStorage.setItem("access_token", newToken);
         if (newRefreshToken) {
           localStorage.setItem("refresh_token", newRefreshToken);
@@ -104,7 +104,7 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
 
       } catch (refreshError) {
-        // If refresh fails, clear all auth and log out
+        // If refresh fails, clear auth and log out
         processQueue(refreshError, null);
         localStorage.removeItem("access_token");
         localStorage.removeItem("refresh_token");

@@ -201,3 +201,19 @@ export async function getOfflineOrder(
     ? order
     : undefined;
 }
+
+// Update only an order belonging to the active store.
+export async function updateOfflineOrderStatus(
+  id: string, storeId: string,
+  patch: Pick<OfflineOrderRecord, "status"> & Partial<Pick<OfflineOrderRecord, "retryCount" | "lastError" | "serverOrderId">>,
+): Promise<void> {
+  const db = await getPosDatabase();
+  const tx = db.transaction("offlineOrders", "readwrite");
+  const order = await tx.store.get(id);
+  if (!order || order.storeId !== storeId) {
+    await tx.done;
+    throw new Error("Offline order not found for this store.");
+  }
+  await tx.store.put({ ...order, ...patch, updatedAt: Date.now() });
+  await tx.done;
+}

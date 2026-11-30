@@ -13,6 +13,7 @@ import {
   serializeReceiptForBridge,
 } from "../../../../lib/bridge/printPayload";
 
+import { LiveBillingReceipt } from "./LiveBillingReceipt";
 import type { ReceiptData } from "../../Types/billing.types";
 
 interface PreviewItem {
@@ -67,7 +68,7 @@ export function BillingReceiptModal({
     reprintState?.orderId === receipt?.orderId ? reprintState : null;
 
   const handlePrintAction = async () => {
-    if (!receipt || isPrinting) return;
+    if (!receipt || receipt.backendReceipt || isPrinting) return;
 
     setIsPrinting(true);
     try {
@@ -339,7 +340,9 @@ export function BillingReceiptModal({
 
           {/* SCROLLABLE BILL CONTENT — FITS LAPTOP AND DESKTOP SCREENS WITHOUT CUTTING OFF */}
           <div className="overflow-y-auto flex-1 p-5 sm:p-6 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            {receipt && (
+            {receipt?.backendReceipt ? (
+              <LiveBillingReceipt receipt={receipt} className="!p-0 !max-w-none [&>div]:!p-0 [&>div]:!max-w-none [&>div]:!bg-transparent dark:[&>div]:!text-[#F5EEE0]" />
+            ) : receipt && (
               <Receipt
                 business={RECEIPT_BUSINESS}
                 orderId={receipt.orderId}
@@ -378,8 +381,9 @@ export function BillingReceiptModal({
               size="md"
               className="flex-1"
               onClick={() => void handlePrintAction()}
-              disabled={!receipt || isPrinting}
+              disabled={!receipt || Boolean(receipt.backendReceipt) || isPrinting}
               aria-label="Reprint receipt"
+              title={receipt?.backendReceipt ? "Live printing requires verified bridge data support" : undefined}
             >
               {isPrinting ? "Printing..." : "Print receipt"}
             </Button>
