@@ -78,7 +78,7 @@ export default function Dashboard() {
   const handleApplyDateRange = (newFrom: string, newTo: string) => {
     navigate({
       to: "/pos/dashboard",
-      search: (prev: any) => ({
+      search: (prev: Record<string, unknown>) => ({
         ...prev,
         from: newFrom,
         to: newTo,

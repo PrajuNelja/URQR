@@ -31,10 +31,6 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
   const dropdownBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [search, currentMode]);
-
-  useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (
         dropdownOpen &&
@@ -127,7 +123,10 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
               id="orderSearchInput"
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
               placeholder="Search by Order ID, Items..."
               className="h-9 pl-9 pr-8 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] font-body-md text-xs text-[#3B2A1E] placeholder:text-[#7A6A5A] focus:outline-none focus:bg-[#FFFDF8] focus:border-[#8B5E3C] transition-all w-64"
             />
@@ -161,6 +160,7 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
                       data-mode={opt.mode}
                       onClick={() => {
                         setCurrentMode(opt.mode);
+                        setCurrentPage(1);
                         setDropdownOpen(false);
                       }}
                       className={`order-filter-item w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-xs transition-all cursor-pointer text-left ${

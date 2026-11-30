@@ -41,22 +41,6 @@ export function DashboardDateRangeFilter({
   const dateFilterBtnRef = useRef<HTMLButtonElement>(null);
   const datePopoverRef = useRef<HTMLDivElement>(null);
 
-  // Sync staged dates with active route dates when popover opens or route from/to change
-  useEffect(() => {
-    if (datePopoverOpen) {
-      setTempFrom(from);
-      setTempTo(to);
-      setPickingStep("start");
-      try {
-        const d = dashboardDateFromIso(from);
-        setViewYear(d.getFullYear());
-        setViewMonth(d.getMonth());
-      } catch {
-        // keep view
-      }
-    }
-  }, [datePopoverOpen, from, to]);
-
   // Handle outside clicks for date popover
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -207,7 +191,21 @@ export function DashboardDateRangeFilter({
         id="dateFilterBtn"
         aria-expanded={datePopoverOpen}
         aria-haspopup="dialog"
-        onClick={() => setDatePopoverOpen((prev) => !prev)}
+        onClick={() => {
+          if (!datePopoverOpen) {
+            setTempFrom(from);
+            setTempTo(to);
+            setPickingStep("start");
+            try {
+              const d = dashboardDateFromIso(from);
+              setViewYear(d.getFullYear());
+              setViewMonth(d.getMonth());
+            } catch {
+              // keep view
+            }
+          }
+          setDatePopoverOpen((prev) => !prev);
+        }}
         className="h-10 px-space-md bg-[#FFFDF8] border border-[#E4D8C3] rounded-lg shadow-sm hover:bg-[#FAF3E6] transition-all flex items-center gap-space-sm text-[#3B2A1E] font-label-lg text-xs font-semibold cursor-pointer"
       >
         <span className="material-symbols-outlined text-[18px] text-[#8B5E3C]">
