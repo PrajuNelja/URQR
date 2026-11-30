@@ -1,3 +1,4 @@
+import { isLiveOrderMode, isOrderTransportFailure, useOfflineOrderReplay } from "./useOfflineOrderReplay";
 import { bufferOfflineOrder } from "../../../lib/indexedDB/offlineOrderStorage";
 import { useAuthStore } from "../../../lib/authStore";
 import { CheckoutError } from "../Components/Billing/checkoutErrors";
@@ -49,13 +50,8 @@ import {
 
 // DAY 5 AFTERNOON TASK 1
 
-import {
-  useAutoReceiptPrint,
-} from "./useAutoReceiptPrint";
 
-import type {
-  OrderPayload,
-} from "../Components/Billing/orderApi";
+import { fetchOrderReceipt, type OrderPayload } from "../Components/Billing/orderApi";
 
 // ==========================================
 // MAIN BILLING HOOK
@@ -68,7 +64,8 @@ export type CheckoutResult = boolean | "buffered";
 export const useBilling = () => {
   const tenantId = useAuthStore((state) => state.tenantId);
   const token = useAuthStore((state) => state.accessToken);
-  const storeId = tenantId ? `${import.meta.env.DEV ? "dev" : "prod"}:${tenantId}` : null;
+  const storeId = tenantId ? `${isLiveOrderMode() ? "live" : "mock"}:orders-v2:${tenantId}` : null;
+  useOfflineOrderReplay(storeId, tenantId, token);
   // ==========================================
   // CHECKOUT IDEMPOTENCY
   // ==========================================
@@ -91,9 +88,6 @@ export const useBilling = () => {
   // AUTOMATIC RECEIPT PRINTING
   // ==========================================
 
-  const {
-    printConfirmedReceipt,
-  } = useAutoReceiptPrint();
 
   // Prevent duplicate checkout submission.
 
@@ -125,6 +119,49 @@ export const useBilling = () => {
 
   const [receipt, setReceipt] =
     useState<ReceiptData | null>(null);
+
+  const pendingReceipt = useRef<{ orderId: string; orderNumber: string; receivedPaise: number; payablePaise: number; tenantId: string | null } | null>(null);
+  const receiptFetchLock = useRef(false);
+  const [isReceiptLoading, setIsReceiptLoading] = useState(false);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+
+  const loadConfirmedReceipt = useCallback(async (): Promise<ReceiptData | null> => {
+    const pending = pendingReceipt.current;
+    if (!pending || receiptFetchLock.current) return null;
+    receiptFetchLock.current = true;
+    setIsReceiptLoading(true);
+    setReceiptError(null);
+    try {
+      if (useAuthStore.getState().tenantId !== pending.tenantId) throw new Error("Receipt belongs to a different session.");
+      const backendReceipt = await fetchOrderReceipt(pending.orderId);
+      const snapshot = backendReceipt.snapshot;
+      if (snapshot.orderNumber !== pending.orderNumber || Math.round(snapshot.grandTotal * 100) !== pending.payablePaise || useAuthStore.getState().tenantId !== pending.tenantId) {
+        throw new Error("Receipt does not match the confirmed payment.");
+      }
+      const paidAt = new Date(snapshot.paidAt);
+      const mapped: ReceiptData = {
+        orderId: snapshot.orderNumber, backendReceipt,
+        date: paidAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+        time: paidAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+        items: snapshot.items.map(({ name, price, quantity }) => ({ name, price, quantity })),
+        subtotal: snapshot.subtotal, tax: snapshot.taxTotal,
+        taxRate: 0, // Live taxes are amounts, not an assumed percentage.
+        total: snapshot.grandTotal, paymentMethod: "Cash",
+        cashCollected: pending.receivedPaise / 100,
+        change: (pending.receivedPaise - pending.payablePaise) / 100,
+      };
+      setReceipt(mapped);
+      pendingReceipt.current = null;
+      return mapped;
+    } catch (cause) {
+      console.error("[RECEIPT] Confirmed payment; receipt retrieval failed", cause);
+      setReceiptError(`Payment confirmed (${pending.orderNumber}). Receipt unavailable. Retry View Receipt; do not pay again.`);
+      return null;
+    } finally {
+      receiptFetchLock.current = false;
+      setIsReceiptLoading(false);
+    }
+  }, []);
 
   const [isReceiptOpen, setIsReceiptOpen] =
     useState(false);
@@ -621,8 +658,6 @@ export const useBilling = () => {
         // RECORD CHECKOUT START TIME
         // ====================================
 
-        const checkoutStartedAt =
-          performance.now();
 
         if (import.meta.env.DEV) {
           console.log(
@@ -634,11 +669,36 @@ export const useBilling = () => {
         // POST ORDER REQUEST
         // ====================================
 
-        const result = await submitOrder({
-          payload,
-
-          headers: getCheckoutHeaders(),
+        const headers = getCheckoutHeaders();
+        const result = await submitOrder({ payload, headers }).catch(async (cause: unknown) => {
+          // Only transport failures on the actual order POST are eligible.
+          // Do not buffer validation, authentication or business-rule failures.
+          if (!isLiveOrderMode() || !isOrderTransportFailure(cause) || !storeId || !token ||
+              useAuthStore.getState().tenantId !== tenantId ||
+              useAuthStore.getState().accessToken !== token) throw cause;
+          try {
+            await bufferOfflineOrder({
+              storeId, idempotencyKey: headers["Idempotency-Key"], payload,
+              payablePaise, tenderedPaise: receivedPaise,
+              changeDuePaise: receivedPaise - payablePaise,
+            });
+          } catch {
+            // The POST may already have committed. Keep the original key and cart.
+            throw new CheckoutError({ title: "Order Verification Required", message: "Could not save the unresolved order locally. Verify the original payment before retrying.", requiresVerification: true });
+          }
+          return null;
         });
+        if (result === null) {
+          pendingReceipt.current = null;
+          setReceiptError(null);
+          setReceipt(null);
+          setIsReceiptOpen(false);
+          resetIdempotencyKey();
+          pendingPayload.current = null;
+          checkoutLock.current = false;
+          clearCart();
+          return "buffered";
+        }
 
         // ====================================
         // CHECKOUT SUCCESS DEBUGGING
@@ -656,6 +716,27 @@ export const useBilling = () => {
           );
         }
 
+        if (result.demo === false) {
+          // Payment has already been confirmed. Never send another POST for a receipt failure.
+          setReceipt(null);
+          setIsReceiptOpen(false);
+          resetIdempotencyKey();
+          pendingPayload.current = null;
+          checkoutLock.current = false;
+          clearCart();
+          if (!result.orderId) {
+            setReceiptError(`Payment confirmed (${result.orderNumber}). Backend order ID missing; contact support.`);
+            return true;
+          }
+          pendingReceipt.current = { orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId };
+          await loadConfirmedReceipt();
+          // Live physical printing is intentionally disabled until the bridge
+          // serializer supports backend taxes, discounts and business details.
+          return true;
+        }
+
+        pendingReceipt.current = null;
+        setReceiptError(null);
         const now = new Date();
 
         // ====================================
@@ -759,34 +840,7 @@ export const useBilling = () => {
         // Physical printing is allowed only
         // for explicitly confirmed non-demo orders.
 
-        if (result.demo === false) {
-          if (import.meta.env.DEV) {
-            console.log(
-              "[PRINT] Automatic printing triggered"
-            );
-          }
-
-          // CORRECTED:
-          // Only two arguments are passed.
-
-          void printConfirmedReceipt(
-            newReceipt,
-            checkoutStartedAt
-          ).catch((cause: unknown) => {
-            console.error(
-              "[PRINT] Receipt printing failed:",
-              cause
-            );
-          });
-
-        } else {
-          if (import.meta.env.DEV) {
-            console.log(
-              "[PRINT] Demo or unverified order - physical printing skipped"
-            );
-          }
-        }
-
+        // Mock receipts are never physically printed automatically.
         // Printing failure does not change
         // successful checkout confirmation.
 
@@ -802,7 +856,8 @@ export const useBilling = () => {
       getCheckoutHeaders,
       resetIdempotencyKey,
       clearCart,
-      printConfirmedReceipt,
+      loadConfirmedReceipt,
+      tenantId,
       storeId,
       token,
     ]
@@ -1053,9 +1108,11 @@ export const useBilling = () => {
     change,
 
     handleCompletePayment,
-    isCheckoutSubmitting,
+    isCheckoutSubmitting: isCheckoutSubmitting || isReceiptLoading,
 
     receipt,
+    receiptError,
+    loadConfirmedReceipt,
     isReceiptOpen,
     setIsReceiptOpen,
   };

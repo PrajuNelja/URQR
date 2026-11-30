@@ -1,3 +1,4 @@
+import type { ReceiptView } from "../Components/Billing/orderApi";
 import type { ProductItem } from "@urqr/types";
 
 export interface Dish extends ProductItem {
@@ -15,6 +16,8 @@ export type PaymentMethod = "Cash" | "UPI" | "Others";
 
 export interface ReceiptData {
   orderId: string;
+  /** Present only for a verified backend receipt. */
+  backendReceipt?: ReceiptView;
   date: string;
   time: string;
   items: { name: string; price: number; quantity: number }[];
