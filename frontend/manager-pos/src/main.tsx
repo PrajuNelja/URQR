@@ -28,22 +28,22 @@ if (isTauriRuntime()) {
   );
 }
 
-async function enableMocking() {
-  if (import.meta.env.DEV && !isTauriRuntime()) {
-    const { worker } = await import("./mocks/browser");
+// COMMENTED OUT: MSW is disabled for live backend integration
+// async function enableMocking() {
+//   if (import.meta.env.DEV && !isTauriRuntime()) {
+//     const { worker } = await import("./mocks/browser");
+// 
+//     await worker.start({
+//       onUnhandledRequest: "warn",
+//     });
+//   }
+// }
 
-    await worker.start({
-      onUnhandledRequest: "warn",
-    });
-  }
-}
-
-enableMocking().then(() => {
-  createRoot(rootElement).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
-    </StrictMode>,
-  );
-});
+// CHANGED: Removed enableMocking().then(...) and rendering directly now
+createRoot(rootElement).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
+  </StrictMode>,
+);
