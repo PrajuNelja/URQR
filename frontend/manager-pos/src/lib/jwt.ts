@@ -5,6 +5,7 @@ export interface JwtPayload {
   tenant_id?: string;
   roles?: string[];
   role?: string;
+  token_type?: string;
   exp: number;
   iat: number;
   username?: string;
