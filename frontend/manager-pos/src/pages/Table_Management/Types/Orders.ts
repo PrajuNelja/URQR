@@ -145,3 +145,38 @@ export function formatIstDateTime(isoTimestamp: string): string {
 export function formatInr(amount: number): string {
   return inrCurrencyFormatter.format(amount);
 }
+
+/**
+ * Returns today's calendar date in `Asia/Kolkata` (IST) as `YYYY-MM-DD`.
+ */
+export function getTodayIstDate(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+/**
+ * Converts `YYYY-MM-DD` IST dates into UTC ISO-8601 `Instant` bounds
+ * compatible with `OrderController.list(@RequestParam Instant from, Instant to)`.
+ */
+export function istDateRangeToUtcInstants(
+  from?: string,
+  to?: string,
+): { from?: string; to?: string } {
+  const fromDate = from ? new Date(`${from}T00:00:00.000+05:30`) : null;
+  const toDate = to ? new Date(`${to}T23:59:59.999+05:30`) : null;
+
+  return {
+    from:
+      fromDate && !Number.isNaN(fromDate.getTime())
+        ? fromDate.toISOString()
+        : undefined,
+    to:
+      toDate && !Number.isNaN(toDate.getTime())
+        ? toDate.toISOString()
+        : undefined,
+  };
+}

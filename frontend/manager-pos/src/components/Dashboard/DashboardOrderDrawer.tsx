@@ -60,17 +60,17 @@ export function DashboardOrderDrawer({
 
   const detailQuery = useOrderDetail(orderId, isOpen);
   const order = detailQuery.data;
-
-  if (isOpen && !rendered) {
-    setRendered(true);
-  }
+  const shouldRender = isOpen || rendered;
 
   useEffect(() => {
     let animTimer: ReturnType<typeof setTimeout>;
     let closeTimer: ReturnType<typeof setTimeout>;
 
     if (isOpen) {
-      animTimer = setTimeout(() => setVisible(true), 10);
+      animTimer = setTimeout(() => {
+        setRendered(true);
+        setVisible(true);
+      }, 10);
     } else {
       animTimer = setTimeout(() => setVisible(false), 0);
       closeTimer = setTimeout(() => setRendered(false), 300);
@@ -92,7 +92,7 @@ export function DashboardOrderDrawer({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!rendered) return null;
+  if (!shouldRender) return null;
 
   const statusStyle = order ? getDrawerStatusStyles(order.status) : null;
   const paymentStyle = order ? getPaymentLabel(order.paymentStatus) : null;

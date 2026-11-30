@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+export const paymentMethodCategorySchema = z.enum(["CASH", "UPI", "CARD"]);
+export type PaymentMethodCategory = z.infer<typeof paymentMethodCategorySchema>;
+
+export const paymentBreakdownItemSchema = z.object({
+  method: paymentMethodCategorySchema,
+  amount: z.number().nonnegative(),
+  orderCount: z.number().int().nonnegative(),
+});
+export type PaymentBreakdownItem = z.infer<typeof paymentBreakdownItemSchema>;
+
 /**
  * Matches Spring Boot `DailySalesService.Report` returned by
  * `GET /api/v1/reports/daily-sales?date=YYYY-MM-DD`.
@@ -11,6 +21,7 @@ export const dailySalesReportSchema = z.object({
   endsAt: z.string().datetime({ offset: true }),
   totalPayments: z.number().nonnegative(),
   ordersWithPayments: z.number().int().nonnegative(),
+  paymentBreakdown: z.array(paymentBreakdownItemSchema).nullish(),
 });
 
 export type DailySalesReport = z.infer<typeof dailySalesReportSchema>;
@@ -28,6 +39,7 @@ export const analyticsSummarySchema = z.object({
   currency: z.string().optional(),
   startsAt: z.string().optional(),
   endsAt: z.string().optional(),
+  paymentBreakdown: z.array(paymentBreakdownItemSchema).optional(),
   trends: z
     .object({
       grossSalesRevenue: z.number().optional(),
@@ -64,5 +76,6 @@ export function mapDailySalesToAnalyticsSummary(
     currency: report.currency,
     startsAt: report.startsAt,
     endsAt: report.endsAt,
+    paymentBreakdown: report.paymentBreakdown ?? undefined,
   });
 }
