@@ -280,7 +280,10 @@ export function PosHeader({
       }
 
       center={
-        <div className="urqr-billing-search flex w-full min-w-0 items-center gap-2">
+        <div
+          className="urqr-billing-search flex w-full max-w-[600px] mx-auto min-w-0 items-center gap-2"
+          style={{ marginInline: "auto" }}
+        >
 
           <div
             className="min-w-0 flex-1"

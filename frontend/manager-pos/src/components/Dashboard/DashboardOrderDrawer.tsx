@@ -256,7 +256,7 @@ export function DashboardOrderDrawer({
             </div>
 
             {/* Financial Summary / Tax Breakdown Ledger */}
-            <div className="p-4 rounded-xl bg-[#FAF3E6]/90 border border-[#E4D8C3] flex flex-col gap-2.5">
+            <div className="px-4.5 py-3 rounded-xl bg-[#FAF3E6]/90 border border-[#E4D8C3] flex flex-col gap-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-[#7A6A5A] font-medium">
                   Subtotal (Net Items)

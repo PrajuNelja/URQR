@@ -113,7 +113,7 @@ export function DashboardKpiGrid({
         </div>
         <div className="flex items-baseline gap-1 my-1">
           <span
-            className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-3xl"
+            className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-4xl"
             style={{ fontFamily: "'JetBrains Mono', monospace" }}
           >
             {currencyFormatter.format(grossRev)}
@@ -140,7 +140,7 @@ export function DashboardKpiGrid({
         </div>
         <div className="flex items-baseline gap-1 my-1">
           <span
-            className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-3xl"
+            className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-4xl"
             style={{ fontFamily: "'JetBrains Mono', monospace" }}
           >
             {new Intl.NumberFormat("en-IN").format(totalOrders)}
@@ -167,7 +167,7 @@ export function DashboardKpiGrid({
         </div>
         <div className="flex items-baseline gap-1 my-1">
           <span
-            className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-3xl"
+            className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-4xl"
             style={{ fontFamily: "'JetBrains Mono', monospace" }}
           >
             {currencyFormatter.format(aov)}
@@ -218,7 +218,7 @@ export function DashboardKpiGrid({
           </div>
           <div className="flex items-baseline gap-1 my-1">
             <span
-              className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-3xl"
+              className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-4xl"
               style={{ fontFamily: "'JetBrains Mono', monospace" }}
             >
               {currencyFormatter.format(totalTax)}
@@ -233,14 +233,15 @@ export function DashboardKpiGrid({
           </div>
         </div>
 
-        {/* Tax Breakdown Popover Overlay (Anchored to KPI 4) */}
+        {/* Tax Breakdown Popover Overlay (Anchored directly below the arrow mark) */}
         {taxPopoverOpen && (
           <div
             ref={taxPopoverRef}
             id="taxPopover"
             role="dialog"
             aria-label="GST Breakdown Ledger"
-            className="absolute top-full right-0 mt-2 w-80 md:w-96 p-5 bg-[#FFFDF8] rounded-xl shadow-2xl z-50 flex flex-col gap-3.5 border border-[#E4D8C3]"
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-[60px] right-0 w-80 md:w-96 p-5 bg-[#FFFDF8] rounded-xl shadow-2xl z-50 flex flex-col gap-3.5 border border-[#E4D8C3]"
           >
             <div className="flex items-center justify-between pb-1">
               <div className="flex items-center gap-2">

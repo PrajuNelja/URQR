@@ -79,7 +79,7 @@
 }
 
 .dashboard-shell--collapsed .dashboard-sidebar {
-  width: 88px;
+  width: 72px;
   padding-right: 12px;
   padding-left: 12px;
 }
@@ -93,7 +93,7 @@
   .dashboard-sidebar {
     z-index: 20;
     top: var(--pos-header-height, 64px);
-    width: 88px;
+    width: 72px;
     padding-right: 12px;
     padding-left: 12px;
   }
@@ -122,7 +122,7 @@
   transition: padding-left 180ms ease;
 }
 .dashboard-shell.urqr-billing-screen.dashboard-shell--collapsed {
-  --pos-sidebar-width: 88px;
+  --pos-sidebar-width: 72px;
 }
 .urqr-billing-screen > .dashboard-sidebar {
   box-sizing: border-box;
@@ -154,7 +154,7 @@
 }
 @media (max-width: 760px) {
   .dashboard-shell.urqr-billing-screen {
-    --pos-sidebar-width: 88px;
+    --pos-sidebar-width: 72px;
   }
   .dashboard-shell .dashboard-sidebar { z-index: 20; }
 }
@@ -193,7 +193,7 @@
 
 /* Persistent layout overrides: only apply to the new common parent. */
 .pos-shared-layout { --pos-sidebar-width: 240px; }
-.pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 88px; }
+.pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 72px; }
 .pos-shared-layout > .dashboard-sidebar {
   box-sizing: border-box;
   top: var(--pos-header-height, 72px);
@@ -208,5 +208,5 @@
   left: calc(var(--pos-sidebar-width) + 24px);
 }
 @media (max-width: 760px) {
-  .pos-shared-layout, .pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 88px; }
+  .pos-shared-layout, .pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 72px; }
 }
