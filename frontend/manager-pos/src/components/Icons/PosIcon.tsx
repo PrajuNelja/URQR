@@ -26,7 +26,11 @@ export type PosIconName =
   | "cash"
   | "card"
   | "upi"
-  | "printer";
+  | "printer"
+  | "cloud-sync"
+  | "offline-buffered"
+  | "centrifugo-connected"
+  | "printer-ready";
 
 // ==========================================
 // ICON PROPERTIES
@@ -183,41 +187,50 @@ const icons: Record<PosIconName, ReactNode> = {
     </>
   ),
 
-  // ONLINE NETWORK
+  // ==========================================
+  // ONLINE NETWORK & CLOUD SYNC
+  // Original Day 4 SVG: urqr-status-cloud-sync.svg
+  // ==========================================
+
+  "cloud-sync": (
+    <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9ZM8.75 15.5v-4.75M7.25 12.25 8.75 10.75l1.5 1.5M13.25 10.75v4.75M11.75 14 13.25 15.5l1.5-1.5" />
+  ),
 
   wifi: (
-    <>
-      <path d="M2 8.82a15 15 0 0 1 20 0" />
-
-      <path d="M5 12.86a10 10 0 0 1 14 0" />
-
-      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
-
-      <path d="M12 20h.01" />
-    </>
+    <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9ZM8.75 15.5v-4.75M7.25 12.25 8.75 10.75l1.5 1.5M13.25 10.75v4.75M11.75 14 13.25 15.5l1.5-1.5" />
   ),
 
-  // OFFLINE NETWORK
+  // ==========================================
+  // OFFLINE NETWORK & BUFFERED
+  // Original Day 4 SVG: urqr-status-offline-buffered.svg
+  // ==========================================
+
+  "offline-buffered": (
+    <path d="M9.2 5.2A5.5 5.5 0 0 1 15.3 7h1.2a3.75 3.75 0 0 1 1.65 7.12M13.5 14.5H6a3.5 3.5 0 0 1-.82-6.9M4 3.5 18 16.5M6 18.5h12M8.5 21.25h7" />
+  ),
 
   "wifi-off": (
-    <>
-      <path d="M2 2l20 20" />
-
-      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
-
-      <path d="M5 12.86a10 10 0 0 1 5.17-2.69" />
-
-      <path d="M12 20h.01" />
-    </>
+    <path d="M9.2 5.2A5.5 5.5 0 0 1 15.3 7h1.2a3.75 3.75 0 0 1 1.65 7.12M13.5 14.5H6a3.5 3.5 0 0 1-.82-6.9M4 3.5 18 16.5M6 18.5h12M8.5 21.25h7" />
   ),
 
+  // ==========================================
   // SYNCHRONIZATION
+  // Original Day 4 SVG: urqr-status-cloud-sync.svg
+  // ==========================================
 
   sync: (
-    <>
-      <path d="M21 12a9 9 0 1 1-6.22-8.56" />
+    <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9ZM8.75 15.5v-4.75M7.25 12.25 8.75 10.75l1.5 1.5M13.25 10.75v4.75M11.75 14 13.25 15.5l1.5-1.5" />
+  ),
 
-      <polyline points="21 3 21 9 15 9" />
+  // ==========================================
+  // CENTRIFUGO REAL-TIME STREAM
+  // Original Day 4 SVG: urqr-status-centrifugo-connected.svg
+  // ==========================================
+
+  "centrifugo-connected": (
+    <>
+      <circle cx="12" cy="12" r="2.25" />
+      <path d="M8.11 8.11a5.5 5.5 0 0 0 0 7.78M15.89 8.11a5.5 5.5 0 0 1 0 7.78M5.28 5.28a9.5 9.5 0 0 0 0 13.44M18.72 5.28a9.5 9.5 0 0 1 0 13.44" />
     </>
   ),
 
@@ -398,21 +411,17 @@ const icons: Record<PosIconName, ReactNode> = {
     </g>
   ),
 
-  // PRINTER
+  // ==========================================
+  // PRINTER READY
+  // Original Day 4 SVG: urqr-status-printer-ready.svg
+  // ==========================================
 
   printer: (
-    <>
-      <polyline points="6 9 6 2 18 2 18 9" />
+    <path d="M6 9V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v5M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.5M18 12h.01M6 14h6.5M6 14v6a1 1 0 0 0 1 1h4.5M15 18.5 17 20.5 21.5 16" />
+  ),
 
-      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-
-      <rect
-        x="6"
-        y="14"
-        width="12"
-        height="8"
-      />
-    </>
+  "printer-ready": (
+    <path d="M6 9V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v5M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.5M18 12h.01M6 14h6.5M6 14v6a1 1 0 0 0 1 1h4.5M15 18.5 17 20.5 21.5 16" />
   ),
 };
 

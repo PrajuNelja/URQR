@@ -121,9 +121,115 @@ describe("Vennela Day 2/4: Screen 1 (ManagerLogin) Component & Accessibility Sui
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Unable to sign in\. Check your credentials and try again\.|Unable to connect to authentication server\./i)
+        screen.getByText(/Unable to sign in\. Check your credentials and try again\./i)
       ).toBeDefined();
     });
+    // Verifies password field is cleared on auth failure
+    expect(passwordInput.value).toBe("");
+  });
+
+  it("renders clear inline error alert when account is locked", async () => {
+    const mockedPost = vi.mocked(apiClient.post);
+    mockedPost.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 423,
+        data: { code: "ACCOUNT_LOCKED", message: "Account is locked" },
+      },
+    });
+
+    const { container } = render(<ManagerLogin />);
+
+    const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
+    const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
+    const submitBtn = screen.getByRole("button", { name: /^Sign In$/i });
+
+    fireEvent.change(usernameInput, { target: { value: "locked_mgr" } });
+    fireEvent.change(passwordInput, { target: { value: "password123" } });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Account is locked\. Please contact your system administrator\./i)).toBeDefined();
+    });
+    expect(passwordInput.value).toBe("");
+  });
+
+  it("renders clear inline error alert when account is disabled or deactivated", async () => {
+    const mockedPost = vi.mocked(apiClient.post);
+    mockedPost.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: {
+        status: 403,
+        data: { code: "ACCOUNT_DISABLED", message: "Account is disabled" },
+      },
+    });
+
+    const { container } = render(<ManagerLogin />);
+
+    const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
+    const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
+    const submitBtn = screen.getByRole("button", { name: /^Sign In$/i });
+
+    fireEvent.change(usernameInput, { target: { value: "inactive_mgr" } });
+    fireEvent.change(passwordInput, { target: { value: "password123" } });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Account is disabled\. Please contact your manager\./i)).toBeDefined();
+    });
+    expect(passwordInput.value).toBe("");
+  });
+
+  it("renders clean inline error when backend is down/unreachable without crashing", async () => {
+    const mockedPost = vi.mocked(apiClient.post);
+    mockedPost.mockRejectedValueOnce({
+      isAxiosError: true,
+      code: "ERR_NETWORK",
+      message: "Network Error",
+      response: undefined,
+    });
+
+    const { container } = render(<ManagerLogin />);
+
+    const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
+    const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
+    const submitBtn = screen.getByRole("button", { name: /^Sign In$/i });
+
+    fireEvent.change(usernameInput, { target: { value: "mgr01" } });
+    fireEvent.change(passwordInput, { target: { value: "password123" } });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Unable to connect to authentication server\. Please ensure the backend is running\./i)
+      ).toBeDefined();
+    });
+    // Submit button re-enables and doesn't remain stuck in loading state
+    expect(submitBtn.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("renders clean inline error when connection times out", async () => {
+    const mockedPost = vi.mocked(apiClient.post);
+    mockedPost.mockRejectedValueOnce({
+      isAxiosError: true,
+      code: "ECONNABORTED",
+      message: "timeout of 10000ms exceeded",
+    });
+
+    const { container } = render(<ManagerLogin />);
+
+    const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
+    const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
+    const submitBtn = screen.getByRole("button", { name: /^Sign In$/i });
+
+    fireEvent.change(usernameInput, { target: { value: "mgr01" } });
+    fireEvent.change(passwordInput, { target: { value: "password123" } });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Connection timed out\. Please try again\./i)).toBeDefined();
+    });
+    expect(submitBtn.hasAttribute("disabled")).toBe(false);
   });
 
   it("opens and dismisses the session timeout modal", () => {

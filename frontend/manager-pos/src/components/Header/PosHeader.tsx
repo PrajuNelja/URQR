@@ -15,6 +15,11 @@ import { Logo } from "../Logo/Logo";
 import { SearchInput } from "../InputField/SearchInput";
 import { NetworkStatusPill } from "./NetworkStatusPill";
 import { CurrentDatePill } from "./CurrentDatePill";
+import { CentrifugoStatusPill } from "./CentrifugoStatusPill";
+import { useQuery } from "@tanstack/react-query";
+import { useAuthStore } from "../../lib/authStore";
+import { apiClient } from "../../lib/apiClient";
+import { User } from "lucide-react";
 
 import "../../Styles/PosNavigation.css";
 
@@ -232,6 +237,25 @@ export function PosHeader({
   };
 
   // ==========================================
+  // AUTH & HOTEL PROFILE
+  // ==========================================
+
+  const user = useAuthStore((state) => state.user);
+  const tenantId = useAuthStore((state) => state.tenantId);
+
+  const { data: hotelData } = useQuery({
+    queryKey: ["hotelProfile", tenantId],
+    queryFn: async () => {
+      const res = await apiClient.get<{ id: string; name: string }>("/hotel");
+      return res.data;
+    },
+    staleTime: 1000 * 60 * 30, // 30 minutes cache
+    enabled: !!tenantId,
+  });
+
+  const hotelName = hotelData?.name || "Grand Horizon Hotel & Restaurant";
+
+  // ==========================================
   // HEADER UI
   // ==========================================
 
@@ -239,7 +263,7 @@ export function PosHeader({
     <Header
       headerRef={headerRef}
       variant="billing"
-      title="GRAND HORIZON"
+      title={hotelName}
       titleClassName="sr-only"
       className="urqr-billing-header"
 
@@ -271,7 +295,7 @@ export function PosHeader({
             size="md"
             variant="solid"
             showText={true}
-            label="GRAND HORIZON"
+            label={hotelName}
             subLabel=""
             className="urqr-billing-brand-logo"
           />
@@ -354,7 +378,22 @@ export function PosHeader({
       }
 
       actions={
-        <div className="urqr-billing-header-actions">
+        <div className="urqr-billing-header-actions flex items-center gap-2">
+          {user && (
+            <div
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-alt border border-border text-xs text-text font-medium"
+              aria-label={`Logged in as ${user.name}`}
+              data-testid="manager-identity-badge"
+            >
+              <User className="h-3.5 w-3.5 text-text-secondary" aria-hidden="true" />
+              <span className="font-semibold text-text">{user.name}</span>
+              <span className="text-[10px] uppercase tracking-wider text-text-secondary bg-surface px-1.5 py-0.5 rounded border border-border">
+                {user.role}
+              </span>
+            </div>
+          )}
+
+          <CentrifugoStatusPill />
 
           <NetworkStatusPill />
 

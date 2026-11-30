@@ -69,7 +69,8 @@ export const useManagerLogin = () => {
         }
       );
 
-      const { accessToken, refreshToken } = response.data;
+      const { accessToken, refreshToken, username: responseUsername } = response.data;
+      const username = responseUsername || data.username;
 
       // Day 3 Task 2 & 3: Parse JWT and store securely in Zustand
       setAuth(accessToken, refreshToken);
@@ -77,7 +78,7 @@ export const useManagerLogin = () => {
       setFeedback({
         isOpen: true,
         type: "success",
-        message: `Welcome, ${data.username}. Opening register…`,
+        message: `Welcome, ${username}. Opening register…`,
       });
 
       // Keep isSubmitting = true and spin for ~1.4 seconds before navigating
@@ -88,29 +89,51 @@ export const useManagerLogin = () => {
       let errorMessage = "Unable to connect to authentication server.";
 
       if (axios.isAxiosError(err)) {
-        if (err.response?.status === 401) {
-          errorMessage = "Unable to sign in. Check your credentials and try again.";
+        const status = err.response?.status;
+        const responseData = err.response?.data as { message?: string; code?: string } | undefined;
+        const serverMessage = responseData?.message ? String(responseData.message) : "";
+        const serverCode = responseData?.code ? String(responseData.code) : "";
+
+        if (status === 423 || serverCode === "ACCOUNT_LOCKED" || /lock/i.test(serverMessage)) {
+          errorMessage = "Account is locked. Please contact your system administrator.";
           form.setValue("password", "", {
             shouldValidate: false,
             shouldDirty: false,
             shouldTouch: false,
           });
-          setIsSubmitting(false);
-        } else if (err.response?.data?.message) {
-          errorMessage = String(err.response.data.message);
-          setIsSubmitting(false);
-        } else if (err.code === "ECONNABORTED") {
+        } else if (status === 403 || serverCode === "ACCOUNT_DISABLED" || /disabled|inactive/i.test(serverMessage)) {
+          errorMessage = "Account is disabled. Please contact your manager.";
+          form.setValue("password", "", {
+            shouldValidate: false,
+            shouldDirty: false,
+            shouldTouch: false,
+          });
+        } else if (status === 429) {
+          errorMessage = "Too many failed login attempts. Please try again later.";
+        } else if (status === 401) {
+          errorMessage =
+            serverMessage && !/invalid credentials/i.test(serverMessage)
+              ? serverMessage
+              : "Unable to sign in. Check your credentials and try again.";
+          form.setValue("password", "", {
+            shouldValidate: false,
+            shouldDirty: false,
+            shouldTouch: false,
+          });
+        } else if (serverMessage) {
+          errorMessage = serverMessage;
+        } else if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT" || status === 504) {
           errorMessage = "Connection timed out. Please try again.";
-          setIsSubmitting(false);
+        } else if (status === 502 || status === 503) {
+          errorMessage = "Authentication service is currently unavailable. Please try again shortly.";
+        } else if (status && status >= 500) {
+          errorMessage = "Server error occurred. Please try again later.";
         } else if (!err.response) {
           errorMessage = "Unable to connect to authentication server. Please ensure the backend is running.";
-          setIsSubmitting(false);
-        } else {
-          setIsSubmitting(false);
         }
-      } else {
-        setIsSubmitting(false);
       }
+
+      setIsSubmitting(false);
 
       setFeedback({
         isOpen: true,

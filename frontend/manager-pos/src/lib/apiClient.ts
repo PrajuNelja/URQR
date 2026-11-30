@@ -1,10 +1,23 @@
 // src/lib/apiClient.ts
-import axios from "axios";
+import axios, { AxiosHeaders, type AxiosRequestConfig } from "axios";
+import { useAuthStore } from "./authStore";
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1",
   timeout: 10000,
 });
+
+// Helper to set authorization header across Axios versions and plain objects
+const setAuthHeader = (config: AxiosRequestConfig, token: string) => {
+  if (!config.headers) {
+    config.headers = new AxiosHeaders();
+  }
+  if (typeof config.headers.set === "function") {
+    config.headers.set("Authorization", `Bearer ${token}`);
+  } else {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+};
 
 // --- REFRESH QUEUE LOGIC ---
 let isRefreshing = false;
@@ -27,17 +40,26 @@ const processQueue = (error: unknown, token: string | null = null) => {
 // Request interceptor: inject tenant ID, Authorization token, and Tracing IDs
 apiClient.interceptors.request.use((config) => {
   const requestId = crypto.randomUUID();
-  config.headers.set("X-Request-ID", requestId);
-  config.headers.set("X-Correlation-ID", requestId);
+  if (typeof config.headers.set === "function") {
+    config.headers.set("X-Request-ID", requestId);
+    config.headers.set("X-Correlation-ID", requestId);
+  } else {
+    config.headers["X-Request-ID"] = requestId;
+    config.headers["X-Correlation-ID"] = requestId;
+  }
 
   const tenantId = localStorage.getItem("tenant_id");
   if (tenantId && tenantId !== "undefined") {
-    config.headers["X-Tenant-ID"] = tenantId;
+    if (typeof config.headers.set === "function") {
+      config.headers.set("X-Tenant-ID", tenantId);
+    } else {
+      config.headers["X-Tenant-ID"] = tenantId;
+    }
   }
   
   const token = localStorage.getItem("access_token");
   if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+    setAuthHeader(config, token);
   }
   
   return config;
@@ -51,18 +73,19 @@ apiClient.interceptors.response.use(
     const url: string = error.config?.url ?? "";
     const originalRequest = error.config;
 
-    // ⚠️ Do NOT redirect on 401 from the login endpoint itself
-    const isLoginCall = url.includes("/auth/login");
+    // Do NOT retry or refresh on auth endpoints (login/refresh)
+    const isAuthCall = url.includes("/auth/login") || url.includes("/auth/refresh");
 
-    if (status === 401 && !isLoginCall && !originalRequest._retry) {
+    if (status === 401 && !isAuthCall && originalRequest && !originalRequest._retry) {
       
-      // If we are already refreshing, put this request in the queue
+      // If we are already refreshing, queue this request
       if (isRefreshing) {
         return new Promise(function (resolve, reject) {
           failedQueue.push({ resolve, reject });
         })
           .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
+            originalRequest._retry = true;
+            setAuthHeader(originalRequest, token as string);
             return apiClient(originalRequest);
           })
           .catch((err) => {
@@ -92,10 +115,19 @@ apiClient.interceptors.response.use(
         if (newRefreshToken) {
           localStorage.setItem("refresh_token", newRefreshToken);
         }
+
+        // Also sync Zustand authStore if valid JWT
+        try {
+          useAuthStore.getState().setAuth(newToken, newRefreshToken);
+        } catch {
+          // ignore in tests or detached environments
+        }
         
-        // Update the original request's header
-        apiClient.defaults.headers.common.Authorization = `Bearer ${newToken}`;
-        originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        // Update global and original request headers
+        if (apiClient.defaults.headers.common) {
+          apiClient.defaults.headers.common.Authorization = `Bearer ${newToken}`;
+        }
+        setAuthHeader(originalRequest, newToken);
 
         // Resume queued requests
         processQueue(null, newToken);
@@ -104,12 +136,18 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
 
       } catch (refreshError) {
-        // If refresh fails, clear auth and log out
+        // If refresh fails, clear auth and notify session expiration
         processQueue(refreshError, null);
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
-        localStorage.removeItem("tenant_id");
-        window.location.href = "/login";
+        try {
+          useAuthStore.getState().clearAuth();
+        } catch {
+          localStorage.removeItem("access_token");
+          localStorage.removeItem("refresh_token");
+          localStorage.removeItem("tenant_id");
+        }
+        if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+          window.dispatchEvent(new CustomEvent("urqr:session-expired"));
+        }
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;
@@ -117,11 +155,17 @@ apiClient.interceptors.response.use(
     }
 
     // If it's a 401 but not a refreshable request, handle it
-    if (status === 401 && !isLoginCall) {
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("refresh_token");
-      localStorage.removeItem("tenant_id");
-      window.location.href = "/login";
+    if (status === 401 && !isAuthCall) {
+      try {
+        useAuthStore.getState().clearAuth();
+      } catch {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        localStorage.removeItem("tenant_id");
+      }
+      if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+        window.dispatchEvent(new CustomEvent("urqr:session-expired"));
+      }
     }
 
     return Promise.reject(error);

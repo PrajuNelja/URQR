@@ -11,6 +11,7 @@ import {
 
 import { PosHeader } from "../Header/PosHeader";
 import { PosSidebar } from "../SideBar/PosSidebar";
+import { ErrorBoundary } from "../ErrorBoundary/ErrorBoundary";
 
 import {
   PosLayoutContext,
@@ -106,7 +107,9 @@ export default function PosLayout() {
              : "flex-1 min-w-0 w-full overflow-y-auto"
           }
         >
-          <Outlet />
+          <ErrorBoundary>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
     </PosLayoutContext.Provider>

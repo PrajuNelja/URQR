@@ -234,7 +234,7 @@ export function CheckoutStatus({
 
       {status === "buffered" && (
         <>
-          <PosIcon name="wifi-off" size={60} className="text-warning-text" />
+          <PosIcon name="offline-buffered" size={60} className="text-warning-text" />
           <div role="status" aria-live="polite" className="space-y-3">
             <h2 className="text-xl font-bold text-primary">Order Saved Offline</h2>
             <p className="text-2xl font-bold text-primary">{formatINR(amountPaise)}</p>
