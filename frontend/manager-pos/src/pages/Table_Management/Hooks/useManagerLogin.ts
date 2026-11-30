@@ -78,7 +78,7 @@ export const useManagerLogin = () => {
       setFeedback({
         isOpen: true,
         type: "success",
-        message: `Welcome, ${data.username}. Opening register…`,
+        message: `Welcome, ${username}. Opening register…`,
       });
 
       // Keep isSubmitting = true and spin for ~1.4 seconds before navigating
