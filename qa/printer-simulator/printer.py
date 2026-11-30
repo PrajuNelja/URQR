@@ -51,6 +51,9 @@ def decode_escpos(data: bytes):
     if b"\x1d\x56" in data:
         print("[CMD] GS V        : Paper cut command")
 
+    if b"\x1b\x70\x00\x19\xfa" in data:
+        print("[CMD] ESC p 0 25 250: Cash-drawer kick pulse (pin 2)")
+
     if b"\x1b\x64" in data:
         print("[CMD] ESC d       : Feed n lines")
 

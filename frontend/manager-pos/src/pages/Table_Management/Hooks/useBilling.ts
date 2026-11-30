@@ -52,6 +52,7 @@ import {
 
 
 import { fetchOrderReceipt, type OrderPayload } from "../Components/Billing/orderApi";
+import { useAutoReceiptPrint } from "./useAutoReceiptPrint";
 
 // ==========================================
 // MAIN BILLING HOOK
@@ -83,6 +84,8 @@ export const useBilling = () => {
     mutateAsync: submitOrder,
     isPending: isCheckoutSubmitting,
   } = useOrderMutation();
+
+  const { printConfirmedReceipt } = useAutoReceiptPrint();
 
   // ==========================================
   // AUTOMATIC RECEIPT PRINTING
@@ -727,9 +730,10 @@ export const useBilling = () => {
             return true;
           }
           pendingReceipt.current = { orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId };
-          await loadConfirmedReceipt();
-          // Live physical printing is intentionally disabled until the bridge
-          // serializer supports backend taxes, discounts and business details.
+          const confirmedReceipt = await loadConfirmedReceipt();
+          if (confirmedReceipt) {
+            await printConfirmedReceipt(confirmedReceipt);
+          }
           return true;
         }
 
@@ -855,6 +859,7 @@ export const useBilling = () => {
       resetIdempotencyKey,
       clearCart,
       loadConfirmedReceipt,
+      printConfirmedReceipt,
       tenantId,
       storeId,
       token,
