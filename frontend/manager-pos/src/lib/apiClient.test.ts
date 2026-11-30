@@ -1,6 +1,11 @@
 // src/lib/apiClient.test.ts
 // @vitest-environment jsdom
-import { AxiosHeaders, type AxiosAdapter, AxiosError } from "axios";
+import {
+  AxiosHeaders,
+  type AxiosAdapter,
+  AxiosError,
+  type AxiosResponse,
+} from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "./apiClient";
 import axios from "axios";
@@ -144,17 +149,29 @@ describe("apiClient JWT Refresh Loop", () => {
     let initialFailures = 0;
     const originalAdapter = apiClient.defaults.adapter;
 
+    type RefreshTokenPayload = {
+      accessToken?: string;
+      refreshToken?: string;
+    };
+    const makeAxiosResponse = <T,>(data: T): AxiosResponse<T> => ({
+      data,
+      status: 200,
+      statusText: "OK",
+      headers: new AxiosHeaders(),
+      config: { headers: new AxiosHeaders() },
+    });
+
     // Delay controller for axios.post refresh call
-    let resolveRefreshPromise: (val: any) => void;
-    const refreshDeferred = new Promise((resolve) => {
+    let resolveRefreshPromise!: (val: AxiosResponse<RefreshTokenPayload>) => void;
+    const refreshDeferred = new Promise<AxiosResponse<RefreshTokenPayload>>((resolve) => {
       resolveRefreshPromise = resolve;
     });
 
     const refreshSpy = vi.spyOn(axios, "post").mockImplementation(async (url) => {
       if (typeof url === "string" && url.includes("/auth/refresh")) {
-        return refreshDeferred as any;
+        return refreshDeferred;
       }
-      return { data: {} } as any;
+      return makeAxiosResponse<RefreshTokenPayload>({});
     });
 
     apiClient.defaults.adapter = async (config) => {
@@ -192,12 +209,12 @@ describe("apiClient JWT Refresh Loop", () => {
     await new Promise((r) => setTimeout(r, 20));
 
     // Resolve the single refresh call
-    resolveRefreshPromise!({
-      data: {
+    resolveRefreshPromise(
+      makeAxiosResponse({
         accessToken: "refreshed-jwt-token-999",
         refreshToken: "rotated-refresh-token-999",
-      },
-    });
+      })
+    );
 
     const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
 
@@ -207,6 +224,7 @@ describe("apiClient JWT Refresh Loop", () => {
     expect(r1.data.success).toBe(true);
     expect(r2.data.success).toBe(true);
     expect(r3.data.success).toBe(true);
+    expect(initialFailures).toBe(3);
 
     // Assert only 1 refresh call was made across all 3 concurrent requests
     expect(refreshSpy).toHaveBeenCalledTimes(1);
@@ -252,7 +270,13 @@ describe("apiClient JWT Refresh Loop", () => {
         "401",
         undefined,
         {},
-        { status: 401, data: { message: "Invalid or expired refresh token" }, statusText: "Unauthorized", headers: {}, config: {} as any }
+        {
+          status: 401,
+          data: { message: "Invalid or expired refresh token" },
+          statusText: "Unauthorized",
+          headers: new AxiosHeaders(),
+          config: { headers: new AxiosHeaders() },
+        }
       )
     );
 

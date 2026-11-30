@@ -1,19 +1,38 @@
 // src/test/navigationResponsive.test.tsx
 // @vitest-environment jsdom
+import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { PosSidebar } from "../components/SideBar/PosSidebar";
 import { useAuthStore } from "../lib/authStore";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+interface MockRouterLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+  children?: ReactNode;
+  to: string;
+  activeProps?: unknown;
+  activeOptions?: unknown;
+}
+
 // Mock router navigate
 const mockNavigate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to, className, ...props }: any) => (
-    <a href={to} className={className} {...props}>
-      {children}
-    </a>
-  ),
+  Link: ({
+    children,
+    to,
+    className,
+    activeProps,
+    activeOptions,
+    ...props
+  }: MockRouterLinkProps) => {
+    void activeProps;
+    void activeOptions;
+    return (
+      <a href={to} className={className} {...props}>
+        {children}
+      </a>
+    );
+  },
   useNavigate: () => mockNavigate,
 }));
 

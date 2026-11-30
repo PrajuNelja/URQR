@@ -1,25 +1,10 @@
-import type { SVGProps } from 'react';
+import {
+  URQR_ICON_TONES,
+  type UrqrIconProps,
+  type UrqrIconTone,
+} from './urqrIconTokens';
 
-export const URQR_ICON_TONES = {
-  primary: 'var(--urqr-primary, #8B5E3C)',
-  primaryDark: 'var(--urqr-primary-dark, #5C3D26)',
-  text: 'var(--urqr-text, #3B2A1E)',
-  textSecondary: 'var(--urqr-text-secondary, #7A6A5A)',
-  success: 'var(--urqr-success, #3F6B3A)',
-  warning: 'var(--urqr-warning, #B45309)',
-  error: 'var(--urqr-error, #B91C1C)',
-  disabled: 'var(--urqr-disabled-text, #8E7F6C)',
-  onPrimary: 'var(--urqr-on-primary, #FFFFFF)',
-} as const;
-
-export type UrqrIconTone = keyof typeof URQR_ICON_TONES | 'inherit';
-
-export interface UrqrIconProps extends Omit<SVGProps<SVGSVGElement>, 'width' | 'height'> {
-  size?: number | string;
-  strokeWidth?: number | string;
-  /** Defaults to 'inherit' (currentColor), or pass any URQR THEME semantic token. */
-  tone?: UrqrIconTone;
-}
+export type { UrqrIconProps, UrqrIconTone };
 
 export function CashTenderIcon({ size = 24, strokeWidth = 1.35, tone = 'inherit', className, style, ...props }: UrqrIconProps) {
   const isDuotone = tone === 'primaryDark' || tone === 'primary';
@@ -308,18 +293,4 @@ export function VoidCartIcon({ size = 24, strokeWidth = 1.75, tone = 'inherit', 
   );
 }
 
-export const URQR_POS_ICONS = {
-  "urqr-payment-cash": CashTenderIcon,
-  "urqr-payment-card": CardPaymentIcon,
-  "urqr-payment-upi-qr": UpiQrIcon,
-  "urqr-status-cloud-sync": CloudSyncActiveIcon,
-  "urqr-status-offline-buffered": OfflineBufferedIcon,
-  "urqr-status-centrifugo-connected": CentrifugoConnectedIcon,
-  "urqr-status-printer-ready": PrinterReadyIcon,
-  "urqr-action-quick-search": QuickSearchIcon,
-  "urqr-action-cash-pay": CashPayIcon,
-  "urqr-action-print-last": PrintLastIcon,
-  "urqr-action-void-cart": VoidCartIcon,
-} as const;
-
-export type UrqrPosIconId = keyof typeof URQR_POS_ICONS;
+export type { UrqrPosIconId } from './urqrIconRegistry';

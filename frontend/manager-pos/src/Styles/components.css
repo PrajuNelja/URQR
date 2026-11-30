@@ -1840,6 +1840,12 @@
   white-space: nowrap;
 }
 
+.urqr-network-pill.urqr-centrifugo-pill {
+  width: auto;
+  min-width: 92px;
+  padding: 0 12px;
+}
+
 .urqr-network-pill__dot {
   width: 10px;
   height: 10px;
