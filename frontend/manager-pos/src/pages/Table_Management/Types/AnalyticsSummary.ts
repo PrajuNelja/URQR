@@ -1,14 +1,33 @@
 import { z } from "zod";
 
+/**
+ * Matches Spring Boot `DailySalesService.Report` returned by
+ * `GET /api/v1/reports/daily-sales?date=YYYY-MM-DD`.
+ */
+export const dailySalesReportSchema = z.object({
+  businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  currency: z.string().min(1),
+  startsAt: z.string().datetime({ offset: true }),
+  endsAt: z.string().datetime({ offset: true }),
+  totalPayments: z.number().nonnegative(),
+  ordersWithPayments: z.number().int().nonnegative(),
+});
+
+export type DailySalesReport = z.infer<typeof dailySalesReportSchema>;
+
 export const analyticsSummarySchema = z.object({
   grossSalesRevenue: z.number(),
   totalOrderCount: z.number().int(),
   averageOrderValue: z.number(),
-  totalTaxCollected: z.number(),
-  cgst: z.number(),
-  sgst: z.number(),
+  totalTaxCollected: z.number().optional(),
+  cgst: z.number().optional(),
+  sgst: z.number().optional(),
   taxableBase: z.number().optional(),
   exemptSales: z.number().optional(),
+  businessDate: z.string().optional(),
+  currency: z.string().optional(),
+  startsAt: z.string().optional(),
+  endsAt: z.string().optional(),
   trends: z
     .object({
       grossSalesRevenue: z.number().optional(),
@@ -20,3 +39,30 @@ export const analyticsSummarySchema = z.object({
 });
 
 export type AnalyticsSummary = z.infer<typeof analyticsSummarySchema>;
+
+/**
+ * Maps the backend `DailySalesService.Report` DTO to the frontend
+ * `AnalyticsSummary` view model. Tax breakdown fields default to 0 until
+ * the backend report endpoint exposes tax totals.
+ */
+export function mapDailySalesToAnalyticsSummary(
+  report: DailySalesReport,
+): AnalyticsSummary {
+  const averageOrderValue =
+    report.ordersWithPayments > 0
+      ? report.totalPayments / report.ordersWithPayments
+      : 0;
+
+  return analyticsSummarySchema.parse({
+    grossSalesRevenue: report.totalPayments,
+    totalOrderCount: report.ordersWithPayments,
+    averageOrderValue,
+    totalTaxCollected: 0,
+    cgst: 0,
+    sgst: 0,
+    businessDate: report.businessDate,
+    currency: report.currency,
+    startsAt: report.startsAt,
+    endsAt: report.endsAt,
+  });
+}

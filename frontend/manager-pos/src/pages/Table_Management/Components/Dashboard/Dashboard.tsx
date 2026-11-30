@@ -8,8 +8,11 @@ import { DashboardOrderDrawer } from "../../../../components/Dashboard/Dashboard
 import { DashboardDateRangeFilter } from "../../../../components/Dashboard/DashboardDateRangeFilter";
 import { downloadDashboardOrdersCsv } from "../../../../components/Dashboard/DashboardOrdersExport";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
-import { MOCK_ORDERS, MOCK_ORDERS_DB } from "../../Config/Dashboard.config";
-import { useAnalyticsSummary } from "./useAnalyticsSummary";
+import { MOCK_ORDERS } from "../../Config/Dashboard.config";
+import {
+  getAnalyticsErrorMessage,
+  useAnalyticsSummary,
+} from "./useAnalyticsSummary";
 import "../../../../Styles/Dashboard.css";
 
 export default function Dashboard() {
@@ -26,7 +29,7 @@ export default function Dashboard() {
   }, [isDark]);
 
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [selectedOrderId, setSelectedOrderId] = useState<string>("#ORD1284");
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -72,8 +75,6 @@ export default function Dashboard() {
     setSelectedOrderId(orderId);
     setDrawerOpen(true);
   };
-
-  const selectedOrder = MOCK_ORDERS_DB[selectedOrderId] || MOCK_ORDERS_DB["#ORD1284"];
 
   const handleApplyDateRange = (newFrom: string, newTo: string) => {
     navigate({
@@ -137,9 +138,9 @@ export default function Dashboard() {
           summary={summaryQuery.data}
           isLoading={summaryQuery.isPending || showSkeleton}
           error={
-            summaryQuery.error instanceof Error
-              ? summaryQuery.error.message
-              : "Sales summary is unavailable."
+            summaryQuery.error
+              ? getAnalyticsErrorMessage(summaryQuery.error)
+              : undefined
           }
           onRetry={() => void summaryQuery.refetch()}
         />
@@ -169,7 +170,7 @@ export default function Dashboard() {
 
       {/* ================= ORDER DETAIL DRAWER ================= */}
       <DashboardOrderDrawer
-        order={selectedOrder}
+        orderId={selectedOrderId}
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
       />

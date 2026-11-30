@@ -1,34 +1,100 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MOCK_ORDERS } from "../../pages/Table_Management/Config/Dashboard.config";
+import {
+  formatInr,
+  formatIstDate,
+  formatIstTime,
+  type BackendOrderStatus,
+  type BackendPaymentStatus,
+  type OrderView,
+} from "../../pages/Table_Management/Types/Orders";
+import {
+  getOrdersErrorMessage,
+  useOrdersList,
+} from "../../pages/Table_Management/Components/Dashboard/useOrders";
 import { downloadDashboardOrdersCsv } from "./DashboardOrdersExport";
 
 interface DashboardOrdersTableProps {
   onSelectOrder?: (orderId: string) => void;
 }
 
-type PaymentFilterMode = "all" | "cash" | "upi" | "others";
+type StatusFilterMode = "ALL" | BackendOrderStatus;
 
 interface FilterOption {
-  mode: PaymentFilterMode;
+  mode: StatusFilterMode;
   label: string;
   icon: string;
 }
 
 const filterOptions: FilterOption[] = [
-  { mode: "all", label: "All", icon: "select_all" },
-  { mode: "cash", label: "Cash", icon: "payments" },
-  { mode: "upi", label: "UPI", icon: "smartphone" },
-  { mode: "others", label: "Others", icon: "credit_card" },
+  { mode: "ALL", label: "All Statuses", icon: "select_all" },
+  { mode: "COMPLETED", label: "Completed", icon: "check_circle" },
+  { mode: "OPEN", label: "Open", icon: "pending" },
+  { mode: "CANCELLED", label: "Cancelled", icon: "cancel" },
 ];
 
-export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProps) {
+const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+
+function getOrderStatusBadge(status: BackendOrderStatus) {
+  switch (status) {
+    case "COMPLETED":
+      return {
+        label: "Completed",
+        container: "bg-[#EEF3E8] border-[#3F6B3A]/20 text-[#3F6B3A]",
+        dot: "bg-[#3F6B3A]",
+      };
+    case "OPEN":
+      return {
+        label: "Open",
+        container: "bg-[#FAF3E6] border-[#8B5E3C]/25 text-[#8B5E3C]",
+        dot: "bg-[#8B5E3C]",
+      };
+    case "CANCELLED":
+      return {
+        label: "Cancelled",
+        container: "bg-[#FDF1E1] border-[#B91C1C]/20 text-[#B91C1C]",
+        dot: "bg-[#B91C1C]",
+      };
+  }
+}
+
+function getPaymentStatusBadge(paymentStatus: BackendPaymentStatus) {
+  switch (paymentStatus) {
+    case "PAID":
+      return { label: "Paid", dot: "#3F6B3A" };
+    case "PARTIAL":
+      return { label: "Partial", dot: "#8B5E3C" };
+    case "UNPAID":
+      return { label: "Unpaid", dot: "#B91C1C" };
+  }
+}
+
+function summarizeItems(order: OrderView): string {
+  if (order.items.length === 0) return "No items";
+  const summary = order.items
+    .slice(0, 2)
+    .map((item) => `${item.quantity}x ${item.name}`)
+    .join(", ");
+  return order.items.length > 2
+    ? `${summary} +${order.items.length - 2} more`
+    : summary;
+}
+
+export function DashboardOrdersTable({
+  onSelectOrder,
+}: DashboardOrdersTableProps) {
   const [search, setSearch] = useState("");
-  const [currentMode, setCurrentMode] = useState<PaymentFilterMode>("all");
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("ALL");
+  const [page, setPage] = useState(0); // 0-indexed for Spring Data Pageable
+  const [pageSize, setPageSize] = useState<number>(10);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const dropdownBtnRef = useRef<HTMLButtonElement>(null);
+
+  const ordersQuery = useOrdersList({
+    page,
+    size: pageSize,
+    status: statusFilter === "ALL" ? undefined : statusFilter,
+  });
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -46,50 +112,42 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
     return () => document.removeEventListener("click", handleClickOutside);
   }, [dropdownOpen]);
 
-  const filteredOrders = useMemo(() => {
+  const rawOrders = useMemo(
+    () => ordersQuery.data?.content ?? [],
+    [ordersQuery.data?.content],
+  );
+  const totalElements = ordersQuery.data?.totalElements ?? 0;
+  const totalPages = Math.max(1, ordersQuery.data?.totalPages ?? 1);
+  const currentPage = ordersQuery.data?.number ?? page;
+
+  const visibleOrders = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return MOCK_ORDERS.filter((order) => {
-      let matchesMode = true;
-      const orderModeLower = order.paymentMode.toLowerCase();
-      if (currentMode === "cash") {
-        matchesMode = orderModeLower.includes("cash");
-      } else if (currentMode === "upi") {
-        matchesMode = orderModeLower.includes("upi");
-      } else if (currentMode === "others") {
-        matchesMode =
-          orderModeLower.includes("card") ||
-          orderModeLower.includes("other") ||
-          (!orderModeLower.includes("cash") && !orderModeLower.includes("upi"));
-      }
-
-      const text = `${order.orderId} ${order.items} ${order.date} ${order.paymentMode} ${order.status}`.toLowerCase();
-      const matchesSearch = query === "" || text.includes(query);
-
-      return matchesMode && matchesSearch;
+    if (!query) return rawOrders;
+    return rawOrders.filter((order) => {
+      const itemsText = order.items.map((item) => item.name).join(" ");
+      const haystack =
+        `${order.orderNumber} ${order.id} ${itemsText} ${order.status} ${order.paymentStatus}`.toLowerCase();
+      return haystack.includes(query);
     });
-  }, [currentMode, search]);
+  }, [rawOrders, search]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
-  const safeCurrentPage = Math.min(currentPage, totalPages);
-  const startIndex = (safeCurrentPage - 1) * pageSize;
-
-  const paginatedOrders = useMemo(() => {
-    return filteredOrders.slice(startIndex, startIndex + pageSize);
-  }, [filteredOrders, startIndex, pageSize]);
-
-  const getPaymentDotColor = (paymentMode: string) => {
-    const pm = paymentMode.toLowerCase();
-    if (pm.includes("upi")) return "#5C3D26";
-    if (pm.includes("card")) return "#8B5E3C";
-    return "#A68B75"; // cash
+  const handleExportCsv = () => {
+    const csvRows = visibleOrders.map((order) => ({
+      id: order.id,
+      date: formatIstDate(order.createdAt),
+      time: formatIstTime(order.createdAt),
+      orderId: order.orderNumber,
+      items: summarizeItems(order),
+      beforeTax: formatInr(order.subtotal),
+      afterTax: formatInr(order.grandTotal),
+      paymentMode: getPaymentStatusBadge(order.paymentStatus).label,
+      status: getOrderStatusBadge(order.status).label,
+    }));
+    downloadDashboardOrdersCsv(csvRows);
   };
 
-  const getPaymentLabel = (paymentMode: string) => {
-    const pm = paymentMode.toLowerCase();
-    if (pm.includes("upi")) return "UPI";
-    if (pm.includes("card")) return "Card";
-    return "Cash";
-  };
+  const rangeStart = totalElements > 0 ? currentPage * pageSize + 1 : 0;
+  const rangeEnd = Math.min((currentPage + 1) * pageSize, totalElements);
 
   return (
     <div className="bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl shadow-sm overflow-hidden mb-gutter-lg">
@@ -107,14 +165,12 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
             className="px-2.5 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] font-ticket-mono text-xs font-bold text-[#8B5E3C]"
             style={{ fontFamily: "'JetBrains Mono', monospace" }}
           >
-            {filteredOrders.length === 1
-              ? "1 Order"
-              : `${filteredOrders.length} Orders`}
+            {totalElements === 1 ? "1 Order" : `${totalElements} Orders`}
           </span>
         </div>
 
         <div className="flex items-center flex-wrap gap-2.5">
-          {/* Search + Filter Dropdown */}
+          {/* Search + Status Filter Dropdown */}
           <div className="relative flex items-center" id="orderSearchFilterWrapper">
             <span className="material-symbols-outlined absolute left-space-md text-[#7A6A5A] text-[18px] pointer-events-none">
               search
@@ -123,10 +179,7 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
               id="orderSearchInput"
               type="text"
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by Order ID, Items..."
               className="h-9 pl-9 pr-8 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] font-body-md text-xs text-[#3B2A1E] placeholder:text-[#7A6A5A] focus:outline-none focus:bg-[#FFFDF8] focus:border-[#8B5E3C] transition-all w-64"
             />
@@ -134,7 +187,7 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
               ref={dropdownBtnRef}
               id="orderFilterDropdownBtn"
               type="button"
-              aria-label="Filter payment modes"
+              aria-label="Filter order statuses"
               aria-expanded={dropdownOpen}
               onClick={() => setDropdownOpen((open) => !open)}
               className="absolute right-space-sm text-[#7A6A5A] hover:text-[#3B2A1E] flex items-center justify-center p-0.5 rounded cursor-pointer transition-colors"
@@ -144,7 +197,6 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
               </span>
             </button>
 
-            {/* Filter Dropdown Menu */}
             {dropdownOpen && (
               <div
                 ref={dropdownRef}
@@ -152,15 +204,15 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
                 className="absolute top-full right-0 mt-2 z-50 p-1.5 flex flex-col gap-1 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl shadow-[0_10px_25px_-5px_rgba(59,42,30,0.18)] min-w-[200px]"
               >
                 {filterOptions.map((opt) => {
-                  const isSelected = currentMode === opt.mode;
+                  const isSelected = statusFilter === opt.mode;
                   return (
                     <button
                       key={opt.mode}
                       type="button"
                       data-mode={opt.mode}
                       onClick={() => {
-                        setCurrentMode(opt.mode);
-                        setCurrentPage(1);
+                        setStatusFilter(opt.mode);
+                        setPage(0);
                         setDropdownOpen(false);
                       }}
                       className={`order-filter-item w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-xs transition-all cursor-pointer text-left ${
@@ -194,8 +246,9 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
           {/* Export CSV button */}
           <button
             type="button"
-            onClick={() => downloadDashboardOrdersCsv(MOCK_ORDERS)}
-            className="h-9 px-space-md bg-[#5C3D26] hover:bg-[#3B2A1E] text-[#FFFFFF] font-label-md text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+            disabled={visibleOrders.length === 0}
+            onClick={handleExportCsv}
+            className="h-9 px-space-md bg-[#5C3D26] hover:bg-[#3B2A1E] text-[#FFFFFF] font-label-md text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[16px]">download</span>
             <span>Export CSV</span>
@@ -208,13 +261,13 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
         <table className="w-full text-left border-collapse">
           <thead className="bg-[#FAF3E6] text-[#7A6A5A] font-label-sm text-[11px] uppercase tracking-wider border-b border-[#E4D8C3]">
             <tr>
-              <th className="py-3 px-space-md font-bold">Date</th>
-              <th className="py-3 px-space-md font-bold">Time</th>
+              <th className="py-3 px-space-md font-bold">Date (IST)</th>
+              <th className="py-3 px-space-md font-bold">Time (IST)</th>
               <th className="py-3 px-space-md font-bold">Order ID</th>
               <th className="py-3 px-space-md font-bold">Items</th>
               <th className="py-3 px-space-md font-bold text-right">Before Tax</th>
               <th className="py-3 px-space-md font-bold text-right">After Tax</th>
-              <th className="py-3 px-space-md font-bold">Payment Mode</th>
+              <th className="py-3 px-space-md font-bold">Payment</th>
               <th className="py-3 px-space-md font-bold text-center">Status</th>
               <th className="py-3 px-space-md font-bold text-center">Action</th>
             </tr>
@@ -223,7 +276,35 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
             id="orderTableBody"
             className="divide-y divide-[#E4D8C3]/60 text-xs font-body-md text-[#3B2A1E]"
           >
-            {filteredOrders.length === 0 ? (
+            {ordersQuery.isPending ? (
+              Array.from({ length: 5 }, (_, idx) => (
+                <tr key={idx} className="animate-pulse">
+                  <td colSpan={9} className="py-3.5 px-space-md">
+                    <div className="h-4 bg-[#FAF3E6] rounded w-full" />
+                  </td>
+                </tr>
+              ))
+            ) : ordersQuery.isError ? (
+              <tr id="orderErrorStateRow">
+                <td className="py-8 px-space-md text-center" colSpan={9}>
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <span className="material-symbols-outlined text-3xl text-[#B91C1C]">
+                      error_outline
+                    </span>
+                    <span className="text-sm font-semibold text-[#B91C1C]">
+                      {getOrdersErrorMessage(ordersQuery.error)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void ordersQuery.refetch()}
+                      className="mt-1 px-4 py-1.5 bg-[#5C3D26] text-white text-xs font-bold rounded-lg shadow-sm cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ) : visibleOrders.length === 0 ? (
               <tr id="orderEmptyStateRow">
                 <td className="py-8 px-space-md text-center" colSpan={9}>
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -231,87 +312,80 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
                       search_off
                     </span>
                     <span className="text-sm font-semibold text-[#7A6A5A]">
-                      No orders found for this payment mode.
+                      No orders found.
                     </span>
                     <span className="text-xs text-[#7A6A5A]/60">
-                      Try clearing the search query or switching back to 'All'.
+                      Try clearing the search query or switching status filter to &apos;All Statuses&apos;.
                     </span>
                   </div>
                 </td>
               </tr>
             ) : (
-              paginatedOrders.map((order) => {
-                const isCancelled = order.status.toLowerCase() === "cancelled";
+              visibleOrders.map((order) => {
+                const statusBadge = getOrderStatusBadge(order.status);
+                const paymentBadge = getPaymentStatusBadge(order.paymentStatus);
                 return (
                   <tr
-                    key={order.orderId}
-                    data-order-id={order.orderId}
-                    data-mode={order.paymentMode.toLowerCase()}
-                    onClick={() => onSelectOrder?.(order.orderId)}
+                    key={order.id}
+                    data-order-id={order.id}
+                    data-status={order.status}
+                    onClick={() => onSelectOrder?.(order.id)}
                     className="order-table-row hover:bg-[#FAF3E6]/60 transition-colors cursor-pointer"
                   >
                     <td className="py-3 px-space-md whitespace-nowrap font-medium">
-                      {order.date}
+                      {formatIstDate(order.createdAt)}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-[#7A6A5A]">
-                      {order.time}
+                      {formatIstTime(order.createdAt)}
                     </td>
                     <td
                       className="py-3 px-space-md whitespace-nowrap font-ticket-mono font-bold text-[#5C3D26]"
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {order.orderId}
+                      {order.orderNumber}
                     </td>
                     <td className="py-3 px-space-md font-medium text-[#3B2A1E]">
-                      {order.items}
+                      {summarizeItems(order)}
                     </td>
                     <td
                       className="py-3 px-space-md whitespace-nowrap text-right font-ticket-mono text-[#7A6A5A]"
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {order.beforeTax}
+                      {formatInr(order.subtotal)}
                     </td>
                     <td
                       className="py-3 px-space-md whitespace-nowrap text-right font-ticket-mono font-bold text-[#3B2A1E]"
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {order.afterTax}
+                      {formatInr(order.grandTotal)}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap">
                       <span className="inline-flex items-center gap-space-xs px-2 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[11px] font-medium text-[#7A6A5A]">
                         <span
                           className="w-1.5 h-1.5 rounded-full"
-                          style={{
-                            backgroundColor: getPaymentDotColor(order.paymentMode),
-                          }}
+                          style={{ backgroundColor: paymentBadge.dot }}
                         />
-                        {getPaymentLabel(order.paymentMode)}
+                        {paymentBadge.label}
                       </span>
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
                       <span
-                        className={`inline-flex items-center gap-space-xs px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${
-                          isCancelled
-                            ? "bg-[#FDF1E1] border-[#B91C1C]/20 text-[#B91C1C]"
-                            : "bg-[#EEF3E8] border-[#3F6B3A]/20 text-[#3F6B3A]"
-                        }`}
+                        className={`inline-flex items-center gap-space-xs px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadge.container}`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            isCancelled ? "bg-[#B91C1C]" : "bg-[#3F6B3A]"
-                          }`}
+                          className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`}
                         />
-                        {isCancelled ? "Cancelled" : "Completed"}
+                        {statusBadge.label}
                       </span>
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
                       <button
                         type="button"
-                        data-order-id={order.orderId}
+                        data-order-id={order.id}
                         title="View Order Check"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onSelectOrder?.(order.orderId);
+                          onSelectOrder?.(order.id);
                         }}
                         className="view-order-btn w-7 h-7 rounded hover:bg-[#FAF3E6] text-[#7A6A5A] hover:text-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer"
                       >
@@ -330,49 +404,68 @@ export function DashboardOrdersTable({ onSelectOrder }: DashboardOrdersTableProp
 
       {/* Pagination Footer */}
       <div className="p-space-md border-t border-[#E4D8C3] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#7A6A5A]">
-        <div>
-          Showing{" "}
-          <span className="font-bold text-[#3B2A1E]" id="paginationShowingRange">
-            {filteredOrders.length > 0
-              ? `${startIndex + 1}–${Math.min(startIndex + pageSize, filteredOrders.length)}`
-              : "0"}
-          </span>{" "}
-          of{" "}
-          <span className="font-bold text-[#3B2A1E]" id="paginationTotalCount">
-            {filteredOrders.length}
-          </span>{" "}
-          recorded transactions
+        <div className="flex items-center gap-3 flex-wrap">
+          <div>
+            Showing{" "}
+            <span className="font-bold text-[#3B2A1E]" id="paginationShowingRange">
+              {totalElements > 0 ? `${rangeStart}–${rangeEnd}` : "0"}
+            </span>{" "}
+            of{" "}
+            <span className="font-bold text-[#3B2A1E]" id="paginationTotalCount">
+              {totalElements}
+            </span>{" "}
+            recorded transactions
+          </div>
+          <label className="flex items-center gap-1.5">
+            <span>Rows:</span>
+            <select
+              aria-label="Rows per page"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(0);
+              }}
+              className="h-7 px-2 rounded border border-[#E4D8C3] bg-[#FAF3E6] text-[#3B2A1E] font-semibold text-xs cursor-pointer"
+            >
+              {PAGE_SIZE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+
         <div className="flex items-center gap-1">
           <button
             type="button"
-            disabled={safeCurrentPage <= 1}
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            disabled={currentPage <= 0}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
             className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Previous
           </button>
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => {
-            const isActive = pageNum === safeCurrentPage;
+          {Array.from({ length: totalPages }, (_, i) => i).map((pageIndex) => {
+            const isActive = pageIndex === currentPage;
             return (
               <button
-                key={pageNum}
+                key={pageIndex}
                 type="button"
-                onClick={() => setCurrentPage(pageNum)}
+                onClick={() => setPage(pageIndex)}
                 className={`w-7 h-7 rounded text-xs transition-colors cursor-pointer ${
                   isActive
                     ? "bg-[#5C3D26] text-[#FFFFFF] font-bold shadow-sm"
                     : "border border-[#E4D8C3] bg-[#FFFDF8] hover:bg-[#FAF3E6] text-[#3B2A1E] font-semibold"
                 }`}
               >
-                {pageNum}
+                {pageIndex + 1}
               </button>
             );
           })}
           <button
             type="button"
-            disabled={safeCurrentPage >= totalPages}
-            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            disabled={currentPage + 1 >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Next

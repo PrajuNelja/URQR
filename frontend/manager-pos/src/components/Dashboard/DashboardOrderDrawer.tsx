@@ -1,19 +1,65 @@
 import { useEffect, useState } from "react";
-import type { OrderDetail } from "../../pages/Table_Management/Types/Dashboard.types";
+import {
+  formatInr,
+  formatIstDateTime,
+  type BackendOrderStatus,
+  type BackendPaymentStatus,
+} from "../../pages/Table_Management/Types/Orders";
+import {
+  getOrdersErrorMessage,
+  useOrderDetail,
+} from "../../pages/Table_Management/Components/Dashboard/useOrders";
 
 interface DashboardOrderDrawerProps {
-  order: OrderDetail | null;
+  orderId: string | null;
   isOpen: boolean;
   onClose: () => void;
 }
 
+function getDrawerStatusStyles(status: BackendOrderStatus) {
+  switch (status) {
+    case "COMPLETED":
+      return {
+        label: "Completed",
+        badge: "bg-[#EEF3E8] border-[#3F6B3A]/25 text-[#3F6B3A]",
+        dot: "bg-[#3F6B3A]",
+      };
+    case "OPEN":
+      return {
+        label: "Open",
+        badge: "bg-[#FAF3E6] border-[#8B5E3C]/25 text-[#8B5E3C]",
+        dot: "bg-[#8B5E3C]",
+      };
+    case "CANCELLED":
+      return {
+        label: "Cancelled",
+        badge: "bg-[#FDF1E1] border-[#B91C1C]/25 text-[#B91C1C]",
+        dot: "bg-[#B91C1C]",
+      };
+  }
+}
+
+function getPaymentLabel(paymentStatus: BackendPaymentStatus) {
+  switch (paymentStatus) {
+    case "PAID":
+      return { label: "Paid", color: "#3F6B3A" };
+    case "PARTIAL":
+      return { label: "Partial", color: "#8B5E3C" };
+    case "UNPAID":
+      return { label: "Unpaid", color: "#B91C1C" };
+  }
+}
+
 export function DashboardOrderDrawer({
-  order,
+  orderId,
   isOpen,
   onClose,
 }: DashboardOrderDrawerProps) {
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
+
+  const detailQuery = useOrderDetail(orderId, isOpen);
+  const order = detailQuery.data;
 
   if (isOpen && !rendered) {
     setRendered(true);
@@ -46,9 +92,19 @@ export function DashboardOrderDrawer({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!rendered || !order) return null;
+  if (!rendered) return null;
 
-  const isCancelled = order.status === "Cancelled";
+  const statusStyle = order ? getDrawerStatusStyles(order.status) : null;
+  const paymentStyle = order ? getPaymentLabel(order.paymentStatus) : null;
+  const totalCgst = order
+    ? order.items.reduce((sum, item) => sum + item.cgst, 0)
+    : 0;
+  const totalSgst = order
+    ? order.items.reduce((sum, item) => sum + item.sgst, 0)
+    : 0;
+  const totalVat = order
+    ? order.items.reduce((sum, item) => sum + item.vat, 0)
+    : 0;
 
   return (
     <div
@@ -84,37 +140,40 @@ export function DashboardOrderDrawer({
                     id="drawerOrderId"
                     style={{ fontFamily: "'JetBrains Mono', monospace" }}
                   >
-                    {order.id}
+                    {order?.orderNumber ?? orderId ?? "Order"}
                   </span>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${
-                      isCancelled
-                        ? "bg-[#FDF1E1] border-[#B91C1C]/25 text-[#B91C1C]"
-                        : "bg-[#EEF3E8] border-[#3F6B3A]/25 text-[#3F6B3A]"
-                    }`}
-                    id="drawerStatusBadge"
-                  >
+                  {statusStyle && (
                     <span
-                      id="drawerStatusDot"
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isCancelled ? "bg-[#B91C1C]" : "bg-[#3F6B3A]"
-                      }`}
-                    />
-                    <span id="drawerStatusText">{order.status}</span>
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-xs text-[#7A6A5A] font-label-md">
-                  <span className="flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[15px] text-[#8B5E3C]">
-                      schedule
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${statusStyle.badge}`}
+                      id="drawerStatusBadge"
+                    >
+                      <span
+                        id="drawerStatusDot"
+                        className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`}
+                      />
+                      <span id="drawerStatusText">{statusStyle.label}</span>
                     </span>
-                    <span id="drawerDateTime">{order.date}</span>
-                  </span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1 font-semibold text-[#3B2A1E]" id="drawerTableService">
-                    {order.service}
-                  </span>
+                  )}
                 </div>
+                {order && (
+                  <div className="flex items-center gap-2 text-xs text-[#7A6A5A] font-label-md">
+                    <span className="flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[15px] text-[#8B5E3C]">
+                        schedule
+                      </span>
+                      <span id="drawerDateTime">
+                        {formatIstDateTime(order.createdAt)}
+                      </span>
+                    </span>
+                    <span>•</span>
+                    <span
+                      className="font-ticket-mono text-[11px] font-semibold text-[#3B2A1E]"
+                      id="drawerTableService"
+                    >
+                      {order.id}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Close Button */}
@@ -129,235 +188,256 @@ export function DashboardOrderDrawer({
               </button>
             </div>
 
-            {/* Meta Badges Strip */}
-            <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-[#E4D8C3]/60 text-xs">
-              <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
-                <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
-                  Payment
-                </span>
-                <span id="drawerPaymentMode" className="font-bold text-[#3B2A1E] truncate mt-0.5 flex items-center gap-1">
+            {order && paymentStyle && (
+              <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-[#E4D8C3]/60 text-xs">
+                <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
+                  <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
+                    Payment Status
+                  </span>
                   <span
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: order.paymentColor || "#5C3D26" }}
-                  />
-                  {order.paymentMode}
-                </span>
+                    id="drawerPaymentMode"
+                    className="font-bold text-[#3B2A1E] truncate mt-0.5 flex items-center gap-1"
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: paymentStyle.color }}
+                    />
+                    {paymentStyle.label}
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
+                  <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
+                    Updated (IST)
+                  </span>
+                  <span
+                    id="drawerTerminal"
+                    className="font-ticket-mono text-[11px] font-semibold text-[#3B2A1E] truncate mt-0.5"
+                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  >
+                    {formatIstDateTime(order.updatedAt)}
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
+                  <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
+                    Order Number
+                  </span>
+                  <span
+                    id="drawerCheckToken"
+                    className="font-ticket-mono text-[11px] font-bold text-[#8B5E3C] truncate mt-0.5"
+                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  >
+                    {order.orderNumber}
+                  </span>
+                </div>
               </div>
-              <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
-                <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
-                  Terminal
-                </span>
-                <span
-                  id="drawerTerminal"
-                  className="font-ticket-mono text-[11px] font-semibold text-[#3B2A1E] truncate mt-0.5"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {order.terminal}
-                </span>
-              </div>
-              <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
-                <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
-                  Token / Check
-                </span>
-                <span
-                  id="drawerCheckToken"
-                  className="font-ticket-mono text-[11px] font-bold text-[#8B5E3C] truncate mt-0.5"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {order.token}
-                </span>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Scrollable Content Body */}
           <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-5">
-            {/* Staff & Customer Section */}
-            <div className="flex items-center justify-between text-xs p-3 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3]">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-[#5C3D26] text-[#FFFFFF] flex items-center justify-center font-bold text-xs">
-                  <span className="material-symbols-outlined text-[16px]">person</span>
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
-                    Captain / Cashier
-                  </span>
-                  <span id="drawerCashier" className="font-bold text-[#3B2A1E]">{order.cashier}</span>
-                </div>
+            {detailQuery.isPending ? (
+              <div className="flex flex-col gap-3 animate-pulse" id="drawerLoadingState">
+                <div className="h-14 bg-[#FAF3E6] rounded-lg" />
+                <div className="h-32 bg-[#FAF3E6] rounded-xl" />
+                <div className="h-36 bg-[#FAF3E6] rounded-xl" />
               </div>
-              <div className="flex items-center gap-1.5 text-[#3F6B3A] font-semibold font-label-md">
-                <span className="w-2 h-2 rounded-full bg-[#3F6B3A]" />
-                <span>Register Reconciled</span>
-              </div>
-            </div>
-
-            {/* Itemized List Header */}
-            <div>
-              <div className="flex items-center justify-between mb-2.5">
-                <h4 className="font-title-md text-sm font-bold text-[#3B2A1E] uppercase tracking-wider font-label-sm flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[16px] text-[#8B5E3C]">
-                    restaurant_menu
-                  </span>
-                  Ordered Items (<span id="drawerItemCount">{order.items.length}</span>)
-                </h4>
-                <span
-                  className="text-[11px] font-ticket-mono text-[#7A6A5A]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  Qty × Rate = Total
-                </span>
-              </div>
-
-              {/* Items Table / Container */}
+            ) : detailQuery.isError ? (
               <div
-                className="border border-[#E4D8C3] rounded-xl overflow-hidden divide-y divide-[#E4D8C3]/70 bg-[#FFFDF8]"
-                id="drawerItemsList"
+                id="drawerErrorState"
+                className="p-6 bg-[#FAF3E6] border border-[#E4D8C3] rounded-xl text-center flex flex-col items-center gap-2"
               >
-                {order.items.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3.5 flex items-start justify-between gap-3 hover:bg-[#FAF3E6]/40 transition-colors"
-                  >
-                    <div className="flex flex-col gap-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-[#3B2A1E]">
-                          {item.name}
-                        </span>
-                        <span
-                          className="px-1.5 py-0.2 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[10px] font-bold text-[#8B5E3C]"
-                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                        >
-                          ×{item.qty}
-                        </span>
-                      </div>
-                      {item.note && (
-                        <p className="text-[11px] text-[#7A6A5A] italic">
-                          {item.note}
-                        </p>
-                      )}
-                      <span
-                        className="text-[10px] text-[#7A6A5A]"
-                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                      >
-                        Rate: {item.rate} each
+                <span className="material-symbols-outlined text-3xl text-[#B91C1C]">
+                  error_outline
+                </span>
+                <p className="text-sm font-semibold text-[#B91C1C]">
+                  {getOrdersErrorMessage(detailQuery.error)}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void detailQuery.refetch()}
+                  className="px-4 py-1.5 bg-[#5C3D26] text-white text-xs font-bold rounded-lg cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : order ? (
+              <>
+                {/* Staff & Cancel Reason Section */}
+                <div className="flex items-center justify-between text-xs p-3 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3]">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-full bg-[#5C3D26] text-[#FFFFFF] flex items-center justify-center font-bold text-xs">
+                      <span className="material-symbols-outlined text-[16px]">
+                        person
                       </span>
                     </div>
-                    <div
-                      className="text-right font-ticket-mono"
-                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                    >
-                      <span className="font-bold text-xs text-[#3B2A1E]">
-                        {item.total}
+                    <div className="flex flex-col">
+                      <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
+                        Captain / Cashier
+                      </span>
+                      <span id="drawerCashier" className="font-bold text-[#3B2A1E]">
+                        {order.createdBy || "POS Staff"}
                       </span>
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Financial Summary / Tax Breakdown Ledger */}
-            <div className="px-4.5 py-3 rounded-xl bg-[#FAF3E6]/90 border border-[#E4D8C3] flex flex-col gap-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-[#7A6A5A] font-medium">
-                  Subtotal (Net Items)
-                </span>
-                <span
-                  className="font-ticket-mono font-bold text-[#3B2A1E]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {order.subtotal}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
-                <span className="flex items-center gap-1.5">
-                  <span>CGST (2.5%)</span>
-                  <span
-                    className="text-[10px] px-1 rounded bg-[#FFFDF8] border border-[#E4D8C3]"
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                  >
-                    2.5%
-                  </span>
-                </span>
-                <span
-                  className="font-ticket-mono text-[#3B2A1E]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {order.cgst}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
-                <span className="flex items-center gap-1.5">
-                  <span>SGST (2.5%)</span>
-                  <span
-                    className="text-[10px] px-1 rounded bg-[#FFFDF8] border border-[#E4D8C3]"
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                  >
-                    2.5%
-                  </span>
-                </span>
-                <span
-                  className="font-ticket-mono text-[#3B2A1E]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {order.sgst}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
-                <span className="flex items-center gap-1.5">
-                  <span>Service Charge (5%)</span>
-                  <span
-                    className="text-[10px] px-1 rounded bg-[#FFFDF8] border border-[#E4D8C3]"
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                  >
-                    Hospitality
-                  </span>
-                </span>
-                <span
-                  className="font-ticket-mono text-[#3B2A1E]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {order.serviceCharge}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
-                <span>Round Off</span>
-                <span
-                  className="font-ticket-mono text-[#7A6A5A]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  ₹0.00
-                </span>
-              </div>
-
-              {/* Highlighted Grand Total Box */}
-              <div className="pt-3 mt-1 border-t border-[#E4D8C3] flex items-center justify-between p-3 rounded-lg bg-[#FFFDF8] border border-[#8B5E3C]/30 shadow-sm">
-                <div className="flex flex-col">
-                  <span className="text-xs uppercase font-bold text-[#5C3D26] tracking-wider">
-                    Grand Total (After Tax)
-                  </span>
-                  <span className="text-[11px] text-[#7A6A5A]">
-                    Inclusive of all statutory levies
-                  </span>
+                  <div className="flex items-center gap-1.5 text-[#3F6B3A] font-semibold font-label-md">
+                    <span className="w-2 h-2 rounded-full bg-[#3F6B3A]" />
+                    <span>Persisted Ledger</span>
+                  </div>
                 </div>
-                <span
-                  className="font-ticket-mono text-2xl font-bold text-[#5C3D26]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {order.grandTotal}
-                </span>
-              </div>
-            </div>
 
-            {/* Audit & Session Footnote */}
-            <div className="p-3 rounded-lg bg-[#FAF3E6]/40 border border-dashed border-[#E4D8C3] flex items-center gap-2.5 text-[11px] text-[#7A6A5A]">
-              <span className="material-symbols-outlined text-[18px] text-[#8B5E3C]">
-                verified
-              </span>
-              <span>
-                Invoice authenticated digitally under URQR POS fiscal ledger.
-                Settlement timestamp synchronized.
-              </span>
-            </div>
+                {order.cancelReason && (
+                  <div className="p-3 rounded-lg bg-[#FDF1E1] border border-[#B91C1C]/20 text-xs text-[#B91C1C]">
+                    <span className="font-bold">Cancel Reason:</span>{" "}
+                    {order.cancelReason}
+                  </div>
+                )}
+
+                {/* Itemized List Header */}
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h4 className="font-title-md text-sm font-bold text-[#3B2A1E] uppercase tracking-wider font-label-sm flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px] text-[#8B5E3C]">
+                        restaurant_menu
+                      </span>
+                      Ordered Items (
+                      <span id="drawerItemCount">{order.items.length}</span>)
+                    </h4>
+                    <span
+                      className="text-[11px] font-ticket-mono text-[#7A6A5A]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      Qty × Rate = Total
+                    </span>
+                  </div>
+
+                  {/* Items Table / Container */}
+                  <div
+                    className="border border-[#E4D8C3] rounded-xl overflow-hidden divide-y divide-[#E4D8C3]/70 bg-[#FFFDF8]"
+                    id="drawerItemsList"
+                  >
+                    {order.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3.5 flex items-start justify-between gap-3 hover:bg-[#FAF3E6]/40 transition-colors"
+                      >
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-xs text-[#3B2A1E]">
+                              {item.name}
+                            </span>
+                            <span
+                              className="px-1.5 py-0.2 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[10px] font-bold text-[#8B5E3C]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              ×{item.quantity}
+                            </span>
+                          </div>
+                          <span
+                            className="text-[10px] text-[#7A6A5A]"
+                            style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                          >
+                            Rate: {formatInr(item.price)} each
+                            {item.discount > 0
+                              ? ` • Discount: ${formatInr(item.discount)}`
+                              : ""}
+                          </span>
+                        </div>
+                        <div
+                          className="text-right font-ticket-mono"
+                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        >
+                          <span className="font-bold text-xs text-[#3B2A1E]">
+                            {formatInr(item.lineTotal)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Financial Summary / Tax Breakdown Ledger */}
+                <div className="px-4.5 py-3 rounded-xl bg-[#FAF3E6]/90 border border-[#E4D8C3] flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#7A6A5A] font-medium">
+                      Subtotal (Net Items)
+                    </span>
+                    <span
+                      className="font-ticket-mono font-bold text-[#3B2A1E]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(order.subtotal)}
+                    </span>
+                  </div>
+                  {order.discountTotal > 0 && (
+                    <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                      <span>Discounts</span>
+                      <span
+                        className="font-ticket-mono text-[#3B2A1E]"
+                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                      >
+                        -{formatInr(order.discountTotal)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                    <span>CGST</span>
+                    <span
+                      className="font-ticket-mono text-[#3B2A1E]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(totalCgst)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                    <span>SGST</span>
+                    <span
+                      className="font-ticket-mono text-[#3B2A1E]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(totalSgst)}
+                    </span>
+                  </div>
+                  {totalVat > 0 && (
+                    <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                      <span>VAT</span>
+                      <span
+                        className="font-ticket-mono text-[#3B2A1E]"
+                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                      >
+                        {formatInr(totalVat)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                    <span>Total Tax</span>
+                    <span
+                      className="font-ticket-mono text-[#3B2A1E]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(order.taxTotal)}
+                    </span>
+                  </div>
+
+                  {/* Highlighted Grand Total Box */}
+                  <div className="pt-3 mt-1 border-t border-[#E4D8C3] flex items-center justify-between p-3 rounded-lg bg-[#FFFDF8] border border-[#8B5E3C]/30 shadow-sm">
+                    <div className="flex flex-col">
+                      <span className="text-xs uppercase font-bold text-[#5C3D26] tracking-wider">
+                        Grand Total (After Tax)
+                      </span>
+                      <span className="text-[11px] text-[#7A6A5A]">
+                        Inclusive of all statutory levies
+                      </span>
+                    </div>
+                    <span
+                      className="font-ticket-mono text-2xl font-bold text-[#5C3D26]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(order.grandTotal)}
+                    </span>
+                  </div>
+                </div>
+              </>
+            ) : null}
           </div>
 
           {/* Action Footer */}
@@ -374,39 +454,9 @@ export function DashboardOrderDrawer({
               </button>
               <button
                 type="button"
-                id="drawerInvoiceBtn"
-                onClick={() => alert("Tax Invoice PDF prepared for download.")}
-                className="flex-1 py-2.5 px-4 bg-[#FAF3E6] hover:bg-[#E4D8C3]/50 text-[#3B2A1E] border border-[#E4D8C3] rounded-lg font-label-md text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[17px] text-[#8B5E3C]">
-                  description
-                </span>
-                <span>Tax Invoice PDF</span>
-              </button>
-            </div>
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <button
-                type="button"
-                id="drawerVoidBtn"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "Are you sure you want to void this transaction check? Manager PIN required.",
-                    )
-                  ) {
-                    alert("Void request routed for manager authorization.");
-                  }
-                }}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#B91C1C] hover:bg-[#FDF1E1] transition-colors flex items-center gap-1 cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[15px]">block</span>
-                <span>Refund / Void Check</span>
-              </button>
-              <button
-                type="button"
                 id="drawerDismissBtn"
                 onClick={onClose}
-                className="px-4 py-1.5 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-[#7A6A5A] hover:text-[#3B2A1E] hover:bg-[#E4D8C3]/40 text-xs font-semibold transition-all cursor-pointer"
+                className="px-4 py-2.5 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-[#7A6A5A] hover:text-[#3B2A1E] hover:bg-[#E4D8C3]/40 text-xs font-semibold transition-all cursor-pointer"
               >
                 Close
               </button>
@@ -416,4 +466,4 @@ export function DashboardOrderDrawer({
       </div>
     </div>
   );
-};
+}

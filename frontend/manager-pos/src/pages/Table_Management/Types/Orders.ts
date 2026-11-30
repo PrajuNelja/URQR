@@ -1,0 +1,147 @@
+import { z } from "zod";
+
+export const orderStatusSchema = z.enum(["OPEN", "COMPLETED", "CANCELLED"]);
+export type BackendOrderStatus = z.infer<typeof orderStatusSchema>;
+
+export const paymentStatusSchema = z.enum(["UNPAID", "PARTIAL", "PAID"]);
+export type BackendPaymentStatus = z.infer<typeof paymentStatusSchema>;
+
+/**
+ * Matches Spring Boot `PosOrderService.LineView`.
+ */
+export const orderLineViewSchema = z.object({
+  id: z.string(),
+  menuItemId: z.string().nullable().optional(),
+  name: z.string(),
+  price: z.number(),
+  quantity: z.number().int(),
+  discount: z.number(),
+  cgst: z.number(),
+  sgst: z.number(),
+  vat: z.number(),
+  lineTotal: z.number(),
+});
+
+export type OrderLineView = z.infer<typeof orderLineViewSchema>;
+
+/**
+ * Matches Spring Boot `PosOrderService.OrderView`.
+ */
+export const orderViewSchema = z.object({
+  id: z.string(),
+  orderNumber: z.string(),
+  status: orderStatusSchema,
+  paymentStatus: paymentStatusSchema,
+  subtotal: z.number(),
+  discountTotal: z.number(),
+  taxTotal: z.number(),
+  grandTotal: z.number(),
+  createdBy: z.string().nullable().optional(),
+  cancelReason: z.string().nullable().optional(),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+  eventId: z.string().nullable().optional(),
+  items: z.array(orderLineViewSchema),
+});
+
+export type OrderView = z.infer<typeof orderViewSchema>;
+
+const springPageMetaSchema = z.object({
+  size: z.number().int(),
+  number: z.number().int(),
+  totalElements: z.number().int(),
+  totalPages: z.number().int(),
+});
+
+/**
+ * Matches Spring Data `Page<OrderView>` (supports both classic top-level
+ * fields and Spring Boot `VIA_DTO` nested `page` object).
+ */
+export const ordersPageSchema = z
+  .object({
+    content: z.array(orderViewSchema),
+    number: z.number().int().optional(),
+    size: z.number().int().optional(),
+    totalElements: z.number().int().optional(),
+    totalPages: z.number().int().optional(),
+    first: z.boolean().optional(),
+    last: z.boolean().optional(),
+    empty: z.boolean().optional(),
+    page: springPageMetaSchema.optional(),
+  })
+  .transform((raw) => {
+    const number = raw.page?.number ?? raw.number ?? 0;
+    const size = raw.page?.size ?? raw.size ?? raw.content.length;
+    const totalElements =
+      raw.page?.totalElements ?? raw.totalElements ?? raw.content.length;
+    const totalPages =
+      raw.page?.totalPages ??
+      raw.totalPages ??
+      Math.max(1, size > 0 ? Math.ceil(totalElements / size) : 1);
+
+    return {
+      content: raw.content,
+      number,
+      size,
+      totalElements,
+      totalPages,
+      first: raw.first ?? number === 0,
+      last: raw.last ?? number + 1 >= totalPages,
+      empty: raw.empty ?? raw.content.length === 0,
+    };
+  });
+
+export type OrdersPage = z.infer<typeof ordersPageSchema>;
+
+const istDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
+const istTimeFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+});
+
+const istDateTimeFormatter = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+});
+
+const inrCurrencyFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export function formatIstDate(isoTimestamp: string): string {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return isoTimestamp;
+  return istDateFormatter.format(date);
+}
+
+export function formatIstTime(isoTimestamp: string): string {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${istTimeFormatter.format(date)} IST`;
+}
+
+export function formatIstDateTime(isoTimestamp: string): string {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return isoTimestamp;
+  return `${istDateTimeFormatter.format(date)} IST`;
+}
+
+export function formatInr(amount: number): string {
+  return inrCurrencyFormatter.format(amount);
+}

@@ -50,6 +50,20 @@ $env:DURATION="30s"
 pnpm run test:k6
 ```
 
+### Live Backend Business-Endpoint Checks
+Set the live backend URL and credentials for an active hotel Manager account. The same Bearer access token returned by the login endpoint is used for menu and report requests. Order creation is disabled by default because it writes an order to the target hotel; enable it only against a suitable test tenant.
+
+```powershell
+$env:BASE_URL="https://your-backend-host"
+$env:K6_LIVE_BACKEND="true"
+$env:TEST_USERNAME="manager@example.com"
+$env:TEST_PASSWORD="your-private-test-password"
+$env:ENABLE_ORDER_SUBMISSION="true"
+pnpm run test:k6
+```
+
+Set `ENABLE_ORDER_SUBMISSION` to `"false"` (or leave it unset) to check login, menu items, and daily sales without creating orders. `REPORT_DATE` optionally selects the report's `YYYY-MM-DD` business date; otherwise the current UTC date is used. Live backend mode requires the native k6 CLI and never starts the fallback mock server. Do not commit credentials or place them in checked-in configuration files.
+
 ---
 
 ## 3. Reporting Pipeline
