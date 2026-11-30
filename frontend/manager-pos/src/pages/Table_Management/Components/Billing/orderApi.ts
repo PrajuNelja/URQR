@@ -84,8 +84,9 @@ export interface OrderResult {
 // UUID VALIDATION
 // ==========================================
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isValidBusinessId(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
 
 // ==========================================
 // MOCK MODE CHECK
@@ -94,7 +95,7 @@ const UUID_PATTERN =
 function isMockMode(): boolean {
   return (
     import.meta.env.DEV &&
-    import.meta.env.VITE_ENABLE_MSW !== "false" &&
+    import.meta.env.VITE_ENABLE_MOCKS === "true" &&
     !isTauriRuntime()
   );
 }
@@ -116,9 +117,9 @@ function validateLivePayload(
   }
 
   for (const item of payload.items) {
-    if (!UUID_PATTERN.test(item.menuItemId)) {
+    if (!isValidBusinessId(item.menuItemId)) {
       throw new Error(
-        "Invalid product ID. Checkout requires a valid backend menu item UUID."
+        "Invalid product ID. Checkout requires a valid backend menu item ID."
       );
     }
 
@@ -178,8 +179,7 @@ function isOrderView(
     value as Record<string, unknown>;
 
   return (
-    typeof data.id === "string" &&
-    UUID_PATTERN.test(data.id) &&
+    isValidBusinessId(data.id) &&
     typeof data.orderNumber === "string" &&
     data.orderNumber.trim().length > 0 &&
 

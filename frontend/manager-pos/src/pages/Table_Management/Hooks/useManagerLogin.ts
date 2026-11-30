@@ -69,10 +69,10 @@ export const useManagerLogin = () => {
         }
       );
 
-      const { accessToken } = response.data;
+      const { accessToken, refreshToken } = response.data;
 
       // Day 3 Task 2 & 3: Parse JWT and store securely in Zustand
-      setAuth(accessToken);
+      setAuth(accessToken, refreshToken);
 
       setFeedback({
         isOpen: true,
@@ -103,21 +103,8 @@ export const useManagerLogin = () => {
           errorMessage = "Connection timed out. Please try again.";
           setIsSubmitting(false);
         } else if (!err.response) {
-          // Backend is offline/unreachable: activate standalone demo mode
-          const DEMO_JWT =
-            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtYW5hZ2VyIiwidGVuYW50X2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJST0xFX01BTkFHRVIiLCJleHAiOjk5OTk5OTk5OTksInVzZXJuYW1lIjoibWFuYWdlciJ9.demo";
-          setAuth(DEMO_JWT);
-          setFeedback({
-            isOpen: true,
-            type: "success",
-            message: `Welcome, ${data.username || "Manager"}. Opening register…`,
-          });
-          // Spin for ~1.4s in demo mode before redirecting
-          await new Promise((resolve) => setTimeout(resolve, 1400));
-          void navigate({ to: search.redirect || "/pos/billing" }).catch(() => {
-            window.location.href = "/pos/billing";
-          });
-          return;
+          errorMessage = "Unable to connect to authentication server. Please ensure the backend is running.";
+          setIsSubmitting(false);
         } else {
           setIsSubmitting(false);
         }

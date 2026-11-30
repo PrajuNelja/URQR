@@ -60,6 +60,7 @@ describe("apiClient JWT Refresh Loop", () => {
     vi.stubGlobal("localStorage", {
       getItem: vi.fn((key) => {
         if (key === "access_token") return "old-expired-token";
+        if (key === "refresh_token") return "old-refresh-token";
         if (key === "tenant_id") return "tenant-1";
         return null;
       }),
@@ -109,8 +110,7 @@ describe("apiClient JWT Refresh Loop", () => {
     
     expect(refreshSpy).toHaveBeenCalledWith(
       expect.stringContaining("/auth/refresh"),
-      {},
-      expect.objectContaining({ withCredentials: true })
+      { refreshToken: "old-refresh-token" }
     );
 
     expect(localStorage.setItem).toHaveBeenCalledWith("access_token", "new-valid-token");

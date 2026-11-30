@@ -1,7 +1,10 @@
 export interface JwtPayload {
   sub: string;
-  tenant_id: string;
-  role: string;
+  uid?: string;
+  hotel_id?: string;
+  tenant_id?: string;
+  roles?: string[];
+  role?: string;
   exp: number;
   iat: number;
   username?: string;

@@ -31,7 +31,7 @@ apiClient.interceptors.request.use((config) => {
   config.headers.set("X-Correlation-ID", requestId);
 
   const tenantId = localStorage.getItem("tenant_id");
-  if (tenantId) {
+  if (tenantId && tenantId !== "undefined") {
     config.headers["X-Tenant-ID"] = tenantId;
   }
   
@@ -74,18 +74,24 @@ apiClient.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        // Call your refresh endpoint (Adjust URL if backend uses different path)
-        // Note: withCredentials is true because refresh tokens should be HTTP-only cookies
+        const refreshToken = localStorage.getItem("refresh_token");
+        if (!refreshToken) {
+          throw new Error("No refresh token available");
+        }
+
         const response = await axios.post(
           `${apiClient.defaults.baseURL}/auth/refresh`,
-          {},
-          { withCredentials: true } 
+          { refreshToken }
         );
 
         const newToken = response.data.accessToken;
+        const newRefreshToken = response.data.refreshToken;
         
         // Update LocalStorage
         localStorage.setItem("access_token", newToken);
+        if (newRefreshToken) {
+          localStorage.setItem("refresh_token", newRefreshToken);
+        }
         
         // Update the original request's header
         apiClient.defaults.headers.common.Authorization = `Bearer ${newToken}`;
@@ -101,6 +107,7 @@ apiClient.interceptors.response.use(
         // If refresh fails, clear auth and log out
         processQueue(refreshError, null);
         localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
         localStorage.removeItem("tenant_id");
         window.location.href = "/login";
         return Promise.reject(refreshError);
@@ -112,6 +119,7 @@ apiClient.interceptors.response.use(
     // If it's a 401 but not a refreshable request, handle it
     if (status === 401 && !isLoginCall) {
       localStorage.removeItem("access_token");
+      localStorage.removeItem("refresh_token");
       localStorage.removeItem("tenant_id");
       window.location.href = "/login";
     }
