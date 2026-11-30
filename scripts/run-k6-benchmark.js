@@ -19,6 +19,9 @@ const https = require('https');
 const { spawnSync } = require('child_process');
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:8080';
+const LIVE_BACKEND = process.env.K6_LIVE_BACKEND === 'true';
+const HAS_TEST_CREDENTIALS = Boolean(process.env.TEST_USERNAME && process.env.TEST_PASSWORD);
+const HAS_ANY_TEST_CREDENTIALS = Boolean(process.env.TEST_USERNAME || process.env.TEST_PASSWORD);
 const VUS = parseInt(process.env.VUS || '5', 10);
 const ITERATIONS = parseInt(process.env.ITERATIONS || '20', 10);
 const THRESHOLD_P95_MS = 200;
@@ -320,7 +323,8 @@ async function runBenchmark() {
 (async () => {
   const parsed = new URL(BASE_URL);
   const targetPort = parseInt(parsed.port || (parsed.protocol === 'https:' ? '443' : '80'), 10);
-  const mockServer = await startMockServerIfNeeded(targetPort);
+  const liveBackendMode = LIVE_BACKEND || HAS_ANY_TEST_CREDENTIALS || BASE_URL !== 'http://localhost:8080';
+  const mockServer = liveBackendMode ? null : await startMockServerIfNeeded(targetPort);
 
   const cleanup = () => {
     if (mockServer) {
@@ -331,6 +335,12 @@ async function runBenchmark() {
     }
   };
 
+  if (liveBackendMode && !HAS_TEST_CREDENTIALS) {
+    cleanup();
+    console.error('[FATAL] Live backend mode requires both TEST_USERNAME and TEST_PASSWORD.');
+    process.exit(1);
+  }
+
   if (checkNativeK6() && !process.argv.includes('--force-node')) {
     console.log('[INFO] Found native k6 CLI. Spawning k6 runner...');
     const k6Process = spawnSync('k6', ['run', path.join(__dirname, '..', 'qa', 'k6-tests', 'baseline.js')], {
@@ -339,6 +349,10 @@ async function runBenchmark() {
     });
     cleanup();
     process.exit(k6Process.status || 0);
+  } else if (liveBackendMode) {
+    cleanup();
+    console.error('[FATAL] Live backend mode requires the native k6 CLI; refusing to run the mock/Node benchmark.');
+    process.exit(1);
   } else {
     try {
       await runBenchmark();

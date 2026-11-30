@@ -14,5 +14,5 @@ packages:
   - "apps/*"
   - "packages/*"
 allowBuilds:
-  msw: set this to true or false
-  protobufjs: set this to true or false
+  msw: false
+  protobufjs: false

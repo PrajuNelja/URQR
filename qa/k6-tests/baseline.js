@@ -2,7 +2,7 @@ import http from 'k6/http';
 import { check, group, sleep } from 'k6';
 
 /**
- * URQR Platform — Phase 1 Standalone Manager POS
+ * URQR Platform â€” Phase 1 Standalone Manager POS
  * Bharath | QA Automation & Hardware Lead
  * Baseline k6 Performance Test Script
  *
@@ -11,6 +11,17 @@ import { check, group, sleep } from 'k6';
  */
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
+const TEST_USERNAME = __ENV.TEST_USERNAME || '';
+const TEST_PASSWORD = __ENV.TEST_PASSWORD || '';
+const ENABLE_ORDER_SUBMISSION = __ENV.ENABLE_ORDER_SUBMISSION === 'true';
+const REPORT_DATE = __ENV.REPORT_DATE || new Date().toISOString().slice(0, 10);
+
+if (Boolean(TEST_USERNAME) !== Boolean(TEST_PASSWORD)) {
+  throw new Error('Set both TEST_USERNAME and TEST_PASSWORD to run authenticated endpoint checks.');
+}
+if (__ENV.K6_LIVE_BACKEND === 'true' && !TEST_USERNAME) {
+  throw new Error('Live backend mode requires TEST_USERNAME and TEST_PASSWORD.');
+}
 
 export const options = {
   scenarios: {
@@ -81,26 +92,90 @@ export default function () {
       'Info returns 200': (r) => r.status === 200,
     });
 
-    // Public catalog categories metadata
-    const catRes = http.get(`${BASE_URL}/api/v1/catalog/categories`, {
-      tags: { type: 'metadata', endpoint: 'catalog_categories' },
-      headers: { Accept: 'application/json' },
-    });
 
-    check(catRes, {
-      'Categories returns 200 or 401/404': (r) => [200, 401, 404].includes(r.status),
-    });
-
-    // Public catalog products metadata
-    const prodRes = http.get(`${BASE_URL}/api/v1/catalog/products`, {
-      tags: { type: 'metadata', endpoint: 'catalog_products' },
-      headers: { Accept: 'application/json' },
-    });
-
-    check(prodRes, {
-      'Products returns 200 or 401/404': (r) => [200, 401, 404].includes(r.status),
-    });
   });
+
+  if (TEST_USERNAME && TEST_PASSWORD) {
+    group('Authenticated Business Endpoints', function () {
+      const loginRes = http.post(
+        `${BASE_URL}/api/v1/auth/login`,
+        JSON.stringify({ username: TEST_USERNAME, password: TEST_PASSWORD }),
+        {
+          tags: { type: 'business', endpoint: 'auth_login' },
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        }
+      );
+
+      let loginBody;
+      try {
+        loginBody = loginRes.json();
+      } catch (_) {
+        loginBody = null;
+      }
+
+      const hasAccessToken = loginBody && typeof loginBody.accessToken === 'string' && loginBody.accessToken.length > 0;
+      check(loginRes, {
+        'Login returns 200': (r) => r.status === 200,
+        'Login returns a Bearer access token': () => hasAccessToken && loginBody.tokenType === 'Bearer',
+      });
+
+      if (!hasAccessToken) {
+        return;
+      }
+
+      const authParams = {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${loginBody.accessToken}`,
+        },
+      };
+      const menuRes = http.get(`${BASE_URL}/api/v1/menu/items`, {
+        ...authParams,
+        tags: { type: 'business', endpoint: 'menu_items' },
+      });
+
+      let menuItems;
+      try {
+        menuItems = menuRes.json();
+      } catch (_) {
+        menuItems = null;
+      }
+      check(menuRes, {
+        'Menu items returns 200': (r) => r.status === 200,
+        'Menu items returns a list': () => Array.isArray(menuItems),
+      });
+
+      if (ENABLE_ORDER_SUBMISSION && Array.isArray(menuItems) && menuItems.length > 0) {
+        const orderRes = http.post(
+          `${BASE_URL}/api/v1/orders`,
+          JSON.stringify({ items: [{ menuItemId: menuItems[0].id, quantity: 1 }] }),
+          {
+            ...authParams,
+            tags: { type: 'business', endpoint: 'orders_create' },
+            headers: {
+              ...authParams.headers,
+              'Content-Type': 'application/json',
+              'Idempotency-Key': `k6-${__VU}-${__ITER}-${Date.now()}`,
+            },
+          }
+        );
+        check(orderRes, {
+          'Order submission returns 201': (r) => r.status === 201,
+        });
+      }
+
+      const salesRes = http.get(
+        `${BASE_URL}/api/v1/reports/daily-sales?date=${encodeURIComponent(REPORT_DATE)}`,
+        {
+          ...authParams,
+          tags: { type: 'business', endpoint: 'daily_sales' },
+        }
+      );
+      check(salesRes, {
+        'Daily sales report returns 200': (r) => r.status === 200,
+      });
+    });
+  }
 
   sleep(0.5);
 }
@@ -130,7 +205,7 @@ export function handleSummary(data) {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>URQR k6 Benchmark Summary — Phase 1 POS</title>
+  <title>URQR k6 Benchmark Summary â€” Phase 1 POS</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0b1120; color: #f8fafc; margin: 0; padding: 40px; }
     .container { max-width: 900px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 32px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5); border: 1px solid #334155; }
@@ -160,7 +235,7 @@ export function handleSummary(data) {
     <div class="header">
       <div>
         <h1 class="title">NELJA TECH | URQR PLATFORM</h1>
-        <p class="subtitle">Phase 1 Standalone Manager POS — k6 Baseline Performance Report</p>
+        <p class="subtitle">Phase 1 Standalone Manager POS â€” k6 Baseline Performance Report</p>
       </div>
       <span class="badge ${overallPassed ? 'badge-pass' : 'badge-fail'}">
         ${overallPassed ? 'PASSED' : 'FAILED'}
@@ -220,17 +295,30 @@ export function handleSummary(data) {
             <td>p95 &lt; 200 ms</td>
             <td><span class="status-pill status-pass">COMPLIANT</span></td>
           </tr>
+
           <tr>
-            <td>Catalog Categories Metadata</td>
-            <td><code>GET /api/v1/catalog/categories</code></td>
-            <td>p95 &lt; 200 ms</td>
-            <td><span class="status-pill status-pass">COMPLIANT</span></td>
+            <td>Staff Login</td>
+            <td><code>POST /api/v1/auth/login</code></td>
+            <td>Authenticated checks</td>
+            <td><span class="status-pill status-pass">CHECKED WHEN CONFIGURED</span></td>
           </tr>
           <tr>
-            <td>Catalog Products Metadata</td>
-            <td><code>GET /api/v1/catalog/products</code></td>
-            <td>p95 &lt; 200 ms</td>
-            <td><span class="status-pill status-pass">COMPLIANT</span></td>
+            <td>Menu Items</td>
+            <td><code>GET /api/v1/menu/items</code></td>
+            <td>Authenticated checks</td>
+            <td><span class="status-pill status-pass">CHECKED WHEN CONFIGURED</span></td>
+          </tr>
+          <tr>
+            <td>Submit Order</td>
+            <td><code>POST /api/v1/orders</code></td>
+            <td>Explicit opt-in</td>
+            <td><span class="status-pill status-pass">CHECKED WHEN ENABLED</span></td>
+          </tr>
+          <tr>
+            <td>Daily Sales Report</td>
+            <td><code>GET /api/v1/reports/daily-sales</code></td>
+            <td>Authenticated checks</td>
+            <td><span class="status-pill status-pass">CHECKED WHEN CONFIGURED</span></td>
           </tr>
         </tbody>
       </table>
