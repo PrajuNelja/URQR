@@ -391,7 +391,7 @@ export const useBilling = () => {
         .map((id) => {
           const dish = dishes.find(
             (product) =>
-              product.id === Number(id)
+              String(product.id) === id
           );
 
           if (!dish) return null;
@@ -400,7 +400,7 @@ export const useBilling = () => {
             dish,
 
             quantity:
-              cart[Number(id)],
+              cart[id],
           };
         })
         .filter(
