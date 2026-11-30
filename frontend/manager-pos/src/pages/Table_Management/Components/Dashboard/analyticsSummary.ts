@@ -3,25 +3,82 @@ import {
   dailySalesReportSchema,
   mapDailySalesToAnalyticsSummary,
   type AnalyticsSummary,
+  type DailySalesReport,
 } from "../../Types/AnalyticsSummary";
+
+const MAX_RANGE_DAYS = 31;
+
+function enumerateDateRange(from: string, to: string): string[] {
+  if (!from && !to) return [];
+  if (!from) return [to];
+  if (!to || from === to) return [from];
+
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    start > end
+  ) {
+    return [to];
+  }
+
+  const dates: string[] = [];
+  const cursor = new Date(start);
+  while (cursor <= end && dates.length < MAX_RANGE_DAYS) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+async function fetchSingleDailySales(
+  date: string,
+  signal?: AbortSignal,
+): Promise<DailySalesReport> {
+  const response = await apiClient.get<unknown>("/reports/daily-sales", {
+    params: { date },
+    signal,
+  });
+  return dailySalesReportSchema.parse(response.data);
+}
 
 /**
  * Fetches daily sales summary from `GET /api/v1/reports/daily-sales`.
  *
- * Note: `DailySalesController` only accepts a single `date` (`YYYY-MM-DD`)
- * query parameter (not `from`/`to`), so date-range callers pass `to || from`.
+ * `DailySalesController` accepts a single `date` (`YYYY-MM-DD`) query param.
+ * For single-day queries (`from === to`), one request is made. For multi-day
+ * ranges, each date in `[from, to]` (up to 31 days) is fetched and aggregated.
  */
 export async function getAnalyticsSummary(
   from: string,
   to: string,
   signal?: AbortSignal,
 ): Promise<AnalyticsSummary> {
-  const date = to || from;
-  const response = await apiClient.get<unknown>("/reports/daily-sales", {
-    params: { date },
-    signal,
-  });
+  const dates = enumerateDateRange(from, to);
+  if (dates.length <= 1) {
+    const report = await fetchSingleDailySales(dates[0] ?? (to || from), signal);
+    return mapDailySalesToAnalyticsSummary(report);
+  }
 
-  const report = dailySalesReportSchema.parse(response.data);
-  return mapDailySalesToAnalyticsSummary(report);
+  const reports = await Promise.all(
+    dates.map((date) => fetchSingleDailySales(date, signal)),
+  );
+
+  const totalPayments = reports.reduce((sum, r) => sum + r.totalPayments, 0);
+  const ordersWithPayments = reports.reduce(
+    (sum, r) => sum + r.ordersWithPayments,
+    0,
+  );
+  const first = reports[0];
+  const last = reports[reports.length - 1];
+
+  return mapDailySalesToAnalyticsSummary({
+    businessDate: last.businessDate,
+    currency: last.currency,
+    startsAt: first.startsAt,
+    endsAt: last.endsAt,
+    totalPayments,
+    ordersWithPayments,
+  });
 }

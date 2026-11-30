@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import type {} from "../../../../AppRouter";
 import { usePosLayout, usePosPageHeader } from "../../../../components/Layout/PosLayoutContext";
 import { DashboardKpiGrid } from "../../../../components/Dashboard/DashboardKpiGrid";
 import { DashboardBreakdown } from "../../../../components/Dashboard/DashboardBreakdown";
@@ -12,6 +13,8 @@ import {
   formatInr,
   formatIstDate,
   formatIstTime,
+  getTodayIstDate,
+  istDateRangeToUtcInstants,
 } from "../../Types/Orders";
 import { getOrders } from "./ordersApi";
 import {
@@ -39,15 +42,30 @@ export default function Dashboard() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const navigate = useNavigate();
+  const navigate = useNavigate({ from: "/pos/dashboard" });
   const search = useSearch({ from: "/pos/dashboard" });
-  const todayIst = useMemo(
-    () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
-    [],
-  );
+  const todayIst = useMemo(() => getTodayIstDate(), []);
   const from = search.from ?? todayIst;
   const to = search.to ?? todayIst;
   const summaryQuery = useAnalyticsSummary(from, to);
+  const [exporting, setExporting] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const heartbeatLabel = useMemo(() => {
+    if (summaryQuery.isFetching) return "Syncing...";
+    if (!summaryQuery.dataUpdatedAt) return "Waiting for sync";
+    const diffMinutes = Math.max(
+      0,
+      Math.floor((nowMs - summaryQuery.dataUpdatedAt) / 60_000),
+    );
+    if (diffMinutes === 0) return "Updated just now";
+    return `Updated ${diffMinutes}m ago`;
+  }, [nowMs, summaryQuery.dataUpdatedAt, summaryQuery.isFetching]);
 
   // Connect search, keyboard, skeleton, and theme to PosLayout's PosHeader
   const pageHeader = useMemo(() => ({
@@ -85,10 +103,42 @@ export default function Dashboard() {
     setDrawerOpen(true);
   };
 
+  const handleExportReport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const utcRange = istDateRangeToUtcInstants(from, to);
+      const page = await getOrders({
+        page: 0,
+        size: 100,
+        sort: "createdAt,desc",
+        from: utcRange.from,
+        to: utcRange.to,
+      });
+      const rows = page.content.map((order) => ({
+        id: order.id,
+        date: formatIstDate(order.createdAt),
+        time: formatIstTime(order.createdAt),
+        orderId: order.orderNumber,
+        items:
+          order.items.length === 0
+            ? "No items"
+            : order.items.map((i) => `${i.quantity}x ${i.name}`).join(", "),
+        beforeTax: formatInr(order.subtotal),
+        afterTax: formatInr(order.grandTotal),
+        paymentMode: order.paymentStatus,
+        status: order.status,
+      }));
+      downloadDashboardOrdersCsv(rows);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const handleApplyDateRange = (newFrom: string, newTo: string) => {
     navigate({
       to: "/pos/dashboard",
-      search: (prev: Record<string, unknown>) => ({
+      search: (prev) => ({
         ...prev,
         from: newFrom,
         to: newTo,
@@ -122,44 +172,20 @@ export default function Dashboard() {
             <div className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-[#FFFDF8] border border-[#E4D8C3] shadow-sm font-label-md text-xs text-[#7A6A5A]">
               <span className="w-2 h-2 rounded-full bg-[#3F6B3A] animate-ping" />
               <span className="w-2 h-2 -ml-3 rounded-full bg-[#3F6B3A]" />
-              <span>Updated 2m ago</span>
+              <span>{heartbeatLabel}</span>
             </div>
 
             {/* Export Report Button */}
             <button
               type="button"
-              onClick={() => {
-                void getOrders({
-                  page: 0,
-                  size: 100,
-                  from: from ? `${from}T00:00:00+05:30` : undefined,
-                  to: to ? `${to}T23:59:59+05:30` : undefined,
-                }).then((pageData) => {
-                  const rows = pageData.content.map((order) => ({
-                    id: order.id,
-                    date: formatIstDate(order.createdAt),
-                    time: formatIstTime(order.createdAt),
-                    orderId: order.orderNumber,
-                    items:
-                      order.items.length === 0
-                        ? "No items"
-                        : order.items
-                            .map((i) => `${i.quantity}x ${i.name}`)
-                            .join(", "),
-                    beforeTax: formatInr(order.subtotal),
-                    afterTax: formatInr(order.grandTotal),
-                    paymentMode: order.paymentStatus,
-                    status: order.status,
-                  }));
-                  downloadDashboardOrdersCsv(rows);
-                });
-              }}
-              className="h-10 px-space-md bg-[#8B5E3C] hover:bg-[#7A5132] text-[#FFFFFF] font-label-lg text-xs font-bold rounded-lg transition-all flex items-center gap-space-xs shadow-sm cursor-pointer"
+              disabled={exporting}
+              onClick={() => void handleExportReport()}
+              className="h-10 px-space-md bg-[#8B5E3C] hover:bg-[#7A5132] text-[#FFFFFF] font-label-lg text-xs font-bold rounded-lg transition-all flex items-center gap-space-xs shadow-sm cursor-pointer disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[18px]">
                 download
               </span>
-              <span>Export Report</span>
+              <span>{exporting ? "Exporting..." : "Export Report"}</span>
               <span className="material-symbols-outlined text-[16px]">
                 arrow_drop_down
               </span>

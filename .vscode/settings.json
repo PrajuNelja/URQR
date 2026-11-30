@@ -1,4 +1,5 @@
 {
   "css.lint.unknownAtRules": "ignore",
-  "workbench.localHistory.enabled": true
+  "workbench.localHistory.enabled": true,
+  "typescript.tsdk": "frontend/node_modules/typescript/lib"
 }

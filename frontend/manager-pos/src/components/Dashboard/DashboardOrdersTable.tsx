@@ -3,6 +3,7 @@ import {
   formatInr,
   formatIstDate,
   formatIstTime,
+  istDateRangeToUtcInstants,
   type BackendOrderStatus,
   type BackendPaymentStatus,
   type OrderView,
@@ -88,21 +89,32 @@ export function DashboardOrdersTable({
 }: DashboardOrdersTableProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("ALL");
-  const [page, setPage] = useState(0); // 0-indexed for Spring Data Pageable
+  const rangeKey = `${from ?? ""}:${to ?? ""}`;
+  const [pageState, setPageState] = useState({ rangeKey, page: 0 });
+  const page = pageState.rangeKey === rangeKey ? pageState.page : 0;
+  const setPage = (updater: number | ((prev: number) => number)) => {
+    setPageState((prev) => {
+      const current = prev.rangeKey === rangeKey ? prev.page : 0;
+      const next = typeof updater === "function" ? updater(current) : updater;
+      return { rangeKey, page: next };
+    });
+  };
   const [pageSize, setPageSize] = useState<number>(10);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const dropdownBtnRef = useRef<HTMLButtonElement>(null);
 
-  const fromIso = from ? `${from}T00:00:00+05:30` : undefined;
-  const toIso = to ? `${to}T23:59:59+05:30` : undefined;
+  const utcRange = useMemo(
+    () => istDateRangeToUtcInstants(from, to),
+    [from, to],
+  );
 
   const ordersQuery = useOrdersList({
     page,
     size: pageSize,
     status: statusFilter === "ALL" ? undefined : statusFilter,
-    from: fromIso,
-    to: toIso,
+    from: utcRange.from,
+    to: utcRange.to,
   });
 
   useEffect(() => {
