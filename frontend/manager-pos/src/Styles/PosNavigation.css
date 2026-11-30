@@ -129,10 +129,11 @@
   top: var(--pos-header-height, 72px);
   width: var(--pos-sidebar-width);
 }
-.dashboard-shell.urqr-billing-screen > .urqr-billing-workspace {
+.dashboard-shell.urqr-billing-screen .urqr-billing-workspace {
   margin-left: 0;
   width: 100%;
   min-width: 0;
+  height: 100%;
   flex: 1 1 0%;
   grid-template-columns: minmax(0, 1fr) 380px;
 }

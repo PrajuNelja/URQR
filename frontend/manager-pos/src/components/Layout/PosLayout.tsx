@@ -103,7 +103,7 @@ export default function PosLayout() {
         <main
           className={
             isBilling
-              ? "urqr-billing-main"
+              ? "urqr-billing-main flex-1 min-h-0 min-w-0 w-full flex flex-col h-[calc(100dvh-var(--pos-header-height,72px))] overflow-hidden"
              : "flex-1 min-w-0 w-full overflow-y-auto"
           }
         >
