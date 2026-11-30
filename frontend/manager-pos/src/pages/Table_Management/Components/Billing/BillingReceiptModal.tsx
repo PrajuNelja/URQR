@@ -68,7 +68,7 @@ export function BillingReceiptModal({
     reprintState?.orderId === receipt?.orderId ? reprintState : null;
 
   const handlePrintAction = async () => {
-    if (!receipt || receipt.backendReceipt || isPrinting) return;
+    if (!receipt || isPrinting) return;
 
     setIsPrinting(true);
     try {
@@ -381,9 +381,8 @@ export function BillingReceiptModal({
               size="md"
               className="flex-1"
               onClick={() => void handlePrintAction()}
-              disabled={!receipt || Boolean(receipt.backendReceipt) || isPrinting}
+              disabled={!receipt || isPrinting}
               aria-label="Reprint receipt"
-              title={receipt?.backendReceipt ? "Live printing requires verified bridge data support" : undefined}
             >
               {isPrinting ? "Printing..." : "Print receipt"}
             </Button>
