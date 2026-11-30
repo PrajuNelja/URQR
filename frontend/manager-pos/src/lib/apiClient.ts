@@ -1,5 +1,5 @@
 // src/lib/apiClient.ts
-import axios from "axios";
+import axios, { AxiosHeaders, type AxiosRequestConfig } from "axios";
 import { useAuthStore } from "./authStore";
 
 export const apiClient = axios.create({
@@ -8,9 +8,9 @@ export const apiClient = axios.create({
 });
 
 // Helper to set authorization header across Axios versions and plain objects
-const setAuthHeader = (config: any, token: string) => {
+const setAuthHeader = (config: AxiosRequestConfig, token: string) => {
   if (!config.headers) {
-    config.headers = {};
+    config.headers = new AxiosHeaders();
   }
   if (typeof config.headers.set === "function") {
     config.headers.set("Authorization", `Bearer ${token}`);

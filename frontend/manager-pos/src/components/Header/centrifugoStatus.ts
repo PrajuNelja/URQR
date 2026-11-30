@@ -17,6 +17,6 @@ export function getCentrifugoStatusPresentation(
       return { label: "Reconnecting", tone: "warning" };
     case "disconnected":
     default:
-      return { label: "Sync Disconnected", tone: "disconnected" };
+      return { label: "Sync", tone: "disconnected" };
   }
 }
