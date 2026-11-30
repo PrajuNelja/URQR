@@ -81,18 +81,16 @@ export default function () {
     });
   });
 
-  // 2. Metadata & Service Info Endpoints
+  // 2. Composite Actuator Health Endpoint (publicly permitted in SecurityConfig)
   group('Metadata Endpoints', function () {
-    const infoRes = http.get(`${BASE_URL}/actuator/info`, {
-      tags: { type: 'metadata', endpoint: 'info' },
+    const healthRes = http.get(`${BASE_URL}/actuator/health`, {
+      tags: { type: 'metadata', endpoint: 'health' },
       headers: { Accept: 'application/json' },
     });
 
-    check(infoRes, {
-      'Info returns 200': (r) => r.status === 200,
+    check(healthRes, {
+      'Health returns 200': (r) => r.status === 200,
     });
-
-
   });
 
   if (TEST_USERNAME && TEST_PASSWORD) {
@@ -290,8 +288,8 @@ export function handleSummary(data) {
             <td><span class="status-pill status-pass">COMPLIANT</span></td>
           </tr>
           <tr>
-            <td>Actuator Info / Build Metadata</td>
-            <td><code>GET /actuator/info</code></td>
+            <td>Actuator Health Summary</td>
+            <td><code>GET /actuator/health</code></td>
             <td>p95 &lt; 200 ms</td>
             <td><span class="status-pill status-pass">COMPLIANT</span></td>
           </tr>
