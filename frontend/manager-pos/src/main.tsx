@@ -1,16 +1,14 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { registerSW } from 'virtual:pwa-register'; // <-- ADDED
-
+import { registerSW } from "virtual:pwa-register";
 
 import App from "./App";
 import "./index.css";
 import { queryClient } from "./queryClient";
 import { isTauriRuntime } from "./lib/bridge/bridgeClient";
 
-// Register PWA Service Worker
-registerSW({ immediate: true }); // <-- ADDED
+registerSW({ immediate: true });
 
 const rootElement = document.getElementById("root");
 
@@ -28,22 +26,34 @@ if (isTauriRuntime()) {
   );
 }
 
-// COMMENTED OUT: MSW is disabled for live backend integration
-// async function enableMocking() {
-//   if (import.meta.env.DEV && !isTauriRuntime()) {
-//     const { worker } = await import("./mocks/browser");
-// 
-//     await worker.start({
-//       onUnhandledRequest: "warn",
-//     });
-//   }
-// }
+async function enableMocking() {
+  const enableMSW =
+    import.meta.env.DEV &&
+    import.meta.env.VITE_ENABLE_MOCKS === "true" &&
+    !isTauriRuntime();
 
-// CHANGED: Removed enableMocking().then(...) and rendering directly now
-createRoot(rootElement).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+  if (enableMSW) {
+    const { worker } = await import("./mocks/browser");
+
+    await worker.start({
+      onUnhandledRequest: "warn",
+    });
+
+    console.info("[API MODE] Mock backend enabled");
+  } else {
+    console.info(
+      "[API MODE] Live backend:",
+      import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1",
+    );
+  }
+}
+
+enableMocking().then(() => {
+  createRoot(rootElement).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+});
