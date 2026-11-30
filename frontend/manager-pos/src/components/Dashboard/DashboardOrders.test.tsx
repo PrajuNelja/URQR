@@ -197,9 +197,28 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
         empty: false,
       }));
 
-    render(<DashboardOrdersTable onSelectOrder={vi.fn()} />, {
-      wrapper: createWrapper(client),
-    });
+    render(
+      <DashboardOrdersTable
+        from="2026-11-26"
+        to="2026-11-26"
+        onSelectOrder={vi.fn()}
+      />,
+      {
+        wrapper: createWrapper(client),
+      },
+    );
+
+    await waitFor(() =>
+      expect(getOrdersSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 0,
+          size: 10,
+          from: new Date("2026-11-26T00:00:00.000+05:30").toISOString(),
+          to: new Date("2026-11-26T23:59:59.999+05:30").toISOString(),
+        }),
+        expect.any(AbortSignal),
+      ),
+    );
 
     await waitFor(() =>
       expect(screen.getByText("ORD-ORDGRA001")).toBeTruthy(),

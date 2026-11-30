@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
 import { ZodError } from "zod";
@@ -25,6 +26,10 @@ const VERIFIED_BACKEND_RESPONSE = {
 
 describe("dailySalesReportSchema & analyticsSummary", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
     vi.restoreAllMocks();
   });
 
@@ -82,17 +87,35 @@ describe("dailySalesReportSchema & analyticsSummary", () => {
     expect(result.totalOrderCount).toBe(42);
   });
 
-  it("uses the end date for date-range requests because backend only accepts ?date=", async () => {
+  it("aggregates daily-sales responses across all dates in a multi-day range", async () => {
     const getSpy = vi
       .spyOn(apiClient, "get")
-      .mockResolvedValue({ data: VERIFIED_BACKEND_RESPONSE });
+      .mockImplementation(async (_url, config) => {
+        const date = (config?.params as { date?: string })?.date ?? "2026-11-26";
+        return {
+          data: {
+            ...VERIFIED_BACKEND_RESPONSE,
+            businessDate: date,
+            totalPayments: date === "2026-11-25" ? 5000 : 12500,
+            ordersWithPayments: date === "2026-11-25" ? 10 : 42,
+          },
+        };
+      });
 
-    await getAnalyticsSummary("2026-11-20", "2026-11-26");
+    const result = await getAnalyticsSummary("2026-11-25", "2026-11-26");
 
-    expect(getSpy).toHaveBeenCalledWith("/reports/daily-sales", {
+    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(getSpy).toHaveBeenNthCalledWith(1, "/reports/daily-sales", {
+      params: { date: "2026-11-25" },
+      signal: undefined,
+    });
+    expect(getSpy).toHaveBeenNthCalledWith(2, "/reports/daily-sales", {
       params: { date: "2026-11-26" },
       signal: undefined,
     });
+    expect(result.grossSalesRevenue).toBe(17500);
+    expect(result.totalOrderCount).toBe(52);
+    expect(result.averageOrderValue).toBeCloseTo(17500 / 52, 6);
   });
 
   it("throws an understandable ZodError when backend response is invalid", async () => {
@@ -136,7 +159,7 @@ describe("MSW handler contract verification", () => {
     const summary = await getAnalyticsSummary("2026-11-20", "2026-11-26");
     expect(summary.businessDate).toBe("2026-11-26");
     expect(summary.currency).toBe("INR");
-    expect(summary.grossSalesRevenue).toBe(184650.0);
-    expect(summary.totalOrderCount).toBe(1428);
+    expect(summary.grossSalesRevenue).toBe(184650.0 * 7);
+    expect(summary.totalOrderCount).toBe(1428 * 7);
   });
 });

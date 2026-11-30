@@ -8,12 +8,6 @@ interface DashboardKpiGridProps {
   onRetry: () => void;
 }
 
-const currencyFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 0,
-});
-
 const auditCurrencyFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -92,12 +86,12 @@ export function DashboardKpiGrid({
     );
   }
 
-  const grossRev = summary.grossSalesRevenue ?? 184650;
-  const totalOrders = summary.totalOrderCount ?? 1428;
-  const aov = summary.averageOrderValue ?? 1293;
-  const totalTax = summary.totalTaxCollected ?? 16618;
-  const cgst = summary.cgst ?? 8309;
-  const sgst = summary.sgst ?? 8309;
+  const grossRev = summary.grossSalesRevenue ?? 0;
+  const totalOrders = summary.totalOrderCount ?? 0;
+  const aov = summary.averageOrderValue ?? 0;
+  const totalTax = summary.totalTaxCollected ?? 0;
+  const cgst = summary.cgst ?? 0;
+  const sgst = summary.sgst ?? 0;
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-6 relative">
@@ -116,7 +110,7 @@ export function DashboardKpiGrid({
             className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-4xl"
             style={{ fontFamily: "'JetBrains Mono', monospace" }}
           >
-            {currencyFormatter.format(grossRev)}
+            {auditCurrencyFormatter.format(grossRev)}
           </span>
         </div>
         <div className="flex items-center justify-between pt-1" />
@@ -170,7 +164,7 @@ export function DashboardKpiGrid({
             className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-4xl"
             style={{ fontFamily: "'JetBrains Mono', monospace" }}
           >
-            {currencyFormatter.format(aov)}
+            {auditCurrencyFormatter.format(aov)}
           </span>
           <span
             className="font-ticket-mono text-xs text-[#7A6A5A]"
@@ -221,7 +215,7 @@ export function DashboardKpiGrid({
               className="font-ticket-mono font-bold text-[#3B2A1E] leading-tight text-4xl"
               style={{ fontFamily: "'JetBrains Mono', monospace" }}
             >
-              {currencyFormatter.format(totalTax)}
+              {auditCurrencyFormatter.format(totalTax)}
             </span>
           </div>
           <div className="flex items-center justify-between pt-1 text-[#7A6A5A]" />
