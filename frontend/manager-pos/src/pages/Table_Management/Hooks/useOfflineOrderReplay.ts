@@ -6,7 +6,7 @@ import { submitOrder, type OrderPayload } from "../Components/Billing/orderApi";
 import { isTauriRuntime } from "../../../lib/bridge/bridgeClient";
 
 export function isLiveOrderMode(): boolean {
-  return !import.meta.env.DEV || import.meta.env.VITE_ENABLE_MSW === "false" || isTauriRuntime();
+  return !import.meta.env.DEV || import.meta.env.VITE_ENABLE_MOCKS !== "true" || isTauriRuntime();
 }
 
 // No HTTP response means the outcome is unknown, not that payment failed.
