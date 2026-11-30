@@ -4,6 +4,8 @@ import {
   mapDailySalesToAnalyticsSummary,
   type AnalyticsSummary,
   type DailySalesReport,
+  type PaymentBreakdownItem,
+  type PaymentMethodCategory,
 } from "../../Types/AnalyticsSummary";
 
 const MAX_RANGE_DAYS = 31;
@@ -73,6 +75,24 @@ export async function getAnalyticsSummary(
   const first = reports[0];
   const last = reports[reports.length - 1];
 
+  const hasBreakdown = reports.some((r) => Array.isArray(r.paymentBreakdown));
+  let aggregatedBreakdown: PaymentBreakdownItem[] | undefined;
+  if (hasBreakdown) {
+    const byMethod = new Map<PaymentMethodCategory, PaymentBreakdownItem>();
+    for (const r of reports) {
+      for (const item of r.paymentBreakdown ?? []) {
+        const existing = byMethod.get(item.method);
+        if (existing) {
+          existing.amount += item.amount;
+          existing.orderCount += item.orderCount;
+        } else {
+          byMethod.set(item.method, { ...item });
+        }
+      }
+    }
+    aggregatedBreakdown = Array.from(byMethod.values());
+  }
+
   return mapDailySalesToAnalyticsSummary({
     businessDate: last.businessDate,
     currency: last.currency,
@@ -80,5 +100,6 @@ export async function getAnalyticsSummary(
     endsAt: last.endsAt,
     totalPayments,
     ordersWithPayments,
+    paymentBreakdown: aggregatedBreakdown,
   });
 }

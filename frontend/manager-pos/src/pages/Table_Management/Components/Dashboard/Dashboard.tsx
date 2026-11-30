@@ -206,7 +206,16 @@ export default function Dashboard() {
         />
 
         {/* Secondary Analytics Row: 50% / 50% Split */}
-        <DashboardBreakdown />
+        <DashboardBreakdown
+          summary={summaryQuery.data}
+          isLoading={summaryQuery.isPending || showSkeleton}
+          error={
+            summaryQuery.error
+              ? getAnalyticsErrorMessage(summaryQuery.error)
+              : undefined
+          }
+          onRetry={() => void summaryQuery.refetch()}
+        />
 
         {/* Order Details Table Section */}
         <DashboardOrdersTable

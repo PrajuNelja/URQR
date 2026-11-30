@@ -1,4 +1,37 @@
 import { useMemo, useState } from "react";
+import type {
+  AnalyticsSummary,
+  PaymentMethodCategory,
+} from "../../pages/Table_Management/Types/AnalyticsSummary";
+import { formatInr } from "../../pages/Table_Management/Types/Orders";
+
+interface DashboardBreakdownProps {
+  summary?: AnalyticsSummary;
+  isLoading?: boolean;
+  error?: string;
+  onRetry?: () => void;
+}
+
+const PAYMENT_METHOD_META: Record<
+  PaymentMethodCategory,
+  { label: string; color: string; mode: string }
+> = {
+  UPI: {
+    label: "UPI (QR / Direct Pay)",
+    color: "#5C3D26",
+    mode: "upi",
+  },
+  CARD: {
+    label: "Card (Credit / Debit Chip)",
+    color: "#8B5E3C",
+    mode: "card",
+  },
+  CASH: {
+    label: "Cash (Drawer Reconciled)",
+    color: "#A68B75",
+    mode: "cash",
+  },
+};
 
 type ItemCategory = "all" | "mains" | "sides" | "beverages" | "desserts";
 type ItemMetric = "units" | "revenue";
@@ -62,7 +95,12 @@ const categoryPillsMeta: Array<{
 ];
 
 
-export function DashboardBreakdown() {
+export function DashboardBreakdown({
+  summary,
+  isLoading = false,
+  error,
+  onRetry,
+}: DashboardBreakdownProps) {
   const [currentCategory, setCurrentCategory] = useState<ItemCategory>("all");
   const [hasClickedCategory, setHasClickedCategory] = useState(false);
   const [currentMetric, setCurrentMetric] = useState<ItemMetric>("units");
@@ -295,13 +333,13 @@ export function DashboardBreakdown() {
       {/* Right Card: Payment Method Distribution (Horizontal Progress Tracks) */}
       <div
         id="paymentMethodsCard"
-        className="bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-space-lg shadow-sm flex flex-col justify-between"
+        className="bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-space-lg shadow-sm flex flex-col justify-between min-w-0 overflow-hidden"
       >
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-space-sm">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <h3
-                className="text-xl font-bold text-[#3B2A1E]"
+                className="text-xl font-bold text-[#3B2A1E] truncate"
                 style={{ fontFamily: "Newsreader, Georgia, serif" }}
               >
                 Payment Methods
@@ -309,160 +347,161 @@ export function DashboardBreakdown() {
             </div>
             <span
               id="paymentTotalBadge"
-              className="px-2.5 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] font-ticket-mono text-xs font-bold text-[#3B2A1E] transition-all"
+              className="px-2.5 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] font-ticket-mono text-xs font-bold text-[#3B2A1E] transition-all shrink-0"
               style={{ fontFamily: "'JetBrains Mono', monospace" }}
             >
-              <span id="paymentTotalSettledLabel">₹1,84,650</span> Total Settled
+              <span id="paymentTotalSettledLabel">
+                {isLoading
+                  ? "..."
+                  : summary
+                    ? formatInr(summary.grossSalesRevenue ?? 0)
+                    : "—"}
+              </span>{" "}
+              Total Settled
             </span>
           </div>
           <p className="font-body-sm text-xs text-[#7A6A5A] mb-3">
-            Tender type allocation across all active POS terminals and tableside tablets
+            Tender type allocation across settled payments in the selected date range
           </p>
 
           {/* Payment Bars List */}
-          <div className="flex flex-col gap-4" id="paymentBarsContainer">
-            {/* UPI Track (62%) */}
-            <div
-              className="flex flex-col gap-1.5 transition-all duration-300"
-              data-amount="114483"
-              data-mode="upi"
-              data-orders="885"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded bg-[#5C3D26]" />
-                  <span className="font-label-lg font-bold text-[#3B2A1E]">
-                    UPI (QR / Direct Pay)
-                  </span>
-                  <span
-                    className="font-ticket-mono text-[11px] text-[#7A6A5A]"
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                  >
-                    885 orders
-                  </span>
-                </div>
-                <div
-                  className="flex items-center gap-2 font-ticket-mono"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  <span className="text-[#7A6A5A] text-[11px]">₹1,14,483</span>
-                  <span className="font-bold text-[#3B2A1E] text-sm mode-pct">
-                    62%
-                  </span>
-                </div>
+          <div className="flex flex-col gap-4 min-w-0" id="paymentBarsContainer">
+            {isLoading ? (
+              <div className="flex flex-col gap-3 animate-pulse" aria-busy="true">
+                {[1, 2].map((idx) => (
+                  <div key={idx} className="flex flex-col gap-1.5">
+                    <div className="h-3 bg-[#FAF3E6] rounded w-2/3" />
+                    <div className="h-4 bg-[#FAF3E6] rounded-full w-full" />
+                  </div>
+                ))}
               </div>
+            ) : error || !summary ? (
               <div
-                className="w-full bg-[#FAF3E6] border border-[#E4D8C3]/50 rounded-full h-4 overflow-hidden"
-                style={{ height: "16px" }}
+                className="p-6 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
+                id="paymentErrorNotice"
+                role="alert"
               >
-                <div
-                  className="bg-[#5C3D26] h-full rounded-full transition-all duration-500"
-                  style={{ width: "62%", height: "100%" }}
-                />
-              </div>
-            </div>
-
-            {/* Card Track (24%) */}
-            <div
-              className="flex flex-col gap-1.5 transition-all duration-300"
-              data-amount="44316"
-              data-mode="card"
-              data-orders="343"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded bg-[#8B5E3C]" />
-                  <span className="font-label-lg font-bold text-[#3B2A1E]">
-                    Card (Credit / Debit Chip)
-                  </span>
-                  <span
-                    className="font-ticket-mono text-[11px] text-[#7A6A5A]"
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                <span className="material-symbols-outlined text-2xl text-[#B91C1C]">
+                  error_outline
+                </span>
+                <span className="text-xs text-[#B91C1C] font-semibold">
+                  {error ?? "Payment breakdown is unavailable."}
+                </span>
+                {onRetry && (
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="mt-1 px-3 py-1 bg-[#5C3D26] text-[#FFFFFF] rounded text-xs font-bold hover:bg-[#3B2A1E] transition-all cursor-pointer"
                   >
-                    343 orders
-                  </span>
-                </div>
-                <div
-                  className="flex items-center gap-2 font-ticket-mono"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  <span className="text-[#7A6A5A] text-[11px]">₹44,316</span>
-                  <span className="font-bold text-[#3B2A1E] text-sm mode-pct">
-                    24%
-                  </span>
-                </div>
+                    Retry
+                  </button>
+                )}
               </div>
+            ) : (summary.grossSalesRevenue ?? 0) <= 0 &&
+              (summary.totalOrderCount ?? 0) <= 0 ? (
               <div
-                className="w-full bg-[#FAF3E6] border border-[#E4D8C3]/50 rounded-full h-4 overflow-hidden"
-                style={{ height: "16px" }}
+                className="p-6 rounded-lg bg-[#FAF3E6] border border-dashed border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
+                id="paymentEmptyNotice"
               >
-                <div
-                  className="bg-[#8B5E3C] h-full rounded-full transition-all duration-500"
-                  style={{ width: "24%", height: "100%" }}
-                />
+                <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
+                  payments
+                </span>
+                <span className="text-xs text-[#7A6A5A] font-semibold">
+                  No settled payments for this date range.
+                </span>
               </div>
-            </div>
-
-            {/* Cash Track (14%) */}
-            <div
-              className="flex flex-col gap-1.5 transition-all duration-300"
-              data-amount="25851"
-              data-mode="cash"
-              data-orders="200"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded bg-[#A68B75]" />
-                  <span className="font-label-lg font-bold text-[#3B2A1E]">
-                    Cash (Drawer Reconciled)
-                  </span>
-                  <span
-                    className="font-ticket-mono text-[11px] text-[#7A6A5A]"
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                  >
-                    200 orders
-                  </span>
-                </div>
-                <div
-                  className="flex items-center gap-2 font-ticket-mono"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  <span className="text-[#7A6A5A] text-[11px]">₹25,851</span>
-                  <span className="font-bold text-[#3B2A1E] text-sm mode-pct">
-                    14%
-                  </span>
-                </div>
-              </div>
+            ) : !summary.paymentBreakdown ||
+              summary.paymentBreakdown.length === 0 ? (
               <div
-                className="w-full bg-[#FAF3E6] border border-[#E4D8C3]/50 rounded-full h-4 overflow-hidden"
-                style={{ height: "16px" }}
+                className="p-6 rounded-lg bg-[#FAF3E6] border border-dashed border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
+                id="paymentUnavailableNotice"
               >
-                <div
-                  className="bg-[#A68B75] h-full rounded-full transition-all duration-500"
-                  style={{ width: "14%", height: "100%" }}
-                />
+                <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
+                  info
+                </span>
+                <span className="text-xs text-[#7A6A5A] font-semibold">
+                  Total settled is {formatInr(summary.grossSalesRevenue ?? 0)} across{" "}
+                  {summary.totalOrderCount}{" "}
+                  {summary.totalOrderCount === 1 ? "order" : "orders"}. Per-method
+                  breakdown (CASH / UPI) is not yet returned by{" "}
+                  <code className="font-mono">/api/v1/reports/daily-sales</code>.
+                </span>
               </div>
-            </div>
-          </div>
+            ) : (
+              (() => {
+                const totalSettled = summary.grossSalesRevenue ?? 0;
+                const breakdown = summary.paymentBreakdown;
+                const breakdownSum = breakdown.reduce(
+                  (acc, item) => acc + (Number.isFinite(item.amount) ? item.amount : 0),
+                  0,
+                );
+                const denominator = totalSettled > 0 ? totalSettled : breakdownSum;
 
-          {/* Empty State Notification (Hidden by default) */}
-          <div
-            className="hidden p-6 rounded-lg bg-[#FAF3E6] border border-dashed border-[#E4D8C3] text-center flex-col items-center justify-center gap-2"
-            id="paymentEmptyNotice"
-          >
-            <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
-              filter_alt_off
-            </span>
-            <span className="text-xs text-[#7A6A5A] font-semibold">
-              All payment modes are currently unselected.
-            </span>
-            <button
-              className="mt-1 px-3 py-1 bg-[#5C3D26] text-[#FFFFFF] rounded text-xs font-bold hover:bg-[#3B2A1E] transition-all cursor-pointer"
-              id="resetPaymentFiltersBtn"
-              type="button"
-            >
-              Reset to All
-            </button>
+                return breakdown.map((item) => {
+                  const meta = PAYMENT_METHOD_META[item.method];
+                  const safeAmount = Number.isFinite(item.amount) ? item.amount : 0;
+                  const safeOrders = Number.isFinite(item.orderCount)
+                    ? item.orderCount
+                    : 0;
+                  const pct =
+                    denominator > 0
+                      ? Math.min(100, Math.max(0, Math.round((safeAmount / denominator) * 100)))
+                      : 0;
+
+                  return (
+                    <div
+                      key={item.method}
+                      className="flex flex-col gap-1.5 transition-all duration-300 min-w-0"
+                      data-amount={safeAmount}
+                      data-mode={meta.mode}
+                      data-orders={safeOrders}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-3 h-3 rounded shrink-0"
+                            style={{ backgroundColor: meta.color }}
+                          />
+                          <span className="font-label-lg font-bold text-[#3B2A1E] truncate">
+                            {meta.label}
+                          </span>
+                          <span
+                            className="font-ticket-mono text-[11px] text-[#7A6A5A] shrink-0"
+                            style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                          >
+                            {safeOrders} {safeOrders === 1 ? "order" : "orders"}
+                          </span>
+                        </div>
+                        <div
+                          className="flex items-center gap-2 font-ticket-mono shrink-0"
+                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        >
+                          <span className="text-[#7A6A5A] text-[11px]">
+                            {formatInr(safeAmount)}
+                          </span>
+                          <span className="font-bold text-[#3B2A1E] text-sm mode-pct">
+                            {pct}%
+                          </span>
+                        </div>
+                      </div>
+                      <div
+                        className="w-full bg-[#FAF3E6] border border-[#E4D8C3]/50 rounded-full h-4 overflow-hidden"
+                        style={{ height: "16px" }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${pct}%`,
+                            height: "100%",
+                            backgroundColor: meta.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                });
+              })()
+            )}
           </div>
         </div>
       </div>
