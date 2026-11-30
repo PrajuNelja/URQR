@@ -89,8 +89,8 @@ test.describe('Screen 1: POS Manager Login & Authentication (Zero-Tenant)', () =
     const passwordInput = page.locator('input[type="password"]');
     const submitButton = page.locator('button[type="submit"]');
 
-    await usernameInput.fill('admin');
-    await passwordInput.fill('password123');
+    await usernameInput.fill(process.env.E2E_POS_USERNAME || 'pos_manager_1');
+    await passwordInput.fill(process.env.E2E_POS_PASSWORD || 'Manager@123');
     await submitButton.click();
 
     await page.waitForURL('**/pos/billing', {

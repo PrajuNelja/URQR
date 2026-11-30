@@ -11,11 +11,26 @@ import { test, expect } from '@playwright/test';
 test.describe('Screen 2: POS Billing & Cart Management', () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 
-  test('Catalog browsing renders categories and products accurately', async ({ page }) => {
-    await page.goto('/pos/billing', {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/', {
       waitUntil: 'domcontentloaded',
       timeout: 15000,
     });
+
+    const usernameInput = page.locator(
+      'input[type="text"], input[name="username"], input[name="userName"]'
+    ).first();
+    const passwordInput = page.locator('input[type="password"]');
+    const submitButton = page.locator('button[type="submit"]');
+
+    await usernameInput.fill(process.env.E2E_POS_USERNAME || 'pos_manager_1');
+    await passwordInput.fill(process.env.E2E_POS_PASSWORD || 'Manager@123');
+    await submitButton.click();
+
+    await page.waitForURL('**/pos/billing', { timeout: 15000 });
+  });
+
+  test('Catalog browsing renders categories and products accurately', async ({ page }) => {
 
     // Wait for the actual category navigation.
     const categoryNavigation = page.locator(
@@ -46,11 +61,6 @@ test.describe('Screen 2: POS Billing & Cart Management', () => {
   });
 
   test('Catalog search filters items dynamically', async ({ page }) => {
-    await page.goto('/pos/billing', {
-      waitUntil: 'domcontentloaded',
-      timeout: 15000,
-    });
-
     const searchInput = page.locator(
       '#billing-search-input, input[placeholder*="search" i]'
     ).first();
@@ -59,9 +69,9 @@ test.describe('Screen 2: POS Billing & Cart Management', () => {
       timeout: 10000,
     });
 
-    await searchInput.fill('Burger');
+    await searchInput.fill('Espresso');
 
-    const filteredItem = page.getByText(/burger/i).first();
+    const filteredItem = page.getByText(/espresso/i).first();
 
     await expect(filteredItem).toBeVisible({
       timeout: 10000,
@@ -69,11 +79,6 @@ test.describe('Screen 2: POS Billing & Cart Management', () => {
   });
 
   test('Cart line item quantity stepper increments and decrements correctly', async ({ page }) => {
-    await page.goto('/pos/billing', {
-      waitUntil: 'domcontentloaded',
-      timeout: 15000,
-    });
-
     const addButton = page.locator(
       'button:has-text("+ Add"), button:has-text("Add"), [data-testid="product-card"]'
     ).first();
@@ -100,11 +105,6 @@ test.describe('Screen 2: POS Billing & Cart Management', () => {
   });
 
   test('Cart clear confirmation dialog preserves cart on Cancel and clears on Confirm', async ({ page }) => {
-    await page.goto('/pos/billing', {
-      waitUntil: 'domcontentloaded',
-      timeout: 15000,
-    });
-
     // Add an item first so the Clear button can be enabled.
     const addButton = page.locator(
       'button:has-text("+ Add"), button:has-text("Add"), [data-testid="product-card"]'
