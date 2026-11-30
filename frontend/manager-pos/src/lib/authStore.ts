@@ -22,11 +22,11 @@ const getInitialState = () => {
       if (payload) {
         return {
           accessToken: token,
-          tenantId: payload.tenant_id || tenantId,
+          tenantId: payload.hotel_id || tenantId,
           user: {
-            id: payload.sub,
-            name: payload.username || "Manager",
-            role: payload.role || "ROLE_MANAGER",
+            id: payload.uid,
+            name: payload.sub,
+            role: payload.roles?.[0] ?? "MANAGER",
           },
         };
       }
@@ -49,15 +49,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!payload) return;
 
     localStorage.setItem("access_token", token);
-    localStorage.setItem("tenant_id", payload.tenant_id);
+    localStorage.setItem("tenant_id", payload.hotel_id);
 
     set({
       accessToken: token,
-      tenantId: payload.tenant_id,
+      tenantId: payload.hotel_id,
       user: {
-        id: payload.sub,
-        name: payload.username || "Manager",
-        role: payload.role,
+        id: payload.uid,
+        name: payload.sub,
+        role: payload.roles?.[0] ?? "MANAGER",
       },
     });
   },

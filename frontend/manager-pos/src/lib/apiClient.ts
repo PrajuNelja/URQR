@@ -74,18 +74,31 @@ apiClient.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        // Call your refresh endpoint (Adjust URL if backend uses different path)
-        // Note: withCredentials is true because refresh tokens should be HTTP-only cookies
+        // Retrieve the stored refresh token (issued by backend at login)
+        const storedRefreshToken = localStorage.getItem("refresh_token");
+        if (!storedRefreshToken) {
+          // No refresh token available — force logout immediately
+          processQueue(new Error("No refresh token stored"), null);
+          localStorage.removeItem("access_token");
+          localStorage.removeItem("tenant_id");
+          window.location.href = "/login";
+          return Promise.reject(new Error("No refresh token stored"));
+        }
+
+        // POST refresh token in request body as backend expects: RefreshRequest { refreshToken }
         const response = await axios.post(
           `${apiClient.defaults.baseURL}/auth/refresh`,
-          {},
-          { withCredentials: true } 
+          { refreshToken: storedRefreshToken },
         );
 
         const newToken = response.data.accessToken;
+        const newRefreshToken: string | null = response.data.refreshToken ?? null;
         
-        // Update LocalStorage
+        // Update stored tokens
         localStorage.setItem("access_token", newToken);
+        if (newRefreshToken) {
+          localStorage.setItem("refresh_token", newRefreshToken);
+        }
         
         // Update the original request's header
         apiClient.defaults.headers.common.Authorization = `Bearer ${newToken}`;
@@ -98,10 +111,11 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
 
       } catch (refreshError) {
-        // If refresh fails, clear auth and log out
+        // If refresh fails, clear all auth and log out
         processQueue(refreshError, null);
         localStorage.removeItem("access_token");
         localStorage.removeItem("tenant_id");
+        localStorage.removeItem("refresh_token");
         window.location.href = "/login";
         return Promise.reject(refreshError);
       } finally {
@@ -113,6 +127,7 @@ apiClient.interceptors.response.use(
     if (status === 401 && !isLoginCall) {
       localStorage.removeItem("access_token");
       localStorage.removeItem("tenant_id");
+      localStorage.removeItem("refresh_token");
       window.location.href = "/login";
     }
 
