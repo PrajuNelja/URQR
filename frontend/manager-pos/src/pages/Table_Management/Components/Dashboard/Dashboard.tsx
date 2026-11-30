@@ -17,6 +17,8 @@ import {
   istDateRangeToUtcInstants,
 } from "../../Types/Orders";
 import { getOrders } from "./ordersApi";
+import { useOrdersList } from "./useOrders";
+import { useCatalogSync } from "../../Hooks/useCatalogSync";
 import {
   getAnalyticsErrorMessage,
   useAnalyticsSummary,
@@ -48,6 +50,17 @@ export default function Dashboard() {
   const from = search.from ?? todayIst;
   const to = search.to ?? todayIst;
   const summaryQuery = useAnalyticsSummary(from, to);
+  const utcRange = useMemo(
+    () => istDateRangeToUtcInstants(from, to),
+    [from, to],
+  );
+  const ordersQuery = useOrdersList({
+    page: 0,
+    size: 100,
+    from: utcRange.from,
+    to: utcRange.to,
+  });
+  const catalogQuery = useCatalogSync();
   const [exporting, setExporting] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -215,6 +228,15 @@ export default function Dashboard() {
               : undefined
           }
           onRetry={() => void summaryQuery.refetch()}
+          orders={ordersQuery.data?.content}
+          catalog={catalogQuery.data}
+          ordersLoading={ordersQuery.isPending || showSkeleton}
+          ordersError={
+            ordersQuery.error
+              ? getAnalyticsErrorMessage(ordersQuery.error)
+              : undefined
+          }
+          onRetryOrders={() => void ordersQuery.refetch()}
         />
 
         {/* Order Details Table Section */}

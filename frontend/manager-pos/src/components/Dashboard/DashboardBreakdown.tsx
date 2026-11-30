@@ -3,13 +3,22 @@ import type {
   AnalyticsSummary,
   PaymentMethodCategory,
 } from "../../pages/Table_Management/Types/AnalyticsSummary";
-import { formatInr } from "../../pages/Table_Management/Types/Orders";
+import {
+  formatInr,
+  type OrderView,
+} from "../../pages/Table_Management/Types/Orders";
+import type { Dish } from "../../pages/Table_Management/Types/billing.types";
 
 interface DashboardBreakdownProps {
   summary?: AnalyticsSummary;
   isLoading?: boolean;
   error?: string;
   onRetry?: () => void;
+  orders?: OrderView[];
+  catalog?: Dish[];
+  ordersLoading?: boolean;
+  ordersError?: string;
+  onRetryOrders?: () => void;
 }
 
 const PAYMENT_METHOD_META: Record<
@@ -34,53 +43,33 @@ const PAYMENT_METHOD_META: Record<
 };
 
 type ItemCategory = "all" | "mains" | "sides" | "beverages" | "desserts";
+type DishCategoryKey = Exclude<ItemCategory, "all">;
 type ItemMetric = "units" | "revenue";
 
-interface CatalogItem {
+interface TopSellingItem {
+  id: string;
   name: string;
-  category: string;
+  category: DishCategoryKey;
   color: string;
   units: number;
   revenue: number;
 }
 
-const catalogData: Record<ItemCategory, CatalogItem[]> = {
-  all: [
-    { name: "Veg Burger", category: "mains", color: "#5C3D26", units: 142, revenue: 21300 },
-    { name: "Chicken Pizza", category: "mains", color: "#8B5E3C", units: 108, revenue: 27000 },
-    { name: "French Fries", category: "sides", color: "#A68B75", units: 97, revenue: 11640 },
-    { name: "Cold Coffee", category: "beverages", color: "#7A6A5A", units: 76, revenue: 9120 },
-    { name: "Brownie", category: "desserts", color: "#D9CDB8", units: 62, revenue: 6820 },
-  ],
-  mains: [
-    { name: "Veg Burger", category: "mains", color: "#5C3D26", units: 142, revenue: 21300 },
-    { name: "Chicken Pizza", category: "mains", color: "#8B5E3C", units: 108, revenue: 27000 },
-    { name: "Ribeye Beef Burger", category: "mains", color: "#6E492E", units: 74, revenue: 18500 },
-    { name: "Wagyu Ribeye", category: "mains", color: "#5C3D26", units: 50, revenue: 24000 },
-    { name: "Lobster Linguine", category: "mains", color: "#8B5E3C", units: 50, revenue: 18000 },
-  ],
-  sides: [
-    { name: "French Fries", category: "sides", color: "#A68B75", units: 97, revenue: 11640 },
-    { name: "Truffle Mushroom Soup", category: "sides", color: "#8B5E3C", units: 45, revenue: 5400 },
-    { name: "Classic Caesar Salad", category: "sides", color: "#5C3D26", units: 35, revenue: 4900 },
-    { name: "Garlic Bread", category: "sides", color: "#B59982", units: 32, revenue: 3840 },
-    { name: "Onion Rings", category: "sides", color: "#7A6A5A", units: 27, revenue: 2700 },
-  ],
-  beverages: [
-    { name: "Cold Coffee", category: "beverages", color: "#7A6A5A", units: 76, revenue: 9120 },
-    { name: "Artisanal Espresso", category: "beverages", color: "#5C3D26", units: 90, revenue: 4500 },
-    { name: "Fresh Lime Soda", category: "beverages", color: "#8B5E3C", units: 52, revenue: 3120 },
-    { name: "Iced Peach Tea", category: "beverages", color: "#A68B75", units: 48, revenue: 2880 },
-    { name: "Mango Smoothie", category: "beverages", color: "#6E492E", units: 30, revenue: 2400 },
-  ],
-  desserts: [
-    { name: "Brownie", category: "desserts", color: "#D9CDB8", units: 62, revenue: 6820 },
-    { name: "Belgian Choc Lava Cake", category: "desserts", color: "#5C3D26", units: 50, revenue: 5500 },
-    { name: "Tiramisu", category: "desserts", color: "#8B5E3C", units: 35, revenue: 4200 },
-    { name: "Berry Cheesecake", category: "desserts", color: "#A68B75", units: 33, revenue: 3960 },
-    { name: "Vanilla Bean Gelato", category: "desserts", color: "#7A6A5A", units: 28, revenue: 2800 },
-  ],
-};
+const BAR_COLORS = ["#5C3D26", "#8B5E3C", "#A68B75", "#7A6A5A", "#D9CDB8"];
+
+function normalizeDishCategory(rawCategory?: string): DishCategoryKey {
+  const normalized = (rawCategory ?? "").trim().toLowerCase();
+  if (normalized.includes("starter") || normalized.includes("side")) {
+    return "sides";
+  }
+  if (normalized.includes("beverage") || normalized.includes("drink")) {
+    return "beverages";
+  }
+  if (normalized.includes("dessert") || normalized.includes("sweet")) {
+    return "desserts";
+  }
+  return "mains";
+}
 
 const categoryPillsMeta: Array<{
   id: ItemCategory;
@@ -100,20 +89,76 @@ export function DashboardBreakdown({
   isLoading = false,
   error,
   onRetry,
+  orders,
+  catalog,
+  ordersLoading = false,
+  ordersError,
+  onRetryOrders,
 }: DashboardBreakdownProps) {
   const [currentCategory, setCurrentCategory] = useState<ItemCategory>("all");
   const [hasClickedCategory, setHasClickedCategory] = useState(false);
   const [currentMetric, setCurrentMetric] = useState<ItemMetric>("units");
 
-  const items = catalogData[currentCategory] || catalogData.all;
+  const categoryByItemId = useMemo(() => {
+    const map = new Map<string, DishCategoryKey>();
+    for (const dish of catalog ?? []) {
+      map.set(String(dish.id), normalizeDishCategory(dish.category));
+    }
+    return map;
+  }, [catalog]);
+
+  const categoryItems = useMemo(() => {
+    const aggregated = new Map<string, Omit<TopSellingItem, "color">>();
+    for (const order of orders ?? []) {
+      if (order.status === "CANCELLED" || order.paymentStatus === "UNPAID") {
+        continue;
+      }
+      for (const line of order.items) {
+        const key = line.menuItemId || line.name;
+        const category =
+          (line.menuItemId ? categoryByItemId.get(line.menuItemId) : undefined) ??
+          "mains";
+        const existing = aggregated.get(key);
+        if (existing) {
+          existing.units += line.quantity;
+          existing.revenue += line.lineTotal;
+        } else {
+          aggregated.set(key, {
+            id: key,
+            name: line.name,
+            category,
+            units: line.quantity,
+            revenue: line.lineTotal,
+          });
+        }
+      }
+    }
+
+    const filtered = Array.from(aggregated.values()).filter(
+      (item) => currentCategory === "all" || item.category === currentCategory,
+    );
+    filtered.sort((a, b) =>
+      currentMetric === "units" ? b.units - a.units : b.revenue - a.revenue,
+    );
+    return filtered;
+  }, [orders, categoryByItemId, currentCategory, currentMetric]);
+
+  const items = useMemo<TopSellingItem[]>(
+    () =>
+      categoryItems.slice(0, 5).map((item, idx) => ({
+        ...item,
+        color: BAR_COLORS[idx % BAR_COLORS.length],
+      })),
+    [categoryItems],
+  );
 
   const totalUnits = useMemo(
-    () => items.reduce((acc, curr) => acc + curr.units, 0),
-    [items],
+    () => categoryItems.reduce((acc, curr) => acc + curr.units, 0),
+    [categoryItems],
   );
   const totalRevenue = useMemo(
-    () => items.reduce((acc, curr) => acc + curr.revenue, 0),
-    [items],
+    () => categoryItems.reduce((acc, curr) => acc + curr.revenue, 0),
+    [categoryItems],
   );
 
   const maxValue = useMemo(() => {
@@ -127,7 +172,7 @@ export function DashboardBreakdown({
 
   const axisInfo = useMemo(() => {
     if (currentMetric === "units") {
-      const axisMax = maxValue > 100 ? 150 : 100;
+      const axisMax = Math.max(3, Math.ceil(maxValue / 3) * 3);
       return {
         tick1: Math.round(axisMax / 3).toString(),
         tick2: Math.round((axisMax * 2) / 3).toString(),
@@ -135,11 +180,11 @@ export function DashboardBreakdown({
         axisMax,
       };
     } else {
-      const axisMax = maxValue > 20000 ? 30000 : maxValue > 10000 ? 15000 : 8000;
+      const axisMax = Math.max(300, Math.ceil(maxValue / 300) * 300);
       return {
-        tick1: `₹${Math.round(axisMax / 3).toLocaleString("en-IN")}`,
-        tick2: `₹${Math.round((axisMax * 2) / 3).toLocaleString("en-IN")}`,
-        tickMax: `₹${axisMax.toLocaleString("en-IN")}`,
+        tick1: formatInr(axisMax / 3),
+        tick2: formatInr((axisMax * 2) / 3),
+        tickMax: formatInr(axisMax),
         axisMax,
       };
     }
@@ -198,7 +243,7 @@ export function DashboardBreakdown({
                   <span id="topItemsUnitsLabel">
                     {currentMetric === "units"
                       ? `${totalUnits.toLocaleString("en-IN")} Units Sold`
-                      : `₹${totalRevenue.toLocaleString("en-IN")} Revenue`}
+                      : `${formatInr(totalRevenue)} Revenue`}
                   </span>
                 </span>
               </div>
@@ -254,66 +299,111 @@ export function DashboardBreakdown({
 
           {/* Horizontal Bars List */}
           <div className="flex flex-col gap-4" id="topItemsBarsContainer">
-            {items.map((item, idx) => {
-              const metricVal =
-                currentMetric === "units" ? item.units : item.revenue;
-              const pct = Math.min(
-                100,
-                Math.max(8, (metricVal / axisInfo.axisMax) * 100),
-              );
+            {ordersLoading ? (
+              <div className="flex flex-col gap-3 animate-pulse" aria-busy="true">
+                {[1, 2, 3].map((idx) => (
+                  <div key={idx} className="flex flex-col gap-1.5">
+                    <div className="h-3 bg-[#FAF3E6] rounded w-2/3" />
+                    <div className="h-3 bg-[#FAF3E6] rounded-full w-full" />
+                  </div>
+                ))}
+              </div>
+            ) : ordersError ? (
+              <div
+                className="p-6 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
+                id="topItemsErrorNotice"
+                role="alert"
+              >
+                <span className="material-symbols-outlined text-2xl text-[#B91C1C]">
+                  error_outline
+                </span>
+                <span className="text-xs text-[#B91C1C] font-semibold">
+                  {ordersError}
+                </span>
+                {onRetryOrders && (
+                  <button
+                    type="button"
+                    onClick={onRetryOrders}
+                    className="mt-1 px-3 py-1 bg-[#5C3D26] text-[#FFFFFF] rounded text-xs font-bold hover:bg-[#3B2A1E] transition-all cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            ) : items.length === 0 ? (
+              <div
+                className="p-6 rounded-lg bg-[#FAF3E6] border border-dashed border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
+                id="topItemsEmptyNotice"
+              >
+                <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
+                  restaurant_menu
+                </span>
+                <span className="text-xs text-[#7A6A5A] font-semibold">
+                  No items sold in this category for the selected date range.
+                </span>
+              </div>
+            ) : (
+              items.map((item, idx) => {
+                const metricVal =
+                  currentMetric === "units" ? item.units : item.revenue;
+                const pct = Math.min(
+                  100,
+                  Math.max(8, (metricVal / axisInfo.axisMax) * 100),
+                );
 
-              return (
-                <div
-                  key={item.name}
-                  className="flex flex-col gap-1.5 transition-all duration-300"
-                  style={{
-                    animation: `fadeInRow 0.25s ease ${idx * 40}ms forwards`,
-                  }}
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-label-lg font-bold text-[#3B2A1E] flex items-center gap-1.5">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: item.color }}
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-1.5 transition-all duration-300"
+                    style={{
+                      animation: `fadeInRow 0.25s ease ${idx * 40}ms forwards`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="font-label-lg font-bold text-[#3B2A1E] flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: item.color }}
+                        />
+                        <span className="truncate">{item.name}</span>
+                      </span>
+                      <div
+                        className="flex items-center gap-3 font-ticket-mono shrink-0"
+                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                      >
+                        <span
+                          className={
+                            currentMetric === "units"
+                              ? "text-[#7A6A5A] text-[11px]"
+                              : "font-bold text-[#3B2A1E] text-sm"
+                          }
+                        >
+                          {formatInr(item.revenue)}
+                        </span>
+                        <span
+                          className={
+                            currentMetric === "units"
+                              ? "font-bold text-[#3B2A1E] text-sm"
+                              : "text-[#7A6A5A] text-[11px]"
+                          }
+                        >
+                          {item.units}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="w-full bg-[#FAF3E6] border border-[#E4D8C3]/50 rounded-full h-3 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500 ease-out"
+                        style={{
+                          backgroundColor: item.color,
+                          width: `${pct.toFixed(1)}%`,
+                        }}
                       />
-                      <span className="truncate">{item.name}</span>
-                    </span>
-                    <div
-                      className="flex items-center gap-3 font-ticket-mono"
-                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                    >
-                      <span
-                        className={
-                          currentMetric === "units"
-                            ? "text-[#7A6A5A] text-[11px]"
-                            : "font-bold text-[#3B2A1E] text-sm"
-                        }
-                      >
-                        ₹{item.revenue.toLocaleString("en-IN")}
-                      </span>
-                      <span
-                        className={
-                          currentMetric === "units"
-                            ? "font-bold text-[#3B2A1E] text-sm"
-                            : "text-[#7A6A5A] text-[11px]"
-                        }
-                      >
-                        {item.units}
-                      </span>
                     </div>
                   </div>
-                  <div className="w-full bg-[#FAF3E6] border border-[#E4D8C3]/50 rounded-full h-3 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500 ease-out"
-                      style={{
-                        backgroundColor: item.color,
-                        width: `${pct.toFixed(1)}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
 
