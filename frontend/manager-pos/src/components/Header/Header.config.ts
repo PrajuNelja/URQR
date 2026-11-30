@@ -58,14 +58,14 @@ export const tabsConfig = {
 // ═══════════════════════════════════════════
 
 export const selectableGroupConfig = {
-  wrapper: "flex w-full gap-2",
+  wrapper: "pos-payment-tabs flex w-full gap-2",
 
   // Spec: bg-surface, border-border, text-text
-  item: "flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-md text-xs font-semibold cursor-pointer border border-border bg-surface text-text transition-colors duration-200 hover:bg-surface-alt whitespace-nowrap",
+  item: "pos-payment-tab flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-md text-xs font-semibold cursor-pointer border border-border bg-surface text-text transition-colors duration-200 hover:bg-surface-alt whitespace-nowrap",
 
   // Spec: bg-primary, text-on-primary
   itemActive:
-    "flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-md text-xs font-semibold cursor-pointer border border-primary bg-primary text-on-primary whitespace-nowrap",
+    "pos-payment-tab pos-payment-tab--active flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-md text-xs font-semibold cursor-pointer border border-primary bg-primary text-on-primary whitespace-nowrap",
 } as const;
 
 // APP SHELL

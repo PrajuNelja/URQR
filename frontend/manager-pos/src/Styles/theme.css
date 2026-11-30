@@ -44,6 +44,20 @@
   --color-pos-text: #3B2A1E;
   --color-pos-text-secondary: #7A6A5A;
 
+  /* ── POS Payment Method Tabs ── */
+  --color-pos-payment-tab-bg: var(--color-surface);
+  --color-pos-payment-tab-border: var(--color-border);
+  --color-pos-payment-tab-text: var(--color-text);
+  --color-pos-payment-tab-hover-bg: var(--color-surface-alt);
+  --color-pos-payment-tab-hover-border: var(--color-primary);
+  --color-pos-payment-tab-hover-text: var(--color-primary-dark);
+  --color-pos-payment-tab-active-bg: var(--color-primary);
+  --color-pos-payment-tab-active-border: var(--color-primary-dark);
+  --color-pos-payment-tab-active-text: var(--color-on-primary);
+  --color-pos-payment-tab-active-shadow: 0 3px 10px rgb(92 61 38 / 24%);
+  --color-pos-payment-tab-focus-ring: var(--color-primary-dark);
+  --color-pos-payment-tab-focus-halo: var(--color-surface);
+
   /* ── Ivory Luxe (legacy, kept for components.css) ── */
   --color-app-bg: #F8F6F0;
   --color-accent-gold: #B8893B;
@@ -167,6 +181,19 @@
   --color-pos-primary: #B07C54;
   --color-pos-text: #F5EEE0;
   --color-pos-text-secondary: #BFAEA0;
+
+  --color-pos-payment-tab-bg: #1C1510;
+  --color-pos-payment-tab-border: #43352A;
+  --color-pos-payment-tab-text: #C5B5A4;
+  --color-pos-payment-tab-hover-bg: #2E241C;
+  --color-pos-payment-tab-hover-border: #B07C54;
+  --color-pos-payment-tab-hover-text: #F5EEE0;
+  --color-pos-payment-tab-active-bg: #B07C54;
+  --color-pos-payment-tab-active-border: #E2A66D;
+  --color-pos-payment-tab-active-text: #FFFFFF;
+  --color-pos-payment-tab-active-shadow: 0 4px 14px rgb(212 152 96 / 35%);
+  --color-pos-payment-tab-focus-ring: #F5EEE0;
+  --color-pos-payment-tab-focus-halo: #1C1510;
 
   --color-app-bg: #1B1511;
   --color-accent-gold: #C99F5F;

@@ -41,45 +41,6 @@
   .dark .pos-checkout-modal-panel {
     background-color: #140E0A !important;
   }
-  .pos-checkout-modal-panel [role="radiogroup"] button {
-    border-radius: 12px !important;
-    font-weight: 700 !important;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-  }
-  .pos-checkout-modal-panel [role="radiogroup"] button[aria-checked="false"] {
-    background-color: #FFFFFF !important;
-    border: 1px solid #E2D5C3 !important;
-    color: #5C4A3A !important;
-    box-shadow: 0 1px 3px rgba(92, 74, 58, 0.06) !important;
-  }
-  .pos-checkout-modal-panel [role="radiogroup"] button[aria-checked="false"]:hover {
-    background-color: #F8F4EE !important;
-    border-color: #D4C3AC !important;
-    color: #2D241B !important;
-  }
-  .pos-checkout-modal-panel [role="radiogroup"] button[aria-checked="true"] {
-    background: linear-gradient(180deg, #C0824E 0%, #A86D3C 100%) !important;
-    border: 1px solid #8F572A !important;
-    color: #FFFFFF !important;
-    box-shadow: 0 3px 10px rgba(168, 109, 60, 0.3) !important;
-  }
-  .dark .pos-checkout-modal-panel [role="radiogroup"] button[aria-checked="false"] {
-    background-color: #1C1510 !important;
-    border: 1px solid #382B20 !important;
-    color: #C5B5A4 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3) !important;
-  }
-  .dark .pos-checkout-modal-panel [role="radiogroup"] button[aria-checked="false"]:hover {
-    background-color: #261D16 !important;
-    border-color: #4D392B !important;
-    color: #FFF9F0 !important;
-  }
-  .dark .pos-checkout-modal-panel [role="radiogroup"] button[aria-checked="true"] {
-    background: linear-gradient(180deg, #D49860 0%, #B8763E 100%) !important;
-    border: 1px solid #E2A66D !important;
-    color: #FFFFFF !important;
-    box-shadow: 0 4px 14px rgba(212, 152, 96, 0.35) !important;
-  }
   .dark .pos-change-summary--warning {
     background: #2E1A0E !important;
     color: #FBBF24 !important;
@@ -192,37 +153,6 @@
     background: #332414 !important;
     color: #E08A2E !important;
     border: 1px solid #5C3D26 !important;
-  }
-
-  /* POS Payment Method Selector Cards */
-  [role="radiogroup"] [role="radio"] {
-    position: relative;
-    border-radius: 12px !important;
-    font-weight: 600 !important;
-    font-size: 13px !important;
-    transition: all 0.15s ease;
-  }
-  [role="radiogroup"] [role="radio"]:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgb(0 0 0 / 5%);
-  }
-  [role="radiogroup"] [role="radio"][aria-checked="true"] {
-    box-shadow: 0 4px 12px rgb(139 94 60 / 18%) !important;
-  }
-  .dark [role="radiogroup"] [role="radio"] {
-    background: #251D17 !important;
-    border-color: #43352A !important;
-    color: #BFAEA0 !important;
-  }
-  .dark [role="radiogroup"] [role="radio"]:hover {
-    background: #2E241C !important;
-    color: #F5EEE0 !important;
-  }
-  .dark [role="radiogroup"] [role="radio"][aria-checked="true"] {
-    background: #B07C54 !important;
-    border-color: #B07C54 !important;
-    color: #FFFFFF !important;
-    box-shadow: 0 4px 12px rgb(176 124 84 / 25%) !important;
   }
 
   /* Quick Cash Presets */

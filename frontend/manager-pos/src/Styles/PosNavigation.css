@@ -210,3 +210,83 @@
 @media (max-width: 760px) {
   .pos-shared-layout, .pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 72px; }
 }
+
+/* ============================================================
+   3-Tab Payment Method Selector (Day 8 Task 2)
+   States: Default, Hover, Active/Selected, Disabled, Focus-Visible
+   ============================================================ */
+.pos-payment-tabs {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+}
+
+.pos-payment-tabs .pos-payment-tab {
+  position: relative;
+  border-radius: 12px;
+  border: 1.5px solid var(--color-pos-payment-tab-border, #e4d8c3);
+  background-color: var(--color-pos-payment-tab-bg, #fffdf8);
+  color: var(--color-pos-payment-tab-text, #3b2a1e);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.pos-payment-tabs .pos-payment-tab[aria-checked="false"]:hover:not(:disabled) {
+  background-color: var(--color-pos-payment-tab-hover-bg, #faf3e6);
+  border-color: var(--color-pos-payment-tab-hover-border, #8b5e3c);
+  color: var(--color-pos-payment-tab-hover-text, #5c3d26);
+  box-shadow: 0 3px 8px rgb(59 42 30 / 8%);
+  transform: translateY(-1px);
+}
+
+.pos-payment-tabs .pos-payment-tab:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.pos-payment-tabs .pos-payment-tab[aria-checked="true"],
+.pos-payment-tabs .pos-payment-tab.pos-payment-tab--active {
+  background-color: var(--color-pos-payment-tab-active-bg, #8b5e3c);
+  border-color: var(--color-pos-payment-tab-active-border, #5c3d26);
+  color: var(--color-pos-payment-tab-active-text, #ffffff);
+  font-weight: 700;
+  box-shadow: var(--color-pos-payment-tab-active-shadow, 0 3px 10px rgb(92 61 38 / 24%));
+}
+
+.pos-payment-tabs .pos-payment-tab[aria-checked="true"]:hover:not(:disabled),
+.pos-payment-tabs .pos-payment-tab.pos-payment-tab--active:hover:not(:disabled) {
+  background-color: var(--color-pos-payment-tab-active-bg, #8b5e3c);
+  border-color: var(--color-pos-payment-tab-active-border, #5c3d26);
+  color: var(--color-pos-payment-tab-active-text, #ffffff);
+}
+
+.pos-payment-tabs .pos-payment-tab:focus-visible {
+  z-index: 1;
+  outline: 3px solid var(--color-pos-payment-tab-focus-ring, #5c3d26);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 2px var(--color-pos-payment-tab-focus-halo, #fffdf8),
+    0 0 0 5px var(--color-pos-payment-tab-focus-ring, #5c3d26);
+}
+
+.pos-payment-tabs .pos-payment-tab:disabled {
+  background-color: var(--color-disabled, #d9cdb8);
+  border-color: var(--color-border, #e4d8c3);
+  color: var(--color-disabled-text, #8e7f6c);
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pos-payment-tabs .pos-payment-tab,
+  .pos-payment-tabs .pos-payment-tab[aria-checked="false"]:hover:not(:disabled) {
+    transition: none;
+    transform: none;
+  }
+}
