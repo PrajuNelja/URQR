@@ -4,14 +4,16 @@ import {
   Maximize2,
   Minimize2,
   Minus,
-  Printer,
   Square,
-  WifiOff,
   X,
 } from "lucide-react";
 import { useTauriWindow } from "../../pages/Table_Management/Hooks/useTauriWindow";
 import { useBridgeHeartbeat } from "../../pages/Table_Management/Hooks/useBridgeHeartbeat";
 import { getPrinterStatusPresentation } from "./printerStatus";
+import {
+  PrinterReadyIcon,
+  OfflineBufferedIcon,
+} from "../Icons/UrqrPosIcons";
 
 export interface DesktopWindowControlsProps {
   className?: string;
@@ -40,9 +42,9 @@ export const DesktopWindowControls: React.FC<DesktopWindowControlsProps> = ({
   );
   const PrinterIcon =
     presentation.tone === "ready"
-      ? Printer
+      ? PrinterReadyIcon
       : presentation.tone === "disconnected"
-        ? WifiOff
+        ? OfflineBufferedIcon
         : AlertTriangle;
   const statusColor =
     presentation.tone === "ready"
