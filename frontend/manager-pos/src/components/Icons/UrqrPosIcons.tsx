@@ -9,6 +9,9 @@ export type { UrqrIconProps, UrqrIconTone };
 export function CashTenderIcon({ size = 24, strokeWidth = 1.35, tone = 'inherit', className, style, ...props }: UrqrIconProps) {
   const isDuotone = tone === 'primaryDark' || tone === 'primary';
   const strokeColor = tone === 'inherit' ? 'currentColor' : URQR_ICON_TONES[tone];
+  const innerCircleStroke = strokeWidth === 1.35 || strokeWidth === '1.35' ? 1.2 : strokeWidth;
+  const isHidden = props['aria-hidden'] === true || props['aria-hidden'] === 'true';
+  const a11yProps = isHidden ? {} : { role: 'img' as const, 'aria-label': 'Cash Tender' };
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -20,23 +23,23 @@ export function CashTenderIcon({ size = 24, strokeWidth = 1.35, tone = 'inherit'
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      role="img"
-      aria-label="Cash Tender"
+      focusable="false"
       className={className}
       style={style}
+      {...a11yProps}
       {...props}
     >
       {isDuotone ? (
         <>
           <rect x="2.21" y="8.35" width="17.45" height="9.09" rx="1.25" transform="rotate(-8 2.21 8.35)" fill="var(--urqr-border, #E4D8C3)" />
           <rect x="4.21" y="8.92" width="17.45" height="9.09" rx="1.25" fill="var(--urqr-surface-alt, #FAF3E6)" />
-          <circle cx="12.93" cy="13.46" r="2.95" fill="var(--urqr-surface, #FFFDF8)" strokeWidth="1.2" />
+          <circle cx="12.93" cy="13.46" r="2.95" fill="var(--urqr-surface, #FFFDF8)" strokeWidth={innerCircleStroke} />
         </>
       ) : (
         <>
           <path d="M4.2 17.65a1.25 1.25 0 0 1-1.35-1.08l-.92-6.56a1.25 1.25 0 0 1 1.07-1.41l14.79-2.08a1.25 1.25 0 0 1 1.41 1.06l.19 1.34" />
           <rect x="4.21" y="8.92" width="17.45" height="9.09" rx="1.25" />
-          <circle cx="12.93" cy="13.46" r="2.95" strokeWidth="1.2" />
+          <circle cx="12.93" cy="13.46" r="2.95" strokeWidth={innerCircleStroke} />
         </>
       )}
       <path d="M12.19 12.24H13.84L13.74 12.51H13.23C13.34 12.57 13.42 12.66 13.45 12.75H13.84L13.74 13.0H13.47C13.44 13.35 13.17 13.6 12.69 13.65L13.5 14.7H13.04L12.17 13.64V13.4H12.56C12.88 13.4 13.06 13.25 13.09 13.0H12.1L12.19 12.75H13.04C12.99 12.59 12.83 12.51 12.57 12.51H12.1Z" fill={strokeColor} stroke="none" />
@@ -46,6 +49,8 @@ export function CashTenderIcon({ size = 24, strokeWidth = 1.35, tone = 'inherit'
 
 export function CardPaymentIcon({ size = 24, strokeWidth = 1.75, tone = 'inherit', className, style, ...props }: UrqrIconProps) {
   const color = tone === 'inherit' ? 'currentColor' : URQR_ICON_TONES[tone];
+  const isHidden = props['aria-hidden'] === true || props['aria-hidden'] === 'true';
+  const a11yProps = isHidden ? {} : { role: 'img' as const, 'aria-label': 'Credit / Debit Card' };
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -57,10 +62,10 @@ export function CardPaymentIcon({ size = 24, strokeWidth = 1.75, tone = 'inherit
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      role="img"
-      aria-label="Credit / Debit Card"
+      focusable="false"
       className={className}
       style={style}
+      {...a11yProps}
       {...props}
     >
       <rect height="14" rx="2" width="20" x="2" y="5" />
@@ -72,6 +77,8 @@ export function CardPaymentIcon({ size = 24, strokeWidth = 1.75, tone = 'inherit
 
 export function UpiQrIcon({ size = 24, strokeWidth = 1.75, tone = 'inherit', className, style, ...props }: UrqrIconProps) {
   const color = tone === 'inherit' ? 'currentColor' : URQR_ICON_TONES[tone];
+  const isHidden = props['aria-hidden'] === true || props['aria-hidden'] === 'true';
+  const a11yProps = isHidden ? {} : { role: 'img' as const, 'aria-label': 'UPI QR Code' };
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -83,10 +90,10 @@ export function UpiQrIcon({ size = 24, strokeWidth = 1.75, tone = 'inherit', cla
       strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      role="img"
-      aria-label="UPI QR Code"
+      focusable="false"
       className={className}
       style={style}
+      {...a11yProps}
       {...props}
     >
       <rect height="6.5" rx="1" width="6.5" x="3" y="3" />

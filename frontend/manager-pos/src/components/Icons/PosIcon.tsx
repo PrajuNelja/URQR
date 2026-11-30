@@ -1,5 +1,12 @@
 
 import type { SVGProps, ReactNode } from "react";
+import {
+  CardPaymentIcon,
+  CashTenderIcon,
+  UpiQrIcon,
+  type UrqrIconProps,
+  type UrqrIconTone,
+} from "./UrqrPosIcons";
 
 // ==========================================
 // AVAILABLE POS ICONS
@@ -36,16 +43,21 @@ export type PosIconName =
 // ICON PROPERTIES
 // ==========================================
 
-interface PosIconProps extends SVGProps<SVGSVGElement> {
+export type PosPaymentIconName = "cash" | "card" | "upi";
+type InlinePosIconName = Exclude<PosIconName, PosPaymentIconName>;
+
+export interface PosIconProps extends Omit<SVGProps<SVGSVGElement>, "width" | "height"> {
   name: PosIconName;
-  size?: number;
+  size?: number | string;
+  strokeWidth?: number | string;
+  tone?: UrqrIconTone;
 }
 
 // ==========================================
 // REUSABLE SVG ICON LIBRARY
 // ==========================================
 
-const icons: Record<PosIconName, ReactNode> = {
+const icons: Record<InlinePosIconName, ReactNode> = {
 
   // MENU
 
@@ -309,109 +321,6 @@ const icons: Record<PosIconName, ReactNode> = {
   ),
 
   // ==========================================
-  // CASH PAYMENT
-  // Original Day 4 payment-selector SVG
-  // urqr-payment-cash.svg
-  // ==========================================
-
-  cash: (
-    <g strokeWidth={1.35}>
-
-      <path d="M4.2 17.65a1.25 1.25 0 0 1-1.35-1.08l-.92-6.56a1.25 1.25 0 0 1 1.07-1.41l14.79-2.08a1.25 1.25 0 0 1 1.41 1.06l.19 1.34" />
-
-      <rect
-        x="4.21"
-        y="8.92"
-        width="17.45"
-        height="9.09"
-        rx="1.25"
-      />
-
-      <circle
-        cx="12.93"
-        cy="13.46"
-        r="2.95"
-        strokeWidth={1.2}
-      />
-
-      <path
-        d="M12.19 12.24H13.84L13.74 12.51H13.23C13.34 12.57 13.42 12.66 13.45 12.75H13.84L13.74 13.0H13.47C13.44 13.35 13.17 13.6 12.69 13.65L13.5 14.7H13.04L12.17 13.64V13.4H12.56C12.88 13.4 13.06 13.25 13.09 13.0H12.1L12.19 12.75H13.04C12.99 12.59 12.83 12.51 12.57 12.51H12.1Z"
-        fill="currentColor"
-        stroke="none"
-      />
-
-    </g>
-  ),
-
-  // ==========================================
-  // CREDIT / DEBIT CARD PAYMENT
-  // Original Day 4 SVG
-  // urqr-payment-card.svg
-  // ==========================================
-
-  card: (
-    <g strokeWidth={1.75}>
-
-      <rect
-        x="2"
-        y="5"
-        width="20"
-        height="14"
-        rx="2"
-      />
-
-      <rect
-        x="5.5"
-        y="12.5"
-        width="3.5"
-        height="3"
-        rx=".5"
-      />
-
-      <path d="M2 9.5h20M12.5 15h6" />
-
-    </g>
-  ),
-
-  // ==========================================
-  // UPI QR PAYMENT
-  // Original Day 4 SVG
-  // urqr-payment-upi-qr.svg
-  // ==========================================
-
-  upi: (
-    <g strokeWidth={1.75}>
-
-      <rect
-        x="3"
-        y="3"
-        width="6.5"
-        height="6.5"
-        rx="1"
-      />
-
-      <rect
-        x="14.5"
-        y="3"
-        width="6.5"
-        height="6.5"
-        rx="1"
-      />
-
-      <rect
-        x="3"
-        y="14.5"
-        width="6.5"
-        height="6.5"
-        rx="1"
-      />
-
-      <path d="M6.25 6.25h.01M17.75 6.25h.01M6.25 17.75h.01M14.5 14.5h2.5v2.5M21 14.5v2.5M14.5 20.5h2.5M19.5 19.5H21V21" />
-
-    </g>
-  ),
-
-  // ==========================================
   // PRINTER READY
   // Original Day 4 SVG: urqr-status-printer-ready.svg
   // ==========================================
@@ -425,6 +334,70 @@ const icons: Record<PosIconName, ReactNode> = {
   ),
 };
 
+function isPaymentIconName(name: PosIconName): name is PosPaymentIconName {
+  return name === "cash" || name === "card" || name === "upi";
+}
+
+// ==========================================
+// NAMED PAYMENT ICON VARIANTS (DAY 4 ASSETS)
+// ==========================================
+
+export function CashIcon({
+  size = 24,
+  strokeWidth = 1.35,
+  tone = "inherit",
+  className,
+  ...props
+}: UrqrIconProps) {
+  return (
+    <CashTenderIcon
+      size={size}
+      strokeWidth={strokeWidth}
+      tone={tone}
+      className={`shrink-0 ${className ?? ""}`.trim()}
+      {...props}
+    />
+  );
+}
+
+export function UpiIcon({
+  size = 24,
+  strokeWidth = 1.75,
+  tone = "inherit",
+  className,
+  ...props
+}: UrqrIconProps) {
+  return (
+    <UpiQrIcon
+      size={size}
+      strokeWidth={strokeWidth}
+      tone={tone}
+      className={`shrink-0 ${className ?? ""}`.trim()}
+      {...props}
+    />
+  );
+}
+
+export function CardIcon({
+  size = 24,
+  strokeWidth = 1.75,
+  tone = "inherit",
+  className,
+  ...props
+}: UrqrIconProps) {
+  return (
+    <CardPaymentIcon
+      size={size}
+      strokeWidth={strokeWidth}
+      tone={tone}
+      className={`shrink-0 ${className ?? ""}`.trim()}
+      {...props}
+    />
+  );
+}
+
+export { CashTenderIcon, CardPaymentIcon, UpiQrIcon };
+
 // ==========================================
 // REUSABLE POS ICON COMPONENT
 // ==========================================
@@ -432,10 +405,53 @@ const icons: Record<PosIconName, ReactNode> = {
 export function PosIcon({
   name,
   size = 20,
-  strokeWidth = 1.75,
+  strokeWidth,
+  tone = "inherit",
   className,
   ...props
 }: PosIconProps) {
+  const mergedClassName = `shrink-0 ${className ?? ""}`.trim();
+
+  if (isPaymentIconName(name)) {
+    switch (name) {
+      case "cash":
+        return (
+          <CashTenderIcon
+            size={size}
+            strokeWidth={strokeWidth ?? 1.35}
+            tone={tone}
+            className={mergedClassName}
+            {...props}
+          />
+        );
+      case "upi":
+        return (
+          <UpiQrIcon
+            size={size}
+            strokeWidth={strokeWidth ?? 1.75}
+            tone={tone}
+            className={mergedClassName}
+            {...props}
+          />
+        );
+      case "card":
+        return (
+          <CardPaymentIcon
+            size={size}
+            strokeWidth={strokeWidth ?? 1.75}
+            tone={tone}
+            className={mergedClassName}
+            {...props}
+          />
+        );
+    }
+  }
+
+  const hasAriaLabel = Boolean(props["aria-label"]);
+  const a11yProps = hasAriaLabel
+    ? { role: props.role ?? "img" }
+    : { "aria-hidden": true as const };
+
   return (
     <svg
       width={size}
@@ -443,12 +459,12 @@ export function PosIcon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={strokeWidth}
+      strokeWidth={strokeWidth ?? 1.75}
       strokeLinecap="round"
       strokeLinejoin="round"
-      aria-hidden="true"
       focusable="false"
-      className={`shrink-0 ${className ?? ""}`}
+      className={mergedClassName}
+      {...a11yProps}
       {...props}
     >
       {icons[name]}
