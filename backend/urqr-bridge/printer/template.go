@@ -158,7 +158,10 @@ func FormatItemLines80mm(desc string, qty int, price float64) []string {
 // FormatTaxLine48 formats an itemized tax breakdown line for 48 columns:
 //   Label (32 chars left) + Space (1) + Amount (15 chars right) = 48 cols.
 func FormatTaxLine48(label string, rate float64, amount float64) string {
-	tag := fmt.Sprintf("%s (%.1f%%)", label, rate)
+	tag := label
+	if rate > 0 {
+		tag = fmt.Sprintf("%s (%.1f%%)", label, rate)
+	}
 	return FormatColumns(
 		Column{Text: tag, Width: 32, Right: false},
 		Column{Text: fmt.Sprintf("%.2f", amount), Width: 15, Right: true},

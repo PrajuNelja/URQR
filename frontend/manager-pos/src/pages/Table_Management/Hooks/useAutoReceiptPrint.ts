@@ -4,7 +4,6 @@ import { useBridgeHeartbeat } from "./useBridgeHeartbeat";
 
 import {
   bridgeClient,
-  isTauriRuntime,
 } from "../../../lib/bridge/bridgeClient";
 
 import {
@@ -91,24 +90,6 @@ export function useAutoReceiptPrint() {
 
         info(
           "Demo checkout completed. Physical printing skipped."
-        );
-
-        return;
-      }
-
-      // ======================================
-      // CHECK TAURI ENVIRONMENT
-      // ======================================
-
-      if (!isTauriRuntime()) {
-        if (import.meta.env.DEV) {
-          console.log(
-            "[PRINT] Browser environment detected"
-          );
-        }
-
-        info(
-          "Order confirmed. Thermal printing requires the URQR desktop application."
         );
 
         return;

@@ -118,13 +118,7 @@ func (r *PrintRequest) ToReceiptData() printer.ReceiptData {
 	}
 
 	cgstRate := r.Taxes.CGSTRate
-	if cgstRate == 0 && r.Taxes.CGST > 0 {
-		cgstRate = 2.5
-	}
 	sgstRate := r.Taxes.SGSTRate
-	if sgstRate == 0 && r.Taxes.SGST > 0 {
-		sgstRate = 2.5
-	}
 
 	return printer.ReceiptData{
 		Store: printer.ReceiptStore{
