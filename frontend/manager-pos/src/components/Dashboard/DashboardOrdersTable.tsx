@@ -14,6 +14,8 @@ import {
 import { downloadDashboardOrdersCsv } from "./DashboardOrdersExport";
 
 interface DashboardOrdersTableProps {
+  from?: string;
+  to?: string;
   onSelectOrder?: (orderId: string) => void;
 }
 
@@ -80,6 +82,8 @@ function summarizeItems(order: OrderView): string {
 }
 
 export function DashboardOrdersTable({
+  from,
+  to,
   onSelectOrder,
 }: DashboardOrdersTableProps) {
   const [search, setSearch] = useState("");
@@ -90,10 +94,15 @@ export function DashboardOrdersTable({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const dropdownBtnRef = useRef<HTMLButtonElement>(null);
 
+  const fromIso = from ? `${from}T00:00:00+05:30` : undefined;
+  const toIso = to ? `${to}T23:59:59+05:30` : undefined;
+
   const ordersQuery = useOrdersList({
     page,
     size: pageSize,
     status: statusFilter === "ALL" ? undefined : statusFilter,
+    from: fromIso,
+    to: toIso,
   });
 
   useEffect(() => {

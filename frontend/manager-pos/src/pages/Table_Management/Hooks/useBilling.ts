@@ -109,7 +109,7 @@ export const useBilling = () => {
     useState("");
 
   const [cart, setCart] =
-    useState<Record<number, number>>({});
+    useState<Record<string | number, number>>({});
 
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>("Cash");
@@ -207,7 +207,7 @@ export const useBilling = () => {
   // ==========================================
 
   const addToCart = useCallback(
-    (dishId: number) => {
+    (dishId: string | number) => {
       if (
         checkoutLock.current ||
         pendingPayload.current !== null
@@ -248,7 +248,7 @@ export const useBilling = () => {
   // ==========================================
 
   const updateQuantity = useCallback(
-    (dishId: number, delta: number) => {
+    (dishId: string | number, delta: number) => {
       if (
         checkoutLock.current ||
         pendingPayload.current !== null
@@ -359,12 +359,10 @@ export const useBilling = () => {
         .recallCart(id);
 
       const restoredCart:
-        Record<number, number> = {};
+        Record<string | number, number> = {};
 
       for (const item of target.items) {
-        restoredCart[
-          Number(item.productId)
-        ] = item.quantity;
+        restoredCart[item.productId] = item.quantity;
       }
 
       setCart(restoredCart);

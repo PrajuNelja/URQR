@@ -8,7 +8,12 @@ import { DashboardOrderDrawer } from "../../../../components/Dashboard/Dashboard
 import { DashboardDateRangeFilter } from "../../../../components/Dashboard/DashboardDateRangeFilter";
 import { downloadDashboardOrdersCsv } from "../../../../components/Dashboard/DashboardOrdersExport";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
-import { MOCK_ORDERS } from "../../Config/Dashboard.config";
+import {
+  formatInr,
+  formatIstDate,
+  formatIstTime,
+} from "../../Types/Orders";
+import { getOrders } from "./ordersApi";
 import {
   getAnalyticsErrorMessage,
   useAnalyticsSummary,
@@ -123,7 +128,32 @@ export default function Dashboard() {
             {/* Export Report Button */}
             <button
               type="button"
-              onClick={() => downloadDashboardOrdersCsv(MOCK_ORDERS)}
+              onClick={() => {
+                void getOrders({
+                  page: 0,
+                  size: 100,
+                  from: from ? `${from}T00:00:00+05:30` : undefined,
+                  to: to ? `${to}T23:59:59+05:30` : undefined,
+                }).then((pageData) => {
+                  const rows = pageData.content.map((order) => ({
+                    id: order.id,
+                    date: formatIstDate(order.createdAt),
+                    time: formatIstTime(order.createdAt),
+                    orderId: order.orderNumber,
+                    items:
+                      order.items.length === 0
+                        ? "No items"
+                        : order.items
+                            .map((i) => `${i.quantity}x ${i.name}`)
+                            .join(", "),
+                    beforeTax: formatInr(order.subtotal),
+                    afterTax: formatInr(order.grandTotal),
+                    paymentMode: order.paymentStatus,
+                    status: order.status,
+                  }));
+                  downloadDashboardOrdersCsv(rows);
+                });
+              }}
               className="h-10 px-space-md bg-[#8B5E3C] hover:bg-[#7A5132] text-[#FFFFFF] font-label-lg text-xs font-bold rounded-lg transition-all flex items-center gap-space-xs shadow-sm cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">
@@ -153,7 +183,11 @@ export default function Dashboard() {
         <DashboardBreakdown />
 
         {/* Order Details Table Section */}
-        <DashboardOrdersTable onSelectOrder={handleSelectOrder} />
+        <DashboardOrdersTable
+          from={from}
+          to={to}
+          onSelectOrder={handleSelectOrder}
+        />
       </div>
 
       {keyboardOpen && (
