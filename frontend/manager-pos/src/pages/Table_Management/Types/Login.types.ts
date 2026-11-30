@@ -1,4 +1,3 @@
-
 import type { NotificationType } from "../../../components/Notification/Notification.types";
 
 export interface LoginFeedback {
@@ -10,11 +9,11 @@ export interface LoginFeedback {
 export interface BackendAuthResponse {
   accessToken: string;
   tokenType: string;
-  expiresAt: string;
-  refreshToken: string | null;
-  refreshExpiresAt: string | null;
-  userId: string;
+  expiresAt?: string;
+  refreshToken?: string | null;
+  refreshExpiresAt?: string | null;
   hotelId: string;
+  userId: string;
   username: string;
   role: string;
 }

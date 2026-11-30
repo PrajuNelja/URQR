@@ -36,8 +36,12 @@ export default function Dashboard() {
 
   const navigate = useNavigate();
   const search = useSearch({ from: "/pos/dashboard" });
-  const from = search.from ?? "2026-10-17";
-  const to = search.to ?? "2026-10-23";
+  const todayIst = useMemo(
+    () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()),
+    [],
+  );
+  const from = search.from ?? todayIst;
+  const to = search.to ?? todayIst;
   const summaryQuery = useAnalyticsSummary(from, to);
 
   // Connect search, keyboard, skeleton, and theme to PosLayout's PosHeader

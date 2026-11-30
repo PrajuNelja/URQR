@@ -111,11 +111,19 @@ const legacyDashboardRoute = createRoute({
   },
 });
 
-// 6. Billing route (Accessible directly in POS standalone mode)
+// 6. Billing route (PROTECTED)
 const billingRoute = createRoute({
   getParentRoute: () => posRoute,
   path: "billing",
   component: Billing,
+  beforeLoad: ({ location }) => {
+    if (!useAuthStore.getState().isAuthenticated()) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.href },
+      });
+    }
+  },
 });
 
 

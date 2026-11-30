@@ -1,11 +1,14 @@
 export interface JwtPayload {
-  sub: string;       // username (backend sets subject = username)
-  uid: string;       // staffId
-  hotel_id: string;  // tenantId — backend claim name is hotel_id
-  roles: string[];   // backend issues roles as an array e.g. ["MANAGER"]
-  token_type: string;
+  sub: string;
+  uid?: string;
+  hotel_id?: string;
+  tenant_id?: string;
+  roles?: string[];
+  role?: string;
+  token_type?: string;
   exp: number;
   iat: number;
+  username?: string;
 }
 
 export function decodeJWT(token: string): JwtPayload | null {

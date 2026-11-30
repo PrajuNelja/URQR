@@ -16,8 +16,8 @@ export const AuthResponseSchema = z
     expiresAt: z.string().optional(),
     refreshToken: z.string().nullable().optional(),
     refreshExpiresAt: z.string().nullable().optional(),
-    userId: z.string().uuid().optional(),
-    hotelId: z.string().uuid().optional(),
+    userId: z.string().min(1).optional(),
+    hotelId: z.string().min(1).optional(),
     username: z.string().optional(),
     role: z.string().optional(),
     user: z

@@ -41,8 +41,8 @@ async function fetchCatalog(signal: AbortSignal, token: string): Promise<Dish[]>
       name: item.name,
       category: typeof item.category === "string" ? item.category : "Main Course",
       description: typeof item.description === "string" ? item.description : "",
-      // 2. Divide by 100 to convert Paise to Rupees
-      price: price / 100, 
+      // Backend MenuItemController returns BigDecimal price in Rupees
+      price, 
       stock: typeof item.stock === "number" ? item.stock : undefined,
       lowStockThreshold: typeof item.lowStockThreshold === "number" ? item.lowStockThreshold : undefined,
       imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : undefined,

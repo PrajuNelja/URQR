@@ -69,15 +69,11 @@ export const useManagerLogin = () => {
         }
       );
 
-      const { accessToken, refreshToken, username } = response.data;
-
-      // Store refresh token for silent renewal (backend expects it in request body)
-      if (refreshToken) {
-        localStorage.setItem("refresh_token", refreshToken);
-      }
+      const { accessToken, refreshToken, username: responseUsername } = response.data;
+      const username = responseUsername || data.username;
 
       // Day 3 Task 2 & 3: Parse JWT and store securely in Zustand
-      setAuth(accessToken);
+      setAuth(accessToken, refreshToken);
 
       setFeedback({
         isOpen: true,
@@ -108,8 +104,7 @@ export const useManagerLogin = () => {
           errorMessage = "Connection timed out. Please try again.";
           setIsSubmitting(false);
         } else if (!err.response) {
-          // Backend is unreachable — show a clear error, do NOT auto-login
-          errorMessage = "Cannot reach the server. Check your network connection and try again.";
+          errorMessage = "Unable to connect to authentication server. Please ensure the backend is running.";
           setIsSubmitting(false);
         } else {
           setIsSubmitting(false);
