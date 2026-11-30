@@ -201,15 +201,9 @@ function validateLivePayload(
   }
 
   for (const item of payload.items) {
-<<<<<<< HEAD
-    if (!isValidBusinessId(item.menuItemId)) {
-      throw new Error(
-        "Invalid product ID. Checkout requires a valid backend menu item ID."
-=======
     if (!isValidBackendId(item.menuItemId)) {
       throw new Error(
         "Invalid product ID. A valid backend menu item ID is required.",
->>>>>>> origin/swaroopa
       );
     }
 
@@ -297,14 +291,8 @@ function isOrderView(
   }
 
   return (
-<<<<<<< HEAD
-    isValidBusinessId(data.id) &&
-    typeof data.orderNumber === "string" &&
-    data.orderNumber.trim().length > 0 &&
-=======
     isValidBackendId(value.id) &&
     isNonEmptyString(value.orderNumber) &&
->>>>>>> origin/swaroopa
 
     (
       value.status === "OPEN" ||
