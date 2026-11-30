@@ -75,21 +75,57 @@ export const mockDashboardMetrics = {
   criticalAlerts: 0,
 };
 
-export const mockAnalyticsSummary = {
-  grossSalesRevenue: 184650,
-  totalOrderCount: 1428,
-  averageOrderValue: 1293,
-  totalTaxCollected: 16618,
-  cgst: 8309,
-  sgst: 8309,
-  taxableBase: 332360,
-  exemptSales: 0,
-  trends: {
-    grossSalesRevenue: 14,
-    totalOrderCount: 11,
-    averageOrderValue: 7,
-    totalTaxCollected: 5,
+export const mockOrderViews = [
+  {
+    id: "ORDGRA202611260001",
+    orderNumber: "ORD-ORDGRA202611260001",
+    status: "COMPLETED",
+    paymentStatus: "PAID",
+    subtotal: 340.0,
+    discountTotal: 0.0,
+    taxTotal: 17.0,
+    grandTotal: 357.0,
+    createdBy: "MGRGRA01",
+    cancelReason: null,
+    createdAt: "2026-11-26T10:30:00Z",
+    updatedAt: "2026-11-26T10:35:00Z",
+    eventId: null,
+    items: [
+      {
+        id: "ITMGRA202611260001",
+        menuItemId: "MENUGRA0001",
+        name: "Masala Dosa",
+        price: 120.0,
+        quantity: 2,
+        discount: 0.0,
+        cgst: 6.0,
+        sgst: 6.0,
+        vat: 0.0,
+        lineTotal: 252.0,
+      },
+      {
+        id: "ITMGRA202611260002",
+        menuItemId: "MENUGRA0002",
+        name: "Filter Coffee",
+        price: 100.0,
+        quantity: 1,
+        discount: 0.0,
+        cgst: 2.5,
+        sgst: 2.5,
+        vat: 0.0,
+        lineTotal: 105.0,
+      },
+    ],
   },
+];
+
+export const mockDailySalesReport = {
+  businessDate: "2026-10-23",
+  currency: "INR",
+  startsAt: "2026-10-22T22:30:00Z",
+  endsAt: "2026-10-23T22:30:00Z",
+  totalPayments: 184650.0,
+  ordersWithPayments: 1428,
 };
 
 export const handlers = [
@@ -139,11 +175,48 @@ export const handlers = [
   }),
 
   // Design fixture for browser-only previews; Tauri calls the live API.
-  http.get("*/analytics/summary", () => {
-    return HttpResponse.json(mockAnalyticsSummary);
+  http.get("*/reports/daily-sales", ({ request }) => {
+    const url = new URL(request.url);
+    const date = url.searchParams.get("date") ?? mockDailySalesReport.businessDate;
+    return HttpResponse.json({
+      ...mockDailySalesReport,
+      businessDate: date,
+    });
   }),
 
-  // 4. POS Orders Submission Endpoint
+  // 4. POS Orders Listing, Detail & Submission Endpoints
+  http.get("*/orders", ({ request }) => {
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get("page") ?? 0);
+    const size = Number(url.searchParams.get("size") ?? 10);
+    const status = url.searchParams.get("status");
+
+    const filtered = status
+      ? mockOrderViews.filter((o) => o.status === status)
+      : mockOrderViews;
+    const start = page * size;
+    const content = filtered.slice(start, start + size);
+
+    return HttpResponse.json({
+      content,
+      number: page,
+      size,
+      totalElements: filtered.length,
+      totalPages: Math.max(1, Math.ceil(filtered.length / size)),
+      first: page === 0,
+      last: start + size >= filtered.length,
+      empty: content.length === 0,
+    });
+  }),
+
+  http.get("*/orders/:id", ({ params }) => {
+    const found = mockOrderViews.find((o) => o.id === params.id);
+    if (!found) {
+      return HttpResponse.json({ message: "Order not found" }, { status: 404 });
+    }
+    return HttpResponse.json(found);
+  }),
+
   http.post("*/orders", async ({ request }) => {
     const payload = (await request.json()) as Record<string, unknown>;
     return HttpResponse.json({
