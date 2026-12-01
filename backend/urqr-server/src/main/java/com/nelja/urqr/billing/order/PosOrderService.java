@@ -71,7 +71,7 @@ public class PosOrderService {
         String orderId = ids.nextOrderId(hotelId);
         Order order = orders.save(new Order(orderId, hotelId, userId, "ORD-" + orderId));
         CalculatedTotals totals = replaceLines(order, hotelId, inputs);
-        applyInitialPayments(order, hotelId, initialPayments);
+        applyInitialPayments(order, hotelId, userId, initialPayments);
         orders.save(order);
         audit.record(hotelId, userId, "ORDER_CREATED", "Order", order.getId().toString(), null,
                 order.getGrandTotal().toPlainString());
@@ -278,14 +278,17 @@ public class PosOrderService {
         return new CalculatedTotals(subtotal, discounts, taxes, total);
     }
 
-    private void applyInitialPayments(Order order, String hotelId, List<PaymentInput> initialPayments) {
+    private void applyInitialPayments(Order order, String hotelId, String userId, List<PaymentInput> initialPayments) {
         if (initialPayments == null || initialPayments.isEmpty()) return;
         BigDecimal paid = BigDecimal.ZERO.setScale(2);
         for (PaymentInput input : initialPayments) {
             money(input.amount(), "Payment amount");
             paid = paid.add(input.amount());
             if (paid.compareTo(order.getGrandTotal()) > 0) throw bad("Payments exceed the order total");
-            payments.save(new Payment(ids.nextPaymentId(hotelId, input.method()), hotelId, order.getId(), input.method(), input.amount(), input.reference()));
+            Payment saved = payments.save(new Payment(ids.nextPaymentId(hotelId, input.method()), hotelId, order.getId(),
+                    input.method(), input.amount(), input.reference()));
+            audit.record(hotelId, userId, "PAYMENT_RECORDED", "Payment", saved.getId().toString(), null,
+                    input.method() + " " + input.amount().toPlainString());
         }
         if (paid.signum() == 0) return;
         if (paid.compareTo(order.getGrandTotal()) == 0) {

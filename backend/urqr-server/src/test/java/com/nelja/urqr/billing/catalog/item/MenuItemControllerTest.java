@@ -116,7 +116,7 @@ class MenuItemControllerTest {
         MenuCategory activeCategory = mock(MenuCategory.class);
         when(activeCategory.isActive()).thenReturn(true);
         when(categories.findByIdAndHotelId(CATEGORY_ID, HOTEL_ID)).thenReturn(Optional.of(activeCategory));
-        when(items.existsByHotelIdAndActiveTrueAndNameIgnoreCase(HOTEL_ID, "Masala Chai")).thenReturn(true);
+        when(items.existsByHotelIdAndActiveTrueAndNameIgnoreCase(HOTEL_ID, "masala chai")).thenReturn(true);
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> controller.create(jwt, new MenuItemController.ItemRequest(CATEGORY_ID, " masala chai ",

@@ -98,6 +98,7 @@ class PosOrderServiceTest {
         lenient().when(ids.nextOrderId(HOTEL_ID)).thenReturn("GRA202611280001");
         lenient().when(ids.nextOrderItemId(HOTEL_ID)).thenReturn("OIGRA001");
         lenient().when(ids.nextPaymentId(eq(HOTEL_ID), any())).thenReturn("CASHGRA20261128001");
+        lenient().when(payments.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(ids.nextReceiptId(HOTEL_ID)).thenReturn("RPTGRA20261128001");
     }
 
@@ -426,5 +427,21 @@ class PosOrderServiceTest {
                 () -> service.recordPayment(HOTEL_ID, USER_ID, orderId, PaymentMethod.CASH,
                         new BigDecimal("10.00"), "REF"));
         assertEquals(400, ex.getStatusCode().value());
+    }
+
+    @ParameterizedTest
+    @EnumSource(PaymentMethod.class)
+    void createWithInitialPaymentRecordsPaymentAuditEntry(PaymentMethod method) {
+        when(ids.nextPaymentId(HOTEL_ID, method)).thenReturn(method.name() + "GRA20261128009");
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, "GRA202611280001")).thenReturn(List.of());
+
+        service.create(HOTEL_ID, USER_ID,
+                List.of(new PosOrderService.LineInput(ITEM_ID, 1)),
+                List.of(new PosOrderService.PaymentInput(method, new BigDecimal("126.00"), "INIT-REF")));
+
+        ArgumentCaptor<String> auditValue = ArgumentCaptor.forClass(String.class);
+        verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("PAYMENT_RECORDED"), eq("Payment"),
+                eq(method.name() + "GRA20261128009"), isNull(), auditValue.capture());
+        assertEquals(method + " 126.00", auditValue.getValue());
     }
 }

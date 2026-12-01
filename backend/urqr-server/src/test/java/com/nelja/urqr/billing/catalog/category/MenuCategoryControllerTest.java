@@ -84,7 +84,7 @@ class MenuCategoryControllerTest {
     @Test
     void createRejectsCaseInsensitiveDuplicateCategoryNameWithConflict() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
-        when(categories.existsByHotelIdAndNameIgnoreCase(HOTEL_ID, "Drinks")).thenReturn(true);
+        when(categories.existsByHotelIdAndNameIgnoreCase(HOTEL_ID, "drinks")).thenReturn(true);
 
         org.springframework.web.server.ResponseStatusException error = org.junit.jupiter.api.Assertions.assertThrows(
                 org.springframework.web.server.ResponseStatusException.class,

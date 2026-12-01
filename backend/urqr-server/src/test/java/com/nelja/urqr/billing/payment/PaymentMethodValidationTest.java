@@ -34,4 +34,24 @@ class PaymentMethodValidationTest {
         assertThrows(JsonProcessingException.class,
                 () -> objectMapper.readValue(json, OrderController.PaymentRequest.class));
     }
+
+    @ParameterizedTest
+    @CsvSource({"CASH, CASH", "UPI, UPI", "CARD, CARD"})
+    void paymentControllerRequestAcceptsSupportedMethods(String jsonMethod, PaymentMethod expected) throws Exception {
+        String json = "{\"method\":\"" + jsonMethod + "\",\"amount\":12.50}";
+
+        PaymentController.PaymentRequest request = objectMapper.readValue(json, PaymentController.PaymentRequest.class);
+
+        assertEquals(expected, request.method());
+        assertEquals(new BigDecimal("12.50"), request.amount());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BITCOIN", "CARDX", "cash", ""})
+    void paymentControllerRequestRejectsUnsupportedMethods(String jsonMethod) {
+        String json = "{\"method\":\"" + jsonMethod + "\",\"amount\":12.50}";
+
+        assertThrows(JsonProcessingException.class,
+                () -> objectMapper.readValue(json, PaymentController.PaymentRequest.class));
+    }
 }

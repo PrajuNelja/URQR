@@ -140,4 +140,12 @@ class OrderControllerTest {
         assertNotNull(result);
         verify(service).bill(HOTEL_ID, ORDER_ID);
     }
+
+    @Test
+    void cancelRequiresManagerRole() throws NoSuchMethodException {
+        var method = OrderController.class.getMethod("cancel", Jwt.class, String.class, OrderController.CancelRequest.class);
+        var preAuthorize = method.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+        assertNotNull(preAuthorize);
+        assertEquals("hasRole('MANAGER')", preAuthorize.value());
+    }
 }
