@@ -361,4 +361,55 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     expect(screen.getByText("UPI")).toBeTruthy();
     expect(screen.getByText("CARD")).toBeTruthy();
   });
+
+  it("displays CASH badge with Cash Tendered and Change Due in DashboardOrderDrawer", async () => {
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue({
+      ...sampleOrders[0],
+      id: "ORD-CASH-D",
+      paymentMethod: "CASH",
+      cashTendered: 300,
+      changeDue: 90,
+    });
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ORD-CASH-D"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    await waitFor(() => expect(screen.getByText("CASH")).toBeTruthy());
+    expect(screen.getByText("Cash Tendered")).toBeTruthy();
+    expect(screen.getByText("₹300.00")).toBeTruthy();
+    expect(screen.getByText("Change Due")).toBeTruthy();
+    expect(screen.getByText("₹90.00")).toBeTruthy();
+  });
+
+  it.each(["UPI", "CARD"] as const)(
+    "displays %s badge and hides Cash Tendered and Change Due in DashboardOrderDrawer",
+    async (method) => {
+      vi.spyOn(ordersApi, "getOrderById").mockResolvedValue({
+        ...sampleOrders[0],
+        id: `ORD-${method}-D`,
+        paymentMethod: method,
+        cashTendered: 300,
+        changeDue: 90,
+      });
+
+      render(
+        <DashboardOrderDrawer
+          orderId={`ORD-${method}-D`}
+          isOpen={true}
+          onClose={vi.fn()}
+        />,
+        { wrapper: createWrapper(client) },
+      );
+
+      await waitFor(() => expect(screen.getByText(method)).toBeTruthy());
+      expect(screen.queryByText("Cash Tendered")).toBeNull();
+      expect(screen.queryByText("Change Due")).toBeNull();
+    },
+  );
 });
