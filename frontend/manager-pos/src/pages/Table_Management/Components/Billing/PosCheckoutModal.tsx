@@ -23,6 +23,7 @@ import { SelectableGroup } from "../../../../components/Header/SelectableGroup";
 import { CashAmountInput } from "../../../../components/Payment/CashAmountInput";
 import { ChangeSummary } from "../../../../components/Payment/ChangeSummary";
 import { NumericKeypad } from "../../../../components/Keypad/NumericKeypad";
+import { CardPaymentPanel } from "../../../../components/Billing/CardPaymentPanel";
 
 // ==========================================
 // MONEY UTILITIES
@@ -841,7 +842,8 @@ export function PosCheckoutModal({
       `}
 
       footer={
-        !showStatusPopup && (
+        !showStatusPopup &&
+        method !== "Card" && (
           <Button
             type="button"
             variant="primary"
@@ -1323,49 +1325,20 @@ export function PosCheckoutModal({
               ================================= */}
 
           {method === "Card" && (
-            <section
-              className="
-                flex flex-1 flex-col
-                items-center justify-center
-                gap-3.5 rounded-xl
-                border border-border-subtle
-                bg-surface-alt dark:bg-[#1A140F] dark:border-[#382B20]
-                p-6 text-center shadow-xs
-              "
-            >
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary dark:bg-[#2E2015] dark:text-[#E5A86E] dark:border dark:border-[#523924] shadow-xs">
-                <PosIcon
-                  name="card"
-                  size={28}
-                  aria-hidden="true"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <h4
-                  className="
-                    text-base font-bold
-                    text-primary dark:text-[#FFF9F0]
-                  "
-                >
-                  Card Payment (EDC Terminal)
-                </h4>
-
-                <p
-                  className="
-                    max-w-xs text-xs
-                    text-text-muted dark:text-[#A89888] leading-relaxed
-                  "
-                >
-                  Swipe, tap, or insert customer card on the terminal. Amount is pre-set and synced.
-                </p>
-              </div>
-
-              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border dark:border-emerald-800/40">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Terminal Ready
-              </div>
-            </section>
+            <CardPaymentPanel
+              payablePaise={payablePaise}
+              onConfirmPayment={() => {
+                void confirmPayment();
+              }}
+              disabled={!canConfirm}
+              isSubmitting={busy}
+              confirmLabel={
+                retryLocked
+                  ? "Retry Original Checkout"
+                  : "Confirm Payment"
+              }
+              confirmAriaLabel="Confirm & Print Receipt"
+            />
           )}
 
           {/* =================================
