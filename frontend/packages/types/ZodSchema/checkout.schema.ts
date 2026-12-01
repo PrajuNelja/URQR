@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const PaymentMethodSchema = z.enum(["CASH", "UPI", "CARD"]);
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+
 export const PaymentModeSchema = z.enum(["Cash", "Card", "UPI"]);
 export type PaymentMode = z.infer<typeof PaymentModeSchema>;
 

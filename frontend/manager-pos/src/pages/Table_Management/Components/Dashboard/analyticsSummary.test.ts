@@ -5,9 +5,11 @@ import { setupServer } from "msw/node";
 import { ZodError } from "zod";
 import { apiClient } from "../../../../lib/apiClient";
 import { handlers } from "../../../../mocks/handlers";
+import { PaymentMethodSchema } from "@urqr/types";
 import {
   dailySalesReportSchema,
   mapDailySalesToAnalyticsSummary,
+  paymentMethodCategorySchema,
 } from "../../Types/AnalyticsSummary";
 import { getAnalyticsSummary } from "./analyticsSummary";
 
@@ -162,4 +164,35 @@ describe("MSW handler contract verification", () => {
     expect(summary.grossSalesRevenue).toBe(184650.0 * 7);
     expect(summary.totalOrderCount).toBe(1428 * 7);
   });
+});
+
+describe("PaymentMethodSchema & paymentBreakdown contract validation", () => {
+  it.each(["CASH", "UPI", "CARD"] as const)(
+    "accepts valid payment method %s",
+    (method) => {
+      expect(PaymentMethodSchema.parse(method)).toBe(method);
+      expect(paymentMethodCategorySchema.parse(method)).toBe(method);
+
+      const parsed = dailySalesReportSchema.parse({
+        ...VERIFIED_BACKEND_RESPONSE,
+        paymentBreakdown: [{ method, amount: 500, orderCount: 2 }],
+      });
+      expect(parsed.paymentBreakdown?.[0]?.method).toBe(method);
+    },
+  );
+
+  it.each(["WALLET", "Cash", "Others", "NETBANKING", ""])(
+    "rejects invalid payment method %s",
+    (invalidMethod) => {
+      expect(PaymentMethodSchema.safeParse(invalidMethod).success).toBe(false);
+      expect(
+        dailySalesReportSchema.safeParse({
+          ...VERIFIED_BACKEND_RESPONSE,
+          paymentBreakdown: [
+            { method: invalidMethod, amount: 500, orderCount: 2 },
+          ],
+        }).success,
+      ).toBe(false);
+    },
+  );
 });

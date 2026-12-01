@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 
-export const paymentMethodCategorySchema = z.enum(["CASH", "UPI", "CARD"]);
-export type PaymentMethodCategory = z.infer<typeof paymentMethodCategorySchema>;
+export const paymentMethodCategorySchema = PaymentMethodSchema;
+export type PaymentMethodCategory = PaymentMethod;
 
 export const paymentBreakdownItemSchema = z.object({
   method: paymentMethodCategorySchema,
