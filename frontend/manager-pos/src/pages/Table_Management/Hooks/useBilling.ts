@@ -13,7 +13,6 @@ import { useCatalogSync } from "./useCatalogSync";
 
 import {
   CheckoutRequestSchema,
-  type Category,
   type CheckoutRequest,
 } from "@urqr/types";
 
@@ -53,6 +52,7 @@ import {
 
 
 import { fetchOrderReceipt, type OrderPayload } from "../Components/Billing/orderApi";
+import { canBufferPayment, normalizePaymentReference, toOrderPaymentMethod } from "../Components/Billing/paymentPolicy";
 import { useAutoReceiptPrint } from "./useAutoReceiptPrint";
 
 // ==========================================
@@ -86,12 +86,12 @@ export const useBilling = () => {
     isPending: isCheckoutSubmitting,
   } = useOrderMutation();
 
-  const { printConfirmedReceipt } = useAutoReceiptPrint();
-
   // ==========================================
   // AUTOMATIC RECEIPT PRINTING
   // ==========================================
 
+
+  const { printConfirmedReceipt } = useAutoReceiptPrint();
 
   // Prevent duplicate checkout submission.
 
@@ -113,7 +113,7 @@ export const useBilling = () => {
     useState("");
 
   const [cart, setCart] =
-    useState<Record<string | number, number>>({});
+    useState<Record<string, number>>({});
 
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>("Cash");
@@ -124,7 +124,7 @@ export const useBilling = () => {
   const [receipt, setReceipt] =
     useState<ReceiptData | null>(null);
 
-  const pendingReceipt = useRef<{ orderId: string; orderNumber: string; receivedPaise: number; payablePaise: number; tenantId: string | null } | null>(null);
+  const pendingReceipt = useRef<{ orderId: string; orderNumber: string; receivedPaise: number; payablePaise: number; tenantId: string | null; paymentMethod: PaymentMethod } | null>(null);
   const receiptFetchLock = useRef(false);
   const [isReceiptLoading, setIsReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
@@ -150,9 +150,11 @@ export const useBilling = () => {
         items: snapshot.items.map(({ name, price, quantity }) => ({ name, price, quantity })),
         subtotal: snapshot.subtotal, tax: snapshot.taxTotal,
         taxRate: 0, // Live taxes are amounts, not an assumed percentage.
-        total: snapshot.grandTotal, paymentMethod: "Cash",
-        cashCollected: pending.receivedPaise / 100,
-        change: (pending.receivedPaise - pending.payablePaise) / 100,
+        total: snapshot.grandTotal, paymentMethod: pending.paymentMethod,
+        ...(pending.paymentMethod === "Cash" ? {
+          cashCollected: pending.receivedPaise / 100,
+          change: (pending.receivedPaise - pending.payablePaise) / 100,
+        } : {}),
       };
       setReceipt(mapped);
       pendingReceipt.current = null;
@@ -180,37 +182,16 @@ export const useBilling = () => {
     isLoading: isCatalogLoading,
   } = useCatalogSync();
 
-  const categories = useMemo<Category[]>(() => {
-    if (dishes.length === 0) return CATEGORIES;
-    const seen = new Set<string>();
-    const dynamic: Category[] = [{ key: "all", label: "All" }];
-    for (const dish of dishes) {
-      const label = dish.category.trim();
-      const key = label.toLowerCase();
-      if (!label || seen.has(key)) continue;
-      seen.add(key);
-      dynamic.push({ key, label });
-    }
-    return dynamic;
-  }, [dishes]);
-
   // ==========================================
   // PRODUCT SEARCH AND CATEGORY FILTER
   // ==========================================
 
   const filteredDishes = useMemo(() => {
-    const normalizedTab = activeTab.trim().toLowerCase();
-    const tabCategory = categories.find(
-      (category) => category.key.toLowerCase() === normalizedTab
-    );
-    const normalizedLabel = tabCategory?.label.trim().toLowerCase();
-
     return dishes.filter((dish) => {
-      const dishCategory = dish.category.trim().toLowerCase();
       const matchesCategory =
-        normalizedTab === "all" ||
-        dishCategory === normalizedTab ||
-        (normalizedLabel !== undefined && dishCategory === normalizedLabel);
+        activeTab === "all" ||
+        dish.category.toLowerCase() ===
+          activeTab.toLowerCase();
 
       const matchesSearch =
         dish.name
@@ -223,7 +204,6 @@ export const useBilling = () => {
     });
   }, [
     dishes,
-    categories,
     activeTab,
     searchQuery,
   ]);
@@ -249,7 +229,7 @@ export const useBilling = () => {
       }));
 
       const dish = dishes.find(
-        (d) => d.id === dishId
+        (d) => String(d.id) === String(dishId)
       );
 
       if (dish) {
@@ -385,10 +365,12 @@ export const useBilling = () => {
         .recallCart(id);
 
       const restoredCart:
-        Record<string | number, number> = {};
+        Record<string, number> = {};
 
       for (const item of target.items) {
-        restoredCart[item.productId] = item.quantity;
+        restoredCart[
+          String(item.productId)
+        ] = item.quantity;
       }
 
       setCart(restoredCart);
@@ -501,7 +483,9 @@ export const useBilling = () => {
 
   const handleCompletePayment = useCallback(
     async (
-      checkout: CheckoutRequest
+      checkout: CheckoutRequest,
+      selectedMethod: PaymentMethod = checkout.paymentMode,
+      reference?: string
     ): Promise<CheckoutResult> => {
       // Prevent double submission.
 
@@ -529,15 +513,12 @@ export const useBilling = () => {
 
       const payment = parsed.data;
 
-      // Existing Cash-only development flow.
-
-      if (
-        payment.paymentMode !== "Cash"
-      ) {
-        throw new Error(
-          "Only cash checkout is available in this development flow."
-        );
+      if (payment.paymentMode !== selectedMethod) {
+        throw new Error("Payment method does not match checkout details.");
       }
+      const apiMethod = toOrderPaymentMethod(selectedMethod);
+      const paymentReference = normalizePaymentReference(reference);
+      const cashOnly = canBufferPayment(selectedMethod);
 
       // ======================================
       // INTEGER PAISE VALIDATION
@@ -560,6 +541,7 @@ export const useBilling = () => {
           receivedPaise
         ) ||
         receivedPaise < payablePaise ||
+        (!cashOnly && receivedPaise !== payablePaise) ||
         Math.round(
           payment.payableAmount * 100
         ) !== payablePaise ||
@@ -569,7 +551,7 @@ export const useBilling = () => {
           receivedPaise - payablePaise
       ) {
         throw new Error(
-          "Invalid cash amount or cart total."
+          "Invalid payment amount or cart total."
         );
       }
 
@@ -609,10 +591,9 @@ export const useBilling = () => {
 
         payments: [
           {
-            method: "CASH",
-
-            amount:
-              payablePaise / 100,
+            method: apiMethod,
+            amount: payablePaise / 100,
+            ...(paymentReference ? { reference: paymentReference } : {}),
           },
         ],
       };
@@ -637,6 +618,13 @@ export const useBilling = () => {
       }
 
       const offline = !navigator.onLine;
+      if (offline && !cashOnly) {
+        throw new CheckoutError({
+          title: "Online Payment Requires Connection",
+          message: `${selectedMethod} cannot be saved offline. Reconnect and verify any existing payment before trying again.`,
+          requiresVerification: true,
+        });
+      }
       if (offline && pendingPayload.current !== null) {
         throw new CheckoutError({
           title: "Previous Order Pending",
@@ -652,7 +640,7 @@ export const useBilling = () => {
       pendingPayload.current = fingerprint;
 
       try {
-        if (offline && storeId) {
+        if (offline && storeId && cashOnly) {
           try {
             await bufferOfflineOrder({
               storeId,
@@ -695,6 +683,15 @@ export const useBilling = () => {
 
         const headers = getCheckoutHeaders();
         const result = await submitOrder({ payload, headers }).catch(async (cause: unknown) => {
+          if (!cashOnly && isOrderTransportFailure(cause)) {
+            // Never queue digital payments or automatically charge them again.
+            throw new CheckoutError({
+              title: "Digital Payment Verification Required",
+              message: `The ${selectedMethod} order outcome is unknown. Verify the original payment and order before retrying.`,
+              requiresVerification: true,
+            });
+          }
+          if (!cashOnly) throw cause;
           // Only transport failures on the actual order POST are eligible.
           // Do not buffer validation, authentication or business-rule failures.
           if (!isLiveOrderMode() || !isOrderTransportFailure(cause) || !storeId || !token ||
@@ -752,10 +749,11 @@ export const useBilling = () => {
             setReceiptError(`Payment confirmed (${result.orderNumber}). Backend order ID missing; contact support.`);
             return true;
           }
-          pendingReceipt.current = { orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId };
+          pendingReceipt.current = { orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId, paymentMethod: selectedMethod };
           const confirmedReceipt = await loadConfirmedReceipt();
           if (confirmedReceipt) {
-            await printConfirmedReceipt(confirmedReceipt);
+            // The print hook retains the Day 7 live-receipt safety gate.
+            void printConfirmedReceipt(confirmedReceipt, undefined, selectedMethod);
           }
           return true;
         }
@@ -814,15 +812,11 @@ export const useBilling = () => {
           total:
             totals.total,
 
-          paymentMethod:
-            "Cash",
-
-          cashCollected:
-            receivedPaise / 100,
-
-          change:
-            (receivedPaise - payablePaise) /
-            100,
+          paymentMethod: selectedMethod,
+          ...(cashOnly ? {
+            cashCollected: receivedPaise / 100,
+            change: (receivedPaise - payablePaise) / 100,
+          } : {}),
         };
 
         // ====================================
@@ -1042,7 +1036,7 @@ export const useBilling = () => {
         return;
       }
 
-      setPaymentMethod("Others");
+      setPaymentMethod("Card");
     },
 
     // F10 - Checkout
@@ -1110,7 +1104,6 @@ export const useBilling = () => {
 
     filteredDishes,
     dishes,
-    categories,
 
     isCatalogLoading,
     refreshCatalog,

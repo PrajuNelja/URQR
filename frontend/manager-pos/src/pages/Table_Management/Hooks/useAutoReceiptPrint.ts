@@ -4,6 +4,7 @@ import { useBridgeHeartbeat } from "./useBridgeHeartbeat";
 
 import {
   bridgeClient,
+  isTauriRuntime,
 } from "../../../lib/bridge/bridgeClient";
 
 import {
@@ -14,9 +15,8 @@ import {
   useNotification,
 } from "../../../components/Notification/useNotification";
 
-import type {
-  ReceiptData,
-} from "../Types/billing.types";
+import type { ReceiptData } from "../Types/billing.types";
+import { shouldOpenCashDrawer } from "../Components/Billing/paymentPolicy";
 
 // ==========================================
 // DAY 5 AFTERNOON TASK 1
@@ -41,7 +41,8 @@ export function useAutoReceiptPrint() {
   const printConfirmedReceipt = useCallback(
     async (
       receipt: ReceiptData,
-      checkoutStartedAt?: number
+      checkoutStartedAt?: number,
+      paymentMethod: string = receipt.paymentMethod
     ): Promise<void> => {
       // ======================================
       // DEVELOPMENT DEBUGGING
@@ -90,6 +91,29 @@ export function useAutoReceiptPrint() {
 
         info(
           "Demo checkout completed. Physical printing skipped."
+        );
+
+        return;
+      }
+
+      // ======================================
+      // CHECK TAURI ENVIRONMENT
+      // ======================================
+
+      // Live receipts remain gated until the bridge's backend snapshot serializer
+      // and drawer contract are verified. Never fall back to fabricated tax data.
+      if (receipt.backendReceipt) {
+        return;
+      }
+      if (!isTauriRuntime()) {
+        if (import.meta.env.DEV) {
+          console.log(
+            "[PRINT] Browser environment detected"
+          );
+        }
+
+        info(
+          "Order confirmed. Thermal printing requires the URQR desktop application."
         );
 
         return;
@@ -157,13 +181,13 @@ export function useAutoReceiptPrint() {
           );
         }
 
-        const response = await printReceipt(
-          {
-            ...request,
-            action: "print",
-          },
-          checkoutStartedAt
-        );
+        const printRequest = {
+          ...request,
+          action: "print" as const,
+          paymentMode: paymentMethod,
+          openCashDrawer: paymentMethod === receipt.paymentMethod && shouldOpenCashDrawer(paymentMethod),
+        };
+        const response = await printReceipt(printRequest, checkoutStartedAt);
 
         const status =
           response.status.trim().toUpperCase();

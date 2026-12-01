@@ -5,9 +5,13 @@ export interface Dish extends ProductItem {
   stock?: number;
   lowStockThreshold?: number;
   imageUrl?: string;
+
+  // Backend tax rates
   cgstRate?: number;
   sgstRate?: number;
   vatRate?: number;
+
+  // Product discount
   discountPercent?: number;
 }
 
@@ -16,15 +20,20 @@ export interface CartItem {
   quantity: number;
 }
 
-export type PaymentMethod = "Cash" | "UPI" | "Others";
+export type PaymentMethod = "Cash" | "UPI" | "Card";
 
 export interface ReceiptData {
   orderId: string;
-  /** Present only for a verified backend receipt. */
   backendReceipt?: ReceiptView;
   date: string;
   time: string;
-  items: { name: string; price: number; quantity: number }[];
+
+  items: {
+    name: string;
+    price: number;
+    quantity: number;
+  }[];
+
   subtotal: number;
   taxRate: number;
   tax: number;
