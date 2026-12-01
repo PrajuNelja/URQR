@@ -100,6 +100,11 @@ func GSFullCut() []byte {
 	return []byte{GS, 0x56, 0x41, 0x00}
 }
 
+// ESCCashDrawerPulse opens a drawer connected to the printer's pin 2.
+func ESCCashDrawerPulse() []byte {
+	return []byte{ESC, 0x70, 0x00, 0x19, 0xFA}
+}
+
 // ─── High-level builder ──────────────────────────────────────────────────────
 
 // Builder assembles a sequence of ESC/POS commands into a single byte slice

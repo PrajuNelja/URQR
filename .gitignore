@@ -63,3 +63,6 @@ allure-results/
 /playwright/.cache/
 /playwright/.auth/
 /k6-results/
+
+# Printer simulator binary captures
+qa/printer-simulator/captures/*.bin

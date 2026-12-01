@@ -6,6 +6,7 @@ import { Card } from "../../../../components/DataCard/Card";
 import { Tabs } from "../../../../components/Header/Tabs";
 import { ProductCard } from "../../../../components/DataCard/ProductCard";
 
+import type { Category } from "@urqr/types";
 import { CATEGORIES } from "../../Config/billing.config";
 import type { Dish } from "../../Types/billing.types";
 import { BillingCatalogSkeleton } from "./BillingSkeleton";
@@ -15,10 +16,12 @@ interface BillingCatalogProps {
   setSearchQuery?: (value: string) => void;
   activeTab: string;
   setActiveTab: (value: string) => void;
+  categories?: Category[];
   filteredDishes: Dish[];
   addToCart: (dishId: string | number) => void | Promise<void>;
   cart: Record<string | number, number>;
   isLoading?: boolean;
+  hotelName?: string;
 }
 
 export function BillingCatalog({
@@ -26,12 +29,14 @@ export function BillingCatalog({
   setSearchQuery,
   activeTab,
   setActiveTab,
+  categories = CATEGORIES,
   filteredDishes,
   addToCart,
   cart,
   isLoading = false,
+  hotelName = "GRAND HORIZON",
 }: BillingCatalogProps) {
-  const selectedCategory = CATEGORIES.find(
+  const selectedCategory = categories.find(
     (category) => category.key === activeTab
   );
 
@@ -96,7 +101,7 @@ export function BillingCatalog({
           aria-label="Dish categories"
         >
           <Tabs
-            items={CATEGORIES}
+            items={categories}
             value={activeTab}
             onChange={setActiveTab}
             className="urqr-billing-tabs"
@@ -164,7 +169,7 @@ export function BillingCatalog({
             {/* BRAND EYEBROW */}
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary mb-2">
               <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-              <span>GRAND HORIZON</span>
+              <span>{hotelName}</span>
             </div>
 
             {/* TITLE */}

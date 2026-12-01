@@ -12,6 +12,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -225,6 +226,10 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 	// 3. Format ESC/POS Receipt Bytes
 	receiptData := req.ToReceiptData()
 	rawBytes := printer.GenerateReceipt(receiptData)
+	cashDrawerPulse := shouldPulseCashDrawer(req)
+	if cashDrawerPulse {
+		rawBytes = append(rawBytes, printer.ESCCashDrawerPulse()...)
+	}
 
 	// 4. Dispatch to Printer
 	latency, err := s.dispatchPrint(rawBytes)
@@ -240,6 +245,16 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 		s.BroadcastStatus(StatusPrinterOffline, err.Error())
 		return
 	}
+
+	s.logger.Printf(
+		"[print] order=%s action=%s bytes=%d escpos_init=%t full_cut=%t cash_drawer_pulse=%t",
+		req.OrderID,
+		req.Action,
+		len(rawBytes),
+		strings.Contains(string(rawBytes), string(printer.ESCInit())),
+		strings.Contains(string(rawBytes), string(printer.GSFullCut())),
+		cashDrawerPulse,
+	)
 
 	// 5. Send Success Response
 	resp := PrintResponse{
@@ -267,6 +282,11 @@ func (s *Server) dispatchPrint(data []byte) (time.Duration, error) {
 	}
 
 	return p.Send(data)
+}
+
+func shouldPulseCashDrawer(req *PrintRequest) bool {
+	return strings.EqualFold(strings.TrimSpace(req.Action), "print") &&
+		strings.EqualFold(strings.TrimSpace(req.PaymentMode), "cash")
 }
 
 // handleHTTPStatus returns an immediate JSON health status.

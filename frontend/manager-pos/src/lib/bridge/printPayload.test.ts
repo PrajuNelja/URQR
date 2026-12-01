@@ -73,4 +73,51 @@ describe("serializeReceiptForBridge", () => {
       serializeReceiptForBridge({ ...receipt, items: [] }, "tenant-1"),
     ).toThrow("without order items");
   });
+
+  it("serializes the verified live receipt without inventing tax rates", () => {
+    const liveReceipt = {
+      ...receipt,
+      backendReceipt: {
+        id: "receipt-1",
+        receiptNumber: "RCP-123",
+        orderId: "order-1",
+        createdAt: "2026-11-30T12:00:00Z",
+        snapshot: {
+          hotelName: "Live Hotel",
+          currency: "INR",
+          receiptDetails: { address: "Main Road", phone: "12345" },
+          orderNumber: "ORD-123",
+          items: [
+            {
+              name: "Coffee",
+              price: 10,
+              quantity: 2,
+              discount: 1,
+              cgst: 0.9,
+              sgst: 0.9,
+              vat: 0,
+              lineTotal: 20.8,
+            },
+          ],
+          subtotal: 20,
+          discountTotal: 1,
+          taxTotal: 1.8,
+          grandTotal: 20.8,
+          paidAt: "2026-11-30T12:00:00Z",
+        },
+      },
+    };
+
+    expect(serializeReceiptForBridge(liveReceipt, " tenant-1 ")).toMatchObject({
+      orderId: "ORD-123",
+      tenantId: "tenant-1",
+      billNumber: "RCP-123",
+      paymentMode: "Cash",
+      store: { name: "Live Hotel", address: "Main Road", phone: "12345" },
+      items: [{ name: "Coffee", quantity: 2, unitPrice: 10, totalPrice: 20 }],
+      taxes: { cgst: 0.9, sgst: 0.9, vat: 0, totalTax: 1.8 },
+      totals: { subtotal: 20, discount: 1, tax: 1.8, grandTotal: 20.8 },
+    });
+    expect(serializeReceiptForBridge(liveReceipt, "tenant-1").taxes).not.toHaveProperty("cgstRate");
+  });
 });

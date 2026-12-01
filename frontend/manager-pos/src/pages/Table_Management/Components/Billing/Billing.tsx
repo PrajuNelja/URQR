@@ -17,6 +17,7 @@ import { TAX_RATE } from "../../Config/billing.config";
 import { useBilling } from "../../Hooks/useBilling";
 
 import { usePosPageHeader } from "../../../../components/Layout/PosLayoutContext";
+import { useHotelProfile } from "../../../../lib/useHotelProfile";
 import { BillingCatalog } from "./BillingCatalog";
 import { BillingCart } from "./BillingCart";
 import { OrderSummarySkeleton } from "./BillingSkeleton";
@@ -43,6 +44,7 @@ export default function Billing() {
     setSearchQuery,
 
     filteredDishes,
+    categories,
     isCatalogLoading,
 
     cart,
@@ -66,6 +68,7 @@ export default function Billing() {
     setIsReceiptOpen,
   } = useBilling();
 
+  const { hotelName } = useHotelProfile();
   const notification = useNotification();
 
   // ==========================================
@@ -313,6 +316,8 @@ export default function Billing() {
 
               setActiveTab={setActiveTab}
 
+              categories={categories}
+
               filteredDishes={filteredDishes}
 
               addToCart={(dishId) => {
@@ -323,6 +328,7 @@ export default function Billing() {
 
               cart={cart}
               isLoading={isCatalogLoading || showSkeleton}
+              hotelName={hotelName}
             />
           </div>
 
@@ -645,7 +651,7 @@ export default function Billing() {
           ),
 
           restaurantName:
-            "GRAND HORIZON",
+            hotelName,
 
           items: totals.items.map(
             ({ dish, quantity }) => ({

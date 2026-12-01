@@ -39,7 +39,7 @@ func samplePrintPayload() string {
 		"billNumber": "#1042",
 		"tableNumber": "T-04",
 		"serverName": "Prajwal",
-		"paymentMode": "Dynamic UPI QR",
+		"paymentMode": "Cash",
 		"timestamp": "25-Nov-2026 12:45 PM",
 		"store": {
 			"name": "URQR GOURMET",
@@ -102,6 +102,43 @@ func TestDeserializePrintRequest_MissingFields(t *testing.T) {
 	_, err := DeserializePrintRequest([]byte(badJSON))
 	if err == nil {
 		t.Fatalf("Expected error for missing orderId, got nil")
+	}
+}
+
+func TestShouldPulseCashDrawerOnlyForCashPrints(t *testing.T) {
+	tests := []struct {
+		name string
+		req  PrintRequest
+		want bool
+	}{
+		{
+			name: "cash checkout",
+			req:  PrintRequest{Action: "print", PaymentMode: "Cash"},
+			want: true,
+		},
+		{
+			name: "case-insensitive cash checkout",
+			req:  PrintRequest{Action: "PRINT", PaymentMode: " cash "},
+			want: true,
+		},
+		{
+			name: "cash reprint",
+			req:  PrintRequest{Action: "reprint", PaymentMode: "Cash"},
+			want: false,
+		},
+		{
+			name: "non-cash print",
+			req:  PrintRequest{Action: "print", PaymentMode: "UPI"},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := shouldPulseCashDrawer(&tc.req); got != tc.want {
+				t.Fatalf("shouldPulseCashDrawer() = %t, want %t", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -180,6 +217,9 @@ func TestWebSocketServer_EndToEnd(t *testing.T) {
 	cutBytes := []byte{0x1D, 0x56, 0x41, 0x00}
 	if !strings.Contains(string(mock.sentBytes), string(cutBytes)) {
 		t.Errorf("Mock printer data does not contain GSFullCut")
+	}
+	if !strings.Contains(string(mock.sentBytes), string([]byte{0x1B, 0x70, 0x00, 0x19, 0xFA})) {
+		t.Errorf("Cash checkout print is missing the cash-drawer pulse")
 	}
 }
 

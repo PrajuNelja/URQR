@@ -16,9 +16,8 @@ import { SearchInput } from "../InputField/SearchInput";
 import { NetworkStatusPill } from "./NetworkStatusPill";
 import { CurrentDatePill } from "./CurrentDatePill";
 import { CentrifugoStatusPill } from "./CentrifugoStatusPill";
-import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "../../lib/authStore";
-import { apiClient } from "../../lib/apiClient";
+import { useHotelProfile } from "../../lib/useHotelProfile";
 import { User } from "lucide-react";
 
 import "../../Styles/PosNavigation.css";
@@ -241,19 +240,7 @@ export function PosHeader({
   // ==========================================
 
   const user = useAuthStore((state) => state.user);
-  const tenantId = useAuthStore((state) => state.tenantId);
-
-  const { data: hotelData } = useQuery({
-    queryKey: ["hotelProfile", tenantId],
-    queryFn: async () => {
-      const res = await apiClient.get<{ id: string; name: string }>("/hotel");
-      return res.data;
-    },
-    staleTime: 1000 * 60 * 30, // 30 minutes cache
-    enabled: !!tenantId,
-  });
-
-  const hotelName = hotelData?.name || "Grand Horizon Hotel & Restaurant";
+  const { hotelName } = useHotelProfile();
 
   // ==========================================
   // HEADER UI

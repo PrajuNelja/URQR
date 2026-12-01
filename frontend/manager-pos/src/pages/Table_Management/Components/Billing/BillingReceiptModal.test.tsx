@@ -116,4 +116,71 @@ describe("BillingReceiptModal reprint", () => {
     ).toBeTruthy();
     expect(printReceiptMock).not.toHaveBeenCalled();
   });
+
+  it("dispatches a reprint for a live backendReceipt using verified snapshot totals", async () => {
+    printReceiptMock.mockResolvedValue({
+      success: true,
+      orderId: "ORD-LIVE-1",
+      status: "PRINTER_READY",
+    });
+
+    render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            orderId: "ORD-LIVE-1",
+            backendReceipt: {
+              id: "rcp-1",
+              receiptNumber: "RCP-LIVE-1",
+              orderId: "order-live-1",
+              createdAt: "2026-11-30T12:00:00Z",
+              snapshot: {
+                hotelName: "Grand Horizon Hotel & Restaurant",
+                currency: "INR",
+                receiptDetails: { address: "MG Road", phone: "080-12345" },
+                orderNumber: "ORD-LIVE-1",
+                items: [
+                  {
+                    name: "Masala Dosa",
+                    price: 80,
+                    quantity: 1,
+                    discount: 0,
+                    cgst: 2,
+                    sgst: 2,
+                    vat: 0,
+                    lineTotal: 84,
+                  },
+                ],
+                subtotal: 80,
+                discountTotal: 0,
+                taxTotal: 4,
+                grandTotal: 84,
+                paidAt: "2026-11-30T12:00:00Z",
+              },
+            },
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    const button = screen.getByRole("button", { name: "Reprint receipt" });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(printReceiptMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "reprint",
+          orderId: "ORD-LIVE-1",
+          billNumber: "RCP-LIVE-1",
+          tenantId: "tenant-1",
+        }),
+        expect.any(Number),
+      );
+    });
+    expect(await screen.findByText("Receipt reprinted successfully.")).toBeTruthy();
+  });
 });

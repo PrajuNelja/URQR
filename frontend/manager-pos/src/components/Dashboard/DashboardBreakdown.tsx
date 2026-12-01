@@ -298,13 +298,13 @@ export function DashboardBreakdown({
           </div>
 
           {/* Horizontal Bars List */}
-          <div className="flex flex-col gap-4" id="topItemsBarsContainer">
+          <div className="flex flex-col gap-5" id="topItemsBarsContainer">
             {ordersLoading ? (
-              <div className="flex flex-col gap-3 animate-pulse" aria-busy="true">
+              <div className="flex flex-col gap-4 animate-pulse" aria-busy="true">
                 {[1, 2, 3].map((idx) => (
-                  <div key={idx} className="flex flex-col gap-1.5">
-                    <div className="h-3 bg-[#FAF3E6] rounded w-2/3" />
-                    <div className="h-3 bg-[#FAF3E6] rounded-full w-full" />
+                  <div key={idx} className="flex flex-col gap-2">
+                    <div className="h-4 bg-[#FAF3E6] rounded w-2/3" />
+                    <div className="h-4 bg-[#FAF3E6] rounded-full w-full" />
                   </div>
                 ))}
               </div>
@@ -354,15 +354,15 @@ export function DashboardBreakdown({
                 return (
                   <div
                     key={item.id}
-                    className="flex flex-col gap-1.5 transition-all duration-300"
+                    className="flex flex-col gap-2 transition-all duration-300"
                     style={{
                       animation: `fadeInRow 0.25s ease ${idx * 40}ms forwards`,
                     }}
                   >
-                    <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-label-lg font-bold text-[#3B2A1E] flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center justify-between text-sm gap-2">
+                      <span className="font-bold text-[#3B2A1E] flex items-center gap-2 min-w-0">
                         <span
-                          className="w-2 h-2 rounded-full shrink-0"
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: item.color }}
                         />
                         <span className="truncate">{item.name}</span>
@@ -374,8 +374,8 @@ export function DashboardBreakdown({
                         <span
                           className={
                             currentMetric === "units"
-                              ? "text-[#7A6A5A] text-[11px]"
-                              : "font-bold text-[#3B2A1E] text-sm"
+                              ? "text-[#7A6A5A] text-xs font-medium"
+                              : "font-bold text-[#3B2A1E] text-base"
                           }
                         >
                           {formatInr(item.revenue)}
@@ -383,8 +383,8 @@ export function DashboardBreakdown({
                         <span
                           className={
                             currentMetric === "units"
-                              ? "font-bold text-[#3B2A1E] text-sm"
-                              : "text-[#7A6A5A] text-[11px]"
+                              ? "font-bold text-[#3B2A1E] text-base"
+                              : "text-[#7A6A5A] text-xs font-medium"
                           }
                         >
                           {item.units}
@@ -410,7 +410,7 @@ export function DashboardBreakdown({
         {/* Graph axis ticks */}
         <div
           id="topItemsAxisTicks"
-          className="flex justify-between items-center text-[11px] font-ticket-mono text-[#7A6A5A] pt-6 border-t border-[#E4D8C3] mt-4"
+          className="flex justify-between items-center text-xs font-ticket-mono text-[#7A6A5A] pt-5 border-t border-[#E4D8C3] mt-5"
           style={{ fontFamily: "'JetBrains Mono', monospace" }}
         >
           <span>0</span>

@@ -1,8 +1,18 @@
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "../../../lib/authStore";
 import { getCatalog, saveCatalog } from "../../../lib/indexedDB/catalogStorage";
 import { POS_CATALOG_QUERY_KEY } from "../../../queryClient";
 import type { Dish } from "../Types/billing.types";
+
+function toOptionalNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
 
 // Only successful API responses are written to IndexedDB.
 async function fetchCatalog(signal: AbortSignal, token: string): Promise<Dish[]> {
@@ -75,6 +85,10 @@ async function fetchCatalog(signal: AbortSignal, token: string): Promise<Dish[]>
           ? item.lowStockThreshold
           : undefined,
       imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : undefined,
+      cgstRate: toOptionalNumber(item.cgstRate),
+      sgstRate: toOptionalNumber(item.sgstRate),
+      vatRate: toOptionalNumber(item.vatRate),
+      discountPercent: toOptionalNumber(item.discountPercent),
     });
   }
   return dishes;
@@ -93,7 +107,7 @@ export function useCatalogSync() {
   const token = useAuthStore((state) => state.accessToken);
   const storeId = tenantId ? `${import.meta.env.DEV ? "dev" : "prod"}:${tenantId}` : null;
 
-  return useQuery<Dish[]>({
+  const query = useQuery<Dish[]>({
     queryKey: [...POS_CATALOG_QUERY_KEY, storeId],
     enabled: Boolean(storeId && token),
     networkMode: "always",
@@ -125,4 +139,18 @@ export function useCatalogSync() {
       }
     },
   });
+
+  useEffect(() => {
+    const handleBackendOnline = () => {
+      if (storeId && token) {
+        void query.refetch();
+      }
+    };
+    window.addEventListener("urqr:backend-online", handleBackendOnline);
+    return () => {
+      window.removeEventListener("urqr:backend-online", handleBackendOnline);
+    };
+  }, [query, storeId, token]);
+
+  return query;
 }

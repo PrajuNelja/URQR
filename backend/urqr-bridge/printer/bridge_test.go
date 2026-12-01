@@ -110,6 +110,14 @@ func TestGSFullCut(t *testing.T) {
 	}
 }
 
+func TestESCCashDrawerPulse(t *testing.T) {
+	got := ESCCashDrawerPulse()
+	want := []byte{0x1B, 0x70, 0x00, 0x19, 0xFA}
+	if !bytes.Equal(got, want) {
+		t.Errorf("ESCCashDrawerPulse() = % X, want % X", got, want)
+	}
+}
+
 func TestESCCharSet(t *testing.T) {
 	got := ESCCharSet(CharSetPC437)
 	want := []byte{0x1B, 0x74, 0x00}

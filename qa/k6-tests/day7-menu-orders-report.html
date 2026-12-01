@@ -1,0 +1,36 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<title>URQR Day 7 k6 Performance Report</title>
+<style>
+body { font-family: Arial; background: #f4f6f9; padding: 30px; }
+.container { max-width: 850px; margin: auto; background: white; padding: 30px; border-radius: 12px; }
+h1 { color: #183153; }
+table { width: 100%; border-collapse: collapse; margin-top: 25px; }
+th, td { padding: 15px; border-bottom: 1px solid #ddd; text-align: left; }
+th { background: #edf2f7; }
+.pass { color: green; font-weight: bold; }
+.summary { background: #e9f7ef; padding: 15px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>URQR - Day 7 Performance Test Report</h1>
+<p>Test: Live k6 Menu and Order Baseline</p>
+<p>Load: 5 Virtual Users | 20 Iterations</p>
+<div class="summary">
+<h2>Overall Result: PASS</h2>
+<p>All performance and functional checks passed.</p>
+</div>
+<table>
+<tr><th>Metric</th><th>Actual</th><th>Target</th><th>Status</th></tr>
+<tr><td>Menu Items p95</td><td>102.23 ms</td><td>&lt; 200 ms</td><td class="pass">PASS</td></tr>
+<tr><td>Order Creation p95</td><td>144.60 ms</td><td>&lt; 200 ms</td><td class="pass">PASS</td></tr>
+<tr><td>HTTP Failure Rate</td><td>0%</td><td>0%</td><td class="pass">PASS</td></tr>
+<tr><td>Checks Passed</td><td>80</td><td>All</td><td class="pass">PASS</td></tr>
+<tr><td>Checks Failed</td><td>0</td><td>0</td><td class="pass">PASS</td></tr>
+</table>
+<p>Source: qa/evidence/day7-menu-orders-summary.json</p>
+</div>
+</body>
+</html>

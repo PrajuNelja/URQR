@@ -11,12 +11,14 @@ import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
+import com.nelja.urqr.billing.payment.PaymentMethod;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -56,6 +58,12 @@ class DailySalesServiceTest {
                 .thenReturn(BigDecimal.valueOf(25499.75));
         when(sales.paidOrders(eq(HOTEL_ID), eq(start.toInstant()), eq(end.toInstant())))
                 .thenReturn(88L);
+        DailySalesRepository.PaymentMethodRow cashRow = mock(DailySalesRepository.PaymentMethodRow.class);
+        when(cashRow.getMethod()).thenReturn(PaymentMethod.CASH);
+        when(cashRow.getAmount()).thenReturn(BigDecimal.valueOf(25499.75));
+        when(cashRow.getOrderCount()).thenReturn(88L);
+        when(sales.breakdownByMethod(eq(HOTEL_ID), eq(start.toInstant()), eq(end.toInstant())))
+                .thenReturn(List.of(cashRow));
 
         DailySalesService.Report report = service.report(HOTEL_ID, date);
 
@@ -66,10 +74,15 @@ class DailySalesServiceTest {
         assertEquals(end.toInstant(), report.endsAt());
         assertEquals(BigDecimal.valueOf(25499.75), report.totalPayments());
         assertEquals(88L, report.ordersWithPayments());
+        assertEquals(1, report.paymentBreakdown().size());
+        assertEquals("CASH", report.paymentBreakdown().get(0).method());
+        assertEquals(BigDecimal.valueOf(25499.75), report.paymentBreakdown().get(0).amount());
+        assertEquals(88L, report.paymentBreakdown().get(0).orderCount());
 
         verify(hotels).findByIdAndStatus(HOTEL_ID, "ACTIVE");
         verify(sales).paid(HOTEL_ID, start.toInstant(), end.toInstant());
         verify(sales).paidOrders(HOTEL_ID, start.toInstant(), end.toInstant());
+        verify(sales).breakdownByMethod(HOTEL_ID, start.toInstant(), end.toInstant());
     }
 
     @Test

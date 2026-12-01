@@ -13,6 +13,7 @@ import { useCatalogSync } from "./useCatalogSync";
 
 import {
   CheckoutRequestSchema,
+  type Category,
   type CheckoutRequest,
 } from "@urqr/types";
 
@@ -52,6 +53,7 @@ import {
 
 
 import { fetchOrderReceipt, type OrderPayload } from "../Components/Billing/orderApi";
+import { useAutoReceiptPrint } from "./useAutoReceiptPrint";
 
 // ==========================================
 // MAIN BILLING HOOK
@@ -83,6 +85,8 @@ export const useBilling = () => {
     mutateAsync: submitOrder,
     isPending: isCheckoutSubmitting,
   } = useOrderMutation();
+
+  const { printConfirmedReceipt } = useAutoReceiptPrint();
 
   // ==========================================
   // AUTOMATIC RECEIPT PRINTING
@@ -176,16 +180,37 @@ export const useBilling = () => {
     isLoading: isCatalogLoading,
   } = useCatalogSync();
 
+  const categories = useMemo<Category[]>(() => {
+    if (dishes.length === 0) return CATEGORIES;
+    const seen = new Set<string>();
+    const dynamic: Category[] = [{ key: "all", label: "All" }];
+    for (const dish of dishes) {
+      const label = dish.category.trim();
+      const key = label.toLowerCase();
+      if (!label || seen.has(key)) continue;
+      seen.add(key);
+      dynamic.push({ key, label });
+    }
+    return dynamic;
+  }, [dishes]);
+
   // ==========================================
   // PRODUCT SEARCH AND CATEGORY FILTER
   // ==========================================
 
   const filteredDishes = useMemo(() => {
+    const normalizedTab = activeTab.trim().toLowerCase();
+    const tabCategory = categories.find(
+      (category) => category.key.toLowerCase() === normalizedTab
+    );
+    const normalizedLabel = tabCategory?.label.trim().toLowerCase();
+
     return dishes.filter((dish) => {
+      const dishCategory = dish.category.trim().toLowerCase();
       const matchesCategory =
-        activeTab === "all" ||
-        dish.category.toLowerCase() ===
-          activeTab.toLowerCase();
+        normalizedTab === "all" ||
+        dishCategory === normalizedTab ||
+        (normalizedLabel !== undefined && dishCategory === normalizedLabel);
 
       const matchesSearch =
         dish.name
@@ -198,6 +223,7 @@ export const useBilling = () => {
     });
   }, [
     dishes,
+    categories,
     activeTab,
     searchQuery,
   ]);
@@ -727,9 +753,10 @@ export const useBilling = () => {
             return true;
           }
           pendingReceipt.current = { orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId };
-          await loadConfirmedReceipt();
-          // Live physical printing is intentionally disabled until the bridge
-          // serializer supports backend taxes, discounts and business details.
+          const confirmedReceipt = await loadConfirmedReceipt();
+          if (confirmedReceipt) {
+            await printConfirmedReceipt(confirmedReceipt);
+          }
           return true;
         }
 
@@ -855,6 +882,7 @@ export const useBilling = () => {
       resetIdempotencyKey,
       clearCart,
       loadConfirmedReceipt,
+      printConfirmedReceipt,
       tenantId,
       storeId,
       token,
@@ -1082,6 +1110,7 @@ export const useBilling = () => {
 
     filteredDishes,
     dishes,
+    categories,
 
     isCatalogLoading,
     refreshCatalog,

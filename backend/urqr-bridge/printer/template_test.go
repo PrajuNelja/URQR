@@ -154,6 +154,19 @@ func TestTaxLineFormat48(t *testing.T) {
 	}
 }
 
+func TestTaxLineFormat48OmitsUnknownRate(t *testing.T) {
+	line := FormatTaxLine48("CGST", 0, 29.50)
+	if !strings.HasPrefix(line, "CGST") {
+		t.Errorf("Tax line missing label: %s", line)
+	}
+	if strings.Contains(line, "%") {
+		t.Errorf("Tax line must not show an unknown rate: %s", line)
+	}
+	if !strings.HasSuffix(line, "29.50") {
+		t.Errorf("Tax line missing right-aligned amount: %s", line)
+	}
+}
+
 func TestBarcodeGeneration(t *testing.T) {
 	barcodeBytes := GSBarcodeCode128("1042")
 	if len(barcodeBytes) == 0 {
