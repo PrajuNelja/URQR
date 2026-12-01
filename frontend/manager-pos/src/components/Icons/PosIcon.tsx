@@ -1,5 +1,6 @@
 
 import type { SVGProps, ReactNode } from "react";
+import { URQR_ICON_TONES } from "./urqrIconTokens";
 import {
   CardPaymentIcon,
   CashTenderIcon,
@@ -14,6 +15,7 @@ import {
 
 export type PosIconName =
   | "menu"
+  | "menu-management"
   | "search"
   | "keyboard"
   | "billing"
@@ -66,6 +68,19 @@ const icons: Record<InlinePosIconName, ReactNode> = {
       <path d="M4 6h16" />
       <path d="M4 12h16" />
       <path d="M4 18h16" />
+    </>
+  ),
+
+  // MENU MANAGEMENT (DAY 9 /pos/menu SIDEBAR ROUTE)
+  // Preserves "menu" above for PosHeader mobile navigation toggle.
+
+  "menu-management": (
+    <>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8.5 3v18" />
+      <path d="M12 8h4.5" />
+      <path d="M12 12h4.5" />
+      <path d="M12 16h3" />
     </>
   ),
 
@@ -398,6 +413,31 @@ export function CardIcon({
 
 export { CashTenderIcon, CardPaymentIcon, UpiQrIcon };
 
+export function MenuManagementIcon({
+  size = 20,
+  strokeWidth = 1.75,
+  tone = "inherit",
+  className,
+  ...props
+}: Omit<UrqrIconProps, "name">) {
+  const isHidden =
+    props["aria-hidden"] === true || props["aria-hidden"] === "true";
+
+  return (
+    <PosIcon
+      {...props}
+      name="menu-management"
+      size={size}
+      strokeWidth={strokeWidth}
+      tone={tone}
+      className={className}
+      aria-label={
+        isHidden ? undefined : (props["aria-label"] ?? "Menu Management")
+      }
+    />
+  );
+}
+
 // ==========================================
 // REUSABLE POS ICON COMPONENT
 // ==========================================
@@ -451,6 +491,8 @@ export function PosIcon({
   const a11yProps = hasAriaLabel
     ? { role: props.role ?? "img" }
     : { "aria-hidden": true as const };
+  const strokeColor =
+    tone === "inherit" ? "currentColor" : URQR_ICON_TONES[tone];
 
   return (
     <svg
@@ -458,7 +500,7 @@ export function PosIcon({
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke="currentColor"
+      stroke={strokeColor}
       strokeWidth={strokeWidth ?? 1.75}
       strokeLinecap="round"
       strokeLinejoin="round"

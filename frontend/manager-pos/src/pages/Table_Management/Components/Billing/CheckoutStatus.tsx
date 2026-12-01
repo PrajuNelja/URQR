@@ -1,4 +1,7 @@
-import { PosIcon } from "../../../../components/Icons/PosIcon";
+import {
+  PosIcon,
+  type PosPaymentIconName,
+} from "../../../../components/Icons/PosIcon";
 import {
   LoaderCircle,
   CheckCircle2,
@@ -13,6 +16,8 @@ import { formatINR } from "../../../../lib/money";
 
 import { useCheckoutProgress } from "../../Hooks/useCheckoutProgress";
 
+import type { PaymentMethod } from "../../Types/billing.types";
+
 import type {
   CheckoutErrorDetails,
 } from "./checkoutErrors";
@@ -24,8 +29,68 @@ export type CheckoutStatusType =
   | "success"
   | "error";
 
+export type CheckoutPaymentMethod = "Cash" | "UPI" | "Card";
+
+interface PaymentMethodFeedback {
+  iconName: PosPaymentIconName;
+  badgeLabel: CheckoutPaymentMethod;
+  processingTitle: string;
+  processingMessage: string;
+  processingAction: string;
+  successTitle: string;
+  successMessage: string;
+}
+
+const PAYMENT_METHOD_FEEDBACK: Record<
+  CheckoutPaymentMethod,
+  PaymentMethodFeedback
+> = {
+  Cash: {
+    iconName: "cash",
+    badgeLabel: "Cash",
+    processingTitle: "Recording Cash Payment",
+    processingMessage: "Recording cash tender for this order. Please wait.",
+    processingAction: "Recording Cash...",
+    successTitle: "Cash Recorded",
+    successMessage: "Cash tender has been recorded and confirmed for this order.",
+  },
+  UPI: {
+    iconName: "upi",
+    badgeLabel: "UPI",
+    processingTitle: "Confirming UPI Payment",
+    processingMessage: "Waiting for UPI confirmation on this order. Please wait.",
+    processingAction: "Confirming UPI...",
+    successTitle: "UPI Confirmed",
+    successMessage: "UPI transaction confirmation has been verified for this order.",
+  },
+  Card: {
+    iconName: "card",
+    badgeLabel: "Card",
+    processingTitle: "Authorizing Card Payment",
+    processingMessage: "Authorizing card payment for this order. Please wait.",
+    processingAction: "Authorizing Card...",
+    successTitle: "Card Confirmed",
+    successMessage: "Card transaction has been authorized and confirmed for this order.",
+  },
+};
+
+function resolveMethodFeedback(
+  paymentMethod?: CheckoutPaymentMethod | PaymentMethod
+): PaymentMethodFeedback | null {
+  if (
+    paymentMethod === "Cash" ||
+    paymentMethod === "UPI" ||
+    paymentMethod === "Card"
+  ) {
+    return PAYMENT_METHOD_FEEDBACK[paymentMethod];
+  }
+
+  return null;
+}
+
 interface CheckoutStatusProps {
   status: CheckoutStatusType;
+  paymentMethod?: CheckoutPaymentMethod | PaymentMethod;
   amountPaise: number;
   error?: CheckoutErrorDetails | null;
   onViewReceipt: () => void;
@@ -35,6 +100,7 @@ interface CheckoutStatusProps {
 
 export function CheckoutStatus({
   status,
+  paymentMethod,
   amountPaise,
   error,
   onViewReceipt,
@@ -54,6 +120,54 @@ export function CheckoutStatus({
   const iconClass =
     "shrink-0";
 
+  const methodFeedback =
+    resolveMethodFeedback(paymentMethod);
+
+  const showMethodProcessingCopy =
+    progress.isOnline &&
+    !progress.isDelayed &&
+    methodFeedback !== null;
+
+  const processingTitle = showMethodProcessingCopy
+    ? methodFeedback.processingTitle
+    : progress.title;
+
+  const processingMessage = showMethodProcessingCopy
+    ? methodFeedback.processingMessage
+    : progress.message;
+
+  const processingButtonLabel =
+    methodFeedback?.processingAction ??
+    "Processing Payment...";
+
+  const renderMethodBadge = () => {
+    if (!methodFeedback) {
+      return null;
+    }
+
+    return (
+      <span
+        data-testid="checkout-status-method-badge"
+        className="
+          inline-flex items-center gap-1.5
+          rounded-full border border-border-subtle
+          bg-surface-alt px-3 py-1
+          text-xs font-semibold text-primary
+          dark:border-[#3E3025]
+          dark:bg-[#241C16]
+          dark:text-[#F5EEE0]
+        "
+      >
+        <PosIcon
+          name={methodFeedback.iconName}
+          size={15}
+          aria-hidden="true"
+        />
+        <span>{methodFeedback.badgeLabel}</span>
+      </span>
+    );
+  };
+
   return (
     <div
       className="
@@ -66,15 +180,24 @@ export function CheckoutStatus({
       {/* PROCESSING STATE */}
 
       {status === "processing" && (
-        <>
+        <div className="flex w-full flex-col items-center gap-4 animate-checkout-confirm">
           <div
-            className="
+            data-testid="checkout-processing-badge"
+            className={`
               flex h-20 w-20
               items-center
               justify-center
               rounded-full
               bg-surface-alt
-            "
+              ring-1 ring-border-subtle
+              dark:bg-[#241C16]
+              dark:ring-[#3E3025]
+              ${
+                progress.isOnline && !progress.isDelayed
+                  ? "animate-pulse"
+                  : ""
+              }
+            `}
           >
             {!progress.isOnline ? (
               <WifiOff
@@ -101,6 +224,7 @@ export function CheckoutStatus({
                   ${iconClass}
                   animate-spin
                   text-primary
+                  dark:text-[#D4A373]
                 `}
                 aria-hidden="true"
               />
@@ -112,23 +236,25 @@ export function CheckoutStatus({
             aria-live="polite"
             className="space-y-3"
           >
+            {renderMethodBadge()}
+
             <h2
               className={`
                 text-xl font-bold
                 ${
                   progress.isDelayed
                     ? "text-warning-text"
-                    : "text-primary"
+                    : "text-primary dark:text-[#F5EEE0]"
                 }
               `}
             >
-              {progress.title}
+              {processingTitle}
             </h2>
 
             <p
               className="
                 text-3xl font-bold
-                text-primary
+                text-primary dark:text-[#F5EEE0]
               "
             >
               {formatINR(amountPaise)}
@@ -140,7 +266,7 @@ export function CheckoutStatus({
                 text-text-muted
               "
             >
-              {progress.message}
+              {processingMessage}
             </p>
           </div>
 
@@ -169,39 +295,53 @@ export function CheckoutStatus({
             disabled
             isLoading
           >
-            Processing Payment...
+            {processingButtonLabel}
           </Button>
-        </>
+        </div>
       )}
 
       {/* SUCCESS STATE */}
 
       {status === "success" && (
-        <>
-          <CheckCircle2
-            size={64}
-            className="text-green-700"
-            aria-hidden="true"
-          />
+        <div className="flex w-full flex-col items-center gap-4 animate-checkout-confirm">
+          <div
+            data-testid="checkout-success-badge"
+            className="
+              flex h-20 w-20
+              items-center justify-center
+              rounded-full
+              bg-emerald-50 ring-2 ring-emerald-200
+              dark:bg-emerald-950/50 dark:ring-emerald-700/60
+              animate-checkout-badge
+            "
+          >
+            <CheckCircle2
+              size={44}
+              className="text-green-700 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+          </div>
 
           <div
             role="status"
             aria-live="polite"
             className="space-y-3"
           >
+            {renderMethodBadge()}
+
             <h2
               className="
                 text-xl font-bold
-                text-green-700
+                text-green-700 dark:text-emerald-400
               "
             >
-              Demo Payment Successful!
+              {methodFeedback?.successTitle ?? "Payment Confirmed"}
             </h2>
 
             <p
               className="
                 text-3xl font-bold
-                text-primary
+                text-primary dark:text-[#F5EEE0]
               "
             >
               {formatINR(amountPaise)}
@@ -213,8 +353,8 @@ export function CheckoutStatus({
                 text-text-muted
               "
             >
-              Your demo order has been
-              confirmed successfully.
+              {methodFeedback?.successMessage ??
+                "Your order payment has been confirmed successfully."}
             </p>
           </div>
 
@@ -229,22 +369,22 @@ export function CheckoutStatus({
           >
             View Receipt
           </Button>
-        </>
+        </div>
       )}
 
       {status === "buffered" && (
-        <>
+        <div className="flex w-full flex-col items-center gap-4 animate-checkout-confirm">
           <PosIcon name="offline-buffered" size={60} className="text-warning-text" />
           <div role="status" aria-live="polite" className="space-y-3">
-            <h2 className="text-xl font-bold text-primary">Order Saved Offline</h2>
-            <p className="text-2xl font-bold text-primary">{formatINR(amountPaise)}</p>
+            <h2 className="text-xl font-bold text-primary dark:text-[#F5EEE0]">Order Saved Offline</h2>
+            <p className="text-2xl font-bold text-primary dark:text-[#F5EEE0]">{formatINR(amountPaise)}</p>
             <p className="font-semibold text-warning-text">Pending Sync</p>
             <p className="text-sm text-text-muted">Cash order saved on this device. Server confirmation is pending.</p>
           </div>
           <Button type="button" variant="primary" fullWidth onClick={onContinueBilling}>
             Continue Billing
           </Button>
-        </>
+        </div>
       )}
 
       {/* ERROR STATE */}

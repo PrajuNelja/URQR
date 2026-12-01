@@ -882,6 +882,8 @@ export function PosCheckoutModal({
                 : checkoutStatus
             }
 
+            paymentMethod={method}
+
             amountPaise={
               confirmedAmountPaise
             }

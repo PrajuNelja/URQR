@@ -6,6 +6,7 @@ import {
   CashIcon,
   UpiIcon,
   CardIcon,
+  MenuManagementIcon,
   CashTenderIcon,
   CardPaymentIcon,
   UpiQrIcon,
@@ -88,5 +89,35 @@ describe("Day 8 Task 1: PosIcon cash, upi, and card variants (Asset Library)", (
     rerender(<PosIcon name="menu" aria-label="Open menu" />);
     const labeledSvg = screen.getByRole("img", { name: "Open menu" });
     expect(labeledSvg.getAttribute("aria-hidden")).toBeNull();
+    expect(labeledSvg.querySelectorAll("path")).toHaveLength(3);
+  });
+
+  it("provides dedicated menu-management icon variant and MenuManagementIcon for Day 9 /pos/menu sidebar", () => {
+    const { container, rerender } = render(
+      <PosIcon name="menu-management" size={19} tone="primary" />
+    );
+
+    const sidebarIcon = container.querySelector("svg");
+    expect(sidebarIcon).not.toBeNull();
+    expect(sidebarIcon?.getAttribute("width")).toBe("19");
+    expect(sidebarIcon?.getAttribute("height")).toBe("19");
+    expect(sidebarIcon?.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(sidebarIcon?.getAttribute("stroke-width")).toBe("1.75");
+    expect(sidebarIcon?.getAttribute("stroke")).toBe("var(--urqr-primary, #8B5E3C)");
+    expect(sidebarIcon?.getAttribute("aria-hidden")).toBe("true");
+    expect(sidebarIcon?.querySelector("rect")).not.toBeNull();
+    expect(sidebarIcon?.querySelectorAll("path").length).toBeGreaterThanOrEqual(4);
+
+    rerender(<PosIcon name="menu-management" size={19} aria-label="Menu" />);
+    expect(screen.getByRole("img", { name: "Menu" })).toBeDefined();
+
+    rerender(<MenuManagementIcon size={20} />);
+    const standalone = screen.getByRole("img", { name: "Menu Management" });
+    expect(standalone.getAttribute("width")).toBe("20");
+
+    rerender(<MenuManagementIcon aria-hidden="true" />);
+    const hiddenStandalone = container.querySelector("svg");
+    expect(hiddenStandalone?.getAttribute("aria-hidden")).toBe("true");
+    expect(hiddenStandalone?.getAttribute("role")).toBeNull();
   });
 });
