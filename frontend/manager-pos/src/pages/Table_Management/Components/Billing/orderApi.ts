@@ -1,4 +1,3 @@
-
 import { apiClient } from "../../../../lib/apiClient";
 import { isTauriRuntime } from "../../../../lib/bridge/bridgeClient";
 
@@ -13,7 +12,7 @@ export interface OrderPayload {
   }[];
 
   payments: {
-    method: "CASH";
+    method: "CASH" | "UPI" | "CARD";
     amount: number;
     reference?: string;
   }[];
@@ -223,17 +222,33 @@ function validateLivePayload(
     payload.payments.length !== 1
   ) {
     throw new Error(
-      "A single cash payment is required.",
+      "A single payment is required.",
     );
   }
 
   for (const payment of payload.payments) {
+    if (
+      payment.method !== "CASH" &&
+      payment.method !== "UPI" &&
+      payment.method !== "CARD"
+    ) {
+      throw new Error(
+        "Invalid payment method. Use CASH, UPI or CARD.",
+      );
+    }
+
+    if (
+      payment.reference !== undefined &&
+      typeof payment.reference !== "string"
+    ) {
+      throw new Error("Payment reference must be a string.");
+    }
+
     const amountPaise = Math.round(
       payment.amount * 100,
     );
 
     if (
-      payment.method !== "CASH" ||
       !Number.isFinite(payment.amount) ||
       !Number.isSafeInteger(amountPaise) ||
       amountPaise <= 0 ||
@@ -426,7 +441,7 @@ export async function submitOrder(
     );
   }
 
-  // A successful CASH checkout requires
+  // A successful checkout requires
   // a completed order and full payment.
 
   if (

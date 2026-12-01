@@ -13,11 +13,11 @@ import { OrderTotals } from "../../../../components/Cart/OrderTotals";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 
-import { TAX_RATE } from "../../Config/billing.config";
+import { CATEGORIES, TAX_RATE } from "../../Config/billing.config";
+import { usePosHotkeys } from "../../Hooks/usePosHotkeys";
 import { useBilling } from "../../Hooks/useBilling";
 
 import { usePosPageHeader } from "../../../../components/Layout/PosLayoutContext";
-import { useHotelProfile } from "../../../../lib/useHotelProfile";
 import { BillingCatalog } from "./BillingCatalog";
 import { BillingCart } from "./BillingCart";
 import { OrderSummarySkeleton } from "./BillingSkeleton";
@@ -44,8 +44,8 @@ export default function Billing() {
     setSearchQuery,
 
     filteredDishes,
-    categories,
     isCatalogLoading,
+    refreshCatalog,
 
     cart,
     addToCart,
@@ -68,7 +68,6 @@ export default function Billing() {
     setIsReceiptOpen,
   } = useBilling();
 
-  const { hotelName } = useHotelProfile();
   const notification = useNotification();
 
   // ==========================================
@@ -277,6 +276,36 @@ export default function Billing() {
     setIsReceiptOpen(true);
   };
 
+  // DAY 7: Connect existing POS keyboard actions.
+  // Leave modal keyboard handling to the modal itself.
+  usePosHotkeys({
+    onHelp: () => notification.info(
+      "F2 Search | F3 Category | F4/F7/F10 Cash checkout | F5 Refresh | F11 Fullscreen | Quantity: Arrow Up/Down | Cash: Enter"
+    ),
+    onSearchFocus: () => {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    },
+    onNextCategory: () => {
+      if (CATEGORIES.length === 0) return;
+      const index = CATEGORIES.findIndex((category) => category.key === activeTab);
+      const next = CATEGORIES[(index + 1) % CATEGORIES.length];
+      if (next) setActiveTab(next.key);
+    },
+    onQuickCashPay: openPaymentModal,
+    onRefreshCatalog: () => { void refreshCatalog(); },
+    onSelectCash: openPaymentModal,
+    onCheckout: openPaymentModal,
+    onToggleFullscreen: () => {
+      const operation = document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen();
+      void operation.catch(() => notification.info("Fullscreen is unavailable."));
+    },
+    // F6, F8, F9 and F12 require their corresponding features.
+    // Do not clear a cart or submit payment through an implicit shortcut.
+  }, !billingLocked && !previewOpen && !isReceiptOpen);
+
   // ==========================================
   // BILLING PAGE UI
   // ==========================================
@@ -316,8 +345,6 @@ export default function Billing() {
 
               setActiveTab={setActiveTab}
 
-              categories={categories}
-
               filteredDishes={filteredDishes}
 
               addToCart={(dishId) => {
@@ -328,7 +355,6 @@ export default function Billing() {
 
               cart={cart}
               isLoading={isCatalogLoading || showSkeleton}
-              hotelName={hotelName}
             />
           </div>
 
@@ -651,7 +677,7 @@ export default function Billing() {
           ),
 
           restaurantName:
-            hotelName,
+            "GRAND HORIZON",
 
           items: totals.items.map(
             ({ dish, quantity }) => ({
@@ -698,18 +724,7 @@ export default function Billing() {
         // Return backend confirmation or buffered status.
         // =================================
 
-        onConfirmPayment={async (
-          checkout
-        ): Promise<boolean | "buffered"> => {
-          const completed =
-            await handleCompletePayment(
-              checkout
-            );
-
-          // Return actual checkout outcome.
-          // Do not close checkout here.
-          return completed;
-        }}
+        onConfirmPayment={handleCompletePayment}
 
         // Open receipt after success popup.
         onViewReceipt={() => void handleViewReceipt()}
