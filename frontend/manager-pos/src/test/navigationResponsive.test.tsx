@@ -105,4 +105,37 @@ describe("Day 7 Afternoon Tasks 2 & 3: Navigation flow and responsive layout rea
     const aside = container.querySelector("aside");
     expect(aside?.classList.contains("dashboard-sidebar--collapsed")).toBe(true);
   });
+
+  it("maintains aligned nav links and Logout control in both expanded and collapsed PosSidebar states", () => {
+    const { container, rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar collapsed={false} />
+      </QueryClientProvider>
+    );
+
+    const navLinks = container.querySelectorAll(".dashboard-sidebar-nav .dashboard-nav-link");
+    expect(navLinks).toHaveLength(2);
+    navLinks.forEach((link) => {
+      expect(link.querySelector("svg")).not.toBeNull();
+      expect(link.querySelector("span")?.textContent?.trim()).toBeTruthy();
+    });
+
+    const logoutBtn = screen.getByRole("button", { name: /^Logout$/i });
+    expect(logoutBtn.classList.contains("dashboard-nav-link")).toBe(true);
+    expect(logoutBtn.classList.contains("dashboard-logout-button")).toBe(true);
+    expect(logoutBtn.querySelector("svg")).not.toBeNull();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar collapsed={true} />
+      </QueryClientProvider>
+    );
+
+    const collapsedAside = container.querySelector("aside#pos-sidebar");
+    expect(collapsedAside?.classList.contains("dashboard-sidebar")).toBe(true);
+    expect(collapsedAside?.classList.contains("dashboard-sidebar--collapsed")).toBe(true);
+    expect(screen.getByRole("link", { name: /^Billing$/i })).toBeDefined();
+    expect(screen.getByRole("link", { name: /^Dashboard$/i })).toBeDefined();
+    expect(screen.getByRole("button", { name: /^Logout$/i })).toBeDefined();
+  });
 });

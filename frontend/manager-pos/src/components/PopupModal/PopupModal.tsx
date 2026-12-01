@@ -19,6 +19,20 @@ import {
 
 import { Button } from "../Buttons/Button";
 
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]):not(:disabled)';
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) =>
+      !element.hasAttribute("disabled") &&
+      element.getAttribute("aria-hidden") !== "true" &&
+      !element.closest('[aria-hidden="true"], [hidden], [inert]') &&
+      element.style.display !== "none" &&
+      element.style.visibility !== "hidden"
+  );
+}
+
 export const PopupModal = ({
   isOpen,
   onClose,
@@ -38,18 +52,8 @@ export const PopupModal = ({
   hideCloseButton = false,
 }: PopupModalProps) => {
   const panelRef = useRef<HTMLDivElement>(null);
-
-  // ==========================================
-  // DAY 8 TASK 4
-  // PREVENT KEYBOARD FOCUS RESET
-  // ==========================================
-
   const onCloseRef = useRef(onClose);
-
   const closeOnEscapeRef = useRef(closeOnEscape);
-
-  // Keep the latest close callback without
-  // resetting the modal input focus.
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -67,135 +71,65 @@ export const PopupModal = ({
 
     if (!panel) return;
 
-    const getFocusableElements = () =>
-      Array.from(
-        panel.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter(
-        (element) =>
-          element.tabIndex >= 0 &&
-          !element.matches(":disabled") &&
-          element.getClientRects().length > 0 &&
-          !element.closest("[inert]") &&
-          window.getComputedStyle(element)
-            .visibility !== "hidden",
-      );
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    // Set initial focus only when the modal opens.
-    // Do not reset focus after typing a digit.
-
-    const focusableElements =
-      getFocusableElements();
-
-    if (focusableElements.length > 0) {
-      focusableElements[0].focus();
+    const initialFocusable = getFocusableElements(panel);
+    if (initialFocusable.length > 0) {
+      initialFocusable[0].focus();
     } else {
       panel.focus();
     }
 
-    const handleKeyDown = (
-      event: KeyboardEvent,
-    ) => {
-      // Do not intercept keyboard events belonging
-      // to another active dialog.
-
-      const activeDialog =
-        document.activeElement?.closest(
-          '[role="dialog"]',
-        );
-
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const activeDialog = document.activeElement?.closest('[role="dialog"]');
       if (activeDialog && activeDialog !== panel) {
         return;
       }
 
       if (event.defaultPrevented) return;
 
-      // ======================================
-      // ESCAPE KEY
-      // ======================================
-
-      if (
-        event.key === "Escape" &&
-        closeOnEscapeRef.current
-      ) {
+      if (event.key === "Escape" && closeOnEscapeRef.current) {
         onCloseRef.current();
         return;
       }
 
-      // ======================================
-      // ACCESSIBLE TAB FOCUS TRAP
-      // ======================================
-
       if (event.key === "Tab") {
-        // Refresh the list because payment tabs
-        // may contain different input elements.
-
-        const elements = getFocusableElements();
-
-        if (elements.length === 0) {
+        const focusableElements = getFocusableElements(panel);
+        if (focusableElements.length === 0) {
           event.preventDefault();
           panel.focus();
           return;
         }
 
-        const firstElement = elements[0];
-
-        const lastElement =
-          elements[elements.length - 1];
-
+        const firstElement = focusableElements[0];
+        const lastElement = focusableElements[focusableElements.length - 1];
         const activeElement =
-          document.activeElement;
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-        if (
-          !panel.contains(activeElement) ||
-          activeElement === panel
-        ) {
+        if (!activeElement || !panel.contains(activeElement)) {
           event.preventDefault();
-
-          if (event.shiftKey) {
-            lastElement.focus();
-          } else {
-            firstElement.focus();
-          }
-
+          (event.shiftKey ? lastElement : firstElement).focus();
           return;
         }
 
-        if (
-          event.shiftKey &&
-          activeElement === firstElement
-        ) {
+        if (event.shiftKey && (activeElement === firstElement || activeElement === panel)) {
           event.preventDefault();
           lastElement.focus();
-        } else if (
-          !event.shiftKey &&
-          activeElement === lastElement
-        ) {
+        } else if (!event.shiftKey && activeElement === lastElement) {
           event.preventDefault();
           firstElement.focus();
         }
       }
-
-      // Numeric input, Backspace and decimal keys
-      // retain their normal browser behaviour.
     };
 
-    window.addEventListener(
-      "keydown",
-      handleKeyDown,
-    );
-
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      window.removeEventListener(
-        "keydown",
-        handleKeyDown,
-      );
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
     };
-
-    // Focus management runs only when opening
-    // or closing the modal.
-
   }, [isOpen]);
 
   // ==========================================
