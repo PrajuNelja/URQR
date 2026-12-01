@@ -8,11 +8,12 @@ afterEach(() => {
 });
 
 describe("CardPaymentPanel", () => {
-  it("renders wireframe content and formatted payable amount", () => {
-    render(
+  it("renders wireframe content and dynamically updates totalPaise", () => {
+    const { rerender } = render(
       <CardPaymentPanel
-        payablePaise={45250}
-        onConfirmPayment={vi.fn()}
+        totalPaise={45250}
+        isSubmitting={false}
+        onConfirm={vi.fn()}
       />
     );
 
@@ -28,30 +29,40 @@ describe("CardPaymentPanel", () => {
     expect(
       screen.getByRole("button", { name: "Confirm Payment" })
     ).toBeDefined();
+
+    rerender(
+      <CardPaymentPanel
+        totalPaise={128100}
+        isSubmitting={false}
+        onConfirm={vi.fn()}
+      />
+    );
+    expect(screen.getByText("₹1,281.00")).toBeDefined();
   });
 
-  it("invokes onConfirmPayment callback when Confirm Payment is clicked", () => {
-    const onConfirmPayment = vi.fn();
+  it("invokes onConfirm callback when Confirm Payment is clicked", () => {
+    const onConfirm = vi.fn();
 
     render(
       <CardPaymentPanel
-        payablePaise={10500}
-        onConfirmPayment={onConfirmPayment}
+        totalPaise={10500}
+        isSubmitting={false}
+        onConfirm={onConfirm}
       />
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm Payment" }));
-    expect(onConfirmPayment).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Confirm Payment CTA when disabled or submitting", () => {
-    const onConfirmPayment = vi.fn();
+  it("disables CTA and prevents duplicate submissions while isSubmitting is true", () => {
+    const onConfirm = vi.fn();
 
-    const { rerender } = render(
+    render(
       <CardPaymentPanel
-        payablePaise={10500}
-        onConfirmPayment={onConfirmPayment}
-        disabled
+        totalPaise={10500}
+        isSubmitting={true}
+        onConfirm={onConfirm}
       />
     );
 
@@ -59,26 +70,33 @@ describe("CardPaymentPanel", () => {
       name: "Confirm Payment",
     }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
     fireEvent.click(button);
-    expect(onConfirmPayment).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
 
-    rerender(
+  it("displays an error alert when error prop is provided", () => {
+    render(
       <CardPaymentPanel
-        payablePaise={10500}
-        onConfirmPayment={onConfirmPayment}
-        isSubmitting
+        totalPaise={10500}
+        isSubmitting={false}
+        onConfirm={vi.fn()}
+        error="Card terminal timed out. Please retry."
       />
     );
 
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute("aria-busy")).toBe("true");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(
+      "Card terminal timed out. Please retry."
+    );
   });
 
-  it("clamps negative or invalid payable amounts to ₹0.00", () => {
+  it("clamps negative or invalid totalPaise amounts to ₹0.00", () => {
     render(
       <CardPaymentPanel
-        payablePaise={-500}
-        onConfirmPayment={vi.fn()}
+        totalPaise={-500}
+        isSubmitting={false}
+        onConfirm={vi.fn()}
       />
     );
 

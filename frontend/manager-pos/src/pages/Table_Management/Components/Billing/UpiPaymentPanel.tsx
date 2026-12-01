@@ -68,17 +68,6 @@ export function UpiPaymentPanel({
         <DemoUpiQR />
       </div>
 
-      {/* 3. UPI Providers */}
-      <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
-        {["GPay", "PhonePe", "Paytm", "BHIM"].map((provider) => (
-          <span
-            key={provider}
-            className="rounded-full bg-surface px-2.5 py-0.5 border border-border-subtle text-[11px] font-semibold text-text-muted dark:bg-[#241C15] dark:border-[#3E2F23] dark:text-[#D4C3B3]"
-          >
-            {provider}
-          </span>
-        ))}
-      </div>
 
       {/* 4. Added hotelUpiId back so it is used */}
       {hotelUpiId && (
