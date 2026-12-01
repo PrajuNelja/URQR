@@ -1238,17 +1238,12 @@ export function PosCheckoutModal({
 
           {method === "Card" && (
             <CardPaymentPanel
-              payablePaise={payablePaise}
-              onConfirmPayment={() => {
+              totalPaise={payablePaise}
+              isSubmitting={busy}
+              onConfirm={() => {
                 void confirmPayment();
               }}
-              disabled={!canConfirm}
-              isSubmitting={busy}
-              confirmLabel={
-                retryLocked
-                  ? "Retry Original Checkout"
-                  : "Confirm Payment"
-              }
+              error={error?.message || null}
               confirmAriaLabel="Confirm & Print Receipt"
             />
           )}

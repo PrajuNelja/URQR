@@ -12,6 +12,8 @@ export interface CardPaymentPanelProps {
   onConfirm: () => void;
   /** Optional error message displayed when card payment confirmation fails. */
   error?: string | null;
+  /** Optional accessible label override for the confirmation button. */
+  confirmAriaLabel?: string;
 }
 
 /**
@@ -24,6 +26,7 @@ export function CardPaymentPanel({
   isSubmitting,
   onConfirm,
   error = null,
+  confirmAriaLabel = "Confirm Payment",
 }: CardPaymentPanelProps) {
   const headingId = useId();
   const safePaise =
@@ -129,7 +132,7 @@ export function CardPaymentPanel({
         disabled={isSubmitting}
         isLoading={isSubmitting}
         className="!min-h-10"
-        aria-label="Confirm Payment"
+        aria-label={confirmAriaLabel}
         onClick={handleConfirmClick}
       >
         Confirm Payment
