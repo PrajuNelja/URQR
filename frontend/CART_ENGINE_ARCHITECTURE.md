@@ -256,8 +256,9 @@ Required payment tab shortcuts:
 Shortcuts must not interfere with amount entry,
 payment references or active payment processing.
 
-Implementation is pending coordination with the
-developer currently modifying PosCheckoutModal.tsx.
+Implemented in `PosCheckoutModal.tsx` (ignoring `input`,
+`textarea`, `select`, `[contenteditable='true']`, and
+locked/processing states).
 
 ## 14. Automated Testing
 

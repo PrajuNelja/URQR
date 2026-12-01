@@ -679,6 +679,81 @@ export function PosCheckoutModal({
   };
 
   // ========================================
+  // PAYMENT TAB KEYBOARD SHORTCUTS (1/2/3 & ARROWS)
+  // ========================================
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      checkoutStatus !== "idle" ||
+      busy ||
+      paymentDetailsLocked
+    ) {
+      return;
+    }
+
+    const tabs: PaymentMethod[] = ["Cash", "UPI", "Card"];
+
+    const handleTabShortcut = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        submittingRef.current
+      ) {
+        return;
+      }
+
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest(
+          "input, textarea, select, [contenteditable='true']"
+        )
+      ) {
+        return;
+      }
+
+      let nextMethod: PaymentMethod | null = null;
+      if (event.key === "1") {
+        nextMethod = "Cash";
+      } else if (event.key === "2") {
+        nextMethod = "UPI";
+      } else if (event.key === "3") {
+        nextMethod = "Card";
+      } else if (event.key === "ArrowRight") {
+        const idx = tabs.indexOf(method);
+        nextMethod = tabs[(idx + 1) % tabs.length];
+      } else if (event.key === "ArrowLeft") {
+        const idx = tabs.indexOf(method);
+        nextMethod = tabs[(idx - 1 + tabs.length) % tabs.length];
+      }
+
+      if (nextMethod && nextMethod !== method) {
+        event.preventDefault();
+        setMethod(nextMethod);
+        setError(null);
+        setCashReceived(
+          nextMethod === "Cash" ? "" : total.toFixed(2)
+        );
+      }
+    };
+
+    window.addEventListener("keydown", handleTabShortcut);
+    return () => {
+      window.removeEventListener("keydown", handleTabShortcut);
+    };
+  }, [
+    isOpen,
+    checkoutStatus,
+    busy,
+    paymentDetailsLocked,
+    method,
+    total,
+  ]);
+
+  // ========================================
   // MODAL CLOSE HANDLER
   // ========================================
 
