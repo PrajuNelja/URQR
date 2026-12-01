@@ -9,8 +9,17 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -31,6 +40,13 @@ class RlsAndAtomicityIntegrationTest {
 
     @BeforeAll
     static void migrateSchema() {
+        Flyway.configure()
+                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .locations("classpath:db/migration")
+                .placeholders(Map.of("appDbPassword", APP_PASSWORD))
+                .target(MigrationVersion.fromVersion("15"))
+                .load()
+                .migrate();
         Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .locations("classpath:db/migration")
@@ -166,6 +182,53 @@ class RlsAndAtomicityIntegrationTest {
             assertEquals(0, count(statement, "SELECT count(*) FROM order_item WHERE order_id='" + order + "'"));
             assertEquals(0, count(statement, "SELECT count(*) FROM payment WHERE order_id='" + order + "'"));
             assertEquals(0, count(statement, "SELECT count(*) FROM outbox_events WHERE event_id='" + event + "'"));
+        }
+    }
+
+    @Test
+    void v16AndV17UpgradeAddsCancellationTimestampAndMenuUniqueIndexes() throws Exception {
+        try (Connection owner = ownerConnection(); Statement statement = owner.createStatement()) {
+            assertEquals(1, count(statement, """
+                    SELECT count(*) FROM information_schema.columns
+                     WHERE table_name = 'pos_order' AND column_name = 'cancelled_at'
+                    """));
+            assertEquals(1, count(statement, """
+                    SELECT count(*) FROM pg_indexes
+                     WHERE indexname = 'uq_menu_category_hotel_name_ci'
+                    """));
+            assertEquals(1, count(statement, """
+                    SELECT count(*) FROM pg_indexes
+                     WHERE indexname = 'uq_menu_item_hotel_name_active_ci'
+                    """));
+            assertEquals(1, count(statement, """
+                    SELECT count(*) FROM pg_indexes
+                     WHERE indexname = 'idx_outbox_pending_due'
+                    """));
+            assertEquals(1, count(statement, """
+                    SELECT count(*) FROM pg_indexes
+                     WHERE indexname = 'idx_outbox_processing_lease'
+                    """));
+        }
+    }
+
+    @Test
+    void businessIdGeneratorAllocatesUniqueIdsDuringConcurrentBurst() throws Exception {
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        com.nelja.urqr.common.id.BusinessIdGenerator ids =
+                new com.nelja.urqr.common.id.BusinessIdGenerator(new JdbcTemplate(dataSource));
+        String hotel = "a0000000-0000-0000-0000-000000000001";
+        ExecutorService executor = Executors.newFixedThreadPool(8);
+        try {
+            List<Callable<String>> tasks = java.util.stream.IntStream.range(0, 40)
+                    .<Callable<String>>mapToObj(ignored -> () -> ids.nextOrderId(hotel)).toList();
+            List<Future<String>> futures = executor.invokeAll(tasks);
+            Set<String> generated = new java.util.HashSet<>();
+            for (Future<String> future : futures) generated.add(future.get());
+
+            assertEquals(40, generated.size());
+        } finally {
+            executor.shutdownNow();
         }
     }
 

@@ -82,6 +82,9 @@ class PosOrderServiceTest {
         menuCategory = mock(MenuCategory.class);
         lenient().when(menuCategory.getId()).thenReturn(CATEGORY_ID);
         lenient().when(menuCategory.isActive()).thenReturn(true);
+        lenient().when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
+        lenient().when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID)))
+                .thenReturn(List.of(menuCategory));
 
         lenient().when(orders.save(any(Order.class))).thenAnswer(invocation -> {
             Order o = invocation.getArgument(0);
@@ -100,8 +103,8 @@ class PosOrderServiceTest {
 
     @Test
     void createOrderCalculatesTotalsAndPersistsSuccessfully() {
-        when(menu.findAllByHotelIdAndIdIn(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
-        when(categories.findAllByHotelIdAndIdInAndActiveTrue(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
+        when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
+        when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
 
         OrderItem lineItem = new OrderItem("OIGRA001", HOTEL_ID, "GRA202611280001", ITEM_ID, "Masala Dosa",
                 new BigDecimal("120.00"), 2, BigDecimal.ZERO, new BigDecimal("6.00"),
@@ -120,6 +123,8 @@ class PosOrderServiceTest {
         assertEquals(new BigDecimal("252.00"), view.grandTotal());
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("ORDER_CREATED"), eq("Order"), any(), any(), any());
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_CREATED"), eq("Order"), any(), any());
+        verify(menu).findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID));
+        verify(categories).findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID));
     }
 
     @Test
@@ -139,7 +144,8 @@ class PosOrderServiceTest {
 
     @Test
     void createOrderRejectsUnavailableMenuItem() {
-        when(menu.findAllByHotelIdAndIdIn(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of());
+        menuItem.setAvailable(false);
+        when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
 
         List<PosOrderService.LineInput> inputs = List.of(new PosOrderService.LineInput(ITEM_ID, 1));
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
@@ -149,8 +155,8 @@ class PosOrderServiceTest {
 
     @Test
     void createOrderRejectsInactiveCategory() {
-        when(menu.findAllByHotelIdAndIdIn(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
-        when(categories.findAllByHotelIdAndIdInAndActiveTrue(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of());
+        when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
+        when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of());
 
         List<PosOrderService.LineInput> inputs = List.of(new PosOrderService.LineInput(ITEM_ID, 1));
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
@@ -161,8 +167,8 @@ class PosOrderServiceTest {
     @ParameterizedTest
     @EnumSource(PaymentMethod.class)
     void createOrderWithFullInitialPaymentReturnsSelectedMethod(PaymentMethod method) {
-        when(menu.findAllByHotelIdAndIdIn(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
-        when(categories.findAllByHotelIdAndIdInAndActiveTrue(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
+        when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
+        when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
 
         // 1 item @ 120 + 5% tax (6.00) = 126.00
         List<PosOrderService.LineInput> inputs = List.of(new PosOrderService.LineInput(ITEM_ID, 1));
@@ -213,8 +219,8 @@ class PosOrderServiceTest {
 
     @Test
     void createOrderWithPartialInitialPaymentSetsStatusPartial() {
-        when(menu.findAllByHotelIdAndIdIn(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
-        when(categories.findAllByHotelIdAndIdInAndActiveTrue(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
+        when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
+        when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
 
         List<PosOrderService.LineInput> inputs = List.of(new PosOrderService.LineInput(ITEM_ID, 1));
         List<PosOrderService.PaymentInput> paymentsList = List.of(
@@ -242,9 +248,47 @@ class PosOrderServiceTest {
 
         assertNotNull(view);
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals("Customer changed mind", view.cancelReason());
+        assertNotNull(view.cancelledAt());
         verify(orders).save(order);
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("ORDER_CANCELLED"), eq("Order"), eq(orderId.toString()), any(), any());
-        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_CANCELLED"), eq("Order"), eq(orderId), any());
+        org.mockito.ArgumentCaptor<java.util.Map<String, ?>> payloadCaptor =
+                org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_STATUS_CHANGED"), eq("Order"), eq(orderId),
+                payloadCaptor.capture());
+        assertEquals(orderId, payloadCaptor.getValue().get("orderId"));
+        assertEquals("CANCELLED", payloadCaptor.getValue().get("status"));
+        assertEquals("Customer changed mind", payloadCaptor.getValue().get("reason"));
+    }
+
+    @Test
+    void cancelOrderRejectsAlreadyCancelledOrderWithConflict() {
+        String orderId = "GRA202611280007";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.cancel("First cancellation");
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Second cancellation"));
+
+        assertEquals(409, ex.getStatusCode().value());
+        verify(outbox, org.mockito.Mockito.never()).enqueue(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cancelOrderRejectsCompletedOrderWithConflict() {
+        String orderId = "GRA202611280008";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.complete();
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Cancel completed order"));
+
+        assertEquals(409, ex.getStatusCode().value());
+        verify(outbox, org.mockito.Mockito.never()).enqueue(any(), any(), any(), any(), any());
     }
 
     @Test

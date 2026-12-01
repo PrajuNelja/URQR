@@ -50,7 +50,9 @@ public class MenuCategoryController {
     @PreAuthorize("hasRole('MANAGER')")
     public CategoryDto create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CategoryRequest request) {
         String hotelId = tenant.hotelId(jwt);
-        MenuCategory category = categories.save(new MenuCategory(ids.nextCategoryId(hotelId), hotelId, request.name()));
+        String name = request.name().trim();
+        ensureUniqueName(hotelId, name, null);
+        MenuCategory category = categories.save(new MenuCategory(ids.nextCategoryId(hotelId), hotelId, name));
         audit.record(hotelId, tenant.userId(jwt), "CATEGORY_CREATED", "MenuCategory",
                 category.getId().toString(), null, category.getName());
         enqueueCatalogUpdated(category, "CATEGORY_CREATED");
@@ -82,7 +84,9 @@ public class MenuCategoryController {
         String hotelId = tenant.hotelId(jwt);
         MenuCategory category = find(id, hotelId);
         String previousName = category.getName();
-        category.rename(request.name());
+        String name = request.name().trim();
+        ensureUniqueName(hotelId, name, id);
+        category.rename(name);
         categories.save(category);
         audit.record(hotelId, tenant.userId(jwt), "CATEGORY_RENAMED", "MenuCategory",
                 id.toString(), previousName, category.getName());
@@ -94,7 +98,7 @@ public class MenuCategoryController {
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasRole('MANAGER')")
     public CategoryDto status(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
-            @RequestBody StatusRequest request) {
+            @Valid @RequestBody StatusRequest request) {
         String hotelId = tenant.hotelId(jwt);
         MenuCategory category = find(id, hotelId);
         if (!request.active()) ensureNoActiveItems(category, hotelId);
@@ -130,6 +134,15 @@ public class MenuCategoryController {
         }
     }
 
+    private void ensureUniqueName(String hotelId, String name, String excludeId) {
+        boolean duplicate = excludeId == null
+                ? categories.existsByHotelIdAndNameIgnoreCase(hotelId, name)
+                : categories.existsByHotelIdAndNameIgnoreCaseAndIdNot(hotelId, name, excludeId);
+        if (duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A category with this name already exists");
+        }
+    }
+
     private void enqueueCatalogUpdated(MenuCategory category, String operation) {
         outbox.enqueue(category.getHotelId(), "CATALOG_UPDATED", "MenuCategory", category.getId(),
                 Map.of("categoryId", category.getId(), "operation", operation, "active", category.isActive()));
@@ -145,6 +158,6 @@ public class MenuCategoryController {
     }
 
     public record CategoryRequest(@NotBlank @Size(max = 120) String name) { }
-    public record StatusRequest(boolean active) { }
+    public record StatusRequest(@jakarta.validation.constraints.NotNull Boolean active) { }
     public record CategoryDto(String id, String name, boolean active) { }
 }

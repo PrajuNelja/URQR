@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,10 +15,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -156,6 +160,40 @@ class OrderIdempotencyFilterTest {
 
         assertFalse(chainCalled.get());
         assertEquals(400, response.getStatus());
+    }
+
+    @Test
+    void drainsTwelveDistinctCheckoutsAndReplaysDuplicateKeyWithoutCreatingAnotherOrder() throws Exception {
+        Map<String, String> storedResponses = new HashMap<>();
+        AtomicInteger createdOrders = new AtomicInteger();
+        when(values.get(anyString())).thenAnswer(invocation -> storedResponses.get(invocation.getArgument(0)));
+        when(values.setIfAbsent(anyString(), anyString(), eq(OrderIdempotencyFilter.LOCK_TTL))).thenReturn(true);
+        doAnswer(invocation -> {
+            storedResponses.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(values).set(anyString(), anyString(), eq(Duration.ofSeconds(86400)));
+
+        for (int index = 0; index < 12; index++) {
+            String key = "offline-order-" + index;
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilterInternal(checkoutRequest(key, BODY), response, (request, rawResponse) -> {
+                String orderId = "ORD-" + createdOrders.incrementAndGet();
+                HttpServletResponse httpResponse = (HttpServletResponse) rawResponse;
+                httpResponse.setStatus(201);
+                httpResponse.setContentType("application/json");
+                httpResponse.getOutputStream().write(("{\"id\":\"" + orderId + "\"}")
+                        .getBytes(StandardCharsets.UTF_8));
+            });
+            assertEquals(201, response.getStatus());
+        }
+
+        MockHttpServletResponse retry = new MockHttpServletResponse();
+        filter.doFilterInternal(checkoutRequest("offline-order-0", BODY), retry,
+                (request, response) -> createdOrders.incrementAndGet());
+
+        assertEquals(12, createdOrders.get());
+        assertEquals(201, retry.getStatus());
+        assertEquals("{\"id\":\"ORD-1\"}", retry.getContentAsString());
     }
 
     private static MockHttpServletRequest checkoutRequest(String key, String body) {
