@@ -24,13 +24,13 @@ describe("Day 8 Task 3 & Task 5: CheckoutStatus payment-method feedback & confir
     expect(container.firstChild).toBeNull();
   });
 
-  it.each<[CheckoutPaymentMethod, string, string]>([
-    ["Cash", "Cash Recorded", "Cash"],
-    ["UPI", "UPI Confirmed", "UPI"],
-    ["Card", "Card Confirmed", "Card"],
+  it.each<[CheckoutPaymentMethod, string]>([
+    ["Cash", "Cash Recorded"],
+    ["UPI", "UPI Confirmed"],
+    ["Card", "Card Confirmed"],
   ])(
-    "displays %s confirmation headline, method badge, and subtle confirmation animations on success",
-    (paymentMethod, expectedHeadline, expectedBadge) => {
+    "displays %s confirmation headline and subtle confirmation animations on success without method icon badge",
+    (paymentMethod, expectedHeadline) => {
       const onViewReceipt = vi.fn();
 
       const { container } = render(
@@ -44,7 +44,7 @@ describe("Day 8 Task 3 & Task 5: CheckoutStatus payment-method feedback & confir
       );
 
       expect(screen.getByRole("heading", { name: expectedHeadline })).toBeDefined();
-      expect(screen.getByTestId("checkout-status-method-badge").textContent).toContain(expectedBadge);
+      expect(screen.queryByTestId("checkout-status-method-badge")).toBeNull();
       expect(screen.getByTestId("checkout-success-badge").className).toContain("animate-checkout-badge");
       expect(container.querySelector(".animate-checkout-confirm")).not.toBeNull();
 
@@ -86,7 +86,7 @@ describe("Day 8 Task 3 & Task 5: CheckoutStatus payment-method feedback & confir
       );
 
       expect(screen.getByRole("heading", { name: expectedTitle })).toBeDefined();
-      expect(screen.getByTestId("checkout-status-method-badge").textContent).toContain(paymentMethod);
+      expect(screen.queryByTestId("checkout-status-method-badge")).toBeNull();
       const processingButton = screen.getByRole("button", { name: expectedButton });
       expect((processingButton as HTMLButtonElement).disabled).toBe(true);
     }

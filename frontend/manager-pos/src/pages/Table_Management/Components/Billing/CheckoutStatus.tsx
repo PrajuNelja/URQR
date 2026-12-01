@@ -1,7 +1,4 @@
-import {
-  PosIcon,
-  type PosPaymentIconName,
-} from "../../../../components/Icons/PosIcon";
+import { PosIcon } from "../../../../components/Icons/PosIcon";
 import {
   LoaderCircle,
   CheckCircle2,
@@ -32,8 +29,6 @@ export type CheckoutStatusType =
 export type CheckoutPaymentMethod = "Cash" | "UPI" | "Card";
 
 interface PaymentMethodFeedback {
-  iconName: PosPaymentIconName;
-  badgeLabel: CheckoutPaymentMethod;
   processingTitle: string;
   processingMessage: string;
   processingAction: string;
@@ -46,8 +41,6 @@ const PAYMENT_METHOD_FEEDBACK: Record<
   PaymentMethodFeedback
 > = {
   Cash: {
-    iconName: "cash",
-    badgeLabel: "Cash",
     processingTitle: "Recording Cash Payment",
     processingMessage: "Recording cash tender for this order. Please wait.",
     processingAction: "Recording Cash...",
@@ -55,8 +48,6 @@ const PAYMENT_METHOD_FEEDBACK: Record<
     successMessage: "Cash tender has been recorded and confirmed for this order.",
   },
   UPI: {
-    iconName: "upi",
-    badgeLabel: "UPI",
     processingTitle: "Confirming UPI Payment",
     processingMessage: "Waiting for UPI confirmation on this order. Please wait.",
     processingAction: "Confirming UPI...",
@@ -64,8 +55,6 @@ const PAYMENT_METHOD_FEEDBACK: Record<
     successMessage: "UPI transaction confirmation has been verified for this order.",
   },
   Card: {
-    iconName: "card",
-    badgeLabel: "Card",
     processingTitle: "Authorizing Card Payment",
     processingMessage: "Authorizing card payment for this order. Please wait.",
     processingAction: "Authorizing Card...",
@@ -140,34 +129,6 @@ export function CheckoutStatus({
     methodFeedback?.processingAction ??
     "Processing Payment...";
 
-  const renderMethodBadge = () => {
-    if (!methodFeedback) {
-      return null;
-    }
-
-    return (
-      <span
-        data-testid="checkout-status-method-badge"
-        className="
-          inline-flex items-center gap-1.5
-          rounded-full border border-border-subtle
-          bg-surface-alt px-3 py-1
-          text-xs font-semibold text-primary
-          dark:border-[#3E3025]
-          dark:bg-[#241C16]
-          dark:text-[#F5EEE0]
-        "
-      >
-        <PosIcon
-          name={methodFeedback.iconName}
-          size={15}
-          aria-hidden="true"
-        />
-        <span>{methodFeedback.badgeLabel}</span>
-      </span>
-    );
-  };
-
   return (
     <div
       className="
@@ -236,8 +197,6 @@ export function CheckoutStatus({
             aria-live="polite"
             className="space-y-3"
           >
-            {renderMethodBadge()}
-
             <h2
               className={`
                 text-xl font-bold
@@ -327,8 +286,6 @@ export function CheckoutStatus({
             aria-live="polite"
             className="space-y-3"
           >
-            {renderMethodBadge()}
-
             <h2
               className="
                 text-xl font-bold
