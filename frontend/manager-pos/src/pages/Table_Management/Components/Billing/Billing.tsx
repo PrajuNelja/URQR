@@ -23,6 +23,7 @@ import { BillingCart } from "./BillingCart";
 import { OrderSummarySkeleton } from "./BillingSkeleton";
 import { BillingReceiptModal } from "./BillingReceiptModal";
 import { PosCheckoutModal } from "./PosCheckoutModal";
+import { useHotelProfile } from "../../../../lib/useHotelProfile";
 
 // Temporary preview order reference.
 const generateOrderId = (): string =>
@@ -69,6 +70,7 @@ export default function Billing() {
   } = useBilling();
 
   const notification = useNotification();
+  const { hotelUpiId } = useHotelProfile();
 
   // ==========================================
   // MODAL STATES
@@ -718,6 +720,8 @@ export default function Billing() {
         initialMode="Cash"
 
         isSubmitting={isCheckoutSubmitting}
+
+        hotelUpiId={hotelUpiId || "hotel@upi"}
 
         // =================================
         // TYPESCRIPT ERROR FIX
