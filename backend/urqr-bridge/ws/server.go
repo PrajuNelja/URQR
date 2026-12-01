@@ -286,7 +286,7 @@ func (s *Server) dispatchPrint(data []byte) (time.Duration, error) {
 
 func shouldPulseCashDrawer(req *PrintRequest) bool {
 	return strings.EqualFold(strings.TrimSpace(req.Action), "print") &&
-		strings.EqualFold(strings.TrimSpace(req.PaymentMode), "cash")
+		req.OpenCashDrawer
 }
 
 // handleHTTPStatus returns an immediate JSON health status.
