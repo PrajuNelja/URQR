@@ -40,7 +40,7 @@ func samplePrintPayload() string {
 		"tableNumber": "T-04",
 		"serverName": "Prajwal",
 		"paymentMode": "Cash",
-            "openCashDrawer": true,
+		"openCashDrawer": true,
 		"timestamp": "25-Nov-2026 12:45 PM",
 		"store": {
 			"name": "URQR GOURMET",
@@ -120,6 +120,11 @@ func TestShouldPulseCashDrawerOnlyForCashPrints(t *testing.T) {
 		{
 			name: "explicit drawer flag",
 			req:  PrintRequest{Action: "print", OpenCashDrawer: true},
+			want: true,
+		},
+		{
+			name: "case-insensitive print action with drawer flag",
+			req:  PrintRequest{Action: " PRINT ", PaymentMode: "cash", OpenCashDrawer: true},
 			want: true,
 		},
 		{
