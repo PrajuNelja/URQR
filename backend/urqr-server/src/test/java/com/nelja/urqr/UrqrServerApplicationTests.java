@@ -371,7 +371,7 @@ class UrqrServerApplicationTests {
                         .header("Idempotency-Key", "day78-upi-" + suffix).contentType(MediaType.APPLICATION_JSON)
                         .content(upiBody))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentMethod").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.paymentStatus").doesNotExist())
+                .andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
                 .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
         String upiOrderId = objectMapper.readTree(upiOrderResponse.getResponse().getContentAsString())
                 .path("id").asText();
@@ -425,7 +425,7 @@ class UrqrServerApplicationTests {
         assertEquals(4, countOrders(hotelId));
         mockMvc.perform(get("/api/v1/orders/{orderId}", cardOrderId).header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("CARD"))
-                .andExpect(jsonPath("$.paymentStatus").doesNotExist());
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"));
         MvcResult orderListResponse = mockMvc.perform(get("/api/v1/orders").header("Authorization", auth)
                         .param("page", "0").param("size", "20"))
                 .andExpect(status().isOk()).andReturn();
@@ -913,8 +913,7 @@ class UrqrServerApplicationTests {
         for (JsonNode order : page.path("content")) {
             if (orderId.equals(order.path("id").asText())) {
                 assertEquals(expectedMethod, order.path("paymentMethod").asText());
-                assertTrue(order.path("paymentStatus").isMissingNode(),
-                        "Order response should not expose the replaced paymentStatus field");
+                assertEquals("PAID", order.path("paymentStatus").asText());
                 return;
             }
         }
