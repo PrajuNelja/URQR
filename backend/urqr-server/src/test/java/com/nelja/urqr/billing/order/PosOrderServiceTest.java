@@ -2,9 +2,11 @@ package com.nelja.urqr.billing.order;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -31,6 +33,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -109,7 +114,7 @@ class PosOrderServiceTest {
 
         assertNotNull(view);
         assertEquals(OrderStatus.OPEN, view.status());
-        assertEquals(PaymentStatus.UNPAID, view.paymentStatus());
+        assertNull(view.paymentMethod());
         assertEquals(new BigDecimal("240.00"), view.subtotal());
         assertEquals(new BigDecimal("12.00"), view.taxTotal());
         assertEquals(new BigDecimal("252.00"), view.grandTotal());
@@ -153,24 +158,57 @@ class PosOrderServiceTest {
         assertEquals(400, ex.getStatusCode().value());
     }
 
-    @Test
-    void createOrderWithFullInitialPaymentCompletesOrder() {
+    @ParameterizedTest
+    @EnumSource(PaymentMethod.class)
+    void createOrderWithFullInitialPaymentReturnsSelectedMethod(PaymentMethod method) {
         when(menu.findAllByHotelIdAndIdIn(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
         when(categories.findAllByHotelIdAndIdInAndActiveTrue(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
 
         // 1 item @ 120 + 5% tax (6.00) = 126.00
         List<PosOrderService.LineInput> inputs = List.of(new PosOrderService.LineInput(ITEM_ID, 1));
         List<PosOrderService.PaymentInput> paymentsList = List.of(
-                new PosOrderService.PaymentInput(PaymentMethod.CASH, new BigDecimal("126.00"), "CASH-001"));
+                new PosOrderService.PaymentInput(method, new BigDecimal("126.00"), method + "-001"));
 
         PosOrderService.OrderView view = service.create(HOTEL_ID, USER_ID, inputs, paymentsList);
 
         assertNotNull(view);
         assertEquals(OrderStatus.COMPLETED, view.status());
-        assertEquals(PaymentStatus.PAID, view.paymentStatus());
-        assertEquals(true, view.openCashDrawer());
+        assertEquals(method.name(), view.paymentMethod());
+        assertEquals(method == PaymentMethod.CASH, view.openCashDrawer());
         verify(receipts).save(any());
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), any(), any());
+    }
+
+    @Test
+    void getOrderReturnsPaymentMethodFromRecordedPayment() {
+        String orderId = "GRA202611280008";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        Payment cardPayment = new Payment("CARD-PAYMENT-1", HOTEL_ID, orderId, PaymentMethod.CARD,
+                new BigDecimal("105.00"), "CARD-REF");
+        when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(List.of(cardPayment));
+
+        PosOrderService.OrderView view = service.get(HOTEL_ID, orderId);
+
+        assertEquals("CARD", view.paymentMethod());
+    }
+
+    @Test
+    void getOrderReturnsMixedWhenMultipleMethodsWereRecorded() {
+        String orderId = "GRA202611280009";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(List.of(
+                        new Payment("CASH-PAYMENT-1", HOTEL_ID, orderId, PaymentMethod.CASH,
+                                new BigDecimal("50.00"), "CASH-REF"),
+                        new Payment("UPI-PAYMENT-1", HOTEL_ID, orderId, PaymentMethod.UPI,
+                                new BigDecimal("55.00"), "UPI-REF")));
+
+        PosOrderService.OrderView view = service.get(HOTEL_ID, orderId);
+
+        assertEquals("MIXED", view.paymentMethod());
     }
 
     @Test
@@ -186,7 +224,7 @@ class PosOrderServiceTest {
 
         assertNotNull(view);
         assertEquals(OrderStatus.OPEN, view.status());
-        assertEquals(PaymentStatus.PARTIAL, view.paymentStatus());
+        assertEquals("UPI", view.paymentMethod());
         assertEquals(false, view.openCashDrawer());
     }
 
@@ -248,6 +286,30 @@ class PosOrderServiceTest {
         verify(receipts).save(any());
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), any());
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("PAYMENT_RECORDED"), eq("Payment"), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(PaymentMethod.class)
+    void recordPaymentAuditIncludesSelectedMethod(PaymentMethod method) {
+        String orderId = "GRA202611280007";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"), new BigDecimal("105.00"));
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment payment = invocation.getArgument(0);
+            ReflectionTestUtils.setField(payment, "id", method.name() + "-PAYMENT-1");
+            return payment;
+        });
+
+        service.recordPayment(HOTEL_ID, USER_ID, orderId, method, new BigDecimal("105.00"), "TEST-REF");
+
+        ArgumentCaptor<String> auditValue = ArgumentCaptor.forClass(String.class);
+        verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("PAYMENT_RECORDED"), eq("Payment"), any(),
+                isNull(), auditValue.capture());
+        assertEquals(method + " 105.00", auditValue.getValue());
     }
 
     @Test

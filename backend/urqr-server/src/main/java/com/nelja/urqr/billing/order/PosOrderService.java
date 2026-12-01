@@ -84,13 +84,14 @@ public class PosOrderService {
             enqueueOrderPaid(hotelId, order);
         }
         return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId()), eventId,
-                hasCashTender(initialPayments));
+                hasCashTender(initialPayments), paymentMethodFromInputs(initialPayments));
     }
 
     @Transactional(readOnly = true)
     public OrderView get(String hotelId, String id) {
         Order order = order(hotelId, id);
-        return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, id), null);
+        return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, id), null, false,
+                paymentSummary(hotelId, id).paymentMethod());
     }
 
     @Transactional(readOnly = true)
@@ -104,7 +105,14 @@ public class PosOrderService {
                 byOrder.computeIfAbsent(item.getOrderId(), ignored -> new ArrayList<>()).add(item);
             }
         }
-        return page.map(order -> view(order, byOrder.getOrDefault(order.getId(), List.of()), null));
+        Map<String, List<Payment>> paymentsByOrder = new HashMap<>();
+        if (!orderIds.isEmpty()) {
+            for (Payment payment : payments.findAllByHotelIdAndOrderIdInOrderByCreatedAtAscIdAsc(hotelId, orderIds)) {
+                paymentsByOrder.computeIfAbsent(payment.getOrderId(), ignored -> new ArrayList<>()).add(payment);
+            }
+        }
+        return page.map(order -> view(order, byOrder.getOrDefault(order.getId(), List.of()), null, false,
+                paymentMethodFromPayments(paymentsByOrder.getOrDefault(order.getId(), List.of()))));
     }
 
     /** Native SQL uses database column names, so translate the public entity sort names safely. */
@@ -330,9 +338,22 @@ public class PosOrderService {
     private PaymentSummary paymentSummary(String hotelId, String orderId) {
         List<Payment> orderPayments = payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(hotelId, orderId);
         List<String> methods = orderPayments.stream().map(payment -> payment.getMethod().name()).distinct().toList();
-        String method = methods.isEmpty() ? null : methods.size() == 1 ? methods.get(0) : "MIXED";
+        String method = summarizePaymentMethods(methods);
         boolean cash = orderPayments.stream().anyMatch(payment -> payment.getMethod() == PaymentMethod.CASH);
         return new PaymentSummary(method, methods, cash);
+    }
+
+    private static String paymentMethodFromPayments(List<Payment> orderPayments) {
+        return summarizePaymentMethods(orderPayments.stream().map(payment -> payment.getMethod().name()).distinct().toList());
+    }
+
+    private static String paymentMethodFromInputs(List<PaymentInput> inputs) {
+        if (inputs == null || inputs.isEmpty()) return null;
+        return summarizePaymentMethods(inputs.stream().map(input -> input.method().name()).distinct().toList());
+    }
+
+    private static String summarizePaymentMethods(List<String> methods) {
+        return methods.isEmpty() ? null : methods.size() == 1 ? methods.get(0) : "MIXED";
     }
 
     private static boolean hasCashTender(List<PaymentInput> input) {
@@ -366,12 +387,9 @@ public class PosOrderService {
         }
     }
 
-    private static OrderView view(Order order, List<OrderItem> items, UUID eventId) {
-        return view(order, items, eventId, false);
-    }
-
-    private static OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer) {
-        return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPaymentStatus(),
+    private static OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer,
+            String paymentMethod) {
+        return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), paymentMethod,
                 order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(), order.getGrandTotal(),
                 order.getCreatedBy(), order.getCancelReason(), order.getCreatedAt(), order.getUpdatedAt(), eventId,
                 items.stream().map(item -> new LineView(item.getId(), item.getMenuItemId(), item.getNameSnapshot(),
@@ -395,7 +413,7 @@ public class PosOrderService {
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal) { }
-    public record OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
+    public record OrderView(String id, String orderNumber, OrderStatus status, String paymentMethod,
             BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
             String createdBy, String cancelReason, Instant createdAt, Instant updatedAt, UUID eventId,
             List<LineView> items, boolean openCashDrawer) { }

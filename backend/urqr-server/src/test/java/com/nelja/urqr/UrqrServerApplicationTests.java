@@ -337,7 +337,8 @@ class UrqrServerApplicationTests {
         String cardKey = "day78-card-" + suffix;
         MvcResult cardOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON).content(cardBody))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentStatus").value("PAID"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentMethod").value("CARD"))
+                .andExpect(jsonPath("$.paymentStatus").doesNotExist())
                 .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
         String cardOrderId = objectMapper.readTree(cardOrderResponse.getResponse().getContentAsString())
                 .path("id").asText();
@@ -369,7 +370,8 @@ class UrqrServerApplicationTests {
         MvcResult upiOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", "day78-upi-" + suffix).contentType(MediaType.APPLICATION_JSON)
                         .content(upiBody))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentMethod").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.paymentStatus").doesNotExist())
                 .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
         String upiOrderId = objectMapper.readTree(upiOrderResponse.getResponse().getContentAsString())
                 .path("id").asText();
@@ -421,6 +423,17 @@ class UrqrServerApplicationTests {
         assertEquals(1, countPayments(hotelId, mixedOrderId, "UPI"));
 
         assertEquals(4, countOrders(hotelId));
+        mockMvc.perform(get("/api/v1/orders/{orderId}", cardOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("CARD"))
+                .andExpect(jsonPath("$.paymentStatus").doesNotExist());
+        MvcResult orderListResponse = mockMvc.perform(get("/api/v1/orders").header("Authorization", auth)
+                        .param("page", "0").param("size", "20"))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode orderPage = objectMapper.readTree(orderListResponse.getResponse().getContentAsString());
+        assertOrderPaymentMethod(orderPage, cardOrderId, "CARD");
+        assertOrderPaymentMethod(orderPage, upiOrderId, "UPI");
+        assertOrderPaymentMethod(orderPage, cashOrderId, "CASH");
+        assertOrderPaymentMethod(orderPage, mixedOrderId, "MIXED");
         assertTrue(countOutboxEvents(hotelId, "CATALOG_UPDATED") >= 6);
 
         // Active menu items prevent unsafe category deactivation; soft-delete the item first.
@@ -894,6 +907,18 @@ class UrqrServerApplicationTests {
                 return rows.getInt(1);
             }
         }
+    }
+
+    private static void assertOrderPaymentMethod(JsonNode page, String orderId, String expectedMethod) {
+        for (JsonNode order : page.path("content")) {
+            if (orderId.equals(order.path("id").asText())) {
+                assertEquals(expectedMethod, order.path("paymentMethod").asText());
+                assertTrue(order.path("paymentStatus").isMissingNode(),
+                        "Order response should not expose the replaced paymentStatus field");
+                return;
+            }
+        }
+        throw new AssertionError("Order " + orderId + " was not present in the order list response");
     }
 
     private static void setHotelAuthentication(String hotelId) {
