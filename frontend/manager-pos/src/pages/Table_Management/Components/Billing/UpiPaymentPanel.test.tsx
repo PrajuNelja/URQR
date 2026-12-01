@@ -136,4 +136,34 @@ describe("UpiPaymentPanel", () => {
 
     expect(props.onConfirm).not.toHaveBeenCalled();
   });
+
+  it("allows retrying confirmation when an inline error is shown", () => {
+    const props = createProps();
+
+    render(
+      <UpiPaymentPanel
+        {...props}
+        error="Temporary network error"
+      />
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Temporary network error"
+    );
+
+    const button = screen.getByRole("button", {
+      name: "Confirm UPI Payment",
+    });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders a valid SVG QR element for the configured hotel UPI ID", () => {
+    render(<UpiPaymentPanel {...createProps()} hotelUpiId="grand@okicici" />);
+
+    const qr = screen.getByRole("img", { name: "UPI payment QR code" });
+    expect(qr.tagName.toLowerCase()).toBe("svg");
+    expect(screen.getByText("UPI ID: grand@okicici")).toBeInTheDocument();
+  });
 });
