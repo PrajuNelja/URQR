@@ -34,6 +34,8 @@ export const orderViewSchema = z.object({
   status: orderStatusSchema,
   paymentStatus: paymentStatusSchema,
   paymentMethod: PaymentMethodSchema.nullable().optional(),
+  cashTendered: z.number().nonnegative().nullable().optional(),
+  changeDue: z.number().nonnegative().nullable().optional(),
   subtotal: z.number(),
   discountTotal: z.number(),
   taxTotal: z.number(),
