@@ -389,7 +389,8 @@ public class PosOrderService {
 
     private static OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer,
             String paymentMethod) {
-        return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), paymentMethod,
+        return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPaymentStatus(),
+                paymentMethod,
                 order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(), order.getGrandTotal(),
                 order.getCreatedBy(), order.getCancelReason(), order.getCreatedAt(), order.getUpdatedAt(), eventId,
                 items.stream().map(item -> new LineView(item.getId(), item.getMenuItemId(), item.getNameSnapshot(),
@@ -413,7 +414,8 @@ public class PosOrderService {
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal) { }
-    public record OrderView(String id, String orderNumber, OrderStatus status, String paymentMethod,
+    public record OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
+            String paymentMethod,
             BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
             String createdBy, String cancelReason, Instant createdAt, Instant updatedAt, UUID eventId,
             List<LineView> items, boolean openCashDrawer) { }

@@ -133,7 +133,7 @@ class PaymentSwaggerHttpEndToEndTest {
                     "payments", List.of()), 201);
             String orderId = order.path("id").asText();
             assertTrue(order.path("paymentMethod").isNull());
-            assertTrue(order.path("paymentStatus").isMissingNode());
+            assertEquals("UNPAID", order.path("paymentStatus").asText());
 
             JsonNode payment = postJson(base, "/api/v1/orders/" + orderId + "/payments", managerToken,
                     Map.of("method", method, "amount", new BigDecimal("105.00"), "referenceNo", "E2E-" + method), 201);
