@@ -43,8 +43,10 @@ public class MenuItemController {
     @PostMapping @PreAuthorize("hasRole('MANAGER')")
     public ItemDto create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ItemRequest request) {
         String hotel=tenant.hotelId(jwt); MenuCategory category=requireCategory(request.categoryId(),hotel);
-        MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),request.name(),request.price());
-        item.update(request.categoryId(),request.name(),request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
+        String name = request.name().trim();
+        ensureUniqueName(hotel, name, null);
+        MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),name,request.price());
+        item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
         item=items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CREATED","MenuItem",item.getId().toString(),null,item.getName()+" "+item.getPrice());
         enqueueCatalogUpdated(item, "MENU_ITEM_CREATED");
@@ -85,12 +87,14 @@ public class MenuItemController {
     @PatchMapping("/{id}") @PreAuthorize("hasRole('MANAGER')")
     public ItemDto update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody ItemRequest request) {
         String hotel=tenant.hotelId(jwt); requireCategory(request.categoryId(),hotel); MenuItem item=find(id,hotel);
-        String old=item.getName()+" "+item.getPrice(); item.update(request.categoryId(),request.name(),request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent()); items.save(item);
+        String name = request.name().trim();
+        ensureUniqueName(hotel, name, id);
+        String old=item.getName()+" "+item.getPrice(); item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent()); items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
     @PatchMapping("/{id}/availability") @PreAuthorize("hasRole('MANAGER')")
-    public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@RequestBody AvailabilityRequest request) {
+    public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody AvailabilityRequest request) {
         String hotel=tenant.hotelId(jwt); MenuItem item=find(id,hotel); item.setAvailable(request.available()); items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
@@ -104,18 +108,27 @@ public class MenuItemController {
                         "operation", operation, "available", item.isAvailable()));
     }
 
+    private void ensureUniqueName(String hotelId, String name, String excludeId) {
+        boolean duplicate = excludeId == null
+                ? items.existsByHotelIdAndActiveTrueAndNameIgnoreCase(hotelId, name)
+                : items.existsByHotelIdAndActiveTrueAndNameIgnoreCaseAndIdNot(hotelId, name, excludeId);
+        if (duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An active menu item with this name already exists");
+        }
+    }
+
     private MenuItem find(String id,String hotel){return items.findByIdAndHotelIdAndActiveTrue(id,hotel).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Menu item not found"));}
     private MenuCategory requireCategory(String id,String hotel){return categories.findByIdAndHotelId(id,hotel).filter(c->c.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"Active category not found in this hotel"));}
     private static ItemDto dto(MenuItem item){return new ItemDto(item.getId(),item.getCategoryId(),item.getName(),item.getPrice(),item.isAvailable(),item.getDiscountPercent(),item.getCgstRate(),item.getSgstRate(),item.getVatRate());}
     public record ItemRequest(@NotBlank String categoryId,@NotBlank @Size(max=160) String name,
-            @NotNull @DecimalMin("0.00") @Digits(integer=10,fraction=2) BigDecimal price,
+            @NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal price,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal discountPercent,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal cgstRate,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal sgstRate,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal vatRate) {
         public ItemRequest(String categoryId,String name,BigDecimal price){this(categoryId,name,price,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO);}
     }
-    public record AvailabilityRequest(boolean available){}
+    public record AvailabilityRequest(@NotNull Boolean available){}
     public record ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){}
     public record AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
             boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,

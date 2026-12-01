@@ -1,0 +1,35 @@
+URQR - DAY 8 - TASK 4
+Daily Sales Multi-Payment Verification
+
+Date: 2026-12-01
+Environment: Local Docker
+Endpoint: GET /api/v1/reports/daily-sales?date=2026-12-01
+
+NEWMAN RESULTS
+Requests executed: 10
+Assertions passed: 39
+Assertions failed: 0
+Request failures: 0
+
+PAYMENT RECORDS VERIFIED
+CASH: GRA202612010048 - INR 63.00
+UPI:  GRA202612010047 - INR 63.00
+CARD: GRA202612010049 - INR 63.00
+
+DATABASE DAILY TOTALS
+CASH: INR 1,134.00 - 8 orders
+UPI:  INR 1,781.00 - 24 orders
+CARD: INR 3,539.50 - 17 orders
+
+Combined payment total: INR 6,455.50
+Combined order count: 49
+
+VERIFICATION
+- CASH payment record confirmed.
+- UPI payment record confirmed.
+- CARD payment record confirmed.
+- Daily-sales report returned HTTP 200.
+- Payment buckets reconciled with totalPayments.
+- All 39 Newman assertions passed.
+
+STATUS: COMPLETED

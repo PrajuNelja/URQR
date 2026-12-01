@@ -91,6 +91,8 @@ interface PosCheckoutModalProps {
   // Optional for backward compatibility
   // with existing Vishal test files.
   onViewReceipt?: () => void;
+
+  hotelUpiId?: string;
 }
 
 // ==========================================
@@ -153,6 +155,7 @@ export function PosCheckoutModal({
   isSubmitting = false,
   onConfirmPayment,
   onViewReceipt,
+  hotelUpiId = "hotel@upi",
 }: PosCheckoutModalProps) {
   // ========================================
   // CHECKOUT STATES
@@ -1255,9 +1258,12 @@ export function PosCheckoutModal({
           {method === "UPI" && (
             <UpiPaymentPanel
               totalPaise={payablePaise}
-              hotelUpiId="hotel@upi"
+              hotelUpiId={hotelUpiId || "hotel@upi"}
               isSubmitting={busy}
               error={error?.message || null}
+              onConfirm={() => {
+                void confirmPayment();
+              }}
             />
           )}
         </div>

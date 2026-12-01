@@ -30,9 +30,9 @@ public class RealtimeTokenController {
         String userId = currentHotel.userId(jwt);
         CentrifugoTokenService.TokenPair pair = tokens.issueOrderCredentials(hotelId, userId);
         return new RealtimeTokenResponse(pair.connectionToken(), pair.subscriptionToken(), pair.channel(),
-                pair.expiresAt());
+                pair.catalogSubscriptionToken(), pair.catalogChannel(), pair.expiresAt());
     }
 
     public record RealtimeTokenResponse(String connectionToken, String subscriptionToken,
-            String channel, Instant expiresAt) { }
+            String channel, String catalogSubscriptionToken, String catalogChannel, Instant expiresAt) { }
 }

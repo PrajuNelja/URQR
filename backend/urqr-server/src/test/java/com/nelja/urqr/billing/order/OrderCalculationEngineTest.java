@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.nelja.urqr.billing.catalog.item.MenuItem;
 import java.math.BigDecimal;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class OrderCalculationEngineTest {
@@ -117,5 +118,27 @@ class OrderCalculationEngineTest {
         assertEquals(new BigDecimal("0.83"), line.cgst());
         assertEquals(new BigDecimal("0.83"), line.sgst());
         assertEquals(new BigDecimal("34.99"), line.total());
+    }
+
+    @Test
+    void preservesOrderLineArithmeticInvariantForOddPaiseAndSupportedGstSlabs() {
+        List<BigDecimal> prices = List.of(new BigDecimal("0.01"), new BigDecimal("0.03"),
+                new BigDecimal("10.01"), new BigDecimal("99.99"));
+        List<BigDecimal> gstSlabs = List.of(BigDecimal.ZERO, new BigDecimal("5"),
+                new BigDecimal("12"), new BigDecimal("18"));
+
+        for (BigDecimal price : prices) {
+            for (BigDecimal slab : gstSlabs) {
+                BigDecimal halfRate = slab.divide(new BigDecimal("2"));
+                MenuItem item = new MenuItem("ITEM-1", "HOTEL-1", "CAT-1", "Edge price", price);
+                item.update("CAT-1", "Edge price", price, halfRate, halfRate, BigDecimal.ZERO, BigDecimal.ZERO);
+
+                var calculation = engine.calculate(item, 3);
+
+                assertEquals(calculation.gross().subtract(calculation.discount())
+                                .add(calculation.cgst()).add(calculation.sgst()).add(calculation.vat()),
+                        calculation.total(), "Invariant failed for price=" + price + " and GST=" + slab);
+            }
+        }
     }
 }

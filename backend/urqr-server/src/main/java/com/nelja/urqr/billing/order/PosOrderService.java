@@ -84,13 +84,14 @@ public class PosOrderService {
             enqueueOrderPaid(hotelId, order);
         }
         return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId()), eventId,
-                hasCashTender(initialPayments));
+                hasCashTender(initialPayments), paymentMethodFromInputs(initialPayments));
     }
 
     @Transactional(readOnly = true)
     public OrderView get(String hotelId, String id) {
         Order order = order(hotelId, id);
-        return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, id), null);
+        return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, id), null, false,
+                paymentSummary(hotelId, id).paymentMethod());
     }
 
     @Transactional(readOnly = true)
@@ -104,7 +105,14 @@ public class PosOrderService {
                 byOrder.computeIfAbsent(item.getOrderId(), ignored -> new ArrayList<>()).add(item);
             }
         }
-        return page.map(order -> view(order, byOrder.getOrDefault(order.getId(), List.of()), null));
+        Map<String, List<Payment>> paymentsByOrder = new HashMap<>();
+        if (!orderIds.isEmpty()) {
+            for (Payment payment : payments.findAllByHotelIdAndOrderIdInOrderByCreatedAtAscIdAsc(hotelId, orderIds)) {
+                paymentsByOrder.computeIfAbsent(payment.getOrderId(), ignored -> new ArrayList<>()).add(payment);
+            }
+        }
+        return page.map(order -> view(order, byOrder.getOrDefault(order.getId(), List.of()), null, false,
+                paymentMethodFromPayments(paymentsByOrder.getOrDefault(order.getId(), List.of()))));
     }
 
     /** Native SQL uses database column names, so translate the public entity sort names safely. */
@@ -150,17 +158,21 @@ public class PosOrderService {
     @Transactional
     public OrderView cancel(String hotelId, String userId, String id, String reason) {
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
-        if (payments.sumAmount(hotelId, id).signum() > 0) {
+        if (order.getStatus() != OrderStatus.OPEN) {
+            throw conflict("Only open orders can be cancelled");
+        }
+        if (order.getPaymentStatus() != PaymentStatus.UNPAID || payments.sumAmount(hotelId, id).signum() > 0) {
             throw conflict("An order with recorded payments cannot be cancelled");
         }
         try {
             order.cancel(reason);
-        } catch (IllegalArgumentException | IllegalStateException exception) {
+        } catch (IllegalArgumentException exception) {
             throw bad(exception.getMessage());
         }
         orders.save(order);
         audit.record(hotelId, userId, "ORDER_CANCELLED", "Order", id.toString(), "OPEN", "CANCELLED: " + reason.trim());
-        outbox.enqueue(hotelId, "ORDER_CANCELLED", "Order", id, Map.of("orderId", id, "reason", reason.trim()));
+        outbox.enqueue(hotelId, "ORDER_STATUS_CHANGED", "Order", id,
+                Map.of("orderId", id, "status", OrderStatus.CANCELLED.name(), "reason", reason.trim()));
         return get(hotelId, id);
     }
 
@@ -218,7 +230,8 @@ public class PosOrderService {
             if (input.quantity() < 1 || input.quantity() > 999) throw bad("Quantity must be between 1 and 999");
             itemIds.add(input.menuItemId());
         }
-        List<MenuItem> hotelItems = menu.findAllByHotelIdAndIdIn(hotelId, itemIds);
+        // Lock menu rows in a stable order so an availability change cannot race checkout.
+        List<MenuItem> hotelItems = menu.findAllForOrderUpdate(hotelId, itemIds);
         if (hotelItems.size() != itemIds.size()) {
             throw bad("One or more menu items were not found for this hotel");
         }
@@ -232,7 +245,8 @@ public class PosOrderService {
         }
 
         Set<String> categoryIds = items.values().stream().map(MenuItem::getCategoryId).collect(Collectors.toSet());
-        if (categories.findAllByHotelIdAndIdInAndActiveTrue(hotelId, categoryIds).size() != categoryIds.size()) {
+        // Category deactivation is serialized with checkout for the same reason as item availability.
+        if (categories.findAllActiveForOrderUpdate(hotelId, categoryIds).size() != categoryIds.size()) {
             throw bad("One or more menu items belong to an inactive category");
         }
 
@@ -330,9 +344,22 @@ public class PosOrderService {
     private PaymentSummary paymentSummary(String hotelId, String orderId) {
         List<Payment> orderPayments = payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(hotelId, orderId);
         List<String> methods = orderPayments.stream().map(payment -> payment.getMethod().name()).distinct().toList();
-        String method = methods.isEmpty() ? null : methods.size() == 1 ? methods.get(0) : "MIXED";
+        String method = summarizePaymentMethods(methods);
         boolean cash = orderPayments.stream().anyMatch(payment -> payment.getMethod() == PaymentMethod.CASH);
         return new PaymentSummary(method, methods, cash);
+    }
+
+    private static String paymentMethodFromPayments(List<Payment> orderPayments) {
+        return summarizePaymentMethods(orderPayments.stream().map(payment -> payment.getMethod().name()).distinct().toList());
+    }
+
+    private static String paymentMethodFromInputs(List<PaymentInput> inputs) {
+        if (inputs == null || inputs.isEmpty()) return null;
+        return summarizePaymentMethods(inputs.stream().map(input -> input.method().name()).distinct().toList());
+    }
+
+    private static String summarizePaymentMethods(List<String> methods) {
+        return methods.isEmpty() ? null : methods.size() == 1 ? methods.get(0) : "MIXED";
     }
 
     private static boolean hasCashTender(List<PaymentInput> input) {
@@ -366,14 +393,13 @@ public class PosOrderService {
         }
     }
 
-    private static OrderView view(Order order, List<OrderItem> items, UUID eventId) {
-        return view(order, items, eventId, false);
-    }
-
-    private static OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer) {
+    private static OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer,
+            String paymentMethod) {
         return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPaymentStatus(),
+                paymentMethod,
                 order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(), order.getGrandTotal(),
-                order.getCreatedBy(), order.getCancelReason(), order.getCreatedAt(), order.getUpdatedAt(), eventId,
+                order.getCreatedBy(), order.getCancelReason(), order.getCancelledAt(), order.getCreatedAt(),
+                order.getUpdatedAt(), eventId,
                 items.stream().map(item -> new LineView(item.getId(), item.getMenuItemId(), item.getNameSnapshot(),
                         item.getPriceSnapshot(), item.getQuantity(), item.getDiscountAmount(), item.getTaxCgst(),
                         item.getTaxSgst(), item.getTaxVat(), item.getLineTotal())).toList(), openCashDrawer);
@@ -396,8 +422,9 @@ public class PosOrderService {
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal) { }
     public record OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
+            String paymentMethod,
             BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
-            String createdBy, String cancelReason, Instant createdAt, Instant updatedAt, UUID eventId,
+            String createdBy, String cancelReason, Instant cancelledAt, Instant createdAt, Instant updatedAt, UUID eventId,
             List<LineView> items, boolean openCashDrawer) { }
     public record PaymentView(String id, String orderId, PaymentMethod method, BigDecimal amount,
             String referenceNo, Instant createdAt, PaymentStatus paymentStatus, boolean openCashDrawer) { }

@@ -39,7 +39,13 @@ Use an existing formatted menu item ID and make the payment amount equal to the 
 
 Payment methods are `CASH`, `UPI`, and `CARD`. A payment can be partial or split across methods; the order completes when payments exactly cover its balance, and overpayment is rejected. The order-create response includes `openCashDrawer`, true when any initial tender is cash. The payment response includes the same flag for its tender method. Receipt responses include `paymentMethod` and `openCashDrawer`; `paymentMethod` is a single method or `MIXED` for split tender, with the distinct methods also recorded in the receipt snapshot. An order with no payment has no receipt payment method and does not request the drawer to open.
 
-The order response includes the formatted order ID/number, status, payment status, subtotal, discount, tax and grand totals, a UUID `eventId` for the outbox record, item snapshots, and `openCashDrawer`. The generated OpenAPI document is authoritative if a field changes.
+The order response includes the formatted order ID/number, status, payment status, subtotal, discount, tax and grand totals, a UUID `eventId` for the outbox record, item snapshots, `openCashDrawer`, and `cancelledAt` (null unless cancelled). A successful cancellation also returns the trimmed `cancelReason`. Only an open, unpaid order can be cancelled; orders with payments are not cancelled because that operation would require a refund workflow. Repeated cancellation returns `409`.
+
+`GET /api/v1/realtime/token` returns a connection token plus signed subscription credentials for `hotel:{hotelId}:orders` and `hotel:{hotelId}:catalog`. `order.created`, `order.paid`, and `order.status_changed` publish on the orders channel; `catalog.updated` publishes on the catalog channel. Event IDs are passed to Centrifugo as idempotency keys. A successful outbox row insert is transactionally coupled to its business write; remote delivery depends on the configured Centrifugo endpoint and key.
+
+Menu category names are unique case-insensitively per hotel. Active menu item names are unique case-insensitively per hotel. Duplicate writes return `409`; menu item prices must be positive and GST rates must be between 0 and 100 inclusive. Application validation provides a clear response, with Flyway V17 enforcing uniqueness at the database boundary. V16 adds nullable `pos_order.cancelled_at`; cancellation reason was already stored in `cancel_reason`.
+
+The generated OpenAPI document is authoritative if a field changes.
 
 `DELETE /api/v1/menu/categories/{id}` and `PATCH /api/v1/menu/categories/{id}/status` return `409 Conflict` when active menu items still use the category. Deactivate those items before deactivating the category.
 

@@ -40,11 +40,13 @@ class CentrifugoTokenServiceTest {
         CentrifugoTokenService.TokenPair pair = service.issueOrderCredentials(hotelId, userId);
         DecodedJwt connection = decodeAndVerify(pair.connectionToken());
         DecodedJwt subscription = decodeAndVerify(pair.subscriptionToken());
+        DecodedJwt catalogSubscription = decodeAndVerify(pair.catalogSubscriptionToken());
 
         assertEquals("HS256", connection.header().get("alg"));
         assertEquals("HS256", subscription.header().get("alg"));
         assertEquals(userId.toString(), connection.claims().get("sub"));
         assertEquals(userId.toString(), subscription.claims().get("sub"));
+        assertEquals(userId.toString(), catalogSubscription.claims().get("sub"));
         assertEquals(hotelId.toString(), connection.claims().get("hotel_id"));
         assertEquals(300L, ((Number) connection.claims().get("exp")).longValue()
                 - ((Number) connection.claims().get("iat")).longValue());
@@ -59,11 +61,17 @@ class CentrifugoTokenServiceTest {
         CentrifugoTokenService.TokenPair pair = service.issueOrderCredentials(hotelId, userId);
         DecodedJwt subscription = decodeAndVerify(pair.subscriptionToken());
 
-        assertEquals("orders:hotel-" + hotelId, pair.channel());
+        assertEquals("hotel:" + hotelId + ":orders", pair.channel());
         assertEquals(pair.channel(), subscription.claims().get("channel"));
         assertFalse(subscription.claims().containsKey("channels"));
         assertFalse(subscription.claims().containsKey("allow"));
         assertTrue(subscription.claims().keySet().containsAll(java.util.Set.of("sub", "channel", "iat", "exp")));
+
+        DecodedJwt catalogSubscription = decodeAndVerify(pair.catalogSubscriptionToken());
+        assertEquals("hotel:" + hotelId + ":catalog", pair.catalogChannel());
+        assertEquals(pair.catalogChannel(), catalogSubscription.claims().get("channel"));
+        assertFalse(catalogSubscription.claims().containsKey("channels"));
+        assertFalse(catalogSubscription.claims().containsKey("allow"));
     }
 
     private DecodedJwt decodeAndVerify(String token) throws Exception {

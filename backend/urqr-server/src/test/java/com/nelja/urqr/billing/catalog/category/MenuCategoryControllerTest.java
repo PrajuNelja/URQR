@@ -82,6 +82,20 @@ class MenuCategoryControllerTest {
     }
 
     @Test
+    void createRejectsCaseInsensitiveDuplicateCategoryNameWithConflict() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        when(categories.existsByHotelIdAndNameIgnoreCase(HOTEL_ID, "Drinks")).thenReturn(true);
+
+        org.springframework.web.server.ResponseStatusException error = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> controller.create(jwt, new MenuCategoryController.CategoryRequest(" drinks ")));
+
+        assertEquals(409, error.getStatusCode().value());
+        assertEquals("A category with this name already exists", error.getReason());
+        org.mockito.Mockito.verify(categories, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
     void listUsesActiveOnlyFilterAndCanIncludeInactiveCategories() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         MenuCategory active = new MenuCategory("CATTES001", HOTEL_ID, "Drinks");
@@ -149,6 +163,10 @@ class MenuCategoryControllerTest {
         verify(categories).save(category);
         verify(audit).record(HOTEL_ID, USER_ID, "CATEGORY_STATUS_CHANGED", "MenuCategory", categoryId.toString(),
                 null, "false");
+        verify(outbox).enqueue(org.mockito.ArgumentMatchers.eq(HOTEL_ID),
+                org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuCategory"),
+                org.mockito.ArgumentMatchers.eq(categoryId), any());
+        verify(catalog).evictAfterCommit(HOTEL_ID);
     }
 
     @Test
@@ -182,6 +200,9 @@ class MenuCategoryControllerTest {
         verify(categories).save(category);
         verify(audit).record(HOTEL_ID, USER_ID, "CATEGORY_STATUS_CHANGED", "MenuCategory", categoryId.toString(),
                 "true", "false");
+        verify(outbox).enqueue(org.mockito.ArgumentMatchers.eq(HOTEL_ID),
+                org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuCategory"),
+                org.mockito.ArgumentMatchers.eq(categoryId), any());
         verify(catalog).evictAfterCommit(HOTEL_ID);
     }
 

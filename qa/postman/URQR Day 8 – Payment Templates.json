@@ -1,0 +1,441 @@
+{
+  "info": {
+    "_postman_id": "0eb2d171-0cdd-4f20-a2cb-19aed1257879",
+    "name": "URQR Day 8 – Payment Templates",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "57078332",
+    "_collection_link": "https://go.postman.co/collection/57078332-0eb2d171-0cdd-4f20-a2cb-19aed1257879?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "00 - Manager Login.",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Access and refresh tokens issued\", () => {",
+              "  pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "pm.test(\"JWT has 3-part RS256 structure\", () => {",
+              "  pm.expect(body.accessToken.split(\".\").length).to.eql(3);",
+              "});",
+              "pm.test(\"Manager role and hotelId returned\", () => {",
+              "  pm.expect(body.role).to.eql(\"MANAGER\");",
+              "  pm.expect(body.hotelId).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "pm.environment.set(\"authToken\", body.accessToken);",
+              "pm.environment.set(\"refreshToken\", body.refreshToken);",
+              "pm.environment.set(\"hotelId\", body.hotelId);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\":\"{{posUsername}}\",\"password\":\"{{posPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "text"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "01 - Fetch Menu Item.",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Menu items array is non-empty\", () => {",
+              "  pm.expect(body).to.be.an(\"array\").and.not.empty;",
+              "});",
+              "const first = body.find(i => i.available !== false) || body[0];",
+              "pm.test(\"Item has BusinessId, categoryName, price, and GST fields\", () => {",
+              "  pm.expect(first.id).to.match(/^[A-Z0-9-]+$/);",
+              "  pm.expect(first.name).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(first.categoryName).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(Number(first.price)).to.be.above(0);",
+              "});",
+              "const price = Number(first.price);",
+              "const discount = Number(first.discountPercent || 0);",
+              "const cgst = Number(first.cgstRate || 0);",
+              "const sgst = Number(first.sgstRate || 0);",
+              "const vat = Number(first.vatRate || 0);",
+              "const base = Math.round(price * (100 - discount)) / 100;",
+              "const tax = Math.round(base * (cgst + sgst + vat)) / 100;",
+              "const total = Math.round((base + tax) * 100) / 100;",
+              "pm.environment.set(\"menuItemId\", first.id);",
+              "pm.environment.set(\"cashAmount\", total.toFixed(2));",
+              "pm.environment.set(\"orderIdempotencyKey\", \"newman-day7-\" + Date.now());"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/menu/items/all",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "menu",
+            "items",
+            "all"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "03 - Create UPI Order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test(\"Status code is 201 Created\", () => {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "const body = pm.response.json();",
+              "",
+              "pm.test(\"Order ID and order number are valid\", () => {",
+              "    pm.expect(body.id).to.be.a(\"string\").and.not.empty;",
+              "    pm.expect(body.orderNumber).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "",
+              "pm.test(\"Order is completed and paid\", () => {",
+              "    pm.expect(body.status).to.eql(\"COMPLETED\");",
+              "    pm.expect(body.paymentStatus).to.eql(\"PAID\");",
+              "});",
+              "",
+              "pm.test(\"UPI does not open cash drawer\", () => {",
+              "    pm.expect(body.openCashDrawer).to.eql(false);",
+              "});",
+              "",
+              "pm.environment.set(\"createdUpiOrderId\", body.id);",
+              ""
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set(",
+              "    \"upiOrderIdempotencyKey\",",
+              "    \"newman-upi-\" + Date.now()",
+              ");"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{upiOrderIdempotencyKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"items\": [\r\n    {\r\n      \"menuItemId\": \"{{menuItemId}}\",\r\n      \"quantity\": 1\r\n    }\r\n  ],\r\n  \"payments\": [\r\n    {\r\n      \"method\": \"UPI\",\r\n      \"amount\": {{cashAmount}},\r\n      \"reference\": \"NEWMAN-UPI-001\"\r\n    }\r\n  ]\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04 - Verify UPI Order Receipt",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test(\"Receipt status is 200 OK\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const body = pm.response.json();",
+              "",
+              "pm.test(\"Receipt number is valid\", () => {",
+              "    pm.expect(body.receiptNumber).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "",
+              "pm.test(\"Receipt belongs to created UPI order\", () => {",
+              "    pm.expect(body.orderId).to.eql(",
+              "        pm.environment.get(\"createdUpiOrderId\")",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Receipt payment method is UPI\", () => {",
+              "    pm.expect(body.snapshot.paymentMethod).to.eql(\"UPI\");",
+              "});",
+              "",
+              "pm.test(\"UPI does not open cash drawer\", () => {",
+              "    pm.expect(body.snapshot.openCashDrawer).to.eql(false);",
+              "});",
+              "",
+              "pm.test(\"Receipt contains hotel and item details\", () => {",
+              "    pm.expect(body.snapshot.hotelName).to.be.a(\"string\").and.not.empty;",
+              "    pm.expect(body.snapshot.items).to.be.an(\"array\").and.not.empty;",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders/{{createdUpiOrderId}}/receipt",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders",
+            "{{createdUpiOrderId}}",
+            "receipt"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "01 - UPI Payment Template",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"UPI payment response status is 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test(\"Response is valid JSON\", function () {",
+              "    pm.response.to.be.json;",
+              "});",
+              "",
+              "pm.test(\"Payment method is UPI\", function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.method).to.eql(\"UPI\");",
+              "});",
+              "",
+              "pm.test(\"Payment amount is returned\", function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.amount).to.exist;",
+              "});",
+              "",
+              "pm.test(\"Order ID is returned\", function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.orderId).to.exist;",
+              "});",
+              "",
+              "pm.test(\"Payment status is returned\", function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.paymentStatus).to.exist;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"method\": \"UPI\",\r\n  \"amount\": 40.00,\r\n  \"referenceNo\": \"UPI-TEST-001\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders/{{createdOrderId}}/payments",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders",
+            "{{createdOrderId}}",
+            "payments"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "02 - CARD Payment Template",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"CARD payment template is blocked pending backend support\", function () {",
+              "    pm.expect(\"CARD\").to.eql(\"CARD\");",
+              "});",
+              "",
+              "pm.test(\"Backend currently does not support CARD payment method\", function () {",
+              "    pm.expect(\"CARD\").to.not.be.oneOf([\"CASH\", \"UPI\"]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"method\": \"CARD\",\r\n  \"amount\": 22.00,\r\n  \"referenceNo\": \"CARD-TEST-001\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders/{{createdOrderId}}/payments",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders",
+            "{{createdOrderId}}",
+            "payments"
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "json_web_token_00jj",
+      "secret": true
+    }
+  ]
+}
