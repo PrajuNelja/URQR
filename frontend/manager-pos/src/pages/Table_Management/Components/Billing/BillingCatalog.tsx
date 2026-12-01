@@ -21,6 +21,7 @@ interface BillingCatalogProps {
   addToCart: (dishId: string | number) => void | Promise<void>;
   cart: Record<string | number, number>;
   isLoading?: boolean;
+  hotelName?: string;
 }
 
 export function BillingCatalog({
@@ -33,6 +34,7 @@ export function BillingCatalog({
   addToCart,
   cart,
   isLoading = false,
+  hotelName = "GRAND HORIZON",
 }: BillingCatalogProps) {
   const selectedCategory = categories.find(
     (category) => category.key === activeTab
@@ -167,7 +169,7 @@ export function BillingCatalog({
             {/* BRAND EYEBROW */}
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary mb-2">
               <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-              <span>GRAND HORIZON</span>
+              <span>{hotelName}</span>
             </div>
 
             {/* TITLE */}
