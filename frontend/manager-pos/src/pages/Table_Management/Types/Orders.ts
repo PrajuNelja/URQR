@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PaymentMethodSchema } from "@urqr/types";
 
 export const orderStatusSchema = z.enum(["OPEN", "COMPLETED", "CANCELLED"]);
 export type BackendOrderStatus = z.infer<typeof orderStatusSchema>;
@@ -32,6 +33,7 @@ export const orderViewSchema = z.object({
   orderNumber: z.string(),
   status: orderStatusSchema,
   paymentStatus: paymentStatusSchema,
+  paymentMethod: PaymentMethodSchema.nullable().optional(),
   subtotal: z.number(),
   discountTotal: z.number(),
   taxTotal: z.number(),

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import {
   formatInr,
   formatIstDate,
@@ -69,6 +70,33 @@ function getPaymentStatusBadge(paymentStatus: BackendPaymentStatus) {
     case "UNPAID":
       return { label: "Unpaid", dot: "#B91C1C" };
   }
+}
+
+const PAYMENT_METHOD_BADGE: Record<
+  PaymentMethod,
+  { label: PaymentMethod; container: string; dot: string }
+> = {
+  CASH: {
+    label: "CASH",
+    container: "bg-[#FAF3E6] border-[#D9CDB8] text-[#5C3D26]",
+    dot: "#A68B75",
+  },
+  UPI: {
+    label: "UPI",
+    container: "bg-[#EEF3E8] border-[#3F6B3A]/25 text-[#3F6B3A]",
+    dot: "#5C3D26",
+  },
+  CARD: {
+    label: "CARD",
+    container: "bg-[#F5EEE0] border-[#8B5E3C]/30 text-[#8B5E3C]",
+    dot: "#8B5E3C",
+  },
+};
+
+function resolveOrderPaymentMethod(raw?: string | null): PaymentMethod | null {
+  if (typeof raw !== "string") return null;
+  const parsed = PaymentMethodSchema.safeParse(raw.trim().toUpperCase());
+  return parsed.success ? parsed.data : null;
 }
 
 function summarizeItems(order: OrderView): string {
@@ -147,23 +175,27 @@ export function DashboardOrdersTable({
     return rawOrders.filter((order) => {
       const itemsText = order.items.map((item) => item.name).join(" ");
       const haystack =
-        `${order.orderNumber} ${order.id} ${itemsText} ${order.status} ${order.paymentStatus}`.toLowerCase();
+        `${order.orderNumber} ${order.id} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
       return haystack.includes(query);
     });
   }, [rawOrders, search]);
 
   const handleExportCsv = () => {
-    const csvRows = visibleOrders.map((order) => ({
-      id: order.id,
-      date: formatIstDate(order.createdAt),
-      time: formatIstTime(order.createdAt),
-      orderId: order.orderNumber,
-      items: summarizeItems(order),
-      beforeTax: formatInr(order.subtotal),
-      afterTax: formatInr(order.grandTotal),
-      paymentMode: getPaymentStatusBadge(order.paymentStatus).label,
-      status: getOrderStatusBadge(order.status).label,
-    }));
+    const csvRows = visibleOrders.map((order) => {
+      const paymentMethod = resolveOrderPaymentMethod(order.paymentMethod);
+      const statusLabel = getPaymentStatusBadge(order.paymentStatus).label;
+      return {
+        id: order.id,
+        date: formatIstDate(order.createdAt),
+        time: formatIstTime(order.createdAt),
+        orderId: order.orderNumber,
+        items: summarizeItems(order),
+        beforeTax: formatInr(order.subtotal),
+        afterTax: formatInr(order.grandTotal),
+        paymentMode: paymentMethod ? `${statusLabel} (${paymentMethod})` : statusLabel,
+        status: getOrderStatusBadge(order.status).label,
+      };
+    });
     downloadDashboardOrdersCsv(csvRows);
   };
 
@@ -345,6 +377,10 @@ export function DashboardOrdersTable({
               visibleOrders.map((order) => {
                 const statusBadge = getOrderStatusBadge(order.status);
                 const paymentBadge = getPaymentStatusBadge(order.paymentStatus);
+                const paymentMethod = resolveOrderPaymentMethod(order.paymentMethod);
+                const methodBadge = paymentMethod
+                  ? PAYMENT_METHOD_BADGE[paymentMethod]
+                  : null;
                 return (
                   <tr
                     key={order.id}
@@ -381,13 +417,26 @@ export function DashboardOrdersTable({
                       {formatInr(order.grandTotal)}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap">
-                      <span className="inline-flex items-center gap-space-xs px-2 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[11px] font-medium text-[#7A6A5A]">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: paymentBadge.dot }}
-                        />
-                        {paymentBadge.label}
-                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        {methodBadge && (
+                          <span
+                            className={`inline-flex items-center gap-space-xs px-2 py-0.5 rounded border text-[11px] font-bold tracking-wide ${methodBadge.container}`}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full"
+                              style={{ backgroundColor: methodBadge.dot }}
+                            />
+                            {methodBadge.label}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-space-xs px-2 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[11px] font-medium text-[#7A6A5A]">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full"
+                            style={{ backgroundColor: paymentBadge.dot }}
+                          />
+                          {paymentBadge.label}
+                        </span>
+                      </div>
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
                       <span

@@ -335,4 +335,30 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     expect(screen.getByText("MGR01")).toBeTruthy();
     expect(screen.getByText("Completed")).toBeTruthy();
   });
+
+  it("displays distinguishable CASH, UPI, and CARD payment method badges in DashboardOrdersTable", async () => {
+    const ordersWithMethods: OrderView[] = [
+      { ...sampleOrders[0], id: "ORD-CASH", orderNumber: "ORD-101", paymentMethod: "CASH" },
+      { ...sampleOrders[0], id: "ORD-UPI", orderNumber: "ORD-102", paymentMethod: "UPI" },
+      { ...sampleOrders[0], id: "ORD-CARD", orderNumber: "ORD-103", paymentMethod: "CARD" },
+    ];
+
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: ordersWithMethods,
+      number: 0,
+      size: 10,
+      totalElements: 3,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => expect(screen.getByText("ORD-101")).toBeTruthy());
+    expect(screen.getByText("CASH")).toBeTruthy();
+    expect(screen.getByText("UPI")).toBeTruthy();
+    expect(screen.getByText("CARD")).toBeTruthy();
+  });
 });

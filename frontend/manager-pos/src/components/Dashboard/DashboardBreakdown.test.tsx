@@ -162,4 +162,46 @@ describe("DashboardBreakdown (#paymentBarsContainer)", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Desserts/i }));
     expect(container.querySelector("#topItemsEmptyNotice")).not.toBeNull();
   });
+
+  it("renders CASH, UPI, and CARD bars and handles missing or zero-value categories gracefully", () => {
+    const summary: AnalyticsSummary = {
+      grossSalesRevenue: 1500,
+      totalOrderCount: 6,
+      averageOrderValue: 250,
+      paymentBreakdown: [
+        { method: "CASH", amount: 600, orderCount: 2 },
+        { method: "UPI", amount: 600, orderCount: 3 },
+        { method: "CARD", amount: 300, orderCount: 1 },
+      ],
+    };
+
+    const { container, rerender } = render(<DashboardBreakdown summary={summary} />);
+
+    expect(screen.getByText("Cash (Drawer Reconciled)")).toBeInTheDocument();
+    expect(screen.getByText("UPI (QR / Direct Pay)")).toBeInTheDocument();
+    expect(screen.getByText("Card (Credit / Debit Chip)")).toBeInTheDocument();
+    expect(container.querySelector('[data-mode="cash"]')).toHaveAttribute("data-amount", "600");
+    expect(container.querySelector('[data-mode="upi"]')).toHaveAttribute("data-amount", "600");
+    expect(container.querySelector('[data-mode="card"]')).toHaveAttribute("data-amount", "300");
+
+    // Partial breakdown with zero CARD and missing UPI defaults missing/zero categories to 0%
+    rerender(
+      <DashboardBreakdown
+        summary={{
+          grossSalesRevenue: 500,
+          totalOrderCount: 2,
+          averageOrderValue: 250,
+          paymentBreakdown: [
+            { method: "CASH", amount: 500, orderCount: 2 },
+            { method: "CARD", amount: 0, orderCount: 0 },
+          ],
+        }}
+      />,
+    );
+
+    expect(container.querySelector('[data-mode="cash"]')).toHaveAttribute("data-amount", "500");
+    expect(container.querySelector('[data-mode="upi"]')).toHaveAttribute("data-amount", "0");
+    expect(container.querySelector('[data-mode="card"]')).toHaveAttribute("data-amount", "0");
+    expect(container.textContent).not.toContain("NaN");
+  });
 });

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
+import { PaymentMethodSchema } from "@urqr/types";
 import type {
   AnalyticsSummary,
+  PaymentBreakdownItem,
   PaymentMethodCategory,
 } from "../../pages/Table_Management/Types/AnalyticsSummary";
 import {
@@ -513,7 +515,7 @@ export function DashboardBreakdown({
                   Total settled is {formatInr(summary.grossSalesRevenue ?? 0)} across{" "}
                   {summary.totalOrderCount}{" "}
                   {summary.totalOrderCount === 1 ? "order" : "orders"}. Per-method
-                  breakdown (CASH / UPI) is not yet returned by{" "}
+                  breakdown (CASH / UPI / CARD) is not yet returned by{" "}
                   <code className="font-mono">/api/v1/reports/daily-sales</code>.
                 </span>
               </div>
@@ -526,13 +528,32 @@ export function DashboardBreakdown({
                   0,
                 );
                 const denominator = totalSettled > 0 ? totalSettled : breakdownSum;
-
-                return breakdown.map((item) => {
-                  const meta = PAYMENT_METHOD_META[item.method];
+                const byMethod = new Map<PaymentMethodCategory, PaymentBreakdownItem>();
+                for (const item of breakdown) {
+                  const existing = byMethod.get(item.method);
                   const safeAmount = Number.isFinite(item.amount) ? item.amount : 0;
-                  const safeOrders = Number.isFinite(item.orderCount)
-                    ? item.orderCount
-                    : 0;
+                  const safeOrders = Number.isFinite(item.orderCount) ? item.orderCount : 0;
+                  if (existing) {
+                    existing.amount += safeAmount;
+                    existing.orderCount += safeOrders;
+                  } else {
+                    byMethod.set(item.method, {
+                      method: item.method,
+                      amount: safeAmount,
+                      orderCount: safeOrders,
+                    });
+                  }
+                }
+
+                return PaymentMethodSchema.options.map((method) => {
+                  const item = byMethod.get(method) ?? {
+                    method,
+                    amount: 0,
+                    orderCount: 0,
+                  };
+                  const meta = PAYMENT_METHOD_META[method];
+                  const safeAmount = item.amount;
+                  const safeOrders = item.orderCount;
                   const pct =
                     denominator > 0
                       ? Math.min(100, Math.max(0, Math.round((safeAmount / denominator) * 100)))
@@ -540,7 +561,7 @@ export function DashboardBreakdown({
 
                   return (
                     <div
-                      key={item.method}
+                      key={method}
                       className="flex flex-col gap-1.5 transition-all duration-300 min-w-0"
                       data-amount={safeAmount}
                       data-mode={meta.mode}
