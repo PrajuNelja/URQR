@@ -64,21 +64,22 @@ type StoreDetails struct {
 // PrintRequest is the core contract emitted by Tauri v2 / POS frontend.
 // Mandate: {orderId, tenantId, items, taxes, totals}
 type PrintRequest struct {
-	Action        string           `json:"action,omitempty"` // "print", "reprint", "ping"
-	OrderID       string           `json:"orderId"`
-	TenantID      string           `json:"tenantId"`
-	BillNumber    string           `json:"billNumber,omitempty"`
-	TableNumber   string           `json:"tableNumber,omitempty"`
-	ServerName    string           `json:"serverName,omitempty"`
-	PaymentMode   string           `json:"paymentMode,omitempty"`
-	TransactionID string           `json:"transactionId,omitempty"`
-	Timestamp     string           `json:"timestamp,omitempty"`
-	Notes         string           `json:"notes,omitempty"`
-	Store         StoreDetails     `json:"store,omitempty"`
-	Items         []PrintOrderItem `json:"items"`
-	Taxes         TaxBreakdown     `json:"taxes"`
-	Totals        PrintOrderTotals `json:"totals"`
-	RollWidth     int              `json:"rollWidth,omitempty"` // 58 or 80 (default: 80)
+	Action         string           `json:"action,omitempty"` // "print", "reprint", "ping"
+	OrderID        string           `json:"orderId"`
+	TenantID       string           `json:"tenantId"`
+	BillNumber     string           `json:"billNumber,omitempty"`
+	TableNumber    string           `json:"tableNumber,omitempty"`
+	ServerName     string           `json:"serverName,omitempty"`
+	PaymentMode    string           `json:"paymentMode,omitempty"`
+	OpenCashDrawer bool             `json:"openCashDrawer"`
+	TransactionID  string           `json:"transactionId,omitempty"`
+	Timestamp      string           `json:"timestamp,omitempty"`
+	Notes          string           `json:"notes,omitempty"`
+	Store          StoreDetails     `json:"store,omitempty"`
+	Items          []PrintOrderItem `json:"items"`
+	Taxes          TaxBreakdown     `json:"taxes"`
+	Totals         PrintOrderTotals `json:"totals"`
+	RollWidth      int              `json:"rollWidth,omitempty"` // 58 or 80 (default: 80)
 }
 
 // Validate checks that required fields exist.

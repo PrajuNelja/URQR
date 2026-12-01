@@ -1,4 +1,4 @@
-// Package ws — ws_test.go
+// Package ws â€” ws_test.go
 // Tests the WebSocket server, contract deserialization, status event broadcasts,
 // and end-to-end receipt print dispatching.
 package ws
@@ -40,6 +40,7 @@ func samplePrintPayload() string {
 		"tableNumber": "T-04",
 		"serverName": "Prajwal",
 		"paymentMode": "Cash",
+            "openCashDrawer": true,
 		"timestamp": "25-Nov-2026 12:45 PM",
 		"store": {
 			"name": "URQR GOURMET",
@@ -113,22 +114,32 @@ func TestShouldPulseCashDrawerOnlyForCashPrints(t *testing.T) {
 	}{
 		{
 			name: "cash checkout",
+			req:  PrintRequest{Action: "print", PaymentMode: "Cash", OpenCashDrawer: true},
+			want: true,
+		},
+		{
+			name: "explicit drawer flag",
+			req:  PrintRequest{Action: "print", OpenCashDrawer: true},
+			want: true,
+		},
+		{
+			name: "cash without drawer flag",
 			req:  PrintRequest{Action: "print", PaymentMode: "Cash"},
-			want: true,
-		},
-		{
-			name: "case-insensitive cash checkout",
-			req:  PrintRequest{Action: "PRINT", PaymentMode: " cash "},
-			want: true,
-		},
-		{
-			name: "cash reprint",
-			req:  PrintRequest{Action: "reprint", PaymentMode: "Cash"},
 			want: false,
 		},
 		{
-			name: "non-cash print",
-			req:  PrintRequest{Action: "print", PaymentMode: "UPI"},
+			name: "UPI checkout",
+			req:  PrintRequest{Action: "print", PaymentMode: "UPI", OpenCashDrawer: false},
+			want: false,
+		},
+		{
+			name: "CARD checkout",
+			req:  PrintRequest{Action: "print", PaymentMode: "CARD", OpenCashDrawer: false},
+			want: false,
+		},
+		{
+			name: "cash reprint",
+			req:  PrintRequest{Action: "reprint", PaymentMode: "Cash", OpenCashDrawer: true},
 			want: false,
 		},
 	}
@@ -141,7 +152,6 @@ func TestShouldPulseCashDrawerOnlyForCashPrints(t *testing.T) {
 		})
 	}
 }
-
 func TestWebSocketServer_EndToEnd(t *testing.T) {
 	mock := &MockPrinter{latency: 2 * time.Millisecond}
 	// Use dynamic port to avoid collision during test
@@ -251,5 +261,109 @@ func TestWebSocketServer_PingPong(t *testing.T) {
 	}
 	if pongResp["event"] != "pong" {
 		t.Errorf("Expected event pong, got %v", pongResp["event"])
+	}
+}
+
+// TestWebSocketServer_CashUPICardDrawerBytes verifies actual ESC/POS output.
+func TestWebSocketServer_CashUPICardDrawerBytes(t *testing.T) {
+	tests := []struct {
+		name        string
+		paymentMode string
+		drawerFlag  string
+		wantDrawer  bool
+	}{
+		{
+			name:        "CASH includes drawer pulse",
+			paymentMode: "Cash",
+			drawerFlag:  "true",
+			wantDrawer:  true,
+		},
+		{
+			name:        "UPI omits drawer pulse",
+			paymentMode: "UPI",
+			drawerFlag:  "false",
+			wantDrawer:  false,
+		},
+		{
+			name:        "CARD omits drawer pulse",
+			paymentMode: "CARD",
+			drawerFlag:  "false",
+			wantDrawer:  false,
+		},
+	}
+
+	drawerBytes := []byte{0x1B, 0x70, 0x00, 0x19, 0xFA}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &MockPrinter{latency: time.Millisecond}
+			srv := NewServer("127.0.0.1:0", mock, nil)
+			srv.lastState = StatusPrinterReady
+
+			if err := srv.Start(); err != nil {
+				t.Fatalf("Failed to start WebSocket server: %v", err)
+			}
+			defer srv.Stop(context.Background())
+
+			u := url.URL{
+				Scheme: "ws",
+				Host:   srv.Addr(),
+				Path:   "/ws",
+			}
+
+			conn, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+			if err != nil {
+				t.Fatalf("Failed to connect WebSocket client: %v", err)
+			}
+			defer conn.Close()
+
+			var initialEvent map[string]any
+			if err := conn.ReadJSON(&initialEvent); err != nil {
+				t.Fatalf("Failed to read initial status: %v", err)
+			}
+
+			payload := samplePrintPayload()
+			payload = strings.Replace(
+				payload,
+				`"paymentMode": "Cash"`,
+				`"paymentMode": "`+tc.paymentMode+`"`,
+				1,
+			)
+			payload = strings.Replace(
+				payload,
+				`"openCashDrawer": true`,
+				`"openCashDrawer": `+tc.drawerFlag,
+				1,
+			)
+
+			if err := conn.WriteMessage(
+				websocket.TextMessage,
+				[]byte(payload),
+			); err != nil {
+				t.Fatalf("Failed to send print payload: %v", err)
+			}
+
+			var response PrintResponse
+			if err := conn.ReadJSON(&response); err != nil {
+				t.Fatalf("Failed to read print response: %v", err)
+			}
+
+			if !response.Success {
+				t.Fatalf("Print failed: %s", response.Message)
+			}
+
+			gotDrawer := strings.Contains(
+				string(mock.sentBytes),
+				string(drawerBytes),
+			)
+
+			if gotDrawer != tc.wantDrawer {
+				t.Errorf(
+					"Drawer pulse present = %t, want %t",
+					gotDrawer,
+					tc.wantDrawer,
+				)
+			}
+		})
 	}
 }
