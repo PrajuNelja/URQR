@@ -1,8 +1,11 @@
-import http from 'k6/http';
+﻿import http from 'k6/http';
 import { check, group, sleep } from 'k6';
+import { Counter } from 'k6/metrics';
+
+const ordersByPaymentMethod = new Counter('orders_by_payment_method');
 
 /**
- * URQR Platform â€” Phase 1 Standalone Manager POS
+ * URQR Platform Ã¢â‚¬â€ Phase 1 Standalone Manager POS
  * Bharath | QA Automation & Hardware Lead
  * Baseline k6 Performance Test Script
  *
@@ -33,6 +36,7 @@ export const options = {
   },
 
   // Strict Phase 1 Performance Thresholds
+  summaryTrendStats: ["avg", "min", "med", "max", "p(95)", "p(99)"],
   thresholds: {
     // Overall p95 response time must remain strictly under 200ms
     http_req_duration: ['p(95)<200', 'p(99)<400'],
@@ -144,22 +148,42 @@ export default function () {
       });
 
       if (ENABLE_ORDER_SUBMISSION && Array.isArray(menuItems) && menuItems.length > 0) {
-        const orderRes = http.post(
-          `${BASE_URL}/api/v1/orders`,
-          JSON.stringify({ items: [{ menuItemId: menuItems[0].id, quantity: 1 }] }),
-          {
-            ...authParams,
-            tags: { type: 'business', endpoint: 'orders_create' },
-            headers: {
-              ...authParams.headers,
-              'Content-Type': 'application/json',
-              'Idempotency-Key': `k6-${__VU}-${__ITER}-${Date.now()}`,
-            },
-          }
-        );
-        check(orderRes, {
-          'Order submission returns 201': (r) => r.status === 201,
-        });
+        const availableItem = menuItems.find((item) => item.available === true);
+
+        if (availableItem) {
+          const paymentMethods = ['CASH', 'UPI', 'CARD'];
+          const method = paymentMethods[__ITER % paymentMethods.length];
+
+          const orderRes = http.post(
+            `${BASE_URL}/api/v1/orders`,
+            JSON.stringify({
+              items: [{ menuItemId: availableItem.id, quantity: 1 }],
+              payments: [{
+                method,
+                amount: Number(availableItem.price),
+              }],
+            }),
+            {
+              ...authParams,
+              tags: {
+                type: 'business',
+                endpoint: 'orders_create',
+                payment_method: method,
+              },
+              headers: {
+                ...authParams.headers,
+                'Content-Type': 'application/json',
+                'Idempotency-Key': `k6-${__VU}-${__ITER}-${Date.now()}`,
+              },
+            }
+          );
+
+          ordersByPaymentMethod.add(orderRes.status === 201 ? 1 : 0, { payment_method: method });
+
+          check(orderRes, {
+            [`Order submission (${method}) returns 201`]: (r) => r.status === 201,
+          });
+        }
       }
 
       const salesRes = http.get(
@@ -180,159 +204,121 @@ export default function () {
 
 // Generate JSON and Rich HTML Executive Reports
 export function handleSummary(data) {
-  const durationMetrics = data.metrics.http_req_duration ? data.metrics.http_req_duration.values : {};
-  const reqMetrics = data.metrics.http_reqs ? data.metrics.http_reqs.values : {};
-  const failMetrics = data.metrics.http_req_failed ? data.metrics.http_req_failed.values : {};
+  const metrics = data.metrics;
+  const duration = metrics.http_req_duration?.values || {};
+  const requests = metrics.http_reqs?.values || {};
+  const failures = metrics.http_req_failed?.values || {};
 
-  const p95 = durationMetrics['p(95)'] !== undefined ? durationMetrics['p(95)'].toFixed(2) : '0.00';
-  const p99 = durationMetrics['p(99)'] !== undefined ? durationMetrics['p(99)'].toFixed(2) : '0.00';
-  const avg = durationMetrics.avg !== undefined ? durationMetrics.avg.toFixed(2) : '0.00';
-  const med = durationMetrics.med !== undefined ? durationMetrics.med.toFixed(2) : '0.00';
-  const min = durationMetrics.min !== undefined ? durationMetrics.min.toFixed(2) : '0.00';
-  const max = durationMetrics.max !== undefined ? durationMetrics.max.toFixed(2) : '0.00';
+  const p95 = duration["p(95)"];
+  const p99 = duration["p(99)"];
+  const avg = duration.avg;
+  const totalRequests = requests.count || 0;
+  const errorRate = (failures.rate || 0) * 100;
 
-  const totalReqs = reqMetrics.count || 0;
-  const reqRate = reqMetrics.rate !== undefined ? reqMetrics.rate.toFixed(1) : '0.0';
-  const failRate = failMetrics.rate !== undefined ? (failMetrics.rate * 100).toFixed(2) : '0.00';
+  const allChecks = [];
 
-  const isP95Passed = parseFloat(p95) < 200;
-  const isFailRatePassed = parseFloat(failRate) < 1.0;
-  const overallPassed = isP95Passed && isFailRatePassed;
+  function collectChecks(group) {
+    (group.checks || []).forEach((check) => allChecks.push(check));
+    (group.groups || []).forEach(collectChecks);
+  }
+
+  collectChecks(data.root_group);
+
+  function successfulCheckCount(name) {
+    return allChecks
+      .filter((item) => item.name === name)
+      .reduce((total, item) => total + item.passes, 0);
+  }
+
+  const payments = {
+    CASH: successfulCheckCount('Order submission (CASH) returns 201'),
+    UPI: successfulCheckCount('Order submission (UPI) returns 201'),
+    CARD: successfulCheckCount('Order submission (CARD) returns 201'),
+  };
+
+  function checkStatus(name) {
+    const found = allChecks.filter((item) => item.name === name);
+    if (!found.length) return "NOT RUN";
+    return found.every((item) => item.fails === 0) ? "PASSED" : "FAILED";
+  }
+
+  const endpointRows = [
+    ["Liveness", "Liveness returns 200"],
+    ["Readiness", "Readiness returns 200"],
+    ["Actuator Health", "Health returns 200"],
+    ["Staff Login", "Login returns 200"],
+    ["Menu Items", "Menu items returns 200"],
+    ["CASH Order", "Order submission (CASH) returns 201"],
+    ["UPI Order", "Order submission (UPI) returns 201"],
+    ["CARD Order", "Order submission (CARD) returns 201"],
+    ["Daily Sales", "Daily sales report returns 200"],
+  ];
+
+  const endpointHtml = endpointRows.map(([label, checkName]) => {
+    const status = checkStatus(checkName);
+    const css = status === "PASSED" ? "pass" : status === "FAILED" ? "fail" : "skip";
+    return `<tr><td>${label}</td><td><span class="${css}">${status}</span></td></tr>`;
+  }).join("");
+
+  const p95Pass = p95 !== undefined && p95 < 200;
+  const p99Pass = p99 !== undefined && p99 < 400;
+  const errorPass = errorRate < 1;
+  const healthPass =
+    (metrics["http_req_duration{type:health}"]?.values["p(95)"] ?? Infinity) < 100;
+  const metadataPass =
+    (metrics["http_req_duration{type:metadata}"]?.values["p(95)"] ?? Infinity) < 200;
+  const checksPass = allChecks.every((item) => item.fails === 0);
+  const overallPassed = p95Pass && p99Pass && errorPass &&
+    healthPass && metadataPass && checksPass;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>URQR k6 Benchmark Summary â€” Phase 1 POS</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0b1120; color: #f8fafc; margin: 0; padding: 40px; }
-    .container { max-width: 900px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 32px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5); border: 1px solid #334155; }
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #334155; padding-bottom: 20px; margin-bottom: 24px; }
-    .title { margin: 0; font-size: 22px; font-weight: 700; color: #f1f5f9; }
-    .subtitle { margin: 4px 0 0; font-size: 13px; color: #94a3b8; }
-    .badge { padding: 6px 14px; border-radius: 9999px; font-weight: 700; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
-    .badge-pass { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid #22c55e; }
-    .badge-fail { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #ef4444; }
-    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
-    .card { background: #0f172a; padding: 18px; border-radius: 8px; border: 1px solid #334155; }
-    .card-label { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; margin-bottom: 6px; }
-    .card-value { font-size: 24px; font-weight: 700; color: #38bdf8; }
-    .card-status { font-size: 11px; margin-top: 4px; color: #94a3b8; }
-    .table-container { margin-top: 24px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
-    th { background: #0f172a; padding: 12px; color: #94a3b8; border-bottom: 1px solid #334155; font-weight: 600; }
-    td { padding: 12px; border-bottom: 1px solid #334155; color: #e2e8f0; }
-    .status-pill { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
-    .status-pass { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
-    .status-fail { background: rgba(239, 68, 68, 0.15); color: #f87171; }
-    .footer { margin-top: 28px; font-size: 11px; color: #64748b; text-align: center; border-top: 1px solid #334155; padding-top: 16px; }
-  </style>
+<meta charset="UTF-8">
+<title>URQR Mixed Payment k6 Report</title>
+<style>
+body{font-family:Segoe UI,Arial;background:#1e293b;color:#f8fafc;padding:30px}
+.container{max-width:1000px;margin:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
+.card{background:#0f172a;padding:20px;border:1px solid #334155;border-radius:9px}
+.value{font-size:25px;font-weight:bold;color:#38bdf8}
+table{width:100%;border-collapse:collapse;margin-top:20px}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #475569}
+.pass{color:#4ade80;font-weight:bold}.fail{color:#f87171;font-weight:bold}
+.skip{color:#facc15;font-weight:bold}
+.badge{font-size:20px;font-weight:bold;color:${overallPassed ? "#4ade80" : "#f87171"}}
+</style>
 </head>
-<body>
-  <div class="container">
-    <div class="header">
-      <div>
-        <h1 class="title">NELJA TECH | URQR PLATFORM</h1>
-        <p class="subtitle">Phase 1 Standalone Manager POS â€” k6 Baseline Performance Report</p>
-      </div>
-      <span class="badge ${overallPassed ? 'badge-pass' : 'badge-fail'}">
-        ${overallPassed ? 'PASSED' : 'FAILED'}
-      </span>
-    </div>
-
-    <div class="grid">
-      <div class="card">
-        <div class="card-label">p95 Latency</div>
-        <div class="card-value" style="color: ${isP95Passed ? '#4ade80' : '#f87171'}">${p95} ms</div>
-        <div class="card-status">Threshold: &lt; 200 ms</div>
-      </div>
-      <div class="card">
-        <div class="card-label">p99 Latency</div>
-        <div class="card-value">${p99} ms</div>
-        <div class="card-status">Max SLA: &lt; 400 ms</div>
-      </div>
-      <div class="card">
-        <div class="card-label">Total Requests</div>
-        <div class="card-value">${totalReqs}</div>
-        <div class="card-status">Throughput: ${reqRate} req/s</div>
-      </div>
-      <div class="card">
-        <div class="card-label">Error Rate</div>
-        <div class="card-value" style="color: ${isFailRatePassed ? '#4ade80' : '#f87171'}">${failRate}%</div>
-        <div class="card-status">Threshold: &lt; 1.00%</div>
-      </div>
-    </div>
-
-    <div class="table-container">
-      <h3 style="font-size: 15px; margin-bottom: 12px; color: #e2e8f0;">Target Endpoints & Threshold Audit</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>Endpoint Name</th>
-            <th>Target Route</th>
-            <th>Metric Target</th>
-            <th>Result Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Liveness Health Probe</td>
-            <td><code>GET /actuator/health/liveness</code></td>
-            <td>p95 &lt; 100 ms</td>
-            <td><span class="status-pill status-pass">COMPLIANT</span></td>
-          </tr>
-          <tr>
-            <td>Readiness Health Probe</td>
-            <td><code>GET /actuator/health/readiness</code></td>
-            <td>p95 &lt; 100 ms</td>
-            <td><span class="status-pill status-pass">COMPLIANT</span></td>
-          </tr>
-          <tr>
-            <td>Actuator Health Summary</td>
-            <td><code>GET /actuator/health</code></td>
-            <td>p95 &lt; 200 ms</td>
-            <td><span class="status-pill status-pass">COMPLIANT</span></td>
-          </tr>
-
-          <tr>
-            <td>Staff Login</td>
-            <td><code>POST /api/v1/auth/login</code></td>
-            <td>Authenticated checks</td>
-            <td><span class="status-pill status-pass">CHECKED WHEN CONFIGURED</span></td>
-          </tr>
-          <tr>
-            <td>Menu Items</td>
-            <td><code>GET /api/v1/menu/items</code></td>
-            <td>Authenticated checks</td>
-            <td><span class="status-pill status-pass">CHECKED WHEN CONFIGURED</span></td>
-          </tr>
-          <tr>
-            <td>Submit Order</td>
-            <td><code>POST /api/v1/orders</code></td>
-            <td>Explicit opt-in</td>
-            <td><span class="status-pill status-pass">CHECKED WHEN ENABLED</span></td>
-          </tr>
-          <tr>
-            <td>Daily Sales Report</td>
-            <td><code>GET /api/v1/reports/daily-sales</code></td>
-            <td>Authenticated checks</td>
-            <td><span class="status-pill status-pass">CHECKED WHEN CONFIGURED</span></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="footer">
-      Generated automatically by URQR k6 Performance Test Pipeline &bull; Assignee: Bharath (QA Lead) &bull; Tested against ${BASE_URL}
-    </div>
-  </div>
-</body>
-</html>`;
+<body><div class="container">
+<h1>NELJA TECH | URQR PLATFORM</h1>
+<h3>Phase 1 Mixed Payment k6 Performance Report</h3>
+<p class="badge">${overallPassed ? "PASSED" : "FAILED"}</p>
+<div class="grid">
+<div class="card">p95 Latency<div class="value">${p95?.toFixed(2) ?? "N/A"} ms</div></div>
+<div class="card">p99 Latency<div class="value">${p99?.toFixed(2) ?? "N/A"} ms</div></div>
+<div class="card">Average Latency<div class="value">${avg?.toFixed(2) ?? "N/A"} ms</div></div>
+<div class="card">Total Requests<div class="value">${totalRequests}</div></div>
+<div class="card">HTTP Error Rate<div class="value">${errorRate.toFixed(2)}%</div></div>
+</div>
+<h2>Successful Payment Orders</h2>
+<div class="grid">
+<div class="card">CASH<div class="value">${payments.CASH}</div></div>
+<div class="card">UPI<div class="value">${payments.UPI}</div></div>
+<div class="card">CARD<div class="value">${payments.CARD}</div></div>
+</div>
+<h2>Actual Endpoint Check Results</h2>
+<table><thead><tr><th>Endpoint</th><th>Result</th></tr></thead>
+<tbody>${endpointHtml}</tbody></table>
+<p>Thresholds: p95 &lt; 200 ms | p99 &lt; 400 ms | HTTP errors &lt; 1%</p>
+<p>Test target: ${BASE_URL}</p>
+</div></body></html>`;
 
   return {
-    'qa/evidence/k6-summary.json': JSON.stringify(data, null, 2),
-    'qa/evidence/k6-summary.html': html,
-    'k6-results/summary.json': JSON.stringify(data, null, 2),
-    'k6-results/summary.html': html,
+    "qa/evidence/k6-summary.json": JSON.stringify(data, null, 2),
+    "qa/evidence/k6-summary.html": html,
+    "k6-results/summary.json": JSON.stringify(data, null, 2),
+    "k6-results/summary.html": html,
   };
 }
+
+
