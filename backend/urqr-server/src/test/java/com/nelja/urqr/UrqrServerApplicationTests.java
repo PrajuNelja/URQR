@@ -338,7 +338,7 @@ class UrqrServerApplicationTests {
         MvcResult cardOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON).content(cardBody))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentMethod").value("CARD"))
-                .andExpect(jsonPath("$.paymentStatus").doesNotExist())
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"))
                 .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
         String cardOrderId = objectMapper.readTree(cardOrderResponse.getResponse().getContentAsString())
                 .path("id").asText();
