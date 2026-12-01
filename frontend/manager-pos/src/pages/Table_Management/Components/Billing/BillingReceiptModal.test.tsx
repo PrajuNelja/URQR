@@ -184,3 +184,95 @@ describe("BillingReceiptModal reprint", () => {
     expect(await screen.findByText("Receipt reprinted successfully.")).toBeTruthy();
   });
 });
+
+describe("BillingReceiptModal payment method display", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("displays Payment: CASH with Cash Tendered and Change Due", () => {
+    render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            paymentMethod: "CASH",
+            cashCollected: 15,
+            change: 4.5,
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Payment: CASH")).toBeTruthy();
+    expect(screen.getByText("Cash Tendered")).toBeTruthy();
+    expect(screen.getByText("₹15.00")).toBeTruthy();
+    expect(screen.getByText("Change Due")).toBeTruthy();
+    expect(screen.getByText("₹4.50")).toBeTruthy();
+  });
+
+  it("displays Payment: UPI and hides Cash Tendered and Change Due", () => {
+    render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            paymentMethod: "UPI",
+            cashCollected: undefined,
+            change: undefined,
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Payment: UPI")).toBeTruthy();
+    expect(screen.queryByText("Cash Tendered")).toBeNull();
+    expect(screen.queryByText("Change Due")).toBeNull();
+  });
+
+  it("displays Payment: CARD and hides Cash Tendered and Change Due", () => {
+    render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            paymentMethod: "CARD",
+            cashCollected: undefined,
+            change: undefined,
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Payment: CARD")).toBeTruthy();
+    expect(screen.queryByText("Cash Tendered")).toBeNull();
+    expect(screen.queryByText("Change Due")).toBeNull();
+  });
+
+  it("handles missing or invalid paymentMethod safely without Cash Tendered or Change Due", () => {
+    render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            paymentMethod: "WALLET",
+            cashCollected: 15,
+            change: 4.5,
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Payment: Unavailable")).toBeTruthy();
+    expect(screen.queryByText("Cash Tendered")).toBeNull();
+    expect(screen.queryByText("Change Due")).toBeNull();
+  });
+});

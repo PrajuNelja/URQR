@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import { PosIcon } from "../../../../components/Icons/PosIcon";
 import { IconButton } from "../../../../components/Buttons/IconButton";
 
@@ -48,6 +49,13 @@ const money = (value: number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+
+function resolvePaymentMethod(raw?: string | null): PaymentMethod | null {
+  if (typeof raw !== "string") return null;
+  const normalized = raw.trim().toUpperCase();
+  const parsed = PaymentMethodSchema.safeParse(normalized);
+  return parsed.success ? parsed.data : null;
+}
 
 export function BillingReceiptModal({
   isOpen,
@@ -304,6 +312,23 @@ export function BillingReceiptModal({
   // =================================================
   // COMPLETED RECEIPT — SINGLE AUTHENTIC BILL SHOWCASE
   // =================================================
+  const normalizedPaymentMethod = resolvePaymentMethod(receipt?.paymentMethod);
+  const paymentDisplayLabel = normalizedPaymentMethod ?? "Unavailable";
+  const hasCashCollected =
+    typeof receipt?.cashCollected === "number" &&
+    Number.isFinite(receipt.cashCollected) &&
+    receipt.cashCollected >= 0;
+  const hasChange =
+    typeof receipt?.change === "number" &&
+    Number.isFinite(receipt.change) &&
+    receipt.change >= 0;
+  const computedChange =
+    hasChange
+      ? receipt.change!
+      : hasCashCollected && receipt
+        ? Math.max(0, receipt.cashCollected! - receipt.total)
+        : null;
+
   return createPortal(
     <div
       role="presentation"
@@ -353,13 +378,44 @@ export function BillingReceiptModal({
                 taxRate={receipt.taxRate}
                 tax={receipt.tax}
                 total={receipt.total}
-                paymentMethod={receipt.paymentMethod}
+                paymentMethod={normalizedPaymentMethod ?? receipt.paymentMethod}
                 cashCollected={receipt.cashCollected}
                 change={receipt.change}
                 isReprint={Boolean(currentReprint)}
                 reprintedAt={currentReprint?.printedAt}
                 className="!p-0 !max-w-none [&>div]:!p-0 [&>div]:!max-w-none [&>div]:!bg-transparent dark:[&>div]:!text-[#F5EEE0]"
               />
+            )}
+
+            {receipt && (
+              <section
+                aria-label="Payment summary"
+                className="mt-3 pt-3 border-t border-dashed border-[#9ca3af] dark:border-[#43352A] space-y-1.5 text-xs tabular-nums"
+              >
+                <div className="flex items-center justify-between font-bold text-[#111827] dark:text-[#F5EEE0]">
+                  <span>Payment: {paymentDisplayLabel}</span>
+                  <span className="rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FAF3E6] text-[#5C3D26] border border-[#E4D8C3] dark:bg-[#2E2015] dark:text-[#F3B77B] dark:border-[#4D392B]">
+                    {paymentDisplayLabel}
+                  </span>
+                </div>
+
+                {normalizedPaymentMethod === "CASH" && (
+                  <>
+                    <div className="flex items-center justify-between text-[#4b5563] dark:text-[#C8B8A8]">
+                      <span>Cash Tendered</span>
+                      <span className="font-semibold text-[#111827] dark:text-[#F5EEE0]">
+                        {hasCashCollected ? money(receipt.cashCollected!) : "—"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[#4b5563] dark:text-[#C8B8A8]">
+                      <span>Change Due</span>
+                      <span className="font-semibold text-[#111827] dark:text-[#F5EEE0]">
+                        {computedChange !== null ? money(computedChange) : "—"}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </section>
             )}
           </div>
 
