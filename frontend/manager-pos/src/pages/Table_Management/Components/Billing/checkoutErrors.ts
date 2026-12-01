@@ -385,6 +385,27 @@ function extractServerCode(
   );
 }
 
+function extractServerMessage(
+  data: unknown
+): string {
+  const root = asRecord(data);
+
+  if (!root) {
+    return "";
+  }
+
+  const nestedError =
+    asRecord(root.error);
+
+  const raw =
+    root.message ??
+    nestedError?.message;
+
+  return typeof raw === "string"
+    ? raw.trim()
+    : "";
+}
+
 // ==========================================
 // SERVER ERROR CODE MAPPING
 // ==========================================
@@ -528,8 +549,18 @@ export function getCheckoutError(
 
     switch (cause.response.status) {
       case 400:
-      case 422:
-        return FALLBACK_ERRORS.INVALID_ORDER;
+      case 422: {
+        const serverMessage =
+          extractServerMessage(
+            cause.response.data
+          );
+        return serverMessage
+          ? {
+              ...FALLBACK_ERRORS.INVALID_ORDER,
+              message: serverMessage,
+            }
+          : FALLBACK_ERRORS.INVALID_ORDER;
+      }
 
       case 401:
         return FALLBACK_ERRORS.AUTHENTICATION;

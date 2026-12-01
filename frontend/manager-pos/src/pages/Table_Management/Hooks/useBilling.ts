@@ -416,7 +416,50 @@ export const useBilling = () => {
             item !== null
         );
 
-    // SUBTOTAL
+    const hasItemTaxMetadata = items.some(
+      ({ dish }) =>
+        dish.cgstRate !== undefined ||
+        dish.sgstRate !== undefined ||
+        dish.vatRate !== undefined ||
+        dish.discountPercent !== undefined
+    );
+
+    if (hasItemTaxMetadata) {
+      let subtotalPaise = 0;
+      let taxPaise = 0;
+      let totalPaise = 0;
+
+      for (const { dish, quantity } of items) {
+        // Mirror backend OrderCalculationEngine: round each line component HALF_UP to 2 decimals.
+        const grossPaise = Math.round(dish.price * quantity * 100);
+        const discountPaise = Math.round(
+          (grossPaise * (dish.discountPercent ?? 0)) / 100
+        );
+        const taxablePaise = grossPaise - discountPaise;
+        const cgstPaise = Math.round(
+          (taxablePaise * (dish.cgstRate ?? 0)) / 100
+        );
+        const sgstPaise = Math.round(
+          (taxablePaise * (dish.sgstRate ?? 0)) / 100
+        );
+        const vatPaise = Math.round(
+          (taxablePaise * (dish.vatRate ?? 0)) / 100
+        );
+
+        subtotalPaise += grossPaise;
+        taxPaise += cgstPaise + sgstPaise + vatPaise;
+        totalPaise += taxablePaise + cgstPaise + sgstPaise + vatPaise;
+      }
+
+      return {
+        items,
+        subtotal: subtotalPaise / 100,
+        tax: taxPaise / 100,
+        total: totalPaise / 100,
+      };
+    }
+
+    // SUBTOTAL (legacy/mock dishes without per-item tax rates)
 
     const subtotal = items.reduce(
       (sum, item) =>
