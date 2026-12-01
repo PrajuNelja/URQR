@@ -123,6 +123,11 @@ func TestShouldPulseCashDrawerOnlyForCashPrints(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "case-insensitive print action with drawer flag",
+			req:  PrintRequest{Action: " PRINT ", PaymentMode: "cash", OpenCashDrawer: true},
+			want: true,
+		},
+		{
 			name: "cash without drawer flag",
 			req:  PrintRequest{Action: "print", PaymentMode: "Cash"},
 			want: false,
