@@ -1,0 +1,208 @@
+{
+  "metadata": {
+    "name": "Backend authentication, tenant isolation, and realtime test data",
+    "environment": "Disposable local/test database only",
+    "created": "2026-11-30",
+    "warning": "Synthetic test credentials. Do not use in production. This fixture does not create accounts by itself.",
+    "preparation": "Replace {runId} in usernames with a unique lowercase suffix before provisioning to avoid collisions on repeated runs."
+  },
+  "apiBaseUrl": "http://localhost:8080/api/v1",
+  "platformAdmin": {
+    "loginPath": "/platform/auth/login",
+    "usernameEnvironmentVariable": "PLATFORM_ADMIN_USERNAME",
+    "passwordEnvironmentVariable": "PLATFORM_ADMIN_PASSWORD",
+    "note": "Use a disposable test environment's platform-admin credentials; do not put them in this fixture."
+  },
+  "hotels": [
+    {
+      "key": "hotelA",
+      "provisionPath": "/platform/hotels",
+      "provisionRequest": {
+        "hotelName": "URQR Auth Test Hotel A",
+        "currency": "INR",
+        "timezone": "Asia/Kolkata",
+        "dayCutoff": "06:00",
+        "receiptDetails": {},
+        "managerUsername": "auth.manager.a.{runId}@example.test",
+        "managerPassword": "ManagerTestOnly!2026",
+        "countryCode": "IN",
+        "stateCode": "TSA"
+      },
+      "users": [
+        {
+          "key": "managerA",
+          "username": "auth.manager.a.{runId}@example.test",
+          "password": "ManagerTestOnly!2026",
+          "role": "MANAGER",
+          "expectedRefreshToken": true
+        },
+        {
+          "key": "cashierA",
+          "username": "auth.cashier.a.{runId}@example.test",
+          "password": "CashierTestOnly!2026",
+          "role": "CASHIER",
+          "expectedRefreshToken": false,
+          "provisionPathTemplate": "/platform/hotels/{hotelId}/users"
+        }
+      ]
+    },
+    {
+      "key": "hotelB",
+      "provisionPath": "/platform/hotels",
+      "provisionRequest": {
+        "hotelName": "URQR Auth Test Hotel B",
+        "currency": "INR",
+        "timezone": "Asia/Kolkata",
+        "dayCutoff": "06:00",
+        "receiptDetails": {},
+        "managerUsername": "auth.manager.b.{runId}@example.test",
+        "managerPassword": "ManagerTestOnly!2026",
+        "countryCode": "IN",
+        "stateCode": "TSB"
+      },
+      "users": [
+        {
+          "key": "managerB",
+          "username": "auth.manager.b.{runId}@example.test",
+          "password": "ManagerTestOnly!2026",
+          "role": "MANAGER",
+          "expectedRefreshToken": true
+        }
+      ]
+    }
+  ],
+  "additionalStaffRequestTemplate": {
+    "method": "POST",
+    "path": "/platform/hotels/{hotelId}/users",
+    "headers": {
+      "Authorization": "Bearer {platformAdminAccessToken}",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "username": "{username}",
+      "password": "{password}",
+      "role": "CASHIER"
+    }
+  },
+  "loginRequestTemplate": {
+    "method": "POST",
+    "path": "/auth/login",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "username": "{username}",
+      "password": "{password}"
+    }
+  },
+  "refreshRequestTemplate": {
+    "method": "POST",
+    "path": "/auth/refresh",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "refreshToken": "{managerRefreshToken}"
+    }
+  },
+  "testCases": [
+    {
+      "name": "manager login returns access and refresh tokens",
+      "userKey": "managerA",
+      "expectedStatus": 200,
+      "expectedResponse": {
+        "tokenType": "Bearer",
+        "username": "auth.manager.a.{runId}@example.test",
+        "role": "MANAGER",
+        "hotelId": "<created hotelId>",
+        "userId": "<created userId>",
+        "accessToken": "<non-empty RS256 JWT>",
+        "refreshToken": "<non-empty RS256 refresh JWT>"
+      },
+      "expectedAccessJwtClaims": {
+        "token_type": "access",
+        "uid": "<response userId>",
+        "hotel_id": "<response hotelId>",
+        "roles": ["MANAGER"]
+      }
+    },
+    {
+      "name": "cashier login has no refresh token",
+      "userKey": "cashierA",
+      "expectedStatus": 200,
+      "expectedResponse": {
+        "role": "CASHIER",
+        "refreshToken": null
+      }
+    },
+    {
+      "name": "manager refresh rotates tokens",
+      "userKey": "managerA",
+      "requestBody": {
+        "refreshToken": "<manager refreshToken from login>"
+      },
+      "expectedStatus": 200,
+      "expectedResponse": {
+        "tokenType": "Bearer",
+        "role": "MANAGER",
+        "accessToken": "<new RS256 JWT>",
+        "refreshToken": "<new RS256 refresh JWT>"
+      },
+      "followUp": "Reusing the old refresh token should return 401."
+    },
+    {
+      "name": "unauthenticated catalog request is rejected",
+      "request": {
+        "method": "GET",
+        "path": "/menu/categories"
+      },
+      "expectedStatus": 401
+    },
+    {
+      "name": "tenant A token is not redirected by tenant B header",
+      "userKey": "managerA",
+      "request": {
+        "method": "GET",
+        "path": "/menu/categories",
+        "headers": {
+          "Authorization": "Bearer {managerA.accessToken}",
+          "X-Tenant-ID": "{hotelB.hotelId}"
+        }
+      },
+      "expectedTenant": "hotelA",
+      "expectedStatus": 200
+    },
+    {
+      "name": "manager can request a Centrifugo token",
+      "userKey": "managerA",
+      "request": {
+        "method": "GET",
+        "path": "/realtime/token",
+        "headers": {
+          "Authorization": "Bearer {managerA.accessToken}"
+        }
+      },
+      "expectedStatus": 200,
+      "expectedResponse": {
+        "connectionToken": "<valid HS256 JWT with hotel_id and user sub>",
+        "subscriptionToken": "<valid HS256 JWT restricted to orders:hotel-{hotelA.hotelId}>",
+        "channel": "orders:hotel-{hotelA.hotelId}"
+      }
+    }
+  ],
+  "corsPreflight": {
+    "origin": "http://localhost:5173",
+    "method": "OPTIONS",
+    "requestHeaders": [
+      "authorization",
+      "content-type",
+      "idempotency-key"
+    ],
+    "expectedAllowOrigin": "http://localhost:5173",
+    "expectedAllowHeaders": [
+      "Authorization",
+      "Content-Type",
+      "Idempotency-Key"
+    ]
+  }
+}
