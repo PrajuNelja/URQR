@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Operation;
 
 import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
+import com.nelja.urqr.billing.outbox.OutboxWriter;
 import com.nelja.urqr.auth.security.CurrentHotel;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
 import com.nelja.urqr.billing.catalog.category.MenuCategory;
@@ -16,6 +17,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,9 +34,10 @@ public class MenuItemController {
     private final CurrentHotel tenant;
     private final AuditService audit;
     private final BusinessIdGenerator ids;
+    private final OutboxWriter outbox;
 
-    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories, CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids) {
-        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit; this.ids=ids;
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories, CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox) {
+        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit; this.ids=ids; this.outbox=outbox;
     }
 
     @PostMapping @PreAuthorize("hasRole('MANAGER')")
@@ -44,6 +47,7 @@ public class MenuItemController {
         item.update(request.categoryId(),request.name(),request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
         item=items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CREATED","MenuItem",item.getId().toString(),null,item.getName()+" "+item.getPrice());
+        enqueueCatalogUpdated(item, "MENU_ITEM_CREATED");
         catalog.evictAfterCommit(hotel);
         return dto(item);
     }
@@ -82,17 +86,23 @@ public class MenuItemController {
     public ItemDto update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody ItemRequest request) {
         String hotel=tenant.hotelId(jwt); requireCategory(request.categoryId(),hotel); MenuItem item=find(id,hotel);
         String old=item.getName()+" "+item.getPrice(); item.update(request.categoryId(),request.name(),request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent()); items.save(item);
-        audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); catalog.evictAfterCommit(hotel); return dto(item);
+        audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
     @PatchMapping("/{id}/availability") @PreAuthorize("hasRole('MANAGER')")
     public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@RequestBody AvailabilityRequest request) {
         String hotel=tenant.hotelId(jwt); MenuItem item=find(id,hotel); item.setAvailable(request.available()); items.save(item);
-        audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); catalog.evictAfterCommit(hotel); return dto(item);
+        audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasRole('MANAGER')")
-    public void deactivate(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);item.deactivate();items.save(item);audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_DEACTIVATED","MenuItem",id,null,item.getName());catalog.evictAfterCommit(hotel);}
+    public void deactivate(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);item.deactivate();items.save(item);audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_DEACTIVATED","MenuItem",id,null,item.getName());enqueueCatalogUpdated(item, "MENU_ITEM_DEACTIVATED");catalog.evictAfterCommit(hotel);}
+
+    private void enqueueCatalogUpdated(MenuItem item, String operation) {
+        outbox.enqueue(item.getHotelId(), "CATALOG_UPDATED", "MenuItem", item.getId(),
+                Map.of("itemId", item.getId(), "categoryId", item.getCategoryId(),
+                        "operation", operation, "available", item.isAvailable()));
+    }
 
     private MenuItem find(String id,String hotel){return items.findByIdAndHotelIdAndActiveTrue(id,hotel).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Menu item not found"));}
     private MenuCategory requireCategory(String id,String hotel){return categories.findByIdAndHotelId(id,hotel).filter(c->c.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"Active category not found in this hotel"));}

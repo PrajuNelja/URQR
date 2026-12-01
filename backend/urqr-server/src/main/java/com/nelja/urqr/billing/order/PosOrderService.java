@@ -80,7 +80,11 @@ public class PosOrderService {
                         "grandTotal", order.getGrandTotal(), "currency", currencyFor(hotelId),
                         "itemCount", inputs.size(), "subtotal", totals.subtotal(),
                         "discountTotal", totals.discount(), "taxTotal", totals.tax()));
-        return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId()), eventId);
+        if (order.getPaymentStatus() == PaymentStatus.PAID && initialPayments != null && !initialPayments.isEmpty()) {
+            enqueueOrderPaid(hotelId, order);
+        }
+        return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId()), eventId,
+                hasCashTender(initialPayments));
     }
 
     @Transactional(readOnly = true)
@@ -181,6 +185,7 @@ public class PosOrderService {
             order.complete();
             orders.save(order);
             saveReceipt(hotelId, order);
+            enqueueOrderPaid(hotelId, order);
         } else {
             order.setPaymentStatus(PaymentStatus.PARTIAL);
         }
@@ -191,7 +196,7 @@ public class PosOrderService {
                 Map.of("orderId", orderId, "paymentId", payment.getId(), "amount", amount,
                         "method", method.name(), "paymentStatus", order.getPaymentStatus().name()));
         return new PaymentView(payment.getId(), orderId, payment.getMethod(), payment.getAmount(),
-                payment.getReferenceNo(), payment.getCreatedAt(), order.getPaymentStatus());
+                payment.getReferenceNo(), payment.getCreatedAt(), order.getPaymentStatus(), method == PaymentMethod.CASH);
     }
 
     @Transactional(readOnly = true)
@@ -297,9 +302,41 @@ public class PosOrderService {
         snapshot.put("discountTotal", order.getDiscountTotal());
         snapshot.put("taxTotal", order.getTaxTotal());
         snapshot.put("grandTotal", order.getGrandTotal());
+        PaymentSummary paymentSummary = paymentSummary(hotelId, order.getId());
+        if (paymentSummary.paymentMethod() != null) {
+            snapshot.put("paymentMethod", paymentSummary.paymentMethod());
+            snapshot.put("paymentMethods", paymentSummary.paymentMethods());
+        }
+        snapshot.put("openCashDrawer", paymentSummary.openCashDrawer());
         snapshot.put("paidAt", Instant.now().toString());
         String receiptId = ids.nextReceiptId(hotelId);
         receipts.save(new Receipt(receiptId, hotelId, order.getId(), receiptId, snapshot));
+    }
+
+    private void enqueueOrderPaid(String hotelId, Order order) {
+        PaymentSummary paymentSummary = paymentSummary(hotelId, order.getId());
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderId", order.getId());
+        payload.put("orderNumber", order.getOrderNumber());
+        payload.put("grandTotal", order.getGrandTotal());
+        if (paymentSummary.paymentMethod() != null) {
+            payload.put("paymentMethod", paymentSummary.paymentMethod());
+            payload.put("paymentMethods", paymentSummary.paymentMethods());
+        }
+        payload.put("openCashDrawer", paymentSummary.openCashDrawer());
+        outbox.enqueue(hotelId, "ORDER_PAID", "Order", order.getId(), payload);
+    }
+
+    private PaymentSummary paymentSummary(String hotelId, String orderId) {
+        List<Payment> orderPayments = payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(hotelId, orderId);
+        List<String> methods = orderPayments.stream().map(payment -> payment.getMethod().name()).distinct().toList();
+        String method = methods.isEmpty() ? null : methods.size() == 1 ? methods.get(0) : "MIXED";
+        boolean cash = orderPayments.stream().anyMatch(payment -> payment.getMethod() == PaymentMethod.CASH);
+        return new PaymentSummary(method, methods, cash);
+    }
+
+    private static boolean hasCashTender(List<PaymentInput> input) {
+        return input != null && input.stream().anyMatch(payment -> payment.method() == PaymentMethod.CASH);
     }
 
     private String currencyFor(String hotelId) {
@@ -330,12 +367,16 @@ public class PosOrderService {
     }
 
     private static OrderView view(Order order, List<OrderItem> items, UUID eventId) {
+        return view(order, items, eventId, false);
+    }
+
+    private static OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer) {
         return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPaymentStatus(),
                 order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(), order.getGrandTotal(),
                 order.getCreatedBy(), order.getCancelReason(), order.getCreatedAt(), order.getUpdatedAt(), eventId,
                 items.stream().map(item -> new LineView(item.getId(), item.getMenuItemId(), item.getNameSnapshot(),
                         item.getPriceSnapshot(), item.getQuantity(), item.getDiscountAmount(), item.getTaxCgst(),
-                        item.getTaxSgst(), item.getTaxVat(), item.getLineTotal())).toList());
+                        item.getTaxSgst(), item.getTaxVat(), item.getLineTotal())).toList(), openCashDrawer);
     }
 
     private static ResponseStatusException missing(String message) {
@@ -357,8 +398,9 @@ public class PosOrderService {
     public record OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
             BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
             String createdBy, String cancelReason, Instant createdAt, Instant updatedAt, UUID eventId,
-            List<LineView> items) { }
+            List<LineView> items, boolean openCashDrawer) { }
     public record PaymentView(String id, String orderId, PaymentMethod method, BigDecimal amount,
-            String referenceNo, Instant createdAt, PaymentStatus paymentStatus) { }
+            String referenceNo, Instant createdAt, PaymentStatus paymentStatus, boolean openCashDrawer) { }
     private record CalculatedTotals(BigDecimal subtotal, BigDecimal discount, BigDecimal tax, BigDecimal total) { }
+    private record PaymentSummary(String paymentMethod, List<String> paymentMethods, boolean openCashDrawer) { }
 }

@@ -67,6 +67,7 @@ class PosOrderServiceTest {
         activeHotel = mock(Hotel.class);
         lenient().when(activeHotel.getCurrencyCode()).thenReturn("INR");
         lenient().when(activeHotel.getName()).thenReturn("Grand Horizon");
+        lenient().when(activeHotel.getReceiptDetails()).thenReturn(java.util.Map.of());
         lenient().when(hotels.findByIdAndStatus(HOTEL_ID, "ACTIVE")).thenReturn(Optional.of(activeHotel));
 
         menuItem = new MenuItem(ITEM_ID, HOTEL_ID, CATEGORY_ID, "Masala Dosa", new BigDecimal("120.00"));
@@ -167,7 +168,9 @@ class PosOrderServiceTest {
         assertNotNull(view);
         assertEquals(OrderStatus.COMPLETED, view.status());
         assertEquals(PaymentStatus.PAID, view.paymentStatus());
+        assertEquals(true, view.openCashDrawer());
         verify(receipts).save(any());
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), any(), any());
     }
 
     @Test
@@ -184,6 +187,7 @@ class PosOrderServiceTest {
         assertNotNull(view);
         assertEquals(OrderStatus.OPEN, view.status());
         assertEquals(PaymentStatus.PARTIAL, view.paymentStatus());
+        assertEquals(false, view.openCashDrawer());
     }
 
     @Test
@@ -239,9 +243,67 @@ class PosOrderServiceTest {
 
         assertNotNull(paymentView);
         assertEquals(PaymentStatus.PAID, paymentView.paymentStatus());
+        assertEquals(false, paymentView.openCashDrawer());
         assertEquals(OrderStatus.COMPLETED, order.getStatus());
         verify(receipts).save(any());
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), any());
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("PAYMENT_RECORDED"), eq("Payment"), any(), any(), any());
+    }
+
+    @Test
+    void cardPaymentIsRecordedAndReceiptAndPaidEventCarryMethodAndDrawerFlag() {
+        String orderId = "GRA202611280005";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("100.00"));
+        Payment card = new Payment("CARDGRA20261128001", HOTEL_ID, orderId, PaymentMethod.CARD,
+                new BigDecimal("100.00"), "CARD-REF");
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", card.getId());
+            return saved;
+        });
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(List.of(card));
+
+        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, orderId,
+                PaymentMethod.CARD, new BigDecimal("100.00"), "CARD-REF");
+
+        assertEquals(PaymentMethod.CARD, paymentView.method());
+        assertEquals(false, paymentView.openCashDrawer());
+        org.mockito.ArgumentCaptor<com.nelja.urqr.billing.receipt.Receipt> receiptCaptor =
+                org.mockito.ArgumentCaptor.forClass(com.nelja.urqr.billing.receipt.Receipt.class);
+        verify(receipts).save(receiptCaptor.capture());
+        assertEquals("CARD", receiptCaptor.getValue().getSnapshot().get("paymentMethod"));
+        assertEquals(false, receiptCaptor.getValue().getSnapshot().get("openCashDrawer"));
+        org.mockito.ArgumentCaptor<java.util.Map<String, ?>> payloadCaptor =
+                org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), payloadCaptor.capture());
+        assertEquals("CARD", payloadCaptor.getValue().get("paymentMethod"));
+        assertEquals(false, payloadCaptor.getValue().get("openCashDrawer"));
+    }
+
+    @Test
+    void cashPaymentResponseRequestsOpeningTheDrawer() {
+        String orderId = "GRA202611280006";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("50.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("50.00"));
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", "CASHGRA20261128006");
+            return saved;
+        });
+
+        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, orderId,
+                PaymentMethod.CASH, new BigDecimal("50.00"), "CASH-REF");
+
+        assertEquals(true, paymentView.openCashDrawer());
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), any());
     }
 
     @Test
