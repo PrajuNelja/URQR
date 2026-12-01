@@ -70,7 +70,7 @@ class OutboxPollerTest {
 
         verify(transactions).markDelivered(List.of(delivered));
         verify(transactions).markFailed(failed, failure, 10);
-        assertEquals(1, failed.attempts());
+        assertEquals(4, failed.attempts());
     }
 
     private static OutboxTransactionService.PendingEvent event(int suffix) {

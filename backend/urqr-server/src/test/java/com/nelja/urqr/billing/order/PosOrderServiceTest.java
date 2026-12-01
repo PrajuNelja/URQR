@@ -444,4 +444,40 @@ class PosOrderServiceTest {
                 eq(method.name() + "GRA20261128009"), isNull(), auditValue.capture());
         assertEquals(method + " 126.00", auditValue.getValue());
     }
+
+    @Test
+    void upiPaymentIsRecordedAndReceiptAndPaidEventCarryMethodAndDrawerFalse() {
+        String orderId = "GRA202611280007";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("100.00"));
+        Payment upi = new Payment("UPIGRA20261128001", HOTEL_ID, orderId, PaymentMethod.UPI,
+                new BigDecimal("100.00"), "UPI-REF");
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", upi.getId());
+            return saved;
+        });
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(List.of(upi));
+
+        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, orderId,
+                PaymentMethod.UPI, new BigDecimal("100.00"), "UPI-REF");
+
+        assertEquals(PaymentMethod.UPI, paymentView.method());
+        assertEquals(false, paymentView.openCashDrawer());
+        org.mockito.ArgumentCaptor<com.nelja.urqr.billing.receipt.Receipt> receiptCaptor =
+                org.mockito.ArgumentCaptor.forClass(com.nelja.urqr.billing.receipt.Receipt.class);
+        verify(receipts).save(receiptCaptor.capture());
+        assertEquals("UPI", receiptCaptor.getValue().getSnapshot().get("paymentMethod"));
+        assertEquals(false, receiptCaptor.getValue().getSnapshot().get("openCashDrawer"));
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<java.util.Map<String, ?>> payloadCaptor =
+                org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), payloadCaptor.capture());
+        assertEquals("UPI", payloadCaptor.getValue().get("paymentMethod"));
+        assertEquals(false, payloadCaptor.getValue().get("openCashDrawer"));
+    }
 }
