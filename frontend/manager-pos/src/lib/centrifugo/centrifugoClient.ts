@@ -102,7 +102,13 @@ export class CentrifugoClientManager {
   public getChannelName(channelOverride?: string): string {
     if (channelOverride) return channelOverride;
     const tenantId = useAuthStore.getState().tenantId;
-    return tenantId ? `tenant-${tenantId}:orders` : "orders";
+    return tenantId ? `hotel:${tenantId}:orders` : "orders";
+  }
+
+  public getCatalogChannelName(channelOverride?: string): string {
+    if (channelOverride) return channelOverride;
+    const tenantId = useAuthStore.getState().tenantId;
+    return tenantId ? `hotel:${tenantId}:catalog` : "catalog";
   }
 
   public subscribeToOrders(
@@ -138,7 +144,7 @@ export class CentrifugoClientManager {
     const orderNumber = raw.orderNumber ? String(raw.orderNumber) : undefined;
     const tableNumber = raw.tableNumber !== undefined ? (raw.tableNumber as string | number) : undefined;
     const itemsCount = typeof raw.itemsCount === "number" ? raw.itemsCount : Array.isArray(raw.items) ? raw.items.length : undefined;
-    const totalAmount = Number(raw.totalAmount || raw.total || 0);
+    const totalAmount = Number(raw.grandTotal ?? raw.totalAmount ?? raw.total ?? 0);
     const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString();
     const status = typeof raw.status === "string" ? raw.status : "CREATED";
 

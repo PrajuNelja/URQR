@@ -59,9 +59,10 @@ describe("Vishal Scope: Day 4 Centrifugo 6.10.3 WebSocket & Real-Time Order Stre
     // Default without tenantId
     expect(manager.getChannelName()).toBe("orders");
 
-    // With UUID tenantId (no tenant slug)
+    // With UUID tenantId (matches backend CentrifugoChannels)
     useAuthStore.setState({ tenantId: "4fa85f64-5717-4562-b3fc-2c963f66afa6" });
-    expect(manager.getChannelName()).toBe("tenant-4fa85f64-5717-4562-b3fc-2c963f66afa6:orders");
+    expect(manager.getChannelName()).toBe("hotel:4fa85f64-5717-4562-b3fc-2c963f66afa6:orders");
+    expect(manager.getCatalogChannelName()).toBe("hotel:4fa85f64-5717-4562-b3fc-2c963f66afa6:catalog");
 
     // Override channel
     expect(manager.getChannelName("custom:channel")).toBe("custom:channel");
