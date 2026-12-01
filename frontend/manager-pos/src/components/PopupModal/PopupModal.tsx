@@ -16,6 +16,20 @@ import {
 } from "./PopupModal.config";
 import { Button } from "../Buttons/Button";
 
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]):not(:disabled)';
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) =>
+      !element.hasAttribute("disabled") &&
+      element.getAttribute("aria-hidden") !== "true" &&
+      !element.closest('[aria-hidden="true"], [hidden], [inert]') &&
+      element.style.display !== "none" &&
+      element.style.visibility !== "hidden"
+  );
+}
+
 export const PopupModal = ({
   isOpen,
   onClose,
@@ -35,6 +49,13 @@ export const PopupModal = ({
   hideCloseButton = false,
 }: PopupModalProps) => {
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const closeOnEscapeRef = useRef(closeOnEscape);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    closeOnEscapeRef.current = closeOnEscape;
+  }, [onClose, closeOnEscape]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -42,28 +63,45 @@ export const PopupModal = ({
     const panel = panelRef.current;
     if (!panel) return;
 
-    const focusableElements = panel.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusableElements.length > 0) {
-      (focusableElements[0] as HTMLElement).focus();
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const initialFocusable = getFocusableElements(panel);
+    if (initialFocusable.length > 0) {
+      initialFocusable[0].focus();
     } else {
       panel.focus();
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && closeOnEscape) {
-        onClose();
+      if (e.key === "Escape" && closeOnEscapeRef.current) {
+        onCloseRef.current();
+        return;
       }
 
       if (e.key === "Tab") {
-        const firstElement = focusableElements[0] as HTMLElement;
-        const lastElement = focusableElements[focusableElements.length - 1] as HTMLElement;
+        const focusableElements = getFocusableElements(panel);
+        if (focusableElements.length === 0) {
+          e.preventDefault();
+          panel.focus();
+          return;
+        }
 
-        if (e.shiftKey && document.activeElement === firstElement) {
+        const firstElement = focusableElements[0];
+        const lastElement = focusableElements[focusableElements.length - 1];
+        const activeElement =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+        if (!activeElement || !panel.contains(activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? lastElement : firstElement).focus();
+          return;
+        }
+
+        if (e.shiftKey && (activeElement === firstElement || activeElement === panel)) {
           e.preventDefault();
           lastElement.focus();
-        } else if (!e.shiftKey && document.activeElement === lastElement) {
+        } else if (!e.shiftKey && activeElement === lastElement) {
           e.preventDefault();
           firstElement.focus();
         }
@@ -71,8 +109,13 @@ export const PopupModal = ({
     };
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, closeOnEscape, onClose]);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;

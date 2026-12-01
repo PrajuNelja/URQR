@@ -24,6 +24,7 @@
   width: 240px;
   flex-direction: column;
   justify-content: space-between;
+  gap: 12px;
   border-right: 1px solid var(--dashboard-border);
   background: var(--dashboard-surface);
   padding: 16px 18px;
@@ -32,14 +33,18 @@
 
 .dashboard-sidebar-nav {
   display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  overflow-y: auto;
 }
 
 .dashboard-nav-link {
   display: flex;
   min-width: 0;
   height: 44px;
+  flex-shrink: 0;
   align-items: center;
   gap: 12px;
   border: 0;
@@ -54,6 +59,12 @@
   text-align: left;
   text-decoration: none;
   white-space: nowrap;
+}
+
+.dashboard-nav-link > svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 
 .dashboard-nav-link:hover {
@@ -78,13 +89,15 @@
   width: 100%;
 }
 
-.dashboard-shell--collapsed .dashboard-sidebar {
+.dashboard-shell--collapsed .dashboard-sidebar,
+.dashboard-sidebar.dashboard-sidebar--collapsed {
   width: 72px;
   padding-right: 12px;
   padding-left: 12px;
 }
 
-.dashboard-shell--collapsed .dashboard-nav-link span {
+.dashboard-shell--collapsed .dashboard-nav-link span,
+.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-nav-link span {
   display: none;
 }
 
@@ -186,11 +199,18 @@
   --dashboard-border: var(--color-border, #43352A);
   --dashboard-canvas: var(--color-bg, #201913);
 }
-.dashboard-shell--collapsed .dashboard-nav-link { justify-content: center; padding: 0; gap: 0; }
-.dashboard-shell--collapsed .dashboard-logout-button > span { display: none; }
-.dashboard-sidebar .dashboard-logout-button { justify-content: flex-start; }
-.dashboard-shell--collapsed .dashboard-sidebar .dashboard-logout-button { justify-content: center; }
-@media (max-width: 760px) { .dashboard-sidebar .dashboard-nav-link { justify-content: center; padding: 0; gap: 0; } }
+.dashboard-shell--collapsed .dashboard-nav-link,
+.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-nav-link { justify-content: center; padding: 0; gap: 0; }
+.dashboard-shell--collapsed .dashboard-logout-button > span,
+.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-logout-button > span { display: none; }
+.dashboard-sidebar .dashboard-logout-button { justify-content: flex-start; padding: 0 12px; gap: 12px; }
+.dashboard-shell--collapsed .dashboard-sidebar .dashboard-logout-button,
+.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-logout-button { justify-content: center; padding: 0; gap: 0; }
+@media (max-width: 760px) {
+  .dashboard-sidebar .dashboard-nav-link,
+  .dashboard-sidebar .dashboard-logout-button { justify-content: center; padding: 0; gap: 0; }
+  .dashboard-sidebar .dashboard-logout-button > span { display: none; }
+}
 
 /* Persistent layout overrides: only apply to the new common parent. */
 .pos-shared-layout { --pos-sidebar-width: 240px; }
