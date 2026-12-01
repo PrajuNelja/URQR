@@ -63,6 +63,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -158,7 +160,7 @@ class UrqrServerApplicationTests {
 
     @Test
     void publishesMenuContractAsOpenApi31() throws Exception {
-        mockMvc.perform(get("/v3/api-docs"))
+        MvcResult response = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.openapi").value("3.1.0"))
                 .andExpect(jsonPath("$.paths['/api/v1/realtime/token'].get").exists())
@@ -175,7 +177,14 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$.paths['/api/v1/menu/items/{id}'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/platform/hotels/{hotelId}/users'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/users'].get").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/users'].post").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/users'].post").exists()).andReturn();
+        JsonNode document = objectMapper.readTree(response.getResponse().getContentAsString());
+        assertTrue(document.at("/components/schemas/PaymentRequest/properties/method/enum").toString()
+                .contains("CARD"));
+        assertEquals("boolean", document.at("/components/schemas/OrderView/properties/openCashDrawer/type").asText());
+        assertEquals("boolean", document.at("/components/schemas/PaymentView/properties/openCashDrawer/type").asText());
+        assertEquals("string", document.at("/components/schemas/ReceiptView/properties/paymentMethod/type").asText());
+        assertEquals("boolean", document.at("/components/schemas/ReceiptView/properties/openCashDrawer/type").asText());
     }
 
     @Test
@@ -256,6 +265,186 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void catalogCheckoutPaymentReceiptAndOutboxWorkEndToEnd() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String managerUsername = "day78-manager-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String managerToken = loginStaff(managerUsername, managerPassword);
+        String auth = "Bearer " + managerToken;
+
+        MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
+                        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Day 7/8 Menu"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true)).andReturn();
+        String categoryId = objectMapper.readTree(categoryCreated.getResponse().getContentAsString())
+                .path("id").asText();
+        mockMvc.perform(get("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu"));
+        mockMvc.perform(patch("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Day 7/8 Menu Updated"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu Updated"));
+
+        // Warm the empty Redis catalog cache; item creation must evict it after commit.
+        mockMvc.perform(get("/api/v1/menu/items").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0]").doesNotExist());
+        Map<String, Object> itemRequest = Map.of("categoryId", categoryId, "name", "Day 7/8 Tea",
+                "price", new BigDecimal("90.00"), "discountPercent", BigDecimal.ZERO,
+                "cgstRate", new BigDecimal("2.50"), "sgstRate", new BigDecimal("2.50"),
+                "vatRate", BigDecimal.ZERO);
+        MvcResult itemCreated = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(itemRequest)))
+                .andExpect(status().isOk()).andReturn();
+        String itemId = objectMapper.readTree(itemCreated.getResponse().getContentAsString()).path("id").asText();
+        itemRequest = new java.util.LinkedHashMap<>(itemRequest);
+        itemRequest.put("price", new BigDecimal("100.00"));
+        mockMvc.perform(patch("/api/v1/menu/items/{id}", itemId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(itemRequest)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(100.00));
+        mockMvc.perform(get("/api/v1/menu/items").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(itemId))
+                .andExpect(jsonPath("$[0].price").value(100.00));
+        mockMvc.perform(patch("/api/v1/menu/items/{id}/availability", itemId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("available", false))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false));
+        mockMvc.perform(get("/api/v1/menu/items").param("available", "false").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].available").value(false));
+        mockMvc.perform(patch("/api/v1/menu/items/{id}/availability", itemId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("available", true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(true));
+
+        Map<String, Object> lines = Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)));
+        String cardBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+                Map.of("method", "CARD", "amount", new BigDecimal("105.00"), "reference", "CARD-DAY8"))));
+        String cardKey = "day78-card-" + suffix;
+        MvcResult cardOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON).content(cardBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
+        String cardOrderId = objectMapper.readTree(cardOrderResponse.getResponse().getContentAsString())
+                .path("id").asText();
+        mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON).content(cardBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(cardOrderId));
+        String changedTenderBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+                Map.of("method", "UPI", "amount", new BigDecimal("105.00"), "reference", "UPI-DAY8"))));
+        mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON)
+                        .content(changedTenderBody))
+                .andExpect(status().isConflict());
+        assertEquals(1, countOrders(hotelId));
+
+        mockMvc.perform(get("/api/v1/orders/{orderId}/receipt", cardOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("CARD"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false))
+                .andExpect(jsonPath("$.snapshot.taxTotal").value(5.0))
+                .andExpect(jsonPath("$.snapshot.grandTotal").value(105.0))
+                .andExpect(jsonPath("$.snapshot.items[0].cgst").value(2.5))
+                .andExpect(jsonPath("$.snapshot.items[0].sgst").value(2.5));
+        assertEquals(1, countPayments(hotelId, cardOrderId, "CARD"));
+        JsonNode cardPaidEvent = objectMapper.readTree(findOutboxPayload(hotelId, cardOrderId, "ORDER_PAID"));
+        assertEquals("CARD", cardPaidEvent.path("paymentMethod").asText());
+        assertEquals(false, cardPaidEvent.path("openCashDrawer").asBoolean());
+
+        // Verify the standalone UPI payment response and persisted receipt fields.
+        String upiBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of()));
+        MvcResult upiOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", "day78-upi-" + suffix).contentType(MediaType.APPLICATION_JSON)
+                        .content(upiBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
+        String upiOrderId = objectMapper.readTree(upiOrderResponse.getResponse().getContentAsString())
+                .path("id").asText();
+        MvcResult upiPaymentResponse = mockMvc.perform(post("/api/v1/orders/{orderId}/payments", upiOrderId)
+                        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("method", "UPI",
+                                "amount", new BigDecimal("105.00"), "reference", "UPI-DAY8"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.method").value("UPI"))
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
+        assertNotNull(upiPaymentResponse);
+        mockMvc.perform(get("/api/v1/orders/{orderId}/receipt", upiOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("UPI"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false));
+        assertEquals(1, countPayments(hotelId, upiOrderId, "UPI"));
+
+        String cashBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+                Map.of("method", "CASH", "amount", new BigDecimal("105.00"), "reference", "CASH-DAY8"))));
+        MvcResult cashOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", "day78-cash-" + suffix).contentType(MediaType.APPLICATION_JSON)
+                        .content(cashBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.openCashDrawer").value(true)).andReturn();
+        String cashOrderId = objectMapper.readTree(cashOrderResponse.getResponse().getContentAsString())
+                .path("id").asText();
+        mockMvc.perform(get("/api/v1/orders/{orderId}/receipt", cashOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("CASH"))
+                .andExpect(jsonPath("$.openCashDrawer").value(true));
+        JsonNode cashPaidEvent = objectMapper.readTree(findOutboxPayload(hotelId, cashOrderId, "ORDER_PAID"));
+        assertEquals("CASH", cashPaidEvent.path("paymentMethod").asText());
+        assertEquals(true, cashPaidEvent.path("openCashDrawer").asBoolean());
+
+        String mixedBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+                Map.of("method", "CASH", "amount", new BigDecimal("50.00"), "reference", "CASH-SPLIT"),
+                Map.of("method", "UPI", "amount", new BigDecimal("55.00"), "reference", "UPI-SPLIT"))));
+        MvcResult mixedOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", "day78-mixed-" + suffix).contentType(MediaType.APPLICATION_JSON)
+                        .content(mixedBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.openCashDrawer").value(true)).andReturn();
+        String mixedOrderId = objectMapper.readTree(mixedOrderResponse.getResponse().getContentAsString())
+                .path("id").asText();
+        mockMvc.perform(get("/api/v1/orders/{orderId}/receipt", mixedOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("MIXED"))
+                .andExpect(jsonPath("$.openCashDrawer").value(true));
+        JsonNode mixedPaidEvent = objectMapper.readTree(findOutboxPayload(hotelId, mixedOrderId, "ORDER_PAID"));
+        assertEquals("MIXED", mixedPaidEvent.path("paymentMethod").asText());
+        assertTrue(mixedPaidEvent.path("paymentMethods").toString().contains("CASH"));
+        assertTrue(mixedPaidEvent.path("paymentMethods").toString().contains("UPI"));
+        assertEquals(1, countPayments(hotelId, mixedOrderId, "CASH"));
+        assertEquals(1, countPayments(hotelId, mixedOrderId, "UPI"));
+
+        assertEquals(4, countOrders(hotelId));
+        assertTrue(countOutboxEvents(hotelId, "CATALOG_UPDATED") >= 6);
+
+        // Active menu items prevent unsafe category deactivation; soft-delete the item first.
+        mockMvc.perform(patch("/api/v1/menu/categories/{id}/status", categoryId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("active", false))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/v1/menu/items/{id}", itemId).header("Authorization", auth))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(patch("/api/v1/menu/categories/{id}/status", categoryId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("active", false))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(patch("/api/v1/menu/categories/{id}/status", categoryId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("active", true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        mockMvc.perform(delete("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
+                .andExpect(status().isNoContent());
+        assertTrue(countOutboxEvents(hotelId, "CATALOG_UPDATED") >= 10);
+    }
+
     private String loginStaff(String username, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -263,6 +452,50 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isOk())
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).path("accessToken").asText();
+    }
+
+    private static int countPayments(String hotelId, String orderId, String method) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT count(*) FROM payment WHERE hotel_id=? AND order_id=? AND method=?")) {
+            query.setString(1, hotelId);
+            query.setString(2, orderId);
+            query.setString(3, method);
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private static int countOutboxEvents(String hotelId, String eventType) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT count(*) FROM outbox_events WHERE hotel_id=? AND event_type=?")) {
+            query.setString(1, hotelId);
+            query.setString(2, eventType);
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private static String findOutboxPayload(String hotelId, String orderId, String eventType) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT payload::text FROM outbox_events WHERE hotel_id=? AND aggregate_id=? AND event_type=?")) {
+            query.setString(1, hotelId);
+            query.setString(2, orderId);
+            query.setString(3, eventType);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) throw new IllegalStateException("Missing " + eventType + " outbox event");
+                return rows.getString(1);
+            }
+        }
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.billing.catalog.category.MenuCategory;
 import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
 import com.nelja.urqr.billing.catalog.dto.CatalogProductDto;
+import com.nelja.urqr.billing.outbox.OutboxWriter;
 import com.nelja.urqr.auth.security.CurrentHotel;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
 import java.math.BigDecimal;
@@ -44,6 +45,7 @@ class MenuItemControllerTest {
     @Mock private CurrentHotel tenant;
     @Mock private AuditService audit;
     @Mock private BusinessIdGenerator ids;
+    @Mock private OutboxWriter outbox;
     @Captor private ArgumentCaptor<MenuItem> itemCaptor;
     @InjectMocks private MenuItemController controller;
 
@@ -70,6 +72,7 @@ class MenuItemControllerTest {
         when(ids.nextMenuItemId(HOTEL_ID, "Beverages")).thenReturn(itemId);
         MenuItem savedItem = mock(MenuItem.class);
         when(savedItem.getId()).thenReturn(itemId);
+        when(savedItem.getHotelId()).thenReturn(HOTEL_ID);
         when(savedItem.getCategoryId()).thenReturn(CATEGORY_ID);
         when(savedItem.getName()).thenReturn("Masala Chai");
         when(savedItem.getPrice()).thenReturn(new BigDecimal("80.00"));
@@ -88,6 +91,9 @@ class MenuItemControllerTest {
         assertTrue(result.available());
         verify(audit).record(HOTEL_ID, USER_ID, "MENU_ITEM_CREATED", "MenuItem", itemId.toString(), null,
                 "Masala Chai 80.00");
+        verify(outbox).enqueue(org.mockito.ArgumentMatchers.eq(HOTEL_ID),
+                org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuItem"),
+                org.mockito.ArgumentMatchers.eq(itemId), any());
         verify(catalog).evictAfterCommit(HOTEL_ID);
     }
 
@@ -198,6 +204,9 @@ class MenuItemControllerTest {
         verify(items).save(item);
         verify(audit).record(HOTEL_ID, USER_ID, "MENU_ITEM_CHANGED", "MenuItem", itemId.toString(),
                 "Coffee 3.50", "Filter Coffee 4.00");
+        verify(outbox).enqueue(org.mockito.ArgumentMatchers.eq(HOTEL_ID),
+                org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuItem"),
+                org.mockito.ArgumentMatchers.eq(itemId), any());
         verify(catalog).evictAfterCommit(HOTEL_ID);
     }
 
@@ -220,6 +229,9 @@ class MenuItemControllerTest {
                 null, "false");
         verify(audit).record(HOTEL_ID, USER_ID, "MENU_ITEM_DEACTIVATED", "MenuItem", itemId.toString(), null,
                 "Coffee");
+        verify(outbox, org.mockito.Mockito.times(2)).enqueue(org.mockito.ArgumentMatchers.eq(HOTEL_ID),
+                org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuItem"),
+                org.mockito.ArgumentMatchers.eq(itemId), any());
         verify(catalog, org.mockito.Mockito.times(2)).evictAfterCommit(HOTEL_ID);
     }
 }

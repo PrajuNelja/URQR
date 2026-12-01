@@ -37,7 +37,11 @@ The response uses Spring's page shape (`content`, `totalElements`, `totalPages`,
 
 Use an existing formatted menu item ID and make the payment amount equal to the computed order total. Business IDs are strings without underscores. Without a payment, the order remains open and unpaid. A full payment completes the order and stores its receipt snapshot in the same database transaction.
 
-The response includes the formatted order ID/number, status, payment status, subtotal, discount, tax and grand totals, a UUID `eventId` for the outbox record, and item snapshots. The generated OpenAPI document is authoritative if a field changes.
+Payment methods are `CASH`, `UPI`, and `CARD`. A payment can be partial or split across methods; the order completes when payments exactly cover its balance, and overpayment is rejected. The order-create response includes `openCashDrawer`, true when any initial tender is cash. The payment response includes the same flag for its tender method. Receipt responses include `paymentMethod` and `openCashDrawer`; `paymentMethod` is a single method or `MIXED` for split tender, with the distinct methods also recorded in the receipt snapshot. An order with no payment has no receipt payment method and does not request the drawer to open.
+
+The order response includes the formatted order ID/number, status, payment status, subtotal, discount, tax and grand totals, a UUID `eventId` for the outbox record, item snapshots, and `openCashDrawer`. The generated OpenAPI document is authoritative if a field changes.
+
+`DELETE /api/v1/menu/categories/{id}` and `PATCH /api/v1/menu/categories/{id}/status` return `409 Conflict` when active menu items still use the category. Deactivate those items before deactivating the category.
 
 ## Search and reprint
 

@@ -52,7 +52,7 @@ class OrderControllerTest {
                 new BigDecimal("105.00"), USER_ID, null, Instant.now(), Instant.now(), UUID.randomUUID(),
                 List.of(new PosOrderService.LineView("OIGRA001", ITEM_ID, "Coffee", new BigDecimal("100.00"),
                         1, BigDecimal.ZERO, new BigDecimal("2.50"), new BigDecimal("2.50"), BigDecimal.ZERO,
-                        new BigDecimal("105.00"))));
+                        new BigDecimal("105.00"))), false);
     }
 
     @Test

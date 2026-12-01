@@ -11,6 +11,8 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, String> {
 
     Optional<MenuItem> findByIdAndHotelIdAndActiveTrue(String id, String hotelId);
 
+    boolean existsByHotelIdAndCategoryIdAndActiveTrue(String hotelId, String categoryId);
+
     List<MenuItem> findAllByHotelIdAndIdIn(String hotelId, Collection<String> ids);
 
     @Query("select i from MenuItem i where i.hotelId=:hotel and i.active=true "

@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.auth.security.CurrentHotel;
 import com.nelja.urqr.billing.catalog.item.MenuCatalogCache;
+import com.nelja.urqr.billing.catalog.item.MenuItemRepository;
+import com.nelja.urqr.billing.outbox.OutboxWriter;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +37,8 @@ class MenuCategoryControllerTest {
     @Mock private CurrentHotel tenant;
     @Mock private AuditService audit;
     @Mock private BusinessIdGenerator ids;
+    @Mock private MenuItemRepository items;
+    @Mock private OutboxWriter outbox;
     @Captor private ArgumentCaptor<MenuCategory> categoryCaptor;
     @InjectMocks private MenuCategoryController controller;
 
@@ -56,6 +60,7 @@ class MenuCategoryControllerTest {
         when(ids.nextCategoryId(HOTEL_ID)).thenReturn(categoryId);
         MenuCategory savedCategory = mock(MenuCategory.class);
         when(savedCategory.getId()).thenReturn(categoryId);
+        when(savedCategory.getHotelId()).thenReturn(HOTEL_ID);
         when(savedCategory.getName()).thenReturn("Drinks");
         when(savedCategory.isActive()).thenReturn(true);
         when(categories.save(any(MenuCategory.class))).thenReturn(savedCategory);
@@ -71,6 +76,9 @@ class MenuCategoryControllerTest {
         assertEquals(true, result.active());
         verify(audit).record(HOTEL_ID, USER_ID, "CATEGORY_CREATED", "MenuCategory", categoryId.toString(), null,
                 "Drinks");
+        verify(outbox).enqueue(org.mockito.ArgumentMatchers.eq(HOTEL_ID),
+                org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuCategory"),
+                org.mockito.ArgumentMatchers.eq(categoryId), any());
     }
 
     @Test
@@ -121,6 +129,9 @@ class MenuCategoryControllerTest {
         verify(audit).record(HOTEL_ID, USER_ID, "CATEGORY_RENAMED", "MenuCategory", categoryId.toString(),
                 "Old name", "New name");
         verify(catalog).evictAfterCommit(HOTEL_ID);
+        verify(outbox).enqueue(org.mockito.ArgumentMatchers.eq(HOTEL_ID),
+                org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuCategory"),
+                org.mockito.ArgumentMatchers.eq(categoryId), any());
     }
 
     @Test
@@ -141,6 +152,23 @@ class MenuCategoryControllerTest {
     }
 
     @Test
+    void statusEndpointRejectsDeactivationWhileActiveMenuItemsUseCategory() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        String categoryId = "CATTES008";
+        MenuCategory category = new MenuCategory(categoryId, HOTEL_ID, "Kitchen");
+        when(categories.findByIdAndHotelId(categoryId, HOTEL_ID)).thenReturn(Optional.of(category));
+        when(items.existsByHotelIdAndCategoryIdAndActiveTrue(HOTEL_ID, categoryId)).thenReturn(true);
+
+        org.springframework.web.server.ResponseStatusException error = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> controller.status(jwt, categoryId, new MenuCategoryController.StatusRequest(false)));
+
+        assertEquals(409, error.getStatusCode().value());
+        assertEquals(true, category.isActive());
+        verify(categories, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
     void deleteSoftDeactivatesCategoryAndEvictsTheHotelCatalog() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(tenant.userId(jwt)).thenReturn(USER_ID);
@@ -155,5 +183,22 @@ class MenuCategoryControllerTest {
         verify(audit).record(HOTEL_ID, USER_ID, "CATEGORY_STATUS_CHANGED", "MenuCategory", categoryId.toString(),
                 "true", "false");
         verify(catalog).evictAfterCommit(HOTEL_ID);
+    }
+
+    @Test
+    void categoryCannotBeDeactivatedWhileActiveMenuItemsUseIt() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        String categoryId = "CATTES007";
+        MenuCategory category = new MenuCategory(categoryId, HOTEL_ID, "Meals");
+        when(categories.findByIdAndHotelId(categoryId, HOTEL_ID)).thenReturn(Optional.of(category));
+        when(items.existsByHotelIdAndCategoryIdAndActiveTrue(HOTEL_ID, categoryId)).thenReturn(true);
+
+        org.springframework.web.server.ResponseStatusException error = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> controller.deactivate(jwt, categoryId));
+
+        assertEquals(409, error.getStatusCode().value());
+        assertEquals(true, category.isActive());
+        verify(categories, org.mockito.Mockito.never()).save(any());
     }
 }

@@ -88,6 +88,27 @@ class OrderIdempotencyFilterTest {
     }
 
     @Test
+    void rejectsReusingCheckoutKeyWhenPaymentMethodChanges() throws Exception {
+        String cashBody = "{\"items\":[{\"menuItemId\":\"BEVTEST0001\",\"quantity\":1}],"
+                + "\"payments\":[{\"method\":\"CASH\",\"amount\":100}]}";
+        String cardBody = "{\"items\":[{\"menuItemId\":\"BEVTEST0001\",\"quantity\":1}],"
+                + "\"payments\":[{\"method\":\"CARD\",\"amount\":100}]}";
+        String responseKey = OrderIdempotencyFilter.responseKey(HOTEL_ID, USER_ID, KEY);
+        String cached = objectMapper.writeValueAsString(new OrderIdempotencyFilter.CachedOrderResponse(
+                digest(cashBody.getBytes(StandardCharsets.UTF_8)), 201, "application/json",
+                "{\"id\":\"order-1\"}".getBytes(StandardCharsets.UTF_8)));
+        when(values.get(responseKey)).thenReturn(cached);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean chainCalled = new AtomicBoolean();
+
+        filter.doFilterInternal(checkoutRequest(KEY, cardBody), response, (req, res) -> chainCalled.set(true));
+
+        assertFalse(chainCalled.get());
+        assertEquals(409, response.getStatus());
+        org.junit.jupiter.api.Assertions.assertTrue(response.getContentAsString().contains("IDEMPOTENCY_KEY_REUSED"));
+    }
+
+    @Test
     void rejectsConcurrentDuplicateImmediatelyWithConflict() throws Exception {
         when(values.get(anyString())).thenReturn(null);
         when(values.setIfAbsent(anyString(), anyString(), eq(OrderIdempotencyFilter.LOCK_TTL))).thenReturn(false);
