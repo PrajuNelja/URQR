@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import { Pencil, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { IconButton } from "../Buttons/IconButton";
-import { EmptyState } from "../DataCard/EmptyState";
+import { DataTable } from "../DataTable/DataTable";
+import type { Column } from "../DataTable/DataTable.types";
 import { SearchInput } from "../InputField/SearchInput";
 import { Alert } from "../Notification/Alert";
 import { formatINR } from "../../lib/money";
@@ -33,7 +34,7 @@ export interface MenuItemListProps {
   /** Called when the user toggles the availability switch. */
   onToggleAvailability: (
     itemId: string | number,
-    nextAvailable: boolean
+    nextAvailable: boolean,
   ) => void | Promise<void>;
   /** IDs of items currently undergoing an availability update. */
   togglingItemIds?: ReadonlySet<string | number>;
@@ -43,6 +44,10 @@ export interface MenuItemListProps {
   searchQuery?: string;
   /** Optional controlled search change handler. */
   onSearchChange?: (query: string) => void;
+  /** Show header + local search bar above the table (default: true). */
+  showToolbar?: boolean;
+  /** Show GST and stock status badges inside cells (default: true). */
+  showMetaBadges?: boolean;
   /** Disables row actions while parent is busy. */
   disabled?: boolean;
   /** Optional className for outer container. */
@@ -68,7 +73,7 @@ function formatGstPercent(item: MenuItemListItem): string {
 
 function matchesCategory(
   item: MenuItemListItem,
-  selectedCategoryId?: string | null
+  selectedCategoryId?: string | null,
 ): boolean {
   if (!selectedCategoryId || selectedCategoryId === "all") {
     return true;
@@ -90,6 +95,8 @@ export function MenuItemList({
   deletingItemIds,
   searchQuery: controlledSearchQuery,
   onSearchChange,
+  showToolbar = true,
+  showMetaBadges = true,
   disabled = false,
   className = "",
 }: MenuItemListProps) {
@@ -101,7 +108,7 @@ export function MenuItemList({
     Record<string, { value: boolean; base: boolean }>
   >({});
   const [pendingToggleKeys, setPendingToggleKeys] = useState<Set<string>>(
-    () => new Set()
+    () => new Set(),
   );
   const [toggleError, setToggleError] = useState<string | null>(null);
 
@@ -180,7 +187,7 @@ export function MenuItemList({
 
   const categoryFilteredItems = useMemo(
     () => items.filter((item) => matchesCategory(item, selectedCategoryId)),
-    [items, selectedCategoryId]
+    [items, selectedCategoryId],
   );
 
   const visibleItems = useMemo(() => {
@@ -195,12 +202,214 @@ export function MenuItemList({
 
   const hasSearchQuery = searchQuery.trim().length > 0;
 
+  const columns: Column<MenuItemListItem>[] = [
+    {
+      key: "name",
+      header: "Item",
+      render: (item) => {
+        const effectiveAvailable = resolveEffectiveAvailable(item);
+        return (
+          <div className="flex items-center gap-[14px] min-w-0">
+            <div className="w-[44px] h-[44px] rounded bg-[#FAF3E6] border border-dashed border-[#E4D8C3] flex items-center justify-center shrink-0">
+              <span className="text-xs font-semibold text-[#7A6A5A]">
+                IMG
+              </span>
+            </div>
+            <div className="min-w-0 flex items-center gap-2 whitespace-normal">
+              <span
+                className={`text-sm font-semibold ${
+                  effectiveAvailable
+                    ? "text-[#3B2A1E]"
+                    : "text-[#7A6A5A] line-through"
+                }`}
+              >
+                {item.name}
+              </span>
+              {showMetaBadges ? (
+                <span
+                  className="inline-flex items-center rounded-[var(--radius-sm)] border border-border bg-surface-alt px-2 py-0.5 text-[11px] font-medium font-mono text-text-secondary whitespace-nowrap"
+                  data-testid={`menu-item-gst-${item.id}`}
+                >
+                  {formatGstPercent(item)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "category",
+      header: "Category",
+      render: (item) => (
+        <span className="inline-flex px-2.5 py-1 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-xs font-semibold text-[#7A6A5A] whitespace-nowrap">
+          {item.category}
+        </span>
+      ),
+    },
+    {
+      key: "price",
+      header: "Price",
+      render: (item) => {
+        const effectiveAvailable = resolveEffectiveAvailable(item);
+        return (
+          <span
+            className={`font-mono text-[13px] font-medium tabular-nums whitespace-nowrap ${
+              effectiveAvailable ? "text-[#3B2A1E]" : "text-[#7A6A5A]"
+            }`}
+            data-testid={`menu-item-price-${item.id}`}
+          >
+            {formatINR(resolvePricePaise(item))}
+          </span>
+        );
+      },
+    },
+    {
+      key: "availability",
+      header: "Availability",
+      render: (item) => {
+        const key = String(item.id);
+        const isToggling =
+          Boolean(togglingItemIds?.has(item.id)) ||
+          pendingToggleKeys.has(key);
+        const isDeleting = Boolean(deletingItemIds?.has(item.id));
+        const rowDisabled = disabled || isDeleting;
+        const effectiveAvailable = resolveEffectiveAvailable(item);
+
+        return (
+          <div className="inline-flex items-center gap-2.5">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={effectiveAvailable}
+              aria-label={`Toggle availability for ${item.name}`}
+              disabled={rowDisabled || isToggling}
+              onClick={() => void handleToggle(item)}
+              className={`pos-availability-toggle ${
+                effectiveAvailable ? "pos-availability-toggle--on" : ""
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="pos-availability-toggle__thumb"
+              />
+            </button>
+            {showMetaBadges ? (
+              <span
+                data-testid={`menu-item-status-${item.id}`}
+                className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap"
+                style={
+                  effectiveAvailable
+                    ? {
+                        backgroundColor: "var(--color-pos-stock-in-bg)",
+                        borderColor: "var(--color-pos-stock-in-border)",
+                        color: "var(--color-pos-stock-in-text)",
+                      }
+                    : {
+                        backgroundColor: "var(--color-pos-stock-out-bg)",
+                        borderColor: "var(--color-pos-stock-out-border)",
+                        color: "var(--color-pos-stock-out-text)",
+                      }
+                }
+              >
+                {effectiveAvailable ? "IN STOCK" : "OUT OF STOCK"}
+              </span>
+            ) : (
+              <span
+                data-testid={`menu-item-status-${item.id}`}
+                className="sr-only"
+              >
+                {effectiveAvailable ? "IN STOCK" : "OUT OF STOCK"}
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      width: "110px",
+      render: (item) => {
+        const isDeleting = Boolean(deletingItemIds?.has(item.id));
+        const rowDisabled = disabled || isDeleting;
+        return (
+          <div className="inline-flex items-center justify-end gap-[6px]">
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label={`Edit ${item.name}`}
+              icon={<Pencil size={16} strokeWidth={1.85} aria-hidden="true" />}
+              disabled={rowDisabled}
+              onClick={() => onEdit(item)}
+              className="!w-[32px] !h-[32px] !p-0 !rounded-[6px] !border !border-[#E4D8C3] !bg-[#FFFDF8] !text-[#3B2A1E] hover:!bg-[#FAF3E6] shrink-0 cursor-pointer"
+            />
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label={`Delete ${item.name}`}
+              icon={<Trash2 size={16} strokeWidth={1.85} aria-hidden="true" />}
+              isLoading={isDeleting}
+              disabled={rowDisabled}
+              onClick={() => onDelete(item.id)}
+              className="!w-[32px] !h-[32px] !p-0 !rounded-[6px] !border !border-[#E4D8C3] !bg-[#FFFDF8] !text-[#7A6A5A] hover:!text-[#B91C1C] hover:!bg-[#FEE2E2] shrink-0 cursor-pointer"
+            />
+          </div>
+        );
+      },
+    },
+  ];
+
+  const errorBanner = toggleError ? (
+    <Alert type="error" className="flex items-start justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 w-full">
+        <span>{toggleError}</span>
+        <button
+          type="button"
+          aria-label="Dismiss error"
+          onClick={() => setToggleError(null)}
+          className="shrink-0 rounded p-0.5 text-error hover:bg-error-bg/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error"
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
+      </div>
+    </Alert>
+  ) : null;
+
+  const tableElement = (
+    <DataTable
+      data={visibleItems}
+      columns={columns}
+      rowKey={(row) => row.id}
+      minWidth="0"
+      emptyMessage={
+        hasSearchQuery
+          ? "No items match your search"
+          : "No menu items in this category"
+      }
+      emptyIcon={<UtensilsCrossed size={24} className="text-text-secondary" />}
+      className="!overflow-visible rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:!whitespace-normal"
+    />
+  );
+
+  if (!showToolbar) {
+    return (
+      <section
+        aria-label="Menu items"
+        className={`w-full min-w-0 flex flex-col gap-3 ${className}`.trim()}
+      >
+        {errorBanner}
+        {tableElement}
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label="Menu items"
       className={`w-full min-w-0 flex flex-col gap-4 rounded-[var(--radius-xl)] border border-border bg-surface p-4 sm:p-5 ${className}`.trim()}
     >
-      {/* Header & Local Search */}
       <div className="flex flex-col gap-3 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -208,7 +417,9 @@ export function MenuItemList({
               className="text-lg font-semibold text-text truncate"
               style={{ fontFamily: "'Alata', var(--font-sans)" }}
             >
-              {selectedCategoryLabel ? `${selectedCategoryLabel} Items` : "Menu Items"}
+              {selectedCategoryLabel
+                ? `${selectedCategoryLabel} Items`
+                : "Menu Items"}
             </h2>
             <span className="inline-flex items-center rounded-full border border-border bg-surface-alt px-2.5 py-0.5 text-xs font-medium font-mono text-text-secondary">
               {visibleItems.length}
@@ -226,166 +437,10 @@ export function MenuItemList({
           disabled={disabled}
         />
 
-        {toggleError ? (
-          <Alert
-            type="error"
-            className="flex items-start justify-between gap-3"
-          >
-            <div className="flex items-center justify-between gap-3 w-full">
-              <span>{toggleError}</span>
-              <button
-                type="button"
-                aria-label="Dismiss error"
-                onClick={() => setToggleError(null)}
-                className="shrink-0 rounded p-0.5 text-error hover:bg-error-bg/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error"
-              >
-                <X size={15} aria-hidden="true" />
-              </button>
-            </div>
-          </Alert>
-        ) : null}
+        {errorBanner}
       </div>
 
-      {/* Item List / Empty State */}
-      {visibleItems.length === 0 ? (
-        <EmptyState
-          icon={<UtensilsCrossed size={24} className="text-text-secondary" />}
-          message={
-            hasSearchQuery
-              ? "No items match your search"
-              : "No menu items in this category"
-          }
-          description={
-            hasSearchQuery
-              ? "Try a different item name or clear the search filter."
-              : "Add a new menu item to get started."
-          }
-          className="rounded-[var(--radius-lg)] border border-dashed border-border bg-surface-alt/50 py-10"
-        />
-      ) : (
-        <ul
-          className="flex flex-col gap-2.5 min-w-0 m-0 p-0 list-none"
-          aria-label="Menu item list"
-        >
-          {visibleItems.map((item) => {
-            const key = String(item.id);
-            const isToggling =
-              Boolean(togglingItemIds?.has(item.id)) ||
-              pendingToggleKeys.has(key);
-            const isDeleting = Boolean(deletingItemIds?.has(item.id));
-            const rowDisabled = disabled || isDeleting;
-            const effectiveAvailable = resolveEffectiveAvailable(item);
-            const priceLabel = formatINR(resolvePricePaise(item));
-            const gstLabel = formatGstPercent(item);
-
-            return (
-              <li
-                key={item.id}
-                data-testid={`menu-item-row-${item.id}`}
-                className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-border bg-surface px-3.5 py-3 transition-colors hover:bg-surface-alt/60 min-w-0"
-              >
-                {/* Left: Item Name + Description */}
-                <div className="min-w-0 flex-1 basis-48">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="text-sm font-semibold text-text truncate">
-                      {item.name}
-                    </span>
-                    <span
-                      className="inline-flex items-center rounded-[var(--radius-sm)] border border-border bg-surface-alt px-2 py-0.5 text-[11px] font-medium font-mono text-text-secondary whitespace-nowrap"
-                      data-testid={`menu-item-gst-${item.id}`}
-                    >
-                      {gstLabel}
-                    </span>
-                  </div>
-                  {item.description ? (
-                    <p className="mt-0.5 text-xs text-text-secondary truncate">
-                      {item.description}
-                    </p>
-                  ) : null}
-                </div>
-
-                {/* Middle: Price + Stock Status */}
-                <div className="flex items-center gap-3 shrink-0">
-                  <span
-                    className="text-sm font-semibold font-mono text-text tabular-nums whitespace-nowrap"
-                    data-testid={`menu-item-price-${item.id}`}
-                  >
-                    {priceLabel}
-                  </span>
-
-                  <span
-                    data-testid={`menu-item-status-${item.id}`}
-                    className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide whitespace-nowrap"
-                    style={
-                      effectiveAvailable
-                        ? {
-                            backgroundColor: "var(--color-pos-stock-in-bg)",
-                            borderColor: "var(--color-pos-stock-in-border)",
-                            color: "var(--color-pos-stock-in-text)",
-                          }
-                        : {
-                            backgroundColor: "var(--color-pos-stock-out-bg)",
-                            borderColor: "var(--color-pos-stock-out-border)",
-                            color: "var(--color-pos-stock-out-text)",
-                          }
-                    }
-                  >
-                    {effectiveAvailable ? "IN STOCK" : "OUT OF STOCK"}
-                  </span>
-                </div>
-
-                {/* Right: Availability Switch + Edit / Delete */}
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={effectiveAvailable}
-                    aria-label={`Toggle availability for ${item.name}`}
-                    disabled={rowDisabled || isToggling}
-                    onClick={() => void handleToggle(item)}
-                    className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    style={{
-                      backgroundColor: effectiveAvailable
-                        ? "var(--color-pos-menu-toggle-track-on)"
-                        : "var(--color-pos-menu-toggle-track-off)",
-                      outlineColor: "var(--color-pos-menu-toggle-focus)",
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none inline-block h-4 w-4 rounded-full shadow-sm transition-transform ${
-                        effectiveAvailable ? "translate-x-5.5" : "translate-x-1"
-                      }`}
-                      style={{
-                        backgroundColor: "var(--color-pos-menu-toggle-thumb)",
-                      }}
-                    />
-                  </button>
-
-                  <IconButton
-                    variant="outline"
-                    size="sm"
-                    label={`Edit ${item.name}`}
-                    icon={<Pencil size={15} aria-hidden="true" />}
-                    disabled={rowDisabled}
-                    onClick={() => onEdit(item)}
-                  />
-
-                  <IconButton
-                    variant="danger"
-                    size="sm"
-                    label={`Delete ${item.name}`}
-                    icon={<Trash2 size={15} aria-hidden="true" />}
-                    isLoading={isDeleting}
-                    disabled={rowDisabled}
-                    onClick={() => onDelete(item.id)}
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {tableElement}
     </section>
   );
 }

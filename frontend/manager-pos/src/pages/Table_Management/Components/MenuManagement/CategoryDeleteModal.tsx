@@ -10,6 +10,7 @@ export interface CategoryDeleteModalProps {
   isOpen: boolean;
   category: { id: string; name: string } | null;
   itemCount?: number;
+  entityType?: "category" | "item";
   isDeleting?: boolean;
   error?: string | null;
   onClose: () => void;
@@ -65,6 +66,7 @@ function extractDeleteErrorMessage(error: unknown): string {
 interface CategoryDeleteModalBodyProps {
   category: { id: string; name: string };
   itemCount: number;
+  entityType: "category" | "item";
   externalDeleting: boolean;
   externalError: string | null;
   onClose: () => void;
@@ -74,6 +76,7 @@ interface CategoryDeleteModalBodyProps {
 function CategoryDeleteModalBody({
   category,
   itemCount,
+  entityType,
   externalDeleting,
   externalError,
   onClose,
@@ -150,10 +153,16 @@ function CategoryDeleteModalBody({
     };
   }, []);
 
-  const confirmationCopy =
-    itemCount > 0
+  const isItem = entityType === "item";
+  const confirmationCopy = isItem
+    ? `Are you sure you want to delete "${category.name}"? This action cannot be undone.`
+    : itemCount > 0
       ? `Are you sure you want to delete "${category.name}"? This category currently has ${itemCount} ${itemCount === 1 ? "item" : "items"}.`
       : `Are you sure you want to delete "${category.name}"? This action will remove the category from your menu filters.`;
+
+  const modalTitle = isItem ? "Delete Menu Item" : "Delete Category";
+  const confirmLabel = isItem ? "Delete Item" : "Delete Category";
+  const alertTitle = isItem ? "Cannot delete item" : "Cannot delete category";
 
   const handleConfirm = async () => {
     if (busy) return;
@@ -196,10 +205,10 @@ function CategoryDeleteModalBody({
               aria-hidden="true"
             />
             <h2
-              id="delete-category-title"
+              id={isItem ? "delete-item-title" : "delete-category-title"}
               className="m-0 font-title-md text-[18px] leading-[24px] font-semibold text-text"
             >
-              Delete Category
+              {modalTitle}
             </h2>
           </div>
           <IconButton
@@ -223,7 +232,7 @@ function CategoryDeleteModalBody({
           </p>
 
           {displayError && (
-            <Alert type="error" title="Cannot delete category" className="p-3">
+            <Alert type="error" title={alertTitle} className="p-3">
               {displayError}
             </Alert>
           )}
@@ -241,7 +250,7 @@ function CategoryDeleteModalBody({
             Cancel
           </Button>
           <Button
-            id="confirm-delete-category-btn"
+            id={isItem ? "confirm-delete-item-btn" : "confirm-delete-category-btn"}
             variant="danger"
             onClick={() => {
               void handleConfirm();
@@ -249,7 +258,7 @@ function CategoryDeleteModalBody({
             isLoading={busy}
             className="font-label-lg rounded-xl bg-error px-[18px] py-2 text-sm font-semibold text-on-primary shadow-none hover:bg-[#7F1D1D]"
           >
-            Delete Category
+            {confirmLabel}
           </Button>
         </div>
       </div>
@@ -262,6 +271,7 @@ export function CategoryDeleteModal({
   isOpen,
   category,
   itemCount = 0,
+  entityType = "category",
   isDeleting = false,
   error = null,
   onClose,
@@ -271,9 +281,10 @@ export function CategoryDeleteModal({
 
   return (
     <CategoryDeleteModalBody
-      key={category.id}
+      key={`${entityType}:${category.id}`}
       category={category}
       itemCount={itemCount}
+      entityType={entityType}
       externalDeleting={isDeleting}
       externalError={error}
       onClose={onClose}
