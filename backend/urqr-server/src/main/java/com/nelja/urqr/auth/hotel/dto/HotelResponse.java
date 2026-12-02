@@ -14,7 +14,7 @@ public record HotelResponse(String id, String name, String currencyCode, String 
     public static HotelResponse from(Hotel hotel, String defaultUpiId) {
         String configuredUpiId = null;
         if (hotel.getReceiptDetails() != null) {
-            Object raw = hotel.getReceiptDetails().get("upiId");
+            Object raw = hotel.getReceiptDetails().get("${urqr.hotel.upi-id:}");
             if (raw instanceof String s && !s.isBlank()) {
                 configuredUpiId = s.trim();
             }
