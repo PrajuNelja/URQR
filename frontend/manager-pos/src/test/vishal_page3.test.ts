@@ -155,9 +155,16 @@ describe("Vishal Morning POS Bridge Tasks", () => {
     const printing = client.printReceipt(request);
     const response = await printing;
     expect(response.success).toBe(true);
-    expect(JSON.parse(MockWebSocket.instances[0].sentMessages[1])).toEqual(
-      request,
-    );
+    
+    expect(
+      JSON.parse(
+        MockWebSocket.instances[0].sentMessages[1],
+      ),
+    ).toEqual({
+      ...request,
+      openCashDrawer: false,
+    });
+
 
     MockWebSocket.instances[0].close();
     expect(client.getState().isOnline).toBe(false);

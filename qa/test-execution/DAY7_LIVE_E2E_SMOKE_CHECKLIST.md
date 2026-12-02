@@ -32,6 +32,24 @@
 ## Sign-off
 
 **Checklist preparation:** Completed  
-**Live execution:** Completed (`14/14` PASS)  
-**Known blocker:** None (resolved by `V15__fix_seeded_manager_bcrypt_hash.sql`)  
-**Final QA sign-off:** **PASSED**
+**Live execution:** Completed for the recorded test scope  
+
+**Latest verification results:**
+- Newman Live Regression: PASSED (13/13 requests, 31/31 assertions)
+- Playwright Login & Billing: PASSED (8/8 tests, Chromium, single worker)
+- k6 API Smoke/Load Checks: PASSED (80/80 checks)
+
+**Previously reported authentication blocker:** Successfully retested. Manager login and token refresh passed in the latest Newman regression.
+
+**Previously reported catalog blocker:** Menu categories and menu items successfully retested. Remaining catalog scenarios require separate verification.
+
+**Remaining verification items:**
+- Reconcile order ID, order number, and receipt number across evidence.
+- Verify dashboard totals and tax breakdown against the receipt.
+- Complete exact ID-format coverage for order, receipt, and order-item IDs.
+- Retest platform metrics and cross-tenant authorization.
+- Independently verify browser console errors and MSW calls.
+
+**Known blocker:** No authentication or catalog blocker observed in the latest regression. Remaining verification items are open.
+
+**Final QA sign-off:** CONDITIONAL – pending completion of remaining verification and evidence reconciliation.

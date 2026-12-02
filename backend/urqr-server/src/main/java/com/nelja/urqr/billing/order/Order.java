@@ -56,6 +56,8 @@ public class Order {
     private String createdBy;
     @Column(name = "cancel_reason", length = 500)
     private String cancelReason;
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -84,6 +86,7 @@ public class Order {
     public BigDecimal getGrandTotal() { return grandTotal; }
     public String getCreatedBy() { return createdBy; }
     public String getCancelReason() { return cancelReason; }
+    public Instant getCancelledAt() { return cancelledAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -106,8 +109,10 @@ public class Order {
     public void cancel(String reason) {
         if (status != OrderStatus.OPEN) throw new IllegalStateException("Only open orders can be cancelled");
         if (reason == null || reason.isBlank()) throw new IllegalArgumentException("Cancellation reason is required");
+        Instant now = Instant.now();
         status = OrderStatus.CANCELLED;
         cancelReason = reason.trim();
-        updatedAt = Instant.now();
+        cancelledAt = now;
+        updatedAt = now;
     }
 }

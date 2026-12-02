@@ -9,6 +9,8 @@ import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -36,5 +38,22 @@ class ReceiptControllerTest {
         assertEquals("CASH", response.paymentMethod());
         assertEquals(true, response.openCashDrawer());
         assertEquals(Instant.class, response.createdAt().getClass());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CASH, true", "UPI, false", "CARD, false"})
+    void receiptResponseIncludesPaymentMethodAndDrawerFlagForAllMethods(String method, boolean expectedDrawer) {
+        String hotelId = "HOTEL001";
+        String orderId = "ORDER002";
+        Jwt jwt = Jwt.withTokenValue("test-token").header("alg", "none").claim("sub", "cashier").build();
+        Receipt receipt = new Receipt("RECEIPT002", hotelId, orderId, "RCP002",
+                Map.of("grandTotal", 99.00, "paymentMethod", method, "openCashDrawer", expectedDrawer));
+        when(tenant.hotelId(jwt)).thenReturn(hotelId);
+        when(service.receiptForOrder(hotelId, orderId)).thenReturn(receipt);
+
+        ReceiptController.ReceiptView response = controller.forOrder(jwt, orderId);
+
+        assertEquals(method, response.paymentMethod());
+        assertEquals(expectedDrawer, response.openCashDrawer());
     }
 }

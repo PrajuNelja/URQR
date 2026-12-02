@@ -46,6 +46,7 @@ export interface OrderView {
   status: "OPEN" | "COMPLETED" | "CANCELLED";
 
   paymentStatus: "UNPAID" | "PARTIAL" | "PAID";
+  paymentMethod?: "CASH" | "UPI" | "CARD" | "MIXED" | null;
 
   subtotal: number;
   discountTotal: number;
@@ -54,11 +55,13 @@ export interface OrderView {
 
   createdBy: string;
   cancelReason?: string | null;
+  cancelledAt?: string | null;
   createdAt: string;
   updatedAt: string;
   eventId?: string | null;
 
   items: OrderLineView[];
+  openCashDrawer?: boolean;
 }
 
 // ==========================================

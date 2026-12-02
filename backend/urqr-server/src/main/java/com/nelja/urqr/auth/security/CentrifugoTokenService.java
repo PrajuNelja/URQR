@@ -2,6 +2,7 @@ package com.nelja.urqr.auth.security;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nelja.urqr.common.realtime.CentrifugoChannels;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
@@ -60,7 +61,8 @@ public class CentrifugoTokenService {
         Instant issuedAt = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         Instant expiresAt = issuedAt.plus(tokenTtl);
         String subject = userId;
-        String channel = ordersChannel(hotelId);
+        String ordersChannel = CentrifugoChannels.orders(hotelId);
+        String catalogChannel = CentrifugoChannels.catalog(hotelId);
 
         Map<String, Object> connectionClaims = new LinkedHashMap<>();
         connectionClaims.put("sub", subject);
@@ -68,17 +70,27 @@ public class CentrifugoTokenService {
         connectionClaims.put("iat", issuedAt.getEpochSecond());
         connectionClaims.put("exp", expiresAt.getEpochSecond());
 
-        Map<String, Object> subscriptionClaims = new LinkedHashMap<>();
-        subscriptionClaims.put("sub", subject);
-        subscriptionClaims.put("channel", channel);
-        subscriptionClaims.put("iat", issuedAt.getEpochSecond());
-        subscriptionClaims.put("exp", expiresAt.getEpochSecond());
-
-        return new TokenPair(sign(connectionClaims, secret), sign(subscriptionClaims, secret), channel, expiresAt);
+        return new TokenPair(sign(connectionClaims, secret),
+                signSubscription(subject, ordersChannel, issuedAt, expiresAt, secret), ordersChannel,
+                signSubscription(subject, catalogChannel, issuedAt, expiresAt, secret), catalogChannel, expiresAt);
     }
 
     public static String ordersChannel(String hotelId) {
-        return "orders:hotel-" + hotelId;
+        return CentrifugoChannels.orders(hotelId);
+    }
+
+    public static String catalogChannel(String hotelId) {
+        return CentrifugoChannels.catalog(hotelId);
+    }
+
+    private String signSubscription(String subject, String channel, Instant issuedAt, Instant expiresAt,
+            byte[] secret) {
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("sub", subject);
+        claims.put("channel", channel);
+        claims.put("iat", issuedAt.getEpochSecond());
+        claims.put("exp", expiresAt.getEpochSecond());
+        return sign(claims, secret);
     }
 
     private String sign(Map<String, Object> claims, byte[] secret) {
@@ -96,5 +108,6 @@ public class CentrifugoTokenService {
         }
     }
 
-    public record TokenPair(String connectionToken, String subscriptionToken, String channel, Instant expiresAt) { }
+    public record TokenPair(String connectionToken, String subscriptionToken, String channel,
+            String catalogSubscriptionToken, String catalogChannel, Instant expiresAt) { }
 }

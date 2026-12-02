@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import {
   formatInr,
   formatIstDateTime,
@@ -50,6 +51,33 @@ function getPaymentLabel(paymentStatus: BackendPaymentStatus) {
   }
 }
 
+const PAYMENT_METHOD_BADGE: Record<
+  PaymentMethod,
+  { label: PaymentMethod; container: string; dot: string }
+> = {
+  CASH: {
+    label: "CASH",
+    container: "bg-[#FAF3E6] border-[#D9CDB8] text-[#5C3D26]",
+    dot: "#A68B75",
+  },
+  UPI: {
+    label: "UPI",
+    container: "bg-[#EEF3E8] border-[#3F6B3A]/25 text-[#3F6B3A]",
+    dot: "#5C3D26",
+  },
+  CARD: {
+    label: "CARD",
+    container: "bg-[#F5EEE0] border-[#8B5E3C]/30 text-[#8B5E3C]",
+    dot: "#8B5E3C",
+  },
+};
+
+function resolveDrawerPaymentMethod(raw?: string | null): PaymentMethod | null {
+  if (typeof raw !== "string") return null;
+  const parsed = PaymentMethodSchema.safeParse(raw.trim().toUpperCase());
+  return parsed.success ? parsed.data : null;
+}
+
 export function DashboardOrderDrawer({
   orderId,
   isOpen,
@@ -96,6 +124,20 @@ export function DashboardOrderDrawer({
 
   const statusStyle = order ? getDrawerStatusStyles(order.status) : null;
   const paymentStyle = order ? getPaymentLabel(order.paymentStatus) : null;
+  const paymentMethod = order
+    ? resolveDrawerPaymentMethod(order.paymentMethod)
+    : null;
+  const methodBadge = paymentMethod
+    ? PAYMENT_METHOD_BADGE[paymentMethod]
+    : null;
+  const hasCashTendered =
+    paymentMethod === "CASH" &&
+    typeof order?.cashTendered === "number" &&
+    Number.isFinite(order.cashTendered);
+  const hasChangeDue =
+    paymentMethod === "CASH" &&
+    typeof order?.changeDue === "number" &&
+    Number.isFinite(order.changeDue);
   const totalCgst = order
     ? order.items.reduce((sum, item) => sum + item.cgst, 0)
     : 0;
@@ -192,18 +234,32 @@ export function DashboardOrderDrawer({
               <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-[#E4D8C3]/60 text-xs">
                 <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
                   <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
-                    Payment Status
+                    Payment
                   </span>
-                  <span
-                    id="drawerPaymentMode"
-                    className="font-bold text-[#3B2A1E] truncate mt-0.5 flex items-center gap-1"
-                  >
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    {methodBadge && (
+                      <span
+                        id="drawerPaymentMethodBadge"
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-bold tracking-wide ${methodBadge.container}`}
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: methodBadge.dot }}
+                        />
+                        {methodBadge.label}
+                      </span>
+                    )}
                     <span
-                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                      style={{ backgroundColor: paymentStyle.color }}
-                    />
-                    {paymentStyle.label}
-                  </span>
+                      id="drawerPaymentMode"
+                      className="font-bold text-[#3B2A1E] truncate flex items-center gap-1"
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: paymentStyle.color }}
+                      />
+                      {paymentStyle.label}
+                    </span>
+                  </div>
                 </div>
                 <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
                   <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
@@ -435,6 +491,34 @@ export function DashboardOrderDrawer({
                       {formatInr(order.grandTotal)}
                     </span>
                   </div>
+
+                  {paymentMethod === "CASH" &&
+                    (hasCashTendered || hasChangeDue) && (
+                      <div className="pt-2 border-t border-dashed border-[#E4D8C3] flex flex-col gap-1.5 text-xs">
+                        {hasCashTendered && (
+                          <div className="flex items-center justify-between text-[#7A6A5A]">
+                            <span>Cash Tendered</span>
+                            <span
+                              className="font-ticket-mono font-semibold text-[#3B2A1E]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              {formatInr(order.cashTendered!)}
+                            </span>
+                          </div>
+                        )}
+                        {hasChangeDue && (
+                          <div className="flex items-center justify-between text-[#7A6A5A]">
+                            <span>Change Due</span>
+                            <span
+                              className="font-ticket-mono font-semibold text-[#3B2A1E]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              {formatInr(order.changeDue!)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                 </div>
               </>
             ) : null}

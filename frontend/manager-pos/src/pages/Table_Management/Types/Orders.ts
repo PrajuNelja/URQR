@@ -34,16 +34,20 @@ export const orderViewSchema = z.object({
   status: orderStatusSchema,
   paymentStatus: paymentStatusSchema,
   paymentMethod: PaymentMethodSchema.nullable().optional(),
+  cashTendered: z.number().nonnegative().nullable().optional(),
+  changeDue: z.number().nonnegative().nullable().optional(),
   subtotal: z.number(),
   discountTotal: z.number(),
   taxTotal: z.number(),
   grandTotal: z.number(),
   createdBy: z.string().nullable().optional(),
   cancelReason: z.string().nullable().optional(),
+  cancelledAt: z.string().datetime({ offset: true }).nullable().optional(),
   createdAt: z.string().datetime({ offset: true }),
   updatedAt: z.string().datetime({ offset: true }),
   eventId: z.string().nullable().optional(),
   items: z.array(orderLineViewSchema),
+  openCashDrawer: z.boolean().optional(),
 });
 
 export type OrderView = z.infer<typeof orderViewSchema>;

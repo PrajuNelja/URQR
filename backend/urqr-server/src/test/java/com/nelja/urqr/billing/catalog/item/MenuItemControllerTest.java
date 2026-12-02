@@ -111,6 +111,23 @@ class MenuItemControllerTest {
     }
 
     @Test
+    void createRejectsCaseInsensitiveDuplicateActiveMenuItemNameWithConflict() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        MenuCategory activeCategory = mock(MenuCategory.class);
+        when(activeCategory.isActive()).thenReturn(true);
+        when(categories.findByIdAndHotelId(CATEGORY_ID, HOTEL_ID)).thenReturn(Optional.of(activeCategory));
+        when(items.existsByHotelIdAndActiveTrueAndNameIgnoreCase(HOTEL_ID, "masala chai")).thenReturn(true);
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> controller.create(jwt, new MenuItemController.ItemRequest(CATEGORY_ID, " masala chai ",
+                        new BigDecimal("80.00"))));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals("An active menu item with this name already exists", error.getReason());
+        verify(items, never()).save(any(MenuItem.class));
+    }
+
+    @Test
     void listFiltersItemsByAvailabilityForCurrentHotel() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         MenuCategory activeCategory = mock(MenuCategory.class);

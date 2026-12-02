@@ -1,4 +1,4 @@
-// src/components/Header/SelectableGroup.tsx
+
 import type { SelectableGroupProps } from "./Header.types";
 import { selectableGroupConfig } from "./Header.config";
 import "../../Styles/PosNavigation.css";
@@ -9,30 +9,40 @@ export const SelectableGroup = ({
   onChange,
   className = "",
 }: SelectableGroupProps) => {
-  if (!options || options.length === 0) return null;
+  if (!options || options.length === 0) {
+    return null;
+  }
 
   return (
     <div
-      className={`${selectableGroupConfig.wrapper} ${className}`.trim()}
+      className={`pos-payment-tabs ${selectableGroupConfig.wrapper} ${className}`.trim()}
       role="radiogroup"
+      aria-label="Payment method"
     >
       {options.map((opt) => {
         const isActive = opt.value === value;
+
         return (
           <button
             key={opt.value}
             type="button"
             role="radio"
             aria-checked={isActive}
-            className={
-              isActive
-                ? selectableGroupConfig.itemActive
-                : selectableGroupConfig.item
-            }
+            aria-label={opt.label}
+            tabIndex={0}
+            className={[
+              "pos-payment-tab",
+              isActive ? "pos-payment-tab--active" : "",
+              selectableGroupConfig.item,
+              isActive ? selectableGroupConfig.itemActive : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             onClick={() => onChange(opt.value)}
           >
             {opt.icon}
-            {opt.label}
+
+            <span>{opt.label}</span>
           </button>
         );
       })}

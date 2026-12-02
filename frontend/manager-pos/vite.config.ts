@@ -88,7 +88,12 @@ export default defineConfig({
       '/actuator': {
         target: 'http://localhost:8080',
         changeOrigin: true,
-      }
+      },
+      '/connection/websocket': {
+        target: 'http://localhost:8000',
+        ws: true,
+        changeOrigin: true,
+      },
     }
   },
 });

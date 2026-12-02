@@ -3,8 +3,11 @@ package com.nelja.urqr.billing.outbox;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import com.nelja.urqr.common.realtime.CentrifugoChannels;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -39,7 +42,7 @@ public class CentrifugoPublisher {
 
         List<Map<String, Object>> commands = events.stream()
                 .map(event -> Map.<String, Object>of("publish", Map.of(
-                        "channel", "orders:hotel-" + event.hotelId(),
+                        "channel", channel(event),
                         "data", publication(event),
                         // Centrifugo suppresses duplicates if the outbox worker retries after a crash.
                         "idempotency_key", event.eventId().toString())))
@@ -79,8 +82,36 @@ public class CentrifugoPublisher {
         return Map.of(
                 "eventId", event.eventId().toString(),
                 "hotelId", event.hotelId().toString(),
-                "type", event.eventType(),
-                "payload", event.payload());
+                "type", publicEventType(event.eventType()),
+                "payload", publicPayload(event));
+    }
+
+    private static Map<String, Object> publicPayload(OutboxTransactionService.PendingEvent event) {
+        if (!"ORDER_CANCELLED".equalsIgnoreCase(event.eventType())
+                || event.payload().containsKey("status")) {
+            return event.payload();
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(event.payload());
+        payload.put("status", "CANCELLED");
+        return payload;
+    }
+
+    private static String channel(OutboxTransactionService.PendingEvent event) {
+        return "catalog.updated".equals(publicEventType(event.eventType()))
+                ? CentrifugoChannels.catalog(event.hotelId()) : CentrifugoChannels.orders(event.hotelId());
+    }
+
+    /** Maps persisted legacy event names to the stable wire names consumed by POS subscribers. */
+    static String publicEventType(String eventType) {
+        return switch (eventType.toUpperCase(Locale.ROOT)) {
+            case "ORDER_CREATED" -> "order.created";
+            case "ORDER_PAID" -> "order.paid";
+            case "ORDER_CANCELLED", "ORDER_STATUS_CHANGED" -> "order.status_changed";
+            case "CATALOG_UPDATED" -> "catalog.updated";
+            case "ORDER_UPDATED" -> "order.updated";
+            case "PAYMENT_RECORDED" -> "payment.recorded";
+            default -> eventType.toLowerCase(Locale.ROOT).replace('_', '.');
+        };
     }
 
     private static String batchEndpoint(String apiUrl) {

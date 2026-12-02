@@ -35,12 +35,9 @@ public class OutboxPoller {
     public void poll() {
         if (!running.compareAndSet(false, true)) return;
         try {
-            long claimStarted = System.nanoTime();
             List<OutboxTransactionService.PendingEvent> events = transactions.claim(BATCH_SIZE);
             if (events.isEmpty()) return;
-            log.debug("Claimed {} outbox events in {} ms", events.size(), elapsedMillis(claimStarted));
 
-            long publishStarted = System.nanoTime();
             List<Throwable> failures;
             try {
                 failures = publishers.submit(() -> centrifugo.publishBatch(events)).get();
@@ -50,9 +47,6 @@ public class OutboxPoller {
             } catch (ExecutionException failure) {
                 failures = java.util.Collections.nCopies(events.size(), failure.getCause());
             }
-            log.debug("Published {} outbox events to Centrifugo in {} ms",
-                    events.size(), elapsedMillis(publishStarted));
-
             List<OutboxTransactionService.PendingEvent> delivered = new java.util.ArrayList<>();
             List<FailedDelivery> failed = new ArrayList<>();
             if (failures.size() != events.size()) {
@@ -64,10 +58,7 @@ public class OutboxPoller {
             }
             // One acknowledgement transaction avoids opening one database connection per event.
             if (!delivered.isEmpty()) {
-                long acknowledgementStarted = System.nanoTime();
                 transactions.markDelivered(delivered);
-                log.debug("Acknowledged {} outbox events in {} ms",
-                        delivered.size(), elapsedMillis(acknowledgementStarted));
             }
             for (FailedDelivery delivery : failed) {
                 log.warn("Outbox event {} delivery failed on attempt {}: {}",
@@ -79,10 +70,6 @@ public class OutboxPoller {
         } finally {
             running.set(false);
         }
-    }
-
-    private static double elapsedMillis(long started) {
-        return (System.nanoTime() - started) / 1_000_000.0;
     }
 
     private record FailedDelivery(OutboxTransactionService.PendingEvent event, Throwable failure) { }

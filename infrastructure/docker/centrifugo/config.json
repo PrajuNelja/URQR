@@ -37,6 +37,14 @@
   "channel": {
     "namespaces": [
       {
+        "name": "hotel",
+        "presence": true,
+        "join_leave": true,
+        "history_size": 100,
+        "history_ttl": "1m",
+        "force_recovery": true
+      },
+      {
         "name": "orders",
         "presence": true,
         "join_leave": true,

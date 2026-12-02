@@ -181,4 +181,44 @@ describe("Day 8 Task 3 & Task 5: CheckoutStatus payment-method feedback & confir
       });
     }
   );
+
+  it("switches payment tabs via 1/2/3 and ArrowLeft/ArrowRight without interfering with inputs", () => {
+    render(
+      <PosCheckoutModal
+        isOpen={true}
+        onClose={vi.fn()}
+        subtotal={100}
+        tax={5}
+        total={105}
+        initialMode="Cash"
+        onConfirmPayment={vi.fn().mockResolvedValue(true)}
+      />
+    );
+
+    const cashTab = screen.getByRole("radio", { name: "Cash" });
+    const upiTab = screen.getByRole("radio", { name: "UPI" });
+    const cardTab = screen.getByRole("radio", { name: "Card" });
+
+    expect(cashTab.getAttribute("aria-checked")).toBe("true");
+
+    // Typing "2" inside an input must not switch away from Cash
+    const input = screen.getByRole("textbox");
+    fireEvent.keyDown(input, { key: "2" });
+    expect(cashTab.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "2" });
+    expect(upiTab.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(cardTab.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(upiTab.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "1" });
+    expect(cashTab.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "3" });
+    expect(cardTab.getAttribute("aria-checked")).toBe("true");
+  });
 });

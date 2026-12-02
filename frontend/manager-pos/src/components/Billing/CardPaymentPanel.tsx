@@ -5,55 +5,52 @@ import { formatINR } from "../../lib/money";
 
 export interface CardPaymentPanelProps {
   /** Payable total in integer paise (e.g., 128100 -> ₹1,281.00). */
-  payablePaise: number;
-  /** Explicit callback triggered when the user confirms card payment. */
-  onConfirmPayment: () => void;
-  /** Disables the Confirm Payment CTA when checkout cannot proceed. */
-  disabled?: boolean;
-  /** Shows loading state on the CTA while submission is in flight. */
-  isSubmitting?: boolean;
-  /** Optional label override for the primary CTA button. */
-  confirmLabel?: string;
-  /** Optional accessible label override for the primary CTA button. */
+  totalPaise: number;
+  /** Shows loading state and prevents duplicate submissions while in flight. */
+  isSubmitting: boolean;
+  /** Explicit callback triggered when the user clicks the confirmation CTA. */
+  onConfirm: () => void;
+  /** Optional error message displayed when card payment confirmation fails. */
+  error?: string | null;
+  /** Optional accessible label override for the confirmation button. */
   confirmAriaLabel?: string;
-  /** Optional status indicator text (defaults to "Terminal Ready"). */
-  terminalStatusLabel?: string;
-  /** Optional additional class names for the outer container. */
-  className?: string;
 }
 
 /**
- * Reusable EDC card terminal payment panel for POS checkout flows.
+ * Isolated, reusable EDC card terminal payment panel for POS checkout flows.
  * Displays the synced payable amount and delegates payment confirmation
  * to an explicit callback without simulating terminal processing.
  */
 export function CardPaymentPanel({
-  payablePaise,
-  onConfirmPayment,
-  disabled = false,
-  isSubmitting = false,
-  confirmLabel = "Confirm Payment",
-  confirmAriaLabel,
-  terminalStatusLabel = "Terminal Ready",
-  className = "",
+  totalPaise,
+  isSubmitting,
+  onConfirm,
+  error = null,
+  confirmAriaLabel = "Confirm Payment",
 }: CardPaymentPanelProps) {
   const headingId = useId();
   const safePaise =
-    Number.isFinite(payablePaise) && payablePaise > 0
-      ? Math.round(payablePaise)
+    Number.isFinite(totalPaise) && totalPaise > 0
+      ? Math.round(totalPaise)
       : 0;
+
+  const handleConfirmClick = () => {
+    if (isSubmitting) {
+      return;
+    }
+    onConfirm();
+  };
 
   return (
     <section
       aria-labelledby={headingId}
-      className={`
+      className="
         flex w-full min-w-0 flex-1 flex-col
         items-center justify-between gap-4
         rounded-xl border border-border-subtle
         bg-surface-alt p-4 sm:p-6 text-center shadow-xs
         dark:bg-[#1A140F] dark:border-[#382B20]
-        ${className}
-      `}
+      "
     >
       <div className="flex w-full flex-col items-center gap-3">
         <div
@@ -111,8 +108,20 @@ export function CardPaymentPanel({
             aria-hidden="true"
             className="h-2 w-2 rounded-full bg-success dark:bg-emerald-400 animate-pulse"
           />
-          {terminalStatusLabel}
+          Terminal Ready
         </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="
+              w-full max-w-xs rounded-lg border border-error/30
+              bg-error-bg px-3 py-2 text-xs font-medium text-error-text
+            "
+          >
+            {error}
+          </div>
+        )}
       </div>
 
       <Button
@@ -120,13 +129,13 @@ export function CardPaymentPanel({
         variant="primary"
         size="md"
         fullWidth
-        disabled={disabled}
+        disabled={isSubmitting}
         isLoading={isSubmitting}
         className="!min-h-10"
-        aria-label={confirmAriaLabel ?? confirmLabel}
-        onClick={onConfirmPayment}
+        aria-label={confirmAriaLabel}
+        onClick={handleConfirmClick}
       >
-        {confirmLabel}
+        Confirm Payment
       </Button>
     </section>
   );
