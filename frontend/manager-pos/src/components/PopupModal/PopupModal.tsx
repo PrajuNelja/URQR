@@ -59,7 +59,6 @@ export const PopupModal = ({
     onCloseRef.current = onClose;
     closeOnEscapeRef.current = closeOnEscape;
   }, [onClose, closeOnEscape]);
-
   // ==========================================
   // MODAL FOCUS AND KEYBOARD MANAGEMENT
   // ==========================================
@@ -101,7 +100,6 @@ export const PopupModal = ({
           panel.focus();
           return;
         }
-
         const firstElement = focusableElements[0];
         const lastElement = focusableElements[focusableElements.length - 1];
         const activeElement =
@@ -131,7 +129,6 @@ export const PopupModal = ({
       }
     };
   }, [isOpen]);
-
   // ==========================================
   // BACKGROUND SCROLL PROTECTION
   // ==========================================

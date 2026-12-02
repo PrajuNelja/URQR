@@ -1,6 +1,6 @@
 // src/components/SideBar/PosSidebar.tsx
 import "../../Styles/PosNavigation.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
@@ -27,7 +27,37 @@ export function PosSidebar({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const clearAuth = useAuthStore((state) => state.clearAuth);
+  const userRole = useAuthStore((state) => state.user?.role);
+  const normalizedRole = userRole?.trim().toUpperCase();
+  const isManager =
+    normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isManager) return;
+
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key.toLowerCase() !== "m") return;
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      void navigate({ to: "/pos/menu" as "/pos/billing" });
+    };
+
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [isManager, navigate]);
 
   const handleLogout = () => {
     clearAuth();
@@ -61,6 +91,20 @@ export function PosSidebar({
             <PosIcon name="dashboard" size={19} aria-hidden="true" />
             <span>Dashboard</span>
           </Link>
+          {isManager && (
+            <Link
+              className="dashboard-nav-link"
+              to={"/pos/menu" as "/pos/billing"}
+              aria-label="Menu"
+              title="Menu (Alt+M)"
+              aria-keyshortcuts="Alt+M"
+              activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+              activeOptions={{ exact: true }}
+            >
+              <PosIcon name="menu-management" size={19} aria-hidden="true" />
+              <span>Menu</span>
+            </Link>
+          )}
         </nav>
         <div className="dashboard-sidebar-footer">
           <Button

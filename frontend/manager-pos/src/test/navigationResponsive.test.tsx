@@ -138,4 +138,42 @@ describe("Day 7 Afternoon Tasks 2 & 3: Navigation flow and responsive layout rea
     expect(screen.getByRole("link", { name: /^Dashboard$/i })).toBeDefined();
     expect(screen.getByRole("button", { name: /^Logout$/i })).toBeDefined();
   });
+
+  it("shows Menu link (/pos/menu) and Alt+M shortcut for MANAGER, and hides it for CASHIER", () => {
+    mockNavigate.mockReset();
+
+    useAuthStore.setState({
+      accessToken: "mgr-jwt",
+      user: { id: "mgr-01", name: "pos_manager_1", role: "MANAGER" },
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar collapsed={false} />
+      </QueryClientProvider>
+    );
+
+    const menuLink = screen.getByRole("link", { name: /^Menu$/i });
+    expect(menuLink.getAttribute("href")).toBe("/pos/menu");
+    expect(menuLink.getAttribute("title")).toBe("Menu (Alt+M)");
+
+    fireEvent.keyDown(window, { key: "m", altKey: true });
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/pos/menu" });
+
+    mockNavigate.mockReset();
+    useAuthStore.setState({
+      accessToken: "cashier-jwt",
+      user: { id: "csh-01", name: "cashier_1", role: "CASHIER" },
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar collapsed={false} />
+      </QueryClientProvider>
+    );
+
+    expect(screen.queryByRole("link", { name: /^Menu$/i })).toBeNull();
+    fireEvent.keyDown(window, { key: "m", altKey: true });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
 });
