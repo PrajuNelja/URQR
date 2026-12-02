@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.common.id.BusinessIdGenerator;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ class RoleControllerTest {
     @Mock private RoleRepository roles;
     @Mock private CurrentHotel tenant;
     @Mock private AuditService audit;
+    @Mock private BusinessIdGenerator ids;
     @Captor private ArgumentCaptor<Role> roleCaptor;
     @InjectMocks private RoleController controller;
 
@@ -63,7 +65,8 @@ class RoleControllerTest {
     void createNormalizesAllowedRoleAndRecordsAuditEvent() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(tenant.userId(jwt)).thenReturn(USER_ID);
-        UUID roleId = UUID.randomUUID();
+        String roleId = "CKRTES01";
+        when(ids.nextRoleId(HOTEL_ID, "COOK")).thenReturn(roleId);
         Role savedRole = mock(Role.class);
         when(savedRole.getId()).thenReturn(roleId);
         when(savedRole.getName()).thenReturn("COOK");
@@ -75,7 +78,7 @@ class RoleControllerTest {
         assertEquals("COOK", roleCaptor.getValue().getName());
         assertEquals(roleId, result.id());
         assertEquals("COOK", result.name());
-        verify(audit).record(HOTEL_ID, USER_ID, "ROLE_CREATED", "Role", roleId.toString(), null, "COOK");
+        verify(audit).record(HOTEL_ID, USER_ID, "ROLE_CREATED", "Role", roleId, null, "COOK");
     }
 
     @Test

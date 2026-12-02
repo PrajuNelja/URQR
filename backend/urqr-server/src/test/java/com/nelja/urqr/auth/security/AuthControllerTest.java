@@ -42,7 +42,7 @@ class AuthControllerTest {
 
     private static final String HOTEL_ID = UUID.randomUUID().toString();
     private static final String USER_ID = "MGRTES01";
-    private static final UUID ROLE_ID = UUID.randomUUID();
+    private static final String ROLE_ID = "MGRGRA01";
 
     @Mock private AuthenticationManager authenticationManager;
     @Mock private JwtService jwtService;

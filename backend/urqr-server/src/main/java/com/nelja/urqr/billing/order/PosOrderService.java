@@ -259,7 +259,7 @@ public class PosOrderService {
         for (LineInput input : inputs) {
             MenuItem item = items.get(input.menuItemId());
             OrderCalculationEngine.LineCalculation line = calculation.calculate(item, input.quantity());
-            newLines.add(new OrderItem(ids.nextOrderItemId(hotelId), hotelId, order.getId(), item.getId(), item.getName(), item.getPrice(),
+            newLines.add(new OrderItem(ids.nextOrderItemId(order.getId()), hotelId, order.getId(), item.getId(), item.getName(), item.getPrice(),
                     input.quantity(), line.discount(), line.cgst(), line.sgst(), line.vat(), line.total()));
             subtotal = subtotal.add(line.gross());
             discounts = discounts.add(line.discount());
