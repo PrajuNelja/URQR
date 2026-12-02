@@ -40,6 +40,7 @@ import {
 } from "./MenuCategoryList";
 import {
   DEFAULT_DIETARY_OPTIONS,
+  inferDietaryTags,
   type DietaryOptionId,
 } from "./menuFilterOptions";
 import { MenuKpiGrid } from "./MenuKpiGrid";
@@ -115,6 +116,8 @@ export default function MenuManagementPage() {
     useState<DietaryOptionId[]>(ALL_DIETARY_IDS);
 
   const [categoryFormOpen, setCategoryFormOpen] = useState(false);
+  const [editingCategory, setEditingCategory] =
+    useState<MenuCategoryItem | null>(null);
   const [categoryToDelete, setCategoryToDelete] =
     useState<MenuCategoryItem | null>(null);
 
@@ -203,6 +206,62 @@ export default function MenuManagementPage() {
     [categories, selectedCategoryId],
   );
 
+  const scopedItems = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      const catMatches =
+        selectedCategoryId === null ||
+        item.categoryId === selectedCategoryId ||
+        item.category === selectedCategoryId;
+      if (!catMatches) return false;
+      if (!query) return true;
+      return (
+        item.name.toLowerCase().includes(query) ||
+        Boolean(item.description?.toLowerCase().includes(query))
+      );
+    });
+  }, [items, searchQuery, selectedCategoryId]);
+
+  const dietaryOptionCounts = useMemo(() => {
+    const counts: Partial<Record<DietaryOptionId, number>> = {};
+    for (const opt of DEFAULT_DIETARY_OPTIONS) {
+      counts[opt.id] = 0;
+    }
+    for (const item of scopedItems) {
+      const tags = inferDietaryTags(item.name, item.category);
+      for (const tag of tags) {
+        counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [scopedItems]);
+
+  const filterItemsByDietary = (
+    sourceItems: MenuItemListItem[],
+    activeFilters: DietaryOptionId[],
+  ) => {
+    if (activeFilters.length === ALL_DIETARY_IDS.length) {
+      return sourceItems;
+    }
+    if (activeFilters.length === 0) {
+      return [];
+    }
+    return sourceItems.filter((item) => {
+      const tags = inferDietaryTags(item.name, item.category);
+      return tags.some((tag) => activeFilters.includes(tag));
+    });
+  };
+
+  const dietaryFilteredItems = useMemo(
+    () => filterItemsByDietary(items, selectedDietary),
+    [items, selectedDietary],
+  );
+
+  const visibleMatchedCount = useMemo(
+    () => filterItemsByDietary(scopedItems, selectedDietary).length,
+    [scopedItems, selectedDietary],
+  );
+
   const isLoading =
     isLiveMode && (categoriesQuery.isLoading || itemsQuery.isLoading);
   const hasLoadError =
@@ -231,8 +290,27 @@ export default function MenuManagementPage() {
   }, [editingItem, selectedCategoryId]);
 
   // --- Handlers ---
-  const handleCreateCategory = async (values: CategoryFormValues) => {
+  const handleSaveCategory = async (values: CategoryFormValues) => {
     if (!isLiveMode) {
+      if (editingCategory) {
+        setLocalCategories((prev) =>
+          prev.map((c) =>
+            c.id === editingCategory.id ? { ...c, name: values.name } : c,
+          ),
+        );
+        setLocalItems((prev) =>
+          prev.map((i) =>
+            i.categoryId === editingCategory.id
+              ? { ...i, category: values.name }
+              : i,
+          ),
+        );
+        setCategoryFormOpen(false);
+        setEditingCategory(null);
+        notification.success(`Category renamed to "${values.name}".`);
+        return;
+      }
+
       const newCat: MenuCategoryItem = {
         id: `cat-${Date.now()}`,
         name: values.name,
@@ -246,6 +324,17 @@ export default function MenuManagementPage() {
     }
 
     try {
+      if (editingCategory) {
+        const updated = await mutations.updateCategory.mutateAsync({
+          id: editingCategory.id,
+          input: { name: values.name },
+        });
+        setCategoryFormOpen(false);
+        setEditingCategory(null);
+        notification.success(`Category renamed to "${updated.name}".`);
+        return;
+      }
+
       const created = await mutations.createCategory.mutateAsync({
         name: values.name,
       });
@@ -449,7 +538,7 @@ export default function MenuManagementPage() {
   };
 
   return (
-    <div className="flex w-full min-h-full flex-col gap-[20px] bg-bg p-[24px] text-text">
+    <div className="flex w-full min-w-0 flex-col gap-[20px] bg-bg px-[24px] py-[20px] text-text">
       {/* 1. Summary KPI Cards & Add Category Row */}
       <section
         className="flex flex-col justify-between gap-[16px] lg:flex-row lg:items-center"
@@ -470,7 +559,10 @@ export default function MenuManagementPage() {
             variant="primary"
             leftIcon={<Plus size={16} aria-hidden="true" />}
             disabled={isLoading}
-            onClick={() => setCategoryFormOpen(true)}
+            onClick={() => {
+              setEditingCategory(null);
+              setCategoryFormOpen(true);
+            }}
             className="font-label-lg !h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary shadow-none hover:bg-primary-dark"
           >
             Add Category
@@ -514,12 +606,20 @@ export default function MenuManagementPage() {
             totalItemCount={items.length}
             isLoading={isLoading}
             onSelect={setSelectedCategoryId}
+            onEditClick={(cat) => {
+              setEditingCategory(cat);
+              setCategoryFormOpen(true);
+            }}
             onDeleteClick={(cat) => setCategoryToDelete(cat)}
             filterSlot={
               <>
                 <DietaryFilterDropdown
                   selectedFilters={selectedDietary}
-                  totalMatchingCount={items.length}
+                  optionCounts={dietaryOptionCounts}
+                  totalMatchingCount={visibleMatchedCount}
+                  previewMatchingCount={(draft) =>
+                    filterItemsByDietary(scopedItems, draft).length
+                  }
                   onApply={setSelectedDietary}
                 />
                 <Button
@@ -527,13 +627,13 @@ export default function MenuManagementPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  leftIcon={<Plus size={15} aria-hidden="true" />}
+                  leftIcon={<Plus size={16} aria-hidden="true" />}
                   disabled={isLoading}
                   onClick={() => {
                     setEditingItem(null);
                     setItemFormOpen(true);
                   }}
-                  className="font-label-md !h-[36px] shrink-0 rounded-lg border border-border bg-surface px-3.5 text-[13px] font-semibold text-text shadow-none hover:bg-surface-alt"
+                  className="font-label-md !h-[36px] shrink-0 cursor-pointer !gap-[6px] !rounded-[12px] !border-border !bg-surface !px-[14px] !text-[12px] !leading-[16px] !font-semibold !tracking-[0.02em] !text-text shadow-none hover:!border-border hover:!bg-surface-alt hover:!text-text"
                 >
                   Add Item
                 </Button>
@@ -542,7 +642,7 @@ export default function MenuManagementPage() {
           />
 
           <MenuItemList
-            items={items}
+            items={dietaryFilteredItems}
             selectedCategoryId={selectedCategoryId ?? "all"}
             selectedCategoryLabel={selectedCategory?.name}
             searchQuery={searchQuery}
@@ -567,10 +667,17 @@ export default function MenuManagementPage() {
       {/* Modals */}
       <CategoryForm
         isOpen={categoryFormOpen}
-        onClose={() => setCategoryFormOpen(false)}
-        onSubmit={handleCreateCategory}
+        initialCategory={editingCategory}
+        onClose={() => {
+          setCategoryFormOpen(false);
+          setEditingCategory(null);
+        }}
+        onSubmit={handleSaveCategory}
         existingCategoryNames={categories.map((c) => c.name)}
-        isSubmitting={mutations.createCategory.isPending}
+        isSubmitting={
+          mutations.createCategory.isPending ||
+          mutations.updateCategory.isPending
+        }
       />
 
       <CategoryDeleteModal

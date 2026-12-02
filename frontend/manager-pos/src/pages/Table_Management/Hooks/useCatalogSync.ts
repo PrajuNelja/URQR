@@ -90,9 +90,12 @@ async function fetchCatalog(
 
     const item = value as Record<string, unknown>;
 
-    if (item.available === false) {
-      continue;
-    }
+    const isAvailable = item.available !== false;
+    const resolvedStock = !isAvailable
+      ? 0
+      : typeof item.stock === "number"
+        ? item.stock
+        : undefined;
 
     const rawId = item.id;
 
@@ -137,7 +140,8 @@ async function fetchCatalog(
         typeof item.description === "string" ? item.description : "",
       // Backend returns BigDecimal price in Rupees.
       price,
-      stock: typeof item.stock === "number" ? item.stock : undefined,
+      available: isAvailable,
+      stock: resolvedStock,
       lowStockThreshold:
         typeof item.lowStockThreshold === "number"
           ? item.lowStockThreshold

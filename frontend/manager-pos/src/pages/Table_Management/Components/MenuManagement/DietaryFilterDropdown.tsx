@@ -169,7 +169,7 @@ export function DietaryFilterDropdown({
           id="dietary-filter-popover"
           role="region"
           aria-label="Dietary and Lifestyle Filter"
-          className="absolute right-0 top-full z-30 mt-2 w-[320px] overflow-hidden rounded-xl border border-border bg-surface text-text shadow-lg"
+          className="absolute right-0 top-full z-30 mt-2 w-[348px] overflow-hidden rounded-xl border border-border bg-surface text-text shadow-lg"
         >
           <div className="flex items-center justify-between gap-2 border-b border-solid border-border bg-surface-alt px-[16px] py-[12px]">
             <div className="flex min-w-0 items-center gap-[6px]">
@@ -205,7 +205,7 @@ export function DietaryFilterDropdown({
 
           <ul
             id="dietary-options-list"
-            className="m-0 max-h-72 list-none space-y-[2px] overflow-y-auto p-[8px]"
+            className="m-0 max-h-[360px] list-none space-y-[2px] overflow-y-auto p-[8px]"
           >
             {options.map((option) => {
               const checked = draftFilters.includes(option.id);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, type ReactNode } from "react";
-import { FolderOpen, Plus, Trash2 } from "lucide-react";
+import { FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "../../../../components/Buttons/Button";
 import { IconButton } from "../../../../components/Buttons/IconButton";
 import { cn } from "../../../../lib/utils";
@@ -19,6 +19,7 @@ export interface MenuCategoryListProps {
   isLoading?: boolean;
   onSelect: (categoryId: string | null) => void;
   onAddClick?: () => void;
+  onEditClick?: (category: MenuCategoryItem) => void;
   onDeleteClick?: (category: MenuCategoryItem) => void;
   filterSlot?: ReactNode;
   variant?: "card" | "bar";
@@ -34,6 +35,7 @@ export function MenuCategoryList({
   isLoading = false,
   onSelect,
   onAddClick,
+  onEditClick,
   onDeleteClick,
   filterSlot,
   variant = "card",
@@ -100,6 +102,32 @@ export function MenuCategoryList({
   );
 
   const isAllSelected = showAllOption && selectedCategoryId === null;
+
+  const editButton = onEditClick ? (
+    <IconButton
+      id="edit-active-category-btn"
+      variant="ghost"
+      size="sm"
+      label={
+        selectedCategory
+          ? `Edit ${selectedCategory.name}`
+          : "Select a category to rename"
+      }
+      disabled={!selectedCategory || isLoading}
+      icon={<Pencil size={16} aria-hidden="true" />}
+      onClick={() => {
+        if (selectedCategory) {
+          onEditClick(selectedCategory);
+        }
+      }}
+      className={cn(
+        "!h-[36px] !w-[36px] rounded-lg !border transition-colors",
+        selectedCategory
+          ? "cursor-pointer !border-border !bg-surface !text-text hover:!border-primary/40 hover:!bg-surface-alt hover:!text-primary"
+          : "!border-border !bg-surface-alt !text-text-secondary/60 opacity-75",
+      )}
+    />
+  ) : null;
 
   const deleteButton = onDeleteClick ? (
     <IconButton
@@ -246,7 +274,7 @@ export function MenuCategoryList({
     return (
       <section
         className={cn(
-          "flex flex-wrap items-center justify-between gap-[16px]",
+          "flex flex-wrap items-center justify-between gap-[16px] overflow-visible",
           className,
         )}
         aria-label="Menu Categories"
@@ -254,6 +282,7 @@ export function MenuCategoryList({
         {tabsContent}
         <div className="flex flex-wrap items-center gap-[10px]">
           {filterSlot}
+          {editButton}
           {deleteButton}
           {onAddClick && (
             <Button
@@ -295,6 +324,7 @@ export function MenuCategoryList({
 
         <div className="flex flex-wrap items-center gap-[10px]">
           {filterSlot}
+          {editButton}
           {deleteButton}
           {onAddClick && (
             <Button

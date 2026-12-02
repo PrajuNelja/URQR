@@ -84,7 +84,9 @@ export function BillingCatalog({
 
   const allSoldOut =
     filteredDishes.length > 0 &&
-    filteredDishes.every((dish) => dish.stock === 0);
+    filteredDishes.every(
+      (dish) => dish.available === false || dish.stock === 0,
+    );
 
   return (
     <Card
@@ -211,7 +213,7 @@ export function BillingCatalog({
 
             // STOCK STATUS
             const stockState =
-              availableStock === 0
+              dish.available === false || availableStock === 0
                 ? "sold-out"
                 : availableStock !== undefined &&
                     availableStock <=

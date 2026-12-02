@@ -2,6 +2,7 @@ import type { ReceiptView } from "../Components/Billing/orderApi";
 import type { ProductItem } from "@urqr/types";
 
 export interface Dish extends ProductItem {
+  available?: boolean;
   stock?: number;
   lowStockThreshold?: number;
   imageUrl?: string;

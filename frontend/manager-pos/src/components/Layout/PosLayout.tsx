@@ -43,6 +43,10 @@ export default function PosLayout() {
     pathname === "/pos/billing" ||
     pathname === "/pos/billing/";
 
+  const isMenu =
+    pathname === "/pos/menu" ||
+    pathname === "/pos/menu/";
+
   const context = useMemo(
     () => ({
       setPageHeader,
@@ -56,6 +60,8 @@ export default function PosLayout() {
     <PosLayoutContext.Provider value={context}>
       <div
         className={`dashboard-shell pos-shared-layout urqr-billing-screen${
+          isMenu ? " !h-auto min-h-screen !overflow-visible" : ""
+        }${
           sidebarCollapsed
             ? " dashboard-shell--collapsed"
             : ""
@@ -105,7 +111,9 @@ export default function PosLayout() {
           className={
             isBilling
               ? "urqr-billing-main flex-1 min-h-0 min-w-0 w-full flex flex-col h-[calc(100dvh-var(--pos-header-height,72px))] overflow-hidden"
-             : "flex-1 min-w-0 w-full overflow-y-auto"
+              : isMenu
+                ? "flex-1 min-w-0 w-full"
+                : "flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-clip"
           }
         >
           <ErrorBoundary>

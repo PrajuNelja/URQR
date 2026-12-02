@@ -1,6 +1,7 @@
 // src/components/SideBar/PosSidebar.tsx
 import "../../Styles/PosNavigation.css";
 import { useEffect, useState } from "react";
+import { UtensilsCrossed } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
@@ -101,7 +102,7 @@ export function PosSidebar({
               activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
               activeOptions={{ exact: true }}
             >
-              <PosIcon name="menu-management" size={19} aria-hidden="true" />
+              <UtensilsCrossed size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
               <span>Menu</span>
             </Link>
           )}
