@@ -671,4 +671,27 @@
   }
 }
 
+/* ============================================================
+   Day 9 Afternoon Task 1 & 2: /pos/menu Forms, Modals & Overflow Polish
+   ============================================================ */
+
+#category-modal [role="dialog"],
+.pos-menu-modal-panel {
+  max-width: min(100%, 448px);
+  border-color: var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+#category-form :is(input, select, textarea):focus-visible,
+[role="dialog"] :is(select, textarea):focus-visible {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 2px;
+}
+
+#category-modal :is(button, [role="button"]):focus-visible {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 2px;
+}
+
 
