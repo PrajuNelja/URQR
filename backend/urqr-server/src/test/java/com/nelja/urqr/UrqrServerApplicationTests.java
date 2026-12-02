@@ -814,7 +814,11 @@ class UrqrServerApplicationTests {
         return userId;
     }
 
+    private static final java.util.concurrent.atomic.AtomicInteger TEST_ROLE_SEQ = new java.util.concurrent.atomic.AtomicInteger(1);
+
     private static void insertHotelWithStaffRoles(String hotelId) throws Exception {
+        int seq = TEST_ROLE_SEQ.getAndIncrement();
+        String suffix = String.format("%02d", seq);
         try (Connection owner = DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
             owner.setAutoCommit(false);
@@ -827,7 +831,7 @@ class UrqrServerApplicationTests {
                 hotel.setObject(1, hotelId);
                 hotel.executeUpdate();
                 for (String roleName : List.of("MANAGER", "CASHIER")) {
-                    role.setString(1, roleName.equals("MANAGER") ? "MGRPLA01" : "CSRPLA01");
+                    role.setString(1, (roleName.equals("MANAGER") ? "MGRPLA" : "CSRPLA") + suffix);
                     role.setObject(2, hotelId);
                     role.setString(3, roleName);
                     role.executeUpdate();
