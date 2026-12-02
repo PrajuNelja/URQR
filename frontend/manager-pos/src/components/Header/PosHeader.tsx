@@ -42,6 +42,21 @@ export interface PosHeaderProps {
 
   isDark?: boolean;
   onToggleTheme?: () => void;
+  pathname?: string;
+}
+
+const POS_PAGE_TITLES: Record<string, string> = {
+  "/pos/billing": "Billing",
+  "/pos/dashboard": "Dashboard",
+  "/pos/menu": "Menu Management",
+};
+
+function getPosPageTitle(pathname?: string): string {
+  const raw =
+    pathname ??
+    (typeof window !== "undefined" ? window.location.pathname : "");
+  const normalized = raw.replace(/\/+$/, "") || "/";
+  return POS_PAGE_TITLES[normalized] ?? "";
 }
 
 export function PosHeader({
@@ -53,7 +68,9 @@ export function PosHeader({
   isKeyboardOpen,
   onToggleKeyboard,
   onClearSearch,
+  pathname,
 }: PosHeaderProps) {
+  const pageTitle = getPosPageTitle(pathname);
 
   const headerRef = useRef<HTMLElement>(null);
 
@@ -283,7 +300,7 @@ export function PosHeader({
             variant="solid"
             showText={true}
             label={hotelName}
-            subLabel=""
+            subLabel={pageTitle}
             className="urqr-billing-brand-logo"
           />
 

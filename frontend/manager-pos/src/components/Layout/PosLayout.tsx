@@ -63,6 +63,7 @@ export default function PosLayout() {
       >
         {/* Persistent Header (Identical across Billing & Dashboard) */}
         <PosHeader
+          pathname={pathname}
           searchText={pageHeader?.searchText ?? ""}
           onSearchChange={
             pageHeader?.onSearchChange ?? noop

@@ -92,4 +92,39 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
 
     expect(handleMenuClick).toHaveBeenCalledTimes(1);
   });
+
+  it("displays accurate page title for /pos/menu alongside /pos/billing and /pos/dashboard", () => {
+    const searchRef = createRef<HTMLInputElement>();
+    const baseProps = {
+      searchText: "",
+      onSearchChange: vi.fn(),
+      searchInputRef: searchRef,
+      onMenuClick: vi.fn(),
+      menuOpen: false,
+      isKeyboardOpen: false,
+      onToggleKeyboard: vi.fn(),
+      onClearSearch: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <PosHeader {...baseProps} pathname="/pos/menu" />
+      </QueryClientProvider>
+    );
+    expect(screen.getByText("Menu Management")).toBeDefined();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosHeader {...baseProps} pathname="/pos/billing" />
+      </QueryClientProvider>
+    );
+    expect(screen.getByText("Billing")).toBeDefined();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosHeader {...baseProps} pathname="/pos/dashboard" />
+      </QueryClientProvider>
+    );
+    expect(screen.getByText("Dashboard")).toBeDefined();
+  });
 });

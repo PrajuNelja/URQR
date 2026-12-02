@@ -58,6 +58,19 @@
   --color-pos-payment-tab-focus-ring: var(--color-primary-dark);
   --color-pos-payment-tab-focus-halo: var(--color-surface);
 
+  /* ── Menu Availability Toggle & Stock Badges (Day 9 Task 3) ── */
+  --color-pos-menu-toggle-track-off: #7A6A5A;
+  --color-pos-menu-toggle-track-on: #3F6B3A;
+  --color-pos-menu-toggle-thumb: #FFFFFF;
+  --color-pos-menu-toggle-focus: var(--color-primary-dark);
+
+  --color-pos-stock-in-bg: #EEF3E8;
+  --color-pos-stock-in-border: #A7D7A2;
+  --color-pos-stock-in-text: #3F6B3A;
+  --color-pos-stock-out-bg: #FFDAD6;
+  --color-pos-stock-out-border: #FCA5A5;
+  --color-pos-stock-out-text: #93000A;
+
   /* ── Ivory Luxe (legacy, kept for components.css) ── */
   --color-app-bg: #F8F6F0;
   --color-accent-gold: #B8893B;
@@ -194,6 +207,18 @@
   --color-pos-payment-tab-active-shadow: 0 4px 14px rgb(212 152 96 / 35%);
   --color-pos-payment-tab-focus-ring: #F5EEE0;
   --color-pos-payment-tab-focus-halo: #1C1510;
+
+  --color-pos-menu-toggle-track-off: #4A3A2E;
+  --color-pos-menu-toggle-track-on: #4C8A46;
+  --color-pos-menu-toggle-thumb: #FFFDF8;
+  --color-pos-menu-toggle-focus: #F5EEE0;
+
+  --color-pos-stock-in-bg: #192B18;
+  --color-pos-stock-in-border: #2F5E2D;
+  --color-pos-stock-in-text: #9EE299;
+  --color-pos-stock-out-bg: #3B1818;
+  --color-pos-stock-out-border: #7F1D1D;
+  --color-pos-stock-out-text: #FCA5A5;
 
   --color-app-bg: #1B1511;
   --color-accent-gold: #C99F5F;
@@ -491,3 +516,159 @@
     height: 40px !important;
   }
 }
+
+/* ============================================================
+   Day 9 Task 3: Menu Availability Toggle & IN STOCK / OUT OF STOCK Badges
+   WCAG AA contrast compliant in Light & Dark modes
+   ============================================================ */
+
+.pos-availability-toggle {
+  position: relative;
+  display: inline-flex;
+  width: 40px;
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-color: var(--color-pos-menu-toggle-track-off);
+  padding: 2px;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.pos-availability-toggle[aria-checked="true"],
+.pos-availability-toggle.pos-availability-toggle--on {
+  background-color: var(--color-pos-menu-toggle-track-on);
+}
+
+.pos-availability-toggle:focus-visible {
+  outline: 2px solid var(--color-pos-menu-toggle-focus);
+  outline-offset: 2px;
+}
+
+.pos-availability-toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pos-availability-toggle__thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: var(--color-pos-menu-toggle-thumb);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 24%);
+  transform: translateX(0);
+  transition: transform 120ms ease-out;
+}
+
+.pos-availability-toggle[aria-checked="true"] .pos-availability-toggle__thumb,
+.pos-availability-toggle.pos-availability-toggle--on .pos-availability-toggle__thumb {
+  transform: translateX(20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pos-availability-toggle,
+  .pos-availability-toggle__thumb {
+    transition: none;
+  }
+}
+
+.pos-stock-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-alt);
+  color: var(--color-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pos-stock-badge--in-stock {
+  border-color: var(--color-pos-stock-in-border);
+  background-color: var(--color-pos-stock-in-bg);
+  color: var(--color-pos-stock-in-text);
+}
+
+.pos-stock-badge--out-of-stock {
+  border-color: var(--color-pos-stock-out-border);
+  background-color: var(--color-pos-stock-out-bg);
+  color: var(--color-pos-stock-out-text);
+}
+
+/* ============================================================
+   Day 9 Task 4: /pos/menu 35% / 65% Split-Pane, Scrollbars & Empty State
+   ============================================================ */
+
+.pos-menu-split-pane {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(280px, 35%) minmax(0, 65%);
+  gap: 16px;
+}
+
+.pos-menu-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background-color: var(--color-surface);
+}
+
+.pos-menu-pane__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.pos-menu-pane__scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.pos-menu-pane__scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pos-menu-pane__scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: var(--color-border);
+}
+
+.pos-menu-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 20px;
+  text-align: center;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface-alt);
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 1024px) {
+  .pos-menu-split-pane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
