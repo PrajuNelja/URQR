@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
+import { ImagePlus, X } from "lucide-react";
 import { z } from "zod";
 
 import { Button } from "../Buttons/Button";
@@ -162,11 +163,15 @@ export function ItemForm({
       ? String(initialValues.discountPercent)
       : "0"
   );
+  const [imageUrl, setImageUrl] = useState<string | undefined>(
+    initialValues?.imageUrl
+  );
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [internalSubmitting, setInternalSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (initialValues !== prevInitialValues) {
     setPrevInitialValues(initialValues);
@@ -181,6 +186,7 @@ export function ItemForm({
         ? String(initialValues.discountPercent)
         : "0"
     );
+    setImageUrl(initialValues?.imageUrl);
     setFieldErrors({});
     setSubmitError(null);
   }
@@ -188,8 +194,21 @@ export function ItemForm({
   const gstSelectId = useId();
   const categorySelectId = useId();
   const availabilityId = useId();
+  const imageInputId = useId();
 
   const isPending = externalSubmitting || internalSubmitting;
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setImageUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -241,6 +260,7 @@ export function ItemForm({
             result.data.discountPercent === ""
               ? 0
               : Number(result.data.discountPercent),
+          ...(imageUrl ? { imageUrl } : {}),
         })
       );
     } catch (err) {
@@ -377,20 +397,75 @@ export function ItemForm({
       className={`flex flex-col gap-4 ${className}`.trim()}
     >
       {isOpen === undefined ? (
-        <div className="border-b border-border pb-3">
+        <div className="flex items-center justify-between border-b border-border pb-3">
           <h2
             className="text-xl font-semibold text-text"
             style={{ fontFamily: "'Alata', var(--font-sans)" }}
           >
             {isEditMode ? "Edit Menu Item" : "Add Menu Item"}
           </h2>
-          <p className="mt-1 text-xs text-text-secondary">
-            Fields marked with <span className="text-error">*</span> are required.
-          </p>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isPending}
+            aria-label="Close"
+            className="rounded-[var(--radius-md)] p-1.5 text-text-secondary hover:bg-surface-alt hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
       ) : null}
 
       {submitError ? <Alert type="error">{submitError}</Alert> : null}
+
+      {/* Product Image Upload Dropzone */}
+      <div className="relative">
+        <input
+          ref={fileInputRef}
+          id={imageInputId}
+          type="file"
+          accept="image/*"
+          disabled={isPending}
+          onChange={handleImageChange}
+          aria-label="Upload product image"
+          className="sr-only"
+        />
+        <label
+          htmlFor={imageInputId}
+          className="group relative flex h-40 w-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface-alt transition-colors hover:border-primary/60"
+        >
+          {imageUrl ? (
+            <img
+              src={imageUrl}
+              alt={name ? `${name} preview` : "Product preview"}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex flex-col items-center gap-2 text-text-secondary">
+              <ImagePlus size={24} aria-hidden="true" />
+              <span className="text-xs font-semibold tracking-wider uppercase">
+                UPLOAD PRODUCT IMAGE
+              </span>
+            </div>
+          )}
+        </label>
+        {imageUrl ? (
+          <button
+            type="button"
+            onClick={() => {
+              setImageUrl(undefined);
+              if (fileInputRef.current) {
+                fileInputRef.current.value = "";
+              }
+            }}
+            disabled={isPending}
+            aria-label="Remove product image"
+            className="absolute right-2.5 top-2.5 rounded-full bg-surface/90 p-1.5 text-text shadow-sm border border-border hover:bg-surface"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
 
       {/* Item Name */}
       <InputField
@@ -410,55 +485,7 @@ export function ItemForm({
         required
       />
 
-      {/* Price in INR & Discount (%) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <InputField
-          label="Price (INR) *"
-          name="priceInr"
-          type="text"
-          inputMode="decimal"
-          value={priceInr}
-          onChange={(e) => {
-            setPriceInr(e.target.value);
-            if (fieldErrors.priceInr) {
-              setFieldErrors((prev) => ({ ...prev, priceInr: undefined }));
-            }
-          }}
-          placeholder="0.00"
-          leftIcon={
-            <span className="text-sm font-mono font-semibold text-text-secondary">
-              ₹
-            </span>
-          }
-          className="font-mono"
-          error={fieldErrors.priceInr}
-          disabled={isPending}
-          required
-        />
-
-        <InputField
-          label="Discount (%)"
-          name="discountPercent"
-          type="text"
-          inputMode="decimal"
-          value={discountPercent}
-          onChange={(e) => {
-            setDiscountPercent(e.target.value);
-            if (fieldErrors.discountPercent) {
-              setFieldErrors((prev) => ({
-                ...prev,
-                discountPercent: undefined,
-              }));
-            }
-          }}
-          placeholder="0"
-          className="font-mono"
-          error={fieldErrors.discountPercent}
-          disabled={isPending}
-        />
-      </div>
-
-      {/* Category & GST Selectors */}
+      {/* Category & Price (₹) — matching specification order */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className={FIELD_WRAPPER}>
           <label htmlFor={categorySelectId} className={FIELD_LABEL}>
@@ -500,6 +527,33 @@ export function ItemForm({
           ) : null}
         </div>
 
+        <InputField
+          label="Price (₹) *"
+          name="priceInr"
+          type="text"
+          inputMode="decimal"
+          value={priceInr}
+          onChange={(e) => {
+            setPriceInr(e.target.value);
+            if (fieldErrors.priceInr) {
+              setFieldErrors((prev) => ({ ...prev, priceInr: undefined }));
+            }
+          }}
+          placeholder="18.00"
+          leftIcon={
+            <span className="text-sm font-mono font-semibold text-text-secondary">
+              ₹
+            </span>
+          }
+          className="font-mono"
+          error={fieldErrors.priceInr}
+          disabled={isPending}
+          required
+        />
+      </div>
+
+      {/* GST Rate & Discount (%) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className={FIELD_WRAPPER}>
           <label htmlFor={gstSelectId} className={FIELD_LABEL}>
             GST Rate *
@@ -538,10 +592,31 @@ export function ItemForm({
             </span>
           ) : null}
         </div>
+
+        <InputField
+          label="Discount (%)"
+          name="discountPercent"
+          type="text"
+          inputMode="decimal"
+          value={discountPercent}
+          onChange={(e) => {
+            setDiscountPercent(e.target.value);
+            if (fieldErrors.discountPercent) {
+              setFieldErrors((prev) => ({
+                ...prev,
+                discountPercent: undefined,
+              }));
+            }
+          }}
+          placeholder="0"
+          className="font-mono"
+          error={fieldErrors.discountPercent}
+          disabled={isPending}
+        />
       </div>
 
       {/* Availability Switch */}
-      <div className="flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-border bg-surface-alt px-3.5 py-3">
+      <div className="flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-border bg-surface-alt px-3.5 py-2.5">
         <div className="flex flex-col">
           <label
             htmlFor={availabilityId}
@@ -585,7 +660,7 @@ export function ItemForm({
       </div>
 
       {/* Actions */}
-      <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
+      <div className="flex items-center justify-end gap-3 pt-2">
         <Button
           type="button"
           variant="outline"
@@ -600,7 +675,7 @@ export function ItemForm({
           isLoading={isPending}
           disabled={isPending}
         >
-          {isEditMode ? "Save Changes" : "Add Item"}
+          {isEditMode ? "Save Changes" : "Save Item"}
         </Button>
       </div>
     </form>
@@ -622,7 +697,7 @@ export function ItemForm({
   }
 
   return (
-    <div className="w-full max-w-xl rounded-[var(--radius-modal)] border border-border bg-surface p-5 sm:p-6">
+    <div className="w-full max-w-md rounded-[var(--radius-2xl)] border border-border bg-surface p-5 sm:p-6">
       {formContent}
     </div>
   );

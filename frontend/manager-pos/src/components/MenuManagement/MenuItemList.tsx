@@ -210,18 +210,25 @@ export function MenuItemList({
         const effectiveAvailable = resolveEffectiveAvailable(item);
         return (
           <div className="flex items-center gap-[14px] min-w-0">
-            <div className="w-[44px] h-[44px] rounded bg-[#FAF3E6] border border-dashed border-[#E4D8C3] flex items-center justify-center shrink-0">
-              <span className="text-xs font-semibold text-[#7A6A5A]">
-                IMG
-              </span>
+            <div className="w-[44px] h-[44px] rounded bg-[#FAF3E6] border border-dashed border-[#E4D8C3] flex items-center justify-center shrink-0 overflow-hidden">
+              {item.imageUrl ? (
+                <img
+                  src={item.imageUrl}
+                  alt={item.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-xs font-semibold text-[#7A6A5A]">
+                  IMG
+                </span>
+              )}
             </div>
-            <div className="min-w-0 flex items-center gap-2 whitespace-normal">
+            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2 whitespace-normal">
               <span
-                className={`text-sm font-semibold ${
-                  effectiveAvailable
-                    ? "text-[#3B2A1E]"
-                    : "text-[#7A6A5A] line-through"
-                }`}
+                className={`min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold ${effectiveAvailable
+                  ? "text-[#3B2A1E]"
+                  : "text-[#7A6A5A] line-through"
+                  }`}
               >
                 {item.name}
               </span>
@@ -241,6 +248,7 @@ export function MenuItemList({
     {
       key: "category",
       header: "Category",
+      width: "140px",
       render: (item) => (
         <span className="inline-flex px-2.5 py-1 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-xs font-semibold text-[#7A6A5A] whitespace-nowrap">
           {item.category}
@@ -250,13 +258,13 @@ export function MenuItemList({
     {
       key: "price",
       header: "Price",
+      width: "120px",
       render: (item) => {
         const effectiveAvailable = resolveEffectiveAvailable(item);
         return (
           <span
-            className={`font-mono text-[13px] font-medium tabular-nums whitespace-nowrap ${
-              effectiveAvailable ? "text-[#3B2A1E]" : "text-[#7A6A5A]"
-            }`}
+            className={`font-mono text-[13px] font-medium tabular-nums whitespace-nowrap ${effectiveAvailable ? "text-[#3B2A1E]" : "text-[#7A6A5A]"
+              }`}
             data-testid={`menu-item-price-${item.id}`}
           >
             {formatINR(resolvePricePaise(item))}
@@ -267,6 +275,7 @@ export function MenuItemList({
     {
       key: "availability",
       header: "Availability",
+      width: showMetaBadges ? "175px" : "115px",
       render: (item) => {
         const key = String(item.id);
         const isToggling =
@@ -285,9 +294,8 @@ export function MenuItemList({
               aria-label={`Toggle availability for ${item.name}`}
               disabled={rowDisabled || isToggling}
               onClick={() => void handleToggle(item)}
-              className={`pos-availability-toggle ${
-                effectiveAvailable ? "pos-availability-toggle--on" : ""
-              }`}
+              className={`pos-availability-toggle ${effectiveAvailable ? "pos-availability-toggle--on" : ""
+                }`}
             >
               <span
                 aria-hidden="true"
@@ -301,15 +309,15 @@ export function MenuItemList({
                 style={
                   effectiveAvailable
                     ? {
-                        backgroundColor: "var(--color-pos-stock-in-bg)",
-                        borderColor: "var(--color-pos-stock-in-border)",
-                        color: "var(--color-pos-stock-in-text)",
-                      }
+                      backgroundColor: "var(--color-pos-stock-in-bg)",
+                      borderColor: "var(--color-pos-stock-in-border)",
+                      color: "var(--color-pos-stock-in-text)",
+                    }
                     : {
-                        backgroundColor: "var(--color-pos-stock-out-bg)",
-                        borderColor: "var(--color-pos-stock-out-border)",
-                        color: "var(--color-pos-stock-out-text)",
-                      }
+                      backgroundColor: "var(--color-pos-stock-out-bg)",
+                      borderColor: "var(--color-pos-stock-out-border)",
+                      color: "var(--color-pos-stock-out-text)",
+                    }
                 }
               >
                 {effectiveAvailable ? "IN STOCK" : "OUT OF STOCK"}
@@ -389,7 +397,7 @@ export function MenuItemList({
           : "No menu items in this category"
       }
       emptyIcon={<UtensilsCrossed size={24} className="text-text-secondary" />}
-      className="!overflow-visible rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:!whitespace-normal"
+      className="max-h-[calc(100vh-310px)] overflow-y-auto overflow-x-auto rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:table-fixed [&>table]:!whitespace-normal"
     />
   );
 
