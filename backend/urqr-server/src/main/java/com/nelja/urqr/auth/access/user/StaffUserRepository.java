@@ -2,7 +2,6 @@ package com.nelja.urqr.auth.access.user;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface StaffUserRepository extends JpaRepository<StaffUser, String> {
@@ -11,5 +10,5 @@ public interface StaffUserRepository extends JpaRepository<StaffUser, String> {
     Optional<StaffUser> findByIdAndHotelId(String id, String hotelId);
     boolean existsByHotelIdAndUsernameIgnoreCase(String hotelId, String username);
     boolean existsByUsernameIgnoreCase(String username);
-    long countByHotelIdAndRoleIdAndStatus(String hotelId, UUID roleId, String status);
+    long countByHotelIdAndRoleIdAndStatus(String hotelId, String roleId, String status);
 }

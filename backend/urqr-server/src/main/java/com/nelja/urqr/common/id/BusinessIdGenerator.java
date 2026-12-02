@@ -39,6 +39,18 @@ public class BusinessIdGenerator {
         return next(rolePrefix + hotelPrefix(hotelId), 2);
     }
 
+    public String nextRoleId(String hotelId, String roleName) {
+        String rolePrefix = switch (roleName == null ? "" : roleName.trim().toUpperCase(Locale.ROOT)) {
+            case "MANAGER" -> "MGR";
+            case "CASHIER" -> "CSR";
+            case "COOK", "COOKER" -> "CKR";
+            case "WAITER" -> "WTR";
+            default -> throw new IllegalArgumentException("Unsupported staff role for ID generation");
+        };
+        String visiblePrefix = rolePrefix + hotelPrefix(hotelId);
+        return next("ROLE" + visiblePrefix, visiblePrefix, 2);
+    }
+
     public String nextCategoryId(String hotelId) {
         return next("CAT" + hotelPrefix(hotelId), 3);
     }
@@ -52,8 +64,12 @@ public class BusinessIdGenerator {
         return next(prefix, 4);
     }
 
-    public String nextOrderItemId(String hotelId) {
-        return next("OI" + hotelPrefix(hotelId), 3);
+    public String nextOrderItemId(String orderId) {
+        if (orderId == null || orderId.isBlank() || orderId.length() > 62) {
+            throw new IllegalArgumentException("A valid order ID is required to generate an order-item ID");
+        }
+        String prefix = "OI" + orderId;
+        return next(prefix, 3);
     }
 
     public String nextAuditId(String hotelId) {
@@ -74,11 +90,15 @@ public class BusinessIdGenerator {
     }
 
     private String next(String prefix, int minimumDigits) {
-        Long sequence = jdbc.queryForObject(NEXT_VALUE_SQL, Long.class, prefix);
+        return next(prefix, prefix, minimumDigits);
+    }
+
+    private String next(String sequenceKey, String visiblePrefix, int minimumDigits) {
+        Long sequence = jdbc.queryForObject(NEXT_VALUE_SQL, Long.class, sequenceKey);
         if (sequence == null || sequence < 1) {
             throw new IllegalStateException("Could not allocate a business ID");
         }
-        return prefix + String.format(Locale.ROOT, "%0" + minimumDigits + "d", sequence);
+        return visiblePrefix + String.format(Locale.ROOT, "%0" + minimumDigits + "d", sequence);
     }
 
     private String hotelPrefix(String hotelId) {

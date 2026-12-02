@@ -96,7 +96,7 @@ class PosOrderServiceTest {
 
         lenient().when(outbox.enqueue(eq(HOTEL_ID), any(), any(), any(), any())).thenReturn(UUID.randomUUID());
         lenient().when(ids.nextOrderId(HOTEL_ID)).thenReturn("GRA202611280001");
-        lenient().when(ids.nextOrderItemId(HOTEL_ID)).thenReturn("OIGRA001");
+        lenient().when(ids.nextOrderItemId("GRA202611280001")).thenReturn("OIGRA202611280001001");
         lenient().when(ids.nextPaymentId(eq(HOTEL_ID), any())).thenReturn("CASHGRA20261128001");
         lenient().when(payments.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(ids.nextReceiptId(HOTEL_ID)).thenReturn("RPTGRA20261128001");
@@ -107,7 +107,7 @@ class PosOrderServiceTest {
         when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
         when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
 
-        OrderItem lineItem = new OrderItem("OIGRA001", HOTEL_ID, "GRA202611280001", ITEM_ID, "Masala Dosa",
+        OrderItem lineItem = new OrderItem("OIGRA202611280001001", HOTEL_ID, "GRA202611280001", ITEM_ID, "Masala Dosa",
                 new BigDecimal("120.00"), 2, BigDecimal.ZERO, new BigDecimal("6.00"),
                 new BigDecimal("6.00"), BigDecimal.ZERO, new BigDecimal("252.00"));
         when(lines.findAllByHotelIdAndOrderIdOrderById(eq(HOTEL_ID), any())).thenReturn(List.of(lineItem));

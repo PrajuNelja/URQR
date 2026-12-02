@@ -17,7 +17,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -88,7 +87,7 @@ public class StaffUserController {
     @GetMapping
     public List<UserDto> list(@AuthenticationPrincipal Jwt jwt) {
         String hotelId = tenant.hotelId(jwt);
-        Map<UUID, Role> roleById = new HashMap<>();
+        Map<String, Role> roleById = new HashMap<>();
         roles.findAllByHotelIdOrderByName(hotelId).forEach(role -> roleById.put(role.getId(), role));
         return users.findAllByHotelIdOrderByUsername(hotelId).stream()
                 .map(user -> dto(user, Optional.ofNullable(roleById.get(user.getRoleId()))
@@ -161,7 +160,7 @@ public class StaffUserController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 
-    private Role requestedRole(UUID id, String hotelId) {
+    private Role requestedRole(String id, String hotelId) {
         Role role = findRole(id, hotelId);
         if (!HotelStaffRole.supports(role.getName())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported hotel staff role");
@@ -169,7 +168,7 @@ public class StaffUserController {
         return role;
     }
 
-    private Role findRole(UUID id, String hotelId) {
+    private Role findRole(String id, String hotelId) {
         return roles.findByIdAndHotelId(id, hotelId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Role not found in this hotel"));
@@ -182,8 +181,8 @@ public class StaffUserController {
 
     public record CreateUser(@NotBlank @jakarta.validation.constraints.Email @Size(max = 254) String username,
             @NotBlank String password,
-            @NotNull UUID roleId) { }
-    public record UpdateUser(UUID roleId, String password) { }
+            @NotNull String roleId) { }
+    public record UpdateUser(String roleId, String password) { }
     public record Status(boolean active) { }
-    public record UserDto(String id, String username, String status, UUID roleId, String role, Instant createdAt) { }
+    public record UserDto(String id, String username, String status, String roleId, String role, Instant createdAt) { }
 }

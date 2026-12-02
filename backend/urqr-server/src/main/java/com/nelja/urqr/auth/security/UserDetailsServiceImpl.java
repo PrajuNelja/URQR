@@ -2,7 +2,6 @@ package com.nelja.urqr.auth.security;
 
 import com.nelja.urqr.auth.access.user.StaffUserRepository;
 import com.nelja.urqr.auth.access.role.RoleRepository;
-import java.util.UUID;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;

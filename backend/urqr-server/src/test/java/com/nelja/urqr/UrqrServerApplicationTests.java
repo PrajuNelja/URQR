@@ -753,7 +753,7 @@ class UrqrServerApplicationTests {
     }
 
     private static String insertHotelWithPaidOrder(String hotelId) throws Exception {
-        UUID roleId = UUID.randomUUID();
+        String roleId = "MGRHOT01";
         String userId = "MGRHOT01";
         String date = DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(java.time.Instant.now());
         String orderPrefix = "HOT" + date;
@@ -782,12 +782,12 @@ class UrqrServerApplicationTests {
                             """)) {
                 hotel.setObject(1, hotelId);
                 hotel.executeUpdate();
-                role.setObject(1, roleId);
+                role.setString(1, roleId);
                 role.setObject(2, hotelId);
                 role.executeUpdate();
                 user.setString(1, userId);
                 user.setObject(2, hotelId);
-                user.setObject(3, roleId);
+                user.setString(3, roleId);
                 user.executeUpdate();
                 order.setString(1, orderId);
                 order.setObject(2, hotelId);
@@ -827,7 +827,7 @@ class UrqrServerApplicationTests {
                 hotel.setObject(1, hotelId);
                 hotel.executeUpdate();
                 for (String roleName : List.of("MANAGER", "CASHIER")) {
-                    role.setObject(1, UUID.randomUUID());
+                    role.setString(1, roleName.equals("MANAGER") ? "MGRPLA01" : "CSRPLA01");
                     role.setObject(2, hotelId);
                     role.setString(3, roleName);
                     role.executeUpdate();
@@ -838,7 +838,7 @@ class UrqrServerApplicationTests {
     }
 
     private static String insertHotelWithMenuItem(String hotelId) throws Exception {
-        UUID roleId = UUID.randomUUID();
+        String roleId = "MGRLOA01";
         String userId = "MGRLOA01";
         String categoryId = "CATLOA001";
         String menuItemId = "FOOLOA0001";
@@ -863,12 +863,12 @@ class UrqrServerApplicationTests {
                     """)) {
                 hotel.setObject(1, hotelId);
                 hotel.executeUpdate();
-                role.setObject(1, roleId);
+                role.setString(1, roleId);
                 role.setObject(2, hotelId);
                 role.executeUpdate();
                 user.setString(1, userId);
                 user.setObject(2, hotelId);
-                user.setObject(3, roleId);
+                user.setString(3, roleId);
                 user.executeUpdate();
                 category.setString(1, categoryId);
                 category.setObject(2, hotelId);

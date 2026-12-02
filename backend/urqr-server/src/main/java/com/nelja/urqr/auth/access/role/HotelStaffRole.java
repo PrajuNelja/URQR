@@ -27,4 +27,8 @@ public enum HotelStaffRole {
         String normalized = normalize(name);
         return COOK.name().equals(normalized) || WAITER.name().equals(normalized);
     }
+
+    public static boolean managerCanCreateRole(String name) {
+        return CASHIER.name().equals(normalize(name)) || managerCreatedRole(name);
+    }
 }

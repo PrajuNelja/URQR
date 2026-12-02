@@ -56,8 +56,8 @@ class PlatformHotelStaffControllerTest {
 
     @Test
     void createsSeveralManagerAndCashierAccountsForTheSameHotel() {
-        UUID managerRoleId = UUID.randomUUID();
-        UUID cashierRoleId = UUID.randomUUID();
+        String managerRoleId = "MGRTES01";
+        String cashierRoleId = "CSRTES01";
         Role managerRole = mock(Role.class);
         Role cashierRole = mock(Role.class);
         when(managerRole.getId()).thenReturn(managerRoleId);

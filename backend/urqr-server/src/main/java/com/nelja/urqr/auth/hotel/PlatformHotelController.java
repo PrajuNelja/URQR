@@ -85,8 +85,8 @@ public class PlatformHotelController {
         }
         Hotel hotel = hotels.save(Hotel.create(hotelId, request.hotelName(), request.currency(), request.timezone(),
                 request.dayCutoff(), request.receiptDetails()));
-        Role manager = roles.save(new Role(hotel.getId(), "MANAGER"));
-        roles.save(new Role(hotel.getId(), "CASHIER"));
+        Role manager = roles.save(new Role(businessIds.nextRoleId(hotel.getId(), "MANAGER"), hotel.getId(), "MANAGER"));
+        roles.save(new Role(businessIds.nextRoleId(hotel.getId(), "CASHIER"), hotel.getId(), "CASHIER"));
         StaffUser managerUser;
         try {
             managerUser = users.saveAndFlush(new StaffUser(businessIds.nextStaffId(hotel.getId(), "MANAGER"), hotel.getId(), manager.getId(),

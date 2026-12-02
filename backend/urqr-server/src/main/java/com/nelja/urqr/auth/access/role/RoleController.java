@@ -1,44 +1,98 @@
 package com.nelja.urqr.auth.access.role;
-import org.springframework.transaction.annotation.Transactional;import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import com.nelja.urqr.auth.audit.AuditService; import com.nelja.urqr.auth.security.CurrentHotel; import com.nelja.urqr.auth.security.RedisAuthStateService; import jakarta.validation.Valid; import jakarta.validation.constraints.NotBlank; import jakarta.validation.constraints.Size; import java.util.*; import org.springframework.security.access.prepost.PreAuthorize; import org.springframework.security.oauth2.jwt.Jwt; import org.springframework.security.core.annotation.AuthenticationPrincipal; import org.springframework.web.bind.annotation.*;
+
+import com.nelja.urqr.auth.audit.AuditService;
+import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.auth.security.RedisAuthStateService;
+import com.nelja.urqr.common.id.BusinessIdGenerator;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
 @RestController
 @RequestMapping("/api/v1/roles")
 @PreAuthorize("hasRole('MANAGER')")
-@Transactional @SecurityRequirement(name="bearerAuth")
+@Transactional
+@SecurityRequirement(name = "bearerAuth")
 public class RoleController {
- private final RoleRepository roles;
- private final CurrentHotel tenant;
- private final AuditService audit;
- private final RedisAuthStateService authState;
- public RoleController(RoleRepository r,CurrentHotel t,AuditService a,RedisAuthStateService authState){
-     roles=r;
-     tenant=t;
-     audit=a;
-     this.authState=authState;
- }
-  @PostMapping
-  public RoleDto create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody RoleRequest x){
-   String name=HotelStaffRole.normalize(x.name());
-   if(!HotelStaffRole.managerCreatedRole(name))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Managers can create COOK or WAITER roles; MANAGER and CASHIER are provisioned with the hotel");
-   String h = tenant.hotelId(jwt);Role role=roles.save(new Role(h,name));audit.record(h,tenant.userId(jwt),"ROLE_CREATED","Role",role.getId().toString(),null,role.getName());return dto(role);}
- @GetMapping public List<RoleDto> list(@AuthenticationPrincipal Jwt jwt){
-     return roles.findAllByHotelIdOrderByName(tenant.hotelId(jwt)).stream().map(RoleController::dto).toList();
- }
-  @PatchMapping("/{id}")
-  public RoleDto rename(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id,@Valid @RequestBody RoleRequest x){
-     String h = tenant.hotelId(jwt);Role r=roles.findByIdAndHotelId(id,h).orElseThrow(()->new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Role not found"));
-     String old=r.getName();
-     if(HotelStaffRole.supports(old))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Supported staff roles cannot be renamed");
-     String name=HotelStaffRole.normalize(x.name());
-     if(!HotelStaffRole.managerCreatedRole(name))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Custom roles can only be renamed to COOK or WAITER");
-     r.rename(name);
-     roles.save(r);
-     authState.invalidateHotelAuthorization(h);
-     audit.record(h,tenant.userId(jwt),"ROLE_RENAMED","Role",id.toString(),old,r.getName());
-     return dto(r);
- }
- private static RoleDto dto(Role r){
-     return new RoleDto(r.getId(),r.getName());
- }public record RoleRequest(@NotBlank @Size(max=50)String name){}
-    public record RoleDto(UUID id,String name){}
+    private final RoleRepository roles;
+    private final CurrentHotel tenant;
+    private final AuditService audit;
+    private final RedisAuthStateService authState;
+    private final BusinessIdGenerator ids;
+
+    public RoleController(RoleRepository roles, CurrentHotel tenant, AuditService audit,
+            RedisAuthStateService authState, BusinessIdGenerator ids) {
+        this.roles = roles;
+        this.tenant = tenant;
+        this.audit = audit;
+        this.authState = authState;
+        this.ids = ids;
+    }
+
+    @PostMapping
+    public RoleDto create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody RoleRequest request) {
+        String name = HotelStaffRole.normalize(request.name());
+        if (!HotelStaffRole.managerCanCreateRole(name)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Managers can create CASHIER, COOK or WAITER roles; MANAGER is provisioned with the hotel");
+        }
+        String hotelId = tenant.hotelId(jwt);
+        if (roles.existsByHotelIdAndName(hotelId, name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Role already exists in this hotel");
+        }
+        Role role = roles.save(new Role(ids.nextRoleId(hotelId, name), hotelId, name));
+        audit.record(hotelId, tenant.userId(jwt), "ROLE_CREATED", "Role", role.getId(), null, role.getName());
+        return dto(role);
+    }
+
+    @GetMapping
+    public List<RoleDto> list(@AuthenticationPrincipal Jwt jwt) {
+        return roles.findAllByHotelIdOrderByName(tenant.hotelId(jwt)).stream()
+                .map(RoleController::dto)
+                .toList();
+    }
+
+    @PatchMapping("/{id}")
+    public RoleDto rename(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+            @Valid @RequestBody RoleRequest request) {
+        String hotelId = tenant.hotelId(jwt);
+        Role role = roles.findByIdAndHotelId(id, hotelId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Role not found"));
+        String previousName = role.getName();
+        if (HotelStaffRole.supports(previousName)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Supported staff roles cannot be renamed");
+        }
+        String name = HotelStaffRole.normalize(request.name());
+        if (!HotelStaffRole.managerCreatedRole(name)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Custom roles can only be renamed to COOK or WAITER");
+        }
+        role.rename(name);
+        roles.save(role);
+        authState.invalidateHotelAuthorization(hotelId);
+        audit.record(hotelId, tenant.userId(jwt), "ROLE_RENAMED", "Role", id, previousName, role.getName());
+        return dto(role);
+    }
+
+    private static RoleDto dto(Role role) {
+        return new RoleDto(role.getId(), role.getName());
+    }
+
+    public record RoleRequest(@NotBlank @Size(max = 50) String name) { }
+    public record RoleDto(String id, String name) { }
 }

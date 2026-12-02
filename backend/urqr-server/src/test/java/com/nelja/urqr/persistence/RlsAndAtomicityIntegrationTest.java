@@ -101,7 +101,7 @@ class RlsAndAtomicityIntegrationTest {
     @Test
     void orderItemsPaymentsAndOutboxRollbackTogether() throws Exception {
         String hotel = UUID.randomUUID().toString();
-        UUID role = UUID.randomUUID();
+        String role = "MGRATO01";
         String user = "MGRATO01";
         String category = "CATATO001";
         String menuItem = "FOOATO0001";
@@ -123,11 +123,11 @@ class RlsAndAtomicityIntegrationTest {
                     "INSERT INTO menu_item(id,hotel_id,category_id,name,price,available,active) VALUES (?,?,?,?,100,true,true)")) {
                 insertHotel.setObject(1, hotel); insertHotel.setString(2, "Atomic Hotel");
                 insertHotel.setString(3, "INR"); insertHotel.executeUpdate();
-                insertRole.setObject(1, role); insertRole.setObject(2, hotel);
+                insertRole.setString(1, role); insertRole.setObject(2, hotel);
                 insertRole.setString(3, "MANAGER"); insertRole.executeUpdate();
                 insertUser.setString(1, user); insertUser.setObject(2, hotel);
                 insertUser.setString(3, "manager"); insertUser.setString(4, "hash");
-                insertUser.setObject(5, role); insertUser.executeUpdate();
+                insertUser.setString(5, role); insertUser.executeUpdate();
                 insertCategory.setString(1, category); insertCategory.setObject(2, hotel);
                 insertCategory.setString(3, "Food"); insertCategory.executeUpdate();
                 insertItem.setString(1, menuItem); insertItem.setObject(2, hotel);
