@@ -32,6 +32,8 @@ export interface ItemFormProps {
   isOpen?: boolean;
   /** Optional external pending flag. */
   isSubmitting?: boolean;
+  /** Layout variant: 'reference' matches the compact HTML modal (image, name, category, price). */
+  variant?: "default" | "reference";
   className?: string;
 }
 
@@ -129,9 +131,11 @@ export function ItemForm({
   onCancel,
   isOpen,
   isSubmitting: externalSubmitting = false,
+  variant = "default",
   className = "",
 }: ItemFormProps) {
   const isEditMode = Boolean(initialValues?.id);
+  const isReference = variant === "reference";
 
   const categoryOptions = useMemo(
     () =>
@@ -251,7 +255,121 @@ export function ItemForm({
     }
   };
 
-  const formContent = (
+  const referenceCategorySelect = (
+    <div className={FIELD_WRAPPER}>
+      <label htmlFor={categorySelectId} className="block text-xs font-semibold text-[#3B2A1E] mb-1">
+        Category
+      </label>
+      <select
+        id={categorySelectId}
+        name="categoryId"
+        value={categoryId}
+        onChange={(e) => {
+          setCategoryId(e.target.value);
+          if (fieldErrors.categoryId) {
+            setFieldErrors((prev) => ({ ...prev, categoryId: undefined }));
+          }
+        }}
+        disabled={isPending}
+        aria-invalid={Boolean(fieldErrors.categoryId)}
+        aria-describedby={
+          fieldErrors.categoryId ? `${categorySelectId}-error` : undefined
+        }
+        className={[
+          INPUT_BASE,
+          INPUT_VARIANTS[fieldErrors.categoryId ? "error" : "default"],
+          "!h-10 !rounded-md !bg-white !border-[#E4D8C3] cursor-pointer",
+        ].join(" ")}
+      >
+        <option value="">Select category</option>
+        {categoryOptions.map((cat) => (
+          <option key={cat.value} value={cat.value}>
+            {cat.label}
+          </option>
+        ))}
+      </select>
+      {fieldErrors.categoryId ? (
+        <span id={`${categorySelectId}-error`} className={FIELD_ERROR}>
+          {fieldErrors.categoryId}
+        </span>
+      ) : null}
+    </div>
+  );
+
+  const formContent = isReference ? (
+    <form
+      id="item-form"
+      onSubmit={(e) => void handleSubmit(e)}
+      noValidate
+      aria-label={isEditMode ? "Edit Menu Item Form" : "Add Menu Item Form"}
+      className={`flex flex-col gap-[16px] ${className}`.trim()}
+    >
+      {submitError ? <Alert type="error">{submitError}</Alert> : null}
+
+      <InputField
+        label="Item Name"
+        name="name"
+        fieldSize="sm"
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          if (fieldErrors.name) {
+            setFieldErrors((prev) => ({ ...prev, name: undefined }));
+          }
+        }}
+        placeholder="e.g. Paneer Tikka"
+        maxLength={160}
+        error={fieldErrors.name}
+        disabled={isPending}
+        required
+      />
+
+      <div className="grid grid-cols-2 gap-[16px]">
+        {referenceCategorySelect}
+
+        <InputField
+          label="Price (₹)"
+          name="priceInr"
+          type="text"
+          inputMode="decimal"
+          fieldSize="sm"
+          value={priceInr}
+          onChange={(e) => {
+            setPriceInr(e.target.value);
+            if (fieldErrors.priceInr) {
+              setFieldErrors((prev) => ({ ...prev, priceInr: undefined }));
+            }
+          }}
+          placeholder="18.00"
+          className="font-mono"
+          error={fieldErrors.priceInr}
+          disabled={isPending}
+          required
+        />
+      </div>
+
+      <div className="flex items-center justify-end gap-[8px] pt-[12px] border-t border-[#E4D8C3]">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          disabled={isPending}
+          className="rounded-md border border-[#E4D8C3] bg-[#FFFDF8] text-[#3B2A1E] hover:bg-[#FAF3E6] shadow-none"
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          isLoading={isPending}
+          disabled={isPending}
+          className="rounded-md bg-[#8B5E3C] text-white hover:bg-[#5C3D26] shadow-none"
+        >
+          Save Item
+        </Button>
+      </div>
+    </form>
+  ) : (
     <form
       onSubmit={(e) => void handleSubmit(e)}
       noValidate
@@ -494,7 +612,7 @@ export function ItemForm({
         isOpen={isOpen}
         onClose={onCancel}
         title={isEditMode ? "Edit Menu Item" : "Add Menu Item"}
-        size="lg"
+        size={isReference ? "md" : "lg"}
         closeOnBackdrop={!isPending}
         closeOnEscape={!isPending}
       >
