@@ -85,6 +85,10 @@ class PaymentSwaggerHttpEndToEndTest {
 
         JsonNode openApi = getJson(base, "/v3/api-docs", null);
         assertTrue(openApi.path("paths").path("/api/v1/orders/{orderId}/payments").has("post"));
+        assertEquals("boolean",
+                openApi.at("/components/schemas/CancelRequest/properties/refundConfirmed/type").asText());
+        assertTrue(openApi.toString().contains("\"refundStatus\""));
+        assertTrue(openApi.toString().contains("\"REFUNDED\""));
         List<String> methods = objectMapper.convertValue(
                 openApi.at("/components/schemas/PaymentRequest/properties/method/enum"),
                 objectMapper.getTypeFactory().constructCollectionType(List.class, String.class));
@@ -112,6 +116,13 @@ class PaymentSwaggerHttpEndToEndTest {
         JsonNode managerLogin = postJson(base, "/api/v1/auth/login", null,
                 Map.of("username", managerUsername, "password", managerPassword), 200);
         String managerToken = managerLogin.path("accessToken").asText();
+        String cashierUsername = "payment-e2e-cashier-" + suffix + "@example.test";
+        String cashierPassword = "CashierPassword@123";
+        postJson(base, "/api/v1/platform/hotels/" + provisioned.path("hotelId").asText() + "/users",
+                platformToken, Map.of("username", cashierUsername, "password", cashierPassword, "role", "CASHIER"), 201);
+        JsonNode cashierLogin = postJson(base, "/api/v1/auth/login", null,
+                Map.of("username", cashierUsername, "password", cashierPassword), 200);
+        String cashierToken = cashierLogin.path("accessToken").asText();
 
         JsonNode category = postJson(base, "/api/v1/menu/categories", managerToken,
                 Map.of("name", "Payment E2E " + suffix), 200);
@@ -150,6 +161,69 @@ class PaymentSwaggerHttpEndToEndTest {
             System.out.printf("PAYMENT_E2E method=%s orderId=%s status=PAID receipt=%s drawer=%s%n",
                     method, orderId, receipt.path("receiptNumber").asText(), receipt.path("openCashDrawer").asBoolean());
         }
+
+        String hotelId = provisioned.path("hotelId").asText();
+        JsonNode partialOrder = postJson(base, "/api/v1/orders", managerToken,
+                Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String partialOrderId = partialOrder.path("id").asText();
+        JsonNode partialPayment = postJson(base, "/api/v1/orders/" + partialOrderId + "/payments", managerToken,
+                Map.of("method", "UPI", "amount", new BigDecimal("40.00"), "referenceNo", "PARTIAL-UPI-" + suffix),
+                201);
+        assertEquals("PARTIAL", partialPayment.path("paymentStatus").asText());
+
+        postJson(base, "/api/v1/orders/" + partialOrderId + "/cancel", managerToken,
+                Map.of("reason", "Guest left after partial payment"), 400);
+        JsonNode partialBeforeRefund = getJson(base, "/api/v1/orders/" + partialOrderId, managerToken);
+        assertEquals("OPEN", partialBeforeRefund.path("status").asText());
+        assertEquals("NONE", partialBeforeRefund.path("refundStatus").asText());
+        assertRefundStatus(hotelId, partialOrderId, "NONE", null);
+
+        JsonNode cancelledPartial = postJson(base, "/api/v1/orders/" + partialOrderId + "/cancel", managerToken,
+                Map.of("reason", "Guest left after partial payment", "refundConfirmed", true), 200);
+        assertEquals("CANCELLED", cancelledPartial.path("status").asText());
+        assertEquals("PARTIAL", cancelledPartial.path("paymentStatus").asText());
+        assertEquals("REFUNDED", cancelledPartial.path("refundStatus").asText());
+        assertEquals(40.00, cancelledPartial.path("refundedAmount").asDouble(), 0.001);
+        assertRefundStatus(hotelId, partialOrderId, "REFUNDED", new BigDecimal("40.00"));
+        postJson(base, "/api/v1/orders/" + partialOrderId + "/payments", managerToken,
+                Map.of("method", "CARD", "amount", new BigDecimal("65.00"), "referenceNo", "LATE-PAY-" + suffix),
+                409);
+
+        JsonNode paidOrder = postJson(base, "/api/v1/orders", managerToken,
+                Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String paidOrderId = paidOrder.path("id").asText();
+        postJson(base, "/api/v1/orders/" + paidOrderId + "/payments", managerToken,
+                Map.of("method", "CARD", "amount", new BigDecimal("105.00"), "referenceNo", "PAID-CARD-" + suffix),
+                201);
+        JsonNode originalReceipt = getJson(base, "/api/v1/orders/" + paidOrderId + "/receipt", managerToken);
+        assertEquals("COMPLETED", originalReceipt.path("orderStatus").asText());
+        assertEquals("NONE", originalReceipt.path("refundStatus").asText());
+
+        postJson(base, "/api/v1/orders/" + paidOrderId + "/cancel", cashierToken,
+                Map.of("reason", "Wrong order paid at counter", "refundConfirmed", true), 403);
+        JsonNode paidBeforeManagerAction = getJson(base, "/api/v1/orders/" + paidOrderId, managerToken);
+        assertEquals("COMPLETED", paidBeforeManagerAction.path("status").asText());
+        assertEquals("NONE", paidBeforeManagerAction.path("refundStatus").asText());
+
+        JsonNode cancelledPaid = postJson(base, "/api/v1/orders/" + paidOrderId + "/cancel", managerToken,
+                Map.of("reason", "Wrong order paid at counter", "refundConfirmed", true), 200);
+        assertEquals("CANCELLED", cancelledPaid.path("status").asText());
+        assertEquals("PAID", cancelledPaid.path("paymentStatus").asText());
+        assertEquals("REFUNDED", cancelledPaid.path("refundStatus").asText());
+        assertEquals(105.00, cancelledPaid.path("refundedAmount").asDouble(), 0.001);
+        assertRefundStatus(hotelId, paidOrderId, "REFUNDED", new BigDecimal("105.00"));
+
+        JsonNode cancelledReceipt = getJson(base, "/api/v1/orders/" + paidOrderId + "/receipt", managerToken);
+        assertEquals("CANCELLED", cancelledReceipt.path("orderStatus").asText());
+        assertEquals("REFUNDED", cancelledReceipt.path("refundStatus").asText());
+        assertEquals(105.00, cancelledReceipt.path("refundedAmount").asDouble(), 0.001);
+        assertEquals(105.00, cancelledReceipt.path("snapshot").path("grandTotal").asDouble(), 0.001);
+
+        String salesDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString();
+        JsonNode dailySales = getJson(base, "/api/v1/reports/daily-sales?date=" + salesDate, managerToken);
+        assertEquals(2, dailySales.path("cancelledOrders").asInt());
+        assertEquals(145.00, dailySales.path("refundedAmount").asDouble(), 0.001);
+        assertEquals(315.00, dailySales.path("totalPayments").asDouble(), 0.001);
         System.out.printf("SWAGGER_UI_URL=http://127.0.0.1:%d/swagger-ui/index.html%n", port);
         System.out.printf("OPENAPI_URL=http://127.0.0.1:%d/v3/api-docs%n", port);
     }
@@ -186,6 +260,35 @@ class PaymentSwaggerHttpEndToEndTest {
                 assertEquals(expectedMethod, rows.getString("method"));
                 assertEquals(0, new BigDecimal("105.00").compareTo(rows.getBigDecimal("amount")));
                 assertFalse(rows.next(), "Unexpected additional payment row");
+            }
+        }
+    }
+
+    private void assertRefundStatus(String hotelId, String orderId, String expectedStatus,
+            BigDecimal expectedRefundedAmount) throws Exception {
+        try (var connection = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement statement = connection.prepareStatement("""
+                        select p.refund_status, p.refunded_at, p.amount, o.refund_status as order_refund_status,
+                               o.refunded_amount
+                        from payment p
+                        join pos_order o on o.hotel_id=p.hotel_id and o.id=p.order_id
+                        where p.hotel_id = ? and p.order_id = ?
+                        """)) {
+            statement.setString(1, hotelId);
+            statement.setString(2, orderId);
+            try (ResultSet rows = statement.executeQuery()) {
+                assertTrue(rows.next(), "No payment row persisted for cancelled order");
+                assertEquals(expectedStatus, rows.getString("refund_status"));
+                assertEquals(expectedStatus, rows.getString("order_refund_status"));
+                if (expectedRefundedAmount == null) {
+                    assertEquals(null, rows.getTimestamp("refunded_at"));
+                    assertEquals(0, new BigDecimal("0.00").compareTo(rows.getBigDecimal("refunded_amount")));
+                } else {
+                    assertTrue(rows.getTimestamp("refunded_at") != null);
+                    assertEquals(0, expectedRefundedAmount.compareTo(rows.getBigDecimal("amount")));
+                    assertEquals(0, expectedRefundedAmount.compareTo(rows.getBigDecimal("refunded_amount")));
+                }
             }
         }
     }

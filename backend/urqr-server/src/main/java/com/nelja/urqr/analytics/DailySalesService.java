@@ -19,10 +19,14 @@ import com.nelja.urqr.auth.hotel.*;import com.nelja.urqr.billing.payment.Payment
    }
   }
   List<PaymentBreakdownItem> breakdown=java.util.Arrays.stream(PaymentMethod.values()).map(byMethod::get).toList();
-  return new Report(businessDate,h.getCurrencyCode(),from,to,totalPayments,sales.paidOrders(hotelId,from,to),breakdown);
+  long paidOrders=sales.paidOrders(hotelId,from,to);
+  long cancelledOrders=sales.cancelledOrders(hotelId,from,to);
+  BigDecimal refundedAmount=sales.refundedAmount(hotelId,from,to);
+  return new Report(businessDate,h.getCurrencyCode(),from,to,totalPayments,paidOrders,breakdown,
+          cancelledOrders,refundedAmount==null?BigDecimal.ZERO:refundedAmount);
  }
  public record PaymentBreakdownItem(String method,BigDecimal amount,long orderCount){}
- public record Report(LocalDate businessDate,String currency,Instant startsAt,Instant endsAt,BigDecimal totalPayments,long ordersWithPayments,List<PaymentBreakdownItem> paymentBreakdown){
-  public Report(LocalDate businessDate,String currency,Instant startsAt,Instant endsAt,BigDecimal totalPayments,long ordersWithPayments){this(businessDate,currency,startsAt,endsAt,totalPayments,ordersWithPayments,List.of());}
+ public record Report(LocalDate businessDate,String currency,Instant startsAt,Instant endsAt,BigDecimal totalPayments,long ordersWithPayments,List<PaymentBreakdownItem> paymentBreakdown,long cancelledOrders,BigDecimal refundedAmount){
+  public Report(LocalDate businessDate,String currency,Instant startsAt,Instant endsAt,BigDecimal totalPayments,long ordersWithPayments){this(businessDate,currency,startsAt,endsAt,totalPayments,ordersWithPayments,List.of(),0L,BigDecimal.ZERO);}
  }
 }

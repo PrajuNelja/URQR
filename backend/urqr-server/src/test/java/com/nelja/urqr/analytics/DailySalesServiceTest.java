@@ -57,6 +57,10 @@ class DailySalesServiceTest {
                 .thenReturn(BigDecimal.valueOf(25499.75));
         when(sales.paidOrders(eq(HOTEL_ID), eq(start.toInstant()), eq(end.toInstant())))
                 .thenReturn(88L);
+        when(sales.cancelledOrders(eq(HOTEL_ID), eq(start.toInstant()), eq(end.toInstant())))
+                .thenReturn(2L);
+        when(sales.refundedAmount(eq(HOTEL_ID), eq(start.toInstant()), eq(end.toInstant())))
+                .thenReturn(new BigDecimal("75.00"));
         DailySalesRepository.PaymentMethodRow cashRow = mock(DailySalesRepository.PaymentMethodRow.class);
         when(cashRow.getMethod()).thenReturn("CASH");
         when(cashRow.getAmount()).thenReturn(BigDecimal.valueOf(25499.75));
@@ -73,6 +77,8 @@ class DailySalesServiceTest {
         assertEquals(end.toInstant(), report.endsAt());
         assertEquals(BigDecimal.valueOf(25499.75), report.totalPayments());
         assertEquals(88L, report.ordersWithPayments());
+        assertEquals(2L, report.cancelledOrders());
+        assertEquals(new BigDecimal("75.00"), report.refundedAmount());
         assertEquals(3, report.paymentBreakdown().size());
         assertEquals("CASH", report.paymentBreakdown().get(0).method());
         assertEquals(BigDecimal.valueOf(25499.75), report.paymentBreakdown().get(0).amount());
@@ -87,6 +93,8 @@ class DailySalesServiceTest {
         verify(hotels).findByIdAndStatus(HOTEL_ID, "ACTIVE");
         verify(sales).paid(HOTEL_ID, start.toInstant(), end.toInstant());
         verify(sales).paidOrders(HOTEL_ID, start.toInstant(), end.toInstant());
+        verify(sales).cancelledOrders(HOTEL_ID, start.toInstant(), end.toInstant());
+        verify(sales).refundedAmount(HOTEL_ID, start.toInstant(), end.toInstant());
         verify(sales).breakdownByMethod(HOTEL_ID, start.toInstant(), end.toInstant());
     }
 

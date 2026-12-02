@@ -25,10 +25,12 @@ public class OrderController {
  @PatchMapping("/{id}") public PosOrderService.OrderView update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody OrderRequest x){return service.update(tenant.hotelId(jwt),tenant.userId(jwt),id,x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList());}
  @PostMapping("/{id}/cancel")
  @PreAuthorize("hasRole('MANAGER')")
- public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){return service.cancel(tenant.hotelId(jwt),tenant.userId(jwt),id,x.reason());}
+ public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){return service.cancel(tenant.hotelId(jwt),tenant.userId(jwt),id,x.reason(),Boolean.TRUE.equals(x.refundConfirmed()));}
  @GetMapping("/{id}/bill") public PosOrderService.OrderView bill(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.bill(tenant.hotelId(jwt),id);}
  public record OrderRequest(@NotEmpty @Size(max=100) List<@Valid LineRequest> items,List<@Valid PaymentRequest> payments){public OrderRequest(List<LineRequest> items){this(items,List.of());}}
  public record LineRequest(@NotBlank String menuItemId,@Min(1) @Max(999) int quantity){}
  public record PaymentRequest(@NotNull PaymentMethod method,@NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal amount,@Size(max=120)String reference){}
- public record CancelRequest(@NotBlank @Size(max=500)String reason){}
+ public record CancelRequest(@NotBlank @Size(max=500)String reason, Boolean refundConfirmed){
+     public CancelRequest(String reason){this(reason,null);}
+ }
 }

@@ -245,10 +245,12 @@ class PosOrderServiceTest {
         when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
 
-        PosOrderService.OrderView view = service.cancel(HOTEL_ID, USER_ID, orderId, "Customer changed mind");
+        PosOrderService.OrderView view = service.cancel(HOTEL_ID, USER_ID, orderId, "Customer changed mind", false);
 
         assertNotNull(view);
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(RefundStatus.NONE, view.refundStatus());
+        assertEquals(BigDecimal.ZERO.setScale(2), view.refundedAmount());
         assertEquals("Customer changed mind", view.cancelReason());
         assertNotNull(view.cancelledAt());
         verify(orders).save(order);
@@ -271,7 +273,7 @@ class PosOrderServiceTest {
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Second cancellation"));
+                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Second cancellation", false));
 
         assertEquals(409, ex.getStatusCode().value());
         verify(outbox, org.mockito.Mockito.never()).enqueue(any(), any(), any(), any(), any());
@@ -284,26 +286,106 @@ class PosOrderServiceTest {
         ReflectionTestUtils.setField(order, "id", orderId);
         order.complete();
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId)).thenReturn(List.of());
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Cancel completed order"));
+                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Cancel completed order", false));
 
         assertEquals(409, ex.getStatusCode().value());
         verify(outbox, org.mockito.Mockito.never()).enqueue(any(), any(), any(), any(), any());
     }
 
     @Test
-    void cancelOrderRejectsWhenPaymentsRecorded() {
+    void cancelOrderRequiresManagerConfirmationWhenPaymentsWereRecorded() {
         String orderId = "GRA202611280002";
         Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
         ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"), new BigDecimal("105.00"));
+        order.setPaymentStatus(PaymentStatus.PARTIAL);
+        Payment payment = new Payment("PAY-" + orderId, HOTEL_ID, orderId, PaymentMethod.UPI,
+                new BigDecimal("50.00"), "UPI-REF");
 
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(List.of(payment));
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(new BigDecimal("50.00"));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Cancel request"));
-        assertEquals(409, ex.getStatusCode().value());
+                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Cancel request", false));
+        assertEquals(400, ex.getStatusCode().value());
+        assertEquals(RefundStatus.NONE, payment.getRefundStatus());
+        verify(orders, org.mockito.Mockito.never()).save(order);
+        verify(outbox, org.mockito.Mockito.never()).enqueue(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cancelOrderRefundsEveryRecordedPaymentForAPartiallyPaidOrder() {
+        String orderId = "GRA202611280009";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"), new BigDecimal("105.00"));
+        order.setPaymentStatus(PaymentStatus.PARTIAL);
+        Payment cash = new Payment("PAY-CASH-" + orderId, HOTEL_ID, orderId, PaymentMethod.CASH,
+                new BigDecimal("20.00"), "CASH-REF");
+        Payment upi = new Payment("PAY-UPI-" + orderId, HOTEL_ID, orderId, PaymentMethod.UPI,
+                new BigDecimal("30.00"), "UPI-REF");
+        List<Payment> paymentRows = List.of(cash, upi);
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(paymentRows);
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(new BigDecimal("50.00"));
+
+        PosOrderService.OrderView view = service.cancel(
+                HOTEL_ID, USER_ID, orderId, "Guest left after partial payment", true);
+
+        assertEquals(OrderStatus.CANCELLED, view.status());
+        assertEquals(PaymentStatus.PARTIAL, view.paymentStatus());
+        assertEquals(RefundStatus.REFUNDED, view.refundStatus());
+        assertEquals(new BigDecimal("50.00"), view.refundedAmount());
+        assertEquals(RefundStatus.REFUNDED, cash.getRefundStatus());
+        assertEquals(RefundStatus.REFUNDED, upi.getRefundStatus());
+        assertEquals(new BigDecimal("20.00"), cash.getAmount());
+        assertEquals(new BigDecimal("30.00"), upi.getAmount());
+        assertNotNull(cash.getRefundedAt());
+        assertEquals(cash.getRefundedAt(), upi.getRefundedAt());
+        verify(payments).saveAll(paymentRows);
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_STATUS_CHANGED"), eq("Order"), eq(orderId), any());
+    }
+
+    @Test
+    void cancelOrderRefundsAllRecordedPaymentsForACompletedPaidOrder() {
+        String orderId = "GRA202611280010";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"), new BigDecimal("105.00"));
+        order.setPaymentStatus(PaymentStatus.PAID);
+        order.complete();
+        Payment card = new Payment("PAY-CARD-" + orderId, HOTEL_ID, orderId, PaymentMethod.CARD,
+                new BigDecimal("105.00"), "CARD-REF");
+        List<Payment> paymentRows = List.of(card);
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(paymentRows);
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(new BigDecimal("105.00"));
+
+        PosOrderService.OrderView view = service.cancel(
+                HOTEL_ID, USER_ID, orderId, "Wrong order paid at counter", true);
+
+        assertEquals(OrderStatus.CANCELLED, view.status());
+        assertEquals(PaymentStatus.PAID, view.paymentStatus());
+        assertEquals(RefundStatus.REFUNDED, view.refundStatus());
+        assertEquals(new BigDecimal("105.00"), view.refundedAmount());
+        assertEquals(RefundStatus.REFUNDED, card.getRefundStatus());
+        assertEquals(new BigDecimal("105.00"), card.getAmount());
+        assertEquals(USER_ID, order.getRefundConfirmedBy());
+        assertNotNull(order.getRefundConfirmedAt());
+        verify(payments).saveAll(paymentRows);
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_STATUS_CHANGED"), eq("Order"), eq(orderId), any());
     }
 
     @Test

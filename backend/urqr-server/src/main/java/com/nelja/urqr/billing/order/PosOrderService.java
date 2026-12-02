@@ -156,21 +156,62 @@ public class PosOrderService {
     }
 
     @Transactional
-    public OrderView cancel(String hotelId, String userId, String id, String reason) {
+    public OrderView cancel(String hotelId, String userId, String id, String reason, boolean refundConfirmed) {
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
-        if (order.getStatus() != OrderStatus.OPEN) {
-            throw conflict("Only open orders can be cancelled");
+        OrderStatus previousStatus = order.getStatus();
+        if (order.getStatus() != OrderStatus.OPEN && order.getStatus() != OrderStatus.COMPLETED) {
+            throw conflict("Only open or completed orders can be cancelled");
         }
-        if (order.getPaymentStatus() != PaymentStatus.UNPAID || payments.sumAmount(hotelId, id).signum() > 0) {
-            throw conflict("An order with recorded payments cannot be cancelled");
+        if (reason == null || reason.isBlank()) {
+            throw bad("Cancellation reason is required");
         }
-        try {
+
+        List<Payment> orderPayments = payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(hotelId, id);
+        BigDecimal recordedTotal = orderPayments.stream()
+                .map(Payment::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal persistedTotal = payments.sumAmount(hotelId, id);
+        if (recordedTotal.compareTo(persistedTotal) != 0) {
+            throw conflict("Payment rows do not match the recorded order payment total");
+        }
+        if (orderPayments.stream().anyMatch(payment -> payment.getRefundStatus() != RefundStatus.NONE)) {
+            throw conflict("An order with previously refunded payment rows cannot be cancelled again");
+        }
+
+        if (orderPayments.isEmpty()) {
+            if (order.getStatus() != OrderStatus.OPEN || order.getPaymentStatus() != PaymentStatus.UNPAID) {
+                throw conflict("Order payment state does not match its payment records");
+            }
+            if (refundConfirmed) {
+                throw bad("Refund confirmation is not valid when no payment was recorded");
+            }
             order.cancel(reason);
-        } catch (IllegalArgumentException exception) {
-            throw bad(exception.getMessage());
+        } else {
+            boolean partialPayment = order.getStatus() == OrderStatus.OPEN
+                    && order.getPaymentStatus() == PaymentStatus.PARTIAL
+                    && recordedTotal.signum() > 0
+                    && recordedTotal.compareTo(order.getGrandTotal()) < 0;
+            boolean fullPayment = order.getStatus() == OrderStatus.COMPLETED
+                    && order.getPaymentStatus() == PaymentStatus.PAID
+                    && recordedTotal.compareTo(order.getGrandTotal()) == 0;
+            if (!partialPayment && !fullPayment) {
+                throw conflict("Order payment state does not match its payment records");
+            }
+            if (!refundConfirmed) {
+                throw bad("Manager must confirm the manual refund before cancelling a paid order");
+            }
+
+            Instant refundedAt = Instant.now();
+            orderPayments.forEach(payment -> payment.markRefunded(refundedAt));
+            payments.saveAll(orderPayments);
+            order.cancel(reason, recordedTotal, userId, refundedAt);
         }
+
         orders.save(order);
-        audit.record(hotelId, userId, "ORDER_CANCELLED", "Order", id.toString(), "OPEN", "CANCELLED: " + reason.trim());
+        String afterStatus = order.getRefundStatus() == RefundStatus.REFUNDED
+                ? "CANCELLED; REFUNDED " + order.getRefundedAmount().toPlainString() + ": " + reason.trim()
+                : "CANCELLED: " + reason.trim();
+        audit.record(hotelId, userId, "ORDER_CANCELLED", "Order", id.toString(), previousStatus.name(), afterStatus);
         outbox.enqueue(hotelId, "ORDER_STATUS_CHANGED", "Order", id,
                 Map.of("orderId", id, "status", OrderStatus.CANCELLED.name(), "reason", reason.trim()));
         return get(hotelId, id);
@@ -405,7 +446,8 @@ public class PosOrderService {
                 order.getUpdatedAt(), eventId,
                 items.stream().map(item -> new LineView(item.getId(), item.getMenuItemId(), item.getNameSnapshot(),
                         item.getPriceSnapshot(), item.getQuantity(), item.getDiscountAmount(), item.getTaxCgst(),
-                        item.getTaxSgst(), item.getTaxVat(), item.getLineTotal())).toList(), openCashDrawer);
+                        item.getTaxSgst(), item.getTaxVat(), item.getLineTotal())).toList(), openCashDrawer,
+                order.getRefundStatus(), order.getRefundedAmount());
     }
 
     private static ResponseStatusException missing(String message) {
@@ -428,7 +470,7 @@ public class PosOrderService {
             String paymentMethod,
             BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
             String createdBy, String cancelReason, Instant cancelledAt, Instant createdAt, Instant updatedAt, UUID eventId,
-            List<LineView> items, boolean openCashDrawer) { }
+            List<LineView> items, boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount) { }
     public record PaymentView(String id, String orderId, PaymentMethod method, BigDecimal amount,
             String referenceNo, Instant createdAt, PaymentStatus paymentStatus, boolean openCashDrawer) { }
     private record CalculatedTotals(BigDecimal subtotal, BigDecimal discount, BigDecimal tax, BigDecimal total) { }
