@@ -251,6 +251,13 @@ class UrqrServerApplicationTests {
 
         String managerToken = loginStaff(managerUsername, managerPassword);
         String cashierToken = loginStaff(cashierUsername, cashierPassword);
+        // Cashier must not be allowed to create menu categories.
+         mockMvc.perform(post("/api/v1/menu/categories")
+        .header("Authorization", "Bearer " + cashierToken)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(
+                Map.of("name", "Cashier Forbidden " + suffix))))
+        .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/menu/categories")
                         .header("Authorization", "Bearer " + cashierToken))
                 .andExpect(status().isOk());
