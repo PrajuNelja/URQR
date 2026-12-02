@@ -1,4 +1,5 @@
-﻿import http from 'k6/http';
+﻿
+import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Trend } from 'k6/metrics';
 
@@ -88,7 +89,11 @@ export function setup() {
 
   const categories = categoryResponse.json();
 
-  if (!Array.isArray(categories) || categories.length === 0 || !categories[0].id) {
+  if (
+    !Array.isArray(categories) ||
+    categories.length === 0 ||
+    !categories[0].id
+  ) {
     throw new Error('No active category with an ID was returned.');
   }
 
@@ -198,7 +203,7 @@ export function menu_writes(data) {
   });
 
   if (updatePassed) {
-    // 4. Verify updated data through the cached catalog endpoint.
+    // 4. Verify updated data through the catalog endpoint.
     readStarted = Date.now();
 
     const afterUpdate = http.get(
@@ -239,12 +244,214 @@ export function menu_writes(data) {
   sleep(0.25);
 }
 
+// Generate JSON and HTML reports after every run.
 export function handleSummary(data) {
+  const metrics = data.metrics || {};
+
+  const getMetric = (name, key) => {
+    const value = metrics[name]?.values?.[key];
+
+    return typeof value === 'number' && Number.isFinite(value)
+      ? value
+      : null;
+  };
+
+  const formatMs = (value) =>
+    value === null ? 'N/A' : `${value.toFixed(2)} ms`;
+
+  const formatCount = (value) =>
+  value === null ? 'N/A' : String(Math.round(value));
+
+  const pollingP95 = getMetric(
+    'http_req_duration{endpoint:catalog_poll}',
+    'p(95)'
+  );
+
+  const readP95 = getMetric(
+    'http_req_duration{endpoint:catalog_read_after_write}',
+    'p(95)'
+  );
+
+  const readAfterWriteP95 = getMetric(
+    'catalog_read_after_write_ms',
+    'p(95)'
+  );
+
+  const failureRate = getMetric('http_req_failed', 'rate');
+
+  const checksPassed = getMetric('checks', 'passes') ?? 0;
+  const checksFailed = getMetric('checks', 'fails') ?? 0;
+
+  const thresholdsPassed =
+    pollingP95 !== null &&
+    pollingP95 < 200 &&
+    readP95 !== null &&
+    readP95 < 200 &&
+    readAfterWriteP95 !== null &&
+    readAfterWriteP95 < 200 &&
+    failureRate !== null &&
+    failureRate < 0.01;
+
+  const overallPassed = thresholdsPassed && checksFailed === 0;
+
+  const rows = [
+    [
+      'Catalog polling p95',
+      formatMs(pollingP95),
+      '< 200 ms',
+      pollingP95 !== null && pollingP95 < 200,
+    ],
+    [
+      'Read-after-write HTTP p95',
+      formatMs(readP95),
+      '< 200 ms',
+      readP95 !== null && readP95 < 200,
+    ],
+    [
+      'Read-after-write Trend p95',
+      formatMs(readAfterWriteP95),
+      '< 200 ms',
+      readAfterWriteP95 !== null && readAfterWriteP95 < 200,
+    ],
+    [
+      'HTTP failure rate',
+      failureRate === null
+        ? 'N/A'
+        : `${(failureRate * 100).toFixed(2)}%`,
+      '< 1%',
+      failureRate !== null && failureRate < 0.01,
+    ],
+  ];
+
+  const tableRows = rows
+    .map(
+      ([name, value, target, passed]) => `
+        <tr>
+          <td>${name}</td>
+          <td>${value}</td>
+          <td>${target}</td>
+          <td class="${passed ? 'pass' : 'fail'}">
+            ${passed ? 'PASS' : 'FAIL'}
+          </td>
+        </tr>`
+    )
+    .join('');
+
+  const durationSeconds =
+    (data.state?.testRunDurationMs ?? 0) / 1000;
+
+  const vus = getMetric('vus_max', 'max');
+  const iterations = getMetric('iterations', 'count');
+  const requests = getMetric('http_reqs', 'count');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URQR Day 9 Menu CRUD k6 Benchmark</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 1000px;
+    margin: 35px auto;
+    padding: 0 20px;
+    color: #222;
+  }
+  h1 { color: #183b56; }
+  .status {
+    font-size: 20px;
+    font-weight: bold;
+    margin: 20px 0;
+  }
+  .pass { color: #16803c; font-weight: bold; }
+  .fail { color: #c62828; font-weight: bold; }
+  .cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    margin: 25px 0;
+  }
+  .card {
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 15px;
+    min-width: 150px;
+  }
+  .card strong {
+    display: block;
+    font-size: 22px;
+    margin-top: 8px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 20px 0;
+  }
+  th, td {
+    border: 1px solid #ddd;
+    padding: 12px;
+    text-align: left;
+  }
+  th { background: #edf2f7; }
+</style>
+</head>
+<body>
+  <h1>URQR - Day 9 Menu CRUD k6 Benchmark</h1>
+
+  <div class="status ${overallPassed ? 'pass' : 'fail'}">
+    ${overallPassed
+      ? 'PASS - All configured thresholds and checks passed'
+      : 'FAIL - Review benchmark results'}
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      Duration
+      <strong>${durationSeconds.toFixed(2)} s</strong>
+    </div>
+    <div class="card">
+      Maximum VUs
+      <strong>${formatCount(vus)}</strong>
+    </div>
+    <div class="card">
+      Iterations
+      <strong>${formatCount(iterations)}</strong>
+    </div>
+    <div class="card">
+      HTTP requests
+      <strong>${formatCount(requests)}</strong>
+    </div>
+  </div>
+
+  <h2>Performance metrics</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Metric</th>
+        <th>Result</th>
+        <th>Target</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${tableRows}
+    </tbody>
+  </table>
+
+  <h2>Functional checks</h2>
+  <table>
+    <tr><th>Result</th><th>Count</th></tr>
+    <tr><td>Passed</td><td>${formatCount(checksPassed)}</td></tr>
+    <tr><td>Failed</td><td>${formatCount(checksFailed)}</td></tr>
+  </table>
+
+  <p>Report generated by the URQR k6 menu CRUD benchmark.</p>
+</body>
+</html>`;
+
   return {
     'qa/evidence/menu-crud-k6-summary.json': JSON.stringify(data, null, 2),
+    'qa/evidence/menu-crud-k6-summary.html': html,
   };
 }
-
-
-
-
