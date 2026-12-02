@@ -38,15 +38,16 @@ describe("ItemForm", () => {
     expect(
       screen.getByRole("heading", { name: "Add Menu Item" })
     ).toBeInTheDocument();
+    expect(screen.getByText("UPLOAD PRODUCT IMAGE")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Item Name/i), "  Butter Naan  ");
-    await user.type(screen.getByLabelText(/Price \(INR\)/i), "125.50");
+    await user.type(screen.getByLabelText(/Price \(₹\)/i), "125.50");
     await user.selectOptions(screen.getByLabelText(/Category/i), "cat-mains");
     await user.selectOptions(screen.getByLabelText(/GST Rate/i), "12");
     await user.clear(screen.getByLabelText(/Discount/i));
     await user.type(screen.getByLabelText(/Discount/i), "10");
 
-    await user.click(screen.getByRole("button", { name: "Add Item" }));
+    await user.click(screen.getByRole("button", { name: "Save Item" }));
 
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({
@@ -86,7 +87,7 @@ describe("ItemForm", () => {
       screen.getByRole("heading", { name: "Edit Menu Item" })
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/Item Name/i)).toHaveValue("Paneer Tikka");
-    expect(screen.getByLabelText(/Price \(INR\)/i)).toHaveValue("249.99");
+    expect(screen.getByLabelText(/Price \(₹\)/i)).toHaveValue("249.99");
     expect(screen.getByLabelText(/Category/i)).toHaveValue("cat-starters");
     expect(screen.getByLabelText(/GST Rate/i)).toHaveValue("18");
     expect(screen.getByLabelText(/Discount/i)).toHaveValue("5");
@@ -95,7 +96,7 @@ describe("ItemForm", () => {
     ).toHaveAttribute("aria-checked", "false");
 
     await user.click(screen.getByRole("switch", { name: "Item availability" }));
-    const priceInput = screen.getByLabelText(/Price \(INR\)/i);
+    const priceInput = screen.getByLabelText(/Price \(₹\)/i);
     await user.clear(priceInput);
     await user.type(priceInput, "19.99");
 
@@ -125,9 +126,9 @@ describe("ItemForm", () => {
       />
     );
 
-    await user.type(screen.getByLabelText(/Price \(INR\)/i), "100.00");
+    await user.type(screen.getByLabelText(/Price \(₹\)/i), "100.00");
     await user.selectOptions(screen.getByLabelText(/Category/i), "cat-mains");
-    await user.click(screen.getByRole("button", { name: "Add Item" }));
+    await user.click(screen.getByRole("button", { name: "Save Item" }));
 
     expect(
       await screen.findByText("Item name is required.")
@@ -138,7 +139,7 @@ describe("ItemForm", () => {
     fireEvent.change(screen.getByLabelText(/Item Name/i), {
       target: { value: longName },
     });
-    await user.click(screen.getByRole("button", { name: "Add Item" }));
+    await user.click(screen.getByRole("button", { name: "Save Item" }));
 
     expect(
       await screen.findByText("Item name must be 160 characters or fewer.")
@@ -159,8 +160,8 @@ describe("ItemForm", () => {
     );
 
     await user.type(screen.getByLabelText(/Item Name/i), "Masala Chai");
-    await user.type(screen.getByLabelText(/Price \(INR\)/i), "-50");
-    await user.click(screen.getByRole("button", { name: "Add Item" }));
+    await user.type(screen.getByLabelText(/Price \(₹\)/i), "-50");
+    await user.click(screen.getByRole("button", { name: "Save Item" }));
 
     expect(
       await screen.findByText("Price cannot be negative.")
@@ -169,10 +170,10 @@ describe("ItemForm", () => {
     expect(screen.getByLabelText(/Item Name/i)).toHaveValue("Masala Chai");
     expect(onSubmit).not.toHaveBeenCalled();
 
-    const priceInput = screen.getByLabelText(/Price \(INR\)/i);
+    const priceInput = screen.getByLabelText(/Price \(₹\)/i);
     await user.clear(priceInput);
     await user.type(priceInput, "12.345");
-    await user.click(screen.getByRole("button", { name: "Add Item" }));
+    await user.click(screen.getByRole("button", { name: "Save Item" }));
 
     expect(
       await screen.findByText(
@@ -222,12 +223,12 @@ describe("ItemForm", () => {
     );
 
     await user.type(screen.getByLabelText(/Item Name/i), "Preset Test");
-    await user.type(screen.getByLabelText(/Price \(INR\)/i), "100.00");
+    await user.type(screen.getByLabelText(/Price \(₹\)/i), "100.00");
     await user.selectOptions(screen.getByLabelText(/Category/i), "cat-starters");
 
     for (const rate of [0, 5, 12, 18] as const) {
       await user.selectOptions(screen.getByLabelText(/GST Rate/i), String(rate));
-      await user.click(screen.getByRole("button", { name: "Add Item" }));
+      await user.click(screen.getByRole("button", { name: "Save Item" }));
       await waitFor(() => {
         expect(onSubmit).toHaveBeenLastCalledWith(
           expect.objectContaining({ gstPercent: rate, pricePaise: 10000 })
@@ -279,13 +280,13 @@ describe("ItemForm", () => {
     );
 
     await user.type(screen.getByLabelText(/Item Name/i), "Cold Coffee");
-    await user.type(screen.getByLabelText(/Price \(INR\)/i), "95.00");
+    await user.type(screen.getByLabelText(/Price \(₹\)/i), "95.00");
     await user.selectOptions(
       screen.getByLabelText(/Category/i),
       "cat-beverages"
     );
 
-    const submitButton = screen.getByRole("button", { name: "Add Item" });
+    const submitButton = screen.getByRole("button", { name: "Save Item" });
     await user.click(submitButton);
     await user.click(submitButton);
 
@@ -311,5 +312,77 @@ describe("ItemForm", () => {
     expect(convertINRInputToPaise("-5.00")).toBeNull();
     expect(paiseToINRInput(12550)).toBe("125.50");
     expect(paiseToINRInput(1)).toBe("0.01");
+  });
+
+  it("supports Tab focus trap, Esc close, and Enter submit in modal mode", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const onCancel = vi.fn();
+
+    const { rerender } = render(
+      <ItemForm
+        isOpen={true}
+        categories={sampleCategories}
+        onSubmit={onSubmit}
+        onCancel={onCancel}
+      />
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+
+    // First focusable element inside PopupModal is the Close button; Shift+Tab wraps to Save Item
+    const closeBtn = screen.getByRole("button", { name: /close/i });
+    const saveBtn = screen.getByRole("button", { name: "Save Item" });
+    expect(closeBtn).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(saveBtn).toHaveFocus();
+
+    await user.tab();
+    expect(closeBtn).toHaveFocus();
+
+    // Escape closes modal when idle
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    // Escape does not close modal while submitting
+    rerender(
+      <ItemForm
+        isOpen={true}
+        isSubmitting={true}
+        categories={sampleCategories}
+        onSubmit={onSubmit}
+        onCancel={onCancel}
+      />
+    );
+    await user.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    // Enter submits the form when valid
+    rerender(
+      <ItemForm
+        isOpen={true}
+        isSubmitting={false}
+        categories={sampleCategories}
+        onSubmit={onSubmit}
+        onCancel={onCancel}
+      />
+    );
+    await user.type(screen.getByLabelText(/Item Name/i), "Masala Dosa");
+    await user.type(screen.getByLabelText(/Price \(₹\)/i), "120.00");
+    await user.selectOptions(screen.getByLabelText(/Category/i), "cat-starters");
+    await user.click(screen.getByLabelText(/Item Name/i));
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Masala Dosa",
+          pricePaise: 12000,
+          categoryId: "cat-starters",
+        })
+      );
+    });
   });
 });

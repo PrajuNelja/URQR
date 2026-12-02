@@ -23,6 +23,7 @@ export interface ItemFormInitialValues {
   category?: string;
   available?: boolean;
   discountPercent?: number;
+  imageUrl?: string;
 }
 
 export interface ItemFormSubmitPayload {
@@ -32,6 +33,7 @@ export interface ItemFormSubmitPayload {
   categoryId: string;
   available: boolean;
   discountPercent: number;
+  imageUrl?: string;
 }
 
 /**
