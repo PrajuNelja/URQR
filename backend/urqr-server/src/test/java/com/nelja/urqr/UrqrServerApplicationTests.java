@@ -301,12 +301,14 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true)).andReturn();
         String categoryId = objectMapper.readTree(categoryCreated.getResponse().getContentAsString())
                 .path("id").asText();
+        assertEquals(1, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
         mockMvc.perform(get("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu"));
         mockMvc.perform(patch("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("name", "Day 7/8 Menu Updated"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu Updated"));
+        assertEquals(2, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
 
         // Warm the empty Redis catalog cache; item creation must evict it after commit.
         mockMvc.perform(get("/api/v1/menu/items").header("Authorization", auth))
@@ -319,11 +321,13 @@ class UrqrServerApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(itemRequest)))
                 .andExpect(status().isOk()).andReturn();
         String itemId = objectMapper.readTree(itemCreated.getResponse().getContentAsString()).path("id").asText();
+        assertEquals(3, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
         itemRequest = new java.util.LinkedHashMap<>(itemRequest);
         itemRequest.put("price", new BigDecimal("100.00"));
         mockMvc.perform(patch("/api/v1/menu/items/{id}", itemId).header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(itemRequest)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(100.00));
+        assertEquals(4, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
         mockMvc.perform(get("/api/v1/menu/items").header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(itemId))
                 .andExpect(jsonPath("$[0].price").value(100.00));
@@ -331,12 +335,24 @@ class UrqrServerApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("available", false))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false));
+        assertEquals(5, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
         mockMvc.perform(get("/api/v1/menu/items").param("available", "false").header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].available").value(false));
+        String unavailableOrderBody = objectMapper.writeValueAsString(Map.of(
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of()));
+        int orderCountBeforeUnavailableAttempt = countOrders(hotelId);
+        int createdEventsBeforeUnavailableAttempt = countOutboxEvents(hotelId, "ORDER_CREATED");
+        mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", "day9-unavailable-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON).content(unavailableOrderBody))
+                .andExpect(status().isBadRequest());
+        assertEquals(orderCountBeforeUnavailableAttempt, countOrders(hotelId));
+        assertEquals(createdEventsBeforeUnavailableAttempt, countOutboxEvents(hotelId, "ORDER_CREATED"));
         mockMvc.perform(patch("/api/v1/menu/items/{id}/availability", itemId).header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("available", true))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(true));
+        assertEquals(6, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
 
         Map<String, Object> lines = Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)));
         String cardBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
@@ -394,6 +410,9 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("UPI"))
                 .andExpect(jsonPath("$.openCashDrawer").value(false));
         assertEquals(1, countPayments(hotelId, upiOrderId, "UPI"));
+        JsonNode upiPaidEvent = objectMapper.readTree(findOutboxPayload(hotelId, upiOrderId, "ORDER_PAID"));
+        assertEquals("UPI", upiPaidEvent.path("paymentMethod").asText());
+        assertEquals(false, upiPaidEvent.path("openCashDrawer").asBoolean());
 
         String cashBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
                 Map.of("method", "CASH", "amount", new BigDecimal("105.00"), "reference", "CASH-DAY8"))));
@@ -442,6 +461,26 @@ class UrqrServerApplicationTests {
         assertOrderPaymentMethod(orderPage, cashOrderId, "CASH");
         assertOrderPaymentMethod(orderPage, mixedOrderId, "MIXED");
         assertTrue(countOutboxEvents(hotelId, "CATALOG_UPDATED") >= 6);
+
+        String offlineReplayBody = objectMapper.writeValueAsString(Map.of(
+                "items", lines.get("items"), "payments", List.of()));
+        List<String> offlineReplayOrderIds = new ArrayList<>();
+        for (int sequence = 0; sequence < 10; sequence++) {
+            String idempotencyKey = "day11-offline-" + suffix + "-" + sequence;
+            MvcResult created = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                            .header("Idempotency-Key", idempotencyKey).contentType(MediaType.APPLICATION_JSON)
+                            .content(offlineReplayBody))
+                    .andExpect(status().isCreated()).andReturn();
+            String createdId = objectMapper.readTree(created.getResponse().getContentAsString())
+                    .path("id").asText();
+            mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                            .header("Idempotency-Key", idempotencyKey).contentType(MediaType.APPLICATION_JSON)
+                            .content(offlineReplayBody))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(createdId));
+            offlineReplayOrderIds.add(createdId);
+        }
+        assertEquals(10L, offlineReplayOrderIds.stream().distinct().count());
+        assertEquals(14, countOrders(hotelId));
 
         // Active menu items prevent unsafe category deactivation; soft-delete the item first.
         mockMvc.perform(patch("/api/v1/menu/categories/{id}/status", categoryId).header("Authorization", auth)
@@ -686,6 +725,17 @@ class UrqrServerApplicationTests {
         System.out.printf("OUTBOX_STEADY_SINGLE_EVENT_P95_MS=%.3f%n", steadyP95Millis);
         if (Boolean.getBoolean("performance.enforce")) {
             assertTrue(steadyP95Millis < 150.0, "Warm steady-state outbox p95 must stay under 150ms");
+        }
+
+        // Exercise all four POS event types through the real Centrifugo Testcontainer and outbox poller.
+        List<String> businessEventTypes = List.of(
+                "ORDER_CREATED", "ORDER_PAID", "ORDER_STATUS_CHANGED", "CATALOG_UPDATED");
+        for (int index = 0; index < businessEventTypes.size(); index++) {
+            UUID eventId = enqueueEvent(hotelId, index, businessEventTypes.get(index));
+            long eventDeadline = System.nanoTime() + 10_000_000_000L;
+            while (!isDelivered(eventId) && System.nanoTime() < eventDeadline) Thread.sleep(5);
+            assertTrue(isDelivered(eventId),
+                    "Centrifugo did not acknowledge " + businessEventTypes.get(index));
         }
     }
 

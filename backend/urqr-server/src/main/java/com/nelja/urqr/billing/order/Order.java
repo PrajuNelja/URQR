@@ -44,6 +44,10 @@ public class Order {
     private OrderStatus status = OrderStatus.OPEN;
     @Enumerated(EnumType.STRING) @Column(name = "payment_status", nullable = false, length = 20)
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
+    @Enumerated(EnumType.STRING) @Column(name = "refund_status", nullable = false, length = 20)
+    private RefundStatus refundStatus = RefundStatus.NONE;
+    @Column(name = "refunded_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal refundedAmount = BigDecimal.ZERO.setScale(2);
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal = BigDecimal.ZERO.setScale(2);
     @Column(name = "discount_total", nullable = false, precision = 12, scale = 2)
@@ -58,6 +62,10 @@ public class Order {
     private String cancelReason;
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
+    @Column(name = "refund_confirmed_by", length = 96)
+    private String refundConfirmedBy;
+    @Column(name = "refund_confirmed_at")
+    private Instant refundConfirmedAt;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -80,6 +88,8 @@ public class Order {
     public String getOrderNumber() { return orderNumber; }
     public OrderStatus getStatus() { return status; }
     public PaymentStatus getPaymentStatus() { return paymentStatus; }
+    public RefundStatus getRefundStatus() { return refundStatus; }
+    public BigDecimal getRefundedAmount() { return refundedAmount; }
     public BigDecimal getSubtotal() { return subtotal; }
     public BigDecimal getDiscountTotal() { return discountTotal; }
     public BigDecimal getTaxTotal() { return taxTotal; }
@@ -87,6 +97,8 @@ public class Order {
     public String getCreatedBy() { return createdBy; }
     public String getCancelReason() { return cancelReason; }
     public Instant getCancelledAt() { return cancelledAt; }
+    public String getRefundConfirmedBy() { return refundConfirmedBy; }
+    public Instant getRefundConfirmedAt() { return refundConfirmedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -108,11 +120,36 @@ public class Order {
 
     public void cancel(String reason) {
         if (status != OrderStatus.OPEN) throw new IllegalStateException("Only open orders can be cancelled");
+        cancel(reason, BigDecimal.ZERO.setScale(2), null, Instant.now());
+    }
+
+    public void cancel(String reason, BigDecimal refundAmount, String confirmedBy) {
+        cancel(reason, refundAmount, confirmedBy, Instant.now());
+    }
+
+    public void cancel(String reason, BigDecimal refundAmount, String confirmedBy, Instant at) {
+        if (status != OrderStatus.OPEN && status != OrderStatus.COMPLETED) {
+            throw new IllegalStateException("Only open or completed orders can be cancelled");
+        }
         if (reason == null || reason.isBlank()) throw new IllegalArgumentException("Cancellation reason is required");
-        Instant now = Instant.now();
+        if (refundAmount == null || refundAmount.signum() < 0 || refundAmount.scale() > 2) {
+            throw new IllegalArgumentException("Refund amount must be non-negative with at most two decimal places");
+        }
+        if (refundAmount.signum() > 0 && (confirmedBy == null || confirmedBy.isBlank())) {
+            throw new IllegalArgumentException("Manager refund confirmation is required");
+        }
+        if (refundAmount.signum() == 0 && confirmedBy != null) {
+            throw new IllegalArgumentException("Refund confirmation is not valid when no payment was recorded");
+        }
         status = OrderStatus.CANCELLED;
         cancelReason = reason.trim();
-        cancelledAt = now;
-        updatedAt = now;
+        cancelledAt = at;
+        if (refundAmount.signum() > 0) {
+            refundStatus = RefundStatus.REFUNDED;
+            refundedAmount = refundAmount.setScale(2);
+            refundConfirmedBy = confirmedBy;
+            refundConfirmedAt = at;
+        }
+        updatedAt = at;
     }
 }

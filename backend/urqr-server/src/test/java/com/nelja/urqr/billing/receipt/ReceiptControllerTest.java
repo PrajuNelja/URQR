@@ -4,8 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.billing.order.OrderStatus;
+import com.nelja.urqr.billing.order.PaymentStatus;
 import com.nelja.urqr.billing.order.PosOrderService;
+import com.nelja.urqr.billing.order.RefundStatus;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +37,7 @@ class ReceiptControllerTest {
                 Map.of("grandTotal", 42.00, "paymentMethod", "CASH", "openCashDrawer", true));
         when(tenant.hotelId(jwt)).thenReturn(hotelId);
         when(service.receiptForOrder(hotelId, orderId)).thenReturn(receipt);
+        when(service.get(hotelId, orderId)).thenReturn(orderView(orderId, "CASH", true));
 
         ReceiptController.ReceiptView response = controller.forOrder(jwt, orderId);
 
@@ -50,10 +56,18 @@ class ReceiptControllerTest {
                 Map.of("grandTotal", 99.00, "paymentMethod", method, "openCashDrawer", expectedDrawer));
         when(tenant.hotelId(jwt)).thenReturn(hotelId);
         when(service.receiptForOrder(hotelId, orderId)).thenReturn(receipt);
+        when(service.get(hotelId, orderId)).thenReturn(orderView(orderId, method, expectedDrawer));
 
         ReceiptController.ReceiptView response = controller.forOrder(jwt, orderId);
 
         assertEquals(method, response.paymentMethod());
         assertEquals(expectedDrawer, response.openCashDrawer());
+    }
+
+    private static PosOrderService.OrderView orderView(String orderId, String method, boolean drawer) {
+        return new PosOrderService.OrderView(orderId, "ORD-" + orderId, OrderStatus.COMPLETED,
+                PaymentStatus.PAID, method, new BigDecimal("40.00"), BigDecimal.ZERO, new BigDecimal("2.00"),
+                new BigDecimal("42.00"), "MANAGER1", null, null, Instant.now(), Instant.now(), null,
+                List.of(), drawer, RefundStatus.NONE, BigDecimal.ZERO.setScale(2));
     }
 }
