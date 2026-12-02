@@ -6,11 +6,14 @@ import {
   DEFAULT_CENTRIFUGO_URL,
 } from "../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../lib/centrifugo/centrifugoStore";
+import { clearRealtimeTokenCache } from "../lib/centrifugo/realtimeTokenApi";
+import { apiClient } from "../lib/apiClient";
 import { CentrifugoStatusPill } from "../components/Header/CentrifugoStatusPill";
 import { useAuthStore } from "../lib/authStore";
 
 describe("Vishal Scope: Day 4 Centrifugo 6.10.3 WebSocket & Real-Time Order Stream", () => {
   beforeEach(() => {
+    clearRealtimeTokenCache();
     useCentrifugoStore.getState().clearOrders();
     useCentrifugoStore.getState().setStatus("disconnected");
     useAuthStore.setState({ accessToken: null, tenantId: null, user: null });
@@ -32,12 +35,22 @@ describe("Vishal Scope: Day 4 Centrifugo 6.10.3 WebSocket & Real-Time Order Stre
 
   it("Task 2: Connection manager supports automatic JWT token retrieval from auth store", async () => {
     useAuthStore.setState({ accessToken: "mock-jwt-token-12345", tenantId: "tenant-uuid-888" });
+    vi.spyOn(apiClient, "get").mockResolvedValueOnce({
+      data: {
+        connectionToken: "mock-centrifugo-connection-token",
+        subscriptionToken: "mock-orders-sub-token",
+        channel: "hotel:tenant-uuid-888:orders",
+        catalogSubscriptionToken: "mock-catalog-sub-token",
+        catalogChannel: "hotel:tenant-uuid-888:catalog",
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      },
+    });
 
     const manager = new CentrifugoClientManager();
     const config = manager.getConfig();
 
     const retrievedToken = await config.getToken!();
-    expect(retrievedToken).toBe("mock-jwt-token-12345");
+    expect(retrievedToken).toBe("mock-centrifugo-connection-token");
   });
 
   it("Task 3: Connection manager updates global status store on state changes", () => {
