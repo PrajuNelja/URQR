@@ -206,6 +206,8 @@ export function MenuItemList({
     {
       key: "name",
       header: "Item",
+      headerClassName: "!pl-[24px] !pr-[16px] !py-[12px]",
+      cellClassName: "!pl-[24px] !pr-[16px] !py-[14px]",
       render: (item) => {
         const effectiveAvailable = resolveEffectiveAvailable(item);
         return (
@@ -241,6 +243,8 @@ export function MenuItemList({
     {
       key: "category",
       header: "Category",
+      headerClassName: "!px-[16px] !py-[12px]",
+      cellClassName: "!px-[16px] !py-[14px]",
       render: (item) => (
         <span className="inline-flex px-2.5 py-1 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-xs font-semibold text-[#7A6A5A] whitespace-nowrap">
           {item.category}
@@ -250,6 +254,8 @@ export function MenuItemList({
     {
       key: "price",
       header: "Price",
+      headerClassName: "!px-[16px] !py-[12px]",
+      cellClassName: "!px-[16px] !py-[14px]",
       render: (item) => {
         const effectiveAvailable = resolveEffectiveAvailable(item);
         return (
@@ -267,6 +273,8 @@ export function MenuItemList({
     {
       key: "availability",
       header: "Availability",
+      headerClassName: "!px-[16px] !py-[12px]",
+      cellClassName: "!px-[16px] !py-[14px]",
       render: (item) => {
         const key = String(item.id);
         const isToggling =
@@ -330,7 +338,9 @@ export function MenuItemList({
       key: "actions",
       header: "Actions",
       align: "right",
-      width: "110px",
+      width: "128px",
+      headerClassName: "!pl-[16px] !pr-[24px] !py-[12px]",
+      cellClassName: "!pl-[16px] !pr-[24px] !py-[14px]",
       render: (item) => {
         const isDeleting = Boolean(deletingItemIds?.has(item.id));
         const rowDisabled = disabled || isDeleting;

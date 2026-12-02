@@ -132,6 +132,41 @@ describe("MenuCategoryList", () => {
     expect(onSelect).toHaveBeenCalledWith("cat-soups");
   });
 
+  it("renders Edit button when onEditClick is provided, disabled on All and invoking onEditClick when active", () => {
+    const onEditClick = vi.fn();
+
+    const { rerender } = render(
+      <MenuCategoryList
+        categories={SAMPLE_CATEGORIES}
+        selectedCategoryId={null}
+        onSelect={vi.fn()}
+        onEditClick={onEditClick}
+      />,
+    );
+
+    const disabledEditBtn = screen.getByRole("button", {
+      name: "Select a category to rename",
+    }) as HTMLButtonElement;
+    expect(disabledEditBtn.disabled).toBe(true);
+
+    rerender(
+      <MenuCategoryList
+        categories={SAMPLE_CATEGORIES}
+        selectedCategoryId="cat-main"
+        onSelect={vi.fn()}
+        onEditClick={onEditClick}
+      />,
+    );
+
+    const editBtn = screen.getByRole("button", {
+      name: "Edit Main Course",
+    }) as HTMLButtonElement;
+    expect(editBtn.disabled).toBe(false);
+    fireEvent.click(editBtn);
+    expect(onEditClick).toHaveBeenCalledTimes(1);
+    expect(onEditClick).toHaveBeenCalledWith(SAMPLE_CATEGORIES[2]);
+  });
+
   it("renders loading skeletons and empty state when showAllOption is false", () => {
     const onAddClick = vi.fn();
 

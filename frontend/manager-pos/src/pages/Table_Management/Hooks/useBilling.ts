@@ -221,16 +221,20 @@ export const useBilling = () => {
         return;
       }
 
+      const dish = dishes.find(
+        (d) => String(d.id) === String(dishId)
+      );
+
+      if (dish && (dish.available === false || dish.stock === 0)) {
+        return;
+      }
+
       setCart((previous) => ({
         ...previous,
 
         [dishId]:
           (previous[dishId] || 0) + 1,
       }));
-
-      const dish = dishes.find(
-        (d) => String(d.id) === String(dishId)
-      );
 
       if (dish) {
         useCartStore.getState().addItem({

@@ -42,7 +42,7 @@ describe("useCatalogSync", () => {
     useAuthStore.getState().clearAuth();
   });
 
-  it("fetches /api/v1/menu/items/all, maps GST/category/fallbacks, filters unavailable items, and caches to IndexedDB", async () => {
+  it("fetches /api/v1/menu/items/all, maps GST/category/fallbacks, keeps unavailable items as out-of-stock, and caches to IndexedDB", async () => {
     const saveCatalogSpy = vi
       .spyOn(catalogStorage, "saveCatalog")
       .mockResolvedValue(undefined);
@@ -92,6 +92,7 @@ describe("useCatalogSync", () => {
         category: "South Meals",
         description: "",
         price: 80,
+        available: true,
         stock: undefined,
         lowStockThreshold: undefined,
         imageUrl: undefined,
@@ -99,6 +100,21 @@ describe("useCatalogSync", () => {
         sgstRate: 2.5,
         vatRate: 0,
         discountPercent: 5,
+      },
+      {
+        id: "SOUGRA0002",
+        name: "Sold Out Item",
+        category: "South Meals",
+        description: "",
+        price: 90,
+        available: false,
+        stock: 0,
+        lowStockThreshold: undefined,
+        imageUrl: undefined,
+        cgstRate: undefined,
+        sgstRate: undefined,
+        vatRate: undefined,
+        discountPercent: undefined,
       },
     ]);
     expect(saveCatalogSpy).toHaveBeenCalledWith(
@@ -207,10 +223,15 @@ describe("useCatalogSync", () => {
       return {
         ok: true,
         status: 200,
-        json: async () =>
-          itemAvailable
-            ? [{ id: "SOUGRA0001", name: "Masala Dosa", categoryName: "South Meals", price: 80, available: true }]
-            : [],
+        json: async () => [
+          {
+            id: "SOUGRA0001",
+            name: "Masala Dosa",
+            categoryName: "South Meals",
+            price: 80,
+            available: itemAvailable,
+          },
+        ],
       };
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -238,6 +259,9 @@ describe("useCatalogSync", () => {
       });
     });
     expect(clearCatalogSpy).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(result.current.catalog.data).toEqual([]));
+    await waitFor(() => {
+      expect(result.current.catalog.data?.[0]?.available).toBe(false);
+      expect(result.current.catalog.data?.[0]?.stock).toBe(0);
+    });
   });
 });

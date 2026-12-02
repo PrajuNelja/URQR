@@ -150,4 +150,44 @@ describe("CategoryForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it("traps Tab and Shift+Tab focus inside CategoryForm and restores trigger focus on close", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Edit Category Trigger";
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const { rerender } = render(
+      <CategoryForm
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const closeBtn = screen.getByRole("button", {
+      name: "Close category modal",
+    });
+    const saveBtn = screen.getByRole("button", { name: "Save Category" });
+
+    // Shift+Tab from first focusable element wraps to last (Save Category)
+    closeBtn.focus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(saveBtn);
+
+    // Tab from last focusable element wraps back to first (Close button)
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(closeBtn);
+
+    // Closing modal restores focus back to the trigger button
+    rerender(
+      <CategoryForm
+        isOpen={false}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
 });
