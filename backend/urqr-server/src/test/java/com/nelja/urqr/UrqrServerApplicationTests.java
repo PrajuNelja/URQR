@@ -77,6 +77,7 @@ class UrqrServerApplicationTests {
 
     private static final String APP_PASSWORD = "test-app-password";
     private static final String CENTRIFUGO_API_KEY = "test-centrifugo-api-key";
+    private static final String CENTRIFUGO_TOKEN_SECRET = "test-centrifugo-token-secret-32chars-min";
     private static final KeyPair TEST_RSA_KEY_PAIR = generateRsaKeyPair();
 
     @Container
@@ -94,7 +95,7 @@ class UrqrServerApplicationTests {
             .withFileSystemBind(Path.of("..", "..", "infrastructure", "docker", "centrifugo", "config.json")
                     .toAbsolutePath().normalize().toString(), "/centrifugo/config.json", BindMode.READ_ONLY)
             .withCommand("centrifugo", "--config=/centrifugo/config.json")
-            .withEnv("CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY", "test-centrifugo-token-secret")
+            .withEnv("CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY", CENTRIFUGO_TOKEN_SECRET)
             .withEnv("CENTRIFUGO_HTTP_API_KEY", CENTRIFUGO_API_KEY)
             .withEnv("CENTRIFUGO_ADMIN_PASSWORD", "test-centrifugo-admin-password")
             .withEnv("CENTRIFUGO_ADMIN_SECRET", "test-centrifugo-admin-secret")
@@ -146,6 +147,7 @@ class UrqrServerApplicationTests {
         registry.add("CENTRIFUGO_API_URL", () -> "http://" + CENTRIFUGO.getHost() + ":"
                 + CENTRIFUGO.getMappedPort(8000) + "/api");
         registry.add("CENTRIFUGO_API_KEY", () -> CENTRIFUGO_API_KEY);
+        registry.add("CENTRIFUGO_TOKEN_SECRET", () -> CENTRIFUGO_TOKEN_SECRET);
         registry.add("OUTBOX_ENABLED", () -> "true");
         registry.add("OUTBOX_POLL_DELAY_MS", () -> "25");
     }
@@ -264,6 +266,45 @@ class UrqrServerApplicationTests {
         mockMvc.perform(get("/api/v1/menu/categories")
                         .header("Authorization", "Bearer " + managerToken))
                 .andExpect(status().isOk());
+
+        // Realtime token endpoint: MANAGER & CASHIER get 200 OK with scoped channels + 300s TTL; COOK gets 403.
+        mockMvc.perform(get("/api/v1/realtime/token")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connectionToken").isNotEmpty())
+                .andExpect(jsonPath("$.subscriptionToken").isNotEmpty())
+                .andExpect(jsonPath("$.channel").value("hotel:" + hotelId + ":orders"))
+                .andExpect(jsonPath("$.catalogSubscriptionToken").isNotEmpty())
+                .andExpect(jsonPath("$.catalogChannel").value("hotel:" + hotelId + ":catalog"))
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty());
+
+        mockMvc.perform(get("/api/v1/realtime/token")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.channel").value("hotel:" + hotelId + ":orders"))
+                .andExpect(jsonPath("$.catalogChannel").value("hotel:" + hotelId + ":catalog"));
+
+        MvcResult cookRoleRes = mockMvc.perform(post("/api/v1/roles")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "COOK"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String cookRoleId = objectMapper.readTree(cookRoleRes.getResponse().getContentAsString()).get("id").asText();
+        String cookUsername = "cook-" + suffix + "@example.test";
+        String cookPassword = "CookPassword#2026";
+        mockMvc.perform(post("/api/v1/users")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", cookUsername,
+                                "password", cookPassword,
+                                "roleId", cookRoleId))))
+                .andExpect(status().isCreated());
+        String cookToken = loginStaff(cookUsername, cookPassword);
+        mockMvc.perform(get("/api/v1/realtime/token")
+                        .header("Authorization", "Bearer " + cookToken))
+                .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
                         .header("Authorization", "Bearer " + managerToken)
                         .contentType(MediaType.APPLICATION_JSON)
