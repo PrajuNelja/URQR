@@ -17,6 +17,9 @@ import PosLayout from "./components/Layout/PosLayout";
 import { useAuthStore } from "./lib/authStore";
 import { RouteErrorFallback } from "./components/ErrorBoundary/RouteErrorFallback";
 
+// ✅ FIXED IMPORT PATH based on your folder structure
+import MenuManagementPage from "./pages/Table_Management/Components/MenuManagement/MenuManagementPage";
+
 // 1. Define the search schema for the login route (Day 3 Afternoon Task 2)
 const loginSearchSchema = z.object({
   redirect: z.string().optional(),
@@ -63,7 +66,6 @@ const indexRoute = createRoute({
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Login Error" />,
   validateSearch: (search) => loginSearchSchema.parse(search),
   beforeLoad: () => {
-    // If already logged in, don't show the login page, send to billing
     if (useAuthStore.getState().isAuthenticated()) {
       throw redirect({ to: "/pos/billing" });
     }
@@ -78,7 +80,6 @@ const loginRoute = createRoute({
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Login Error" />,
   validateSearch: (search) => loginSearchSchema.parse(search),
   beforeLoad: () => {
-    // If already logged in, don't show the login page, send to billing
     if (useAuthStore.getState().isAuthenticated()) {
       throw redirect({ to: "/pos/billing" });
     }
@@ -133,37 +134,63 @@ const billingRoute = createRoute({
   },
 });
 
+// ✅ 7. Menu Management route (PROTECTED + MANAGER-only)
+const menuRoute = createRoute({
+  getParentRoute: () => posRoute,
+  path: "menu",
+  component: MenuManagementPage,
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Menu Management Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    const auth = useAuthStore.getState();
 
-// 7. Showcase route
+    // Not logged in → send to login with redirect back
+    if (!auth.isAuthenticated()) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.href },
+      });
+    }
+
+    // Logged in but not a MANAGER → silently bounce to billing
+    // Added .toUpperCase() to handle both "manager" and "MANAGER" from JWT payload
+    if (auth.user?.role?.toUpperCase() !== "MANAGER") {
+      throw redirect({ to: "/pos/billing" });
+    }
+  },
+});
+
+// 8. Showcase route
 const showcaseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/showcase",
   component: Showcase,
 });
 
-// 8. Register all routes
+// 9. Register all routes
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   legacyDashboardRoute,
-  posRoute.addChildren([billingRoute, dashboardRoute]), // <--- Both share PosLayout!
+  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute]), // ✅ menuRoute added
   showcaseRoute,
 ]);
 
-// 9. Create the router
+// 10. Create the router
 const router = createRouter({
   routeTree,
   defaultPreload: "intent",
 });
 
-// 10. Register router types for TypeScript
+// 11. Register router types for TypeScript
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
   }
 }
 
-// 11. Application router component
+// 12. Application router component
 function AppRouter() {
   return <RouterProvider router={router} />;
 }
