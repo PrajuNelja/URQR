@@ -1,17 +1,7 @@
-﻿import { test, expect, Page } from "@playwright/test";
+﻿
+import { test, expect, Page } from "@playwright/test";
 
-/**
- * Day 9 - POS Menu CRUD E2E skeleton
- * Scope:
- * 1. Create category
- * 2. Create menu item
- * 3. Toggle item availability
- *
- * BLOCKED: /pos/menu is not yet registered in AppRouter.tsx.
- * Remove test.fixme() after the menu UI and route are implemented.
- */
-
-test.describe("Day 9: POS Menu CRUD", () => {
+test.describe("Day 9: POS Menu Category CRUD", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 
   async function loginAsManager(page: Page) {
@@ -29,46 +19,42 @@ test.describe("Day 9: POS Menu CRUD", () => {
     );
 
     await page.locator('button[type="submit"]').click();
-
-    await page.waitForURL("**/pos/billing", { timeout: 10000 });
+    await page.waitForURL("**/pos/billing", { timeout: 15000 });
   }
 
-  test("Create a menu category", async ({ page }) => {
-    test.fixme(true, "Waiting for /pos/menu category UI implementation");
-
+  test("Manager can create a category and see it in the category list", async ({
+    page,
+  }) => {
     await loginAsManager(page);
     await page.goto("/pos/menu");
 
-    // TODO Day 9:
-    // 1. Open category creation form.
-    // 2. Fill category name.
-    // 3. Submit category.
-    // 4. Assert category appears in the category list.
+    await expect(
+      page.getByRole("button", { name: "Add Category" })
+    ).toBeVisible();
+
+    const categoryName = `QA Category ${Date.now()}`;
+
+    await page.getByRole("button", { name: "Add Category" }).click();
+
+    await expect(
+      page.getByRole("dialog")
+    ).toBeVisible();
+
+    await page.locator("#input-new-category").fill(categoryName);
+
+    await page.getByRole("button", { name: "Save Category" }).click();
+
+    await expect(
+      page.getByRole("tab", { name: new RegExp(categoryName) })
+    ).toBeVisible();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("Create a menu item", async ({ page }) => {
-    test.fixme(true, "Waiting for /pos/menu item creation UI implementation");
-
-    await loginAsManager(page);
-    await page.goto("/pos/menu");
-
-    // TODO Day 9:
-    // 1. Open item creation form.
-    // 2. Fill item name, price and category.
-    // 3. Submit item.
-    // 4. Assert item appears in the menu list.
-  });
-
-  test("Toggle menu item availability", async ({ page }) => {
-    test.fixme(true, "Waiting for /pos/menu availability UI implementation");
-
-    await loginAsManager(page);
-    await page.goto("/pos/menu");
-
-    // TODO Day 9:
-    // 1. Locate a created menu item.
-    // 2. Record its current availability.
-    // 3. Toggle availability.
-    // 4. Assert availability changed.
+  test("Category rename is pending frontend implementation", async () => {
+    test.fixme(
+      true,
+      "MenuManagementPage currently has no category rename UI or handler."
+    );
   });
 });
