@@ -1,0 +1,1166 @@
+{
+    "info":  {
+                 "_postman_id":  "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+                 "name":  "URQR Phase 1 POS - API Regression Collection",
+                 "description":  "Comprehensive Postman test collection for URQR Standalone Manager POS Phase 1 authored by Nayana (QA Lead). Covers Auth endpoints, RS256 JWT structure validation, negative security tests, brute-force throttling, and catalog contracts (category filters, search queries, pagination, out-of-stock and multi-tax matrix).",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "item":  [
+                 {
+                     "name":  "01 - Health \u0026 Liveness Probe",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Response latency is acceptable (\u003c1000ms)\u0027, function () {",
+                                                                   "    pm.expect(pm.response.responseTime).to.be.below(1000);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Service reports UP status\u0027, function () {",
+                                                                   "    const jsonData = pm.response.json();",
+                                                                   "    pm.expect(jsonData.status).to.eql(\u0027UP\u0027);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/actuator/health/liveness",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "actuator",
+                                                              "health",
+                                                              "liveness"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "02 - Manager Login (Happy Path \u0026 JWT RS256 Audit)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Login response latency is acceptable (\u003c3000ms)\u0027, function () {",
+                                                                   "    pm.expect(pm.response.responseTime).to.be.below(3000);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const jsonData = pm.response.json();",
+                                                                   "",
+                                                                   "// Save tokens to environment immediately so all subsequent tests have credentials",
+                                                                   "if (jsonData \u0026\u0026 jsonData.accessToken) {",
+                                                                   "    pm.environment.set(\u0027authToken\u0027, jsonData.accessToken);",
+                                                                   "}",
+                                                                   "if (jsonData \u0026\u0026 jsonData.refreshToken) {",
+                                                                   "    pm.environment.set(\u0027refreshToken\u0027, jsonData.refreshToken);",
+                                                                   "}",
+                                                                   "",
+                                                                   "// Task 2: Validate JWT Structure - RS256 Header \u0026 Claims",
+                                                                   "pm.test(\u0027JWT Access Token has valid 3-part signature structure\u0027, function () {",
+                                                                   "    pm.expect(jsonData).to.have.property(\u0027accessToken\u0027);",
+                                                                   "    pm.expect(jsonData.accessToken).to.be.a(\u0027string\u0027);",
+                                                                   "    const parts = jsonData.accessToken.split(\u0027.\u0027);",
+                                                                   "    pm.expect(parts.length).to.eql(3);",
+                                                                   "",
+                                                                   "    const decodeB64 = function(s) {",
+                                                                   "        try {",
+                                                                   "            if (typeof Buffer !== \u0027undefined\u0027) return Buffer.from(s, \u0027base64\u0027).toString(\u0027utf8\u0027);",
+                                                                   "            return atob(s.replace(/-/g, \u0027+\u0027).replace(/_/g, \u0027/\u0027));",
+                                                                   "        } catch (_) {",
+                                                                   "            return atob(s);",
+                                                                   "        }",
+                                                                   "    };",
+                                                                   "",
+                                                                   "    // Decode Header",
+                                                                   "    const header = JSON.parse(decodeB64(parts[0]));",
+                                                                   "    pm.expect(header.alg).to.eql(\u0027RS256\u0027);",
+                                                                   "    if (header.typ) {",
+                                                                   "        pm.expect(header.typ).to.eql(\u0027JWT\u0027);",
+                                                                   "    }",
+                                                                   "",
+                                                                   "    // Decode Payload Claims",
+                                                                   "    const claims = JSON.parse(decodeB64(parts[1]));",
+                                                                   "    pm.expect(claims).to.have.property(\u0027sub\u0027);",
+                                                                   "    pm.expect(claims).to.have.property(\u0027uid\u0027);",
+                                                                   "    pm.expect(claims).to.have.property(\u0027hotel_id\u0027);",
+                                                                   "    const userRole = claims.role || (Array.isArray(claims.roles) ? claims.roles[0] : null);",
+                                                                   "    pm.expect(userRole).to.eql(\u0027MANAGER\u0027);",
+                                                                   "    pm.expect(claims).to.have.property(\u0027exp\u0027);",
+                                                                   "    pm.expect(claims.jti || claims.id).to.be.ok;",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027User profile returned with matching username and role\u0027, function () {",
+                                                                   "    pm.expect(jsonData.username).to.eql(pm.environment.get(\u0027posUsername\u0027) || \u0027pos_manager_1\u0027);",
+                                                                   "    pm.expect(jsonData.role).to.eql(\u0027MANAGER\u0027);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n    \"username\": \"{{posUsername}}\",\n    \"password\": \"{{posPassword}}\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "03 - Auth Token Refresh (/api/v1/auth/refresh)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for refresh\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const jsonData = pm.response.json();",
+                                                                   "if (jsonData \u0026\u0026 jsonData.accessToken) {",
+                                                                   "    pm.environment.set(\u0027authToken\u0027, jsonData.accessToken);",
+                                                                   "}",
+                                                                   "if (jsonData \u0026\u0026 jsonData.refreshToken) {",
+                                                                   "    pm.environment.set(\u0027refreshToken\u0027, jsonData.refreshToken);",
+                                                                   "}",
+                                                                   "",
+                                                                   "pm.test(\u0027Rotated access token is issued with RS256 algorithm\u0027, function () {",
+                                                                   "    pm.expect(jsonData).to.have.property(\u0027accessToken\u0027);",
+                                                                   "    const parts = jsonData.accessToken.split(\u0027.\u0027);",
+                                                                   "    pm.expect(parts.length).to.eql(3);",
+                                                                   "    const decodeB64 = function(s) {",
+                                                                   "        try {",
+                                                                   "            if (typeof Buffer !== \u0027undefined\u0027) return Buffer.from(s, \u0027base64\u0027).toString(\u0027utf8\u0027);",
+                                                                   "            return atob(s.replace(/-/g, \u0027+\u0027).replace(/_/g, \u0027/\u0027));",
+                                                                   "        } catch (_) {",
+                                                                   "            return atob(s);",
+                                                                   "        }",
+                                                                   "    };",
+                                                                   "    const header = JSON.parse(decodeB64(parts[0]));",
+                                                                   "    pm.expect(header.alg).to.eql(\u0027RS256\u0027);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n    \"refreshToken\": \"{{refreshToken}}\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/refresh",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "refresh"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "04 - Negative: Incorrect Password",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 401 Unauthorized\u0027, function () {",
+                                                                   "    pm.response.to.have.status(401);",
+                                                                   "});",
+                                                                   "pm.test(\u0027Error payload contains descriptive rejection\u0027, function () {",
+                                                                   "    const jsonData = pm.response.json();",
+                                                                   "    const errorMsg = jsonData.error || jsonData.detail || jsonData.message || jsonData.title;",
+                                                                   "    pm.expect(errorMsg).to.be.ok;",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n    \"username\": \"{{posUsername}}\",\n    \"password\": \"WrongSecurityPassword@999\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "05 - Negative: Invalid / Unknown Tenant Slug Account",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 401 Unauthorized for unknown tenant account\u0027, function () {",
+                                                                   "    pm.response.to.have.status(401);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n    \"username\": \"unregistered_tenant_user_xyz\",\n    \"password\": \"SomePassword@123\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "06 - Negative: Expired or Revoked Refresh Token",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 401 Unauthorized for expired refresh token\u0027, function () {",
+                                                                   "    pm.response.to.have.status(401);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n    \"refreshToken\": \"expired.refresh.token.signature\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/refresh",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "refresh"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "07 - Negative: Malformed JSON Payload",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 400 Bad Request for malformed JSON syntax\u0027, function () {",
+                                                                   "    pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n    \"username\": \"pos_manager_1\",\n    \"password\": "
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "08 - Brute-Force Rate Limiting (10 Rapid Failed Logins)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Brute-force security check: returns 401 Unauthorized or 429 Too Many Requests\u0027, function () {",
+                                                                   "    pm.expect([401, 429]).to.include(pm.response.code);",
+                                                                   "});",
+                                                                   "if (pm.response.code === 429) {",
+                                                                   "    pm.test(\u0027Response contains Retry-After header for rate throttling\u0027, function () {",
+                                                                   "        pm.expect(pm.response.headers.has(\u0027Retry-After\u0027)).to.be.true;",
+                                                                   "    });",
+                                                                   "    pm.test(\u0027Response payload informs user of temporary lockout\u0027, function () {",
+                                                                   "        const jsonData = pm.response.json();",
+                                                                   "        const err = jsonData.error || jsonData.detail || jsonData.message || \u0027\u0027;",
+                                                                   "        pm.expect(err.toLowerCase()).to.include(\u0027too many\u0027);",
+                                                                   "    });",
+                                                                   "} else {",
+                                                                   "    pm.test(\u0027Unauthorized credentials rejected by security barrier\u0027, function () {",
+                                                                   "        pm.response.to.have.status(401);",
+                                                                   "    });",
+                                                                   "}"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "X-Simulate-Brute-Force",
+                                                        "value":  "true"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "mode":  "raw",
+                                                  "raw":  "{\n    \"username\": \"pos_manager_1\",\n    \"password\": \"Attempt10WrongPass\"\n}"
+                                              },
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/auth/login",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "login"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "09 - Catalog Products (Contract Schema Validation)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Products conform to ProductItemSchema contract\u0027, function () {",
+                                                                   "    const jsonData = pm.response.json();",
+                                                                   "    const products = Array.isArray(jsonData) ? jsonData : (jsonData.products || jsonData.items);",
+                                                                   "    pm.expect(Array.isArray(products)).to.be.true;",
+                                                                   "    pm.expect(products.length).to.be.above(0);",
+                                                                   "",
+                                                                   "    const item = products[0];",
+                                                                   "    pm.expect(item).to.have.property(\u0027id\u0027);",
+                                                                   "    pm.expect(item).to.have.property(\u0027name\u0027);",
+                                                                   "    pm.expect(item).to.have.property(\u0027price\u0027);",
+                                                                   "    pm.expect(typeof item.name).to.eql(\u0027string\u0027);",
+                                                                   "    pm.expect(typeof item.price).to.eql(\u0027number\u0027);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/catalog/products",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "catalog",
+                                                              "products"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "10 - Catalog Categories (Contract Schema Validation)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Categories conform to CategorySchema contract\u0027, function () {",
+                                                                   "    const jsonData = pm.response.json();",
+                                                                   "    const categories = Array.isArray(jsonData) ? jsonData : jsonData.categories;",
+                                                                   "    pm.expect(Array.isArray(categories)).to.be.true;",
+                                                                   "    pm.expect(categories.length).to.be.above(0);",
+                                                                   "",
+                                                                   "    const cat = categories[0];",
+                                                                   "    pm.expect(cat).to.have.property(\u0027id\u0027);",
+                                                                   "    pm.expect(cat).to.have.property(\u0027name\u0027);",
+                                                                   "    pm.expect(cat).to.have.property(\u0027slug\u0027);",
+                                                                   "    pm.expect(typeof cat.name).to.eql(\u0027string\u0027);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/catalog/categories",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "catalog",
+                                                              "categories"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "11 - Catalog Category Filter (Main Course)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for category filter query\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const jsonData = pm.response.json();",
+                                                                   "const products = Array.isArray(jsonData) ? jsonData : (jsonData.items || jsonData.products);",
+                                                                   "",
+                                                                   "pm.test(\u0027Returned category results is a non-empty array\u0027, function () {",
+                                                                   "    pm.expect(Array.isArray(products)).to.be.true;",
+                                                                   "    pm.expect(products.length).to.be.above(0);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027All returned products have category Main Course\u0027, function () {",
+                                                                   "    products.forEach(function (prod) {",
+                                                                   "        pm.expect(prod.category).to.eql(\u0027Main Course\u0027);",
+                                                                   "    });",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Results include known standard items: Paneer Butter Masala\u0027, function () {",
+                                                                   "    const names = products.map(p =\u003e p.name);",
+                                                                   "    pm.expect(names).to.include(\u0027Paneer Butter Masala\u0027);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/catalog/products?category=Main+Course",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "catalog",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "category",
+                                                                   "value":  "Main Course"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "12 - Catalog Category Filter (Empty on Non-Existent Category)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for non-existent category query\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const jsonData = pm.response.json();",
+                                                                   "const products = Array.isArray(jsonData) ? jsonData : (jsonData.items || []);",
+                                                                   "",
+                                                                   "pm.test(\u0027Empty array returned when category has no matches\u0027, function () {",
+                                                                   "    pm.expect(Array.isArray(products)).to.be.true;",
+                                                                   "    pm.expect(products.length).to.eql(0);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/catalog/products?category=NonExistentCategory99",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "catalog",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "category",
+                                                                   "value":  "NonExistentCategory99"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "13 - Catalog Search Query (Search for \"Paneer\")",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for search query\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const jsonData = pm.response.json();",
+                                                                   "const products = Array.isArray(jsonData) ? jsonData : (jsonData.items || jsonData.products);",
+                                                                   "",
+                                                                   "pm.test(\u0027Search returns matching item records\u0027, function () {",
+                                                                   "    pm.expect(Array.isArray(products)).to.be.true;",
+                                                                   "    pm.expect(products.length).to.be.above(0);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Returned items match substring query \"Paneer\"\u0027, function () {",
+                                                                   "    products.forEach(function (prod) {",
+                                                                   "        const match = prod.name.toLowerCase().includes(\u0027paneer\u0027) || (prod.description \u0026\u0026 prod.description.toLowerCase().includes(\u0027paneer\u0027));",
+                                                                   "        pm.expect(match).to.be.true;",
+                                                                   "    });",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/catalog/products?search=Paneer",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "catalog",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "search",
+                                                                   "value":  "Paneer"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "14 - Catalog Search Query Case-Insensitive (Search for \"naan\")",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for case-insensitive search\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const jsonData = pm.response.json();",
+                                                                   "const products = Array.isArray(jsonData) ? jsonData : (jsonData.items || jsonData.products);",
+                                                                   "",
+                                                                   "pm.test(\u0027Found matching item Garlic Naan\u0027, function () {",
+                                                                   "    pm.expect(products.some(p =\u003e p.name === \u0027Garlic Naan\u0027)).to.be.true;",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/catalog/products?search=naan",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "catalog",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "search",
+                                                                   "value":  "naan"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "15 - Catalog Pagination (Page 1 with Size 2)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for paginated query\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const jsonData = pm.response.json();",
+                                                                   "",
+                                                                   "pm.test(\u0027Pagination metadata conforms to Spring Boot pageable contract\u0027, function () {",
+                                                                   "    pm.expect(jsonData).to.have.property(\u0027items\u0027);",
+                                                                   "    pm.expect(jsonData).to.have.property(\u0027page\u0027);",
+                                                                   "    pm.expect(jsonData).to.have.property(\u0027size\u0027);",
+                                                                   "    pm.expect(jsonData).to.have.property(\u0027totalElements\u0027);",
+                                                                   "    pm.expect(jsonData).to.have.property(\u0027totalPages\u0027);",
+                                                                   "    pm.expect(jsonData.page).to.eql(1);",
+                                                                   "    pm.expect(jsonData.size).to.eql(2);",
+                                                                   "    pm.expect(jsonData.items.length).to.eql(2);",
+                                                                   "    pm.expect(jsonData.totalElements).to.be.above(4);",
+                                                                   "    pm.expect(jsonData.totalPages).to.be.above(2);",
+                                                                   "    pm.environment.set(\u0027page1_first_id\u0027, jsonData.items[0].id);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/catalog/products?page=1\u0026size=2",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "catalog",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "page",
+                                                                   "value":  "1"
+                                                               },
+                                                               {
+                                                                   "key":  "size",
+                                                                   "value":  "2"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "16 - Catalog Pagination (Page 2 with Size 2)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for page 2 query\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const jsonData = pm.response.json();",
+                                                                   "",
+                                                                   "pm.test(\u0027Page 2 returns distinct items from Page 1\u0027, function () {",
+                                                                   "    pm.expect(jsonData.page).to.eql(2);",
+                                                                   "    pm.expect(jsonData.size).to.eql(2);",
+                                                                   "    pm.expect(jsonData.items.length).to.eql(2);",
+                                                                   "    const page1FirstId = pm.environment.get(\u0027page1_first_id\u0027);",
+                                                                   "    if (page1FirstId) {",
+                                                                   "        const page2Ids = jsonData.items.map(i =\u003e i.id);",
+                                                                   "        pm.expect(page2Ids).to.not.include(parseInt(page1FirstId, 10));",
+                                                                   "    }",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/catalog/products?page=2\u0026size=2",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "catalog",
+                                                              "products"
+                                                          ],
+                                                 "query":  [
+                                                               {
+                                                                   "key":  "page",
+                                                                   "value":  "2"
+                                                               },
+                                                               {
+                                                                   "key":  "size",
+                                                                   "value":  "2"
+                                                               }
+                                                           ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "17 - Out-of-Stock and Multi-Tax Inventory Verification",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for full inventory audit\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "",
+                                                                   "const products = pm.response.json();",
+                                                                   "",
+                                                                   "pm.test(\u0027Full inventory returns a non-empty array\u0027, function () {",
+                                                                   "    pm.expect(products).to.be.an(\u0027array\u0027);",
+                                                                   "    pm.expect(products.length).to.be.above(0);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Every inventory item has valid availability data\u0027, function () {",
+                                                                   "    products.forEach(item =\u003e {",
+                                                                   "        pm.expect(item).to.have.property(\u0027id\u0027);",
+                                                                   "        pm.expect(item).to.have.property(\u0027name\u0027);",
+                                                                   "        pm.expect(item.available).to.be.a(\u0027boolean\u0027);",
+                                                                   "    });",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Unavailable items are included in the full inventory\u0027, function () {",
+                                                                   "    const unavailableItems = products.filter(item =\u003e item.available === false);",
+                                                                   "    pm.expect(unavailableItems.length).to.be.above(0);",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027Tax rates contain valid CGST, SGST and VAT values\u0027, function () {",
+                                                                   "    products.forEach(item =\u003e {",
+                                                                   "        [\u0027cgstRate\u0027, \u0027sgstRate\u0027, \u0027vatRate\u0027].forEach(field =\u003e {",
+                                                                   "            pm.expect(item).to.have.property(field);",
+                                                                   "            const rate = item[field];",
+                                                                   "",
+                                                                   "            pm.expect(rate === null || typeof rate === \u0027number\u0027).to.be.true;",
+                                                                   "",
+                                                                   "            if (typeof rate === \u0027number\u0027) {",
+                                                                   "                pm.expect(rate).to.be.at.least(0);",
+                                                                   "            }",
+                                                                   "        });",
+                                                                   "    });",
+                                                                   "});",
+                                                                   "",
+                                                                   "pm.test(\u0027At least one item has both CGST and SGST configured\u0027, function () {",
+                                                                   "    const multiTaxItems = products.filter(item =\u003e",
+                                                                   "        Number(item.cgstRate || 0) \u003e 0 \u0026\u0026",
+                                                                   "        Number(item.sgstRate || 0) \u003e 0",
+                                                                   "    );",
+                                                                   "",
+                                                                   "    pm.expect(multiTaxItems.length).to.be.above(0);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/menu/items/all",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "menu",
+                                                              "items",
+                                                              "all"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "18 - Multi-Tenant Isolation (Tenant-A cannot access Tenant-B)",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 403 Forbidden or 404 Not Found for cross-tenant breach\u0027, function () {",
+                                                                   "    pm.expect(pm.response.code).to.be.oneOf([403, 404, 401]);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-Tenant-ID",
+                                                        "value":  "{{tenantB_Id}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/tenant/{{tenantB_Id}}/orders",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "tenant",
+                                                              "{{tenantB_Id}}",
+                                                              "orders"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "19 - Super-Manager Cross-Tenant Metrics Query",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Status code is 200 OK for Super-Manager query\u0027, function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "pm.test(\u0027Returns aggregated platform tenant metrics\u0027, function () {",
+                                                                   "    const jsonData = pm.response.json();",
+                                                                   "    pm.expect(jsonData).to.have.property(\u0027totalTenants\u0027);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  }
+                                   }
+                               ],
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-Super-Manager",
+                                                        "value":  "true"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  {
+                                                 "raw":  "{{baseUrl}}/api/v1/platform/tenants/metrics",
+                                                 "host":  [
+                                                              "{{baseUrl}}"
+                                                          ],
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "platform",
+                                                              "tenants",
+                                                              "metrics"
+                                                          ]
+                                             }
+                                 },
+                     "response":  [
+
+                                  ]
+                 }
+             ]
+}

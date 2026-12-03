@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="UPI Newman Test." tests="27" time="6.879">
+  <testsuite name="00 - Manager Login." id="7d37ac0e-c3e5-4723-945e-59c8a8d9eed7" timestamp="2026-12-03T11:54:37.767Z" tests="4" failures="0" errors="0" time="0.720">
+    <testcase name="Status code is 200 OK" time="0.720" classname="00ManagerLogin"/>
+    <testcase name="Access and refresh tokens issued" time="0.720" classname="00ManagerLogin"/>
+    <testcase name="JWT has 3-part RS256 structure" time="0.720" classname="00ManagerLogin"/>
+    <testcase name="Manager role and hotelId returned" time="0.720" classname="00ManagerLogin"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 01 - Create Category" id="65b043a2-5f8f-4b16-b674-716e42eaad02" timestamp="2026-12-03T11:54:37.767Z" tests="2" failures="0" errors="0" time="0.511">
+    <testcase name="Category created successfully" time="0.511" classname="Day9MenuManagementCrud01CreateCategory"/>
+    <testcase name="Category ID returned" time="0.511" classname="Day9MenuManagementCrud01CreateCategory"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 02 - Edit Category" id="6890e986-62b3-4e92-bf59-3f100126b7be" timestamp="2026-12-03T11:54:37.767Z" tests="2" failures="2" errors="0" time="0.062">
+    <testcase name="Category updated" time="0.062" classname="Day9MenuManagementCrud02EditCategory">
+      <failure type="AssertionFailure" message="expected response to have status code 200 but got 409">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - Menu Management CRUD / 02 - Edit Category.]]>
+        <![CDATA[Test description: Category updated.]]>
+        <![CDATA[Error message: expected response to have status code 200 but got 409.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 200 but got 409
+   at Object.eval sandbox-script.js:1:3).]]>
+      </failure>
+    </testcase>
+    <testcase name="Updated category name" time="0.062" classname="Day9MenuManagementCrud02EditCategory">
+      <failure type="AssertionFailure" message="expected undefined to deeply equal 'Day9 QA Category Updated'">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - Menu Management CRUD / 02 - Edit Category.]]>
+        <![CDATA[Test description: Updated category name.]]>
+        <![CDATA[Error message: expected undefined to deeply equal 'Day9 QA Category Updated'.]]>
+        <![CDATA[Stacktrace: AssertionError: expected undefined to deeply equal 'Day9 QA Category Updated'
+   at Object.eval sandbox-script.js:2:3).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 03 - Create Menu Item" id="3419a5ab-c637-48fd-aac9-06ac2de9398d" timestamp="2026-12-03T11:54:37.767Z" tests="2" failures="0" errors="0" time="0.133">
+    <testcase name="Menu item created" time="0.133" classname="Day9MenuManagementCrud03CreateMenuItem"/>
+    <testcase name="Menu item ID returned" time="0.133" classname="Day9MenuManagementCrud03CreateMenuItem"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 04 - Edit Menu Item" id="a6d77b78-705f-4e4b-85f2-5f8298ffdd16" timestamp="2026-12-03T11:54:37.767Z" tests="2" failures="0" errors="0" time="0.035">
+    <testcase name="Menu item updated" time="0.035" classname="Day9MenuManagementCrud04EditMenuItem"/>
+    <testcase name="Updated item name" time="0.035" classname="Day9MenuManagementCrud04EditMenuItem"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 05 - Toggle Item Availability Off" id="8f02ba71-1224-446a-9f11-e97ff968604e" timestamp="2026-12-03T11:54:37.767Z" tests="2" failures="0" errors="0" time="0.019">
+    <testcase name="Availability updated" time="0.019" classname="Day9MenuManagementCrud05ToggleItemAvailabilityOff"/>
+    <testcase name="Item is unavailable" time="0.019" classname="Day9MenuManagementCrud05ToggleItemAvailabilityOff"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 06 - Delete Menu Item" id="2626db0c-23d3-43da-83ec-f5551fb301a4" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="0" errors="0" time="0.021">
+    <testcase name="Menu item deactivated" time="0.021" classname="Day9MenuManagementCrud06DeleteMenuItem"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 07 - Delete Category" id="ae9855c0-ea45-46e7-9dda-db2cd15fb356" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="0" errors="0" time="0.018">
+    <testcase name="Category deactivated" time="0.018" classname="Day9MenuManagementCrud07DeleteCategory"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / Day 9 - CASHIER Login." id="701b89ab-54b6-4996-907f-b5031d0fe633" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.020">
+    <testcase name="CASHIER login returns 200" time="0.020" classname="Day9MenuManagementCrudDay9CashierLogin">
+      <failure type="AssertionFailure" message="expected response to have status code 200 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - Menu Management CRUD / Day 9 - CASHIER Login..]]>
+        <![CDATA[Test description: CASHIER login returns 200.]]>
+        <![CDATA[Error message: expected response to have status code 200 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 200 but got 401
+   at Object.eval sandbox-script.js:1:9).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 01 - CASHIER Cannot Create Category" id="1a14c0b6-1cba-486c-aab4-04d983350cf3" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.005">
+    <testcase name="CASHIER cannot create category - 403 Forbidden" time="0.005" classname="Day9CashierRbacNegativeTests01CashierCannotCreateCategory">
+      <failure type="AssertionFailure" message="expected response to have status code 403 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 01 - CASHIER Cannot Create Category.]]>
+        <![CDATA[Test description: CASHIER cannot create category - 403 Forbidden.]]>
+        <![CDATA[Error message: expected response to have status code 403 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 403 but got 401
+   at Object.eval sandbox-script.js:1:10).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 02 - CASHIER Cannot Edit Category" id="ab7b01e5-ca3c-4bde-b7fe-2114cc01d898" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.003">
+    <testcase name="CASHIER cannot edit category - 403 Forbidden" time="0.003" classname="Day9CashierRbacNegativeTests02CashierCannotEditCategory">
+      <failure type="AssertionFailure" message="expected response to have status code 403 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 02 - CASHIER Cannot Edit Category.]]>
+        <![CDATA[Test description: CASHIER cannot edit category - 403 Forbidden.]]>
+        <![CDATA[Error message: expected response to have status code 403 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 403 but got 401
+   at Object.eval sandbox-script.js:1:11).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 03 - CASHIER Cannot Create Menu Item" id="d0a9dd4a-1c65-4d67-9781-f54815731c47" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.004">
+    <testcase name="CASHIER cannot create menu item - 403 Forbidden" time="0.004" classname="Day9CashierRbacNegativeTests03CashierCannotCreateMenuItem">
+      <failure type="AssertionFailure" message="expected response to have status code 403 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 03 - CASHIER Cannot Create Menu Item.]]>
+        <![CDATA[Test description: CASHIER cannot create menu item - 403 Forbidden.]]>
+        <![CDATA[Error message: expected response to have status code 403 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 403 but got 401
+   at Object.eval sandbox-script.js:1:12).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 04 - CASHIER Cannot Edit Menu Item" id="7e13bf08-e6ba-41f1-859e-910f6d2fb31e" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.004">
+    <testcase name="CASHIER cannot edit menu item - 403 Forbidden" time="0.004" classname="Day9CashierRbacNegativeTests04CashierCannotEditMenuItem">
+      <failure type="AssertionFailure" message="expected response to have status code 403 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 04 - CASHIER Cannot Edit Menu Item.]]>
+        <![CDATA[Test description: CASHIER cannot edit menu item - 403 Forbidden.]]>
+        <![CDATA[Error message: expected response to have status code 403 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 403 but got 401
+   at Object.eval sandbox-script.js:1:13).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 05 - CASHIER Cannot Toggle Item Availability" id="af19ca3b-c0fc-45fa-9014-523ffda7fb79" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.004">
+    <testcase name="CASHIER cannot toggle availability - 403 Forbidden" time="0.004" classname="Day9CashierRbacNegativeTests05CashierCannotToggleItemAvailability">
+      <failure type="AssertionFailure" message="expected response to have status code 403 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 05 - CASHIER Cannot Toggle Item Availability.]]>
+        <![CDATA[Test description: CASHIER cannot toggle availability - 403 Forbidden.]]>
+        <![CDATA[Error message: expected response to have status code 403 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 403 but got 401
+   at Object.eval sandbox-script.js:1:14).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 06 - CASHIER Cannot Delete Menu Item" id="4b11d2f7-a9cd-4afe-b7bc-c2a08213948e" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.004">
+    <testcase name="CASHIER cannot delete menu item - 403 Forbidden" time="0.004" classname="Day9CashierRbacNegativeTests06CashierCannotDeleteMenuItem">
+      <failure type="AssertionFailure" message="expected response to have status code 403 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 06 - CASHIER Cannot Delete Menu Item.]]>
+        <![CDATA[Test description: CASHIER cannot delete menu item - 403 Forbidden.]]>
+        <![CDATA[Error message: expected response to have status code 403 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 403 but got 401
+   at Object.eval sandbox-script.js:1:15).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 07 - CASHIER Cannot Delete Category" id="0395d824-d505-45bf-9f55-c7f7d45287a0" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.003">
+    <testcase name="CASHIER cannot delete category - 403 Forbidden" time="0.003" classname="Day9CashierRbacNegativeTests07CashierCannotDeleteCategory">
+      <failure type="AssertionFailure" message="expected response to have status code 403 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 07 - CASHIER Cannot Delete Category.]]>
+        <![CDATA[Test description: CASHIER cannot delete category - 403 Forbidden.]]>
+        <![CDATA[Error message: expected response to have status code 403 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 403 but got 401
+   at Object.eval sandbox-script.js:1:16).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 08 - CASHIER Can View Categories" id="9cffc6e1-46d8-45cb-8257-8c997a25b129" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.004">
+    <testcase name="CASHIER can view categories - 200 OK" time="0.004" classname="Day9CashierRbacNegativeTests08CashierCanViewCategories">
+      <failure type="AssertionFailure" message="expected response to have status code 200 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 08 - CASHIER Can View Categories.]]>
+        <![CDATA[Test description: CASHIER can view categories - 200 OK.]]>
+        <![CDATA[Error message: expected response to have status code 200 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 200 but got 401
+   at Object.eval sandbox-script.js:1:17).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="Day 9 - CASHIER RBAC Negative Tests / 09 - CASHIER Can View Menu Items" id="8ce9c6fc-7d92-42d2-98f6-e9a9e85d4652" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="1" errors="0" time="0.004">
+    <testcase name="CASHIER can view menu items - 200 OK" time="0.004" classname="Day9CashierRbacNegativeTests09CashierCanViewMenuItems">
+      <failure type="AssertionFailure" message="expected response to have status code 200 but got 401">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: Day 9 - CASHIER RBAC Negative Tests / 09 - CASHIER Can View Menu Items.]]>
+        <![CDATA[Test description: CASHIER can view menu items - 200 OK.]]>
+        <![CDATA[Error message: expected response to have status code 200 but got 401.]]>
+        <![CDATA[Stacktrace: AssertionError: expected response to have status code 200 but got 401
+   at Object.eval sandbox-script.js:1:18).]]>
+      </failure>
+    </testcase>
+  </testsuite>
+  <testsuite name="01 - Fetch Menu Item." id="2f1f9897-81de-499f-ad01-2e26cd10d2d1" timestamp="2026-12-03T11:54:37.767Z" tests="3" failures="0" errors="0" time="0.016">
+    <testcase name="Status code is 200 OK" time="0.016" classname="01FetchMenuItem"/>
+    <testcase name="Menu items array is non-empty" time="0.016" classname="01FetchMenuItem"/>
+    <testcase name="Item has BusinessId, categoryName, price, and GST fields" time="0.016" classname="01FetchMenuItem"/>
+  </testsuite>
+  <testsuite name="02 - Daily Sales Baseline." id="a4b6fb5d-4281-48a0-80fe-ff19a2395400" timestamp="2026-12-03T11:54:37.767Z" tests="1" failures="0" errors="0" time="0.030">
+    <testcase name="Daily sales baseline returns 200" time="0.030" classname="02DailySalesBaseline"/>
+  </testsuite>
+  <testsuite name="03 - Create UPI Order" id="45391d57-9cf5-41f2-81d1-adf1c29dc05c" timestamp="2026-12-03T11:54:37.767Z" tests="4" failures="0" errors="0" time="0.068">
+    <testcase name="Status code is 201 Created" time="0.068" classname="03CreateUpiOrder"/>
+    <testcase name="Order ID and order number are valid" time="0.068" classname="03CreateUpiOrder"/>
+    <testcase name="Order is completed and paid" time="0.068" classname="03CreateUpiOrder"/>
+    <testcase name="UPI does not open cash drawer" time="0.068" classname="03CreateUpiOrder"/>
+  </testsuite>
+  <testsuite name="04 - Verify UPI Order Receipt" id="3ab6bf6f-bbf3-4f4c-97b9-f7903142a53a" timestamp="2026-12-03T11:54:37.767Z" tests="6" failures="0" errors="0" time="0.021">
+    <testcase name="Receipt status is 200 OK" time="0.021" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt number is valid" time="0.021" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt belongs to created UPI order" time="0.021" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt payment method is UPI" time="0.021" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="UPI does not open cash drawer" time="0.021" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt contains hotel and item details" time="0.021" classname="04VerifyUpiOrderReceipt"/>
+  </testsuite>
+  <testsuite name="03 - Create CASH Order." id="2bdf5a8a-33fb-498e-bf9f-f6d1959bdde3" timestamp="2026-12-03T11:54:37.767Z" tests="2" failures="0" errors="0" time="5.047">
+    <testcase name="CASH order returns 201" time="5.047" classname="03CreateCashOrder"/>
+    <testcase name="CASH order has valid ID" time="5.047" classname="03CreateCashOrder"/>
+  </testsuite>
+  <testsuite name="03 - Create CARD Order" id="8c3b98d0-1461-48d1-8f31-57a118a4733a" timestamp="2026-12-03T11:54:37.767Z" tests="5" failures="0" errors="0" time="0.077">
+    <testcase name="CARD order returns 201 Created" time="0.077" classname="03CreateCardOrder"/>
+    <testcase name="CARD order has valid ID" time="0.077" classname="03CreateCardOrder"/>
+    <testcase name="CARD order number is valid" time="0.077" classname="03CreateCardOrder"/>
+    <testcase name="CARD order is paid" time="0.077" classname="03CreateCardOrder"/>
+    <testcase name="CARD does not open cash drawer" time="0.077" classname="03CreateCardOrder"/>
+  </testsuite>
+  <testsuite name="04 - Verify CARD Order Receipt" id="2c460085-bdf8-4815-950a-4c1dea18f5d4" timestamp="2026-12-03T11:54:37.767Z" tests="6" failures="0" errors="0" time="0.017">
+    <testcase name="CARD receipt returns 200 OK" time="0.017" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt number is valid" time="0.017" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt belongs to CARD order" time="0.017" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt payment method is CARD" time="0.017" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="CARD does not open cash drawer" time="0.017" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt contains items" time="0.017" classname="04VerifyCardOrderReceipt"/>
+  </testsuite>
+  <testsuite name="05 - Create Order Invalid Payment Method" id="abd1bdb5-f4ae-4a53-97d3-548c05b03902" timestamp="2026-12-03T11:54:37.767Z" tests="2" failures="0" errors="0" time="0.012">
+    <testcase name="Invalid payment method returns 400" time="0.012" classname="05CreateOrderInvalidPaymentMethod"/>
+    <testcase name="Invalid payment method is rejected" time="0.012" classname="05CreateOrderInvalidPaymentMethod"/>
+  </testsuite>
+  <testsuite name="05 - Verify Daily Sales Multi Payment" id="e8a88068-e402-4a1d-befb-9444600727d5" timestamp="2026-12-03T11:54:37.767Z" tests="6" failures="1" errors="0" time="0.017">
+    <testcase name="Daily sales report returns 200" time="0.017" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="Report has correct business date and currency" time="0.017" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="CASH bucket includes the new CASH order" time="0.017" classname="05VerifyDailySalesMultiPayment">
+      <failure type="AssertionFailure" message="expected 1134 to be above 1134">
+        <![CDATA[Failed 1 times.]]>
+        <![CDATA[Collection JSON ID: 7f756ce2-ca6d-4d72-b88e-d1261fa6ee99.]]>
+        <![CDATA[Collection name: UPI Newman Test..]]>
+        <![CDATA[Request name: 05 - Verify Daily Sales Multi Payment.]]>
+        <![CDATA[Test description: CASH bucket includes the new CASH order.]]>
+        <![CDATA[Error message: expected 1134 to be above 1134.]]>
+        <![CDATA[Stacktrace: AssertionError: expected 1134 to be above 1134
+   at Object.eval sandbox-script.js:3:27).]]>
+      </failure>
+    </testcase>
+    <testcase name="UPI bucket is present and valid" time="0.017" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="CARD bucket is present and valid" time="0.017" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="Payment buckets sum to total payments" time="0.017" classname="05VerifyDailySalesMultiPayment"/>
+  </testsuite>
+</testsuites>

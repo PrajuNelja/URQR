@@ -57,15 +57,43 @@ public class MenuItemController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
-    public List<ItemDto> list(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String categoryId,
-            @RequestParam(defaultValue="true") Boolean available) {
-        String hotel=tenant.hotelId(jwt); if(categoryId!=null) requireCategory(categoryId,hotel);
-        return catalog.get(hotel).stream()
+    public Object list(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required=false) String categoryId,
+            @RequestParam(defaultValue="true") Boolean available,
+            @RequestParam(required=false) String search,
+            @RequestParam(required=false) Integer page,
+            @RequestParam(required=false) Integer size) {
+
+        String hotel = tenant.hotelId(jwt);
+        if (categoryId != null) requireCategory(categoryId, hotel);
+
+        List<ItemDto> products = catalog.get(hotel).stream()
                 .map(item -> new ItemDto(item.id(), item.categoryId(), item.name(), item.price(), item.available(),
                         item.discountPercent(), item.cgstRate(), item.sgstRate(), item.vatRate()))
-                .filter(item->categoryId==null||item.categoryId().equals(categoryId))
-                .filter(item->available==null||item.available()==available)
+                .filter(item -> categoryId == null || item.categoryId().equals(categoryId))
+                .filter(item -> available == null || item.available() == available)
+                .filter(item -> search == null || search.isBlank()
+                        || item.name().toLowerCase(java.util.Locale.ROOT)
+                                .contains(search.trim().toLowerCase(java.util.Locale.ROOT)))
                 .toList();
+
+        if (page == null && size == null) return products;
+
+        int pageNumber = page == null ? 1 : page;
+        int pageSize = size == null ? 20 : size;
+
+        if (pageNumber < 1 || pageSize < 1 || pageSize > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Page must be at least 1 and size must be between 1 and 100");
+        }
+
+        int totalElements = products.size();
+        int totalPages = (int) Math.ceil(totalElements / (double) pageSize);
+        int start = Math.min((pageNumber - 1) * pageSize, totalElements);
+        int end = Math.min(start + pageSize, totalElements);
+
+        return new PagedItems(products.subList(start, end), pageNumber, pageSize,
+                totalElements, totalPages);
     }
 
     @GetMapping("/all")
@@ -138,7 +166,9 @@ public class MenuItemController {
     }
     public record AvailabilityRequest(@NotNull Boolean available){}
     public record ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){}
+    public record PagedItems(List<ItemDto> items, int page, int size, int totalElements, int totalPages) { }
     public record AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
             boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
             BigDecimal vatRate) { }
 }
+
