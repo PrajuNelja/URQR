@@ -14,6 +14,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
@@ -120,7 +121,14 @@ public class MenuItemController {
     private MenuItem find(String id,String hotel){return items.findByIdAndHotelIdAndActiveTrue(id,hotel).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Menu item not found"));}
     private MenuCategory requireCategory(String id,String hotel){return categories.findByIdAndHotelId(id,hotel).filter(c->c.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"Active category not found in this hotel"));}
     private static ItemDto dto(MenuItem item){return new ItemDto(item.getId(),item.getCategoryId(),item.getName(),item.getPrice(),item.isAvailable(),item.getDiscountPercent(),item.getCgstRate(),item.getSgstRate(),item.getVatRate());}
-    public record ItemRequest(@NotBlank String categoryId,@NotBlank @Size(max=160) String name,
+    public record ItemRequest(
+            @NotBlank
+            @Pattern(regexp = "^[A-Za-z0-9_-]+$",
+                    message = "Category ID may contain only letters, numbers, hyphens, or underscores")
+            String categoryId,
+            @NotBlank @Size(max=160)
+            @Pattern(regexp = "^(?=(?:[ ]*\\p{L}){3})[\\p{L} ]+$",
+                    message = "Name must contain at least three letters and use only letters and spaces") String name,
             @NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal price,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal discountPercent,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal cgstRate,

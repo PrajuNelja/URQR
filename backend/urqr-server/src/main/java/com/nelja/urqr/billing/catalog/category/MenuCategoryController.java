@@ -9,7 +9,9 @@ import com.nelja.urqr.common.id.BusinessIdGenerator;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
@@ -157,7 +159,12 @@ public class MenuCategoryController {
         return new CategoryDto(category.getId(), category.getName(), category.isActive());
     }
 
-    public record CategoryRequest(@NotBlank @Size(max = 120) String name) { }
+    public record CategoryRequest(
+            @NotBlank
+            @Size(max = 120)
+            @Pattern(regexp = "^(?=(?:[ ]*\\p{L}){3})[\\p{L} ]+$",
+                    message = "Name must contain at least three letters and use only letters and spaces")
+            String name) { }
     public record StatusRequest(@jakarta.validation.constraints.NotNull Boolean active) { }
     public record CategoryDto(String id, String name, boolean active) { }
 }
