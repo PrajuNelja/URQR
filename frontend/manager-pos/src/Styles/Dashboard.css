@@ -989,6 +989,40 @@
   background: #b91c1c;
 }
 
+/* Cancelled order row strikethrough & muted badge treatment */
+.order-cancelled {
+  opacity: 0.72;
+  background: var(--dashboard-surface-alt);
+}
+
+.order-cancelled td {
+  color: var(--dashboard-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--dashboard-muted);
+}
+
+.order-cancelled .dashboard-order-status,
+.order-cancelled .dashboard-payment-badge,
+.order-cancelled .dashboard-view-order,
+.order-cancelled .view-order-btn,
+.order-cancelled button {
+  text-decoration: none;
+}
+
+.order-cancelled .dashboard-order-status,
+.order-cancelled .dashboard-order-status--cancelled,
+.order-cancelled .dashboard-payment-badge {
+  border-color: var(--dashboard-border);
+  background: var(--dashboard-surface-alt);
+  color: var(--dashboard-secondary);
+}
+
+.order-cancelled .dashboard-order-status i,
+.order-cancelled .dashboard-order-status--cancelled i,
+.order-cancelled .dashboard-payment-badge i {
+  background: var(--dashboard-muted);
+}
+
 .dashboard-view-order {
   display: grid;
   width: 30px;
@@ -1736,6 +1770,35 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes dashboard-realtime-row-pulse {
+  0% {
+    background-color: rgb(139 94 60 / 20%);
+    box-shadow: inset 3px 0 0 var(--dashboard-accent);
+  }
+  40% {
+    background-color: rgb(139 94 60 / 12%);
+    box-shadow: inset 3px 0 0 rgb(139 94 60 / 60%);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 transparent;
+  }
+}
+
+.dashboard-realtime-new-row,
+.order-table-row--new {
+  animation: dashboard-realtime-row-pulse 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-realtime-new-row,
+  .order-table-row--new {
+    animation: none;
+    background-color: rgb(139 94 60 / 10%);
+    box-shadow: inset 3px 0 0 var(--dashboard-accent);
   }
 }
 
