@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnalyticsSummary } from "../../pages/Table_Management/Types/AnalyticsSummary";
+import { DashboardKpiGridSkeleton } from "./DashboardSkeleton";
 
 interface DashboardKpiGridProps {
   summary?: AnalyticsSummary;
@@ -51,20 +52,7 @@ export function DashboardKpiGrid({
   }, [taxPopoverOpen]);
 
   if (isLoading) {
-    return (
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-6">
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className="p-6 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl shadow-sm animate-pulse h-36"
-          >
-            <div className="h-4 bg-[#FAF3E6] rounded w-24 mb-4" />
-            <div className="h-8 bg-[#FAF3E6] rounded w-36 mb-4" />
-            <div className="h-1.5 bg-[#FAF3E6] rounded w-full" />
-          </div>
-        ))}
-      </div>
-    );
+    return <DashboardKpiGridSkeleton />;
   }
 
   if (!summary) {

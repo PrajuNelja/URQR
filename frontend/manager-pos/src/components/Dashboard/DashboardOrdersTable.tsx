@@ -14,6 +14,7 @@ import {
   useOrdersList,
 } from "../../pages/Table_Management/Components/Dashboard/useOrders";
 import { downloadDashboardOrdersCsv } from "./DashboardOrdersExport";
+import { DashboardOrdersTableRowsSkeleton } from "./DashboardSkeleton";
 
 interface DashboardOrdersTableProps {
   from?: string;
@@ -55,8 +56,8 @@ function getOrderStatusBadge(status: BackendOrderStatus) {
     case "CANCELLED":
       return {
         label: "Cancelled",
-        container: "bg-[#FDF1E1] border-[#B91C1C]/20 text-[#B91C1C]",
-        dot: "bg-[#B91C1C]",
+        container: "bg-[#F3EFE8] border-[#D9CDB8] text-[#7A6A5A]",
+        dot: "bg-[#7A6A5A]",
       };
   }
 }
@@ -330,13 +331,7 @@ export function DashboardOrdersTable({
             className="divide-y divide-[#E4D8C3]/60 text-xs font-body-md text-[#3B2A1E]"
           >
             {ordersQuery.isPending ? (
-              Array.from({ length: 5 }, (_, idx) => (
-                <tr key={idx} className="animate-pulse">
-                  <td colSpan={9} className="py-3.5 px-space-md">
-                    <div className="h-4 bg-[#FAF3E6] rounded w-full" />
-                  </td>
-                </tr>
-              ))
+              <DashboardOrdersTableRowsSkeleton rows={Math.min(pageSize, 10)} />
             ) : ordersQuery.isError ? (
               <tr id="orderErrorStateRow">
                 <td className="py-8 px-space-md text-center" colSpan={9}>
@@ -375,6 +370,7 @@ export function DashboardOrdersTable({
               </tr>
             ) : (
               visibleOrders.map((order) => {
+                const isCancelled = order.status === "CANCELLED";
                 const statusBadge = getOrderStatusBadge(order.status);
                 const paymentBadge = getPaymentStatusBadge(order.paymentStatus);
                 const paymentMethod = resolveOrderPaymentMethod(order.paymentMethod);
@@ -387,7 +383,9 @@ export function DashboardOrdersTable({
                     data-order-id={order.id}
                     data-status={order.status}
                     onClick={() => onSelectOrder?.(order.id)}
-                    className="order-table-row hover:bg-[#FAF3E6]/60 transition-colors cursor-pointer"
+                    className={`order-table-row hover:bg-[#FAF3E6]/60 transition-colors cursor-pointer ${
+                      isCancelled ? "bg-[#FAF3E6]/35" : ""
+                    }`}
                   >
                     <td className="py-3 px-space-md whitespace-nowrap font-medium">
                       {formatIstDate(order.createdAt)}
@@ -396,22 +394,37 @@ export function DashboardOrdersTable({
                       {formatIstTime(order.createdAt)}
                     </td>
                     <td
-                      className="py-3 px-space-md whitespace-nowrap font-ticket-mono font-bold text-[#5C3D26]"
+                      className={`py-3 px-space-md whitespace-nowrap font-ticket-mono font-bold ${
+                        isCancelled ? "text-[#7A6A5A]" : "text-[#5C3D26]"
+                      }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
                       {order.orderNumber}
                     </td>
-                    <td className="py-3 px-space-md font-medium text-[#3B2A1E]">
+                    <td
+                      className={`py-3 px-space-md font-medium ${
+                        isCancelled ? "text-[#7A6A5A]" : "text-[#3B2A1E]"
+                      }`}
+                    >
                       {summarizeItems(order)}
                     </td>
                     <td
-                      className="py-3 px-space-md whitespace-nowrap text-right font-ticket-mono text-[#7A6A5A]"
+                      className={`py-3 px-space-md whitespace-nowrap text-right font-ticket-mono tabular-nums ${
+                        isCancelled
+                          ? "line-through text-[#7A6A5A]/70"
+                          : "text-[#7A6A5A]"
+                      }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
                       {formatInr(order.subtotal)}
                     </td>
                     <td
-                      className="py-3 px-space-md whitespace-nowrap text-right font-ticket-mono font-bold text-[#3B2A1E]"
+                      data-testid={`order-grand-total-${order.id}`}
+                      className={`py-3 px-space-md whitespace-nowrap text-right font-ticket-mono font-bold tabular-nums ${
+                        isCancelled
+                          ? "line-through text-[#7A6A5A]"
+                          : "text-[#3B2A1E]"
+                      }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
                       {formatInr(order.grandTotal)}
@@ -420,18 +433,18 @@ export function DashboardOrdersTable({
                       <div className="inline-flex items-center gap-1.5">
                         {methodBadge && (
                           <span
-                            className={`inline-flex items-center gap-space-xs px-2 py-0.5 rounded border text-[11px] font-bold tracking-wide ${methodBadge.container}`}
+                            className={`inline-flex items-center gap-space-xs px-2 py-0.5 rounded border text-[11px] font-bold tracking-wide shrink-0 whitespace-nowrap ${methodBadge.container}`}
                           >
                             <span
-                              className="w-1.5 h-1.5 rounded-full"
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
                               style={{ backgroundColor: methodBadge.dot }}
                             />
                             {methodBadge.label}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-space-xs px-2 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[11px] font-medium text-[#7A6A5A]">
+                        <span className="inline-flex items-center gap-space-xs px-2 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[11px] font-medium text-[#7A6A5A] shrink-0 whitespace-nowrap">
                           <span
-                            className="w-1.5 h-1.5 rounded-full"
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
                             style={{ backgroundColor: paymentBadge.dot }}
                           />
                           {paymentBadge.label}
@@ -440,10 +453,12 @@ export function DashboardOrdersTable({
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
                       <span
-                        className={`inline-flex items-center gap-space-xs px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${statusBadge.container}`}
+                        data-testid={`order-status-badge-${order.id}`}
+                        title={isCancelled && order.cancelReason ? order.cancelReason : undefined}
+                        className={`inline-flex items-center gap-space-xs px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 whitespace-nowrap ${statusBadge.container}`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`}
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusBadge.dot}`}
                         />
                         {statusBadge.label}
                       </span>

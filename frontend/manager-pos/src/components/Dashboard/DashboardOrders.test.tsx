@@ -8,6 +8,7 @@ import { apiClient } from "../../lib/apiClient";
 import { useAuthStore } from "../../lib/authStore";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import * as ordersApi from "../../pages/Table_Management/Components/Dashboard/ordersApi";
+import * as networkHooks from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import {
   formatIstDate,
   formatIstDateTime,
@@ -412,4 +413,236 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
       expect(screen.queryByText("Change Due")).toBeNull();
     },
   );
+
+  it("renders CANCELLED orders with strikethrough amount, muted badge, and leaves PAID/OPEN styles unchanged", async () => {
+    const ordersWithCancelledMinimal: OrderView[] = [
+      ...sampleOrders,
+      {
+        id: "ORDGRA004",
+        orderNumber: "ORD-ORDGRA004",
+        status: "CANCELLED",
+        paymentStatus: "PAID",
+        paymentMethod: null,
+        subtotal: 100.0,
+        discountTotal: 0.0,
+        taxTotal: 5.0,
+        grandTotal: 105.0,
+        createdBy: null,
+        cancelReason: null,
+        createdAt: "2026-11-26T13:00:00Z",
+        updatedAt: "2026-11-26T13:05:00Z",
+        eventId: null,
+        items: [],
+      },
+    ];
+
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: ordersWithCancelledMinimal,
+      number: 0,
+      size: 10,
+      totalElements: ordersWithCancelledMinimal.length,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => expect(screen.getByText("ORD-ORDGRA003")).toBeTruthy());
+    expect(screen.getByText("ORD-ORDGRA004")).toBeTruthy();
+
+    // CANCELLED rows use strikethrough on amounts
+    const cancelledTotal = screen.getByTestId("order-grand-total-ORDGRA003");
+    expect(cancelledTotal.className).toContain("line-through");
+
+    const cancelledMinimalTotal = screen.getByTestId("order-grand-total-ORDGRA004");
+    expect(cancelledMinimalTotal.className).toContain("line-through");
+
+    // CANCELLED badge is muted and preserves optional cancelReason tooltip when present
+    const cancelledBadge = screen.getByTestId("order-status-badge-ORDGRA003");
+    expect(cancelledBadge.textContent).toContain("Cancelled");
+    expect(cancelledBadge.className).toContain("bg-[#F3EFE8]");
+    expect(cancelledBadge.className).toContain("text-[#7A6A5A]");
+    expect(cancelledBadge.getAttribute("title")).toBe("Customer changed mind");
+
+    // COMPLETED (PAID) and OPEN (UNPAID) rows remain unchanged without line-through
+    const completedTotal = screen.getByTestId("order-grand-total-ORDGRA001");
+    expect(completedTotal.className).not.toContain("line-through");
+    expect(completedTotal.className).toContain("text-[#3B2A1E]");
+    expect(screen.getByTestId("order-status-badge-ORDGRA001").className).toContain(
+      "text-[#3F6B3A]",
+    );
+
+    const openTotal = screen.getByTestId("order-grand-total-ORDGRA002");
+    expect(openTotal.className).not.toContain("line-through");
+    expect(screen.getByTestId("order-status-badge-ORDGRA002").className).toContain(
+      "text-[#8B5E3C]",
+    );
+  });
+
+  it("renders cancellation reason for CANCELLED order, wraps long reasons, and falls back when missing", async () => {
+    const longReason =
+      "Customer requested cancellation due to duplicate kitchen ticket submission_" +
+      "A".repeat(80);
+
+    const getByIdSpy = vi
+      .spyOn(ordersApi, "getOrderById")
+      .mockResolvedValueOnce({
+        ...sampleOrders[2],
+        cancelReason: longReason,
+        cancelledAt: "2026-11-26T12:05:00Z",
+      })
+      .mockResolvedValueOnce({
+        ...sampleOrders[2],
+        id: "ORDGRA003-EMPTY",
+        cancelReason: "   ",
+      })
+      .mockResolvedValueOnce(sampleOrders[0]);
+
+    const { rerender } = render(
+      <DashboardOrderDrawer
+        orderId="ORDGRA003"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("drawer-cancellation-section")).toBeTruthy(),
+    );
+    const reasonEl = screen.getByTestId("drawer-cancellation-reason");
+    expect(reasonEl.textContent).toBe(longReason);
+    expect(reasonEl.className).toContain("break-words");
+    expect(reasonEl.className).toContain("whitespace-pre-wrap");
+
+    // Missing / whitespace-only cancelReason renders safe fallback
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA003-EMPTY"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("drawer-cancellation-reason").textContent).toBe(
+        "No cancellation reason provided.",
+      ),
+    );
+
+    // Non-cancelled order does not render cancellation section
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(getByIdSpy).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByText("Masala Dosa")).toBeTruthy());
+    expect(screen.queryByTestId("drawer-cancellation-section")).toBeNull();
+  });
+
+  it("shows Cancel Order for MANAGER on PAID and PENDING orders, invokes onCancelClick, and hides it for CANCELLED or non-MANAGER", async () => {
+    const onCancelClick = vi.fn();
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+
+    // 1. MANAGER + PAID (COMPLETED / PAID)
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce(sampleOrders[0]);
+    const { rerender } = render(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const paidCancelBtn = (await screen.findByRole("button", {
+      name: "Cancel Order",
+    })) as HTMLButtonElement;
+    expect(paidCancelBtn.disabled).toBe(false);
+    fireEvent.click(paidCancelBtn);
+    expect(onCancelClick).toHaveBeenCalledTimes(1);
+    expect(onCancelClick).toHaveBeenCalledWith(sampleOrders[0]);
+
+    // 2. MANAGER + PENDING (OPEN / UNPAID)
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce(sampleOrders[1]);
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA002"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+    );
+    const pendingCancelBtn = (await screen.findByRole("button", {
+      name: "Cancel Order",
+    })) as HTMLButtonElement;
+    expect(pendingCancelBtn.disabled).toBe(false);
+    fireEvent.click(pendingCancelBtn);
+    expect(onCancelClick).toHaveBeenCalledTimes(2);
+    expect(onCancelClick).toHaveBeenLastCalledWith(sampleOrders[1]);
+
+    // 3. MANAGER + CANCELLED -> hidden
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce(sampleOrders[2]);
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA003"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("drawer-cancellation-section")).toBeTruthy(),
+    );
+    expect(screen.queryByRole("button", { name: "Cancel Order" })).toBeNull();
+
+    // 4. Non-MANAGER + PAID -> hidden
+    useAuthStore.setState({
+      user: { id: "csh-1", name: "Cashier", role: "ROLE_CASHIER" },
+    });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce({
+      ...sampleOrders[0],
+      id: "ORDGRA001-CSH",
+    });
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001-CSH"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText("ORDGRA001-CSH")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Cancel Order" })).toBeNull();
+  });
+
+  it("disables Cancel Order and blocks onCancelClick when offline", async () => {
+    const onCancelClick = vi.fn();
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(false);
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce(sampleOrders[0]);
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const cancelBtn = (await screen.findByRole("button", {
+      name: "Cancel Order",
+    })) as HTMLButtonElement;
+    expect(cancelBtn.disabled).toBe(true);
+    expect(screen.getByTestId("drawer-cancel-offline-hint")).toBeTruthy();
+
+    fireEvent.click(cancelBtn);
+    expect(onCancelClick).not.toHaveBeenCalled();
+  });
 });
