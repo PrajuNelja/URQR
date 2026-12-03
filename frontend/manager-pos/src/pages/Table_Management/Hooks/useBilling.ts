@@ -331,7 +331,13 @@ export const useBilling = () => {
   useCentrifugo({
     onOrderPaid: (event) => {
       const pending = pendingReceipt.current;
-      if (!pending || pending.orderId !== event.orderId) {
+      const auth = useAuthStore.getState();
+      if (
+        !pending ||
+        pending.orderId !== event.orderId ||
+        pending.tenantId !== auth.tenantId ||
+        pending.token !== auth.accessToken
+      ) {
         return;
       }
       clearCart();
@@ -740,17 +746,6 @@ export const useBilling = () => {
           return "buffered";
         }
         // ====================================
-        // RECORD CHECKOUT START TIME
-        // ====================================
-
-
-        if (import.meta.env.DEV) {
-          console.log(
-            "[CHECKOUT] Submitting order"
-          );
-        }
-
-        // ====================================
         // POST ORDER REQUEST
         // ====================================
 
@@ -792,22 +787,6 @@ export const useBilling = () => {
           checkoutLock.current = false;
           clearCart();
           return "buffered";
-        }
-
-        // ====================================
-        // CHECKOUT SUCCESS DEBUGGING
-        // ====================================
-
-        if (import.meta.env.DEV) {
-          console.log(
-            "[CHECKOUT] Order confirmed:",
-            result.orderNumber
-          );
-
-          console.log(
-            "[CHECKOUT] Is demo order:",
-            result.demo
-          );
         }
 
         if (result.demo === false) {
@@ -905,13 +884,6 @@ export const useBilling = () => {
         // clicks the View Receipt button.
 
         setIsReceiptOpen(false);
-
-        if (import.meta.env.DEV) {
-          console.log(
-            "[PRINT] Receipt generated:",
-            newReceipt.orderId
-          );
-        }
 
         // ====================================
         // RESET CHECKOUT STATE

@@ -1,5 +1,5 @@
 
-# Day 8 – Multi-Payment Checkout Architecture
+# Day 8–10 – Cart Engine, Multi-Payment Checkout & Offline Architecture
 
 ## 1. Overview
 
@@ -25,12 +25,16 @@ cash drawer based on the selected payment method.
 | ChangeSummary.tsx | Change and remaining amount calculation |
 | UpiPaymentPanel.tsx | UPI payment interface |
 | CardPaymentPanel.tsx | Card payment interface |
-| useBilling.ts | Checkout validation and payment dispatch |
+| useBilling.ts | Checkout validation, payment dispatch, `order.paid` cart safety & last-receipt tracking |
 | paymentPolicy.ts | Payment method mapping and offline policy |
-| orderApi.ts | Backend order API integration |
+| orderApi.ts | Backend order submission, receipt retrieval & `cancelOrder()` API |
 | useAutoReceiptPrint.ts | Automatic receipt print coordination |
+| useReceiptReprint.ts | `F9` / UI receipt reprint via bridge (`openCashDrawer: false`) |
+| usePosHotkeys.ts | POS keyboard shortcuts (`F9` remapped to Reprint Last Receipt) |
+| useOfflineOrderReplay.ts | Tab-safe FIFO IndexedDB replay & `4xx` poison-pill isolation |
 | bridgeClient.ts | WebSocket communication and drawer control |
-| offlineOrderStorage.ts | Offline Cash order storage |
+| offlineOrderStorage.ts | Offline Cash order storage in IndexedDB |
+| cartStore.ts | Active line items & in-memory `heldCarts` state |
 
 ## 3. Multi-Payment Checkout Flow
 
@@ -260,60 +264,99 @@ Implemented in `PosCheckoutModal.tsx` (ignoring `input`,
 `textarea`, `select`, `[contenteditable='true']`, and
 locked/processing states).
 
-## 14. Automated Testing
+## 14. Realtime `order.paid`, Order Cancellation & 2-Tab Cart Safety (Day 10)
 
-| Test File | Passed Tests |
+### 14.1 Scoped `order.paid` Auto-Clear (`useBilling.ts`)
+
+`useBilling.ts` subscribes to the shared singleton WebSocket hook `useCentrifugo({ onOrderPaid })` without creating an extra `Centrifuge` client. Incoming `order.paid` publications clear the active cart **only** when all three conditions match:
+
+1. `pendingReceipt.current` exists in the current Billing hook instance.
+2. `pendingReceipt.current.orderId === event.orderId`.
+3. `pendingReceipt.current.tenantId === useAuthStore.getState().tenantId` and `pendingReceipt.current.token === useAuthStore.getState().accessToken`.
+
+Because concurrent Billing tabs for other cashiers either hold no `pendingReceipt` or reference a different `orderId` (or session token), an `order.paid` event on one terminal never clears another cashier's active cart.
+
+### 14.2 Order Cancellation API (`orderApi.ts`)
+
+`cancelOrder(orderId, reason, refundConfirmed)` validates inputs (`1..500` trimmed characters, boolean `refundConfirmed`) and dispatches:
+
+`POST /api/v1/orders/{id}/cancel`
+
+- Body: `{ reason, refundConfirmed }` (`true` when `PAID`/`PARTIAL`, `false` when `OPEN`/`UNPAID`).
+- Preserves Axios HTTP `400` / `403` / `409` errors so Dashboard drawers/modals can surface exact backend validation messages.
+- Validates the returned `CancelledOrderView` (`status === "CANCELLED"`, `cancelReason`, `cancelledAt`, `refundStatus`, `refundedAmount`).
+
+---
+
+## 15. `F9` Last-Receipt Reprint Flow (Day 10)
+
+- `useBilling.ts` retains `lastCompletedReceipt` scoped to the active `(tenantId, accessToken)` session and clears it on tenant/token change.
+- `usePosHotkeys.ts` maps `F9` cleanly to `onReprintLastReceipt` (replacing legacy Card selection, suppressed during key repeats, modifier combos, and active dialogs/modals).
+- `Billing.tsx` and `PosHeader.tsx` trigger `useReceiptReprint().reprintReceipt(...)`, sending `action: "reprint"` with `openCashDrawer: false` so duplicate receipts never pop the cash drawer.
+
+---
+
+## 16. IndexedDB Offline Queue, Poison-Pill Drain & Held Cart Isolation (Day 10)
+
+```mermaid
+flowchart LR
+    Q[Offline Cash Checkout] --> DB[(IndexedDB: offlineOrders)]
+    DB -->|"by-store + queueSequence (FIFO)"| R[useOfflineOrderReplay]
+    R -->|"POST /orders + Idempotency-Key"| API{Backend}
+    API -->|201 Created| S[status: synced]
+    API -->|"Permanent 4xx (400/409/413)"| F[status: failed / Failed Sync Banner]
+    F -->|continueQueue: true| R
+    API -->|"Network / 401 / 403 / 429 / IN_PROGRESS"| P[status: pending / Halt Queue]
+    H[Hold / Recall Cart] --> ZS[(Zustand cartStore.heldCarts)]
+```
+
+- **Queue Isolation & Recovery:** `offlineOrderStorage.ts` persists records per cashier/store (`live:orders-v3:{tenantId}:{uid}`) with unique `"by-idempotency-key"` enforcement and monotonic `queueSequence`. Across tab close/reopen, both `"pending"` and interrupted `"syncing"` entries count in `getPendingOrderCount(storeId)` (`NetworkBanner.tsx`) and replay sequentially under `navigator.locks` (`urqr-order-replay:{storeId}`) when `VITE_ENABLE_OFFLINE_REPLAY === "true"`.
+- **Poison-Pill Isolation:** `classifyOfflineReplayFailure()` isolates permanent `4xx` errors (`VALIDATION_FAILED`, `CONFLICT`, `IDEMPOTENCY_KEY_REUSED`, `REQUEST_TOO_LARGE`) as `"failed"` (`Manual verification required`), allowing remaining queued orders to drain in FIFO order. Retryable transport or `401`/`403`/`429`/`IDEMPOTENCY_IN_PROGRESS` responses pause the queue (`status: "pending"`) without losing or duplicating orders.
+- **Held Cart Isolation:** Held carts remain in Zustand (`useCartStore.heldCarts`), separate from IndexedDB `"offlineOrders"` and `"catalog"`, and checkout `clearCart()` resets only active `items`.
+
+---
+
+## 17. Automated Testing
+
+| Test File | Verified Cases |
 | --- | --- |
 | bridgeClient.test.ts | 13 |
 | paymentPolicy.test.ts | 12 |
-| useBilling.test.tsx | 12 |
-| Total Dedicated Tests | 37 |
+| useBilling.test.tsx | 13 |
+| orderApi.cancel.test.ts | 7 |
+| usePosHotkeys.reprint.test.tsx | 4 |
+| useReceiptReprint.test.tsx | 9 |
+| useOfflineOrderReplay.test.tsx | 4 |
+| offlineOrderStorage.test.tsx | 2 |
+| NetworkBanner.test.tsx | 9 |
+| cartStore.test.ts | 10 |
 
-Test coverage includes:
+Additional coverage added in Day 10:
 
-- Payment method mapping.
-- Checkout payload validation.
-- Payment reference handling.
-- Offline Cash buffering calls.
-- Offline UPI and Card rejection.
-- Invalid payment amount rejection.
-- Cash change calculation.
-- Cash drawer flag protection.
-- Receipt reprint drawer protection.
+- `cancelOrder` validated response, trimmed `500`-char reasons, and `400`/`403`/`409` propagation.
+- `F9` reprint shortcut dispatch without drawer kick or Card/F12 side effects.
+- `11+` FIFO queue persistence, duplicate idempotency key deduplication, tab-restart recovery of `"syncing"` records, `4xx` poison-pill isolation, and Held Cart isolation.
+- 2-tab `order.paid` cart isolation and session/tenant guard verification.
 
-The API and offline storage dependencies are mocked
-in the billing hook tests.
-
-## 15. Verification Status
+## 18. Verification Status
 
 ### Completed
 
-- Three payment tabs implemented.
-- UPI and Card panels integrated into the modal.
-- Payment method dispatch implemented.
-- Cash drawer flag implemented.
-- Dedicated payment unit tests passed.
-- Live Cash checkout verified.
-- Live Card order confirmation observed.
-- Backend receipt retrieval verified.
+- Three payment tabs integrated with keyboard shortcuts and Cash drawer gating.
+- Live `orderApi.cancelOrder` endpoint & response validator implemented and unit-tested.
+- `F9` last-receipt reprint wired without triggering the cash drawer (`openCashDrawer: false`).
+- `order.paid` multi-tab and cross-session cart auto-clear safety wired and unit-tested.
+- `10+` FIFO IndexedDB queue, `"syncing"` tab-restart recovery, `4xx` poison-pill handling, and Held Cart isolation implemented and verified.
+- Leftover `console.log` debug statements removed from `useBilling.ts` and `useAutoReceiptPrint.ts`.
 
-### Pending
+### Pending Hardware / Runtime Verification
 
-- Checkout modal-specific automated tests.
-- Cash amount preservation during tab switching.
-- Quick-cash selected pill highlighting.
-- Keyboard tab switching.
-- Live UPI checkout verification.
-- Live payment authorization verification.
-- Printing bridge connectivity.
-- Physical printer and cash drawer verification.
-- Final regression tests, lint and production build.
+- Physical receipt printer and cash drawer sign-off against live `urqr-bridge` hardware.
+- Multi-browser E2E + Playwright execution against a running Spring Boot + PostgreSQL + Centrifugo stack.
 
-## 16. Conclusion
+## 19. Revision History
 
-The multi-payment frontend checkout logic and
-payment-specific cash drawer policy are implemented
-and covered by automated tests.
-
-Final hardware integration and remaining checkout
-UI verification require team coordination.
+| Version | Date | Author | Summary |
+| --- | --- | --- | --- |
+| v0.1.0 | 2026-12-01 | Swaroopa | Day 8 Multi-payment checkout (`CASH` / `UPI` / `CARD`), idempotency, offline buffering, and `openCashDrawer` bridge contract |
+| v0.2.0 | 2026-12-03 | Swaroopa | Day 10 `orderApi.cancelOrder`, `order.paid` multi-tab cart safety, `F9` reprint flow, `10+` FIFO & poison-pill offline drain, Held Cart isolation, and debug log cleanup |
