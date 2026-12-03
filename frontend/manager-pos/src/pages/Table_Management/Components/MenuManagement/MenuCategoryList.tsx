@@ -17,6 +17,8 @@ export interface MenuCategoryListProps {
   totalItemCount?: number;
   showAllOption?: boolean;
   isLoading?: boolean;
+  mutationsDisabled?: boolean;
+  mutationTooltip?: string;
   onSelect: (categoryId: string | null) => void;
   onAddClick?: () => void;
   onEditClick?: (category: MenuCategoryItem) => void;
@@ -33,6 +35,8 @@ export function MenuCategoryList({
   totalItemCount,
   showAllOption = true,
   isLoading = false,
+  mutationsDisabled = false,
+  mutationTooltip,
   onSelect,
   onAddClick,
   onEditClick,
@@ -103,6 +107,8 @@ export function MenuCategoryList({
 
   const isAllSelected = showAllOption && selectedCategoryId === null;
 
+  const mutationTitle = mutationsDisabled ? mutationTooltip : undefined;
+
   const editButton = onEditClick ? (
     <IconButton
       id="edit-active-category-btn"
@@ -113,7 +119,8 @@ export function MenuCategoryList({
           ? `Edit ${selectedCategory.name}`
           : "Select a category to rename"
       }
-      disabled={!selectedCategory || isLoading}
+      disabled={!selectedCategory || isLoading || mutationsDisabled}
+      {...(mutationTitle ? { title: mutationTitle } : {})}
       icon={<Pencil size={16} aria-hidden="true" />}
       onClick={() => {
         if (selectedCategory) {
@@ -122,7 +129,7 @@ export function MenuCategoryList({
       }}
       className={cn(
         "!h-[36px] !w-[36px] rounded-lg !border transition-colors",
-        selectedCategory
+        selectedCategory && !mutationsDisabled
           ? "cursor-pointer !border-border !bg-surface !text-text hover:!border-primary/40 hover:!bg-surface-alt hover:!text-primary"
           : "!border-border !bg-surface-alt !text-text-secondary/60 opacity-75",
       )}
@@ -139,7 +146,8 @@ export function MenuCategoryList({
           ? `Delete ${selectedCategory.name}`
           : "Select a category to delete"
       }
-      disabled={!selectedCategory || isLoading}
+      disabled={!selectedCategory || isLoading || mutationsDisabled}
+      {...(mutationTitle ? { title: mutationTitle } : {})}
       icon={<Trash2 size={16} aria-hidden="true" />}
       onClick={() => {
         if (selectedCategory) {
@@ -148,7 +156,7 @@ export function MenuCategoryList({
       }}
       className={cn(
         "!h-[36px] !w-[36px] rounded-lg !border transition-colors",
-        selectedCategory
+        selectedCategory && !mutationsDisabled
           ? "cursor-pointer !border-border !bg-surface !text-error hover:!border-error/40 hover:!bg-error-bg hover:!text-error"
           : "!border-border !bg-surface-alt !text-text-secondary/60 opacity-75",
       )}

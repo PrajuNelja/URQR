@@ -8,6 +8,7 @@ import { PosIcon } from "../Icons/PosIcon";
 import { Button } from "../Buttons/Button";
 
 import { useAuthStore } from "../../lib/authStore";
+import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -61,6 +62,7 @@ export function PosSidebar({
   }, [isManager, navigate]);
 
   const handleLogout = () => {
+    teardownCentrifugoSession();
     clearAuth();
     queryClient.clear();
     void navigate({

@@ -9,6 +9,7 @@ import { bridgeClient, isTauriRuntime } from "./lib/bridge/bridgeClient";
 // ADD THESE IMPORTS
 import { useAuthStore } from "./lib/authStore"; 
 import { useCartStore } from "./lib/cartStore";
+import { teardownCentrifugoSession } from "./lib/centrifugo/centrifugoClient";
 import { apiClient } from "./lib/apiClient";
 import { decodeJWT } from "./lib/jwt";
 import axios from "axios";
@@ -115,7 +116,8 @@ function AppContent() {
   const handleLogoutTeardown = () => {
     setIsTimeoutOpen(false);
     isExpiringRef.current = false;
-    // Wipe in-memory cart and held carts to ensure zero stale cart/session leaks
+    // Wipe in-memory cart, realtime stream, and held carts to ensure zero stale leaks
+    teardownCentrifugoSession();
     useCartStore.setState({ items: [], heldCarts: [] });
     clearAuth();
     if (typeof window !== "undefined" && window.location.pathname !== "/login") {

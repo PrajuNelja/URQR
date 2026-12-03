@@ -54,6 +54,10 @@ export interface MenuItemListProps {
   showMetaBadges?: boolean;
   /** Disables row actions while parent is busy. */
   disabled?: boolean;
+  /** Disables item mutations (create/edit/delete/toggle) without locking search. */
+  mutationsDisabled?: boolean;
+  /** Tooltip shown on mutation buttons when `mutationsDisabled` is true. */
+  mutationTooltip?: string;
   /** Optional className for outer container. */
   className?: string;
 }
@@ -103,6 +107,8 @@ export function MenuItemList({
   showToolbar = true,
   showMetaBadges = true,
   disabled = false,
+  mutationsDisabled = false,
+  mutationTooltip,
   className = "",
 }: MenuItemListProps) {
   const [internalSearch, setInternalSearch] = useState("");
@@ -137,10 +143,13 @@ export function MenuItemList({
     return item.available !== entry.base ? item.available : entry.value;
   };
 
+  const mutationTitle = mutationsDisabled ? mutationTooltip : undefined;
+  const actionsLocked = disabled || mutationsDisabled;
+
   const handleToggle = async (item: MenuItemListItem) => {
     const key = String(item.id);
     if (
-      disabled ||
+      actionsLocked ||
       deletingItemIds?.has(item.id) ||
       togglingItemIds?.has(item.id) ||
       pendingKeysRef.current.has(key)
@@ -306,7 +315,7 @@ export function MenuItemList({
           Boolean(togglingItemIds?.has(item.id)) ||
           pendingToggleKeys.has(key);
         const isDeleting = Boolean(deletingItemIds?.has(item.id));
-        const rowDisabled = disabled || isDeleting;
+        const rowDisabled = actionsLocked || isDeleting;
         const effectiveAvailable = resolveEffectiveAvailable(item);
 
         return (
@@ -314,6 +323,7 @@ export function MenuItemList({
             <AvailabilityToggle
               checked={effectiveAvailable}
               disabled={rowDisabled || isToggling}
+              title={mutationTitle}
               label={`Toggle availability for ${item.name}`}
               onToggle={() => void handleToggle(item)}
             />
@@ -358,7 +368,7 @@ export function MenuItemList({
       cellClassName: "!pl-[16px] !pr-[24px] !py-[14px] whitespace-nowrap",
       render: (item) => {
         const isDeleting = Boolean(deletingItemIds?.has(item.id));
-        const rowDisabled = disabled || isDeleting;
+        const rowDisabled = actionsLocked || isDeleting;
         return (
           <div className="inline-flex items-center justify-end gap-[6px]">
             <IconButton
@@ -367,6 +377,7 @@ export function MenuItemList({
               label={`Edit ${item.name}`}
               icon={<Pencil size={16} strokeWidth={1.85} aria-hidden="true" />}
               disabled={rowDisabled}
+              {...(mutationTitle ? { title: mutationTitle } : {})}
               onClick={() => onEdit(item)}
               className="!w-[32px] !h-[32px] !p-0 !rounded-[6px] !border !border-[#E4D8C3] !bg-[#FFFDF8] !text-[#3B2A1E] hover:!bg-[#FAF3E6] shrink-0 cursor-pointer"
             />
@@ -377,6 +388,7 @@ export function MenuItemList({
               icon={<Trash2 size={16} strokeWidth={1.85} aria-hidden="true" />}
               isLoading={isDeleting}
               disabled={rowDisabled}
+              {...(mutationTitle ? { title: mutationTitle } : {})}
               onClick={() => onDelete(item.id)}
               className="!w-[32px] !h-[32px] !p-0 !rounded-[6px] !border !border-[#E4D8C3] !bg-[#FFFDF8] !text-[#7A6A5A] hover:!text-[#B91C1C] hover:!bg-[#FEE2E2] shrink-0 cursor-pointer"
             />
@@ -422,7 +434,8 @@ export function MenuItemList({
             size="sm"
             leftIcon={<Plus size={15} aria-hidden="true" />}
             onClick={onAddItem}
-            disabled={disabled}
+            disabled={actionsLocked}
+            title={mutationTitle}
           >
             Add First Item
           </Button>

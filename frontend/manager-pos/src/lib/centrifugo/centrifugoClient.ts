@@ -457,3 +457,13 @@ export class CentrifugoClientManager {
 
 // Global singleton instance for app-wide live order stream
 export const centrifugoClient = new CentrifugoClientManager();
+
+/**
+ * Tears down active Centrifugo WebSocket connections, clears cached realtime
+ * tokens, and resets stored realtime order state on logout/session expiry.
+ */
+export function teardownCentrifugoSession(): void {
+  centrifugoClient.disconnect();
+  clearRealtimeTokenCache();
+  useCentrifugoStore.getState().clearOrders();
+}

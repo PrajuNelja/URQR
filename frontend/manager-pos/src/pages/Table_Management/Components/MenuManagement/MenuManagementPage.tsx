@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Plus, RotateCcw } from "lucide-react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Plus, RotateCcw, WifiOff } from "lucide-react";
 
 import { Button } from "../../../../components/Buttons/Button";
 import { ErrorBoundary } from "../../../../components/ErrorBoundary/ErrorBoundary";
@@ -71,6 +71,8 @@ const INITIAL_LOCAL_ITEMS: MenuItemListItem[] = INITIAL_ITEMS.map((item) => {
   };
 });
 
+const OFFLINE_MENU_TOOLTIP = "Menu editing requires internet";
+
 function extractErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof CatalogApiError) return error.message;
   if (error instanceof Error && error.message.trim()) return error.message;
@@ -85,6 +87,25 @@ export default function MenuManagementPage() {
   const token = useAuthStore((s) => s.accessToken);
   const tenantId = useAuthStore((s) => s.tenantId);
   const isLiveMode = Boolean(token && tenantId);
+
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
+  const isOffline = !isOnline;
+  const offlineTooltip = isOffline ? OFFLINE_MENU_TOOLTIP : undefined;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncOnlineStatus = () => {
+      setIsOnline(typeof navigator === "undefined" ? true : navigator.onLine);
+    };
+    window.addEventListener("online", syncOnlineStatus);
+    window.addEventListener("offline", syncOnlineStatus);
+    return () => {
+      window.removeEventListener("online", syncOnlineStatus);
+      window.removeEventListener("offline", syncOnlineStatus);
+    };
+  }, []);
 
   // Shared Billing catalog sync & CRUD mutation hooks
   useCatalogSync();
@@ -298,8 +319,24 @@ export default function MenuManagementPage() {
     return undefined;
   }, [editingItem, selectedCategoryId]);
 
+  const guardOnlineMutation = (): boolean => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setIsOnline(false);
+      notification.warning(OFFLINE_MENU_TOOLTIP);
+      return false;
+    }
+    if (isOffline) {
+      notification.warning(OFFLINE_MENU_TOOLTIP);
+      return false;
+    }
+    return true;
+  };
+
   // --- Handlers ---
   const handleSaveCategory = async (values: CategoryFormValues) => {
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
     if (!isLiveMode) {
       if (editingCategory) {
         setLocalCategories((prev) =>
@@ -358,6 +395,9 @@ export default function MenuManagementPage() {
   };
 
   const handleDeleteCategory = async (categoryId: string) => {
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
     if (!isLiveMode) {
       const count = itemCounts[categoryId] ?? 0;
       if (count > 0) {
@@ -386,6 +426,9 @@ export default function MenuManagementPage() {
   };
 
   const handleSaveItem = async (payload: ItemFormSubmitPayload) => {
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
     const categoryName =
       categories.find((c) => c.id === payload.categoryId)?.name ?? "Menu";
     const resolvedCgst = Number(
@@ -519,6 +562,9 @@ export default function MenuManagementPage() {
     itemId: string | number,
     nextAvailable: boolean,
   ) => {
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
     if (!isLiveMode) {
       setLocalItems((prev) =>
         prev.map((i) =>
@@ -545,6 +591,9 @@ export default function MenuManagementPage() {
 
   const handleConfirmDeleteItem = async () => {
     if (!itemToDelete) return;
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
     const id = itemToDelete.id;
 
     if (!isLiveMode) {
@@ -593,8 +642,10 @@ export default function MenuManagementPage() {
             type="button"
             variant="primary"
             leftIcon={<Plus size={16} aria-hidden="true" />}
-            disabled={isLoading}
+            disabled={isLoading || isOffline}
+            title={offlineTooltip}
             onClick={() => {
+              if (!guardOnlineMutation()) return;
               setEditingCategory(null);
               setCategoryFormOpen(true);
             }}
@@ -604,6 +655,19 @@ export default function MenuManagementPage() {
           </Button>
         </div>
       </section>
+
+      {/* Offline Read-Only Banner */}
+      {isOffline && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="menu-offline-guard-banner"
+          className="flex items-center gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{OFFLINE_MENU_TOOLTIP} — menu creation, editing, deletion, and stock toggles are disabled while offline.</span>
+        </div>
+      )}
 
       {/* Live Load Error Banner */}
       {hasLoadError && (
@@ -640,12 +704,18 @@ export default function MenuManagementPage() {
             itemCounts={itemCounts}
             totalItemCount={items.length}
             isLoading={isLoading}
+            mutationsDisabled={isOffline}
+            mutationTooltip={offlineTooltip}
             onSelect={setSelectedCategoryId}
             onEditClick={(cat) => {
+              if (!guardOnlineMutation()) return;
               setEditingCategory(cat);
               setCategoryFormOpen(true);
             }}
-            onDeleteClick={(cat) => setCategoryToDelete(cat)}
+            onDeleteClick={(cat) => {
+              if (!guardOnlineMutation()) return;
+              setCategoryToDelete(cat);
+            }}
             filterSlot={
               <>
                 <DietaryFilterDropdown
@@ -663,8 +733,10 @@ export default function MenuManagementPage() {
                   variant="outline"
                   size="sm"
                   leftIcon={<Plus size={16} aria-hidden="true" />}
-                  disabled={isLoading}
+                  disabled={isLoading || isOffline}
+                  title={offlineTooltip}
                   onClick={() => {
+                    if (!guardOnlineMutation()) return;
                     setEditingItem(null);
                     setItemFormOpen(true);
                   }}
@@ -685,20 +757,25 @@ export default function MenuManagementPage() {
             showToolbar={false}
             showMetaBadges={false}
             onAddItem={() => {
+              if (!guardOnlineMutation()) return;
               setEditingItem(null);
               setItemFormOpen(true);
             }}
             onEdit={(item) => {
+              if (!guardOnlineMutation()) return;
               setEditingItem(item);
               setItemFormOpen(true);
             }}
             onDelete={(itemId) => {
+              if (!guardOnlineMutation()) return;
               const found = items.find((i) => i.id === itemId) ?? null;
               setItemToDelete(found);
             }}
             onToggleAvailability={handleToggleAvailability}
             deletingItemIds={deletingItemIds}
             disabled={isLoading}
+            mutationsDisabled={isOffline}
+            mutationTooltip={offlineTooltip}
           />
         </div>
       </ErrorBoundary>

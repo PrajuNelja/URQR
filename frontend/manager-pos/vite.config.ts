@@ -13,11 +13,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
+      includeAssets: ['favicon.svg', 'icons.svg'],
       manifest: {
+        id: '/',
         name: 'URQR Manager POS',
         short_name: 'URQR POS',
         description: 'Standalone Manager POS',
+        start_url: '/pos/billing',
+        scope: '/',
         theme_color: '#8B5E3C',
         background_color: '#F5EEE0',
         display: 'standalone',
@@ -25,19 +28,80 @@ export default defineConfig({
           {
             src: defaultIcon,
             sizes: '192x192',
-            type: 'image/svg+xml'
+            type: 'image/svg+xml',
+            purpose: 'any'
           },
           {
             src: defaultIcon,
             sizes: '512x512',
-            type: 'image/svg+xml'
+            type: 'image/svg+xml',
+            purpose: 'any'
+          }
+        ],
+        shortcuts: [
+          {
+            name: 'POS Billing',
+            short_name: 'Billing',
+            description: 'Open counter billing screen',
+            url: '/pos/billing',
+            icons: [{ src: defaultIcon, sizes: '192x192', type: 'image/svg+xml' }]
+          },
+          {
+            name: 'Operations Dashboard',
+            short_name: 'Dashboard',
+            description: 'View live orders and daily sales',
+            url: '/pos/dashboard',
+            icons: [{ src: defaultIcon, sizes: '192x192', type: 'image/svg+xml' }]
+          },
+          {
+            name: 'Menu Management',
+            short_name: 'Menu',
+            description: 'Manage categories, menu items, and availability',
+            url: '/pos/menu',
+            icons: [{ src: defaultIcon, sizes: '192x192', type: 'image/svg+xml' }]
+          },
+          {
+            name: 'Manager Login',
+            short_name: 'Login',
+            description: 'Sign in to URQR Manager POS',
+            url: '/login',
+            icons: [{ src: defaultIcon, sizes: '192x192', type: 'image/svg+xml' }]
           }
         ]
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globIgnores: ['**/mockServiceWorker.js'],
+        navigateFallbackDenylist: [/^\/api\//, /^\/actuator\//, /^\/connection\//],
         runtimeCaching: [
+          {
+            urlPattern: /\/api\/v1\/menu\/items(?:\/all)?(?:\?.*)?$/i,
+            handler: 'NetworkFirst',
+            method: 'GET',
+            options: {
+              cacheName: 'api-menu-items',
+              networkTimeoutSeconds: 4,
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 },
+              cacheableResponse: { statuses: [200] }
+            }
+          },
+          {
+            urlPattern: /\/api\/v1\/reports\/daily-sales(?:\?.*)?$/i,
+            handler: 'NetworkFirst',
+            method: 'GET',
+            options: {
+              cacheName: 'api-daily-sales',
+              networkTimeoutSeconds: 4,
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 },
+              cacheableResponse: { statuses: [200] }
+            }
+          },
+          ...(['POST', 'PUT', 'PATCH', 'DELETE'] as const).map((method) => ({
+            urlPattern: /\/api\/v1\/.*/i,
+            handler: 'NetworkOnly' as const,
+            method,
+          })),
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'NetworkFirst', // <-- CHANGED TO NETWORK FIRST

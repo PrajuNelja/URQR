@@ -171,6 +171,7 @@ vi.mock("centrifuge", () => ({
 import {
   centrifugoClient,
   CentrifugoClientManager,
+  teardownCentrifugoSession,
 } from "../../../lib/centrifugo/centrifugoClient";
 import {
   clearRealtimeTokenCache,
@@ -540,5 +541,43 @@ describe("Day 10 Morning Task 5: useCentrifugo, token refresh, and catalog.updat
     const transientErr = await fetchRealtimeConnectionToken(true).catch((err: unknown) => err);
     expect(transientErr).toBeInstanceOf(Error);
     expect(transientErr).not.toBeInstanceOf(MockCentrifuge.UnauthorizedError);
+  });
+
+  it("tears down WebSocket subscriptions and clears centrifugoStore on logout", () => {
+    useAuthStore.setState({
+      accessToken: "pos-jwt-1",
+      tenantId: "HTLGRA0001",
+      user: { id: "mgr-1", name: "Vennela", role: "MANAGER" },
+    });
+
+    const { Wrapper } = createTestContext();
+    renderHook(() => useCentrifugo(), { wrapper: Wrapper });
+
+    const client = centrifugoClient.getClient() as unknown as MockCentrifugeInstance;
+    act(() => {
+      client.simulateConnected();
+      centrifugoClient.handleOrderPublication({
+        orderId: "ord-101",
+        orderNumber: "101",
+        totalAmount: 250,
+      });
+    });
+
+    expect(useCentrifugoStore.getState().status).toBe("connected");
+    expect(useCentrifugoStore.getState().orders).toHaveLength(1);
+    expect(useCentrifugoStore.getState().unreadCount).toBe(1);
+    expect(client.subs.size).toBe(2);
+
+    act(() => {
+      teardownCentrifugoSession();
+      useAuthStore.getState().clearAuth();
+    });
+
+    expect(client.disconnectCalls).toBeGreaterThanOrEqual(1);
+    expect(client.subs.size).toBe(0);
+    expect(useCentrifugoStore.getState().status).toBe("disconnected");
+    expect(useCentrifugoStore.getState().orders).toEqual([]);
+    expect(useCentrifugoStore.getState().lastOrder).toBeNull();
+    expect(useCentrifugoStore.getState().unreadCount).toBe(0);
   });
 });

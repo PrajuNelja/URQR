@@ -4,6 +4,7 @@ import { useNotification } from "../../../components/Notification/useNotificatio
 import { useAuthStore } from "../../../lib/authStore";
 import {
   centrifugoClient,
+  teardownCentrifugoSession,
   type CatalogUpdatedEvent,
 } from "../../../lib/centrifugo/centrifugoClient";
 import {
@@ -11,7 +12,6 @@ import {
   type CentrifugoStatus,
   type OrderCreatedEvent,
 } from "../../../lib/centrifugo/centrifugoStore";
-import { clearRealtimeTokenCache } from "../../../lib/centrifugo/realtimeTokenApi";
 import { queryClient as appQueryClient } from "../../../queryClient";
 import { invalidateCatalogSync } from "./useCatalogSync";
 
@@ -74,8 +74,7 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
 
   useEffect(() => {
     if (!isAuthenticated) {
-      centrifugoClient.disconnect();
-      clearRealtimeTokenCache();
+      teardownCentrifugoSession();
       return;
     }
 
