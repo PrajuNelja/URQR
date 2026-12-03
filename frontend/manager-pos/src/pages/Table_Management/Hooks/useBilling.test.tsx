@@ -178,6 +178,15 @@ vi.mock("./useOfflineOrderReplay", () => ({
 
   isOrderTransportFailure: () => false,
 
+  // Day 10: mock the cashier-scoped queue ID for checkout unit tests.
+  getOfflineQueueStoreId: (
+    tenantId: string | null,
+    token: string | null,
+  ) =>
+    tenantId === "test-tenant" && token === "test-token"
+      ? "live:orders-v3:test-tenant:test-cashier"
+      : null,
+
   useOfflineOrderReplay: vi.fn(),
 }));
 
@@ -281,6 +290,10 @@ describe("Day 8 useBilling checkout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
+    // Mirror the authenticated browser session used by the offline guard.
+    localStorage.setItem("access_token", mocks.authState.accessToken);
+    localStorage.setItem("tenant_id", mocks.authState.tenantId);
+
     vi.spyOn(
       window.navigator,
       "onLine",
@@ -301,6 +314,9 @@ describe("Day 8 useBilling checkout", () => {
 
   afterEach(() => {
     cleanup();
+
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("tenant_id");
 
     vi.restoreAllMocks();
   });
@@ -489,7 +505,7 @@ describe("Day 8 useBilling checkout", () => {
         mocks.bufferOfflineOrder,
       ).toHaveBeenCalledWith({
         storeId:
-          "live:orders-v2:test-tenant",
+          "live:orders-v3:test-tenant:test-cashier",
 
         idempotencyKey:
           "test-checkout-key",

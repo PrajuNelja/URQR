@@ -1,5 +1,5 @@
-
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
+
 import {
   CloudSyncActiveIcon,
   OfflineBufferedIcon,

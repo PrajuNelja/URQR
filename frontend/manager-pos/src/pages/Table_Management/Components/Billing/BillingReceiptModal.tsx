@@ -90,7 +90,7 @@ export function BillingReceiptModal({
       );
       
       const response = await printReceipt(
-        { ...request, action: "reprint" },
+        { ...request, action: "reprint", openCashDrawer: false },
         performance.now(),
       );
 

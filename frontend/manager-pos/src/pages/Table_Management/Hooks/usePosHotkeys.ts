@@ -7,10 +7,8 @@ export interface PosHotkeyActions {
 
   onNextCategory?: () => void;
 
-  // F4: Quick Cash Pay
   onQuickCashPay?: () => void;
 
-  // Escape: Clear active cart
   onClearCart?: () => void;
 
   onRefreshCatalog?: () => void;
@@ -28,6 +26,8 @@ export interface PosHotkeyActions {
   onToggleFullscreen?: () => void;
 
   onPrintReceipt?: () => void;
+
+  onReprintLastReceipt?: () => void;
 
   onEscape?: () => void;
 }
@@ -196,10 +196,10 @@ export function usePosHotkeys(
         // ==================================
 
         case "F9":
-          if (actions.onSelectCard) {
+          if (actions.onReprintLastReceipt) {
             event.preventDefault();
 
-            actions.onSelectCard();
+            actions.onReprintLastReceipt();
           }
 
           break;

@@ -45,6 +45,8 @@ export interface OfflineOrderRecord {
 
   retryCount: number;
 
+  // Optional for compatibility with existing version-2 records.
+  queueSequence?: number;
   createdAt: number;
   updatedAt: number;
 
