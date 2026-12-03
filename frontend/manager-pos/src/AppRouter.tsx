@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   createRootRoute,
   createRoute,
@@ -10,15 +11,58 @@ import {
 import { z } from "zod";
 
 import Showcase from "./components/Showcase/Showcase";
-import Dashboard from "./pages/Table_Management/Components/Dashboard/Dashboard";
 import ManagerLogin from "./pages/Table_Management/Components/ManagerLogin";
 import Billing from "./pages/Table_Management/Components/Billing/Billing";
 import PosLayout from "./components/Layout/PosLayout";
 import { useAuthStore } from "./lib/authStore";
 import { RouteErrorFallback } from "./components/ErrorBoundary/RouteErrorFallback";
+import { DashboardRouteFallback } from "./components/Dashboard/DashboardSkeleton";
 
-// ✅ FIXED IMPORT PATH based on your folder structure
-import MenuManagementPage from "./pages/Table_Management/Components/MenuManagement/MenuManagementPage";
+const LazyDashboard = lazy(
+  () => import("./pages/Table_Management/Components/Dashboard/Dashboard"),
+);
+const LazyMenuManagementPage = lazy(
+  () => import("./pages/Table_Management/Components/MenuManagement/MenuManagementPage"),
+);
+
+function DashboardRouteView() {
+  return (
+    <Suspense fallback={<DashboardRouteFallback />}>
+      <LazyDashboard />
+    </Suspense>
+  );
+}
+
+function MenuRouteFallback() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading menu management"
+      className="flex flex-col w-full px-6 py-5 animate-pulse gap-6"
+    >
+      <span className="sr-only">Loading menu management...</span>
+      <div className="h-9 w-56 bg-[#FAF3E6] rounded-md" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {[1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="h-32 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-6"
+          />
+        ))}
+      </div>
+      <div className="h-80 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl" />
+    </div>
+  );
+}
+
+function MenuRouteView() {
+  return (
+    <Suspense fallback={<MenuRouteFallback />}>
+      <LazyMenuManagementPage />
+    </Suspense>
+  );
+}
 
 // 1. Define the search schema for the login route (Day 3 Afternoon Task 2)
 const loginSearchSchema = z.object({
@@ -97,7 +141,7 @@ const posRoute = createRoute({
 const dashboardRoute = createRoute({
   getParentRoute: () => posRoute,
   path: "dashboard",
-  component: Dashboard,
+  component: DashboardRouteView,
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Dashboard Error" />,
   validateSearch: (search) => dashboardSearchSchema.parse(search),
   beforeLoad: ({ location }) => {
@@ -138,7 +182,7 @@ const billingRoute = createRoute({
 const menuRoute = createRoute({
   getParentRoute: () => posRoute,
   path: "menu",
-  component: MenuManagementPage,
+  component: MenuRouteView,
   errorComponent: ({ error, reset }) => (
     <RouteErrorFallback error={error} reset={reset} title="Menu Management Error" />
   ),
