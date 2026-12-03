@@ -51,6 +51,10 @@ describe("Day 10 Task 5: CentrifugoStatusPill unit tests", () => {
     expect(pill.getAttribute("aria-label")).toContain("Live Sync");
     expect(screen.getByText("Live Sync")).toBeDefined();
 
+    const dot = pill.querySelector(".urqr-network-pill__dot");
+    expect(dot).not.toBeNull();
+    expect(dot?.getAttribute("aria-hidden")).toBe("true");
+
     const icon = pill.querySelector("svg");
     expect(icon).not.toBeNull();
     expect(icon?.getAttribute("aria-hidden")).toBe("true");

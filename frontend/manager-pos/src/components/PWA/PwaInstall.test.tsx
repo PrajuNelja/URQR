@@ -161,4 +161,20 @@ describe("Day 11 Morning Task 1: PwaInstallPrompt & PwaInstallPill", () => {
       "App is installed and ready to launch from your device.",
     );
   });
+
+  it("supports standalone { canInstall, onInstall } props and hideWhenUnavailable", () => {
+    const onInstall = vi.fn();
+
+    const { rerender } = render(
+      <PwaInstallPrompt canInstall={false} onInstall={onInstall} hideWhenUnavailable />,
+    );
+    expect(screen.queryByTestId("login-pwa-section")).toBeNull();
+
+    rerender(<PwaInstallPrompt canInstall={true} onInstall={onInstall} hideWhenUnavailable />);
+    const section = screen.getByTestId("login-pwa-section");
+    expect(section.getAttribute("data-pwa-state")).toBe("available");
+
+    fireEvent.click(screen.getByRole("button", { name: /Install App/i }));
+    expect(onInstall).toHaveBeenCalledTimes(1);
+  });
 });
