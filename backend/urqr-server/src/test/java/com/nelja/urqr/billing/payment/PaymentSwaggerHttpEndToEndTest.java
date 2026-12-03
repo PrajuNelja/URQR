@@ -158,8 +158,6 @@ class PaymentSwaggerHttpEndToEndTest {
             assertEquals(105.0, receipt.path("snapshot").path("grandTotal").asDouble(), 0.001);
             assertEquals(5.0, receipt.path("snapshot").path("taxTotal").asDouble(), 0.001);
             assertPersistedPayment(provisioned.path("hotelId").asText(), orderId, method);
-            System.out.printf("PAYMENT_E2E method=%s orderId=%s status=PAID receipt=%s drawer=%s%n",
-                    method, orderId, receipt.path("receiptNumber").asText(), receipt.path("openCashDrawer").asBoolean());
         }
 
         String hotelId = provisioned.path("hotelId").asText();
@@ -224,8 +222,6 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals(2, dailySales.path("cancelledOrders").asInt());
         assertEquals(145.00, dailySales.path("refundedAmount").asDouble(), 0.001);
         assertEquals(315.00, dailySales.path("totalPayments").asDouble(), 0.001);
-        System.out.printf("SWAGGER_UI_URL=http://127.0.0.1:%d/swagger-ui/index.html%n", port);
-        System.out.printf("OPENAPI_URL=http://127.0.0.1:%d/v3/api-docs%n", port);
     }
 
     private JsonNode getJson(URI base, String path, String token) throws Exception {
