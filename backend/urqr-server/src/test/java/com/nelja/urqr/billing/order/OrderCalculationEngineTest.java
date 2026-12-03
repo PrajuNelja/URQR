@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.nelja.urqr.billing.catalog.item.MenuItem;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -134,10 +135,23 @@ class OrderCalculationEngineTest {
                 item.update("CAT-1", "Edge price", price, halfRate, halfRate, BigDecimal.ZERO, BigDecimal.ZERO);
 
                 var calculation = engine.calculate(item, 3);
+                BigDecimal expectedGross = price.multiply(BigDecimal.valueOf(3))
+                        .setScale(2, RoundingMode.HALF_UP);
+                BigDecimal expectedTax = expectedGross.multiply(halfRate)
+                        .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+                long expectedTotalPaisa = expectedGross.movePointRight(2).longValueExact()
+                        + 2 * expectedTax.movePointRight(2).longValueExact();
 
-                assertEquals(calculation.gross().subtract(calculation.discount())
-                                .add(calculation.cgst()).add(calculation.sgst()).add(calculation.vat()),
-                        calculation.total(), "Invariant failed for price=" + price + " and GST=" + slab);
+                assertEquals(expectedGross, calculation.gross(), "Gross mismatch for price=" + price);
+                assertEquals(expectedTax, calculation.cgst(), "CGST mismatch for GST=" + slab);
+                assertEquals(expectedTax, calculation.sgst(), "SGST mismatch for GST=" + slab);
+                assertEquals(expectedTotalPaisa, calculation.total().movePointRight(2).longValueExact(),
+                        "Paisa total mismatch for price=" + price + " and GST=" + slab);
+                long componentPaisa = calculation.gross().subtract(calculation.discount())
+                        .add(calculation.cgst()).add(calculation.sgst()).add(calculation.vat())
+                        .movePointRight(2).longValueExact();
+                assertEquals(expectedTotalPaisa, componentPaisa,
+                        "subtotal + tax components must equal total paisa for price=" + price + " and GST=" + slab);
             }
         }
     }

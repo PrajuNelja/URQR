@@ -104,7 +104,7 @@ The publisher also maps `ORDER_UPDATED` and `PAYMENT_RECORDED` to `order.updated
 
 ### Current test evidence and limits
 
-On 2026-12-02, the full Maven suite passed 145 tests with zero failures, errors, or skips. CentrifugoPublisherTest verifies the four type/channel mappings and event envelope. The Testcontainers integration enqueued ORDER_CREATED, ORDER_PAID, ORDER_STATUS_CHANGED, and CATALOG_UPDATED and observed each reach DELIVERED through the Centrifugo container. Separately, generic outbox latency measurements were 98.651 ms p95 for a 20-event burst and 75.286 ms steady. These are backend relay acknowledgements; they do not prove a browser received or rendered the four events. Application integration also asserts the UPI ORDER_PAID payload. No frontend subscriber or Centrifugo restart drill was run.
+On 2026-12-02, the full Maven suite passed 145 tests with zero failures, errors, or skips. CentrifugoPublisherTest verifies the four type/channel mappings and event envelope. The Testcontainers integration enqueued ORDER_CREATED, ORDER_PAID, ORDER_STATUS_CHANGED, and CATALOG_UPDATED and observed each reach DELIVERED through the Centrifugo container. Separately, generic outbox latency measurements were 145.258 ms p95 for a 20-event burst and 118.713 ms steady. These are backend relay acknowledgements; they do not prove a browser received or rendered the four events. Application integration also asserts the UPI ORDER_PAID payload. No frontend subscriber or Centrifugo restart drill was run.
 
 ## Troubleshooting
 

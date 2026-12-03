@@ -342,6 +342,11 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true)).andReturn();
         String categoryId = objectMapper.readTree(categoryCreated.getResponse().getContentAsString())
                 .path("id").asText();
+        MvcResult duplicateCategory = mockMvc.perform(post("/api/v1/menu/categories")
+                        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", " day 7/8 menu "))))
+                .andExpect(status().isConflict()).andReturn();
+        assertCleanClientError(duplicateCategory, 409, "CONFLICT", "A category with this name already exists");
         assertEquals(1, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
         mockMvc.perform(get("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu"));
@@ -362,6 +367,24 @@ class UrqrServerApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(itemRequest)))
                 .andExpect(status().isOk()).andReturn();
         String itemId = objectMapper.readTree(itemCreated.getResponse().getContentAsString()).path("id").asText();
+        Map<String, Object> duplicateItemRequest = new java.util.LinkedHashMap<>(itemRequest);
+        duplicateItemRequest.put("name", " day 7/8 tea ");
+        MvcResult duplicateItem = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(duplicateItemRequest)))
+                .andExpect(status().isConflict()).andReturn();
+        assertCleanClientError(duplicateItem, 409, "CONFLICT",
+                "An active menu item with this name already exists");
+        Map<String, Object> invalidGstRequest = new java.util.LinkedHashMap<>(itemRequest);
+        invalidGstRequest.put("cgstRate", new BigDecimal("100.01"));
+        MvcResult invalidGst = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidGstRequest)))
+                .andExpect(status().isBadRequest()).andReturn();
+        assertCleanClientError(invalidGst, 400, "VALIDATION_FAILED", "Request validation failed");
+        JsonNode invalidGstBody = objectMapper.readTree(invalidGst.getResponse().getContentAsString());
+        assertTrue(invalidGstBody.path("fieldErrors").toString().contains("cgstRate"),
+                "Validation response should identify the invalid GST field");
         assertEquals(3, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
         itemRequest = new java.util.LinkedHashMap<>(itemRequest);
         itemRequest.put("price", new BigDecimal("100.00"));
@@ -383,10 +406,12 @@ class UrqrServerApplicationTests {
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of()));
         int orderCountBeforeUnavailableAttempt = countOrders(hotelId);
         int createdEventsBeforeUnavailableAttempt = countOutboxEvents(hotelId, "ORDER_CREATED");
-        mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+        MvcResult unavailableOrder = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", "day9-unavailable-" + suffix)
                         .contentType(MediaType.APPLICATION_JSON).content(unavailableOrderBody))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest()).andReturn();
+        assertCleanClientError(unavailableOrder, 400, "BAD_REQUEST",
+                "One or more menu items are unavailable; choose an available item or enable it first");
         assertEquals(orderCountBeforeUnavailableAttempt, countOrders(hotelId));
         assertEquals(createdEventsBeforeUnavailableAttempt, countOutboxEvents(hotelId, "ORDER_CREATED"));
         mockMvc.perform(patch("/api/v1/menu/items/{id}/availability", itemId).header("Authorization", auth)
@@ -518,6 +543,11 @@ class UrqrServerApplicationTests {
                             .header("Idempotency-Key", idempotencyKey).contentType(MediaType.APPLICATION_JSON)
                             .content(offlineReplayBody))
                     .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(createdId));
+            if (!offlineReplayOrderIds.isEmpty()) {
+                int previousSequence = orderSequence(offlineReplayOrderIds.get(offlineReplayOrderIds.size() - 1));
+                assertEquals(previousSequence + 1, orderSequence(createdId),
+                        "A replay must return the prior order without consuming the next business ID");
+            }
             offlineReplayOrderIds.add(createdId);
         }
         assertEquals(10L, offlineReplayOrderIds.stream().distinct().count());
@@ -707,6 +737,73 @@ class UrqrServerApplicationTests {
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
         System.out.printf("CONCURRENT_ORDER_BURST_%d_MS=%d%n", ordersToCreate, elapsedMillis);
         assertEquals(ordersToCreate, countOrders(hotelId));
+    }
+
+    @Test
+    void outboxClaimUsesPartialDueIndexesWithLargeDeliveredHistory() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        String plan;
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            try {
+                owner.setAutoCommit(false);
+                try (PreparedStatement hotel = owner.prepareStatement("""
+                        INSERT INTO hotel(id,name,currency_code,timezone,day_cutoff,status,created_at)
+                        VALUES (?, 'Stage 1 outbox index test', 'INR', 'Asia/Kolkata', '00:00', 'ACTIVE', now())
+                        """)) {
+                    hotel.setObject(1, hotelId);
+                    hotel.executeUpdate();
+                }
+                try (PreparedStatement events = owner.prepareStatement("""
+                        INSERT INTO outbox_events(event_id,hotel_id,aggregate_type,aggregate_id,event_type,payload,
+                            state,attempts,next_attempt_at,locked_until,created_at,updated_at)
+                        SELECT gen_random_uuid(), ?, 'Stage1Index', 'INDEX-' || sequence, 'INDEX_TEST',
+                            '{}'::jsonb,
+                            CASE WHEN sequence <= 100 THEN 'PENDING'
+                                 WHEN sequence <= 200 THEN 'PROCESSING' ELSE 'DELIVERED' END,
+                            0,
+                            CASE WHEN sequence <= 100 THEN now() - interval '1 minute'
+                                 ELSE now() + interval '1 day' END,
+                            CASE WHEN sequence > 100 AND sequence <= 200 THEN now() - interval '1 minute'
+                                 ELSE NULL END,
+                            now() - (sequence * interval '1 second'), now()
+                        FROM generate_series(1, 50000) AS sample(sequence)
+                        """)) {
+                    events.setObject(1, hotelId);
+                    assertEquals(50_000, events.executeUpdate());
+                }
+                owner.commit();
+                try (Statement analyze = owner.createStatement()) {
+                    analyze.execute("ANALYZE outbox_events");
+                }
+                try (PreparedStatement explain = owner.prepareStatement("""
+                        EXPLAIN (ANALYZE, BUFFERS)
+                        SELECT hotel_id, event_id, created_at
+                          FROM outbox_events
+                         WHERE ((state = 'PENDING' AND next_attempt_at <= now())
+                             OR (state = 'PROCESSING' AND locked_until <= now()))
+                         ORDER BY created_at, event_id
+                         FOR UPDATE SKIP LOCKED
+                         LIMIT 50
+                        """);
+                        var rows = explain.executeQuery()) {
+                    StringBuilder executionPlan = new StringBuilder();
+                    while (rows.next()) executionPlan.append(rows.getString(1)).append(System.lineSeparator());
+                    plan = executionPlan.toString();
+                }
+                assertTrue(plan.contains("idx_outbox_pending_due"), plan);
+                assertTrue(plan.contains("idx_outbox_processing_lease"), plan);
+                assertTrue(!plan.contains("Seq Scan on outbox_events"),
+                        "The due-event lookup should not scan the complete outbox table:\n" + plan);
+            } finally {
+                if (!owner.getAutoCommit()) owner.rollback();
+                owner.setAutoCommit(true);
+                try (PreparedStatement cleanup = owner.prepareStatement("DELETE FROM hotel WHERE id = ?")) {
+                    cleanup.setObject(1, hotelId);
+                    cleanup.executeUpdate();
+                }
+            }
+        }
     }
 
     @Test
@@ -1020,6 +1117,21 @@ class UrqrServerApplicationTests {
             }
         }
         throw new AssertionError("Order " + orderId + " was not present in the order list response");
+    }
+
+    private void assertCleanClientError(MvcResult result, int expectedStatus, String expectedCode,
+            String expectedMessage) throws Exception {
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertEquals(expectedStatus, body.path("status").asInt());
+        assertEquals(expectedCode, body.path("code").asText());
+        assertEquals(expectedMessage, body.path("message").asText());
+        assertTrue(body.path("fieldErrors").isArray());
+        assertTrue(!body.has("stackTrace") && !body.has("trace") && !body.has("exception"),
+                "Client error response must not expose exception or stack-trace details: " + body);
+    }
+
+    private static int orderSequence(String orderId) {
+        return Integer.parseInt(orderId.substring(orderId.length() - 4));
     }
 
     private static void setHotelAuthentication(String hotelId) {
