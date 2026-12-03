@@ -1,4 +1,4 @@
-import { isLiveOrderMode, isOrderTransportFailure, useOfflineOrderReplay } from "./useOfflineOrderReplay";
+import { getOfflineQueueStoreId, isLiveOrderMode, isOrderTransportFailure, useOfflineOrderReplay } from "./useOfflineOrderReplay";
 import { bufferOfflineOrder } from "../../../lib/indexedDB/offlineOrderStorage";
 import { useAuthStore } from "../../../lib/authStore";
 import { CheckoutError } from "../Components/Billing/checkoutErrors";
@@ -66,7 +66,7 @@ export type CheckoutResult = boolean | "buffered";
 export const useBilling = () => {
   const tenantId = useAuthStore((state) => state.tenantId);
   const token = useAuthStore((state) => state.accessToken);
-  const storeId = tenantId ? `${isLiveOrderMode() ? "live" : "mock"}:orders-v2:${tenantId}` : null;
+  const storeId = getOfflineQueueStoreId(tenantId, token);
   useOfflineOrderReplay(storeId, tenantId, token);
   // ==========================================
   // CHECKOUT IDEMPOTENCY
@@ -124,7 +124,19 @@ export const useBilling = () => {
   const [receipt, setReceipt] =
     useState<ReceiptData | null>(null);
 
-  const pendingReceipt = useRef<{ orderId: string; orderNumber: string; receivedPaise: number; payablePaise: number; tenantId: string | null; paymentMethod: PaymentMethod } | null>(null);
+  // Day 10: keep the last retrieved live receipt separate from checkout UI state.
+  const [lastReceiptEntry, setLastReceiptEntry] = useState<{
+    receipt: ReceiptData;
+    tenantId: string | null;
+    token: string | null;
+  } | null>(null);
+  const lastCompletedReceipt =
+    lastReceiptEntry && tenantId && token &&
+    lastReceiptEntry.tenantId === tenantId && lastReceiptEntry.token === token
+      ? lastReceiptEntry.receipt
+      : null;
+
+  const pendingReceipt = useRef<{ token: string | null; orderId: string; orderNumber: string; receivedPaise: number; payablePaise: number; tenantId: string | null; paymentMethod: PaymentMethod } | null>(null);
   const receiptFetchLock = useRef(false);
   const [isReceiptLoading, setIsReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
@@ -157,6 +169,9 @@ export const useBilling = () => {
         } : {}),
       };
       setReceipt(mapped);
+      if (pending.token && useAuthStore.getState().accessToken === pending.token) {
+        setLastReceiptEntry({ receipt: mapped, tenantId: pending.tenantId, token: pending.token });
+      }
       pendingReceipt.current = null;
       return mapped;
     } catch (cause) {
@@ -679,7 +694,7 @@ export const useBilling = () => {
           requiresVerification: true,
         });
       }
-      if (offline && (!storeId || !token)) {
+      if (offline && (!storeId || !token || useAuthStore.getState().tenantId !== tenantId || useAuthStore.getState().accessToken !== token || localStorage.getItem("access_token") !== token || localStorage.getItem("tenant_id") !== tenantId)) {
         throw new Error("Offline checkout requires an authenticated tenant.");
       }
       checkoutLock.current = true;
@@ -796,7 +811,7 @@ export const useBilling = () => {
             setReceiptError(`Payment confirmed (${result.orderNumber}). Backend order ID missing; contact support.`);
             return true;
           }
-          pendingReceipt.current = { orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId, paymentMethod: selectedMethod };
+          pendingReceipt.current = { token, orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId, paymentMethod: selectedMethod };
           const confirmedReceipt = await loadConfirmedReceipt();
           if (confirmedReceipt) {
             // The print hook retains the Day 7 live-receipt safety gate.
@@ -1073,18 +1088,7 @@ export const useBilling = () => {
       setPaymentMethod("UPI");
     },
 
-    // F9 - Card
-
-    onSelectCard: () => {
-      if (
-        checkoutLock.current ||
-        pendingPayload.current !== null
-      ) {
-        return;
-      }
-
-      setPaymentMethod("Card");
-    },
+    // F9 is handled by Billing.tsx to respect the page's modal locks.
 
     // F10 - Checkout
 
@@ -1178,6 +1182,7 @@ export const useBilling = () => {
     isCheckoutSubmitting: isCheckoutSubmitting || isReceiptLoading,
 
     receipt,
+    lastCompletedReceipt,
     receiptError,
     loadConfirmedReceipt,
     isReceiptOpen,

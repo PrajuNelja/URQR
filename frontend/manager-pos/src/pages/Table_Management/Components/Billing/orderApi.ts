@@ -62,6 +62,8 @@ export interface OrderView {
 
   items: OrderLineView[];
   openCashDrawer?: boolean;
+  refundStatus?: "NONE" | "REFUNDED";
+  refundedAmount?: number;
 }
 
 // ==========================================
@@ -603,4 +605,77 @@ export async function fetchOrderReceipt(
   );
 
   return response.data;
+}
+
+// ==========================================
+// CANCEL ORDER (DAY 10)
+// ==========================================
+
+export interface CancelOrderRequest {
+  reason: string;
+  refundConfirmed: boolean;
+}
+
+export interface CancelledOrderView extends OrderView {
+  status: "CANCELLED";
+  cancelReason: string;
+  cancelledAt: string;
+  refundStatus: "NONE" | "REFUNDED";
+  refundedAmount: number;
+}
+
+export async function cancelOrder(
+  orderId: string,
+  reason: string,
+  refundConfirmed: boolean,
+): Promise<CancelledOrderView> {
+  if (!isValidBackendId(orderId)) {
+    throw new Error("Invalid backend order ID.");
+  }
+
+  if (!isNonEmptyString(reason) || reason.length > 500) {
+    throw new Error("Cancellation reason must contain 1 to 500 characters.");
+  }
+
+  if (typeof refundConfirmed !== "boolean") {
+    throw new Error("Refund confirmation must be a boolean.");
+  }
+
+  const payload: CancelOrderRequest = {
+    reason: reason.trim(),
+    refundConfirmed,
+  };
+
+  // Keep Axios errors intact so the Dashboard can read
+  // response.status and the backend's error message (400/403/409).
+  const response = await apiClient.post<unknown>(
+    `/orders/${encodeURIComponent(orderId)}/cancel`,
+    payload,
+  );
+
+  const data = response.data;
+
+  if (
+    response.status !== 200 ||
+    !isOrderView(data) ||
+    data.id !== orderId ||
+    data.status !== "CANCELLED" ||
+    !isNonEmptyString(data.cancelReason) ||
+    !isValidTimestamp(data.cancelledAt) ||
+    (data.refundStatus !== "NONE" && data.refundStatus !== "REFUNDED") ||
+    !isValidMoney(data.refundedAmount)
+  ) {
+    throw new Error(
+      "Unexpected cancellation response. Verify the order status before retrying.",
+    );
+  }
+
+  return {
+    ...data,
+    status: data.status,
+    cancelReason: data.cancelReason,
+    cancelledAt: data.cancelledAt,
+    refundStatus: data.refundStatus,
+    refundedAmount: data.refundedAmount,
+  };
 }

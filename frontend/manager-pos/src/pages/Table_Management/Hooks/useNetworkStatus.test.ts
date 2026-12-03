@@ -1,57 +1,145 @@
 // @vitest-environment jsdom
+
 import React from "react";
-import { act, render, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
+
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+
 import { NetworkBanner } from "../../../components/NetworkBanner/NetworkBanner";
+
 import { useNetworkStatus } from "./useNetworkStatus";
 
 describe("useNetworkStatus & NetworkBanner", () => {
   beforeEach(() => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    vi.spyOn(
+      navigator,
+      "onLine",
+      "get",
+    ).mockReturnValue(true);
   });
 
   afterEach(() => {
+    cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
+
+  // ==========================================
+  // TEST 1 — BACKEND CONNECTION AND RECOVERY
+  // ==========================================
 
   it("detects backend down when /actuator/health/readiness fails and recovers with urqr:backend-online", async () => {
     const backendOnlineListener = vi.fn();
-    window.addEventListener("urqr:backend-online", backendOnlineListener);
 
-    const fetchMock = vi
-      .fn()
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce({ ok: true });
-    vi.stubGlobal("fetch", fetchMock);
+    window.addEventListener(
+      "urqr:backend-online",
+      backendOnlineListener,
+    );
 
-    const { result } = renderHook(() => useNetworkStatus(true));
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockRejectedValueOnce(
+          new TypeError("Failed to fetch"),
+        )
+        .mockResolvedValueOnce({
+          ok: true,
+        });
 
-    await waitFor(() => expect(result.current).toBe(false));
+      vi.stubGlobal("fetch", fetchMock);
 
-    await act(async () => {
-      window.dispatchEvent(new Event("focus"));
-    });
+      const { result } = renderHook(() =>
+        useNetworkStatus(true),
+      );
 
-    await waitFor(() => expect(result.current).toBe(true));
-    expect(backendOnlineListener).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(result.current).toBe(false);
+      });
 
-    window.removeEventListener("urqr:backend-online", backendOnlineListener);
+      await act(async () => {
+        window.dispatchEvent(
+          new Event("focus"),
+        );
+      });
+
+      await waitFor(() => {
+        expect(result.current).toBe(true);
+      });
+
+      expect(
+        backendOnlineListener,
+      ).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(
+        "urqr:backend-online",
+        backendOnlineListener,
+      );
+    }
   });
 
-  it("renders NetworkBanner when browser goes offline and hides it when online", () => {
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    const { getByText, rerender, queryByText } = render(
-      React.createElement(NetworkBanner)
-    );
-    expect(
-      getByText(/You are currently offline/i)
-    ).toBeDefined();
+  // ==========================================
+  // TEST 2 — OFFLINE NETWORK BANNER
+  // ==========================================
 
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
-    act(() => {
-      window.dispatchEvent(new Event("online"));
+  it("renders NetworkBanner when browser goes offline and hides it when online", async () => {
+    const onlineSpy = vi.spyOn(
+      navigator,
+      "onLine",
+      "get",
+    );
+
+    onlineSpy.mockReturnValue(false);
+
+    const {
+      getByRole,
+      queryByRole,
+    } = render(
+      React.createElement(NetworkBanner),
+    );
+
+    // Verify the updated offline banner.
+
+    expect(
+      getByRole("status").textContent,
+    ).toMatch(/Offline/i);
+
+    expect(
+      getByRole("status").textContent,
+    ).toContain(
+      "Cash orders can be saved locally.",
+    );
+
+    // Restore browser connectivity.
+
+    onlineSpy.mockReturnValue(true);
+
+    await act(async () => {
+      window.dispatchEvent(
+        new Event("online"),
+      );
     });
-    rerender(React.createElement(NetworkBanner));
-    expect(queryByText(/You are currently offline/i)).toBeNull();
+
+    // With no outstanding orders,
+    // the NetworkBanner should disappear.
+
+    await waitFor(() => {
+      expect(
+        queryByRole("status"),
+      ).toBeNull();
+    });
   });
 });

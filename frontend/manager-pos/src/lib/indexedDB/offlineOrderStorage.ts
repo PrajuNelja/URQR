@@ -93,6 +93,12 @@ export async function bufferOfflineOrder(
   }
 
   const now = Date.now();
+  // Allocate an insertion sequence inside the same read/write transaction.
+  // This preserves FIFO even when two orders share a creation timestamp.
+  const previousOrders = await store.index("by-store").getAll(input.storeId);
+  const queueSequence = previousOrders.reduce(
+    (max, entry) => Math.max(max, entry.queueSequence ?? 0), 0
+  ) + 1;
 
   const order: OfflineOrderRecord = {
     id: crypto.randomUUID(),
@@ -115,6 +121,7 @@ export async function bufferOfflineOrder(
 
     retryCount: 0,
 
+    queueSequence,
     createdAt: now,
 
     updatedAt: now,
@@ -149,7 +156,11 @@ export async function getOfflineOrders(
 
   return orders.sort(
     (first, second) =>
-      first.createdAt - second.createdAt
+      (first.queueSequence !== undefined && second.queueSequence !== undefined)
+        ? first.queueSequence - second.queueSequence
+        : first.queueSequence !== undefined ? 1
+        : second.queueSequence !== undefined ? -1
+        : first.createdAt - second.createdAt || first.id.localeCompare(second.id)
   );
 }
 
@@ -176,10 +187,12 @@ export async function getPendingOfflineOrders(
 export async function getPendingOrderCount(
   storeId: string
 ): Promise<number> {
-  const orders =
-    await getPendingOfflineOrders(storeId);
+  const orders = await getOfflineOrders(storeId);
 
-  return orders.length;
+  // A replay in progress still needs confirmation, including after a tab closes.
+  return orders.filter(
+    (order) => order.status === "pending" || order.status === "syncing"
+  ).length;
 }
 
 // ==========================================
@@ -216,4 +229,10 @@ export async function updateOfflineOrderStatus(
   }
   await tx.store.put({ ...order, ...patch, updatedAt: Date.now() });
   await tx.done;
+}
+
+// Failed orders remain stored for manager review.
+export async function getFailedOrderCount(storeId: string): Promise<number> {
+  const orders = await getOfflineOrders(storeId);
+  return orders.filter((order) => order.status === "failed").length;
 }

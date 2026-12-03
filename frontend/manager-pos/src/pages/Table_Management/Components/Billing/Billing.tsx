@@ -63,6 +63,7 @@ export default function Billing() {
     isCheckoutSubmitting,
 
     receipt,
+    lastCompletedReceipt,
     receiptError,
     loadConfirmedReceipt,
     isReceiptOpen,
@@ -100,6 +101,11 @@ export default function Billing() {
 
   const [previewOpen, setPreviewOpen] =
     useState(false);
+
+  const [reprintOpen, setReprintOpen] = useState(false);
+  useEffect(() => {
+    if (!lastCompletedReceipt) setReprintOpen(false);
+  }, [lastCompletedReceipt]);
 
   const [checkoutOpen, setCheckoutOpen] =
     useState(false);
@@ -278,11 +284,21 @@ export default function Billing() {
     setIsReceiptOpen(true);
   };
 
+  // Day 10: reopen only a confirmed receipt, without changing the active cart.
+  const handleReprintLastReceipt = useCallback(() => {
+    if (billingLocked || previewOpen || isReceiptOpen || reprintOpen) return;
+    if (!lastCompletedReceipt) {
+      notification.info("No completed receipt available in this session.");
+      return;
+    }
+    setReprintOpen(true);
+  }, [billingLocked, previewOpen, isReceiptOpen, reprintOpen, lastCompletedReceipt, notification]);
+
   // DAY 7: Connect existing POS keyboard actions.
   // Leave modal keyboard handling to the modal itself.
   usePosHotkeys({
     onHelp: () => notification.info(
-      "F2 Search | F3 Category | F4/F7/F10 Cash checkout | F5 Refresh | F11 Fullscreen | Quantity: Arrow Up/Down | Cash: Enter"
+      "F2 Search | F3 Category | F4/F7/F10 Cash checkout | F5 Refresh | F9 Reprint last receipt | F11 Fullscreen | Quantity: Arrow Up/Down | Cash: Enter"
     ),
     onSearchFocus: () => {
       searchRef.current?.focus();
@@ -304,9 +320,10 @@ export default function Billing() {
         : document.documentElement.requestFullscreen();
       void operation.catch(() => notification.info("Fullscreen is unavailable."));
     },
-    // F6, F8, F9 and F12 require their corresponding features.
+    onReprintLastReceipt: handleReprintLastReceipt,
+    // F6, F8 and F12 require their corresponding features.
     // Do not clear a cart or submit payment through an implicit shortcut.
-  }, !billingLocked && !previewOpen && !isReceiptOpen);
+  }, !billingLocked && !previewOpen && !isReceiptOpen && !reprintOpen);
 
   // ==========================================
   // BILLING PAGE UI
@@ -740,16 +757,16 @@ export default function Billing() {
 
       <BillingReceiptModal
         isOpen={
-          isReceiptOpen &&
           !checkoutOpen &&
-          receipt !== null
+          (reprintOpen ? Boolean(lastCompletedReceipt) : isReceiptOpen && receipt !== null)
         }
 
         onClose={() => {
+          setReprintOpen(false);
           setIsReceiptOpen(false);
         }}
 
-        receipt={receipt}
+        receipt={reprintOpen ? lastCompletedReceipt : receipt}
       />
     </>
   );
