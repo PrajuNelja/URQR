@@ -228,11 +228,10 @@ export function MenuItemList({
         return (
           <div className="flex items-center gap-[14px] min-w-0">
             <div
-              className={`w-14 h-14 rounded-lg bg-[#FAF3E6] border flex items-center justify-center shrink-0 overflow-hidden ${
-                item.imageUrl
-                  ? "border-[#E4D8C3]"
-                  : "border-dashed border-[#E4D8C3]"
-              }`}
+              className={`w-14 h-14 rounded-lg bg-[#FAF3E6] border flex items-center justify-center shrink-0 overflow-hidden ${item.imageUrl
+                ? "border-[#E4D8C3]"
+                : "border-dashed border-[#E4D8C3]"
+                }`}
             >
               {item.imageUrl ? (
                 <img
@@ -298,7 +297,7 @@ export function MenuItemList({
               }`}
             data-testid={`menu-item-price-${item.id}`}
           >
-            {formatINR(resolvePricePaise(item))}
+            {formatINR(resolvePricePaise(item)).replace("₹", "₹ ")}
           </span>
         );
       },

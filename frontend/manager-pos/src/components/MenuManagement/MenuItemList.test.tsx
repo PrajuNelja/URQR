@@ -67,10 +67,10 @@ describe("MenuItemList", () => {
     expect(screen.queryByText("Masala Chai")).not.toBeInTheDocument();
 
     expect(screen.getByTestId("menu-item-price-item-1")).toHaveTextContent(
-      "₹220.00"
+      "₹ 220.00"
     );
     expect(screen.getByTestId("menu-item-price-item-2")).toHaveTextContent(
-      "₹145.50"
+      "₹ 145.50"
     );
 
     expect(screen.getByTestId("menu-item-gst-item-1")).toHaveTextContent(
