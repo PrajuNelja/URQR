@@ -4,8 +4,20 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { NotificationProvider } from "../../../../components/Notification/NotificationProvider";
 import { BillingReceiptModal } from "./BillingReceiptModal";
 
-const { printReceiptMock } = vi.hoisted(() => ({
+const { printReceiptMock, auth } = vi.hoisted(() => ({
   printReceiptMock: vi.fn(),
+  auth: {
+    accessToken: "test-token" as string | null,
+    tenantId: "tenant-1" as string | null,
+    user: { id: "cashier-1" },
+  },
+}));
+
+vi.mock("../../../../lib/authStore", () => ({
+  useAuthStore: Object.assign(
+    (selector: (state: typeof auth) => unknown) => selector(auth),
+    { getState: () => ({ ...auth, user: { ...auth.user } }) },
+  ),
 }));
 
 vi.mock("../../Hooks/useBridgeHeartbeat", () => ({
@@ -40,13 +52,16 @@ function renderReceiptModal() {
 
 describe("BillingReceiptModal reprint", () => {
   beforeEach(() => {
-    localStorage.setItem("tenant_id", "tenant-1");
+    auth.accessToken = "test-token";
+    auth.tenantId = "tenant-1";
+    auth.user = { id: "cashier-1" };
     printReceiptMock.mockReset();
   });
 
   afterEach(() => {
     cleanup();
-    localStorage.clear();
+    auth.accessToken = "test-token";
+    auth.tenantId = "tenant-1";
   });
 
   it("dispatches a reprint and marks the displayed receipt after success", async () => {
@@ -63,13 +78,14 @@ describe("BillingReceiptModal reprint", () => {
       expect(printReceiptMock).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "reprint",
+          openCashDrawer: false,
           orderId: receipt.orderId,
           tenantId: "tenant-1",
         }),
         expect.any(Number),
       );
     });
-    expect(await screen.findByText("Receipt reprinted successfully.")).toBeTruthy();
+    expect(await screen.findByText("Receipt reprint accepted by the bridge.")).toBeTruthy();
     expect(screen.getByText("Receipt reprint")).toBeTruthy();
   });
 
@@ -99,19 +115,19 @@ describe("BillingReceiptModal reprint", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reprint receipt" }));
 
     expect(
-      await screen.findByText("Receipt reprint failed: Printer offline"),
+      await screen.findByText("Receipt reprint failed: Printer offline. Check the printer before retrying."),
     ).toBeTruthy();
   });
 
   it("does not dispatch without an authenticated tenant", async () => {
-    localStorage.removeItem("tenant_id");
+    auth.tenantId = null;
     renderReceiptModal();
 
     fireEvent.click(screen.getByRole("button", { name: "Reprint receipt" }));
 
     expect(
       await screen.findByText(
-        /without an authenticated tenant/,
+        "An authenticated session is required to reprint a receipt.",
       ),
     ).toBeTruthy();
     expect(printReceiptMock).not.toHaveBeenCalled();
@@ -174,14 +190,16 @@ describe("BillingReceiptModal reprint", () => {
       expect(printReceiptMock).toHaveBeenCalledWith(
         expect.objectContaining({
           action: "reprint",
+          openCashDrawer: false,
           orderId: "ORD-LIVE-1",
           billNumber: "RCP-LIVE-1",
+          totals: { subtotal: 80, discount: 0, tax: 4, grandTotal: 84 },
           tenantId: "tenant-1",
         }),
         expect.any(Number),
       );
     });
-    expect(await screen.findByText("Receipt reprinted successfully.")).toBeTruthy();
+    expect(await screen.findByText("Receipt reprint accepted by the bridge.")).toBeTruthy();
   });
 });
 
