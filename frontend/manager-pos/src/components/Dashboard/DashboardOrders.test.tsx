@@ -463,7 +463,7 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     const cancelledBadge = screen.getByTestId("order-status-badge-ORDGRA003");
     expect(cancelledBadge.textContent).toContain("Cancelled");
     expect(cancelledBadge.className).toContain("bg-[#F3EFE8]");
-    expect(cancelledBadge.className).toContain("text-[#7A6A5A]");
+    expect(cancelledBadge.className).toContain("text-[#5E5042]");
     expect(cancelledBadge.getAttribute("title")).toBe("Customer changed mind");
 
     // COMPLETED (PAID) and OPEN (UNPAID) rows remain unchanged without line-through

@@ -56,8 +56,8 @@ function getOrderStatusBadge(status: BackendOrderStatus) {
     case "CANCELLED":
       return {
         label: "Cancelled",
-        container: "bg-[#F3EFE8] border-[#D9CDB8] text-[#7A6A5A]",
-        dot: "bg-[#7A6A5A]",
+        container: "bg-[#F3EFE8] border-[#D9CDB8] text-[#5E5042]",
+        dot: "bg-[#5E5042]",
       };
   }
 }
@@ -232,10 +232,11 @@ export function DashboardOrdersTable({
             <input
               id="orderSearchInput"
               type="text"
+              aria-label="Search orders by Order ID or items"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by Order ID, Items..."
-              className="h-9 pl-9 pr-8 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] font-body-md text-xs text-[#3B2A1E] placeholder:text-[#7A6A5A] focus:outline-none focus:bg-[#FFFDF8] focus:border-[#8B5E3C] transition-all w-64"
+              className="h-9 pl-9 pr-8 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] font-body-md text-xs text-[#3B2A1E] placeholder:text-[#7A6A5A] focus:outline-none focus:bg-[#FFFDF8] focus:border-[#8B5E3C] focus-visible:ring-2 focus-visible:ring-[#8B5E3C] transition-all w-64"
             />
             <button
               ref={dropdownBtnRef}
@@ -395,7 +396,7 @@ export function DashboardOrdersTable({
                     </td>
                     <td
                       className={`py-3 px-space-md whitespace-nowrap font-ticket-mono font-bold ${
-                        isCancelled ? "text-[#7A6A5A]" : "text-[#5C3D26]"
+                        isCancelled ? "text-[#5E5042]" : "text-[#5C3D26]"
                       }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
@@ -403,7 +404,7 @@ export function DashboardOrdersTable({
                     </td>
                     <td
                       className={`py-3 px-space-md font-medium ${
-                        isCancelled ? "text-[#7A6A5A]" : "text-[#3B2A1E]"
+                        isCancelled ? "text-[#5E5042]" : "text-[#3B2A1E]"
                       }`}
                     >
                       {summarizeItems(order)}
@@ -411,7 +412,7 @@ export function DashboardOrdersTable({
                     <td
                       className={`py-3 px-space-md whitespace-nowrap text-right font-ticket-mono tabular-nums ${
                         isCancelled
-                          ? "line-through text-[#7A6A5A]/70"
+                          ? "line-through text-[#5E5042]"
                           : "text-[#7A6A5A]"
                       }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
@@ -422,7 +423,7 @@ export function DashboardOrdersTable({
                       data-testid={`order-grand-total-${order.id}`}
                       className={`py-3 px-space-md whitespace-nowrap text-right font-ticket-mono font-bold tabular-nums ${
                         isCancelled
-                          ? "line-through text-[#7A6A5A]"
+                          ? "line-through text-[#5E5042]"
                           : "text-[#3B2A1E]"
                       }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
@@ -467,12 +468,13 @@ export function DashboardOrdersTable({
                       <button
                         type="button"
                         data-order-id={order.id}
+                        aria-label={`View order ${order.orderNumber}`}
                         title="View Order Check"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectOrder?.(order.id);
                         }}
-                        className="view-order-btn w-7 h-7 rounded hover:bg-[#FAF3E6] text-[#7A6A5A] hover:text-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="view-order-btn w-7 h-7 rounded hover:bg-[#FAF3E6] text-[#7A6A5A] hover:text-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
                       >
                         <span className="material-symbols-outlined text-[18px]">
                           visibility
@@ -526,7 +528,7 @@ export function DashboardOrdersTable({
             type="button"
             disabled={currentPage <= 0}
             onClick={() => setPage((p) => Math.max(0, p - 1))}
-            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
           >
             Previous
           </button>
@@ -536,8 +538,9 @@ export function DashboardOrdersTable({
               <button
                 key={pageIndex}
                 type="button"
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => setPage(pageIndex)}
-                className={`w-7 h-7 rounded text-xs transition-colors cursor-pointer ${
+                className={`w-7 h-7 rounded text-xs transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C] ${
                   isActive
                     ? "bg-[#5C3D26] text-[#FFFFFF] font-bold shadow-sm"
                     : "border border-[#E4D8C3] bg-[#FFFDF8] hover:bg-[#FAF3E6] text-[#3B2A1E] font-semibold"
@@ -551,7 +554,7 @@ export function DashboardOrdersTable({
             type="button"
             disabled={currentPage + 1 >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
           >
             Next
           </button>
