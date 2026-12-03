@@ -28,8 +28,15 @@ public class OrderController {
  public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){return service.cancel(tenant.hotelId(jwt),tenant.userId(jwt),id,x.reason(),Boolean.TRUE.equals(x.refundConfirmed()));}
  @GetMapping("/{id}/bill") public PosOrderService.OrderView bill(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.bill(tenant.hotelId(jwt),id);}
  public record OrderRequest(@NotEmpty @Size(max=100) List<@Valid LineRequest> items,List<@Valid PaymentRequest> payments){public OrderRequest(List<LineRequest> items){this(items,List.of());}}
- public record LineRequest(@NotBlank String menuItemId,@Min(1) @Max(999) int quantity){}
- public record PaymentRequest(@NotNull PaymentMethod method,@NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal amount,@Size(max=120)String reference){}
+ public record LineRequest(
+         @NotBlank
+         @Pattern(regexp = "^[A-Za-z0-9_-]+$",
+                 message = "Menu item ID may contain only letters, numbers, hyphens, or underscores")
+         String menuItemId,
+         @Min(1) @Max(999) int quantity){}
+ public record PaymentRequest(@NotNull PaymentMethod method,@NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal amount,
+         @Size(max=120) @Pattern(regexp = "^[A-Za-z0-9_-]+$",
+                 message = "Payment reference may contain only letters, numbers, hyphens, or underscores") String reference){}
  public record CancelRequest(@NotBlank @Size(max=500)String reason, Boolean refundConfirmed){
      public CancelRequest(String reason){this(reason,null);}
  }

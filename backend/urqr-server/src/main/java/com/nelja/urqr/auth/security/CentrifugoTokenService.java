@@ -76,6 +76,7 @@ public class CentrifugoTokenService {
     }
 
     public static String ordersChannel(String hotelId) {
+
         return CentrifugoChannels.orders(hotelId);
     }
 
