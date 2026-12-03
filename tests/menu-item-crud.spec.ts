@@ -1,4 +1,4 @@
-import { test, expect, Page } from "@playwright/test";
+﻿import { test, expect, Page } from "@playwright/test";
 
 test.describe("Day 9: POS Menu Item CRUD", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
@@ -33,12 +33,11 @@ test.describe("Day 9: POS Menu Item CRUD", () => {
 
     await expect(page.getByRole("dialog")).toBeVisible();
 
-    await page.locator("#input-item-name").fill(itemName);
+    await page.getByRole("textbox", { name: "Item Name" }).fill(itemName);
 
-    await page.locator("#category-select-trigger").click();
-    await page.getByRole("option", { name: "Starters" }).click();
+    await page.getByRole("combobox", { name: "Category" }).selectOption({ label: "Starters" });
 
-    await page.locator("#input-item-price").fill("199");
+    await page.getByRole("textbox", { name: /Price/ }).fill("199");
 
     await page.getByRole("button", { name: "Save Item" }).click();
 
@@ -69,3 +68,7 @@ test.describe("Day 9: POS Menu Item CRUD", () => {
     );
   });
 });
+
+
+
+
