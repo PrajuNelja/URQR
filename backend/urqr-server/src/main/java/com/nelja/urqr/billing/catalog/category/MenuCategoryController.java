@@ -162,8 +162,8 @@ public class MenuCategoryController {
     public record CategoryRequest(
             @NotBlank
             @Size(max = 120)
-            @Pattern(regexp = "^(?=(?:[ ]*\\p{L}){3})[\\p{L} ]+$",
-                    message = "Name must contain at least three letters and use only letters and spaces")
+            @Pattern(regexp = "^(?=(?:.*\\p{L}){3,})[\\p{L}\\p{N} .,&'()/+_-]+$",
+                    message = "Name must contain at least three letters and use only valid menu characters")
             String name) { }
     public record StatusRequest(@jakarta.validation.constraints.NotNull Boolean active) { }
     public record CategoryDto(String id, String name, boolean active) { }

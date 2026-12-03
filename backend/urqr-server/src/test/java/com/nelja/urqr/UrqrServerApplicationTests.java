@@ -338,7 +338,7 @@ class UrqrServerApplicationTests {
 
         MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("name", "Day Menu"))))
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Day 7/8 Menu"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true)).andReturn();
         String categoryId = objectMapper.readTree(categoryCreated.getResponse().getContentAsString())
                 .path("id").asText();
@@ -349,17 +349,17 @@ class UrqrServerApplicationTests {
         assertCleanClientError(duplicateCategory, 409, "CONFLICT", "A category with this name already exists");
         assertEquals(1, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
         mockMvc.perform(get("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day Menu"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu"));
         mockMvc.perform(patch("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("name", "Day Menu Updated"))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day Menu Updated"));
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Day 7/8 Menu Updated"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu Updated"));
         assertEquals(2, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
 
         // Warm the empty Redis catalog cache; item creation must evict it after commit.
         mockMvc.perform(get("/api/v1/menu/items").header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0]").doesNotExist());
-        Map<String, Object> itemRequest = Map.of("categoryId", categoryId, "name", "Day Tea",
+        Map<String, Object> itemRequest = Map.of("categoryId", categoryId, "name", "Day 7/8 Tea",
                 "price", new BigDecimal("90.00"), "discountPercent", BigDecimal.ZERO,
                 "cgstRate", new BigDecimal("2.50"), "sgstRate", new BigDecimal("2.50"),
                 "vatRate", BigDecimal.ZERO);

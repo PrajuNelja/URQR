@@ -127,8 +127,8 @@ public class MenuItemController {
                     message = "Category ID may contain only letters, numbers, hyphens, or underscores")
             String categoryId,
             @NotBlank @Size(max=160)
-            @Pattern(regexp = "^(?=(?:[ ]*\\p{L}){3})[\\p{L} ]+$",
-                    message = "Name must contain at least three letters and use only letters and spaces") String name,
+            @Pattern(regexp = "^(?=(?:.*\\p{L}){3,})[\\p{L}\\p{N} .,&'()/+_-]+$",
+                    message = "Name must contain at least three letters and use only valid menu characters") String name,
             @NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal price,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal discountPercent,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal cgstRate,
