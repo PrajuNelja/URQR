@@ -125,4 +125,33 @@ describe("Day 9 Task 3 & Day 10 Task 1: OrderCancelModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /keep order/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("layers above DashboardOrderDrawer (z-[70]) and stops Escape from closing underlying drawer", () => {
+    const onDrawerClose = vi.fn();
+    const onModalClose = vi.fn();
+
+    const handleDrawerEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onDrawerClose();
+    };
+    window.addEventListener("keydown", handleDrawerEsc);
+
+    try {
+      render(
+        <OrderCancelModal
+          isOpen={true}
+          onClose={onModalClose}
+          orderNumber="NLJ-2026-0099"
+        />,
+      );
+
+      const presentationBackdrop = screen.getByRole("presentation");
+      expect(presentationBackdrop.className).toContain("z-[70]");
+
+      fireEvent.keyDown(window, { key: "Escape", cancelable: true });
+      expect(onModalClose).toHaveBeenCalledTimes(1);
+      expect(onDrawerClose).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", handleDrawerEsc);
+    }
+  });
 });
