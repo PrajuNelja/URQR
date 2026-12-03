@@ -22,6 +22,8 @@ export const dailySalesReportSchema = z.object({
   endsAt: z.string().datetime({ offset: true }),
   totalPayments: z.number().nonnegative(),
   ordersWithPayments: z.number().int().nonnegative(),
+  cancelledOrders: z.number().int().nonnegative().optional(),
+  refundedAmount: z.number().nonnegative().optional(),
   paymentBreakdown: z.array(paymentBreakdownItemSchema).nullish(),
 });
 

@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { useCatalogSync } from "./useCatalogSync";
+import { useCentrifugo } from "./useCentrifugo";
 
 import {
   CheckoutRequestSchema,
@@ -326,6 +327,16 @@ export const useBilling = () => {
       .getState()
       .clearCart();
   }, []);
+
+  useCentrifugo({
+    onOrderPaid: (event) => {
+      const pending = pendingReceipt.current;
+      if (!pending || pending.orderId !== event.orderId) {
+        return;
+      }
+      clearCart();
+    },
+  });
 
   // ==========================================
   // HOLD AND RECALL CART

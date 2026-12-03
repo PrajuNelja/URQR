@@ -10,7 +10,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -53,5 +59,67 @@ class RealtimeTokenControllerTest {
         assertNotEquals(first.connectionToken(), renewed.connectionToken());
         assertNotEquals(first.subscriptionToken(), renewed.subscriptionToken());
         assertNotEquals(first.catalogSubscriptionToken(), renewed.catalogSubscriptionToken());
+    }
+
+    @Test
+    void handlesConcurrentTokenRefreshesWithoutRaceConditionsOrStaleClaims() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        String userId = "MGRCON01";
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-12-03T09:00:00Z"), ZoneOffset.UTC);
+
+        CurrentHotel tenant = mock(CurrentHotel.class);
+        Jwt jwt = Jwt.withTokenValue("pos-jwt").header("alg", "RS256").subject(userId).build();
+        when(tenant.hotelId(jwt)).thenReturn(hotelId);
+        when(tenant.userId(jwt)).thenReturn(userId);
+
+        CentrifugoTokenService tokenService = new CentrifugoTokenService(new ObjectMapper(), SECRET, 300, fixedClock);
+        RealtimeTokenController controller = new RealtimeTokenController(tenant, tokenService);
+
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            List<Callable<RealtimeTokenController.RealtimeTokenResponse>> tasks = new ArrayList<>();
+            for (int i = 0; i < 16; i++) {
+                tasks.add(() -> controller.renew(jwt));
+            }
+            for (Future<RealtimeTokenController.RealtimeTokenResponse> future : pool.invokeAll(tasks)) {
+                RealtimeTokenController.RealtimeTokenResponse res = future.get();
+                assertEquals("hotel:" + hotelId + ":orders", res.channel());
+                assertEquals("hotel:" + hotelId + ":catalog", res.catalogChannel());
+                assertEquals(Instant.parse("2026-12-03T09:05:00Z"), res.expiresAt());
+                assertNotNull(res.connectionToken());
+                assertNotNull(res.subscriptionToken());
+                assertNotNull(res.catalogSubscriptionToken());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void isolatesCentrifugoChannelsStrictlyToAuthenticatedHotel() {
+        String hotelA = UUID.randomUUID().toString();
+        String hotelB = UUID.randomUUID().toString();
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-12-03T09:00:00Z"), ZoneOffset.UTC);
+
+        CurrentHotel tenant = mock(CurrentHotel.class);
+        Jwt jwtA = Jwt.withTokenValue("jwt-a").header("alg", "RS256").subject("MGR-A").build();
+        Jwt jwtB = Jwt.withTokenValue("jwt-b").header("alg", "RS256").subject("MGR-B").build();
+        when(tenant.hotelId(jwtA)).thenReturn(hotelA);
+        when(tenant.userId(jwtA)).thenReturn("MGR-A");
+        when(tenant.hotelId(jwtB)).thenReturn(hotelB);
+        when(tenant.userId(jwtB)).thenReturn("MGR-B");
+
+        CentrifugoTokenService tokenService = new CentrifugoTokenService(new ObjectMapper(), SECRET, 300, fixedClock);
+        RealtimeTokenController controller = new RealtimeTokenController(tenant, tokenService);
+
+        RealtimeTokenController.RealtimeTokenResponse resA = controller.renew(jwtA);
+        RealtimeTokenController.RealtimeTokenResponse resB = controller.renew(jwtB);
+
+        assertEquals("hotel:" + hotelA + ":orders", resA.channel());
+        assertEquals("hotel:" + hotelA + ":catalog", resA.catalogChannel());
+        assertNotEquals(resA.channel(), resB.channel());
+        assertNotEquals(resA.catalogChannel(), resB.catalogChannel());
+        assertNotEquals(resA.subscriptionToken(), resB.subscriptionToken());
+        assertNotEquals(resA.catalogSubscriptionToken(), resB.catalogSubscriptionToken());
     }
 }
