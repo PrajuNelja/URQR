@@ -16,6 +16,7 @@ import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard
 import { CATEGORIES, TAX_RATE } from "../../Config/billing.config";
 import { usePosHotkeys } from "../../Hooks/usePosHotkeys";
 import { useBilling } from "../../Hooks/useBilling";
+import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
 
 import { usePosPageHeader } from "../../../../components/Layout/PosLayoutContext";
 import { BillingCatalog } from "./BillingCatalog";
@@ -71,6 +72,7 @@ export default function Billing() {
   } = useBilling();
 
   const notification = useNotification();
+  const { isPrinting: isReprinting, reprintReceipt } = useReceiptReprint();
   const { hotelUpiId } = useHotelProfile();
 
   // ==========================================
@@ -101,9 +103,6 @@ export default function Billing() {
 
   const [previewOpen, setPreviewOpen] =
     useState(false);
-
-  const [reprintRequested, setReprintOpen] = useState(false);
-  const reprintOpen = reprintRequested && Boolean(lastCompletedReceipt);
 
   const [checkoutOpen, setCheckoutOpen] =
     useState(false);
@@ -282,15 +281,11 @@ export default function Billing() {
     setIsReceiptOpen(true);
   };
 
-  // Day 10: reopen only a confirmed receipt, without changing the active cart.
+  // Reprint the last confirmed receipt without submitting another order.
   const handleReprintLastReceipt = useCallback(() => {
-    if (billingLocked || previewOpen || isReceiptOpen || reprintOpen) return;
-    if (!lastCompletedReceipt) {
-      notification.info("No completed receipt available in this session.");
-      return;
-    }
-    setReprintOpen(true);
-  }, [billingLocked, previewOpen, isReceiptOpen, reprintOpen, lastCompletedReceipt, notification]);
+    if (billingLocked || previewOpen || isReceiptOpen || isReprinting) return;
+    void reprintReceipt(lastCompletedReceipt);
+  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, lastCompletedReceipt, reprintReceipt]);
 
   // DAY 7: Connect existing POS keyboard actions.
   // Leave modal keyboard handling to the modal itself.
@@ -321,7 +316,7 @@ export default function Billing() {
     onReprintLastReceipt: handleReprintLastReceipt,
     // F6, F8 and F12 require their corresponding features.
     // Do not clear a cart or submit payment through an implicit shortcut.
-  }, !billingLocked && !previewOpen && !isReceiptOpen && !reprintOpen);
+  }, !billingLocked && !previewOpen && !isReceiptOpen && !isReprinting);
 
   // ==========================================
   // BILLING PAGE UI
@@ -754,17 +749,9 @@ export default function Billing() {
           ===================================== */}
 
       <BillingReceiptModal
-        isOpen={
-          !checkoutOpen &&
-          (reprintOpen ? Boolean(lastCompletedReceipt) : isReceiptOpen && receipt !== null)
-        }
-
-        onClose={() => {
-          setReprintOpen(false);
-          setIsReceiptOpen(false);
-        }}
-
-        receipt={reprintOpen ? lastCompletedReceipt : receipt}
+        isOpen={!checkoutOpen && isReceiptOpen && receipt !== null}
+        onClose={() => setIsReceiptOpen(false)}
+        receipt={receipt}
       />
     </>
   );

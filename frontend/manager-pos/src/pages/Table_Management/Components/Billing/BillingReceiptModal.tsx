@@ -6,13 +6,8 @@ import { IconButton } from "../../../../components/Buttons/IconButton";
 
 import { Receipt } from "../../../../components/PopupModal/Receipt";
 import { Button } from "../../../../components/Buttons/Button";
-import { useNotification } from "../../../../components/Notification/useNotification";
-import { useBridgeHeartbeat } from "../../Hooks/useBridgeHeartbeat";
-import { bridgeClient, isTauriRuntime } from "../../../../lib/bridge/bridgeClient";
-import {
-  RECEIPT_BUSINESS,
-  serializeReceiptForBridge,
-} from "../../../../lib/bridge/printPayload";
+import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
+import { RECEIPT_BUSINESS } from "../../../../lib/bridge/printPayload";
 
 import { LiveBillingReceipt } from "./LiveBillingReceipt";
 import type { ReceiptData } from "../../Types/billing.types";
@@ -67,55 +62,23 @@ export function BillingReceiptModal({
 
   const isPreview = Boolean(previewOrder);
 
-  const { printReceipt } = useBridgeHeartbeat(false);
-  const { success, error, info } = useNotification();
-  const [isPrinting, setIsPrinting] = useState(false);
+  const { isPrinting, reprintReceipt } = useReceiptReprint();
   const [reprintState, setReprintState] = useState<{ orderId: string; printedAt: string } | null>(null);
-  
+
   const currentReprint =
     reprintState?.orderId === receipt?.orderId ? reprintState : null;
 
   const handlePrintAction = async () => {
     if (!receipt || isPrinting) return;
 
-    setIsPrinting(true);
-    try {
-      if (isTauriRuntime()) {
-        await bridgeClient.connect();
-      }
-
-      const request = serializeReceiptForBridge(
-        receipt,
-        localStorage.getItem("tenant_id"),
-      );
-      
-      const response = await printReceipt(
-        { ...request, action: "reprint", openCashDrawer: false },
-        performance.now(),
-      );
-
-      if (!response.success) {
-        error(`Receipt reprint failed: ${response.message ?? response.status}`);
-        return;
-      }
-
-      if (["SPOOLED", "PRINTING"].includes(response.status.toUpperCase())) {
-        info("Receipt reprint queued.");
-        return;
-      }
-
+    // Preserve the existing manual demo-receipt path. F9 is live-only.
+    const result = await reprintReceipt(receipt, false);
+    if (result === "accepted") {
       const printedAt = new Date().toLocaleTimeString("en-IN", {
         hour: "2-digit",
         minute: "2-digit",
       });
       setReprintState({ orderId: receipt.orderId, printedAt });
-      success("Receipt reprinted successfully.");
-    } catch (cause) {
-      const message =
-        cause instanceof Error ? cause.message : "Unknown bridge error";
-      error(`Receipt reprint failed: ${message}`);
-    } finally {
-      setIsPrinting(false);
     }
   };
 
