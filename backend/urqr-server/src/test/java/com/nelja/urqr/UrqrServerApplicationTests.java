@@ -1202,6 +1202,155 @@ class UrqrServerApplicationTests {
         }
     }
 
+    @Test
+    void dailySalesMeets150MsTargetWithOneThousandOrders() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 6).replace("-", "");
+        String managerUsername = "salesmgr-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        MvcResult mgrCreated = mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String managerUserId = objectMapper.readTree(mgrCreated.getResponse().getContentAsString())
+                .path("id").asText();
+        String auth = "Bearer " + loginStaff(managerUsername, managerPassword);
+
+        String today = DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(java.time.Instant.now());
+        String[] methods = {"CASH", "UPI", "CARD"};
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            owner.setAutoCommit(false);
+            try (PreparedStatement orderStmt = owner.prepareStatement("""
+                    INSERT INTO pos_order(id,hotel_id,order_number,status,payment_status,subtotal,discount_total,tax_total,grand_total,created_by,created_at,updated_at)
+                    VALUES (?,?,?,?,?,100.00,0.00,5.00,105.00,?,now(),now())
+                    """);
+                 PreparedStatement payStmt = owner.prepareStatement("""
+                    INSERT INTO payment(id,hotel_id,order_id,method,amount,reference_no,refund_status,created_at)
+                    VALUES (?,?,?,?,105.00,'BENCH','NONE',now())
+                    """)) {
+                for (int i = 1; i <= 1000; i++) {
+                    boolean cancelled = i > 950;
+                    String orderId = "SLS" + today + String.format(Locale.ROOT, "%04d", i);
+                    orderStmt.setString(1, orderId);
+                    orderStmt.setString(2, hotelId);
+                    orderStmt.setString(3, "ORD-SLS-" + i);
+                    orderStmt.setString(4, cancelled ? "CANCELLED" : "PAID");
+                    orderStmt.setString(5, cancelled ? "REFUNDED" : "PAID");
+                    orderStmt.setString(6, managerUserId);
+                    orderStmt.addBatch();
+
+                    if (!cancelled) {
+                        payStmt.setString(1, "PAY" + today + String.format(Locale.ROOT, "%04d", i));
+                        payStmt.setString(2, hotelId);
+                        payStmt.setString(3, orderId);
+                        payStmt.setString(4, methods[i % 3]);
+                        payStmt.addBatch();
+                    }
+                }
+                orderStmt.executeBatch();
+                payStmt.executeBatch();
+            }
+            owner.commit();
+        }
+
+        String isoDate = LocalDate.now(ZoneOffset.UTC).toString();
+        mockMvc.perform(get("/api/v1/reports/daily-sales").param("date", isoDate).header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ordersWithPayments").value(950))
+                .andExpect(jsonPath("$.cancelledOrders").value(50));
+
+        // Measure steady-state DailySalesService aggregation (5 queries) directly under RLS context.
+        Jwt jwt = Jwt.withTokenValue("bench-jwt")
+                .header("alg", "none")
+                .claim("sub", managerUserId)
+                .claim("hotel_id", hotelId)
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_MANAGER"))));
+        try {
+            LocalDate reportDate = LocalDate.now(ZoneOffset.UTC);
+            for (int w = 0; w < 3; w++) {
+                dailySales.report(hotelId, reportDate);
+            }
+            long bestElapsedMs = Long.MAX_VALUE;
+            DailySalesService.Report report = null;
+            for (int r = 0; r < 5; r++) {
+                long startedNs = System.nanoTime();
+                report = dailySales.report(hotelId, reportDate);
+                bestElapsedMs = Math.min(bestElapsedMs, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs));
+            }
+            assertEquals(950L, report.ordersWithPayments());
+            assertEquals(50L, report.cancelledOrders());
+            assertTrue(bestElapsedMs < 150,
+                    "Expected daily-sales 1,000-order query under 150ms, took " + bestElapsedMs + "ms");
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void xssSqliPayloadsAndMalformedJwtReturnClean400And401() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 6).replace("-", "");
+        String managerUsername = "secmgr-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String auth = "Bearer " + loginStaff(managerUsername, managerPassword);
+
+        // XSS & SQLi-like strings must be rejected cleanly with 400 (never 500).
+        for (String payload : List.of("<script>alert(1)</script>", "' OR 1=1;--")) {
+            MvcResult catRes = mockMvc.perform(post("/api/v1/menu/categories")
+                            .header("Authorization", auth)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("name", payload))))
+                    .andExpect(status().isBadRequest())
+                    .andReturn();
+            assertCleanClientError(catRes, 400, "VALIDATION_FAILED", "Request validation failed");
+
+            MvcResult orderRes = mockMvc.perform(post("/api/v1/orders")
+                            .header("Authorization", auth)
+                            .header("Idempotency-Key", "sec-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "items", List.of(Map.of("menuItemId", payload, "quantity", 1)),
+                                    "payments", List.of()))))
+                    .andExpect(status().isBadRequest())
+                    .andReturn();
+            assertCleanClientError(orderRes, 400, "VALIDATION_FAILED", "Request validation failed");
+        }
+
+        // Malformed / tampered Bearer tokens must return uniform 401 across endpoints.
+        for (String path : List.of("/api/v1/menu/categories", "/api/v1/orders", "/api/v1/realtime/token")) {
+            mockMvc.perform(get(path).header("Authorization", "Bearer malformed.jwt.token"))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
     private static String encode(byte[] key) {
         return Base64.getEncoder().encodeToString(key);
     }
