@@ -1,20 +1,25 @@
 import { useEffect, useState } from "react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
+import { useAuthStore } from "../../lib/authStore";
+import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import {
   formatInr,
   formatIstDateTime,
   type BackendOrderStatus,
   type BackendPaymentStatus,
+  type OrderView,
 } from "../../pages/Table_Management/Types/Orders";
 import {
   getOrdersErrorMessage,
   useOrderDetail,
 } from "../../pages/Table_Management/Components/Dashboard/useOrders";
+import { Button } from "../Buttons/Button";
 
 interface DashboardOrderDrawerProps {
   orderId: string | null;
   isOpen: boolean;
   onClose: () => void;
+  onCancelClick?: (order: OrderView) => void;
 }
 
 function getDrawerStatusStyles(status: BackendOrderStatus) {
@@ -82,13 +87,29 @@ export function DashboardOrderDrawer({
   orderId,
   isOpen,
   onClose,
+  onCancelClick,
 }: DashboardOrderDrawerProps) {
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
 
+  const userRole = useAuthStore((state) => state.user?.role);
+  const normalizedRole = userRole?.trim().toUpperCase();
+  const isManager =
+    normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
+  const isOnline = useNetworkStatus();
+
   const detailQuery = useOrderDetail(orderId, isOpen);
   const order = detailQuery.data;
   const shouldRender = isOpen || rendered;
+  const canShowCancelOrder =
+    Boolean(order) && isManager && order?.status !== "CANCELLED";
+
+  const handleCancelClick = () => {
+    if (!order || !isManager || !isOnline || order.status === "CANCELLED") {
+      return;
+    }
+    onCancelClick?.(order);
+  };
 
   useEffect(() => {
     let animTimer: ReturnType<typeof setTimeout>;
@@ -341,11 +362,35 @@ export function DashboardOrderDrawer({
                   </div>
                 </div>
 
-                {order.cancelReason && (
-                  <div className="p-3 rounded-lg bg-[#FDF1E1] border border-[#B91C1C]/20 text-xs text-[#B91C1C]">
-                    <span className="font-bold">Cancel Reason:</span>{" "}
-                    {order.cancelReason}
-                  </div>
+                {order.status === "CANCELLED" && (
+                  <section
+                    data-testid="drawer-cancellation-section"
+                    aria-label="Cancellation details"
+                    className="p-3.5 rounded-lg bg-[#F3EFE8] border border-[#D9CDB8] text-xs text-[#3B2A1E] flex flex-col gap-1.5 min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[14px] text-[#7A6A5A]">
+                          cancel
+                        </span>
+                        Cancellation Reason
+                      </span>
+                      {order.cancelledAt && (
+                        <span
+                          className="font-ticket-mono text-[10px] text-[#7A6A5A]"
+                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        >
+                          {formatIstDateTime(order.cancelledAt)}
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      data-testid="drawer-cancellation-reason"
+                      className="text-xs font-medium text-[#3B2A1E] whitespace-pre-wrap break-words"
+                    >
+                      {order.cancelReason?.trim() || "No cancellation reason provided."}
+                    </p>
+                  </section>
                 )}
 
                 {/* Itemized List Header */}
@@ -526,6 +571,14 @@ export function DashboardOrderDrawer({
 
           {/* Action Footer */}
           <div className="p-5 border-t border-[#E4D8C3] bg-[#FFFDF8] flex flex-col gap-2.5 sticky bottom-0 z-20">
+            {canShowCancelOrder && !isOnline && (
+              <p
+                data-testid="drawer-cancel-offline-hint"
+                className="text-[11px] font-medium text-[#7A6A5A]"
+              >
+                Reconnect to the network to cancel this order.
+              </p>
+            )}
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -536,6 +589,23 @@ export function DashboardOrderDrawer({
                 <span className="material-symbols-outlined text-[17px]">print</span>
                 <span>Print Receipt</span>
               </button>
+              {canShowCancelOrder && (
+                <Button
+                  type="button"
+                  id="drawerCancelOrderBtn"
+                  variant="danger"
+                  size="sm"
+                  disabled={!isOnline}
+                  title={
+                    isOnline
+                      ? "Cancel this order"
+                      : "Cancel Order is unavailable while offline"
+                  }
+                  onClick={handleCancelClick}
+                >
+                  Cancel Order
+                </Button>
+              )}
               <button
                 type="button"
                 id="drawerDismissBtn"
