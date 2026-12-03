@@ -580,4 +580,148 @@ describe("Day 10 Morning Task 5: useCentrifugo, token refresh, and catalog.updat
     expect(useCentrifugoStore.getState().lastOrder).toBeNull();
     expect(useCentrifugoStore.getState().unreadCount).toBe(0);
   });
+
+  it("shares a single Centrifuge connection across multiple useCentrifugo consumers and dispatches order.paid & order.status_changed", () => {
+    useAuthStore.setState({
+      accessToken: "pos-jwt-1",
+      tenantId: "HTLGRA0001",
+      user: { id: "mgr-1", name: "Vennela", role: "MANAGER" },
+    });
+
+    const onOrderPaid = vi.fn();
+    const onOrderStatusChanged = vi.fn();
+    const { Wrapper } = createTestContext();
+
+    const layoutHook = renderHook(() => useCentrifugo(), { wrapper: Wrapper });
+    const billingHook = renderHook(
+      () => useCentrifugo({ onOrderPaid }),
+      { wrapper: Wrapper },
+    );
+    const dashboardHook = renderHook(
+      () => useCentrifugo({ onOrderStatusChanged }),
+      { wrapper: Wrapper },
+    );
+
+    const client = centrifugoClient.getClient() as unknown as MockCentrifugeInstance;
+    const connectCallsBefore = client.connectCalls;
+    const disconnectCallsBefore = client.disconnectCalls;
+    expect(client.subs.size).toBe(2);
+
+    const ordersSub = client.subs.get("hotel:HTLGRA0001:orders")!;
+
+    // Emit backend-wrapped order.paid event
+    act(() => {
+      ordersSub.emitPublication({
+        eventId: "evt-paid-1",
+        hotelId: "HTLGRA0001",
+        type: "order.paid",
+        payload: {
+          orderId: "ORD-501",
+          orderNumber: "1051",
+          grandTotal: 420.5,
+          paymentMethod: "UPI",
+        },
+      });
+    });
+
+    expect(onOrderPaid).toHaveBeenCalledTimes(1);
+    expect(onOrderPaid).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: "ORD-501",
+        orderNumber: "1051",
+        totalAmount: 420.5,
+        status: "PAID",
+        paymentMethod: "UPI",
+        eventType: "order.paid",
+      }),
+    );
+    expect(useCentrifugoStore.getState().lastOrderPaid?.orderId).toBe("ORD-501");
+
+    // Emit backend-wrapped order.status_changed (cancelled) event
+    act(() => {
+      ordersSub.emitPublication({
+        eventId: "evt-cancel-1",
+        hotelId: "HTLGRA0001",
+        type: "order.status_changed",
+        payload: {
+          orderId: "ORD-501",
+          status: "CANCELLED",
+          reason: "Customer changed mind",
+        },
+      });
+    });
+
+    expect(onOrderStatusChanged).toHaveBeenCalledTimes(1);
+    expect(onOrderStatusChanged).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: "ORD-501",
+        status: "CANCELLED",
+        reason: "Customer changed mind",
+        eventType: "order.status_changed",
+      }),
+    );
+    expect(useCentrifugoStore.getState().lastOrderStatusChange?.status).toBe("CANCELLED");
+
+    // Unmounting Dashboard or Billing must NOT disconnect shared socket while PosLayout stays mounted
+    dashboardHook.unmount();
+    billingHook.unmount();
+    expect(client.disconnectCalls).toBe(disconnectCallsBefore);
+    expect(client.connectCalls).toBe(connectCallsBefore);
+
+    // Unmounting final consumer cleanly disconnects shared socket
+    layoutHook.unmount();
+    expect(client.disconnectCalls).toBe(disconnectCallsBefore + 1);
+  });
+
+  it("reconnects with exponential backoff and keeps hotel subscriptions active across a Centrifugo restart", () => {
+    useAuthStore.setState({
+      accessToken: "pos-jwt-1",
+      tenantId: "HTLGRA0001",
+      user: { id: "mgr-1", name: "Vennela", role: "MANAGER" },
+    });
+
+    const onCatalogUpdated = vi.fn();
+    const onOrder = vi.fn();
+    const { Wrapper } = createTestContext();
+
+    renderHook(() => useCentrifugo({ onCatalogUpdated, onOrder }), {
+      wrapper: Wrapper,
+    });
+
+    const client = centrifugoClient.getClient() as unknown as MockCentrifugeInstance;
+    expect(client.options.minReconnectDelay).toBe(1000);
+    expect(client.options.maxReconnectDelay).toBe(10000);
+
+    act(() => {
+      client.simulateConnected();
+    });
+    expect(useCentrifugoStore.getState().status).toBe("connected");
+
+    // Simulate container restart transport drop -> client enters reconnecting state
+    act(() => {
+      client.simulateReconnecting(1, "transport closed");
+    });
+    expect(useCentrifugoStore.getState().status).toBe("connecting");
+
+    // Container comes back online -> client reconnects and existing subscriptions deliver events
+    act(() => {
+      client.simulateConnected();
+    });
+    expect(useCentrifugoStore.getState().status).toBe("connected");
+
+    const catalogSub = client.subs.get("hotel:HTLGRA0001:catalog")!;
+    const ordersSub = client.subs.get("hotel:HTLGRA0001:orders")!;
+    expect(catalogSub.state).toBe("subscribed");
+    expect(ordersSub.state).toBe("subscribed");
+
+    act(() => {
+      catalogSub.emitPublication({
+        eventId: "evt-post-restart",
+        hotelId: "HTLGRA0001",
+        type: "catalog.updated",
+        payload: { itemId: "ITEM-1", operation: "MENU_ITEM_UPDATED" },
+      });
+    });
+    expect(onCatalogUpdated).toHaveBeenCalledTimes(1);
+  });
 });

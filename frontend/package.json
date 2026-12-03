@@ -15,9 +15,9 @@
     "lint:fix": "eslint manager-pos --fix",
     "format": "prettier --write \"manager-pos/src/**/*.{ts,tsx,js,jsx,json,css,md}\" \"manager-pos/*.{ts,tsx,js,jsx,json,css,md}\"",
     "format:check": "prettier --check \"manager-pos/src/**/*.{ts,tsx,js,jsx,json,css,md}\" \"manager-pos/*.{ts,tsx,js,jsx,json,css,md}\"",
-    "test": "vitest",
-    "test:run": "vitest run",
-    "preview": "vite preview --config manager-pos/vite.config.ts"
+    "test": "vitest --config manager-pos/vite.config.ts",
+    "test:run": "vitest run --config manager-pos/vite.config.ts",
+    "preview": "vite preview --config manager-pos/vite.config.ts manager-pos"
   },
   "prettier": {
     "semi": true,

@@ -4,16 +4,13 @@ import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from "node:url";
 
-// Base64 SVG Icon (URQR Logo Placeholder)
-const defaultIcon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgcng9IjIwIiBmaWxsPSIjOEI1RTNDIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGZvbnQtc2l6ZT0iNTAiIGZpbGw9IndoaXRlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkeT0iLjNlbSIgZm9udC1mYW1pbHk9InNlcmlmIj5VPC90ZXh0Pjwvc3ZnPg==";
-
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icons.svg'],
+      includeAssets: ['favicon.svg', 'icons.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
         id: '/',
         name: 'URQR Manager POS',
@@ -26,16 +23,22 @@ export default defineConfig({
         display: 'standalone',
         icons: [
           {
-            src: defaultIcon,
+            src: '/pwa-192x192.png',
             sizes: '192x192',
-            type: 'image/svg+xml',
+            type: 'image/png',
             purpose: 'any'
           },
           {
-            src: defaultIcon,
+            src: '/pwa-512x512.png',
             sizes: '512x512',
-            type: 'image/svg+xml',
+            type: 'image/png',
             purpose: 'any'
+          },
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
           }
         ],
         shortcuts: [
@@ -44,28 +47,28 @@ export default defineConfig({
             short_name: 'Billing',
             description: 'Open counter billing screen',
             url: '/pos/billing',
-            icons: [{ src: defaultIcon, sizes: '192x192', type: 'image/svg+xml' }]
+            icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Operations Dashboard',
             short_name: 'Dashboard',
             description: 'View live orders and daily sales',
             url: '/pos/dashboard',
-            icons: [{ src: defaultIcon, sizes: '192x192', type: 'image/svg+xml' }]
+            icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Menu Management',
             short_name: 'Menu',
             description: 'Manage categories, menu items, and availability',
             url: '/pos/menu',
-            icons: [{ src: defaultIcon, sizes: '192x192', type: 'image/svg+xml' }]
+            icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Manager Login',
             short_name: 'Login',
             description: 'Sign in to URQR Manager POS',
             url: '/login',
-            icons: [{ src: defaultIcon, sizes: '192x192', type: 'image/svg+xml' }]
+            icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
           }
         ]
       },

@@ -67,6 +67,7 @@ async function fetchCatalog(
 
   const response = await fetch(endpoint, {
     signal,
+    cache: "no-store",
     headers: { Authorization: `Bearer ${token}` },
   });
 

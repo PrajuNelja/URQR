@@ -8,6 +8,9 @@ export interface OrderCreatedEvent {
   totalAmount: number;
   createdAt?: string;
   status?: string;
+  eventType?: string;
+  paymentMethod?: string;
+  reason?: string;
 }
 
 export type CentrifugoStatus = "connected" | "connecting" | "disconnected";
@@ -16,6 +19,8 @@ export interface CentrifugoState {
   status: CentrifugoStatus;
   orders: OrderCreatedEvent[];
   lastOrder: OrderCreatedEvent | null;
+  lastOrderPaid: OrderCreatedEvent | null;
+  lastOrderStatusChange: OrderCreatedEvent | null;
   unreadCount: number;
   setStatus: (status: CentrifugoStatus) => void;
   handleOrderCreated: (order: OrderCreatedEvent) => void;
@@ -27,6 +32,8 @@ export const useCentrifugoStore = create<CentrifugoState>((set) => ({
   status: "disconnected",
   orders: [],
   lastOrder: null,
+  lastOrderPaid: null,
+  lastOrderStatusChange: null,
   unreadCount: 0,
 
   setStatus: (status) =>
@@ -36,10 +43,23 @@ export const useCentrifugoStore = create<CentrifugoState>((set) => ({
     set((state) => ({
       orders: [order, ...state.orders],
       lastOrder: order,
+      lastOrderPaid:
+        order.eventType === "order.paid" ? order : state.lastOrderPaid,
+      lastOrderStatusChange:
+        order.eventType === "order.status_changed"
+          ? order
+          : state.lastOrderStatusChange,
       unreadCount: state.unreadCount + 1,
     })),
 
   markAllRead: () => set({ unreadCount: 0 }),
 
-  clearOrders: () => set({ orders: [], lastOrder: null, unreadCount: 0 }),
+  clearOrders: () =>
+    set({
+      orders: [],
+      lastOrder: null,
+      lastOrderPaid: null,
+      lastOrderStatusChange: null,
+      unreadCount: 0,
+    }),
 }));

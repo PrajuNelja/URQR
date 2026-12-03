@@ -108,7 +108,7 @@ export default function MenuManagementPage() {
   }, []);
 
   // Shared Billing catalog sync & CRUD mutation hooks
-  useCatalogSync();
+  const catalogSync = useCatalogSync();
   const mutations = useMenuMutations();
 
   const categoriesQuery = useQuery({
@@ -176,40 +176,88 @@ export default function MenuManagementPage() {
     return () => setPageHeader(null);
   }, [headerConfig, setPageHeader]);
 
-  // Normalize categories & items across live API and local preview
+  // Normalize categories & items across live API, offline IndexedDB fallback, and local preview
   const categories = useMemo<MenuCategoryItem[]>(() => {
     if (!isLiveMode) return localCategories;
-    return (categoriesQuery.data ?? []).map((c) => ({
-      id: c.id,
-      name: c.name,
-      active: c.active,
-    }));
-  }, [isLiveMode, categoriesQuery.data, localCategories]);
+    if (categoriesQuery.data) {
+      return categoriesQuery.data.map((c) => ({
+        id: c.id,
+        name: c.name,
+        active: c.active,
+      }));
+    }
+    if (isOffline && catalogSync.data) {
+      const seen = new Set<string>();
+      const derived: MenuCategoryItem[] = [];
+      for (const dish of catalogSync.data) {
+        const name = dish.category?.trim() || "Main Course";
+        if (!seen.has(name)) {
+          seen.add(name);
+          derived.push({ id: name, name, active: true });
+        }
+      }
+      return derived;
+    }
+    return [];
+  }, [isLiveMode, categoriesQuery.data, localCategories, isOffline, catalogSync.data]);
 
   const items = useMemo<MenuItemListItem[]>(() => {
     if (!isLiveMode) return localItems;
     const catNameById = new Map(categories.map((c) => [c.id, c.name]));
-    return (itemsQuery.data ?? []).map((item) => {
-      const paise = Math.round(item.price * 100);
-      const localImage = itemImagesById[String(item.id)];
-      return {
-        id: item.id,
-        categoryId: item.categoryId,
-        category:
-          item.categoryName ?? catNameById.get(item.categoryId) ?? "Menu",
-        name: item.name,
-        description: "",
-        price: paise,
-        pricePaise: paise,
-        available: item.available,
-        discountPercent: item.discountPercent,
-        cgstRate: item.cgstRate,
-        sgstRate: item.sgstRate,
-        vatRate: item.vatRate,
-        ...(localImage ? { imageUrl: localImage } : {}),
-      };
-    });
-  }, [isLiveMode, localItems, itemsQuery.data, categories, itemImagesById]);
+    if (itemsQuery.data) {
+      return itemsQuery.data.map((item) => {
+        const paise = Math.round(item.price * 100);
+        const localImage = itemImagesById[String(item.id)];
+        return {
+          id: item.id,
+          categoryId: item.categoryId,
+          category:
+            item.categoryName ?? catNameById.get(item.categoryId) ?? "Menu",
+          name: item.name,
+          description: "",
+          price: paise,
+          pricePaise: paise,
+          available: item.available,
+          discountPercent: item.discountPercent,
+          cgstRate: item.cgstRate,
+          sgstRate: item.sgstRate,
+          vatRate: item.vatRate,
+          ...(localImage ? { imageUrl: localImage } : {}),
+        };
+      });
+    }
+    if (isOffline && catalogSync.data) {
+      const catIdByName = new Map(categories.map((c) => [c.name, c.id]));
+      return catalogSync.data.map((dish) => {
+        const catName = dish.category?.trim() || "Main Course";
+        const paise = Math.round(dish.price * 100);
+        return {
+          id: dish.id,
+          categoryId: catIdByName.get(catName) ?? catName,
+          category: catName,
+          name: dish.name,
+          description: dish.description ?? "",
+          price: paise,
+          pricePaise: paise,
+          available: dish.available !== false,
+          discountPercent: dish.discountPercent,
+          cgstRate: dish.cgstRate,
+          sgstRate: dish.sgstRate,
+          vatRate: dish.vatRate,
+          ...(dish.imageUrl ? { imageUrl: dish.imageUrl } : {}),
+        };
+      });
+    }
+    return [];
+  }, [
+    isLiveMode,
+    localItems,
+    itemsQuery.data,
+    categories,
+    itemImagesById,
+    isOffline,
+    catalogSync.data,
+  ]);
 
   const itemCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -291,9 +339,14 @@ export default function MenuManagementPage() {
   );
 
   const isLoading =
-    isLiveMode && (categoriesQuery.isLoading || itemsQuery.isLoading);
+    isLiveMode &&
+    (isOffline
+      ? !itemsQuery.data && catalogSync.isLoading
+      : categoriesQuery.isLoading || itemsQuery.isLoading);
   const hasLoadError =
-    isLiveMode && (categoriesQuery.isError || itemsQuery.isError);
+    isLiveMode &&
+    !isOffline &&
+    (categoriesQuery.isError || itemsQuery.isError);
 
   const itemFormInitialValues = useMemo<
     ItemFormInitialValues | undefined

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationProvider } from "../components/Notification/NotificationProvider";
 import { useAuthStore } from "../lib/authStore";
+import * as catalogStorage from "../lib/indexedDB/catalogStorage";
 import MenuManagementPage from "../pages/Table_Management/Components/MenuManagement/MenuManagementPage";
 import { usePwaInstall } from "../pages/Table_Management/Hooks/usePwaInstall";
 
@@ -233,6 +234,39 @@ describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", ()
       expect(addCategoryBtn.getAttribute("title")).toBeNull();
       expect(addItemBtn.disabled).toBe(false);
       expect(addItemBtn.getAttribute("title")).toBeNull();
+    });
+
+    it("renders cached IndexedDB catalog items in live mode while offline with mutations disabled", async () => {
+      useAuthStore.setState({
+        accessToken: "pos-jwt-1",
+        tenantId: "HTLGRA0001",
+        user: { id: "mgr-1", name: "Vennela", role: "MANAGER" },
+      });
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      vi.spyOn(catalogStorage, "getCatalog").mockResolvedValue([
+        {
+          id: "BEVGRA0002",
+          name: "Fresh Lime Soda",
+          category: "Beverages",
+          description: "",
+          price: 50,
+          available: true,
+        },
+      ]);
+
+      const Wrapper = createWrapper();
+      render(
+        <Wrapper>
+          <MenuManagementPage />
+        </Wrapper>,
+      );
+
+      expect(await screen.findByText("Fresh Lime Soda")).toBeTruthy();
+      expect(screen.queryByText(/Unable to load live menu catalog/i)).toBeNull();
+
+      const addItemBtn = screen.getByRole("button", { name: /Add Item/i }) as HTMLButtonElement;
+      expect(addItemBtn.disabled).toBe(true);
+      expect(addItemBtn.getAttribute("title")).toBe("Menu editing requires internet");
     });
   });
 });
