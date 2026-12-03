@@ -2,6 +2,7 @@ package com.nelja.urqr.auth.security;
 
 import com.nelja.urqr.auth.access.user.StaffUserRepository;
 import com.nelja.urqr.auth.access.role.RoleRepository;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
@@ -12,12 +13,14 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import com.nelja.urqr.auth.hotel.HotelRepository;
@@ -130,8 +133,36 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @SecurityRequirement(name = "bearerAuth")
+    @Transactional
+    public void logout(@AuthenticationPrincipal Jwt jwt,
+            @RequestBody(required = false) LogoutRequest request) {
+        String hotelId = jwt.getClaimAsString("hotel_id");
+        String userId = jwt.getClaimAsString("uid");
+        if (hotelId == null || hotelId.isBlank() || userId == null || userId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid access token");
+        }
+        if (request != null && request.refreshToken() != null && !request.refreshToken().isBlank()) {
+            try {
+                Jwt refresh = jwtDecoder.decode(request.refreshToken());
+                if ("refresh".equals(refresh.getClaimAsString("token_type"))
+                        && hotelId.equals(refresh.getClaimAsString("hotel_id"))
+                        && userId.equals(refresh.getClaimAsString("uid"))) {
+                    authState.consumeRefreshToken(refresh.getId());
+                }
+            } catch (JwtException ignored) {
+                // Always revoke all active staff tokens below even if the passed refresh token is stale.
+            }
+        }
+        authState.revokeStaffTokens(hotelId, userId);
+        authState.invalidateStaffAuthorization(hotelId, userId);
+    }
+
     public record LoginRequest(@NotBlank String username, @NotBlank String password) { }
     public record RefreshRequest(@NotBlank String refreshToken) { }
+    public record LogoutRequest(String refreshToken) { }
     public record LoginResponse(String accessToken, String tokenType, Instant expiresAt,
             String refreshToken, Instant refreshExpiresAt,
             String userId, String hotelId, String username, String role) { }

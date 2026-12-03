@@ -218,4 +218,41 @@ class AuthControllerTest {
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
     }
+
+    @Test
+    void logoutRevokesStaffTokensAndConsumesRefreshTokenInRedis() {
+        Jwt accessJwt = Jwt.withTokenValue("access-jwt")
+                .header("alg", "RS256")
+                .claim("hotel_id", HOTEL_ID)
+                .claim("uid", USER_ID)
+                .build();
+        Jwt refreshJwt = Jwt.withTokenValue("refresh-jwt")
+                .header("alg", "RS256")
+                .jti("refresh-jti-1")
+                .claim("token_type", "refresh")
+                .claim("hotel_id", HOTEL_ID)
+                .claim("uid", USER_ID)
+                .build();
+        when(jwtDecoder.decode("refresh-jwt")).thenReturn(refreshJwt);
+
+        controller.logout(accessJwt, new AuthController.LogoutRequest("refresh-jwt"));
+
+        verify(authState).consumeRefreshToken("refresh-jti-1");
+        verify(authState).revokeStaffTokens(HOTEL_ID, USER_ID);
+        verify(authState).invalidateStaffAuthorization(HOTEL_ID, USER_ID);
+    }
+
+    @Test
+    void logoutWorksWithoutRefreshTokenBody() {
+        Jwt accessJwt = Jwt.withTokenValue("access-jwt")
+                .header("alg", "RS256")
+                .claim("hotel_id", HOTEL_ID)
+                .claim("uid", USER_ID)
+                .build();
+
+        controller.logout(accessJwt, null);
+
+        verify(authState).revokeStaffTokens(HOTEL_ID, USER_ID);
+        verify(authState).invalidateStaffAuthorization(HOTEL_ID, USER_ID);
+    }
 }

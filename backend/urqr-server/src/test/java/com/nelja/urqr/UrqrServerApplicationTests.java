@@ -1519,6 +1519,69 @@ class UrqrServerApplicationTests {
         }
     }
 
+    @Test
+    void authRefreshRotatesTokenAndLogoutRevokesRedisSessionImmediately() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 6).replace("-", "");
+        String managerUsername = "logoutmgr-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+
+        MvcResult loginRes = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", managerUsername,
+                                "password", managerPassword))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode loginJson = objectMapper.readTree(loginRes.getResponse().getContentAsString());
+        String refresh1 = loginJson.path("refreshToken").asText();
+
+        // 1. Refresh rotates token pair
+        MvcResult refreshRes = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refresh1))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode refreshJson = objectMapper.readTree(refreshRes.getResponse().getContentAsString());
+        String access2 = refreshJson.path("accessToken").asText();
+        String refresh2 = refreshJson.path("refreshToken").asText();
+
+        // 2. Replaying the old rotated refresh token must fail with 401
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refresh1))))
+                .andExpect(status().isUnauthorized());
+
+        // 3. Logout revokes Redis session & refresh token immediately (204 No Content)
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + access2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refresh2))))
+                .andExpect(status().isNoContent());
+
+        // 4. Both revoked access token and revoked refresh token must be rejected with 401
+        mockMvc.perform(get("/api/v1/menu/categories").header("Authorization", "Bearer " + access2))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refresh2))))
+                .andExpect(status().isUnauthorized());
+    }
+
     private static String encode(byte[] key) {
         return Base64.getEncoder().encodeToString(key);
     }
