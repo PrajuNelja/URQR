@@ -72,50 +72,49 @@ export function PwaInstallPill({ className = "" }: PwaInstallPillProps) {
       id="pwa-pill-wrapper"
       data-testid="pwa-pill-wrapper"
       data-pwa-state={status}
-      className={`group relative hidden sm:inline-flex ${className}`.trim()}
+      className={`group relative hidden sm:inline-flex shrink-0 ${className}`.trim()}
     >
-      <div
-        id="pwa-pill-container"
-        className="flex items-center p-1 rounded-md bg-surface-alt border border-border transition-colors"
-      >
-        <button
-          id="pill-install-btn"
+      <button
+        id="pill-install-btn"
           type="button"
           disabled={isDisabled}
           aria-label={copy.ariaLabel}
           aria-describedby="pwa-hover-popover"
           onClick={() => void promptInstall()}
+          style={{ width: 32, height: 32, minWidth: 32, minHeight: 32, padding: 0 }}
           className={
             status === "installed"
-              ? "w-8 h-8 rounded bg-success-bg text-success inline-flex items-center justify-center shrink-0"
+              ? "!w-8 !h-8 !p-0 rounded bg-success-bg text-success inline-flex items-center justify-center shrink-0"
               : status === "unavailable"
-                ? "w-8 h-8 rounded border border-border bg-surface text-text-secondary inline-flex items-center justify-center cursor-not-allowed shrink-0"
+                ? "!w-8 !h-8 !p-0 rounded border border-border bg-surface text-text-secondary inline-flex items-center justify-center cursor-not-allowed shrink-0"
                 : status === "installing"
-                  ? "w-8 h-8 rounded bg-[#5C3D26] text-white inline-flex items-center justify-center cursor-wait shrink-0"
-                  : "w-8 h-8 rounded bg-primary text-on-primary hover:bg-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 shrink-0"
+                  ? "!w-8 !h-8 !p-0 rounded bg-[#5C3D26] text-white inline-flex items-center justify-center cursor-wait shrink-0"
+                  : "!w-8 !h-8 !p-0 rounded bg-primary text-on-primary hover:bg-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 shrink-0"
           }
         >
           {status === "installing" ? (
-            <Loader2 className="w-[18px] h-[18px] animate-spin" aria-hidden="true" />
+            <Loader2 size={18} className="shrink-0 animate-spin" aria-hidden="true" />
           ) : status === "installed" ? (
-            <CheckCircle2 className="w-[18px] h-[18px]" aria-hidden="true" />
+            <CheckCircle2 size={18} className="shrink-0" aria-hidden="true" />
           ) : status === "unavailable" ? (
-            <MonitorOff className="w-[18px] h-[18px]" aria-hidden="true" />
+            <MonitorOff size={18} className="shrink-0" aria-hidden="true" />
           ) : (
-            <MonitorDown className="w-[18px] h-[18px]" aria-hidden="true" />
+            <MonitorDown size={18} className="shrink-0" aria-hidden="true" />
           )}
         </button>
-      </div>
 
       {/* Hover / Focus Description Tooltip Card */}
       <div
         id="pwa-hover-popover"
         role="tooltip"
-        className="opacity-0 pointer-events-none translate-y-1 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 absolute right-0 top-full mt-2 w-72 rounded-md bg-surface border border-border p-3 shadow-md transition-all duration-150 z-40"
+        className="whitespace-normal opacity-0 pointer-events-none translate-y-1 group-hover:opacity-100 group-hover:pointer-events-auto group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-y-0 absolute right-0 top-full mt-2 w-72 rounded-md bg-surface border border-border p-3 shadow-md transition-all duration-150 z-40"
       >
         <div className="flex items-start gap-2.5">
-          <span className="w-8 h-8 rounded bg-primary text-on-primary flex items-center justify-center shrink-0">
-            <MonitorDown className="w-[18px] h-[18px]" aria-hidden="true" />
+          <span
+            style={{ width: 32, height: 32, backgroundColor: "#5C3D26", color: "#FFFFFF" }}
+            className="rounded flex items-center justify-center shrink-0"
+          >
+            <MonitorDown size={18} className="shrink-0" aria-hidden="true" />
           </span>
           <div className="flex flex-col gap-0.5 min-w-0">
             <span id="popover-title" className="text-xs font-semibold text-text">

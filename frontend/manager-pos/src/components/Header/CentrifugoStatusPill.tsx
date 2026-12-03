@@ -24,7 +24,6 @@ export function CentrifugoStatusPill({ className = "" }: CentrifugoStatusPillPro
       className={`urqr-network-pill urqr-centrifugo-pill ${className}`.trim()}
       title={presentation.tooltip}
     >
-      <span className="urqr-network-pill__dot" aria-hidden="true" />
       {presentation.tone === "ready" ? (
         <CentrifugoConnectedIcon
           size={16}

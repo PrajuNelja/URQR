@@ -68,6 +68,7 @@ describe("Toast & Notification specification compliance", () => {
     const viewport = document.getElementById("toast-viewport");
     expect(viewport).not.toBeNull();
     expect(viewport?.className).toContain("fixed");
+    expect(viewport?.className).toContain("z-[1100]");
     expect(viewport?.className).toContain("bottom-4");
     expect(viewport?.className).toContain("right-4");
 
