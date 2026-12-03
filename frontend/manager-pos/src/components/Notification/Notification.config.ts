@@ -2,9 +2,11 @@
 import { CheckCircle2, XCircle, Info, AlertCircle } from "lucide-react";
 import type { NotificationType, NotificationPosition } from "./Notification.types";
 
+export const NOTIFICATION_TOAST_ITEM =
+  "animate-toast-in pointer-events-auto flex items-start justify-between gap-3 p-3.5 rounded-[8px] border text-sm shadow-lg w-full";
+
 export const NOTIFICATION_BASE =
-  "fixed z-[60] flex items-start gap-3 px-4 py-3 rounded-[8px] border text-sm " +
-  "shadow-lg animate-[toastIn_0.3s_ease-out] pointer-events-auto w-full max-w-sm";
+  "fixed z-[60] animate-toast-in pointer-events-auto flex items-start justify-between gap-3 p-3.5 rounded-[8px] border text-sm shadow-lg w-full max-w-sm";
 
 export const NOTIFICATION_VARIANTS: Record<NotificationType, string> = {
   success: "bg-success-bg border-success text-success",

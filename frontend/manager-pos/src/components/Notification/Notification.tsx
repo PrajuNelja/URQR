@@ -55,10 +55,10 @@ export const Notification = ({
       <button
         type="button"
         onClick={onClose}
-        className="shrink-0 p-1 -mr-2 px-8 text-current opacity-70 hover:opacity-100 transition-opacity"
+        className="shrink-0 rounded p-1 -mr-1 text-current opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
         aria-label="Close notification"
       >
-        <X size={16} />
+        <X size={16} aria-hidden="true" />
       </button>
     </div>
   );

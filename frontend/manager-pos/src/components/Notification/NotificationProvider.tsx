@@ -9,17 +9,17 @@ import type {
 } from "./Notification.types";
 import { NotificationContext } from "./NotificationContext";
 import {
-  NOTIFICATION_BASE,
+  NOTIFICATION_TOAST_ITEM,
   NOTIFICATION_VARIANTS,
   NOTIFICATION_ICONS,
   NOTIFICATION_STACK_BASE,
-  NOTIFICATION_DEFAULT_DURATION,
+  NOTIFICATION_DURATIONS,
   NOTIFICATION_DEFAULT_MAX_VISIBLE,
 } from "./Notification.config";
 
 export const NotificationProvider = ({
   children,
-  defaultDuration = NOTIFICATION_DEFAULT_DURATION,
+  defaultDuration,
   maxVisible = NOTIFICATION_DEFAULT_MAX_VISIBLE,
 }: NotificationProviderProps) => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -35,15 +35,17 @@ export const NotificationProvider = ({
   }, []);
 
   const notify = useCallback(
-    (message: string, type: NotificationType = "success", duration: number = defaultDuration) => {
+    (message: string, type: NotificationType = "success", duration?: number) => {
+      const effectiveDuration =
+        duration ?? defaultDuration ?? NOTIFICATION_DURATIONS[type];
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       setToasts((prev) => {
-        const next = [...prev, { id, type, message, duration }];
+        const next = [...prev, { id, type, message, duration: effectiveDuration }];
         return next.slice(-maxVisible);
       });
 
-      if (duration > 0) {
-        const timer = setTimeout(() => dismiss(id), duration);
+      if (effectiveDuration > 0) {
+        const timer = setTimeout(() => dismiss(id), effectiveDuration);
         timers.current.set(id, timer);
       }
     },
@@ -72,26 +74,27 @@ export const NotificationProvider = ({
   return (
     <NotificationContext.Provider value={value}>
       {children}
-      <div className={NOTIFICATION_STACK_BASE} aria-live="polite">
+      <div id="toast-viewport" className={NOTIFICATION_STACK_BASE} aria-live="polite">
         {toasts.map((t) => {
           const IconComponent = NOTIFICATION_ICONS[t.type];
           return (
             <div
               key={t.id}
-              className={`${NOTIFICATION_BASE} ${NOTIFICATION_VARIANTS[t.type]} animate-[toastIn_0.3s_ease-out]`}
-              role="status"
+              className={`${NOTIFICATION_TOAST_ITEM} ${NOTIFICATION_VARIANTS[t.type]}`}
+              role={t.type === "error" ? "alert" : "status"}
+              aria-live={t.type === "error" ? "assertive" : "polite"}
             >
-              <IconComponent size={18} className="shrink-0 mt-0.5" />
+              <IconComponent size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
               <div className="flex-1 flex flex-col justify-center min-h-[20px]">
                 <span className="font-semibold leading-tight">{t.message}</span>
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}
-                className="shrink-0 p-1 -mr-2 text-current opacity-70 hover:opacity-100"
-                aria-label="Close"
+                className="shrink-0 rounded p-1 -mr-1 text-current opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
+                aria-label="Close notification"
               >
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
           );

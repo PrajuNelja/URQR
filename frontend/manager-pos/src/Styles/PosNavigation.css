@@ -223,15 +223,18 @@
 /* Persistent layout overrides: only apply to the new common parent. */
 .pos-shared-layout { --pos-sidebar-width: 240px; }
 .pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 72px; }
+.pos-shared-layout .urqr-billing-header {
+  top: var(--pos-network-banner-height, 0px);
+}
 .pos-shared-layout > .dashboard-sidebar {
   box-sizing: border-box;
-  top: var(--pos-header-height, 72px);
+  top: calc(var(--pos-header-height, 72px) + var(--pos-network-banner-height, 0px));
   width: var(--pos-sidebar-width);
   z-index: 20;
 }
 .pos-shared-layout.urqr-dashboard-screen .dashboard-main {
   margin-left: var(--pos-sidebar-width);
-  padding-top: calc(var(--pos-header-height, 72px) + 24px);
+  padding-top: calc(var(--pos-header-height, 72px) + var(--pos-network-banner-height, 0px) + 24px);
 }
 .pos-shared-layout.urqr-dashboard-screen .dashboard-keyboard-dock {
   left: calc(var(--pos-sidebar-width) + 24px);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AlertCircle, RefreshCw, WifiOff } from "lucide-react";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import { useAuthStore } from "../../lib/authStore";
@@ -106,7 +106,42 @@ export function NetworkBanner({
 
   const orderLabel = (count: number) => (count === 1 ? "order" : "orders");
 
-  if (isOnline && effectivePending === 0 && failed === 0 && !unavailable) {
+  const isVisible = !(isOnline && effectivePending === 0 && failed === 0 && !unavailable);
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    if (!isVisible) {
+      root.style.removeProperty("--pos-network-banner-height");
+      return;
+    }
+
+    const updateHeight = () => {
+      const measured = bannerRef.current?.getBoundingClientRect().height ?? 0;
+      root.style.setProperty(
+        "--pos-network-banner-height",
+        `${measured > 0 ? measured : 36}px`,
+      );
+    };
+
+    updateHeight();
+
+    const observer =
+      typeof ResizeObserver === "undefined" || !bannerRef.current
+        ? undefined
+        : new ResizeObserver(updateHeight);
+    if (bannerRef.current) {
+      observer?.observe(bannerRef.current);
+    }
+
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty("--pos-network-banner-height");
+    };
+  }, [isVisible]);
+
+  if (!isVisible) {
     return null;
   }
 
@@ -118,6 +153,7 @@ export function NetworkBanner({
 
   return (
     <div
+      ref={bannerRef}
       role="status"
       aria-live="polite"
       aria-atomic="true"
