@@ -331,7 +331,13 @@ export const useBilling = () => {
   useCentrifugo({
     onOrderPaid: (event) => {
       const pending = pendingReceipt.current;
-      if (!pending || pending.orderId !== event.orderId) {
+      const auth = useAuthStore.getState();
+      if (
+        !pending ||
+        pending.orderId !== event.orderId ||
+        pending.tenantId !== auth.tenantId ||
+        pending.token !== auth.accessToken
+      ) {
         return;
       }
       clearCart();

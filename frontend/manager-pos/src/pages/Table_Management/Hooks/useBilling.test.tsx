@@ -45,6 +45,8 @@ const mocks = vi.hoisted(() => ({
 
   refreshCatalog: vi.fn(),
 
+  orderPaidHandlers: [] as Array<(event: { orderId: string; totalAmount: number; status?: string; eventType?: string }) => void>,
+
   authState: {
     tenantId: "test-tenant",
     accessToken: "test-token",
@@ -231,6 +233,26 @@ vi.mock("./useAutoReceiptPrint", () => ({
 
 vi.mock("./usePosHotkeys", () => ({
   usePosHotkeys: vi.fn(),
+}));
+
+vi.mock("./useCentrifugo", () => ({
+  useCentrifugo: (options?: {
+    onOrderPaid?: (event: { orderId: string; totalAmount: number; status?: string; eventType?: string }) => void;
+  }) => {
+    if (options?.onOrderPaid) {
+      mocks.orderPaidHandlers.push(options.onOrderPaid);
+    }
+    return {
+      status: "connected",
+      isConnected: true,
+      ordersChannel: "hotel:test-tenant:orders",
+      catalogChannel: "hotel:test-tenant:catalog",
+      lastOrder: null,
+      lastOrderPaid: null,
+      lastOrderStatusChange: null,
+      unreadCount: 0,
+    };
+  },
 }));
 
 // ==========================================
@@ -785,4 +807,122 @@ describe("Day 8 useBilling checkout", () => {
       );
     },
   );
+});
+
+describe("Day 10 Stage 3 Task 2: 2-tab order.paid cart isolation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.orderPaidHandlers.length = 0;
+    mocks.authState.tenantId = "test-tenant";
+    mocks.authState.accessToken = "test-token";
+    localStorage.setItem("access_token", mocks.authState.accessToken);
+    localStorage.setItem("tenant_id", mocks.authState.tenantId);
+  });
+
+  afterEach(() => {
+    cleanup();
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("tenant_id");
+    vi.restoreAllMocks();
+  });
+
+  it("does not clear a second concurrent Billing tab's cart when order.paid fires for another order or switched session", async () => {
+    const tabA = renderHook(() => useBilling());
+    const tabB = renderHook(() => useBilling());
+
+    act(() => {
+      tabB.result.current.addToCart("test-menu-item-1");
+    });
+    expect(tabB.result.current.cart["test-menu-item-1"]).toBe(1);
+
+    // Tab A finishes live order-A checkout while receipt lookup is still pending
+    let resolveReceipt!: (value: unknown) => void;
+    mocks.submitOrder.mockResolvedValueOnce({
+      orderId: "order-tab-a",
+      orderNumber: "ORD-A",
+      demo: false,
+    });
+    mocks.fetchOrderReceipt.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveReceipt = resolve; }),
+    );
+
+    act(() => {
+      tabA.result.current.addToCart("test-menu-item-1");
+    });
+
+    let checkoutPromise!: Promise<unknown>;
+    act(() => {
+      checkoutPromise = tabA.result.current.handleCompletePayment(
+        createCheckout("Cash", 100),
+        "Cash",
+      );
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Simulate order.paid broadcast reaching both Tab A and Tab B for order-tab-a
+    act(() => {
+      for (const handler of mocks.orderPaidHandlers) {
+        handler({
+          orderId: "order-tab-a",
+          totalAmount: 100,
+          status: "COMPLETED",
+          eventType: "order.paid",
+        });
+      }
+    });
+
+    // Tab B's active cart is untouched!
+    expect(tabB.result.current.cart["test-menu-item-1"]).toBe(1);
+
+    // Also verify session change blocks stale order.paid auto-clear on Tab B
+    mocks.authState.accessToken = "other-cashier-token";
+    act(() => {
+      for (const handler of mocks.orderPaidHandlers) {
+        handler({
+          orderId: "order-tab-a",
+          totalAmount: 100,
+          status: "COMPLETED",
+          eventType: "order.paid",
+        });
+      }
+    });
+    expect(tabB.result.current.cart["test-menu-item-1"]).toBe(1);
+
+    // Resolve pending receipt cleanly so no dangling promise leaks
+    resolveReceipt({
+      id: "rcpt-a",
+      receiptNumber: "RCPT-A",
+      orderId: "order-tab-a",
+      createdAt: "2026-12-03T11:30:00Z",
+      snapshot: {
+        hotelName: "Grand Horizon",
+        currency: "INR",
+        receiptDetails: {},
+        orderNumber: "ORD-A",
+        items: [
+          {
+            name: "Test Product",
+            price: 100,
+            quantity: 1,
+            discount: 0,
+            cgst: 0,
+            sgst: 0,
+            vat: 0,
+            lineTotal: 100,
+          },
+        ],
+        subtotal: 100,
+        discountTotal: 0,
+        taxTotal: 0,
+        grandTotal: 100,
+        paidAt: "2026-12-03T11:30:00Z",
+      },
+    });
+    await act(async () => {
+      await checkoutPromise;
+    });
+  });
 });

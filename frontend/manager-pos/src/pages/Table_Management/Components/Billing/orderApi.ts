@@ -633,7 +633,9 @@ export async function cancelOrder(
     throw new Error("Invalid backend order ID.");
   }
 
-  if (!isNonEmptyString(reason) || reason.length > 500) {
+  const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+
+  if (!trimmedReason || trimmedReason.length > 500) {
     throw new Error("Cancellation reason must contain 1 to 500 characters.");
   }
 
@@ -642,7 +644,7 @@ export async function cancelOrder(
   }
 
   const payload: CancelOrderRequest = {
-    reason: reason.trim(),
+    reason: trimmedReason,
     refundConfirmed,
   };
 

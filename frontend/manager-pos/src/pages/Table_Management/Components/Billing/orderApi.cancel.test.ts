@@ -28,6 +28,26 @@ describe("Cancel order API", () => {
     await expect(cancelOrder("order-1", "   ", false)).rejects.toThrow();
     expect(post).not.toHaveBeenCalled();
   });
+  it("supports cancelling an open unpaid order with refundStatus NONE and trims 500-char padded reasons", async () => {
+    const exact500 = "x".repeat(500);
+    const unpaidCancelled = {
+      ...cancelled,
+      paymentStatus: "UNPAID" as const,
+      cancelReason: exact500,
+      refundStatus: "NONE" as const,
+      refundedAmount: 0,
+    };
+    post.mockResolvedValue({ status: 200, data: unpaidCancelled });
+
+    await expect(
+      cancelOrder("order-1", `  ${exact500}  `, false),
+    ).resolves.toEqual(unpaidCancelled);
+    expect(post).toHaveBeenCalledWith("/orders/order-1/cancel", {
+      reason: exact500,
+      refundConfirmed: false,
+    });
+  });
+
   it("rejects an unconfirmed cancellation response", async () => {
     post.mockResolvedValue({status:200,data:{...cancelled,status:"OPEN"}});
     await expect(cancelOrder("order-1", "Duplicate", true)).rejects.toThrow("Unexpected cancellation response");
