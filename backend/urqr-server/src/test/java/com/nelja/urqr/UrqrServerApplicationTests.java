@@ -9,7 +9,13 @@ import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.billing.order.PosOrderService.LineInput;
 import com.nelja.urqr.billing.order.PosOrderService;
 import com.nelja.urqr.billing.outbox.OutboxWriter;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.ServerSocket;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -17,6 +23,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -56,9 +63,11 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.BindMode;
+import org.testcontainers.containers.FixedHostPortGenericContainer;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -78,6 +87,8 @@ class UrqrServerApplicationTests {
     private static final String APP_PASSWORD = "test-app-password";
     private static final String CENTRIFUGO_API_KEY = "test-centrifugo-api-key";
     private static final String CENTRIFUGO_TOKEN_SECRET = "test-centrifugo-token-secret-32chars-min";
+    private static final int CENTRIFUGO_API_HOST_PORT = findFreeHostPort(-1);
+    private static final int CENTRIFUGO_ADMIN_HOST_PORT = findFreeHostPort(CENTRIFUGO_API_HOST_PORT);
     private static final KeyPair TEST_RSA_KEY_PAIR = generateRsaKeyPair();
 
     @Container
@@ -91,7 +102,8 @@ class UrqrServerApplicationTests {
             .withExposedPorts(6379);
 
     @Container
-    private static final GenericContainer<?> CENTRIFUGO = new GenericContainer<>("centrifugo/centrifugo:v6.10.3")
+    private static final FixedHostPortGenericContainer<?> CENTRIFUGO =
+            new FixedHostPortGenericContainer<>("centrifugo/centrifugo:v6.10.3")
             .withFileSystemBind(Path.of("..", "..", "infrastructure", "docker", "centrifugo", "config.json")
                     .toAbsolutePath().normalize().toString(), "/centrifugo/config.json", BindMode.READ_ONLY)
             .withCommand("centrifugo", "--config=/centrifugo/config.json")
@@ -99,7 +111,8 @@ class UrqrServerApplicationTests {
             .withEnv("CENTRIFUGO_HTTP_API_KEY", CENTRIFUGO_API_KEY)
             .withEnv("CENTRIFUGO_ADMIN_PASSWORD", "test-centrifugo-admin-password")
             .withEnv("CENTRIFUGO_ADMIN_SECRET", "test-centrifugo-admin-secret")
-            .withExposedPorts(8000, 9000)
+            .withFixedExposedPort(CENTRIFUGO_API_HOST_PORT, 8000)
+            .withFixedExposedPort(CENTRIFUGO_ADMIN_HOST_PORT, 9000)
             .waitingFor(Wait.forHttp("/health").forPort(9000).forStatusCode(200));
 
     @Autowired
@@ -877,6 +890,100 @@ class UrqrServerApplicationTests {
         }
     }
 
+    @Test
+    void deliversAnOrderCreatedWhileCentrifugoIsRestarted() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String managerUsername = "restart-manager-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String auth = "Bearer " + loginStaff(managerUsername, managerPassword);
+
+        MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
+                        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Restart Menu " + suffix))))
+                .andExpect(status().isOk()).andReturn();
+        String categoryId = objectMapper.readTree(categoryCreated.getResponse().getContentAsString())
+                .path("id").asText();
+        Map<String, Object> itemRequest = Map.of("categoryId", categoryId, "name", "Restart Tea " + suffix,
+                "price", new BigDecimal("10.00"), "discountPercent", BigDecimal.ZERO,
+                "cgstRate", new BigDecimal("2.50"), "sgstRate", new BigDecimal("2.50"),
+                "vatRate", BigDecimal.ZERO);
+        MvcResult itemCreated = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(itemRequest)))
+                .andExpect(status().isOk()).andReturn();
+        String itemId = objectMapper.readTree(itemCreated.getResponse().getContentAsString()).path("id").asText();
+
+        var docker = DockerClientFactory.instance().client();
+        String centrifugoContainerId = CENTRIFUGO.getContainerId();
+        int apiPortBeforeRestart = CENTRIFUGO.getMappedPort(8000);
+        boolean restartRequired = false;
+        UUID eventId = null;
+        try {
+            docker.stopContainerCmd(centrifugoContainerId).withTimeout(1).exec();
+            restartRequired = true;
+
+            String orderBody = objectMapper.writeValueAsString(Map.of(
+                    "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of()));
+            MvcResult createdOrder = mockMvc.perform(post("/api/v1/orders")
+                            .header("Authorization", auth)
+                            .header("Idempotency-Key", "centrifugo-restart-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON).content(orderBody))
+                    .andExpect(status().isCreated()).andReturn();
+            JsonNode order = objectMapper.readTree(createdOrder.getResponse().getContentAsString());
+            eventId = UUID.fromString(order.path("eventId").asText());
+            assertEquals("OPEN", order.path("status").asText());
+
+            long failureDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+            OutboxDeliverySnapshot failedDelivery = readOutboxDeliverySnapshot(eventId);
+            while ((failedDelivery == null || !"PENDING".equals(failedDelivery.state())
+                    || failedDelivery.attempts() == 0)
+                    && System.nanoTime() < failureDeadline) {
+                Thread.sleep(10);
+                failedDelivery = readOutboxDeliverySnapshot(eventId);
+            }
+            assertNotNull(failedDelivery, "Order creation should persist its outbox event while Centrifugo is down");
+            assertEquals("PENDING", failedDelivery.state(), "Failed publish must leave the event retryable");
+            assertEquals(1, failedDelivery.attempts(), "The first failed publish should be recorded once");
+
+            docker.restartContainerCmd(centrifugoContainerId).exec();
+            awaitCentrifugoReady();
+            assertEquals(apiPortBeforeRestart, CENTRIFUGO.getMappedPort(8000),
+                    "The Centrifugo API endpoint must remain stable across container restart");
+            restartRequired = false;
+        } finally {
+            if (restartRequired) docker.restartContainerCmd(centrifugoContainerId).exec();
+        }
+
+        long deliveryDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        OutboxDeliverySnapshot recoveredDelivery = readOutboxDeliverySnapshot(eventId);
+        while ((recoveredDelivery == null || !"DELIVERED".equals(recoveredDelivery.state()))
+                && System.nanoTime() < deliveryDeadline) {
+            Thread.sleep(25);
+            recoveredDelivery = readOutboxDeliverySnapshot(eventId);
+        }
+        assertNotNull(recoveredDelivery);
+        assertEquals("DELIVERED", recoveredDelivery.state(),
+                "The order event must drain after Centrifugo restarts: " + recoveredDelivery);
+        assertTrue(recoveredDelivery.attempts() >= 2,
+                "The outbox should retry the same persisted event after Centrifugo recovers");
+        assertEquals(1, countOutboxRows(eventId), "Restart recovery must not duplicate the event row");
+    }
+
     private static int countDelivered(String hotelId) throws Exception {
         try (Connection owner = DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
@@ -926,6 +1033,67 @@ class UrqrServerApplicationTests {
             query.setObject(1, eventId);
             try (var result = query.executeQuery()) {
                 return result.next() && result.getBoolean(1);
+            }
+        }
+    }
+
+    private static OutboxDeliverySnapshot readOutboxDeliverySnapshot(UUID eventId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT state, attempts, last_error FROM outbox_events WHERE event_id = ?")) {
+            query.setObject(1, eventId);
+            try (var result = query.executeQuery()) {
+                return result.next()
+                        ? new OutboxDeliverySnapshot(result.getString(1), result.getInt(2), result.getString(3))
+                        : null;
+            }
+        }
+    }
+
+    private static void awaitCentrifugoReady() throws Exception {
+        URI health = URI.create("http://" + CENTRIFUGO.getHost() + ":"
+                + CENTRIFUGO.getMappedPort(9000) + "/health");
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        Exception lastFailure = null;
+        while (System.nanoTime() < deadline) {
+            try {
+                HttpResponse<String> response = client.send(
+                        HttpRequest.newBuilder(health).timeout(Duration.ofSeconds(1)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200) return;
+                lastFailure = new IllegalStateException("Centrifugo health returned " + response.statusCode());
+            } catch (Exception failure) {
+                lastFailure = failure;
+            }
+            Thread.sleep(100);
+        }
+        var info = DockerClientFactory.instance().client().inspectContainerCmd(CENTRIFUGO.getContainerId()).exec();
+        String logs = CENTRIFUGO.getLogs();
+        if (logs.length() > 3000) logs = logs.substring(logs.length() - 3000);
+        throw new AssertionError("Centrifugo did not become healthy after restart: state="
+                + info.getState().getStatus() + ", logs=" + logs, lastFailure);
+    }
+
+    private static int findFreeHostPort(int excludedPort) {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            int port = socket.getLocalPort();
+            return port == excludedPort ? findFreeHostPort(excludedPort) : port;
+        } catch (IOException failure) {
+            throw new ExceptionInInitializerError(failure);
+        }
+    }
+
+    private static int countOutboxRows(UUID eventId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT count(*) FROM outbox_events WHERE event_id = ?")) {
+            query.setObject(1, eventId);
+            try (var result = query.executeQuery()) {
+                result.next();
+                return result.getInt(1);
             }
         }
     }
@@ -1364,4 +1532,6 @@ class UrqrServerApplicationTests {
             throw new ExceptionInInitializerError(exception);
         }
     }
+
+    private record OutboxDeliverySnapshot(String state, int attempts, String lastError) { }
 }

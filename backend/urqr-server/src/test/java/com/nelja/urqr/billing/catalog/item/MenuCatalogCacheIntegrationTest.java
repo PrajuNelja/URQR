@@ -89,7 +89,6 @@ class MenuCatalogCacheIntegrationTest {
         }
         Arrays.sort(samples);
         double p95Millis = samples[189] / 1_000_000.0;
-        System.out.printf("CATALOG_CACHE_WARM_P95_MS=%.3f%n", p95Millis);
         assertTrue(p95Millis < 15.0, "Warm catalog cache p95 must stay under 15ms");
     }
 
