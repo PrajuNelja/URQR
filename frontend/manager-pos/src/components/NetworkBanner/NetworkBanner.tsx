@@ -32,7 +32,6 @@ export function NetworkBanner({
 
   useEffect(() => {
     if (!storeId) {
-      setQueueStatus(null);
       return;
     }
 

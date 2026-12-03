@@ -102,10 +102,8 @@ export default function Billing() {
   const [previewOpen, setPreviewOpen] =
     useState(false);
 
-  const [reprintOpen, setReprintOpen] = useState(false);
-  useEffect(() => {
-    if (!lastCompletedReceipt) setReprintOpen(false);
-  }, [lastCompletedReceipt]);
+  const [reprintRequested, setReprintOpen] = useState(false);
+  const reprintOpen = reprintRequested && Boolean(lastCompletedReceipt);
 
   const [checkoutOpen, setCheckoutOpen] =
     useState(false);
