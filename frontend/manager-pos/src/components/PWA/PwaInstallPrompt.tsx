@@ -2,6 +2,11 @@ import { CheckCircle2, Download, Loader2, Monitor, MonitorOff, X } from "lucide-
 import { usePwaInstall, type PwaInstallStatus } from "../../lib/pwaInstallStore";
 
 interface PwaInstallPromptProps {
+  canInstall?: boolean;
+  onInstall?: () => void | Promise<unknown>;
+  isInstalling?: boolean;
+  isInstalled?: boolean;
+  hideWhenUnavailable?: boolean;
   className?: string;
 }
 
@@ -36,8 +41,42 @@ function getPromptCopy(status: PwaInstallStatus) {
   }
 }
 
-export function PwaInstallPrompt({ className = "" }: PwaInstallPromptProps) {
-  const { status, promptInstall, dismiss, restore } = usePwaInstall();
+export function PwaInstallPrompt({
+  canInstall,
+  onInstall,
+  isInstalling: isInstallingProp,
+  isInstalled: isInstalledProp,
+  hideWhenUnavailable = false,
+  className = "",
+}: PwaInstallPromptProps) {
+  const storeInstall = usePwaInstall();
+
+  const status: PwaInstallStatus =
+    storeInstall.isDismissed
+      ? "dismissed"
+      : isInstalledProp
+        ? "installed"
+        : isInstallingProp
+          ? "installing"
+          : canInstall !== undefined
+            ? canInstall
+              ? "available"
+              : "unavailable"
+            : storeInstall.status;
+
+  if (hideWhenUnavailable && status === "unavailable") {
+    return null;
+  }
+
+  const handleInstallClick = () => {
+    if (onInstall) {
+      void onInstall();
+      return;
+    }
+    void storeInstall.promptInstall();
+  };
+
+  const { dismiss, restore } = storeInstall;
   const copy = getPromptCopy(status);
 
   if (status === "dismissed") {
@@ -96,7 +135,7 @@ export function PwaInstallPrompt({ className = "" }: PwaInstallPromptProps) {
           <button
             type="button"
             disabled={isDisabled}
-            onClick={() => void promptInstall()}
+            onClick={handleInstallClick}
             className={
               status === "installed"
                 ? "h-8 px-2.5 rounded-md bg-success-bg text-success text-xs font-semibold inline-flex items-center gap-1.5"
