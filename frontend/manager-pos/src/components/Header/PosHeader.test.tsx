@@ -124,4 +124,46 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
     );
     expect(screen.getByText("Dashboard")).toBeDefined();
   });
+
+  it("renders Reprint (F9) pill on /pos/billing and invokes onReprintLastReceipt when enabled", () => {
+    const searchRef = createRef<HTMLInputElement>();
+    const onReprint = vi.fn();
+    const baseProps = {
+      searchText: "",
+      onSearchChange: vi.fn(),
+      searchInputRef: searchRef,
+      onMenuClick: vi.fn(),
+      menuOpen: false,
+      isKeyboardOpen: false,
+      onToggleKeyboard: vi.fn(),
+      onClearSearch: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <PosHeader {...baseProps} pathname="/pos/dashboard" />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByTestId("pos-reprint-f9-pill")).toBeNull();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosHeader
+          {...baseProps}
+          pathname="/pos/billing"
+          onReprintLastReceipt={onReprint}
+          canReprintLastReceipt={true}
+        />
+      </QueryClientProvider>,
+    );
+
+    const reprintPill = screen.getByTestId("pos-reprint-f9-pill");
+    expect(reprintPill.getAttribute("aria-keyshortcuts")).toBe("F9");
+    expect(reprintPill.textContent).toContain("Reprint");
+    expect(reprintPill.textContent).toContain("F9");
+    expect(reprintPill.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(reprintPill);
+    expect(onReprint).toHaveBeenCalledTimes(1);
+  });
 });

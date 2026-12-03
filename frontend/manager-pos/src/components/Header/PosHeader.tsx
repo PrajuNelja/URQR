@@ -17,6 +17,7 @@ import { NetworkStatusPill } from "./NetworkStatusPill";
 import { CurrentDatePill } from "./CurrentDatePill";
 import { CentrifugoStatusPill } from "./CentrifugoStatusPill";
 import { PwaInstallPill } from "./PwaInstallPill";
+import { PrintLastIcon } from "../Icons/UrqrPosIcons";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 
 import "../../Styles/PosNavigation.css";
@@ -42,6 +43,8 @@ export interface PosHeaderProps {
   isDark?: boolean;
   onToggleTheme?: () => void;
   pathname?: string;
+  onReprintLastReceipt?: () => void;
+  canReprintLastReceipt?: boolean;
 }
 
 const POS_PAGE_TITLES: Record<string, string> = {
@@ -68,8 +71,11 @@ export function PosHeader({
   onToggleKeyboard,
   onClearSearch,
   pathname,
+  onReprintLastReceipt,
+  canReprintLastReceipt = false,
 }: PosHeaderProps) {
   const pageTitle = getPosPageTitle(pathname);
+  const showReprintPill = pageTitle === "Billing" || Boolean(onReprintLastReceipt);
 
   const headerRef = useRef<HTMLElement>(null);
 
@@ -381,6 +387,25 @@ export function PosHeader({
 
       actions={
         <div className="urqr-billing-header-actions flex items-center gap-2">
+          {showReprintPill && (
+            <button
+              type="button"
+              data-testid="pos-reprint-f9-pill"
+              onClick={onReprintLastReceipt}
+              disabled={!onReprintLastReceipt || !canReprintLastReceipt}
+              aria-label="Reprint last receipt (F9)"
+              aria-keyshortcuts="F9"
+              title="Reprint last receipt (F9)"
+              className="hidden md:inline-flex h-[34px] items-center gap-1.5 rounded-full border border-border bg-surface-alt px-2.5 text-xs font-medium text-text transition-colors hover:bg-border/30 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <PrintLastIcon size={15} strokeWidth={1.75} aria-hidden="true" />
+              <span>Reprint</span>
+              <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-text-secondary">
+                F9
+              </kbd>
+            </button>
+          )}
+
           <CentrifugoStatusPill />
 
           <NetworkStatusPill />

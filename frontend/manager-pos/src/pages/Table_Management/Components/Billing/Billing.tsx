@@ -192,6 +192,12 @@ export default function Billing() {
     setActiveTab("all");
   }, [setSearchQuery, setActiveTab]);
 
+  // Day 10: reprint the last confirmed receipt without changing the active cart.
+  const handleReprintLastReceipt = useCallback(() => {
+    if (billingLocked || previewOpen || isReceiptOpen || isReprinting) return;
+    void reprintReceipt(lastCompletedReceipt);
+  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, lastCompletedReceipt, reprintReceipt]);
+
   const pageHeader = useMemo(() => ({
     searchText: searchQuery,
     onSearchChange: setSearchQuery,
@@ -200,7 +206,18 @@ export default function Billing() {
     onToggleKeyboard: toggleKeyboard,
     onClearSearch: clearProductSearch,
     navigationLocked: billingLocked,
-  }), [searchQuery, setSearchQuery, keyboardOpen, toggleKeyboard, clearProductSearch, billingLocked]);
+    onReprintLastReceipt: handleReprintLastReceipt,
+    canReprintLastReceipt: Boolean(lastCompletedReceipt) && !billingLocked,
+  }), [
+    searchQuery,
+    setSearchQuery,
+    keyboardOpen,
+    toggleKeyboard,
+    clearProductSearch,
+    billingLocked,
+    handleReprintLastReceipt,
+    lastCompletedReceipt,
+  ]);
 
   usePosPageHeader(pageHeader);
 
@@ -280,12 +297,6 @@ export default function Billing() {
     setCheckoutOpen(false);
     setIsReceiptOpen(true);
   };
-
-  // Reprint the last confirmed receipt without submitting another order.
-  const handleReprintLastReceipt = useCallback(() => {
-    if (billingLocked || previewOpen || isReceiptOpen || isReprinting) return;
-    void reprintReceipt(lastCompletedReceipt);
-  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, lastCompletedReceipt, reprintReceipt]);
 
   // DAY 7: Connect existing POS keyboard actions.
   // Leave modal keyboard handling to the modal itself.
