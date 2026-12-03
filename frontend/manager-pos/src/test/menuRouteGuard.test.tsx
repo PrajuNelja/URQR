@@ -144,6 +144,9 @@ describe("Day 9: /pos/menu route guard, split-pane integration, live sync, 409 &
       expect(screen.getByRole("tab", { name: /Mocktails/i })).toHaveAttribute("aria-selected", "true");
     });
     expect(screen.getByText("No menu items in this category")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add First Item" }));
+    expect(screen.getByRole("form", { name: "Add Menu Item Form" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     // Rename selected category -> updates tab label in place
     fireEvent.click(screen.getByRole("button", { name: "Edit Mocktails" }));

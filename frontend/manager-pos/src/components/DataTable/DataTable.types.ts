@@ -44,6 +44,10 @@ export interface DataTableProps<T> {
   emptyMessage?: string;
   /** Optional empty-state icon */
   emptyIcon?: ReactNode;
+  /** Optional empty-state CTA rendered below the message */
+  emptyAction?: ReactNode;
+  /** Optional per-row className callback */
+  rowClassName?: (row: T, index: number) => string;
   /** Extra classes on outer wrapper */
   className?: string;
   /** Row click handler */

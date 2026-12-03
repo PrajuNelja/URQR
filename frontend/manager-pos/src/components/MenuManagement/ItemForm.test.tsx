@@ -54,6 +54,7 @@ describe("ItemForm", () => {
         name: "Butter Naan",
         pricePaise: 12550,
         gstPercent: 12,
+        vatRate: 0,
         categoryId: "cat-mains",
         available: true,
         discountPercent: 10,
@@ -73,6 +74,7 @@ describe("ItemForm", () => {
           pricePaise: 24999,
           cgstRate: 9,
           sgstRate: 9,
+          vatRate: 4,
           categoryId: "cat-starters",
           available: false,
           discountPercent: 5,
@@ -91,6 +93,7 @@ describe("ItemForm", () => {
     expect(screen.getByLabelText(/Category/i)).toHaveValue("cat-starters");
     expect(screen.getByLabelText(/GST Rate/i)).toHaveValue("18");
     expect(screen.getByLabelText(/Discount/i)).toHaveValue("5");
+    expect(screen.getByLabelText(/VAT \(%\)/i)).toHaveValue("4");
     expect(
       screen.getByRole("switch", { name: "Item availability" })
     ).toHaveAttribute("aria-checked", "false");
@@ -107,6 +110,7 @@ describe("ItemForm", () => {
         name: "Paneer Tikka",
         pricePaise: 1999,
         gstPercent: 18,
+        vatRate: 4,
         categoryId: "cat-starters",
         available: true,
         discountPercent: 5,
@@ -383,6 +387,83 @@ describe("ItemForm", () => {
           categoryId: "cat-starters",
         })
       );
+    });
+  });
+
+  it("renders image dropzone, CGST/SGST, GST Rate, Discount (%), Availability, and fixed PopupModal header/footer in reference variant", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <ItemForm
+        isOpen={true}
+        variant="reference"
+        categories={sampleCategories}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("UPLOAD PRODUCT IMAGE")).toBeInTheDocument();
+
+    const saveBtn = screen.getByRole("button", { name: "Save Item" });
+    expect(saveBtn.closest(".pos-modal-footer")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Add Menu Item" }).closest(".pos-modal-header")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Item Name/i), "Masala Papad");
+    await user.selectOptions(screen.getByLabelText(/Category/i), "cat-starters");
+    await user.type(screen.getByLabelText(/Price \(₹\)/i), "85.00");
+    await user.selectOptions(screen.getByLabelText(/GST Rate/i), "18");
+
+    expect(screen.getByLabelText(/CGST/i)).toHaveValue("9");
+    expect(screen.getByLabelText(/SGST/i)).toHaveValue("9");
+
+    const cgstInput = screen.getByLabelText(/CGST/i);
+    await user.clear(cgstInput);
+    await user.type(cgstInput, "6.5");
+
+    const sgstInput = screen.getByLabelText(/SGST/i);
+    await user.clear(sgstInput);
+    await user.type(sgstInput, "6.5");
+
+    const vatInput = screen.getByLabelText(/VAT \(%\)/i);
+    await user.clear(vatInput);
+    await user.type(vatInput, "150");
+    await user.click(saveBtn);
+    expect(
+      screen.getByText("VAT must be between 0 and 100 with at most 2 decimal places.")
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.clear(vatInput);
+    await user.type(vatInput, "3.5");
+
+    const discountInput = screen.getByLabelText(/Discount/i);
+    await user.clear(discountInput);
+    await user.type(discountInput, "15");
+    const availabilitySwitch = screen.getByRole("switch", {
+      name: "Item availability",
+    });
+    expect(availabilitySwitch.className).toContain("pos-availability-toggle--on");
+    expect(screen.getByText("IN STOCK")).toBeInTheDocument();
+    await user.click(availabilitySwitch);
+    expect(availabilitySwitch.className).toContain("pos-availability-toggle--off");
+    expect(screen.getByText("OUT OF STOCK")).toBeInTheDocument();
+
+    await user.click(saveBtn);
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        name: "Masala Papad",
+        pricePaise: 8500,
+        gstPercent: 18,
+        cgstRate: 6.5,
+        sgstRate: 6.5,
+        vatRate: 3.5,
+        categoryId: "cat-starters",
+        available: false,
+        discountPercent: 15,
+      });
     });
   });
 });

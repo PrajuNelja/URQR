@@ -26,8 +26,8 @@ export const MODAL_CLOSE_BTN =
   "pos-modal-close-btn w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full border border-[#D8C7B0] bg-surface hover:bg-surface-alt active:scale-95 text-[#4A382A] shadow-xs dark:bg-[#251D17] dark:border-[#4A3728] dark:text-[#E8DEC8] dark:hover:bg-[#32271F] dark:hover:text-white transition-all outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shrink-0";
 
 // Body: flex-1 fills the space
-export const MODAL_BODY = 
-  "px-6 py-4 overflow-y-auto bg-surface grow flex flex-col";
+export const MODAL_BODY =
+  "px-6 py-4 overflow-y-auto bg-surface grow flex flex-col min-h-0";
 
 // Distinct footer background and top border for clear visual separation
 export const MODAL_FOOTER =

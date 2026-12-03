@@ -68,6 +68,8 @@ export function DataTable<T>({
   isLoading = false,
   emptyMessage = "No data found.",
   emptyIcon,
+  emptyAction,
+  rowClassName,
   className = "",
   onRowClick,
   striped = false,
@@ -205,7 +207,11 @@ export function DataTable<T>({
           ) : data.length === 0 ? (
             <tr>
               <td colSpan={columns.length} className="p-0 border-b-0">
-                <EmptyState message={emptyMessage} icon={emptyIcon} />
+                <EmptyState
+                  message={emptyMessage}
+                  icon={emptyIcon}
+                  action={emptyAction}
+                />
               </td>
             </tr>
           ) : (
@@ -213,6 +219,7 @@ export function DataTable<T>({
               const key = getRowKey(row, i, rowKey);
               const isStriped = striped && i % 2 === 1;
               const isLast = i === data.length - 1;
+              const customRowClass = rowClassName ? rowClassName(row, i) : "";
 
               return (
                 <tr
@@ -222,6 +229,7 @@ export function DataTable<T>({
                     tableConfig.trHover,
                     isStriped ? tableConfig.trStriped : "",
                     isClickable ? tableConfig.trClickable : "",
+                    customRowClass,
                   ]
                     .filter(Boolean)
                     .join(" ")}

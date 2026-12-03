@@ -5,6 +5,7 @@ import { AlertTriangle, Plus, RotateCcw } from "lucide-react";
 import { Button } from "../../../../components/Buttons/Button";
 import { ErrorBoundary } from "../../../../components/ErrorBoundary/ErrorBoundary";
 import { PosLayoutContext } from "../../../../components/Layout/PosLayoutContext";
+import { ItemDeleteModal } from "../../../../components/MenuManagement/ItemDeleteModal";
 import { ItemForm } from "../../../../components/MenuManagement/ItemForm";
 import {
   MenuItemList,
@@ -66,6 +67,7 @@ const INITIAL_LOCAL_ITEMS: MenuItemListItem[] = INITIAL_ITEMS.map((item) => {
     available: item.inStock,
     cgstRate: 2.5,
     sgstRate: 2.5,
+    vatRate: 0,
   };
 });
 
@@ -129,6 +131,9 @@ export default function MenuManagementPage() {
   const [deletingItemIds, setDeletingItemIds] = useState<Set<string | number>>(
     () => new Set(),
   );
+  const [itemImagesById, setItemImagesById] = useState<Record<string, string>>(
+    () => ({}),
+  );
 
   // Connect top PosHeader search bar when inside PosLayout
   const setPageHeader = posLayout?.setPageHeader;
@@ -165,6 +170,7 @@ export default function MenuManagementPage() {
     const catNameById = new Map(categories.map((c) => [c.id, c.name]));
     return (itemsQuery.data ?? []).map((item) => {
       const paise = Math.round(item.price * 100);
+      const localImage = itemImagesById[String(item.id)];
       return {
         id: item.id,
         categoryId: item.categoryId,
@@ -179,9 +185,10 @@ export default function MenuManagementPage() {
         cgstRate: item.cgstRate,
         sgstRate: item.sgstRate,
         vatRate: item.vatRate,
+        ...(localImage ? { imageUrl: localImage } : {}),
       };
     });
-  }, [isLiveMode, localItems, itemsQuery.data, categories]);
+  }, [isLiveMode, localItems, itemsQuery.data, categories, itemImagesById]);
 
   const itemCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -277,10 +284,12 @@ export default function MenuManagementPage() {
         pricePaise: editingItem.pricePaise ?? editingItem.price,
         cgstRate: editingItem.cgstRate,
         sgstRate: editingItem.sgstRate,
+        vatRate: editingItem.vatRate,
         categoryId: editingItem.categoryId,
         category: editingItem.category,
         available: editingItem.available,
         discountPercent: editingItem.discountPercent,
+        imageUrl: editingItem.imageUrl,
       };
     }
     if (selectedCategoryId) {
@@ -379,6 +388,13 @@ export default function MenuManagementPage() {
   const handleSaveItem = async (payload: ItemFormSubmitPayload) => {
     const categoryName =
       categories.find((c) => c.id === payload.categoryId)?.name ?? "Menu";
+    const resolvedCgst = Number(
+      (payload.cgstRate ?? payload.gstPercent / 2).toFixed(2),
+    );
+    const resolvedSgst = Number(
+      (payload.sgstRate ?? payload.gstPercent / 2).toFixed(2),
+    );
+    const resolvedVatRate = Number((payload.vatRate ?? 0).toFixed(2));
 
     if (!isLiveMode) {
       const duplicate = localItems.some(
@@ -403,9 +419,11 @@ export default function MenuManagementPage() {
                   price: payload.pricePaise,
                   pricePaise: payload.pricePaise,
                   available: payload.available,
-                  cgstRate: payload.gstPercent / 2,
-                  sgstRate: payload.gstPercent / 2,
+                  cgstRate: resolvedCgst,
+                  sgstRate: resolvedSgst,
+                  vatRate: resolvedVatRate,
                   discountPercent: payload.discountPercent,
+                  imageUrl: payload.imageUrl,
                 }
               : i,
           ),
@@ -421,9 +439,11 @@ export default function MenuManagementPage() {
             price: payload.pricePaise,
             pricePaise: payload.pricePaise,
             available: payload.available,
-            cgstRate: payload.gstPercent / 2,
-            sgstRate: payload.gstPercent / 2,
+            cgstRate: resolvedCgst,
+            sgstRate: resolvedSgst,
+            vatRate: resolvedVatRate,
             discountPercent: payload.discountPercent,
+            imageUrl: payload.imageUrl,
           },
           ...prev,
         ]);
@@ -443,9 +463,9 @@ export default function MenuManagementPage() {
       name: payload.name,
       price: Number((payload.pricePaise / 100).toFixed(2)),
       discountPercent: payload.discountPercent,
-      cgstRate: Number((payload.gstPercent / 2).toFixed(2)),
-      sgstRate: Number((payload.gstPercent / 2).toFixed(2)),
-      vatRate: 0,
+      cgstRate: resolvedCgst,
+      sgstRate: resolvedSgst,
+      vatRate: resolvedVatRate,
     };
 
     try {
@@ -453,6 +473,15 @@ export default function MenuManagementPage() {
         const updated = await mutations.updateItem.mutateAsync({
           id: String(editingItem.id),
           input,
+        });
+        setItemImagesById((prev) => {
+          const next = { ...prev };
+          if (payload.imageUrl) {
+            next[String(updated.id)] = payload.imageUrl;
+          } else {
+            delete next[String(updated.id)];
+          }
+          return next;
         });
         if (updated.available !== payload.available) {
           await mutations.toggleItemAvailability.mutateAsync({
@@ -463,6 +492,12 @@ export default function MenuManagementPage() {
         notification.success(`"${payload.name}" updated.`);
       } else {
         const created = await mutations.createItem.mutateAsync(input);
+        if (payload.imageUrl) {
+          setItemImagesById((prev) => ({
+            ...prev,
+            [String(created.id)]: payload.imageUrl!,
+          }));
+        }
         if (!payload.available) {
           await mutations.toggleItemAvailability.mutateAsync({
             id: created.id,
@@ -649,6 +684,10 @@ export default function MenuManagementPage() {
             onSearchChange={setSearchQuery}
             showToolbar={false}
             showMetaBadges={false}
+            onAddItem={() => {
+              setEditingItem(null);
+              setItemFormOpen(true);
+            }}
             onEdit={(item) => {
               setEditingItem(item);
               setItemFormOpen(true);
@@ -706,10 +745,9 @@ export default function MenuManagementPage() {
         }}
       />
 
-      <CategoryDeleteModal
+      <ItemDeleteModal
         isOpen={Boolean(itemToDelete)}
-        entityType="item"
-        category={
+        item={
           itemToDelete
             ? { id: String(itemToDelete.id), name: itemToDelete.name }
             : null
