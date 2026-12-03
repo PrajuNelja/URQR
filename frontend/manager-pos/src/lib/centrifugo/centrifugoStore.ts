@@ -29,7 +29,8 @@ export const useCentrifugoStore = create<CentrifugoState>((set) => ({
   lastOrder: null,
   unreadCount: 0,
 
-  setStatus: (status) => set({ status }),
+  setStatus: (status) =>
+    set((state) => (state.status === status ? state : { status })),
 
   handleOrderCreated: (order) =>
     set((state) => ({

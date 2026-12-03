@@ -12,6 +12,7 @@ import {
 import { PosHeader } from "../Header/PosHeader";
 import { PosSidebar } from "../SideBar/PosSidebar";
 import { ErrorBoundary } from "../ErrorBoundary/ErrorBoundary";
+import { useCentrifugo } from "../../pages/Table_Management/Hooks/useCentrifugo";
 
 import {
   PosLayoutContext,
@@ -26,6 +27,8 @@ import "../../Styles/PosNavigation.css";
 const noop = () => {};
 
 export default function PosLayout() {
+  useCentrifugo();
+
   const [sidebarCollapsed, setSidebarCollapsed] =
     useState(false);
 

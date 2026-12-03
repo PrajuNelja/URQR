@@ -1,3 +1,5 @@
+import axios from "axios";
+import { Centrifuge } from "centrifuge";
 import { apiClient } from "../apiClient";
 import { useAuthStore } from "../authStore";
 
@@ -29,6 +31,25 @@ export function clearRealtimeTokenCache(): void {
   inFlightRequest = null;
 }
 
+export function getCachedRealtimeTokenExpiresAt(): number | null {
+  if (!cachedToken) return null;
+  const expiresAtMs = Date.parse(cachedToken.expiresAt);
+  return Number.isNaN(expiresAtMs) ? null : expiresAtMs;
+}
+
+function toRealtimeTokenError(error: unknown): Error {
+  if (error instanceof Centrifuge.UnauthorizedError) {
+    return error;
+  }
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    if (status === 401 || status === 403) {
+      return new Centrifuge.UnauthorizedError(`Realtime token rejected (${status})`);
+    }
+  }
+  return error instanceof Error ? error : new Error("Failed to fetch realtime token");
+}
+
 /**
  * Fetches Centrifugo connection and hotel-scoped channel subscription tokens
  * from `GET /api/v1/realtime/token`, caching until 30s before `expiresAt` (300s default TTL).
@@ -37,7 +58,12 @@ export async function fetchRealtimeToken(forceRefresh = false): Promise<Realtime
   const accessToken = useAuthStore.getState().accessToken;
   if (!accessToken) {
     clearRealtimeTokenCache();
-    throw new Error("Cannot fetch realtime token without an active session");
+    throw new Centrifuge.UnauthorizedError("Cannot fetch realtime token without an active session");
+  }
+
+  if (forceRefresh) {
+    cachedToken = null;
+    inFlightRequest = null;
   }
 
   if (
@@ -54,42 +80,39 @@ export async function fetchRealtimeToken(forceRefresh = false): Promise<Realtime
   }
 
   cachedForAccessToken = accessToken;
-  inFlightRequest = apiClient
+  const request = apiClient
     .get<RealtimeTokenResponse>("/realtime/token")
     .then((response) => {
       cachedToken = response.data;
       return response.data;
     })
+    .catch((error: unknown) => {
+      if (cachedForAccessToken === accessToken) {
+        cachedToken = null;
+      }
+      throw toRealtimeTokenError(error);
+    })
     .finally(() => {
-      inFlightRequest = null;
+      if (inFlightRequest === request) {
+        inFlightRequest = null;
+      }
     });
 
-  return inFlightRequest;
+  inFlightRequest = request;
+  return request;
 }
 
-export async function fetchRealtimeConnectionToken(): Promise<string> {
-  try {
-    const pair = await fetchRealtimeToken();
-    return pair.connectionToken;
-  } catch {
-    return "";
-  }
+export async function fetchRealtimeConnectionToken(forceRefresh = false): Promise<string> {
+  const pair = await fetchRealtimeToken(forceRefresh);
+  return pair.connectionToken;
 }
 
-export async function fetchOrdersSubscriptionToken(): Promise<string> {
-  try {
-    const pair = await fetchRealtimeToken();
-    return pair.subscriptionToken;
-  } catch {
-    return "";
-  }
+export async function fetchOrdersSubscriptionToken(forceRefresh = false): Promise<string> {
+  const pair = await fetchRealtimeToken(forceRefresh);
+  return pair.subscriptionToken;
 }
 
-export async function fetchCatalogSubscriptionToken(): Promise<string> {
-  try {
-    const pair = await fetchRealtimeToken();
-    return pair.catalogSubscriptionToken;
-  } catch {
-    return "";
-  }
+export async function fetchCatalogSubscriptionToken(forceRefresh = false): Promise<string> {
+  const pair = await fetchRealtimeToken(forceRefresh);
+  return pair.catalogSubscriptionToken;
 }

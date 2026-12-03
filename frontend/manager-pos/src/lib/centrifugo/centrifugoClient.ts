@@ -1,4 +1,13 @@
-import { Centrifuge, type Subscription, type PublicationContext } from "centrifuge";
+import {
+  Centrifuge,
+  type Subscription,
+  type PublicationContext,
+  type DisconnectedContext,
+  type ErrorContext,
+  type StateContext,
+  type SubscriptionErrorContext,
+  type UnsubscribedContext,
+} from "centrifuge";
 import { useAuthStore } from "../authStore";
 import {
   useCentrifugoStore,
@@ -6,31 +15,91 @@ import {
   type OrderCreatedEvent,
 } from "./centrifugoStore";
 import {
+  clearRealtimeTokenCache,
+  fetchCatalogSubscriptionToken,
   fetchOrdersSubscriptionToken,
   fetchRealtimeConnectionToken,
+  fetchRealtimeToken,
+  getCachedRealtimeTokenExpiresAt,
 } from "./realtimeTokenApi";
 
 export interface CentrifugoConfig {
   url?: string;
   minReconnectDelay?: number;
   maxReconnectDelay?: number;
-  getToken?: () => Promise<string> | string;
+  getToken?: (forceRefresh?: boolean) => Promise<string> | string;
   onToast?: (message: string, type?: "info" | "success" | "warning") => void;
 }
 
+export interface CatalogUpdatedEvent {
+  eventId?: string;
+  hotelId?: string;
+  type: "catalog.updated";
+  payload: Record<string, unknown>;
+}
+
 export const DEFAULT_CENTRIFUGO_URL = "ws://localhost:8000/connection/websocket";
+export const CENTRIFUGO_WS_PATH = "/connection/websocket";
 export const DEFAULT_MIN_RECONNECT_DELAY = 1000; // 1s
 export const DEFAULT_MAX_RECONNECT_DELAY = 10000; // 10s
+const PROACTIVE_REFRESH_BUFFER_MS = 35_000;
+const MAX_AUTH_RECOVERY_ATTEMPTS = 3;
+
+function isTokenAuthIssue(code?: number, message?: string): boolean {
+  if (code === 401 || code === 109 || code === 1 || code === 3014 || code === 2502) {
+    return true;
+  }
+  return typeof message === "string" && /401|expired|unauthorized/i.test(message);
+}
+
+function resolveWebSocketUrl(rawUrl: string): string {
+  if (!rawUrl.startsWith("/")) {
+    return rawUrl;
+  }
+  if (typeof window !== "undefined" && window.location?.host) {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${window.location.host}${rawUrl}`;
+  }
+  return rawUrl;
+}
+
+function getDefaultCentrifugoUrl(): string {
+  const envUrl =
+    typeof import.meta !== "undefined" ? import.meta.env?.VITE_CENTRIFUGO_URL : undefined;
+  if (envUrl) {
+    return resolveWebSocketUrl(envUrl);
+  }
+
+  const isViteDevBrowser =
+    typeof import.meta !== "undefined" &&
+    Boolean(import.meta.env?.DEV) &&
+    !import.meta.env?.VITEST &&
+    typeof window !== "undefined" &&
+    Boolean(window.location?.host) &&
+    !("__TAURI_INTERNALS__" in window);
+
+  if (isViteDevBrowser) {
+    return resolveWebSocketUrl(CENTRIFUGO_WS_PATH);
+  }
+
+  return DEFAULT_CENTRIFUGO_URL;
+}
 
 export class CentrifugoClientManager {
   private client: Centrifuge | null = null;
   private subscriptions: Map<string, Subscription> = new Map();
   private config: CentrifugoConfig;
   private onToastHandler?: (message: string, type?: "info" | "success" | "warning") => void;
+  private isManuallyDisconnected = false;
+  private tokenRefreshNeeded = false;
+  private unauthorizedRecoveryAttempts = 0;
+  private recoveryInFlight: Promise<void> | null = null;
+  private proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  private subRecoveryAttempts: Map<string, number> = new Map();
 
   constructor(config: CentrifugoConfig = {}) {
     this.config = {
-      url: config.url || (typeof import.meta !== "undefined" && import.meta.env?.VITE_CENTRIFUGO_URL) || DEFAULT_CENTRIFUGO_URL,
+      url: config.url ? resolveWebSocketUrl(config.url) : getDefaultCentrifugoUrl(),
       minReconnectDelay: config.minReconnectDelay ?? DEFAULT_MIN_RECONNECT_DELAY,
       maxReconnectDelay: config.maxReconnectDelay ?? DEFAULT_MAX_RECONNECT_DELAY,
       getToken: config.getToken || fetchRealtimeConnectionToken,
@@ -49,20 +118,105 @@ export class CentrifugoClientManager {
     this.onToastHandler = handler;
   }
 
+  private async fetchConnectionToken(forceRefresh = false): Promise<string> {
+    const shouldForce = forceRefresh || this.tokenRefreshNeeded;
+    this.tokenRefreshNeeded = false;
+
+    if (shouldForce && this.config.getToken === fetchRealtimeConnectionToken) {
+      clearRealtimeTokenCache();
+    }
+
+    const token = await this.config.getToken!(shouldForce);
+    return token;
+  }
+
+  private clearProactiveRefreshTimer(): void {
+    if (this.proactiveRefreshTimer !== null) {
+      clearTimeout(this.proactiveRefreshTimer);
+      this.proactiveRefreshTimer = null;
+    }
+  }
+
+  private scheduleProactiveTokenRefresh(): void {
+    this.clearProactiveRefreshTimer();
+
+    if (this.config.getToken !== fetchRealtimeConnectionToken) {
+      return;
+    }
+
+    const expiresAtMs = getCachedRealtimeTokenExpiresAt();
+    if (!expiresAtMs) {
+      return;
+    }
+
+    const delayMs = Math.max(1000, expiresAtMs - Date.now() - PROACTIVE_REFRESH_BUFFER_MS);
+    this.proactiveRefreshTimer = setTimeout(() => {
+      void this.refreshProactively();
+    }, delayMs);
+  }
+
+  private async refreshProactively(): Promise<void> {
+    if (this.isManuallyDisconnected || !useAuthStore.getState().accessToken) {
+      return;
+    }
+    try {
+      const pair = await fetchRealtimeToken(true);
+      this.client?.setToken(pair.connectionToken);
+      this.scheduleProactiveTokenRefresh();
+    } catch {
+      this.tokenRefreshNeeded = true;
+    }
+  }
+
+  private async recoverFromUnauthorizedDisconnect(): Promise<void> {
+    if (this.recoveryInFlight) {
+      return this.recoveryInFlight;
+    }
+
+    if (
+      this.isManuallyDisconnected ||
+      !useAuthStore.getState().accessToken ||
+      this.unauthorizedRecoveryAttempts >= MAX_AUTH_RECOVERY_ATTEMPTS
+    ) {
+      return;
+    }
+
+    this.unauthorizedRecoveryAttempts += 1;
+    this.recoveryInFlight = (async () => {
+      try {
+        clearRealtimeTokenCache();
+        const freshToken = await this.fetchConnectionToken(true);
+        if (!freshToken || this.isManuallyDisconnected || !this.client) {
+          return;
+        }
+        this.client.setToken(freshToken);
+        this.client.connect();
+        this.subscriptions.forEach((sub) => {
+          if (sub.state === "unsubscribed") {
+            sub.subscribe();
+          }
+        });
+      } catch {
+        // Leave client disconnected if backend rejects token renewal permanently.
+      } finally {
+        this.recoveryInFlight = null;
+      }
+    })();
+
+    return this.recoveryInFlight;
+  }
+
   private initClient(): Centrifuge {
-    const { url, minReconnectDelay, maxReconnectDelay, getToken } = this.config;
+    const { url, minReconnectDelay, maxReconnectDelay } = this.config;
 
     this.client = new Centrifuge(url!, {
       minReconnectDelay,
       maxReconnectDelay,
-      getToken: async () => {
-        try {
-          const token = await getToken!();
-          return token;
-        } catch {
-          return "";
-        }
-      },
+      getToken: async () => this.fetchConnectionToken(false),
+    });
+
+    this.client.on("state", (ctx: StateContext) => {
+      this.updateStatus(ctx.newState);
     });
 
     this.client.on("connecting", () => {
@@ -70,11 +224,30 @@ export class CentrifugoClientManager {
     });
 
     this.client.on("connected", () => {
+      this.unauthorizedRecoveryAttempts = 0;
       this.updateStatus("connected");
+      this.scheduleProactiveTokenRefresh();
     });
 
-    this.client.on("disconnected", () => {
+    this.client.on("error", (ctx: ErrorContext) => {
+      if (isTokenAuthIssue(ctx.error?.code, ctx.error?.message)) {
+        this.tokenRefreshNeeded = true;
+        clearRealtimeTokenCache();
+      }
+    });
+
+    this.client.on("disconnected", (ctx: DisconnectedContext) => {
+      this.clearProactiveRefreshTimer();
       this.updateStatus("disconnected");
+
+      if (
+        !this.isManuallyDisconnected &&
+        isTokenAuthIssue(ctx.code, ctx.reason) &&
+        useAuthStore.getState().accessToken
+      ) {
+        this.tokenRefreshNeeded = true;
+        void this.recoverFromUnauthorizedDisconnect();
+      }
     });
 
     return this.client;
@@ -85,14 +258,21 @@ export class CentrifugoClientManager {
   }
 
   public connect(): void {
+    this.isManuallyDisconnected = false;
     const client = this.getClient();
     client.connect();
   }
 
   public disconnect(): void {
+    this.isManuallyDisconnected = true;
+    this.clearProactiveRefreshTimer();
+    this.unauthorizedRecoveryAttempts = 0;
+    this.subRecoveryAttempts.clear();
+
     if (this.client) {
       this.subscriptions.forEach((sub) => {
         sub.unsubscribe();
+        this.client?.removeSubscription(sub);
       });
       this.subscriptions.clear();
       this.client.disconnect();
@@ -112,28 +292,119 @@ export class CentrifugoClientManager {
     return tenantId ? `hotel:${tenantId}:catalog` : "catalog";
   }
 
+  private getOrCreateSubscription(
+    channel: string,
+    getToken: (forceRefresh?: boolean) => Promise<string>,
+    onPublication: (ctx: PublicationContext) => void,
+  ): Subscription {
+    const client = this.getClient();
+    let sub = this.subscriptions.get(channel) ?? client.getSubscription(channel) ?? undefined;
+
+    if (!sub) {
+      let forceSubRefresh = false;
+      sub = client.newSubscription(channel, {
+        getToken: async () => {
+          const force = forceSubRefresh;
+          forceSubRefresh = false;
+          if (force) {
+            clearRealtimeTokenCache();
+          }
+          return getToken(force);
+        },
+      });
+      sub.on("publication", onPublication);
+      sub.on("subscribed", () => {
+        this.subRecoveryAttempts.set(channel, 0);
+      });
+      sub.on("error", (ctx: SubscriptionErrorContext) => {
+        if (isTokenAuthIssue(ctx.error?.code, ctx.error?.message)) {
+          forceSubRefresh = true;
+          clearRealtimeTokenCache();
+        }
+      });
+      sub.on("unsubscribed", (ctx: UnsubscribedContext) => {
+        if (
+          !this.isManuallyDisconnected &&
+          isTokenAuthIssue(ctx.code, ctx.reason) &&
+          useAuthStore.getState().accessToken
+        ) {
+          const attempts = this.subRecoveryAttempts.get(channel) ?? 0;
+          if (attempts < MAX_AUTH_RECOVERY_ATTEMPTS) {
+            this.subRecoveryAttempts.set(channel, attempts + 1);
+            forceSubRefresh = true;
+            clearRealtimeTokenCache();
+            sub?.subscribe();
+          }
+        }
+      });
+    }
+
+    this.subscriptions.set(channel, sub);
+    if (sub.state === "unsubscribed") {
+      sub.subscribe();
+    }
+
+    return sub;
+  }
+
   public subscribeToOrders(
     channelOverride?: string,
     onOrder?: (event: OrderCreatedEvent) => void,
   ): Subscription {
     const channel = this.getChannelName(channelOverride);
-    const client = this.getClient();
+    return this.getOrCreateSubscription(channel, fetchOrdersSubscriptionToken, (ctx) => {
+      this.handleOrderPublication(ctx.data, onOrder);
+    });
+  }
 
-    let sub = this.subscriptions.get(channel);
-    if (!sub) {
-      sub = client.newSubscription(channel, {
-        getToken: fetchOrdersSubscriptionToken,
-      });
-      this.subscriptions.set(channel, sub);
+  public subscribeToCatalog(
+    channelOverride?: string,
+    onCatalogUpdated?: (event: CatalogUpdatedEvent) => void,
+  ): Subscription {
+    const channel = this.getCatalogChannelName(channelOverride);
+    return this.getOrCreateSubscription(channel, fetchCatalogSubscriptionToken, (ctx) => {
+      this.handleCatalogPublication(ctx.data, onCatalogUpdated);
+    });
+  }
 
-      sub.on("publication", (ctx: PublicationContext) => {
-        this.handleOrderPublication(ctx.data, onOrder);
-      });
+  public handleCatalogPublication(
+    data: unknown,
+    onCatalogUpdated?: (event: CatalogUpdatedEvent) => void,
+  ): CatalogUpdatedEvent | null {
+    if (!data || typeof data !== "object") return null;
 
-      sub.subscribe();
+    const raw = data as Record<string, unknown>;
+    const rawType =
+      typeof raw.type === "string"
+        ? raw.type
+        : typeof raw.event === "string"
+          ? raw.event
+          : undefined;
+
+    if (rawType && rawType.toLowerCase() !== "catalog.updated") {
+      return null;
     }
 
-    return sub;
+    const activeTenantId = useAuthStore.getState().tenantId;
+    const eventHotelId = typeof raw.hotelId === "string" ? raw.hotelId : undefined;
+    if (eventHotelId && activeTenantId && eventHotelId !== activeTenantId) {
+      return null;
+    }
+
+    const payload =
+      raw.payload && typeof raw.payload === "object" && !Array.isArray(raw.payload)
+        ? (raw.payload as Record<string, unknown>)
+        : raw;
+
+    const event: CatalogUpdatedEvent = {
+      eventId: typeof raw.eventId === "string" ? raw.eventId : undefined,
+      hotelId: eventHotelId,
+      type: "catalog.updated",
+      payload,
+    };
+
+    onCatalogUpdated?.(event);
+    return event;
   }
 
   public handleOrderPublication(
