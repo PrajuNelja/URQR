@@ -45,6 +45,43 @@ export const DEFAULT_MAX_RECONNECT_DELAY = 10000; // 10s
 const PROACTIVE_REFRESH_BUFFER_MS = 35_000;
 const MAX_AUTH_RECOVERY_ATTEMPTS = 3;
 
+function unwrapTenantEnvelope(data: unknown): {
+  raw: Record<string, unknown>;
+  payload: Record<string, unknown>;
+  eventType?: string;
+  eventId?: string;
+  hotelId?: string;
+} | null {
+  if (!data || typeof data !== "object") return null;
+
+  const raw = data as Record<string, unknown>;
+  const activeTenantId = useAuthStore.getState().tenantId;
+  const eventHotelId = typeof raw.hotelId === "string" ? raw.hotelId : undefined;
+  if (eventHotelId && activeTenantId && eventHotelId !== activeTenantId) {
+    return null;
+  }
+
+  const eventType =
+    typeof raw.type === "string"
+      ? raw.type
+      : typeof raw.event === "string"
+        ? raw.event
+        : undefined;
+
+  const payload =
+    raw.payload && typeof raw.payload === "object" && !Array.isArray(raw.payload)
+      ? (raw.payload as Record<string, unknown>)
+      : raw;
+
+  return {
+    raw,
+    payload,
+    eventType,
+    eventId: typeof raw.eventId === "string" ? raw.eventId : undefined,
+    hotelId: eventHotelId,
+  };
+}
+
 function isTokenAuthIssue(code?: number, message?: string): boolean {
   if (code === 401 || code === 109 || code === 1 || code === 3014 || code === 2502) {
     return true;
@@ -371,36 +408,18 @@ export class CentrifugoClientManager {
     data: unknown,
     onCatalogUpdated?: (event: CatalogUpdatedEvent) => void,
   ): CatalogUpdatedEvent | null {
-    if (!data || typeof data !== "object") return null;
+    const envelope = unwrapTenantEnvelope(data);
+    if (!envelope) return null;
 
-    const raw = data as Record<string, unknown>;
-    const rawType =
-      typeof raw.type === "string"
-        ? raw.type
-        : typeof raw.event === "string"
-          ? raw.event
-          : undefined;
-
-    if (rawType && rawType.toLowerCase() !== "catalog.updated") {
+    if (envelope.eventType && envelope.eventType.toLowerCase() !== "catalog.updated") {
       return null;
     }
-
-    const activeTenantId = useAuthStore.getState().tenantId;
-    const eventHotelId = typeof raw.hotelId === "string" ? raw.hotelId : undefined;
-    if (eventHotelId && activeTenantId && eventHotelId !== activeTenantId) {
-      return null;
-    }
-
-    const payload =
-      raw.payload && typeof raw.payload === "object" && !Array.isArray(raw.payload)
-        ? (raw.payload as Record<string, unknown>)
-        : raw;
 
     const event: CatalogUpdatedEvent = {
-      eventId: typeof raw.eventId === "string" ? raw.eventId : undefined,
-      hotelId: eventHotelId,
+      eventId: envelope.eventId,
+      hotelId: envelope.hotelId,
       type: "catalog.updated",
-      payload,
+      payload: envelope.payload,
     };
 
     onCatalogUpdated?.(event);
@@ -411,16 +430,62 @@ export class CentrifugoClientManager {
     data: unknown,
     onOrder?: (event: OrderCreatedEvent) => void,
   ): OrderCreatedEvent | null {
-    if (!data || typeof data !== "object") return null;
+    const envelope = unwrapTenantEnvelope(data);
+    if (!envelope) return null;
 
-    const raw = data as Record<string, unknown>;
-    const orderId = String(raw.orderId || raw.id || `order-${Date.now()}`);
-    const orderNumber = raw.orderNumber ? String(raw.orderNumber) : undefined;
-    const tableNumber = raw.tableNumber !== undefined ? (raw.tableNumber as string | number) : undefined;
-    const itemsCount = typeof raw.itemsCount === "number" ? raw.itemsCount : Array.isArray(raw.items) ? raw.items.length : undefined;
-    const totalAmount = Number(raw.grandTotal ?? raw.totalAmount ?? raw.total ?? 0);
-    const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString();
-    const status = typeof raw.status === "string" ? raw.status : "CREATED";
+    const { raw, payload, eventType } = envelope;
+    const normalizedType = eventType?.toLowerCase();
+
+    const orderId = String(
+      payload.orderId ?? payload.id ?? raw.orderId ?? raw.id ?? `order-${Date.now()}`,
+    );
+    const orderNumberRaw = payload.orderNumber ?? raw.orderNumber;
+    const orderNumber = orderNumberRaw ? String(orderNumberRaw) : undefined;
+    const tableNumberRaw = payload.tableNumber ?? raw.tableNumber;
+    const tableNumber =
+      tableNumberRaw !== undefined ? (tableNumberRaw as string | number) : undefined;
+    const itemsCount =
+      typeof payload.itemsCount === "number"
+        ? payload.itemsCount
+        : typeof payload.itemCount === "number"
+          ? payload.itemCount
+          : typeof raw.itemsCount === "number"
+            ? raw.itemsCount
+            : Array.isArray(payload.items)
+              ? payload.items.length
+              : undefined;
+
+    const rawAmount =
+      payload.grandTotal ??
+      payload.totalAmount ??
+      payload.total ??
+      payload.amount ??
+      raw.grandTotal ??
+      raw.totalAmount ??
+      raw.total ??
+      0;
+    const parsedAmount = Number(rawAmount);
+    const totalAmount = Number.isFinite(parsedAmount) ? parsedAmount : 0;
+
+    const createdAt =
+      typeof payload.createdAt === "string"
+        ? payload.createdAt
+        : typeof raw.createdAt === "string"
+          ? raw.createdAt
+          : new Date().toISOString();
+
+    const rawStatus = payload.status ?? raw.status;
+    const status =
+      typeof rawStatus === "string"
+        ? rawStatus
+        : normalizedType === "order.paid"
+          ? "PAID"
+          : "CREATED";
+
+    const paymentMethodRaw = payload.paymentMethod ?? payload.method;
+    const paymentMethod =
+      typeof paymentMethodRaw === "string" ? paymentMethodRaw : undefined;
+    const reason = typeof payload.reason === "string" ? payload.reason : undefined;
 
     const event: OrderCreatedEvent = {
       orderId,
@@ -430,6 +495,9 @@ export class CentrifugoClientManager {
       totalAmount,
       createdAt,
       status,
+      ...(normalizedType ? { eventType: normalizedType } : {}),
+      ...(paymentMethod ? { paymentMethod } : {}),
+      ...(reason ? { reason } : {}),
     };
 
     // Update global store
@@ -441,10 +509,20 @@ export class CentrifugoClientManager {
     // Trigger instant visual toast notification
     const displayNum = event.orderNumber || event.orderId.slice(-6);
     const tableInfo = event.tableNumber ? ` (Table ${event.tableNumber})` : "";
-    const toastMsg = `New Order #${displayNum}${tableInfo} • ₹${event.totalAmount.toFixed(2)}`;
-    
+    let toastMsg = `New Order #${displayNum}${tableInfo} • ₹${event.totalAmount.toFixed(2)}`;
+    let toastType: "info" | "success" | "warning" = "info";
+
+    if (normalizedType === "order.paid") {
+      const methodSuffix = event.paymentMethod ? ` (${event.paymentMethod})` : "";
+      toastMsg = `Order #${displayNum} Paid${methodSuffix} • ₹${event.totalAmount.toFixed(2)}`;
+      toastType = "success";
+    } else if (normalizedType === "order.status_changed") {
+      toastMsg = `Order #${displayNum} Status: ${event.status}`;
+      toastType = event.status?.toUpperCase() === "CANCELLED" ? "warning" : "info";
+    }
+
     if (this.onToastHandler) {
-      this.onToastHandler(toastMsg, "info");
+      this.onToastHandler(toastMsg, toastType);
     }
 
     return event;

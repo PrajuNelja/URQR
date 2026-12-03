@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type {} from "../../../../AppRouter";
 import { usePosLayout, usePosPageHeader } from "../../../../components/Layout/PosLayoutContext";
+import { useAuthStore } from "../../../../lib/authStore";
 import { DashboardKpiGrid } from "../../../../components/Dashboard/DashboardKpiGrid";
 import { DashboardBreakdown } from "../../../../components/Dashboard/DashboardBreakdown";
 import { DashboardOrdersTable } from "../../../../components/Dashboard/DashboardOrdersTable";
@@ -17,8 +19,9 @@ import {
   istDateRangeToUtcInstants,
 } from "../../Types/Orders";
 import { getOrders } from "./ordersApi";
-import { useOrdersList } from "./useOrders";
+import { getOrderDetailQueryKey, useOrdersList } from "./useOrders";
 import { useCatalogSync } from "../../Hooks/useCatalogSync";
+import { useCentrifugo } from "../../Hooks/useCentrifugo";
 import {
   getAnalyticsErrorMessage,
   useAnalyticsSummary,
@@ -41,6 +44,16 @@ export default function Dashboard() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const tenantId = useAuthStore((state) => state.tenantId);
+
+  useCentrifugo({
+    onOrderStatusChanged: (event) => {
+      void queryClient.invalidateQueries({
+        queryKey: getOrderDetailQueryKey(tenantId, event.orderId),
+      });
+    },
+  });
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
