@@ -23,13 +23,24 @@ export interface PosSidebarProps {
 
 }
 
+function getUserInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
 export function PosSidebar({
   collapsed = false,
 }: PosSidebarProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const clearAuth = useAuthStore((state) => state.clearAuth);
-  const userRole = useAuthStore((state) => state.user?.role);
+  const user = useAuthStore((state) => state.user);
+  const userRole = user?.role;
   const normalizedRole = userRole?.trim().toUpperCase();
   const isManager =
     normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
@@ -110,6 +121,30 @@ export function PosSidebar({
           )}
         </nav>
         <div className="dashboard-sidebar-footer">
+          {user && (
+            <div
+              className="dashboard-sidebar-identity flex items-center gap-3 px-2 pb-3"
+              aria-label={`Logged in as ${user.name}`}
+              title={`${user.name} (${user.role})`}
+              data-testid="manager-identity-badge"
+            >
+              <div
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-alt text-xs font-bold tracking-wide text-primary"
+                aria-hidden="true"
+              >
+                {getUserInitials(user.name)}
+              </div>
+              <div className="dashboard-sidebar-identity-text min-w-0 flex-1">
+                <div className="truncate text-[13px] font-semibold leading-tight text-text">
+                  {user.name}
+                </div>
+                <div className="truncate text-[11px] font-medium uppercase tracking-wide text-text-secondary">
+                  {user.role}
+                </div>
+              </div>
+            </div>
+          )}
+
           <Button
             variant="ghost"
             fullWidth

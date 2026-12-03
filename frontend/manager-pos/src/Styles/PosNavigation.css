@@ -203,6 +203,10 @@
 }
 .dashboard-shell--collapsed .dashboard-nav-link,
 .dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-nav-link { justify-content: center; padding: 0; gap: 0; }
+.dashboard-shell--collapsed .dashboard-sidebar-identity,
+.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-sidebar-identity { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
+.dashboard-shell--collapsed .dashboard-sidebar-identity-text,
+.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-sidebar-identity-text { display: none; }
 .dashboard-shell--collapsed .dashboard-logout-button > span,
 .dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-logout-button > span { display: none; }
 .dashboard-sidebar .dashboard-logout-button { justify-content: flex-start; padding: 0 12px; gap: 12px; }
@@ -211,6 +215,8 @@
 @media (max-width: 760px) {
   .dashboard-sidebar .dashboard-nav-link,
   .dashboard-sidebar .dashboard-logout-button { justify-content: center; padding: 0; gap: 0; }
+  .dashboard-sidebar .dashboard-sidebar-identity { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
+  .dashboard-sidebar .dashboard-sidebar-identity-text { display: none; }
   .dashboard-sidebar .dashboard-logout-button > span { display: none; }
 }
 

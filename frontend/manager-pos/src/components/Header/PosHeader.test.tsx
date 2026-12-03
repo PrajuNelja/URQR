@@ -47,7 +47,7 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
     );
   };
 
-  it("renders live authenticated manager name and role badge", () => {
+  it("does not render manager identity badge in PosHeader (moved to PosSidebar)", () => {
     useAuthStore.setState({
       user: { id: "u-101", name: "pos_manager_1", role: "MANAGER" },
       tenantId: "hotel-uuid-1",
@@ -56,10 +56,7 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
 
     renderHeader();
 
-    const badge = screen.getByTestId("manager-identity-badge");
-    expect(badge).toBeDefined();
-    expect(badge.textContent).toContain("pos_manager_1");
-    expect(badge.textContent).toContain("MANAGER");
+    expect(screen.queryByTestId("manager-identity-badge")).toBeNull();
   });
 
   it("fetches and displays dynamic hotel name from /api/v1/hotel", async () => {

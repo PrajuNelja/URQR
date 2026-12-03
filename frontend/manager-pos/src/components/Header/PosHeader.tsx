@@ -17,9 +17,7 @@ import { NetworkStatusPill } from "./NetworkStatusPill";
 import { CurrentDatePill } from "./CurrentDatePill";
 import { CentrifugoStatusPill } from "./CentrifugoStatusPill";
 import { PwaInstallPill } from "./PwaInstallPill";
-import { useAuthStore } from "../../lib/authStore";
 import { useHotelProfile } from "../../lib/useHotelProfile";
-import { User } from "lucide-react";
 
 import "../../Styles/PosNavigation.css";
 
@@ -254,10 +252,9 @@ export function PosHeader({
   };
 
   // ==========================================
-  // AUTH & HOTEL PROFILE
+  // HOTEL PROFILE
   // ==========================================
 
-  const user = useAuthStore((state) => state.user);
   const { hotelName } = useHotelProfile();
 
   // ==========================================
@@ -384,20 +381,6 @@ export function PosHeader({
 
       actions={
         <div className="urqr-billing-header-actions flex items-center gap-2">
-          {user && (
-            <div
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-alt border border-border text-xs text-text font-medium"
-              aria-label={`Logged in as ${user.name}`}
-              data-testid="manager-identity-badge"
-            >
-              <User className="h-3.5 w-3.5 text-text-secondary" aria-hidden="true" />
-              <span className="font-semibold text-text">{user.name}</span>
-              <span className="text-[10px] uppercase tracking-wider text-text-secondary bg-surface px-1.5 py-0.5 rounded border border-border">
-                {user.role}
-              </span>
-            </div>
-          )}
-
           <PwaInstallPill />
 
           <CentrifugoStatusPill />
