@@ -45,21 +45,6 @@ export function useAutoReceiptPrint() {
       paymentMethod: string = receipt.paymentMethod
     ): Promise<void> => {
       // ======================================
-      // DEVELOPMENT DEBUGGING
-      // ======================================
-
-      if (import.meta.env.DEV) {
-        console.log(
-          "[PRINT] Automatic receipt hook executed"
-        );
-
-        console.log(
-          "[PRINT] Order ID:",
-          receipt.orderId
-        );
-      }
-
-      // ======================================
       // VALIDATE RECEIPT
       // ======================================
 
@@ -83,12 +68,6 @@ export function useAutoReceiptPrint() {
           .toUpperCase()
           .includes("DEMO-")
       ) {
-        if (import.meta.env.DEV) {
-          console.log(
-            "[PRINT] Demo order - physical printing skipped"
-          );
-        }
-
         info(
           "Demo checkout completed. Physical printing skipped."
         );
@@ -106,12 +85,6 @@ export function useAutoReceiptPrint() {
         return;
       }
       if (!isTauriRuntime()) {
-        if (import.meta.env.DEV) {
-          console.log(
-            "[PRINT] Browser environment detected"
-          );
-        }
-
         info(
           "Order confirmed. Thermal printing requires the URQR desktop application."
         );
@@ -163,23 +136,11 @@ export function useAutoReceiptPrint() {
         // CONNECT PRINTER BRIDGE
         // ====================================
 
-        if (import.meta.env.DEV) {
-          console.log(
-            "[PRINT] Connecting to URQR Bridge"
-          );
-        }
-
         await bridgeClient.connect();
 
         // ====================================
         // SEND PRINT REQUEST
         // ====================================
-
-        if (import.meta.env.DEV) {
-          console.log(
-            "[PRINT] Sending automatic print request"
-          );
-        }
 
         const printRequest = {
           ...request,
@@ -191,18 +152,6 @@ export function useAutoReceiptPrint() {
 
         const status =
           response.status.trim().toUpperCase();
-
-        if (import.meta.env.DEV) {
-          console.log(
-            "[PRINT] Bridge status:",
-            status
-          );
-
-          console.log(
-            "[PRINT] Request successful:",
-            response.success
-          );
-        }
 
         // ====================================
         // PRINT REQUEST FAILURE

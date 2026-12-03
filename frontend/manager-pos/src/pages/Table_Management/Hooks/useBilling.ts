@@ -746,17 +746,6 @@ export const useBilling = () => {
           return "buffered";
         }
         // ====================================
-        // RECORD CHECKOUT START TIME
-        // ====================================
-
-
-        if (import.meta.env.DEV) {
-          console.log(
-            "[CHECKOUT] Submitting order"
-          );
-        }
-
-        // ====================================
         // POST ORDER REQUEST
         // ====================================
 
@@ -798,22 +787,6 @@ export const useBilling = () => {
           checkoutLock.current = false;
           clearCart();
           return "buffered";
-        }
-
-        // ====================================
-        // CHECKOUT SUCCESS DEBUGGING
-        // ====================================
-
-        if (import.meta.env.DEV) {
-          console.log(
-            "[CHECKOUT] Order confirmed:",
-            result.orderNumber
-          );
-
-          console.log(
-            "[CHECKOUT] Is demo order:",
-            result.demo
-          );
         }
 
         if (result.demo === false) {
@@ -911,13 +884,6 @@ export const useBilling = () => {
         // clicks the View Receipt button.
 
         setIsReceiptOpen(false);
-
-        if (import.meta.env.DEV) {
-          console.log(
-            "[PRINT] Receipt generated:",
-            newReceipt.orderId
-          );
-        }
 
         // ====================================
         // RESET CHECKOUT STATE
