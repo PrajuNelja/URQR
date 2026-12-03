@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import axios from "axios";
 import type {} from "../../../../AppRouter";
 import { usePosLayout, usePosPageHeader } from "../../../../components/Layout/PosLayoutContext";
 import { useAuthStore } from "../../../../lib/authStore";
@@ -10,14 +11,23 @@ import { DashboardOrdersTable } from "../../../../components/Dashboard/Dashboard
 import { DashboardOrderDrawer } from "../../../../components/Dashboard/DashboardOrderDrawer";
 import { DashboardDateRangeFilter } from "../../../../components/Dashboard/DashboardDateRangeFilter";
 import { downloadDashboardOrdersCsv } from "../../../../components/Dashboard/DashboardOrdersExport";
+import {
+  OrderCancelModal,
+  type OrderCancelPayload,
+} from "../../../../components/Dashboard/OrderCancelModal";
+import { useNotification } from "../../../../components/Notification/useNotification";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
+import { useCentrifugoStore } from "../../../../lib/centrifugo/centrifugoStore";
+import { DASHBOARD_QUERY_KEY } from "../../../../queryClient";
 import {
   formatInr,
   formatIstDate,
   formatIstTime,
   getTodayIstDate,
   istDateRangeToUtcInstants,
+  type OrderView,
 } from "../../Types/Orders";
+import { cancelOrder } from "../Billing/orderApi";
 import { getOrders } from "./ordersApi";
 import { getOrderDetailQueryKey, useOrdersList } from "./useOrders";
 import { useCatalogSync } from "../../Hooks/useCatalogSync";
@@ -44,8 +54,10 @@ export default function Dashboard() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [cancellingOrder, setCancellingOrder] = useState<OrderView | null>(null);
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
+  const notification = useNotification();
 
   useCentrifugo({
     onOrderStatusChanged: (event) => {
@@ -128,6 +140,83 @@ export default function Dashboard() {
     setSelectedOrderId(orderId);
     setDrawerOpen(true);
   };
+
+  const cancelMutation = useMutation({
+    mutationFn: async ({
+      order,
+      payload,
+    }: {
+      order: OrderView;
+      payload: OrderCancelPayload;
+    }) => {
+      const combinedReason = payload.notes
+        ? `${payload.reason} - ${payload.notes}`.slice(0, 500)
+        : payload.reason;
+      const refundConfirmed =
+        order.paymentStatus === "PAID" || order.paymentStatus === "PARTIAL";
+      return cancelOrder(order.id, combinedReason, refundConfirmed);
+    },
+    onSuccess: (cancelledOrder) => {
+      const tenantKey = tenantId ?? "anonymous";
+      setCancellingOrder(null);
+      void queryClient.invalidateQueries({
+        queryKey: [...DASHBOARD_QUERY_KEY, "orders", tenantKey],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [...DASHBOARD_QUERY_KEY, "summary", tenantKey],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: getOrderDetailQueryKey(tenantId, cancelledOrder.id),
+      });
+      notification.success(`Order ${cancelledOrder.orderNumber} cancelled.`);
+    },
+    onError: (err) => {
+      let message = "Unable to cancel order. Please try again.";
+      if (axios.isAxiosError(err)) {
+        const apiMessage = (err.response?.data as { message?: unknown } | undefined)
+          ?.message;
+        if (typeof apiMessage === "string" && apiMessage.trim().length > 0) {
+          message = apiMessage;
+        } else if (err.response?.status === 403) {
+          message = "Only a manager can cancel orders.";
+        } else if (err.response?.status === 409) {
+          message = "Order is already cancelled or cannot be modified.";
+        }
+      } else if (err instanceof Error && err.message) {
+        message = err.message;
+      }
+      notification.error(message);
+    },
+  });
+
+  useEffect(() => {
+    let prevLastOrder = useCentrifugoStore.getState().lastOrder;
+
+    const unsubscribe = useCentrifugoStore.subscribe((state) => {
+      const nextOrder = state.lastOrder;
+      if (!nextOrder || nextOrder === prevLastOrder) {
+        return;
+      }
+      prevLastOrder = nextOrder;
+
+      if (nextOrder.status?.toUpperCase() === "CANCELLED" && nextOrder.orderId) {
+        const tenantKey = tenantId ?? "anonymous";
+        void queryClient.invalidateQueries({
+          queryKey: [...DASHBOARD_QUERY_KEY, "orders", tenantKey],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: [...DASHBOARD_QUERY_KEY, "summary", tenantKey],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: getOrderDetailQueryKey(tenantId, nextOrder.orderId),
+        });
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [queryClient, tenantId]);
 
   const handleExportReport = async () => {
     if (exporting) return;
@@ -281,6 +370,23 @@ export default function Dashboard() {
         orderId={selectedOrderId}
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
+        onCancelClick={(order) => setCancellingOrder(order)}
+      />
+
+      {/* ================= ORDER CANCELLATION MODAL ================= */}
+      <OrderCancelModal
+        isOpen={Boolean(cancellingOrder)}
+        onClose={() => {
+          if (!cancelMutation.isPending) {
+            setCancellingOrder(null);
+          }
+        }}
+        orderNumber={cancellingOrder?.orderNumber ?? null}
+        isSubmitting={cancelMutation.isPending}
+        onConfirm={(payload) => {
+          if (!cancellingOrder) return;
+          cancelMutation.mutate({ order: cancellingOrder, payload });
+        }}
       />
     </>
   );
