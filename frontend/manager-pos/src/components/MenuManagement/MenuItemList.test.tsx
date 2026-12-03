@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { MenuItemList, type MenuItemListItem } from "./MenuItemList";
@@ -503,5 +503,77 @@ describe("MenuItemList", () => {
     expect(screen.getByTestId("menu-item-status-item-1")).toHaveTextContent(
       "OUT OF STOCK"
     );
+  });
+
+  it("renders Add First Item CTA when empty without search query, expands without inner table scroll, and tints sold-out rows", () => {
+    const onAddItem = vi.fn();
+    const { rerender } = render(
+      <MenuItemList
+        items={[]}
+        selectedCategoryId="cat-empty"
+        showToolbar={false}
+        showMetaBadges={false}
+        onAddItem={onAddItem}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onToggleAvailability={vi.fn()}
+      />
+    );
+
+    const addFirstBtn = screen.getByRole("button", { name: "Add First Item" });
+    fireEvent.click(addFirstBtn);
+    expect(onAddItem).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <MenuItemList
+        items={sampleItems}
+        selectedCategoryId="all"
+        showToolbar={false}
+        showMetaBadges={false}
+        onAddItem={onAddItem}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onToggleAvailability={vi.fn()}
+      />
+    );
+
+    const tableWrapper = document.querySelector("table")?.parentElement;
+    expect(tableWrapper?.className).not.toContain("overflow-y-auto");
+    expect(tableWrapper?.className).not.toContain("max-h-[calc(100vh-310px)]");
+    expect(tableWrapper?.className).toContain("[&>table]:table-auto");
+
+    const soldOutRow = screen.getByText("Crispy Corn").closest("tr");
+    expect(soldOutRow?.className).toContain("pos-menu-row--out-of-stock");
+
+    rerender(
+      <MenuItemList
+        items={[
+          {
+            ...sampleItems[0],
+            imageUrl: "data:image/png;base64,iVBORw0KGgo=",
+          },
+        ]}
+        selectedCategoryId="all"
+        showToolbar={false}
+        showMetaBadges={false}
+        onAddItem={onAddItem}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onToggleAvailability={vi.fn()}
+      />
+    );
+
+    const thumbnailImg = screen.getByRole("img", { name: "Paneer Tikka" });
+    expect(thumbnailImg.className).toContain("object-cover");
+    expect(thumbnailImg.className).toContain("object-center");
+    expect(thumbnailImg.parentElement?.className).toContain("w-14");
+    expect(thumbnailImg.parentElement?.className).toContain("h-14");
+
+    const categoryHeader = screen.getByRole("columnheader", { name: "Category" });
+    expect(categoryHeader.className).toContain("text-center");
+    const categoryBadge = screen.getByText("Starters").closest("span[title]");
+    expect(categoryBadge?.className).toContain("w-[116px]");
+    expect(categoryBadge?.className).toContain("rounded-full");
+    expect(categoryBadge?.className).toContain("mx-auto");
   });
 });

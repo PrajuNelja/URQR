@@ -5,6 +5,10 @@ import {
   type CentrifugoStatus,
   type OrderCreatedEvent,
 } from "./centrifugoStore";
+import {
+  fetchOrdersSubscriptionToken,
+  fetchRealtimeConnectionToken,
+} from "./realtimeTokenApi";
 
 export interface CentrifugoConfig {
   url?: string;
@@ -29,10 +33,7 @@ export class CentrifugoClientManager {
       url: config.url || (typeof import.meta !== "undefined" && import.meta.env?.VITE_CENTRIFUGO_URL) || DEFAULT_CENTRIFUGO_URL,
       minReconnectDelay: config.minReconnectDelay ?? DEFAULT_MIN_RECONNECT_DELAY,
       maxReconnectDelay: config.maxReconnectDelay ?? DEFAULT_MAX_RECONNECT_DELAY,
-      getToken: config.getToken || (() => {
-        const token = useAuthStore.getState().accessToken;
-        return token || "";
-      }),
+      getToken: config.getToken || fetchRealtimeConnectionToken,
     };
     this.onToastHandler = config.onToast;
   }
@@ -120,7 +121,9 @@ export class CentrifugoClientManager {
 
     let sub = this.subscriptions.get(channel);
     if (!sub) {
-      sub = client.newSubscription(channel);
+      sub = client.newSubscription(channel, {
+        getToken: fetchOrdersSubscriptionToken,
+      });
       this.subscriptions.set(channel, sub);
 
       sub.on("publication", (ctx: PublicationContext) => {

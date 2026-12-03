@@ -144,6 +144,20 @@ describe("Day 9: /pos/menu route guard, split-pane integration, live sync, 409 &
       expect(screen.getByRole("tab", { name: /Mocktails/i })).toHaveAttribute("aria-selected", "true");
     });
     expect(screen.getByText("No menu items in this category")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add First Item" }));
+    expect(screen.getByRole("form", { name: "Add Menu Item Form" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // Rename selected category -> updates tab label in place
+    fireEvent.click(screen.getByRole("button", { name: "Edit Mocktails" }));
+    expect(screen.getByRole("heading", { name: "Edit Category" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Category Name/i), {
+      target: { value: "Zero-Proof" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save Category/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /Zero-Proof/i })).toHaveAttribute("aria-selected", "true");
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Add Item" }));
     expect(screen.getByRole("form", { name: "Add Menu Item Form" })).toBeInTheDocument();
@@ -340,5 +354,138 @@ describe("Day 9: /pos/menu route guard, split-pane integration, live sync, 409 &
     await waitFor(() => {
       expect(screen.getByText("Roasted Tomato Soup")).toBeInTheDocument();
     });
+  }, 15000);
+
+  it("renames an active category via PATCH /api/v1/menu/categories/{id} and refreshes tabs", async () => {
+    const categories = [{ id: "cat-1", name: "Soups", active: true }];
+    const items = [
+      {
+        id: "item-1",
+        categoryId: "cat-1",
+        categoryName: "Soups",
+        name: "Truffle Mushroom Soup",
+        price: 120,
+        available: true,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        vatRate: 0,
+        discountPercent: 0,
+      },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+        if (
+          url === "/api/v1/menu/categories/cat-1" &&
+          init?.method === "PATCH"
+        ) {
+          const body = JSON.parse(String(init.body)) as { name: string };
+          categories[0] = { ...categories[0], name: body.name };
+          items[0] = { ...items[0], categoryName: body.name };
+          return { ok: true, status: 200, json: async () => categories[0] };
+        }
+        if (url.startsWith("/api/v1/menu/categories")) {
+          return { ok: true, status: 200, json: async () => [...categories] };
+        }
+        return { ok: true, status: 200, json: async () => [...items] };
+      }),
+    );
+
+    await renderAppAt("/pos/menu", {
+      accessToken: "manager-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-1", name: "Manager", role: "MANAGER" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: /Soups/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Soups/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Soups" }));
+    fireEvent.change(screen.getByLabelText(/Category Name/i), {
+      target: { value: "Hot Soups" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Save Category/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("tab", { name: /Hot Soups/i }),
+      ).toHaveAttribute("aria-selected", "true");
+    });
+  }, 15000);
+
+  it("displays dynamic item counts in All Dishes trigger pill and dietary dropdown options and filters table on apply", async () => {
+    const categories = [
+      { id: "cat-1", name: "Starters", active: true },
+      { id: "cat-2", name: "Main Course", active: true },
+    ];
+    const items = [
+      {
+        id: "item-1",
+        categoryId: "cat-1",
+        categoryName: "Starters",
+        name: "Truffle Mushroom Soup",
+        price: 120,
+        available: true,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        vatRate: 0,
+        discountPercent: 0,
+      },
+      {
+        id: "item-2",
+        categoryId: "cat-2",
+        categoryName: "Main Course",
+        name: "Grilled Salmon Steak",
+        price: 350,
+        available: true,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        vatRate: 0,
+        discountPercent: 0,
+      },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.startsWith("/api/v1/menu/categories")) {
+          return { ok: true, status: 200, json: async () => categories };
+        }
+        return { ok: true, status: 200, json: async () => items };
+      }),
+    );
+
+    await renderAppAt("/pos/menu", {
+      accessToken: "manager-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-1", name: "Manager", role: "MANAGER" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Truffle Mushroom Soup")).toBeInTheDocument();
+    });
+
+    const trigger = screen.getByRole("button", { name: /All Dishes/i });
+    expect(trigger).toHaveTextContent("2");
+
+    fireEvent.click(trigger);
+
+    const vegRow = screen.getByLabelText(/Vegetarian \(Veg\)/i).closest("label")!;
+    expect(vegRow).toHaveTextContent("1");
+    const seafoodRow = screen.getByLabelText(/Seafood/i).closest("label")!;
+    expect(seafoodRow).toHaveTextContent("1");
+    const glutenFreeRow = screen.getByLabelText(/Gluten-Free/i).closest("label")!;
+    expect(glutenFreeRow).toHaveTextContent("2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear All" }));
+    fireEvent.click(screen.getByLabelText(/Vegetarian \(Veg\)/i));
+    fireEvent.click(screen.getByRole("button", { name: "Apply Filter" }));
+
+    expect(screen.getByRole("button", { name: /Filtered Dishes/i })).toHaveTextContent("1");
+    expect(screen.getByText("Truffle Mushroom Soup")).toBeInTheDocument();
+    expect(screen.queryByText("Grilled Salmon Steak")).not.toBeInTheDocument();
   }, 15000);
 });

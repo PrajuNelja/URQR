@@ -14,6 +14,7 @@ export const EmptyState = ({
   message,
   description,
   icon,
+  action,
   className = "",
 }: EmptyStateProps) => {
   return (
@@ -23,6 +24,7 @@ export const EmptyState = ({
       {description && (
         <p className={emptyStateConfig.description}>{description}</p>
       )}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 };

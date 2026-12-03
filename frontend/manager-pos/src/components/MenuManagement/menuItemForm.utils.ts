@@ -19,19 +19,25 @@ export interface ItemFormInitialValues {
   gstPercent?: number;
   cgstRate?: number;
   sgstRate?: number;
+  vatRate?: number;
   categoryId?: string;
   category?: string;
   available?: boolean;
   discountPercent?: number;
+  imageUrl?: string;
 }
 
 export interface ItemFormSubmitPayload {
   name: string;
   pricePaise: number;
   gstPercent: AllowedGstRate;
+  cgstRate?: number;
+  sgstRate?: number;
+  vatRate?: number;
   categoryId: string;
   available: boolean;
   discountPercent: number;
+  imageUrl?: string;
 }
 
 /**

@@ -164,6 +164,8 @@ export interface EmptyStateProps {
   description?: string;
   /** Optional icon element (e.g. <Icon name="ShoppingBag" />) */
   icon?: ReactNode;
+  /** Optional CTA element rendered below the description */
+  action?: ReactNode;
   /** Extra classes */
   className?: string;
 }

@@ -185,6 +185,8 @@
   .dashboard-shell > .urqr-billing-header { height: 72px; }
 }
 .urqr-dashboard-screen .dashboard-main {
+  min-width: 0;
+  overflow-x: hidden;
   padding-top: calc(var(--pos-header-height, 72px) + 24px);
 }
 .dashboard-sidebar :is(a, button):focus-visible {

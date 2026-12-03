@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from "react";
-import { Pencil, Trash2, UtensilsCrossed, X } from "lucide-react";
+import { Pencil, Plus, Trash2, UtensilsCrossed, X } from "lucide-react";
 
+import { Button } from "../Buttons/Button";
 import { IconButton } from "../Buttons/IconButton";
+import { AvailabilityToggle } from "./AvailabilityToggle";
 import { DataTable } from "../DataTable/DataTable";
 import type { Column } from "../DataTable/DataTable.types";
 import { SearchInput } from "../InputField/SearchInput";
@@ -44,6 +46,8 @@ export interface MenuItemListProps {
   searchQuery?: string;
   /** Optional controlled search change handler. */
   onSearchChange?: (query: string) => void;
+  /** Optional callback to open Add Item modal from empty category state. */
+  onAddItem?: () => void;
   /** Show header + local search bar above the table (default: true). */
   showToolbar?: boolean;
   /** Show GST and stock status badges inside cells (default: true). */
@@ -95,6 +99,7 @@ export function MenuItemList({
   deletingItemIds,
   searchQuery: controlledSearchQuery,
   onSearchChange,
+  onAddItem,
   showToolbar = true,
   showMetaBadges = true,
   disabled = false,
@@ -206,22 +211,38 @@ export function MenuItemList({
     {
       key: "name",
       header: "Item",
+      width: showMetaBadges ? "32%" : "36%",
+      headerClassName: "!pl-[24px] !pr-[16px] !py-[12px]",
+      cellClassName: "!pl-[24px] !pr-[16px] !py-[14px]",
       render: (item) => {
         const effectiveAvailable = resolveEffectiveAvailable(item);
         return (
           <div className="flex items-center gap-[14px] min-w-0">
-            <div className="w-[44px] h-[44px] rounded bg-[#FAF3E6] border border-dashed border-[#E4D8C3] flex items-center justify-center shrink-0">
-              <span className="text-xs font-semibold text-[#7A6A5A]">
-                IMG
-              </span>
+            <div
+              className={`w-14 h-14 rounded-lg bg-[#FAF3E6] border flex items-center justify-center shrink-0 overflow-hidden ${
+                item.imageUrl
+                  ? "border-[#E4D8C3]"
+                  : "border-dashed border-[#E4D8C3]"
+              }`}
+            >
+              {item.imageUrl ? (
+                <img
+                  src={item.imageUrl}
+                  alt={item.name}
+                  className="block h-full w-full object-cover object-center"
+                />
+              ) : (
+                <span className="text-xs font-semibold text-[#7A6A5A]">
+                  IMG
+                </span>
+              )}
             </div>
-            <div className="min-w-0 flex items-center gap-2 whitespace-normal">
+            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2 whitespace-normal">
               <span
-                className={`text-sm font-semibold ${
-                  effectiveAvailable
-                    ? "text-[#3B2A1E]"
-                    : "text-[#7A6A5A] line-through"
-                }`}
+                className={`min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold ${effectiveAvailable
+                  ? "text-[#3B2A1E]"
+                  : "text-[#7A6A5A] line-through"
+                  }`}
               >
                 {item.name}
               </span>
@@ -241,22 +262,31 @@ export function MenuItemList({
     {
       key: "category",
       header: "Category",
+      align: "center",
+      width: "19%",
+      headerClassName: "!px-[12px] !py-[12px]",
+      cellClassName: "!px-[12px] !py-[14px]",
       render: (item) => (
-        <span className="inline-flex px-2.5 py-1 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-xs font-semibold text-[#7A6A5A] whitespace-nowrap">
-          {item.category}
+        <span
+          title={item.category}
+          className="mx-auto inline-flex h-[28px] w-[116px] items-center justify-center rounded-full bg-[#FAF3E6] border border-[#E4D8C3] px-3 text-xs font-semibold text-[#7A6A5A] whitespace-nowrap"
+        >
+          <span className="truncate">{item.category}</span>
         </span>
       ),
     },
     {
       key: "price",
       header: "Price",
+      width: showMetaBadges ? "14%" : "15%",
+      headerClassName: "!px-[16px] !py-[12px]",
+      cellClassName: "!px-[16px] !py-[14px]",
       render: (item) => {
         const effectiveAvailable = resolveEffectiveAvailable(item);
         return (
           <span
-            className={`font-mono text-[13px] font-medium tabular-nums whitespace-nowrap ${
-              effectiveAvailable ? "text-[#3B2A1E]" : "text-[#7A6A5A]"
-            }`}
+            className={`font-mono text-[13px] font-medium tabular-nums whitespace-nowrap ${effectiveAvailable ? "text-[#3B2A1E]" : "text-[#7A6A5A]"
+              }`}
             data-testid={`menu-item-price-${item.id}`}
           >
             {formatINR(resolvePricePaise(item))}
@@ -267,6 +297,9 @@ export function MenuItemList({
     {
       key: "availability",
       header: "Availability",
+      width: showMetaBadges ? "20%" : "15%",
+      headerClassName: "!px-[16px] !py-[12px]",
+      cellClassName: "!px-[16px] !py-[14px]",
       render: (item) => {
         const key = String(item.id);
         const isToggling =
@@ -278,22 +311,12 @@ export function MenuItemList({
 
         return (
           <div className="inline-flex items-center gap-2.5">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={effectiveAvailable}
-              aria-label={`Toggle availability for ${item.name}`}
+            <AvailabilityToggle
+              checked={effectiveAvailable}
               disabled={rowDisabled || isToggling}
-              onClick={() => void handleToggle(item)}
-              className={`pos-availability-toggle ${
-                effectiveAvailable ? "pos-availability-toggle--on" : ""
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className="pos-availability-toggle__thumb"
-              />
-            </button>
+              label={`Toggle availability for ${item.name}`}
+              onToggle={() => void handleToggle(item)}
+            />
             {showMetaBadges ? (
               <span
                 data-testid={`menu-item-status-${item.id}`}
@@ -301,15 +324,15 @@ export function MenuItemList({
                 style={
                   effectiveAvailable
                     ? {
-                        backgroundColor: "var(--color-pos-stock-in-bg)",
-                        borderColor: "var(--color-pos-stock-in-border)",
-                        color: "var(--color-pos-stock-in-text)",
-                      }
+                      backgroundColor: "var(--color-pos-stock-in-bg)",
+                      borderColor: "var(--color-pos-stock-in-border)",
+                      color: "var(--color-pos-stock-in-text)",
+                    }
                     : {
-                        backgroundColor: "var(--color-pos-stock-out-bg)",
-                        borderColor: "var(--color-pos-stock-out-border)",
-                        color: "var(--color-pos-stock-out-text)",
-                      }
+                      backgroundColor: "var(--color-pos-stock-out-bg)",
+                      borderColor: "var(--color-pos-stock-out-border)",
+                      color: "var(--color-pos-stock-out-text)",
+                    }
                 }
               >
                 {effectiveAvailable ? "IN STOCK" : "OUT OF STOCK"}
@@ -330,7 +353,9 @@ export function MenuItemList({
       key: "actions",
       header: "Actions",
       align: "right",
-      width: "110px",
+      width: "15%",
+      headerClassName: "!pl-[16px] !pr-[24px] !py-[12px]",
+      cellClassName: "!pl-[16px] !pr-[24px] !py-[14px] whitespace-nowrap",
       render: (item) => {
         const isDeleting = Boolean(deletingItemIds?.has(item.id));
         const rowDisabled = disabled || isDeleting;
@@ -389,7 +414,24 @@ export function MenuItemList({
           : "No menu items in this category"
       }
       emptyIcon={<UtensilsCrossed size={24} className="text-text-secondary" />}
-      className="!overflow-visible rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:!whitespace-normal"
+      emptyAction={
+        !hasSearchQuery && onAddItem ? (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            leftIcon={<Plus size={15} aria-hidden="true" />}
+            onClick={onAddItem}
+            disabled={disabled}
+          >
+            Add First Item
+          </Button>
+        ) : undefined
+      }
+      rowClassName={(row) =>
+        resolveEffectiveAvailable(row) ? "" : "pos-menu-row--out-of-stock"
+      }
+      className="!overflow-visible rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:table-auto [&>table]:!whitespace-normal"
     />
   );
 
