@@ -4,10 +4,10 @@ import { Button } from "../Buttons/Button";
 import { PopupModal } from "../PopupModal/PopupModal";
 
 const QUICK_CANCEL_REASONS = [
-  "Wrong Order",
+  "Wrong order",
   "Guest Left",
-  "Duplicate Order",
-  "Test Order",
+  "Duplicate",
+  "Test order",
 ] as const;
 
 const MAX_REASON_LENGTH = 500;
@@ -38,14 +38,12 @@ export function OrderCancelModal({
   onConfirm,
 }: OrderCancelModalProps) {
   const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
 
   if (isOpen !== prevIsOpen) {
     setPrevIsOpen(isOpen);
     if (!isOpen) {
       setReason("");
-      setNotes("");
     }
   }
 
@@ -59,11 +57,18 @@ export function OrderCancelModal({
     if (!canConfirm) return;
     onConfirm?.({
       reason: trimmedReason,
-      notes: notes.trim(),
+      notes: "",
     });
   };
 
-  const title = orderNumber ? `Cancel Order ${orderNumber}` : "Cancel Order";
+  const formattedOrderNumber = orderNumber
+    ? orderNumber.startsWith("#")
+      ? orderNumber
+      : `#${orderNumber}`
+    : "";
+  const title = formattedOrderNumber
+    ? `Cancel Order ${formattedOrderNumber}`
+    : "Cancel Order";
 
   return (
     <PopupModal
@@ -80,6 +85,7 @@ export function OrderCancelModal({
             variant="outline"
             onClick={onClose}
             disabled={isSubmitting}
+            className="!rounded-xl !bg-[#FFFDF8] !border-[#D9CDB8] !text-[#3B2A1E] hover:!bg-[#FAF3E6]"
           >
             Keep Order
           </Button>
@@ -90,6 +96,7 @@ export function OrderCancelModal({
             disabled={!canConfirm}
             isLoading={isSubmitting}
             leftIcon={<XCircle size={16} aria-hidden="true" />}
+            className="!rounded-xl"
           >
             Confirm Cancel
           </Button>
@@ -99,11 +106,11 @@ export function OrderCancelModal({
       <div className="flex flex-col gap-4">
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-md border border-error/25 bg-[#FFDAD6]/45 px-3 py-2.5 text-[13px] text-error dark:border-error/40 dark:bg-[#3B1818] dark:text-[#FCA5A5]"
+          className="flex items-center gap-1.5 pb-3 border-b border-[#E4D8C3]/70 text-xs font-medium text-[#B91C1C]"
         >
           <AlertTriangle
-            size={16}
-            className="mt-0.5 shrink-0"
+            size={15}
+            className="shrink-0"
             aria-hidden="true"
           />
           <span>
@@ -112,10 +119,10 @@ export function OrderCancelModal({
         </div>
 
         <div>
-          <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+          <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-[#7A6A5A]">
             Quick-Select Reason
           </span>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {QUICK_CANCEL_REASONS.map((chip) => {
               const isSelected = trimmedReason === chip;
               return (
@@ -125,10 +132,10 @@ export function OrderCancelModal({
                   disabled={isSubmitting}
                   aria-pressed={isSelected}
                   onClick={() => setReason(chip)}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-120 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`rounded-full border px-3.5 py-1 text-xs font-semibold transition-colors duration-120 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 ${
                     isSelected
-                      ? "border-primary bg-primary text-white"
-                      : "border-border bg-surface-alt text-text hover:bg-surface-alt/80"
+                      ? "border-[#8B5E3C] bg-[#8B5E3C] text-white"
+                      : "border-[#D9CDB8] bg-[#FAF3E6] text-[#3B2A1E] hover:bg-[#F5EEE0]"
                   }`}
                 >
                   {chip}
@@ -142,11 +149,11 @@ export function OrderCancelModal({
           <div className="mb-1.5 flex items-center justify-between">
             <label
               htmlFor="cancel-reason-input"
-              className="text-xs font-semibold text-text"
+              className="text-xs font-semibold text-[#3B2A1E]"
             >
-              Cancellation Reason <span className="text-error">*</span>
+              Cancellation Reason <span className="text-[#B91C1C]">*</span>
             </label>
-            <span className="font-mono text-[13px] font-medium tabular-nums text-text-secondary">
+            <span className="font-mono text-xs font-medium tabular-nums text-[#7A6A5A]">
               {reason.length} / {MAX_REASON_LENGTH}
             </span>
           </div>
@@ -159,26 +166,7 @@ export function OrderCancelModal({
             disabled={isSubmitting}
             onChange={(event) => setReason(event.target.value)}
             placeholder="Enter reason for cancelling this order (1–500 characters)..."
-            className="w-full resize-none rounded-md border border-border bg-surface-alt p-2.5 text-sm text-text placeholder:text-text-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-error disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#251D17] dark:text-[#F5EEE0]"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="cancel-notes-input"
-            className="mb-1.5 block text-xs font-semibold text-text"
-          >
-            Notes{" "}
-            <span className="font-normal text-text-secondary">(Optional)</span>
-          </label>
-          <textarea
-            id="cancel-notes-input"
-            rows={2}
-            value={notes}
-            disabled={isSubmitting}
-            onChange={(event) => setNotes(event.target.value)}
-            placeholder="Add optional context for the audit log..."
-            className="w-full resize-none rounded-md border border-border bg-surface-alt p-2.5 text-sm text-text placeholder:text-text-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#251D17] dark:text-[#F5EEE0]"
+            className="w-full resize-y rounded-xl border border-[#D9CDB8] bg-[#FAF3E6] p-3 text-sm text-[#3B2A1E] placeholder:text-[#7A6A5A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5E3C] disabled:cursor-not-allowed disabled:opacity-60"
           />
         </div>
       </div>

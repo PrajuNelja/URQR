@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { XCircle } from "lucide-react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import { useAuthStore } from "../../lib/authStore";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
@@ -579,7 +580,7 @@ export function DashboardOrderDrawer({
                 Reconnect to the network to cancel this order.
               </p>
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 id="drawerPrintBtn"
@@ -593,9 +594,11 @@ export function DashboardOrderDrawer({
                 <Button
                   type="button"
                   id="drawerCancelOrderBtn"
-                  variant="danger"
+                  variant="outline"
                   size="sm"
                   disabled={!isOnline}
+                  leftIcon={<XCircle size={15} aria-hidden="true" />}
+                  className="!rounded-xl !bg-[#FFFDF8] !border-[#A12622] !text-[#A12622] hover:!bg-[#FDF1E1]/60 !px-4 !text-xs !font-bold cursor-pointer"
                   title={
                     isOnline
                       ? "Cancel this order"
@@ -606,14 +609,6 @@ export function DashboardOrderDrawer({
                   Cancel Order
                 </Button>
               )}
-              <button
-                type="button"
-                id="drawerDismissBtn"
-                onClick={onClose}
-                className="px-4 py-2.5 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-[#7A6A5A] hover:text-[#3B2A1E] hover:bg-[#E4D8C3]/40 text-xs font-semibold transition-all cursor-pointer"
-              >
-                Close
-              </button>
             </div>
           </div>
         </div>

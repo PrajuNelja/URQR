@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OrderCancelModal } from "./OrderCancelModal";
 
 const EXPECTED_CHIPS = [
-  "Wrong Order",
+  "Wrong order",
   "Guest Left",
-  "Duplicate Order",
-  "Test Order",
+  "Duplicate",
+  "Test order",
 ] as const;
 
 afterEach(() => {
@@ -46,27 +46,23 @@ describe("Day 9 Task 3 & Day 10 Task 1: OrderCancelModal", () => {
     }) as HTMLButtonElement;
     expect(confirmBtn.disabled).toBe(true);
 
-    const wrongOrderChip = screen.getByRole("button", { name: "Wrong Order" });
+    const wrongOrderChip = screen.getByRole("button", { name: "Wrong order" });
     fireEvent.click(wrongOrderChip);
 
     expect(wrongOrderChip.getAttribute("aria-pressed")).toBe("true");
     const reasonTextarea = screen.getByLabelText(
       /cancellation reason/i
     ) as HTMLTextAreaElement;
-    expect(reasonTextarea.value).toBe("Wrong Order");
+    expect(reasonTextarea.value).toBe("Wrong order");
     expect(screen.getByText("11 / 500")).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText(/notes/i), {
-      target: { value: "  Guest left before billing  " },
-    });
 
     expect(confirmBtn.disabled).toBe(false);
     fireEvent.click(confirmBtn);
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onConfirm).toHaveBeenCalledWith({
-      reason: "Wrong Order",
-      notes: "Guest left before billing",
+      reason: "Wrong order",
+      notes: "",
     });
   });
 
@@ -80,7 +76,6 @@ describe("Day 9 Task 3 & Day 10 Task 1: OrderCancelModal", () => {
     const reasonTextarea = screen.getByLabelText(
       /cancellation reason/i
     ) as HTMLTextAreaElement;
-    const notesTextarea = screen.getByLabelText(/notes/i) as HTMLTextAreaElement;
     const confirmBtn = screen.getByRole("button", {
       name: /confirm cancel/i,
     }) as HTMLButtonElement;
@@ -88,15 +83,13 @@ describe("Day 9 Task 3 & Day 10 Task 1: OrderCancelModal", () => {
     fireEvent.change(reasonTextarea, { target: { value: "   " } });
     expect(confirmBtn.disabled).toBe(true);
 
-    fireEvent.change(reasonTextarea, { target: { value: "Test Order" } });
-    fireEvent.change(notesTextarea, { target: { value: "QA check" } });
+    fireEvent.change(reasonTextarea, { target: { value: "Test order" } });
 
     rerender(
       <OrderCancelModal isOpen={true} onClose={onClose} isSubmitting={true} />
     );
 
     expect(reasonTextarea.disabled).toBe(true);
-    expect(notesTextarea.disabled).toBe(true);
     expect(
       (screen.getByRole("button", { name: "Guest Left" }) as HTMLButtonElement)
         .disabled
@@ -118,9 +111,6 @@ describe("Day 9 Task 3 & Day 10 Task 1: OrderCancelModal", () => {
       (screen.getByLabelText(/cancellation reason/i) as HTMLTextAreaElement)
         .value
     ).toBe("");
-    expect((screen.getByLabelText(/notes/i) as HTMLTextAreaElement).value).toBe(
-      ""
-    );
 
     fireEvent.click(screen.getByRole("button", { name: /keep order/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
