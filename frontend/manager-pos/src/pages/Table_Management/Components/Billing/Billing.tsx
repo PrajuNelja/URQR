@@ -104,6 +104,9 @@ export default function Billing() {
   const [previewOpen, setPreviewOpen] =
     useState(false);
 
+  const [reprintRequested, setReprintRequested] =
+    useState(false);
+
   const [checkoutOpen, setCheckoutOpen] =
     useState(false);
 
@@ -192,11 +195,20 @@ export default function Billing() {
     setActiveTab("all");
   }, [setSearchQuery, setActiveTab]);
 
-  // Day 10: reprint the last confirmed receipt without changing the active cart.
+  const reprintOpen = reprintRequested && Boolean(lastCompletedReceipt);
+
+  // Day 10: reprint the last confirmed receipt (opens preview modal + sends bridge reprint with openCashDrawer: false) without changing the active cart.
   const handleReprintLastReceipt = useCallback(() => {
-    if (billingLocked || previewOpen || isReceiptOpen || isReprinting) return;
-    void reprintReceipt(lastCompletedReceipt);
-  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, lastCompletedReceipt, reprintReceipt]);
+    if (billingLocked || previewOpen || isReceiptOpen || isReprinting || reprintOpen) return;
+    if (!lastCompletedReceipt) {
+      notification.info("No completed receipt available in this session.");
+      return;
+    }
+    setReprintRequested(true);
+    if (lastCompletedReceipt.backendReceipt) {
+      void reprintReceipt(lastCompletedReceipt);
+    }
+  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, reprintOpen, lastCompletedReceipt, notification, reprintReceipt]);
 
   const pageHeader = useMemo(() => ({
     searchText: searchQuery,
@@ -327,7 +339,7 @@ export default function Billing() {
     onReprintLastReceipt: handleReprintLastReceipt,
     // F6, F8 and F12 require their corresponding features.
     // Do not clear a cart or submit payment through an implicit shortcut.
-  }, !billingLocked && !previewOpen && !isReceiptOpen && !isReprinting);
+  }, !billingLocked && !previewOpen && !isReceiptOpen && !isReprinting && !reprintOpen);
 
   // ==========================================
   // BILLING PAGE UI
@@ -760,9 +772,12 @@ export default function Billing() {
           ===================================== */}
 
       <BillingReceiptModal
-        isOpen={!checkoutOpen && isReceiptOpen && receipt !== null}
-        onClose={() => setIsReceiptOpen(false)}
-        receipt={receipt}
+        isOpen={!checkoutOpen && (reprintOpen || (isReceiptOpen && receipt !== null))}
+        onClose={() => {
+          setReprintRequested(false);
+          setIsReceiptOpen(false);
+        }}
+        receipt={reprintOpen ? lastCompletedReceipt : receipt}
       />
     </>
   );

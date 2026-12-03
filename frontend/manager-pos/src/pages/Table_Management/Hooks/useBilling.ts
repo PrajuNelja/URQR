@@ -897,6 +897,9 @@ export const useBilling = () => {
         // ====================================
 
         setReceipt(newReceipt);
+        if (tenantId && token) {
+          setLastReceiptEntry({ receipt: newReceipt, tenantId, token });
+        }
 
         // Receipt opens when the cashier
         // clicks the View Receipt button.
