@@ -672,4 +672,56 @@ describe("Day 10 Morning Task 5: useCentrifugo, token refresh, and catalog.updat
     layoutHook.unmount();
     expect(client.disconnectCalls).toBe(disconnectCallsBefore + 1);
   });
+
+  it("reconnects with exponential backoff and keeps hotel subscriptions active across a Centrifugo restart", () => {
+    useAuthStore.setState({
+      accessToken: "pos-jwt-1",
+      tenantId: "HTLGRA0001",
+      user: { id: "mgr-1", name: "Vennela", role: "MANAGER" },
+    });
+
+    const onCatalogUpdated = vi.fn();
+    const onOrder = vi.fn();
+    const { Wrapper } = createTestContext();
+
+    renderHook(() => useCentrifugo({ onCatalogUpdated, onOrder }), {
+      wrapper: Wrapper,
+    });
+
+    const client = centrifugoClient.getClient() as unknown as MockCentrifugeInstance;
+    expect(client.options.minReconnectDelay).toBe(1000);
+    expect(client.options.maxReconnectDelay).toBe(10000);
+
+    act(() => {
+      client.simulateConnected();
+    });
+    expect(useCentrifugoStore.getState().status).toBe("connected");
+
+    // Simulate container restart transport drop -> client enters reconnecting state
+    act(() => {
+      client.simulateReconnecting(1, "transport closed");
+    });
+    expect(useCentrifugoStore.getState().status).toBe("connecting");
+
+    // Container comes back online -> client reconnects and existing subscriptions deliver events
+    act(() => {
+      client.simulateConnected();
+    });
+    expect(useCentrifugoStore.getState().status).toBe("connected");
+
+    const catalogSub = client.subs.get("hotel:HTLGRA0001:catalog")!;
+    const ordersSub = client.subs.get("hotel:HTLGRA0001:orders")!;
+    expect(catalogSub.state).toBe("subscribed");
+    expect(ordersSub.state).toBe("subscribed");
+
+    act(() => {
+      catalogSub.emitPublication({
+        eventId: "evt-post-restart",
+        hotelId: "HTLGRA0001",
+        type: "catalog.updated",
+        payload: { itemId: "ITEM-1", operation: "MENU_ITEM_UPDATED" },
+      });
+    });
+    expect(onCatalogUpdated).toHaveBeenCalledTimes(1);
+  });
 });

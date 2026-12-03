@@ -343,9 +343,6 @@ export class CentrifugoClientManager {
         getToken: async () => {
           const force = forceSubRefresh;
           forceSubRefresh = false;
-          if (force) {
-            clearRealtimeTokenCache();
-          }
           return getToken(force);
         },
       });
