@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, Loader2, Monitor, MonitorOff, X } from "lucide-react";
+import { CheckCircle2, Download, Loader2, MonitorDown, MonitorOff, X } from "lucide-react";
 import { usePwaInstall, type PwaInstallStatus } from "../../lib/pwaInstallStore";
 
 interface PwaInstallPromptProps {
@@ -119,7 +119,7 @@ export function PwaInstallPrompt({
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded bg-surface border border-border text-primary flex items-center justify-center shrink-0">
-            <Monitor className="w-4 h-4" aria-hidden="true" />
+            <MonitorDown className="w-[18px] h-[18px]" aria-hidden="true" />
           </div>
           <div className="flex flex-col min-w-0">
             <span className="text-xs font-semibold text-text truncate">
@@ -138,22 +138,22 @@ export function PwaInstallPrompt({
             onClick={handleInstallClick}
             className={
               status === "installed"
-                ? "h-8 px-2.5 rounded-md bg-success-bg text-success text-xs font-semibold inline-flex items-center gap-1.5"
+                ? "h-9 px-3 rounded-md bg-success-bg text-success text-xs font-semibold inline-flex items-center gap-1.5"
                 : status === "unavailable"
-                  ? "h-8 px-2.5 rounded-md border border-border bg-surface text-text-secondary text-xs font-semibold inline-flex items-center gap-1.5 opacity-70 cursor-not-allowed"
+                  ? "h-9 px-3 rounded-md bg-[#D9CDB8] text-[#8E7F6C] dark:bg-surface dark:text-text-secondary text-xs font-semibold inline-flex items-center gap-1.5 cursor-not-allowed"
                   : status === "installing"
-                    ? "h-8 px-2.5 rounded-md border border-border bg-surface text-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-wait"
-                    : "h-8 px-2.5 rounded-md border border-border bg-surface text-text hover:bg-surface-alt text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    ? "h-9 px-3 rounded-md border border-border bg-surface-alt text-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-wait"
+                    : "h-9 px-3 rounded-md border border-border bg-surface text-text hover:bg-surface-alt text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             }
           >
             {status === "installing" ? (
-              <Loader2 className="w-3.5 h-3.5 text-primary animate-spin" aria-hidden="true" />
+              <Loader2 className="w-4 h-4 text-primary animate-spin" aria-hidden="true" />
             ) : status === "installed" ? (
-              <CheckCircle2 className="w-3.5 h-3.5 text-success" aria-hidden="true" />
+              <CheckCircle2 className="w-4 h-4 text-success" aria-hidden="true" />
             ) : status === "unavailable" ? (
-              <MonitorOff className="w-3.5 h-3.5 text-text-secondary" aria-hidden="true" />
+              <MonitorOff className="w-4 h-4 text-[#8E7F6C] dark:text-text-secondary" aria-hidden="true" />
             ) : (
-              <Download className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <Download className="w-4 h-4 text-primary" aria-hidden="true" />
             )}
             <span>{copy.buttonLabel}</span>
           </button>
@@ -164,9 +164,9 @@ export function PwaInstallPrompt({
               onClick={dismiss}
               aria-label="Dismiss install option"
               title="Not Now"
-              className="w-7 h-7 rounded text-text-secondary hover:bg-border/40 hover:text-text inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-8 h-8 rounded text-text-secondary hover:bg-border/40 hover:text-text inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
         </div>

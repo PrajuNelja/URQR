@@ -46,7 +46,8 @@ describe("Day 11 Morning Task 1: PwaInstallPrompt & PwaInstallPill", () => {
     const pillWrapper = screen.getByTestId("pwa-pill-wrapper");
     expect(pillWrapper.getAttribute("data-pwa-state")).toBe("unavailable");
     expect(screen.getByText("PWA installation is not supported in this browser.")).toBeDefined();
-    expect(screen.getAllByRole("button", { name: "Unavailable" })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Unavailable" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "PWA installation unavailable" })).toBeDefined();
   });
 
   it("captures beforeinstallprompt event and triggers native prompt on Install App click", async () => {
@@ -88,14 +89,16 @@ describe("Day 11 Morning Task 1: PwaInstallPrompt & PwaInstallPill", () => {
     usePwaInstallStore.getState().setDeferredPrompt(pendingEvent);
     render(<PwaInstallPill />);
 
-    const installBtn = screen.getByRole("button", { name: /Install App/i });
+    const installBtn = screen.getByRole("button", { name: "Install URQR POS on Desktop" });
     fireEvent.click(installBtn);
 
     await waitFor(() => {
       expect(screen.getByTestId("pwa-pill-wrapper").getAttribute("data-pwa-state")).toBe(
         "installing",
       );
-      expect(screen.getByText("Installing...")).toBeDefined();
+      expect(
+        screen.getByRole("button", { name: "Installing URQR POS" }).hasAttribute("disabled"),
+      ).toBe(true);
     });
 
     await act(async () => {
@@ -105,7 +108,7 @@ describe("Day 11 Morning Task 1: PwaInstallPrompt & PwaInstallPill", () => {
     expect(screen.getByTestId("pwa-pill-wrapper").getAttribute("data-pwa-state")).toBe(
       "installed",
     );
-    expect(screen.getByText("App Installed")).toBeDefined();
+    expect(screen.getByRole("button", { name: "URQR POS Installed" })).toBeDefined();
   });
 
   it("supports dismissing and restoring across session state in both components", () => {
@@ -140,7 +143,7 @@ describe("Day 11 Morning Task 1: PwaInstallPrompt & PwaInstallPill", () => {
     usePwaInstallStore.getState().setDeferredPrompt(createDeferredPrompt("accepted"));
     render(<PwaInstallPill />);
 
-    const installBtn = screen.getByRole("button", { name: /Install App/i });
+    const installBtn = screen.getByRole("button", { name: "Install URQR POS on Desktop" });
     expect(installBtn.getAttribute("aria-describedby")).toBe("pwa-hover-popover");
 
     const tooltip = screen.getByRole("tooltip");

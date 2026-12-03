@@ -381,14 +381,13 @@ export function PosHeader({
 
       actions={
         <div className="urqr-billing-header-actions flex items-center gap-2">
-          <PwaInstallPill />
-
           <CentrifugoStatusPill />
 
           <NetworkStatusPill />
 
           <CurrentDatePill />
 
+          <PwaInstallPill />
         </div>
       }
     />
