@@ -9,6 +9,7 @@ import { SessionTimeoutModal } from "../../../components/PopupModal/SessionTimeo
 
 import { LOGIN_COPY, LOGIN_HIGHLIGHTS } from "../Config/Login.config";
 import { useManagerLogin } from "../Hooks/useManagerLogin";
+import { PwaInstallPrompt } from "../../../components/PWA/PwaInstallPrompt";
 
 const formatToday = () => {
   const now = new Date();
@@ -261,6 +262,8 @@ const ManagerLogin = () => {
                   {isSubmitting ? LOGIN_COPY.submittingLabel : LOGIN_COPY.submitLabel}
                 </Button>
               </form>
+
+              <PwaInstallPrompt />
             </div>
           </section>
         </div>

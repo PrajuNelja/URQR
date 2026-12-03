@@ -16,6 +16,7 @@ import { SearchInput } from "../InputField/SearchInput";
 import { NetworkStatusPill } from "./NetworkStatusPill";
 import { CurrentDatePill } from "./CurrentDatePill";
 import { CentrifugoStatusPill } from "./CentrifugoStatusPill";
+import { PwaInstallPill } from "./PwaInstallPill";
 import { useAuthStore } from "../../lib/authStore";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 import { User } from "lucide-react";
@@ -396,6 +397,8 @@ export function PosHeader({
               </span>
             </div>
           )}
+
+          <PwaInstallPill />
 
           <CentrifugoStatusPill />
 

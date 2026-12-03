@@ -1776,6 +1776,35 @@
   padding: 0 12px;
 }
 
+.urqr-centrifugo-pill[data-tone="ready"] {
+  background: var(--color-pos-online-bg);
+}
+
+.urqr-centrifugo-pill[data-tone="ready"] .urqr-network-pill__label {
+  color: var(--color-pos-online);
+}
+
+.urqr-centrifugo-pill[data-tone="warning"] {
+  background: rgb(245 158 11 / 12%);
+  border-color: rgb(217 119 6 / 32%);
+}
+
+.urqr-centrifugo-pill[data-tone="warning"] .urqr-network-pill__label {
+  color: #b45309;
+}
+
+.dark .urqr-centrifugo-pill[data-tone="warning"] .urqr-network-pill__label {
+  color: #fbbf24;
+}
+
+.urqr-centrifugo-pill[data-tone="disconnected"] {
+  background: var(--color-pos-offline-bg);
+}
+
+.urqr-centrifugo-pill[data-tone="disconnected"] .urqr-network-pill__label {
+  color: var(--color-pos-offline);
+}
+
 .urqr-network-pill__dot {
   width: 10px;
   height: 10px;
