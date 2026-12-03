@@ -124,7 +124,7 @@ The migration is additive and works on a fresh database through V20. Testcontain
 | Preserve original payment amounts and mark refunded rows | Verified | HTTP integration checks the original payment amount/reference remain stored while payment/order refund state and confirmation time are persisted |
 | Return cancellation/refund fields on orders and receipts | Verified | HTTP integration retrieves the unchanged receipt snapshot alongside current CANCELLED/REFUNDED status |
 | Report cancellations/refunds separately from captured sales | Verified | HTTP integration observes 2 cancelled orders and 145.00 refunded while captured total remains 315.00; unit test covers the report fields |
-| Add unit and HTTP scenarios | Verified | Full suite: 145 tests, 0 failures, 0 errors, 0 skipped; Modulith test passed |
+| Add unit and HTTP scenarios | Verified | Full suite rerun 2026-12-02: 145 tests across 28 classes, 0 failures, 0 errors, 0 skipped; Modulith test passed (Maven reported 5m49s) |
 | Generate current billing coverage | Verified | JaCoCo 0.8.16: 90.32% lines (728/806), 67.55% branches (229/339), 90.59% methods (231/255), and 98.00% classes (49/50) |
 | Verify frontend integration | Handoff open | Frontend source is outside this task scope; request/response changes are documented above |
 | Verify manager workflow in the actual frontend and external refund evidence process | Handoff open | UI and hotel accounting procedure require their respective owners |
