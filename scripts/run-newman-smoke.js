@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * URQR Platform — Phase 1 Standalone Manager POS
+ * URQR Platform â€” Phase 1 Standalone Manager POS
  * Nayana | Functional & API QA Lead
  * Mock API Server & Automated Newman Smoke Test Runner
  *
@@ -489,6 +489,7 @@ server.listen(PORT, '127.0.0.1', () => {
 
   const junitReportPath = path.join(evidenceDir, 'newman-results.xml');
   const htmlReportPath = path.join(evidenceDir, 'newman-report.html');
+  const jsonReportPath = path.join(evidenceDir, 'newman-results.json');
 
   const newmanArgs = [
     'exec',
@@ -502,7 +503,9 @@ server.listen(PORT, '127.0.0.1', () => {
     '--env-var',
     'tenantB_Id=tenant-hotel-002',
     '--reporters',
-    'cli,junit,htmlextra',
+    'cli,junit,htmlextra,json',
+    '--reporter-json-export',
+    jsonReportPath,
     '--reporter-junit-export',
     junitReportPath,
     '--reporter-htmlextra-export',
@@ -529,3 +532,5 @@ server.listen(PORT, '127.0.0.1', () => {
     });
   });
 });
+
+

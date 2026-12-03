@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173';
 const MANAGER_USERNAME = process.env.E2E_MANAGER_USERNAME || 'pos_manager_1';
@@ -7,7 +7,7 @@ const MANAGER_PASSWORD = process.env.E2E_MANAGER_PASSWORD || 'PosManager@123';
 async function loginManager(page: import('@playwright/test').Page) {
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });
   await page.getByLabel(/username/i).fill(MANAGER_USERNAME);
-  await page.getByLabel(/password/i).fill(MANAGER_PASSWORD);
+  await page.getByRole('textbox', { name: 'Password' }).fill(MANAGER_PASSWORD);
   await page.getByRole('button', { name: /sign in/i }).click();
   await page.waitForURL(/\/pos\/billing/);
 }
@@ -23,13 +23,20 @@ test.describe('Day 10: Two-Context Realtime Sync & Order Cancellation', () => {
 
     try {
       await Promise.all([loginManager(tabBilling), loginManager(tabDashboard)]);
-      await tabDashboard.goto(`${BASE_URL}/pos/dashboard`, { waitUntil: 'networkidle' });
+      await tabDashboard.goto(`${BASE_URL}/pos/dashboard`, { waitUntil: 'domcontentloaded' });
 
       // 1. Place order in Tab A (Billing) and verify Tab B (Dashboard) updates <2s
-      const firstItemCard = tabBilling.locator('[data-testid^="menu-item-"], button:has-text("₹")').first();
+      const firstItemCard = tabBilling.locator('.pos-product-card').first();
       await firstItemCard.click();
-      await tabBilling.getByRole('button', { name: /checkout|pay/i }).first().click();
-      await tabBilling.getByRole('button', { name: /complete|confirm/i }).first().click();
+
+      await expect(tabBilling.getByLabel('Order Summary'))
+        .toContainText(/1 items?\s*·\s*1 units?/, { timeout: 3000 });
+
+      await tabBilling.getByRole('button', { name: /Proceed to Pay/i }).click();
+
+      await expect(tabBilling.getByRole('dialog', { name: /POS Checkout/i })).toBeVisible();
+      await tabBilling.getByRole('button', { name: /Exact Cash/i }).click();
+      await tabBilling.getByRole('button', { name: /Confirm & Print Receipt/i }).click();
 
       await expect(tabDashboard.locator('table tbody tr').first()).toBeVisible({ timeout: 2000 });
 
@@ -56,8 +63,17 @@ test.describe('Day 10: Two-Context Realtime Sync & Order Cancellation', () => {
         await availabilityToggle.click();
       }
     } finally {
-      await contextA.close();
-      await contextB.close();
+      await Promise.allSettled([
+        contextA.close(),
+        contextB.close(),
+      ]);
     }
   });
 });
+
+
+
+
+
+
+
