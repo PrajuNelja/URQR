@@ -94,6 +94,8 @@ export default function PosLayout() {
           onToggleSkeleton={pageHeader?.onToggleSkeleton}
           isDark={pageHeader?.isDark}
           onToggleTheme={pageHeader?.onToggleTheme}
+          onReprintLastReceipt={pageHeader?.onReprintLastReceipt}
+          canReprintLastReceipt={pageHeader?.canReprintLastReceipt}
           onMenuClick={() => {
             if (!pageHeader?.navigationLocked) {
               setSidebarCollapsed(

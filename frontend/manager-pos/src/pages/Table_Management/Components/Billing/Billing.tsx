@@ -193,6 +193,16 @@ export default function Billing() {
     setActiveTab("all");
   }, [setSearchQuery, setActiveTab]);
 
+  // Day 10: reopen only a confirmed receipt, without changing the active cart.
+  const handleReprintLastReceipt = useCallback(() => {
+    if (billingLocked || previewOpen || isReceiptOpen || reprintOpen) return;
+    if (!lastCompletedReceipt) {
+      notification.info("No completed receipt available in this session.");
+      return;
+    }
+    setReprintOpen(true);
+  }, [billingLocked, previewOpen, isReceiptOpen, reprintOpen, lastCompletedReceipt, notification]);
+
   const pageHeader = useMemo(() => ({
     searchText: searchQuery,
     onSearchChange: setSearchQuery,
@@ -201,7 +211,18 @@ export default function Billing() {
     onToggleKeyboard: toggleKeyboard,
     onClearSearch: clearProductSearch,
     navigationLocked: billingLocked,
-  }), [searchQuery, setSearchQuery, keyboardOpen, toggleKeyboard, clearProductSearch, billingLocked]);
+    onReprintLastReceipt: handleReprintLastReceipt,
+    canReprintLastReceipt: Boolean(lastCompletedReceipt) && !billingLocked,
+  }), [
+    searchQuery,
+    setSearchQuery,
+    keyboardOpen,
+    toggleKeyboard,
+    clearProductSearch,
+    billingLocked,
+    handleReprintLastReceipt,
+    lastCompletedReceipt,
+  ]);
 
   usePosPageHeader(pageHeader);
 
@@ -281,16 +302,6 @@ export default function Billing() {
     setCheckoutOpen(false);
     setIsReceiptOpen(true);
   };
-
-  // Day 10: reopen only a confirmed receipt, without changing the active cart.
-  const handleReprintLastReceipt = useCallback(() => {
-    if (billingLocked || previewOpen || isReceiptOpen || reprintOpen) return;
-    if (!lastCompletedReceipt) {
-      notification.info("No completed receipt available in this session.");
-      return;
-    }
-    setReprintOpen(true);
-  }, [billingLocked, previewOpen, isReceiptOpen, reprintOpen, lastCompletedReceipt, notification]);
 
   // DAY 7: Connect existing POS keyboard actions.
   // Leave modal keyboard handling to the modal itself.
