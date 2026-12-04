@@ -46,6 +46,43 @@ class ReceiptControllerTest {
         assertEquals(Instant.class, response.createdAt().getClass());
     }
 
+    @Test
+    void receiptByOrderIncludesCancelledOrderStatus() {
+        String hotelId = "HOTEL001";
+        String orderId = "ORDER-CANCELLED";
+        Jwt jwt = Jwt.withTokenValue("test-token").header("alg", "none").claim("sub", "manager").build();
+        Receipt receipt = new Receipt("RECEIPT-CANCELLED", hotelId, orderId, "RCP-CANCELLED",
+                Map.of("grandTotal", 42.00, "paymentMethod", "CASH", "openCashDrawer", true));
+        when(tenant.hotelId(jwt)).thenReturn(hotelId);
+        when(service.receiptForOrder(hotelId, orderId)).thenReturn(receipt);
+        when(service.get(hotelId, orderId)).thenReturn(cancelledOrderView(orderId));
+
+        ReceiptController.ReceiptView response = controller.forOrder(jwt, orderId);
+
+        assertEquals(OrderStatus.CANCELLED, response.orderStatus());
+        assertEquals(RefundStatus.REFUNDED, response.refundStatus());
+        assertEquals(new BigDecimal("42.00"), response.refundedAmount());
+    }
+
+    @Test
+    void receiptByNumberIncludesCancelledOrderStatus() {
+        String hotelId = "HOTEL001";
+        String orderId = "ORDER-CANCELLED-BY-NUMBER";
+        String receiptNumber = "RCP-CANCELLED-BY-NUMBER";
+        Jwt jwt = Jwt.withTokenValue("test-token").header("alg", "none").claim("sub", "manager").build();
+        Receipt receipt = new Receipt("RECEIPT-CANCELLED-2", hotelId, orderId, receiptNumber,
+                Map.of("grandTotal", 42.00, "paymentMethod", "CASH", "openCashDrawer", true));
+        when(tenant.hotelId(jwt)).thenReturn(hotelId);
+        when(service.receiptByNumber(hotelId, receiptNumber)).thenReturn(receipt);
+        when(service.get(hotelId, orderId)).thenReturn(cancelledOrderView(orderId));
+
+        ReceiptController.ReceiptView response = controller.byNumber(jwt, receiptNumber);
+
+        assertEquals(OrderStatus.CANCELLED, response.orderStatus());
+        assertEquals(RefundStatus.REFUNDED, response.refundStatus());
+        assertEquals(new BigDecimal("42.00"), response.refundedAmount());
+    }
+
     @ParameterizedTest
     @CsvSource({"CASH, true", "UPI, false", "CARD, false"})
     void receiptResponseIncludesPaymentMethodAndDrawerFlagForAllMethods(String method, boolean expectedDrawer) {
@@ -69,5 +106,12 @@ class ReceiptControllerTest {
                 PaymentStatus.PAID, method, new BigDecimal("40.00"), BigDecimal.ZERO, new BigDecimal("2.00"),
                 new BigDecimal("42.00"), "MANAGER1", null, null, Instant.now(), Instant.now(), null,
                 List.of(), drawer, RefundStatus.NONE, BigDecimal.ZERO.setScale(2));
+    }
+
+    private static PosOrderService.OrderView cancelledOrderView(String orderId) {
+        return new PosOrderService.OrderView(orderId, "ORD-" + orderId, OrderStatus.CANCELLED,
+                PaymentStatus.PAID, "CASH", new BigDecimal("40.00"), BigDecimal.ZERO, new BigDecimal("2.00"),
+                new BigDecimal("42.00"), "MANAGER1", "Manual refund", Instant.now(), Instant.now(), Instant.now(), null,
+                List.of(), true, RefundStatus.REFUNDED, new BigDecimal("42.00"));
     }
 }
