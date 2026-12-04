@@ -20,7 +20,13 @@ export function useBridgeHeartbeat(autoConnect = true) {
     });
 
     if (autoConnect) {
-      if (isTauriRuntime()) {
+      const isLocalBrowser =
+        import.meta.env.MODE !== "test" &&
+        typeof window !== "undefined" &&
+        (Boolean(import.meta.env.VITE_BRIDGE_WS_URL) ||
+          window.location.hostname === "localhost" ||
+          window.location.hostname === "127.0.0.1");
+      if (isTauriRuntime() || isLocalBrowser) {
         void bridgeClient.connect().catch((error: unknown) => {
           console.error("Could not connect to the local URQR Bridge", error);
         });

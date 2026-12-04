@@ -18,7 +18,13 @@ import { useNotification } from "./components/Notification/useNotification";
 
 function App() {
   useEffect(() => {
-    if (!isTauriRuntime()) {
+    const isLocalBrowser =
+      import.meta.env.MODE !== "test" &&
+      typeof window !== "undefined" &&
+      (Boolean(import.meta.env.VITE_BRIDGE_WS_URL) ||
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1");
+    if (!isTauriRuntime() && !isLocalBrowser) {
       return;
     }
 
