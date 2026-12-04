@@ -1051,7 +1051,7 @@
 
                                                 ],
                                      "url":  {
-                                                 "raw":  "{{baseUrl}}/api/v1/reports/daily-sales?date=2026-12-03",
+                                                 "raw":  "{{baseUrl}}/api/v1/reports/daily-sales?date=2026-12-04",
                                                  "host":  [
                                                               "{{baseUrl}}"
                                                           ],
@@ -1064,7 +1064,7 @@
                                                  "query":  [
                                                                {
                                                                    "key":  "date",
-                                                                   "value":  "2026-12-03"
+                                                                   "value":  "2026-12-04"
                                                                }
                                                            ]
                                              }
@@ -1588,7 +1588,7 @@
                                                                    "}",
                                                                    "",
                                                                    "pm.test(\"Report has correct business date and currency\", function () {",
-                                                                   "    pm.expect(report.businessDate).to.eql(\"2026-12-03\");",
+                                                                   "    pm.expect(report.businessDate).to.eql(\"2026-12-04\");",
                                                                    "    pm.expect(report.currency).to.eql(\"INR\");",
                                                                    "});",
                                                                    "",
@@ -1631,7 +1631,7 @@
 
                                                 ],
                                      "url":  {
-                                                 "raw":  "{{baseUrl}}/api/v1/reports/daily-sales?date=2026-12-03",
+                                                 "raw":  "{{baseUrl}}/api/v1/reports/daily-sales?date=2026-12-04",
                                                  "host":  [
                                                               "{{baseUrl}}"
                                                           ],
@@ -1644,7 +1644,7 @@
                                                  "query":  [
                                                                {
                                                                    "key":  "date",
-                                                                   "value":  "2026-12-03"
+                                                                   "value":  "2026-12-04"
                                                                }
                                                            ]
                                              }
@@ -1655,3 +1655,4 @@
                  }
              ]
 }
+
