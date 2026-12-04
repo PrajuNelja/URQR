@@ -662,11 +662,11 @@ export function ItemForm({
           }}
           placeholder="18.00"
           leftIcon={
-            <span className="text-sm font-mono font-semibold text-text-secondary">
-              ₹
+            <span className="text-lg font-mono font-semibold text-text-secondary">
+              ₹ 
             </span>
           }
-          className="font-mono pl-8"
+          className="font-mono pl-[20px]"
           error={fieldErrors.priceInr}
           disabled={isPending}
           required
