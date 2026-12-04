@@ -42,6 +42,11 @@ remote client API. The bridge sends a `connected` message, then acknowledges
 {"type":"pong","id":"ping-1","status":"UP"}
 ```
 
+### Print job `openCashDrawer` flag (`v0.2.0`)
+Print requests include `"openCashDrawer": boolean` (`ws/contract.go`):
+- `true` for live `CASH` checkout (opens cash drawer after receipt print).
+- `false` for `UPI`, `CARD`, and `F9` last-receipt reprints (prints receipt only, zero drawer kick).
+
 ## Make targets
 ```bash
 make build    # compile to bin/urqr-bridge
