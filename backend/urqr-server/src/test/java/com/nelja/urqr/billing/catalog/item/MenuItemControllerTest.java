@@ -139,7 +139,7 @@ class MenuItemControllerTest {
                 new CatalogProductDto("BEVTES0002", CATEGORY_ID, "Tea", new BigDecimal("2.50"), false,
                         BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)));
 
-        List<MenuItemController.ItemDto> result = controller.list(jwt, CATEGORY_ID, true);
+        List<MenuItemController.ItemDto> result = (List<MenuItemController.ItemDto>) controller.list(jwt, CATEGORY_ID, true, null, null, null);
 
         assertEquals(1, result.size());
         assertEquals("Coffee", result.getFirst().name());

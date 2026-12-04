@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="URQR Day 10 - Cancellation and Realtime" tests="11" time="0.847">
+  <testsuite name="00 - Manager Login." id="c8725047-7128-4865-b222-66e28ed9d65c" timestamp="2026-12-03T11:49:31.506Z" tests="4" failures="0" errors="0" time="0.222">
+    <testcase name="Status code is 200 OK" time="0.222" classname="00ManagerLogin"/>
+    <testcase name="Access and refresh tokens issued" time="0.222" classname="00ManagerLogin"/>
+    <testcase name="JWT has 3-part RS256 structure" time="0.222" classname="00ManagerLogin"/>
+    <testcase name="Manager role and hotelId returned" time="0.222" classname="00ManagerLogin"/>
+  </testsuite>
+  <testsuite name="01 - Get Hotel Settings" id="9d4d7269-cda6-4d06-9d7f-eec21a3da544" timestamp="2026-12-03T11:49:31.506Z" tests="2" failures="0" errors="0" time="0.051">
+    <testcase name="Hotel settings request returns 200" time="0.051" classname="01GetHotelSettings"/>
+    <testcase name="Hotel timezone and cutoff are present" time="0.051" classname="01GetHotelSettings"/>
+  </testsuite>
+  <testsuite name="01 - Fetch Menu Item." id="5672ed8b-f552-4c90-9812-3b697d0feb6e" timestamp="2026-12-03T11:49:31.506Z" tests="3" failures="0" errors="0" time="0.041">
+    <testcase name="Status code is 200 OK" time="0.041" classname="01FetchMenuItem"/>
+    <testcase name="Menu items array is non-empty" time="0.041" classname="01FetchMenuItem"/>
+    <testcase name="Item has BusinessId, categoryName, price, and GST fields" time="0.041" classname="01FetchMenuItem"/>
+  </testsuite>
+  <testsuite name="02 - Daily Sales Baseline" id="cf782bc0-a16d-46ad-9628-e6699574d7a0" timestamp="2026-12-03T11:49:31.506Z" tests="2" failures="0" errors="0" time="0.036">
+    <testcase name="Daily sales baseline returns 200" time="0.036" classname="02DailySalesBaseline"/>
+    <testcase name="Daily sales baseline contains required fields" time="0.036" classname="02DailySalesBaseline"/>
+  </testsuite>
+  <testsuite name="02 - Create Unpaid Order" id="744879ec-3941-4b14-9593-77fe3292fb4e" timestamp="2026-12-03T11:49:31.506Z" tests="2" failures="0" errors="0" time="0.104">
+    <testcase name="Order created" time="0.104" classname="02CreateUnpaidOrder"/>
+    <testcase name="Order is unpaid and open" time="0.104" classname="02CreateUnpaidOrder"/>
+  </testsuite>
+  <testsuite name="03 - Cancel Without Reason" id="7a74961e-ed19-424d-87b2-271c6036c5d2" timestamp="2026-12-03T11:49:31.506Z" tests="1" failures="0" errors="0" time="0.140">
+    <testcase name="Missing reason returns 400" time="0.140" classname="03CancelWithoutReason"/>
+  </testsuite>
+  <testsuite name="04 - Cancel Unpaid Order" id="5998ad4c-2941-43d5-9a48-a4fff94a30de" timestamp="2026-12-03T11:49:31.506Z" tests="3" failures="0" errors="0" time="0.077">
+    <testcase name="Cancellation returns 200" time="0.077" classname="04CancelUnpaidOrder"/>
+    <testcase name="Order status is CANCELLED" time="0.077" classname="04CancelUnpaidOrder"/>
+    <testcase name="Cancellation reason is recorded" time="0.077" classname="04CancelUnpaidOrder"/>
+  </testsuite>
+  <testsuite name="06 - Daily Sales After Cancellation" id="053ef9e4-5125-46ef-8575-c78df0c1d6d4" timestamp="2026-12-03T11:49:31.506Z" tests="5" failures="0" errors="0" time="0.092">
+    <testcase name="Daily sales after cancellation returns 200" time="0.092" classname="06DailySalesAfterCancellation"/>
+    <testcase name="Unpaid cancellation does not change total payments" time="0.092" classname="06DailySalesAfterCancellation"/>
+    <testcase name="Unpaid cancellation does not change paid order count" time="0.092" classname="06DailySalesAfterCancellation"/>
+    <testcase name="Cancelled order count increases by exactly one" time="0.092" classname="06DailySalesAfterCancellation"/>
+    <testcase name="Unpaid cancellation does not change refunded amount" time="0.092" classname="06DailySalesAfterCancellation"/>
+  </testsuite>
+  <testsuite name="05 - Double Cancellation" id="4bb9c55c-6d3e-4437-b274-f1b4fe5d5335" timestamp="2026-12-03T11:49:31.506Z" tests="1" failures="0" errors="0" time="0.015">
+    <testcase name="Repeated cancellation returns 409" time="0.015" classname="05DoubleCancellation"/>
+  </testsuite>
+  <testsuite name="06 - Realtime Token Without Authentication" id="15f66e98-0e45-446c-9634-51c3b0e6d11d" timestamp="2026-12-03T11:49:31.506Z" tests="1" failures="0" errors="0" time="0.006">
+    <testcase name="Unauthenticated request returns 401" time="0.006" classname="06RealtimeTokenWithoutAuthentication"/>
+  </testsuite>
+  <testsuite name="07 - Realtime Token With Manager Authentication" id="81cbea16-87cc-466c-9a32-6768862aa704" timestamp="2026-12-03T11:49:31.506Z" tests="5" failures="0" errors="0" time="0.063">
+    <testcase name="Authenticated request returns 200" time="0.063" classname="07RealtimeTokenWithManagerAuthentication"/>
+    <testcase name="Connection token is present" time="0.063" classname="07RealtimeTokenWithManagerAuthentication"/>
+    <testcase name="Subscription token and channel are present" time="0.063" classname="07RealtimeTokenWithManagerAuthentication"/>
+    <testcase name="Catalog credentials are present" time="0.063" classname="07RealtimeTokenWithManagerAuthentication"/>
+    <testcase name="Expiry is present" time="0.063" classname="07RealtimeTokenWithManagerAuthentication"/>
+  </testsuite>
+</testsuites>
