@@ -202,12 +202,12 @@ export function DashboardBreakdown({
         <div>
           <div className="flex flex-col gap-3 mb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3
+              <h2
                 className="text-2xl font-bold text-[#3B2A1E] tracking-tight"
                 style={{ fontFamily: "Newsreader, Georgia, serif" }}
               >
                 Top 5 Selling Items
-              </h3>
+              </h2>
               <div className="flex items-center gap-3">
                 <div className="inline-flex items-center p-1 rounded-xl bg-[#FAF3E6] border border-[#E4D8C3]">
                   <button
