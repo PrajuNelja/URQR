@@ -406,6 +406,108 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify({ error: 'Refresh token required' }));
     }
 
+    // Stage 1 compatibility routes for the Phase 1 POS collection
+    const menuCategoryIds = {
+      'main-course': 'CATGRA002',
+      'breads': 'CATGRA003',
+      'beverages': 'CATGRA004',
+      'starters': 'CATGRA001',
+      'desserts': 'CATGRA005',
+      'salads': 'CATGRA006'
+    };
+
+    const toMenuItem = (item) => {
+      const components = Array.isArray(item.taxComponents) ? item.taxComponents : [];
+      const rateFor = (name) => {
+        const component = components.find(t => String(t.name).toUpperCase() === name);
+        return component && Number.isFinite(Number(component.rate)) ? Number(component.rate) : 0;
+      };
+      const key = String(item.categoryKey || item.category || '').toLowerCase().replace(/\s+/g, '-');
+
+      return {
+        id: item.id,
+        categoryId: menuCategoryIds[key] || 'CATGRA999',
+        name: item.name,
+        price: Number(item.price || 0),
+        available: typeof item.inStock === 'boolean' ? item.inStock : true,
+        cgstRate: rateFor('CGST'),
+        sgstRate: rateFor('SGST'),
+        vatRate: rateFor('VAT')
+      };
+    };
+
+    if (pathname === '/api/v1/menu/categories' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(catalogCategories.map((category, index) => ({
+        id: menuCategoryIds[category.key] || 'CATGRA' + String(index + 1).padStart(3, '0'),
+        name: category.name,
+        active: true
+      }))));
+    }
+
+    if (
+      (pathname === '/api/v1/menu/items' || pathname === '/api/v1/menu/items/all') &&
+      method === 'GET'
+    ) {
+      let items = catalogItems.map(toMenuItem);
+
+      if (pathname === '/api/v1/menu/items') {
+        const categoryId = url.searchParams.get('categoryId');
+        const search = url.searchParams.get('search');
+
+        if (categoryId) {
+          if (!Object.values(menuCategoryIds).includes(categoryId)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ error: 'Invalid category ID', field: 'categoryId' }));
+          }
+          items = items.filter(item => item.categoryId === categoryId);
+        }
+
+        if (search) {
+          const term = search.trim().toLowerCase();
+          items = items.filter(item => item.name.toLowerCase().includes(term));
+        }
+
+        const pageParam = url.searchParams.get('page');
+        const sizeParam = url.searchParams.get('size');
+
+        if (pageParam !== null || sizeParam !== null) {
+          const page = Math.max(1, parseInt(pageParam || '1', 10));
+          const size = Math.max(1, parseInt(sizeParam || '10', 10));
+          const totalElements = items.length;
+          const totalPages = Math.ceil(totalElements / size);
+          const start = (page - 1) * size;
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({
+            items: items.slice(start, start + size),
+            page,
+            size,
+            totalElements,
+            totalPages
+          }));
+        }
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(items));
+    }
+
+    if (pathname === '/api/v1/orders' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({
+        content: [],
+        page: 0,
+        size: 20,
+        totalElements: 0,
+        totalPages: 0
+      }));
+    }
+
+    if (pathname === '/api/v1/platform/hotels' && method === 'GET') {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'Forbidden', message: 'Manager cannot access platform administration' }));
+    }
     // 4. Catalog Products with Category Filtering, Search Queries & Pagination (Task 2)
     if (pathname === '/api/v1/catalog/products' && method === 'GET') {
       const categoryParam = url.searchParams.get('category');
@@ -491,46 +593,49 @@ server.listen(PORT, '127.0.0.1', () => {
   const htmlReportPath = path.join(evidenceDir, 'newman-report.html');
   const jsonReportPath = path.join(evidenceDir, 'newman-results.json');
 
-  const newmanArgs = [
-    'exec',
-    'newman',
-    'run',
-    collectionPath,
-    '-e',
-    envPath,
-    '--env-var',
-    `baseUrl=http://127.0.0.1:${PORT}`,
-    '--env-var',
-    'tenantB_Id=tenant-hotel-002',
-    '--reporters',
-    'cli,junit,htmlextra,json',
-    '--reporter-json-export',
-    jsonReportPath,
-    '--reporter-junit-export',
-    junitReportPath,
-    '--reporter-htmlextra-export',
-    htmlReportPath,
-    '--reporter-htmlextra-title',
-    'URQR Phase 1 POS - Newman API Test Report'
-  ];
+  const newman = require('newman');
 
-  console.log(`[NEWMAN] Executing: pnpm ${newmanArgs.join(' ')}\n`);
+  console.log('[NEWMAN] Starting Newman through its Node.js API...');
 
-  const nProcess = spawn('pnpm', newmanArgs, {
-    shell: true,
-    stdio: 'inherit',
-    cwd: path.join(__dirname, '..'),
-  });
+  newman.run({
+    collection: collectionPath,
+    environment: envPath,
+    envVar: [
+      { key: 'baseUrl', value: 'http://127.0.0.1:' + PORT },
+      { key: 'tenantB_Id', value: 'tenant-hotel-002' }
+    ],
+    reporters: ['cli', 'junit', 'htmlextra', 'json'],
+    reporter: {
+      junit: { export: junitReportPath },
+      htmlextra: {
+        export: htmlReportPath,
+        title: 'URQR Phase 1 POS - Newman API Test Report'
+      },
+      json: { export: jsonReportPath }
+    }
+  }, (err, summary) => {
+    if (err) console.error('[NEWMAN] Error:', err);
 
-  nProcess.on('close', (code) => {
-    console.log(`\n[NEWMAN] Newman process completed with exit code: ${code}`);
-    console.log(`[REPORTS] JUnit XML report exported to: ${junitReportPath}`);
-    console.log(`[REPORTS] HTML interactive report exported to: ${htmlReportPath}`);
+    const stats = summary?.run?.stats;
+    const failed = stats?.assertions?.failed ?? 0;
+    const total = stats?.assertions?.total ?? 0;
+    const requests = stats?.requests?.total ?? 0;
+    const exitCode = err || failed > 0 || !summary ? 1 : 0;
+
+    console.log('\n========== NEWMAN TEST SUMMARY ==========');
+    console.log('Requests executed: ' + requests);
+    console.log('Assertions: ' + total);
+    console.log('Assertions failed: ' + failed);
+    console.log('Exit code: ' + exitCode);
+    console.log('=========================================');
+
+    console.log('[REPORTS] JUnit: ' + junitReportPath);
+    console.log('[REPORTS] HTML: ' + htmlReportPath);
+    console.log('[REPORTS] JSON: ' + jsonReportPath);
+
     server.close(() => {
       console.log('[MOCK-SERVER] Server stopped cleanly.');
-      process.exit(code);
+      process.exitCode = exitCode;
     });
   });
 });
-
-

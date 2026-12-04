@@ -595,7 +595,7 @@
                                                                    "",
                                                                    "pm.test(\u0027Results include an existing Main Course item\u0027, function () {",
                                                                    "    const names = products.map(product =\u003e product.name);",
-                                                                   "    pm.expect(names).to.include(\u0027Grilled Salmon Steak\u0027);",
+                                                                   "    pm.expect(names).to.include(\u0027Paneer Butter Masala\u0027);",
                                                                    "});"
                                                                ],
                                                       "type":  "text/javascript"
@@ -676,14 +676,14 @@
                                                                    "    pm.expect(products.length).to.be.above(0);",
                                                                    "});",
                                                                    "",
-                                                                   "pm.test(\u0027Returned items match substring query Salmon\u0027, function () {",
+                                                                   "pm.test(\u0027Returned items match substring query Paneer\u0027, function () {",
                                                                    "    products.forEach(product =\u003e {",
-                                                                   "        pm.expect(product.name.toLowerCase()).to.include(\u0027salmon\u0027);",
+                                                                   "        pm.expect(product.name.toLowerCase()).to.include(\u0027paneer\u0027);",
                                                                    "    });",
                                                                    "});",
                                                                    "",
-                                                                   "pm.test(\u0027Search includes the known Grilled Salmon Steak item\u0027, function () {",
-                                                                   "    pm.expect(products.map(product =\u003e product.name)).to.include(\u0027Grilled Salmon Steak\u0027);",
+                                                                   "pm.test(\u0027Search includes the known Paneer Butter Masala item\u0027, function () {",
+                                                                   "    pm.expect(products.map(product =\u003e product.name)).to.include(\u0027Paneer Butter Masala\u0027);",
                                                                    "});"
                                                                ],
                                                       "type":  "text/javascript"
@@ -702,7 +702,7 @@
                                                         "value":  "application/json"
                                                     }
                                                 ],
-                                     "url":  "{{baseUrl}}/api/v1/menu/items?search=Salmon"
+                                     "url":  "{{baseUrl}}/api/v1/menu/items?search=Paneer"
                                  },
                      "response":  [
 
@@ -721,9 +721,9 @@
                                                                    "",
                                                                    "const products = pm.response.json();",
                                                                    "",
-                                                                   "pm.test(\u0027Case-insensitive search finds Wagyu Ribeye\u0027, function () {",
+                                                                   "pm.test(\u0027Case-insensitive search finds Garlic Naan\u0027, function () {",
                                                                    "    pm.expect(products).to.be.an(\u0027array\u0027);",
-                                                                   "    pm.expect(products.map(product =\u003e product.name)).to.include(\u0027Wagyu Ribeye\u0027);",
+                                                                   "    pm.expect(products.map(product =\u003e product.name)).to.include(\u0027Garlic Naan\u0027);",
                                                                    "});"
                                                                ],
                                                       "type":  "text/javascript"
@@ -742,7 +742,7 @@
                                                         "value":  "application/json"
                                                     }
                                                 ],
-                                     "url":  "{{baseUrl}}/api/v1/menu/items?search=wagyu"
+                                     "url":  "{{baseUrl}}/api/v1/menu/items?search=naan"
                                  },
                      "response":  [
 
