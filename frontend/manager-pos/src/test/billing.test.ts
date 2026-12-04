@@ -234,7 +234,7 @@ describe("Screen 2: Responsive Catalog Grid & Card Visual States (Tasks 1-5)", (
     expect(grid.className).toContain("sm:grid-cols-3");
     expect(grid.className).toContain("xl:grid-cols-4");
 
-    const categoryButtons = getAllByRole("button", { name: /All|Starters|Main Course/i });
+    const categoryButtons = getAllByRole("tab", { name: /All|Starters|Main Course/i });
     expect(categoryButtons.length).toBeGreaterThanOrEqual(3);
 
     // Click category pill triggers setActiveTab
