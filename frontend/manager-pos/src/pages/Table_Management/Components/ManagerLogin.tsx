@@ -151,7 +151,7 @@ const ManagerLogin = () => {
           
           {/* LEFT SECTION */}
           <section
-            className="grand-horizon-brand-col flex flex-col justify-between px-6 pt-8 pb-16 sm:px-10 sm:pt-10 sm:pb-20 lg:col-span-6 lg:bg-transparent lg:pl-[72px] lg:pr-14 lg:pt-12 lg:pb-24 xl:pl-[76px] xl:pr-16 xl:pt-16 xl:pb-28"
+            className="grand-horizon-brand-col bg-[#5C3D26] flex flex-col justify-between px-6 pt-8 pb-16 sm:px-10 sm:pt-10 sm:pb-20 lg:col-span-6 lg:bg-transparent lg:pl-[72px] lg:pr-14 lg:pt-12 lg:pb-24 xl:pl-[76px] xl:pr-16 xl:pt-16 xl:pb-28"
             style={{ color: "var(--color-brand-text, #FFFFFF)" }}
           >
             <div className="max-w-lg space-y-4 lg:space-y-4 xl:space-y-6">
