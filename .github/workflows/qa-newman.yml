@@ -8,6 +8,8 @@ name: URQR QA API Newman Pipeline
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
     paths:
       - "backend/**"
       - "qa/postman/**"
