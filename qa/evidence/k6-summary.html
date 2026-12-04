@@ -21,21 +21,21 @@ th,td{text-align:left;padding:12px;border-bottom:1px solid #475569}
 <h3>Phase 1 Mixed Payment k6 Performance Report</h3>
 <p class="badge">PASSED</p>
 <div class="grid">
-<div class="card">p95 Latency<div class="value">83.29 ms</div></div>
-<div class="card">p99 Latency<div class="value">109.70 ms</div></div>
-<div class="card">Average Latency<div class="value">22.24 ms</div></div>
-<div class="card">Total Requests<div class="value">560</div></div>
+<div class="card">p95 Latency<div class="value">136.04 ms</div></div>
+<div class="card">p99 Latency<div class="value">145.15 ms</div></div>
+<div class="card">Average Latency<div class="value">25.79 ms</div></div>
+<div class="card">Total Requests<div class="value">480</div></div>
 <div class="card">HTTP Error Rate<div class="value">0.00%</div></div>
 </div>
 <h2>Successful Payment Orders</h2>
 <div class="grid">
-<div class="card">CASH<div class="value">30</div></div>
-<div class="card">UPI<div class="value">25</div></div>
-<div class="card">CARD<div class="value">25</div></div>
+<div class="card">CASH<div class="value">0</div></div>
+<div class="card">UPI<div class="value">0</div></div>
+<div class="card">CARD<div class="value">0</div></div>
 </div>
 <h2>Actual Endpoint Check Results</h2>
 <table><thead><tr><th>Endpoint</th><th>Result</th></tr></thead>
-<tbody><tr><td>Liveness</td><td><span class="pass">PASSED</span></td></tr><tr><td>Readiness</td><td><span class="pass">PASSED</span></td></tr><tr><td>Actuator Health</td><td><span class="pass">PASSED</span></td></tr><tr><td>Staff Login</td><td><span class="pass">PASSED</span></td></tr><tr><td>Menu Items</td><td><span class="pass">PASSED</span></td></tr><tr><td>CASH Order</td><td><span class="pass">PASSED</span></td></tr><tr><td>UPI Order</td><td><span class="pass">PASSED</span></td></tr><tr><td>CARD Order</td><td><span class="pass">PASSED</span></td></tr><tr><td>Daily Sales</td><td><span class="pass">PASSED</span></td></tr></tbody></table>
+<tbody><tr><td>Liveness</td><td><span class="pass">PASSED</span></td></tr><tr><td>Readiness</td><td><span class="pass">PASSED</span></td></tr><tr><td>Actuator Health</td><td><span class="pass">PASSED</span></td></tr><tr><td>Staff Login</td><td><span class="pass">PASSED</span></td></tr><tr><td>Menu Items</td><td><span class="pass">PASSED</span></td></tr><tr><td>CASH Order</td><td><span class="skip">NOT RUN</span></td></tr><tr><td>UPI Order</td><td><span class="skip">NOT RUN</span></td></tr><tr><td>CARD Order</td><td><span class="skip">NOT RUN</span></td></tr><tr><td>Daily Sales</td><td><span class="pass">PASSED</span></td></tr></tbody></table>
 <p>Thresholds: p95 &lt; 200 ms | p99 &lt; 400 ms | HTTP errors &lt; 1%</p>
-<p>Test target: http://localhost:8080</p>
+<p>Test target: http://127.0.0.1:8080</p>
 </div></body></html>

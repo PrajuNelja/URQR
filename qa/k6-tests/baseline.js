@@ -103,7 +103,7 @@ export default function () {
         `${BASE_URL}/api/v1/auth/login`,
         JSON.stringify({ username: TEST_USERNAME, password: TEST_PASSWORD }),
         {
-          tags: { type: 'business', endpoint: 'auth_login' },
+          tags: { type: 'business', endpoint: 'auth_login', name: 'POST /api/v1/auth/login' },
           headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         }
       );
@@ -133,7 +133,7 @@ export default function () {
       };
       const menuRes = http.get(`${BASE_URL}/api/v1/menu/items`, {
         ...authParams,
-        tags: { type: 'business', endpoint: 'menu_items' },
+        tags: { type: 'business', endpoint: 'menu_items', name: 'GET /api/v1/menu/items' },
       });
 
       let menuItems;
@@ -190,7 +190,7 @@ export default function () {
         `${BASE_URL}/api/v1/reports/daily-sales?date=${encodeURIComponent(REPORT_DATE)}`,
         {
           ...authParams,
-          tags: { type: 'business', endpoint: 'daily_sales' },
+          tags: { type: 'business', endpoint: 'daily_sales', name: 'GET /api/v1/reports/daily-sales' },
         }
       );
       check(salesRes, {
@@ -320,5 +320,6 @@ th,td{text-align:left;padding:12px;border-bottom:1px solid #475569}
     "k6-results/summary.html": html,
   };
 }
+
 
 
