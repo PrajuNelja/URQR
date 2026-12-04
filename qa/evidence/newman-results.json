@@ -5,7 +5,7 @@
     },
     "item": [
       {
-        "id": "a1d1b862-6833-42ba-8ec6-f464fb4dc360",
+        "id": "c9f7751a-dbe2-403a-9518-0255ffc41843",
         "name": "01 - Health & Liveness Probe",
         "request": {
           "url": {
@@ -33,7 +33,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "772401d4-ce25-4033-bf0e-90404a9d1883",
+              "id": "f90e8890-7adf-4b67-8219-886cee9a0960",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK', function () {",
@@ -49,13 +49,13 @@
                 "    pm.expect(jsonData.status).to.eql('UP');",
                 "});"
               ],
-              "_lastExecutionId": "cde671e0-09ba-4092-b1a0-117574aa4aba"
+              "_lastExecutionId": "1dd4d2e3-ad67-4af9-b5ca-1ae652fde7c5"
             }
           }
         ]
       },
       {
-        "id": "c2ce762c-32db-47fd-8e7d-fa1e79aa2874",
+        "id": "90c3d2af-21c2-459f-a5cb-94df38729328",
         "name": "02 - Manager Login (Happy Path & JWT RS256 Audit)",
         "request": {
           "url": {
@@ -92,7 +92,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "2c8a9059-a288-46d3-8b59-ab8de5847ad7",
+              "id": "3c99ddba-c416-4888-bfe8-135d0f71876b",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK', function () {",
@@ -152,13 +152,13 @@
                 "    pm.expect(jsonData.role).to.eql('MANAGER');",
                 "});"
               ],
-              "_lastExecutionId": "0168f4e6-64ee-462f-ba02-c9a06e17bea5"
+              "_lastExecutionId": "7508db60-1ca9-4f2d-b24e-514163f0a104"
             }
           }
         ]
       },
       {
-        "id": "e731e95b-9ad2-4bdc-a341-ad1de632d744",
+        "id": "3449ab40-0546-4a16-90a3-ecc3ee3e717f",
         "name": "03 - Auth Token Refresh (/api/v1/auth/refresh)",
         "request": {
           "url": {
@@ -195,7 +195,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "b06006f4-fa39-41c9-9480-ffc6fe827ebb",
+              "id": "608b7231-4290-4d64-b34e-ee9ad66939f7",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK for refresh', function () {",
@@ -226,13 +226,13 @@
                 "    pm.expect(header.alg).to.eql('RS256');",
                 "});"
               ],
-              "_lastExecutionId": "87a8ff73-a7a2-45a5-8c54-7ad9d5f1e5bf"
+              "_lastExecutionId": "6c776b46-6500-412a-bfed-f5ff777a9f14"
             }
           }
         ]
       },
       {
-        "id": "a3b2b2dc-c51c-4885-ab41-d7403378e0ab",
+        "id": "bbba5d10-575d-41b4-85ee-355b9afeff7c",
         "name": "04 - Negative: Incorrect Password",
         "request": {
           "url": {
@@ -265,7 +265,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "c8da6363-8db5-4601-90d4-c3f02549f208",
+              "id": "4f9653f4-6456-429d-b84c-c9e821e558d7",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 401 Unauthorized', function () {",
@@ -277,13 +277,13 @@
                 "    pm.expect(errorMsg).to.be.ok;",
                 "});"
               ],
-              "_lastExecutionId": "2eaf54a8-a127-4c0f-844c-e2e4f04066a2"
+              "_lastExecutionId": "a565c0f2-901c-4270-a0f4-ef8b65c6efcf"
             }
           }
         ]
       },
       {
-        "id": "da50b502-3bc0-4250-9b6e-4f14f12771d2",
+        "id": "c8450748-4b61-43b2-8498-3c0589c0fe21",
         "name": "05 - Negative: Invalid / Unknown Tenant Slug Account",
         "request": {
           "url": {
@@ -316,20 +316,20 @@
           {
             "listen": "test",
             "script": {
-              "id": "9c77bc54-d45d-462f-8068-c4ff2a5cfe78",
+              "id": "bb884e95-a747-41ce-b324-a4340ad0a0af",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 401 Unauthorized for unknown tenant account', function () {",
                 "    pm.response.to.have.status(401);",
                 "});"
               ],
-              "_lastExecutionId": "977d4c1b-6391-4183-a992-a84c4e75c624"
+              "_lastExecutionId": "84556459-5651-420b-adfd-96a45d6a8b80"
             }
           }
         ]
       },
       {
-        "id": "739eb9ce-8a54-4122-8d71-0fb064e3c5e2",
+        "id": "cf14af5b-56a3-44cf-a2ad-a5718fd68015",
         "name": "06 - Negative: Expired or Revoked Refresh Token",
         "request": {
           "url": {
@@ -362,20 +362,20 @@
           {
             "listen": "test",
             "script": {
-              "id": "4d61c48e-7a0d-47fa-857f-a6bf0a1dc05a",
+              "id": "7b54542b-7505-4d6c-8602-1f92b3108fc0",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 401 Unauthorized for expired refresh token', function () {",
                 "    pm.response.to.have.status(401);",
                 "});"
               ],
-              "_lastExecutionId": "39bef63a-d681-4aa4-9c3a-31d02e68a3ee"
+              "_lastExecutionId": "5727098c-b8c9-4c2c-9576-81363829aeba"
             }
           }
         ]
       },
       {
-        "id": "716e4cbb-9dcd-44e7-ac89-bdda72fe7689",
+        "id": "156cb059-6d02-4fe7-891a-e85c476ec3cc",
         "name": "07 - Negative: Malformed JSON Payload",
         "request": {
           "url": {
@@ -408,20 +408,20 @@
           {
             "listen": "test",
             "script": {
-              "id": "d368231b-f4c6-4f32-ad23-4dc5f0016674",
+              "id": "bcda8f51-8703-4b37-aa69-5d26cfc74b9f",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 400 Bad Request for malformed JSON syntax', function () {",
                 "    pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
                 "});"
               ],
-              "_lastExecutionId": "4856b6f5-b7d9-44c6-8c17-51cece53f903"
+              "_lastExecutionId": "c3cea722-8838-4b85-b785-a48d7d0a9dd0"
             }
           }
         ]
       },
       {
-        "id": "d97cbe0d-238c-4e9f-b9de-27d1306cc229",
+        "id": "18410f3b-15a8-4d13-b832-7794b8f8a965",
         "name": "08 - Brute-Force Rate Limiting (10 Rapid Failed Logins)",
         "request": {
           "url": {
@@ -458,7 +458,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "14f9ec86-d177-4590-98ef-3a93eb6ece0f",
+              "id": "b70da3ea-3a89-4164-a6fc-c2d499699b5f",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Brute-force security check: returns 401 Unauthorized or 429 Too Many Requests', function () {",
@@ -479,13 +479,13 @@
                 "    });",
                 "}"
               ],
-              "_lastExecutionId": "f81d9b56-2286-4ccb-972b-a77e2f2d646b"
+              "_lastExecutionId": "edd200e9-9342-4d67-abce-f45e4ee4ea7d"
             }
           }
         ]
       },
       {
-        "id": "efa245bb-6178-4d9a-b91e-62dd040ef3f6",
+        "id": "4b66a680-2b82-4ae5-aa3c-8ff48390e757",
         "name": "09 - Catalog Products (Contract Schema Validation)",
         "request": {
           "url": {
@@ -518,7 +518,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "03b3ca1a-5a78-4f82-b53f-fdb294ccc93c",
+              "id": "6710866d-93bd-485d-af04-9a73ae477a4a",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK', function () {",
@@ -543,13 +543,13 @@
                 "    });",
                 "});"
               ],
-              "_lastExecutionId": "eaf85a40-9ac2-46ab-a281-d702a494e6bb"
+              "_lastExecutionId": "20e2d276-90fb-4da1-99e0-680fb734f699"
             }
           }
         ]
       },
       {
-        "id": "41c0809e-0d29-498c-abe7-77c125c0f859",
+        "id": "cb85cbbd-2b93-4f2f-ab83-f064a29f9367",
         "name": "10 - Catalog Categories (Contract Schema Validation)",
         "request": {
           "url": {
@@ -582,7 +582,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "70e8164e-8748-422f-a0b8-40a6557ae2db",
+              "id": "26682c46-d487-4fa8-b388-9f36f73731b8",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK', function () {",
@@ -604,13 +604,13 @@
                 "    });",
                 "});"
               ],
-              "_lastExecutionId": "3b59e090-b3fe-486a-a96b-a47e061b1a94"
+              "_lastExecutionId": "a02721b1-092d-4d26-8ba9-f292dea0e5ee"
             }
           }
         ]
       },
       {
-        "id": "8f484758-547e-47ad-98ea-d17cd6acc041",
+        "id": "9506a283-4061-4483-b066-994dace6c99d",
         "name": "11 - Catalog Category Filter (Main Course)",
         "request": {
           "url": {
@@ -648,7 +648,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "89d3f927-b3ee-498d-a0dc-7595e9cf6095",
+              "id": "886e88da-8a9c-4379-86d8-d994300ca7ed",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK for category filter query', function () {",
@@ -673,13 +673,13 @@
                 "    pm.expect(names).to.include('Paneer Butter Masala');",
                 "});"
               ],
-              "_lastExecutionId": "9912bdac-c43e-49a3-b709-9dc8f9101313"
+              "_lastExecutionId": "22cffd0d-2a0e-4d6d-9033-5261af1f01e9"
             }
           }
         ]
       },
       {
-        "id": "78f711d7-478b-4aa3-898f-d26d1440b7b8",
+        "id": "b1145a4a-461b-40c0-8aad-c893445c269e",
         "name": "12 - Catalog Category Filter (Empty on Non-Existent Category)",
         "request": {
           "url": {
@@ -717,7 +717,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "589f6b9f-1b72-4022-9832-aea7b82aa39d",
+              "id": "b1add115-76a9-463d-bbaf-39fad6009da3",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Invalid category ID returns 400 Bad Request', function () {",
@@ -729,13 +729,13 @@
                 "    pm.expect(JSON.stringify(body).toLowerCase()).to.include('category');",
                 "});"
               ],
-              "_lastExecutionId": "856d8fcf-78fb-4559-a98e-fd8f90ec1990"
+              "_lastExecutionId": "510ddc2e-da93-4382-9957-0fcd03fab2a3"
             }
           }
         ]
       },
       {
-        "id": "7da6727c-5306-46e9-b5a7-c23673f81177",
+        "id": "5a551c99-f72f-4a4d-b40d-9231bf30ec99",
         "name": "13 - Catalog Search Query (Search for \"Paneer\")",
         "request": {
           "url": {
@@ -773,7 +773,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "a2b17102-2e09-408d-bd9a-6b34a219c4cd",
+              "id": "8c401ead-cc31-465c-89f9-e01fde768a61",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK for search query', function () {",
@@ -797,13 +797,13 @@
                 "    pm.expect(products.map(product => product.name)).to.include('Paneer Butter Masala');",
                 "});"
               ],
-              "_lastExecutionId": "59dc2357-66d4-4e68-b324-22568b9237b2"
+              "_lastExecutionId": "191df62f-3b3b-4c83-a9f8-09ec454dbf34"
             }
           }
         ]
       },
       {
-        "id": "45bf91a1-812a-4009-9f5f-878389598c96",
+        "id": "94f4845b-7f14-4b2d-9fde-4902a7397369",
         "name": "14 - Catalog Search Query Case-Insensitive (Search for \"naan\")",
         "request": {
           "url": {
@@ -841,7 +841,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "f7fca372-b5a9-4712-8fb0-2b8a3a5178c2",
+              "id": "f0098d6c-f90e-457b-9a98-fc3d7b737746",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK for case-insensitive search', function () {",
@@ -855,13 +855,13 @@
                 "    pm.expect(products.map(product => product.name)).to.include('Garlic Naan');",
                 "});"
               ],
-              "_lastExecutionId": "92195aa2-eec4-4e6f-b404-eea079a44375"
+              "_lastExecutionId": "8a48ef64-6194-422c-b106-2280fd4c1f0b"
             }
           }
         ]
       },
       {
-        "id": "b8985cbc-bcd8-4076-b1ba-6babebdaee0c",
+        "id": "aa709bd1-73f2-4654-bf16-925f3410d442",
         "name": "15 - Catalog Pagination (Page 1 with Size 2)",
         "request": {
           "url": {
@@ -903,7 +903,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "643016e9-e3a8-47cf-9b19-e0cf3ef84220",
+              "id": "093d4f0e-9b3e-4cb7-b1fa-793fdad7649a",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK for paginated query', function () {",
@@ -924,13 +924,13 @@
                 "    pm.environment.set('page1_first_id', jsonData.items[0].id);",
                 "});"
               ],
-              "_lastExecutionId": "df434a54-c6ed-4cc5-8d4e-3b79bc2dbe34"
+              "_lastExecutionId": "ad421ec1-ff21-471d-89c4-55668f4022f4"
             }
           }
         ]
       },
       {
-        "id": "2a7412ed-2e0d-40dc-b3b7-b81f60356d2c",
+        "id": "22f69908-42bb-491a-90a2-98f038e57363",
         "name": "16 - Catalog Pagination (Page 2 with Size 2)",
         "request": {
           "url": {
@@ -972,7 +972,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "8d2e4e87-9505-4ca4-b0cb-6e7be0f009bd",
+              "id": "49b1239a-37e2-41ad-b0dd-a0232e75e0df",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK for page 2 query', function () {",
@@ -992,13 +992,13 @@
                 "    pm.expect(page2Ids).to.not.include(page1FirstId);",
                 "});"
               ],
-              "_lastExecutionId": "31c56b68-2eab-433b-a87e-e7f45e986c8f"
+              "_lastExecutionId": "58a5cba0-33de-44a8-9227-ccd1e3251480"
             }
           }
         ]
       },
       {
-        "id": "fd07bbc8-94a0-4839-b668-047249706240",
+        "id": "4f8ddfa9-0775-4a0a-8b26-040acf05bafe",
         "name": "17 - Out-of-Stock and Multi-Tax Inventory Verification",
         "request": {
           "url": {
@@ -1032,7 +1032,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "dd79d3bf-0f27-4683-acf1-83b0afdeaed8",
+              "id": "14b7aa52-6510-4116-9e44-3275d1e84b0a",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Status code is 200 OK for full inventory audit', function () {",
@@ -1087,13 +1087,13 @@
                 "    pm.expect(multiTaxItems.length).to.be.above(0);",
                 "});"
               ],
-              "_lastExecutionId": "65ce1265-f5f9-4e05-9db6-30c7cc693ef4"
+              "_lastExecutionId": "4e384398-cabb-4d6e-90d4-5697d232ec7c"
             }
           }
         ]
       },
       {
-        "id": "9ebe4dfe-e904-4b2f-91ff-4ee427acc90f",
+        "id": "7e8198aa-1fe8-49a3-9dd5-9a76c0dc06db",
         "name": "18 - JWT Tenant Isolation (X-Tenant-ID Cannot Override JWT)",
         "request": {
           "url": {
@@ -1129,7 +1129,7 @@
           {
             "listen": "test",
             "script": {
-              "id": "c4f18a74-800f-4e8b-8f1d-49c82d1d4baa",
+              "id": "5ee3377f-b49f-4d45-9e66-d693d9c43a45",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Orders endpoint returns 200 for authenticated Manager', function () {",
@@ -1161,13 +1161,13 @@
                 "    });",
                 "});"
               ],
-              "_lastExecutionId": "0b92a08e-c605-4c5f-9a8d-df06e6a8859a"
+              "_lastExecutionId": "6e92db0d-22b1-419f-a510-1fe3cbefe867"
             }
           }
         ]
       },
       {
-        "id": "e3845038-bfc1-4f39-b728-ccb3814ba57e",
+        "id": "82491a2a-4ac7-41ec-b17b-26a4ab04dde0",
         "name": "19 - Platform API Access Control (Manager Denied)",
         "request": {
           "url": {
@@ -1200,14 +1200,14 @@
           {
             "listen": "test",
             "script": {
-              "id": "4a4e8a59-82d7-493e-aaeb-9425f993065c",
+              "id": "8381aa0c-decc-4b4a-898b-f6dd01dea2e1",
               "type": "text/javascript",
               "exec": [
                 "pm.test('Manager token is denied access to platform hotel administration', function () {",
                 "    pm.response.to.have.status(403);",
                 "});"
               ],
-              "_lastExecutionId": "e952465d-e95b-4bd4-a77b-c1dc8e57968c"
+              "_lastExecutionId": "83311c97-c487-4429-bb48-49d689ee6e98"
             }
           }
         ]
@@ -1249,7 +1249,7 @@
       },
       {
         "type": "any",
-        "value": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey",
+        "value": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey",
         "key": "authToken"
       },
       {
@@ -1275,7 +1275,7 @@
     ]
   },
   "globals": {
-    "id": "55828697-281d-46d8-a94e-bf03c39f2997",
+    "id": "c90cff67-044e-4b30-b6a8-156d59026e1e",
     "values": []
   },
   "run": {
@@ -1327,10 +1327,10 @@
       }
     },
     "timings": {
-      "responseAverage": 9.15,
-      "responseMin": 3,
-      "responseMax": 74,
-      "responseSd": 14.917355663789753,
+      "responseAverage": 4.95,
+      "responseMin": 1,
+      "responseMax": 26,
+      "responseSd": 5.093868863643822,
       "dnsAverage": 0,
       "dnsMin": 0,
       "dnsMax": 0,
@@ -1339,8 +1339,8 @@
       "firstByteMin": 0,
       "firstByteMax": 0,
       "firstByteSd": 0,
-      "started": 1796364679674,
-      "completed": 1796364681676
+      "started": 1796376853170,
+      "completed": 1796376854851
     },
     "executions": [
       {
@@ -1353,11 +1353,11 @@
           "eof": false,
           "bof": true,
           "cr": false,
-          "ref": "ec2cb406-a7a0-4e56-886a-579bae74f6a4",
-          "httpRequestId": "48cae6c7-f1c0-4268-8b4d-3beecd30368a"
+          "ref": "ae4ec1d8-ca3b-4e95-b95e-7afd8be742e3",
+          "httpRequestId": "16f7f030-0c4f-46b3-8353-ef4bc4f09b6e"
         },
         "item": {
-          "id": "a1d1b862-6833-42ba-8ec6-f464fb4dc360",
+          "id": "c9f7751a-dbe2-403a-9518-0255ffc41843",
           "name": "01 - Health & Liveness Probe",
           "request": {
             "url": {
@@ -1385,7 +1385,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "772401d4-ce25-4033-bf0e-90404a9d1883",
+                "id": "f90e8890-7adf-4b67-8219-886cee9a0960",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK', function () {",
@@ -1401,7 +1401,7 @@
                   "    pm.expect(jsonData.status).to.eql('UP');",
                   "});"
                 ],
-                "_lastExecutionId": "cde671e0-09ba-4092-b1a0-117574aa4aba"
+                "_lastExecutionId": "1dd4d2e3-ad67-4af9-b5ca-1ae652fde7c5"
               }
             }
           ]
@@ -1441,7 +1441,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "a2c0e0f6-4943-47ac-8d15-36a9e25db1b7",
+              "value": "a6c9f5bf-6272-4ffd-b795-ca5346d52990",
               "system": true
             },
             {
@@ -1463,7 +1463,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "64f1e8a7-3086-4cf4-a19d-e86672179779",
+          "id": "7e596e84-df6d-496f-9736-a6ef98a2e81d",
           "status": "OK",
           "code": 200,
           "header": [
@@ -1473,7 +1473,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:19 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -1509,10 +1509,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 74,
+          "responseTime": 26,
           "responseSize": 15
         },
-        "id": "a1d1b862-6833-42ba-8ec6-f464fb4dc360",
+        "id": "c9f7751a-dbe2-403a-9518-0255ffc41843",
         "assertions": [
           {
             "assertion": "Status code is 200 OK",
@@ -1530,15 +1530,15 @@
       },
       {
         "cursor": {
-          "ref": "37566cad-fe5c-4380-95bd-6037e35b85cb",
+          "ref": "5c49e4fa-f37c-41ee-87ea-6836da62ef86",
           "length": 19,
           "cycles": 1,
           "position": 1,
           "iteration": 0,
-          "httpRequestId": "6c2ec02f-1455-48b7-9286-38148195b379"
+          "httpRequestId": "a8b2cace-3819-4dea-b3a7-ae26bebf9500"
         },
         "item": {
-          "id": "c2ce762c-32db-47fd-8e7d-fa1e79aa2874",
+          "id": "90c3d2af-21c2-459f-a5cb-94df38729328",
           "name": "02 - Manager Login (Happy Path & JWT RS256 Audit)",
           "request": {
             "url": {
@@ -1575,7 +1575,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "2c8a9059-a288-46d3-8b59-ab8de5847ad7",
+                "id": "3c99ddba-c416-4888-bfe8-135d0f71876b",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK', function () {",
@@ -1635,7 +1635,7 @@
                   "    pm.expect(jsonData.role).to.eql('MANAGER');",
                   "});"
                 ],
-                "_lastExecutionId": "0168f4e6-64ee-462f-ba02-c9a06e17bea5"
+                "_lastExecutionId": "7508db60-1ca9-4f2d-b24e-514163f0a104"
               }
             }
           ]
@@ -1680,7 +1680,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "26f1a94d-b0f8-478b-a004-f53bd686423b",
+              "value": "1edbf94e-88ed-44de-91a2-aee7603f9516",
               "system": true
             },
             {
@@ -1711,7 +1711,7 @@
           }
         },
         "response": {
-          "id": "53635c2f-3291-45f9-a784-fbe9afdfc66b",
+          "id": "0f20c169-15dd-423d-a24a-19cedade2f53",
           "status": "OK",
           "code": 200,
           "header": [
@@ -1721,7 +1721,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:19 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -1922,12 +1922,12 @@
               50,
               77,
               122,
-              89,
-              48,
-              78,
-              106,
               99,
-              53,
+              50,
+              79,
+              68,
+              85,
+              122,
               76,
               67,
               74,
@@ -1944,13 +1944,13 @@
               84,
               89,
               122,
+              79,
+              68,
+              65,
+              48,
               78,
-              106,
-              103,
-              121,
-              78,
-              122,
-              107,
+              84,
+              77,
               115,
               73,
               109,
@@ -1973,21 +1973,21 @@
               108,
               107,
               76,
-              88,
-              89,
-              50,
-              79,
               87,
-              53,
-              115,
+              99,
+              122,
+              78,
+              87,
+              57,
+              52,
+              77,
+              68,
+              85,
+              52,
               97,
-              84,
-              104,
-              113,
-              100,
-              106,
+              50,
               86,
-              110,
+              114,
               73,
               110,
               48,
@@ -2086,18 +2086,18 @@
               48,
               52,
               84,
+              49,
               48,
-              55,
+              58,
+              51,
+              52,
               58,
               49,
-              49,
-              58,
-              49,
-              57,
+              51,
               46,
-              57,
-              53,
-              55,
+              51,
+              51,
+              51,
               90,
               34,
               44,
@@ -2187,17 +2187,17 @@
               53,
               84,
               48,
-              54,
-              58,
-              49,
-              49,
-              58,
-              49,
               57,
+              58,
+              51,
+              52,
+              58,
+              49,
+              51,
               46,
-              57,
-              53,
-              55,
+              51,
+              51,
+              51,
               90,
               34,
               44,
@@ -2296,10 +2296,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 5,
           "responseSize": 554
         },
-        "id": "c2ce762c-32db-47fd-8e7d-fa1e79aa2874",
+        "id": "90c3d2af-21c2-459f-a5cb-94df38729328",
         "assertions": [
           {
             "assertion": "Status code is 200 OK",
@@ -2321,15 +2321,15 @@
       },
       {
         "cursor": {
-          "ref": "65ac9ece-44bd-4e01-ba43-c912e14770f2",
+          "ref": "47ffd92c-4931-4c53-9f2e-fada47612b88",
           "length": 19,
           "cycles": 1,
           "position": 2,
           "iteration": 0,
-          "httpRequestId": "f530b5c1-cbed-4b73-9465-2719807b2f7f"
+          "httpRequestId": "ffcd3452-5289-4c76-9382-9385b56344de"
         },
         "item": {
-          "id": "e731e95b-9ad2-4bdc-a341-ad1de632d744",
+          "id": "3449ab40-0546-4a16-90a3-ecc3ee3e717f",
           "name": "03 - Auth Token Refresh (/api/v1/auth/refresh)",
           "request": {
             "url": {
@@ -2366,7 +2366,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "b06006f4-fa39-41c9-9480-ffc6fe827ebb",
+                "id": "608b7231-4290-4d64-b34e-ee9ad66939f7",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK for refresh', function () {",
@@ -2397,7 +2397,7 @@
                   "    pm.expect(header.alg).to.eql('RS256');",
                   "});"
                 ],
-                "_lastExecutionId": "87a8ff73-a7a2-45a5-8c54-7ad9d5f1e5bf"
+                "_lastExecutionId": "6c776b46-6500-412a-bfed-f5ff777a9f14"
               }
             }
           ]
@@ -2442,7 +2442,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "74760053-b037-44bf-9cef-240e88a8ecf0",
+              "value": "adca0a7a-d196-4c3f-a910-6f813f4bcf00",
               "system": true
             },
             {
@@ -2473,7 +2473,7 @@
           }
         },
         "response": {
-          "id": "75d3118f-aaac-4270-9b05-f2ec2280f317",
+          "id": "bc932566-ea68-4b92-bda7-89e85a2e9756",
           "status": "OK",
           "code": 200,
           "header": [
@@ -2483,7 +2483,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -2684,12 +2684,12 @@
               50,
               77,
               122,
-              89,
-              48,
-              78,
-              106,
-              103,
-              119,
+              99,
+              50,
+              79,
+              68,
+              85,
+              122,
               76,
               67,
               74,
@@ -2706,13 +2706,13 @@
               84,
               89,
               122,
-              78,
-              106,
-              103,
-              121,
               79,
               68,
               65,
+              48,
+              78,
+              84,
+              77,
               115,
               73,
               109,
@@ -2736,20 +2736,20 @@
               107,
               76,
               84,
-              86,
+              69,
               52,
-              99,
-              71,
-              107,
-              122,
-              89,
-              122,
-              66,
-              50,
+              78,
+              72,
+              104,
+              120,
+              77,
+              109,
+              74,
+              104,
               79,
-              84,
-              81,
-              49,
+              72,
+              86,
+              120,
               73,
               110,
               48,
@@ -2848,18 +2848,18 @@
               48,
               52,
               84,
+              49,
               48,
-              55,
+              58,
+              51,
+              52,
               58,
               49,
-              49,
-              58,
-              50,
-              48,
+              51,
               46,
+              52,
               49,
               49,
-              54,
               90,
               34,
               44,
@@ -2951,17 +2951,17 @@
               53,
               84,
               48,
-              54,
+              57,
+              58,
+              51,
+              52,
               58,
               49,
-              49,
-              58,
-              50,
-              48,
+              51,
               46,
+              52,
               49,
               49,
-              54,
               90,
               34,
               44,
@@ -3060,10 +3060,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 5,
           "responseSize": 556
         },
-        "id": "e731e95b-9ad2-4bdc-a341-ad1de632d744",
+        "id": "3449ab40-0546-4a16-90a3-ecc3ee3e717f",
         "assertions": [
           {
             "assertion": "Status code is 200 OK for refresh",
@@ -3077,15 +3077,15 @@
       },
       {
         "cursor": {
-          "ref": "76978efd-3147-483a-88d0-567a7d941a16",
+          "ref": "0e9b391f-0c8f-41c4-a526-b1ae2d80f838",
           "length": 19,
           "cycles": 1,
           "position": 3,
           "iteration": 0,
-          "httpRequestId": "3e89872d-7796-44f1-87eb-aea9b8c5a702"
+          "httpRequestId": "8dd450a3-3607-4996-b484-f9ec06390a9f"
         },
         "item": {
-          "id": "a3b2b2dc-c51c-4885-ab41-d7403378e0ab",
+          "id": "bbba5d10-575d-41b4-85ee-355b9afeff7c",
           "name": "04 - Negative: Incorrect Password",
           "request": {
             "url": {
@@ -3118,7 +3118,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "c8da6363-8db5-4601-90d4-c3f02549f208",
+                "id": "4f9653f4-6456-429d-b84c-c9e821e558d7",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 401 Unauthorized', function () {",
@@ -3130,7 +3130,7 @@
                   "    pm.expect(errorMsg).to.be.ok;",
                   "});"
                 ],
-                "_lastExecutionId": "2eaf54a8-a127-4c0f-844c-e2e4f04066a2"
+                "_lastExecutionId": "a565c0f2-901c-4270-a0f4-ef8b65c6efcf"
               }
             }
           ]
@@ -3176,7 +3176,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "2074881f-ea04-4a4f-94c6-e5018fd44a72",
+              "value": "2b5685f3-ad5b-4e04-a6fc-dc95d3b83860",
               "system": true
             },
             {
@@ -3207,7 +3207,7 @@
           }
         },
         "response": {
-          "id": "e3f643a5-44ec-4098-a3c5-af4aaefb6b89",
+          "id": "9a6f81ed-1e95-4848-95bf-a8b96f3ac77a",
           "status": "Unauthorized",
           "code": 401,
           "header": [
@@ -3217,7 +3217,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -3269,10 +3269,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 6,
+          "responseTime": 4,
           "responseSize": 31
         },
-        "id": "a3b2b2dc-c51c-4885-ab41-d7403378e0ab",
+        "id": "bbba5d10-575d-41b4-85ee-355b9afeff7c",
         "assertions": [
           {
             "assertion": "Status code is 401 Unauthorized",
@@ -3286,15 +3286,15 @@
       },
       {
         "cursor": {
-          "ref": "96046574-c9eb-4c71-aec7-f2804393cdb5",
+          "ref": "a90d1358-e595-44ee-b57d-240c74809425",
           "length": 19,
           "cycles": 1,
           "position": 4,
           "iteration": 0,
-          "httpRequestId": "937ed2b8-4e54-433c-bfc1-4fcb4c453d28"
+          "httpRequestId": "90311c6d-87e3-4e9c-bb38-ec5f1d85cb80"
         },
         "item": {
-          "id": "da50b502-3bc0-4250-9b6e-4f14f12771d2",
+          "id": "c8450748-4b61-43b2-8498-3c0589c0fe21",
           "name": "05 - Negative: Invalid / Unknown Tenant Slug Account",
           "request": {
             "url": {
@@ -3327,14 +3327,14 @@
             {
               "listen": "test",
               "script": {
-                "id": "9c77bc54-d45d-462f-8068-c4ff2a5cfe78",
+                "id": "bb884e95-a747-41ce-b324-a4340ad0a0af",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 401 Unauthorized for unknown tenant account', function () {",
                   "    pm.response.to.have.status(401);",
                   "});"
                 ],
-                "_lastExecutionId": "977d4c1b-6391-4183-a992-a84c4e75c624"
+                "_lastExecutionId": "84556459-5651-420b-adfd-96a45d6a8b80"
               }
             }
           ]
@@ -3380,7 +3380,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "6c63e604-7857-4ebb-a311-452f2be08152",
+              "value": "7aa9c9d9-77d9-4867-a973-a07597d4214f",
               "system": true
             },
             {
@@ -3411,7 +3411,7 @@
           }
         },
         "response": {
-          "id": "fd67ad21-21ac-4866-b71a-b1b01ae44f40",
+          "id": "1b2b7c62-9d20-460e-901a-a0279c696db4",
           "status": "Unauthorized",
           "code": 401,
           "header": [
@@ -3421,7 +3421,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -3497,7 +3497,7 @@
           "responseTime": 5,
           "responseSize": 52
         },
-        "id": "da50b502-3bc0-4250-9b6e-4f14f12771d2",
+        "id": "c8450748-4b61-43b2-8498-3c0589c0fe21",
         "assertions": [
           {
             "assertion": "Status code is 401 Unauthorized for unknown tenant account",
@@ -3507,15 +3507,15 @@
       },
       {
         "cursor": {
-          "ref": "4704e3b5-5ff5-445a-ab0b-6572d336b014",
+          "ref": "4a4f0bbe-0019-4f60-b35d-1af8d7ae3832",
           "length": 19,
           "cycles": 1,
           "position": 5,
           "iteration": 0,
-          "httpRequestId": "e37cb17c-e39b-4106-ac0e-461dfab98233"
+          "httpRequestId": "f0def057-3a49-4afe-be55-4509a535ed0d"
         },
         "item": {
-          "id": "739eb9ce-8a54-4122-8d71-0fb064e3c5e2",
+          "id": "cf14af5b-56a3-44cf-a2ad-a5718fd68015",
           "name": "06 - Negative: Expired or Revoked Refresh Token",
           "request": {
             "url": {
@@ -3548,14 +3548,14 @@
             {
               "listen": "test",
               "script": {
-                "id": "4d61c48e-7a0d-47fa-857f-a6bf0a1dc05a",
+                "id": "7b54542b-7505-4d6c-8602-1f92b3108fc0",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 401 Unauthorized for expired refresh token', function () {",
                   "    pm.response.to.have.status(401);",
                   "});"
                 ],
-                "_lastExecutionId": "39bef63a-d681-4aa4-9c3a-31d02e68a3ee"
+                "_lastExecutionId": "5727098c-b8c9-4c2c-9576-81363829aeba"
               }
             }
           ]
@@ -3601,7 +3601,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "b9c76a57-ac85-4eba-9dbb-b725f01d5d83",
+              "value": "8e64740e-7b26-4568-8ca5-41b8688078cf",
               "system": true
             },
             {
@@ -3632,7 +3632,7 @@
           }
         },
         "response": {
-          "id": "0ab44f93-9b4f-4fdc-b6cb-57f8fb0f3ed7",
+          "id": "9f00d2c2-f24b-458f-b969-348c1a770412",
           "status": "Unauthorized",
           "code": 401,
           "header": [
@@ -3642,7 +3642,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -3707,10 +3707,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 6,
+          "responseTime": 3,
           "responseSize": 44
         },
-        "id": "739eb9ce-8a54-4122-8d71-0fb064e3c5e2",
+        "id": "cf14af5b-56a3-44cf-a2ad-a5718fd68015",
         "assertions": [
           {
             "assertion": "Status code is 401 Unauthorized for expired refresh token",
@@ -3720,15 +3720,15 @@
       },
       {
         "cursor": {
-          "ref": "a59b4451-e236-4903-9112-a234ca71cc50",
+          "ref": "1176aecf-6a21-43ea-b8d7-340fbc877ec8",
           "length": 19,
           "cycles": 1,
           "position": 6,
           "iteration": 0,
-          "httpRequestId": "24257f29-3dd3-4c09-b221-b6edded4bb6a"
+          "httpRequestId": "de177bda-cc04-40cf-9f66-6e0ab3427733"
         },
         "item": {
-          "id": "716e4cbb-9dcd-44e7-ac89-bdda72fe7689",
+          "id": "156cb059-6d02-4fe7-891a-e85c476ec3cc",
           "name": "07 - Negative: Malformed JSON Payload",
           "request": {
             "url": {
@@ -3761,14 +3761,14 @@
             {
               "listen": "test",
               "script": {
-                "id": "d368231b-f4c6-4f32-ad23-4dc5f0016674",
+                "id": "bcda8f51-8703-4b37-aa69-5d26cfc74b9f",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 400 Bad Request for malformed JSON syntax', function () {",
                   "    pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
                   "});"
                 ],
-                "_lastExecutionId": "4856b6f5-b7d9-44c6-8c17-51cece53f903"
+                "_lastExecutionId": "c3cea722-8838-4b85-b785-a48d7d0a9dd0"
               }
             }
           ]
@@ -3814,7 +3814,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "a66cefce-656e-4c65-9f84-879142d8910c",
+              "value": "b62e816a-b15d-4ab9-aaf1-ff97e01c29bd",
               "system": true
             },
             {
@@ -3845,7 +3845,7 @@
           }
         },
         "response": {
-          "id": "a0dd918c-0d7b-44d7-8d1b-5048ff41489a",
+          "id": "837cd3c6-82f4-4b26-a28a-8fe8504f7a4b",
           "status": "Bad Request",
           "code": 400,
           "header": [
@@ -3855,7 +3855,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -3917,10 +3917,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 5,
+          "responseTime": 6,
           "responseSize": 41
         },
-        "id": "716e4cbb-9dcd-44e7-ac89-bdda72fe7689",
+        "id": "156cb059-6d02-4fe7-891a-e85c476ec3cc",
         "assertions": [
           {
             "assertion": "Status code is 400 Bad Request for malformed JSON syntax",
@@ -3930,15 +3930,15 @@
       },
       {
         "cursor": {
-          "ref": "3773f1a5-46c9-49b6-ba62-79bc284af472",
+          "ref": "28d6d2e4-ebcf-4a79-afc0-b6c2971362af",
           "length": 19,
           "cycles": 1,
           "position": 7,
           "iteration": 0,
-          "httpRequestId": "b8c3512a-d05c-4684-b418-7306c9c936d6"
+          "httpRequestId": "6d7f0bee-8e8a-43a7-84f9-e4592420452f"
         },
         "item": {
-          "id": "d97cbe0d-238c-4e9f-b9de-27d1306cc229",
+          "id": "18410f3b-15a8-4d13-b832-7794b8f8a965",
           "name": "08 - Brute-Force Rate Limiting (10 Rapid Failed Logins)",
           "request": {
             "url": {
@@ -3975,7 +3975,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "14f9ec86-d177-4590-98ef-3a93eb6ece0f",
+                "id": "b70da3ea-3a89-4164-a6fc-c2d499699b5f",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Brute-force security check: returns 401 Unauthorized or 429 Too Many Requests', function () {",
@@ -3996,7 +3996,7 @@
                   "    });",
                   "}"
                 ],
-                "_lastExecutionId": "f81d9b56-2286-4ccb-972b-a77e2f2d646b"
+                "_lastExecutionId": "edd200e9-9342-4d67-abce-f45e4ee4ea7d"
               }
             }
           ]
@@ -4046,7 +4046,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "b0efabc1-7cf1-4b37-9bdf-37da79335a2a",
+              "value": "975c8df7-396c-4b55-9ed5-8d7ea745f725",
               "system": true
             },
             {
@@ -4077,7 +4077,7 @@
           }
         },
         "response": {
-          "id": "80722d15-3710-4bfa-a752-21b8de458457",
+          "id": "49a737d5-675b-41f8-8d2e-fa7f39a125ef",
           "status": "Too Many Requests",
           "code": 429,
           "header": [
@@ -4099,7 +4099,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -4210,7 +4210,7 @@
           "responseTime": 5,
           "responseSize": 87
         },
-        "id": "d97cbe0d-238c-4e9f-b9de-27d1306cc229",
+        "id": "18410f3b-15a8-4d13-b832-7794b8f8a965",
         "assertions": [
           {
             "assertion": "Brute-force security check: returns 401 Unauthorized or 429 Too Many Requests",
@@ -4228,15 +4228,15 @@
       },
       {
         "cursor": {
-          "ref": "792396dc-3b5d-4ced-a309-05ac1170702e",
+          "ref": "7bd13d02-03c8-40fa-a19d-baf566bacaa4",
           "length": 19,
           "cycles": 1,
           "position": 8,
           "iteration": 0,
-          "httpRequestId": "381d24cb-81a2-4119-a2f3-93066c5baab6"
+          "httpRequestId": "4ec2cccf-9412-4ac2-be8d-806130aad980"
         },
         "item": {
-          "id": "efa245bb-6178-4d9a-b91e-62dd040ef3f6",
+          "id": "4b66a680-2b82-4ae5-aa3c-8ff48390e757",
           "name": "09 - Catalog Products (Contract Schema Validation)",
           "request": {
             "url": {
@@ -4269,7 +4269,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "03b3ca1a-5a78-4f82-b53f-fdb294ccc93c",
+                "id": "6710866d-93bd-485d-af04-9a73ae477a4a",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK', function () {",
@@ -4294,7 +4294,7 @@
                   "    });",
                   "});"
                 ],
-                "_lastExecutionId": "eaf85a40-9ac2-46ab-a281-d702a494e6bb"
+                "_lastExecutionId": "20e2d276-90fb-4da1-99e0-680fb734f699"
               }
             }
           ]
@@ -4321,7 +4321,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -4339,7 +4339,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "77564729-8b19-4d17-82d2-e4f8ab2458a8",
+              "value": "137b262c-24b6-4ed9-9fd3-7e0b7ec83ad7",
               "system": true
             },
             {
@@ -4361,7 +4361,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "179893ba-def9-407f-b060-11891446683b",
+          "id": "6e094173-a6aa-44bc-8bc6-7b7ce8d90475",
           "status": "OK",
           "code": 200,
           "header": [
@@ -4371,7 +4371,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:13 GMT"
             },
             {
               "key": "Connection",
@@ -6029,10 +6029,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 8,
           "responseSize": 1637
         },
-        "id": "efa245bb-6178-4d9a-b91e-62dd040ef3f6",
+        "id": "4b66a680-2b82-4ae5-aa3c-8ff48390e757",
         "assertions": [
           {
             "assertion": "Status code is 200 OK",
@@ -6046,15 +6046,15 @@
       },
       {
         "cursor": {
-          "ref": "3a5e7bb0-be58-46d6-9b45-1b7b5c16c9c3",
+          "ref": "2e16d918-7e40-44bf-96d8-70d7e3b12e8f",
           "length": 19,
           "cycles": 1,
           "position": 9,
           "iteration": 0,
-          "httpRequestId": "6421b379-0b3a-44ef-90da-ece239e49fd5"
+          "httpRequestId": "37380bb8-7467-48ee-b467-9851ef6d05bb"
         },
         "item": {
-          "id": "41c0809e-0d29-498c-abe7-77c125c0f859",
+          "id": "cb85cbbd-2b93-4f2f-ab83-f064a29f9367",
           "name": "10 - Catalog Categories (Contract Schema Validation)",
           "request": {
             "url": {
@@ -6087,7 +6087,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "70e8164e-8748-422f-a0b8-40a6557ae2db",
+                "id": "26682c46-d487-4fa8-b388-9f36f73731b8",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK', function () {",
@@ -6109,7 +6109,7 @@
                   "    });",
                   "});"
                 ],
-                "_lastExecutionId": "3b59e090-b3fe-486a-a96b-a47e061b1a94"
+                "_lastExecutionId": "a02721b1-092d-4d26-8ba9-f292dea0e5ee"
               }
             }
           ]
@@ -6136,7 +6136,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -6154,7 +6154,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "04c4b963-2531-4022-907e-00c61d520e75",
+              "value": "035601b0-b63d-423a-a79a-2d1b95e5d7ac",
               "system": true
             },
             {
@@ -6176,7 +6176,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "536a93e2-591b-441e-8c8d-0304e91473c9",
+          "id": "bf47a6ba-1e1e-49e6-9dda-163eca20a49c",
           "status": "OK",
           "code": 200,
           "header": [
@@ -6186,7 +6186,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -6514,10 +6514,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 4,
           "responseSize": 307
         },
-        "id": "41c0809e-0d29-498c-abe7-77c125c0f859",
+        "id": "cb85cbbd-2b93-4f2f-ab83-f064a29f9367",
         "assertions": [
           {
             "assertion": "Status code is 200 OK",
@@ -6531,15 +6531,15 @@
       },
       {
         "cursor": {
-          "ref": "34d0b789-762c-4f7c-8603-d28c0a4a9648",
+          "ref": "af1a3a90-a024-4286-a287-f7ea99242fec",
           "length": 19,
           "cycles": 1,
           "position": 10,
           "iteration": 0,
-          "httpRequestId": "d826d605-708a-41b7-8255-faaf5832299a"
+          "httpRequestId": "db27cd91-03f4-43c7-84b5-b904829c9157"
         },
         "item": {
-          "id": "8f484758-547e-47ad-98ea-d17cd6acc041",
+          "id": "9506a283-4061-4483-b066-994dace6c99d",
           "name": "11 - Catalog Category Filter (Main Course)",
           "request": {
             "url": {
@@ -6577,7 +6577,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "89d3f927-b3ee-498d-a0dc-7595e9cf6095",
+                "id": "886e88da-8a9c-4379-86d8-d994300ca7ed",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK for category filter query', function () {",
@@ -6602,7 +6602,7 @@
                   "    pm.expect(names).to.include('Paneer Butter Masala');",
                   "});"
                 ],
-                "_lastExecutionId": "9912bdac-c43e-49a3-b709-9dc8f9101313"
+                "_lastExecutionId": "22cffd0d-2a0e-4d6d-9033-5261af1f01e9"
               }
             }
           ]
@@ -6634,7 +6634,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -6652,7 +6652,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "a59184a2-7354-4a20-943c-327db5e3dd79",
+              "value": "d4a12675-4230-4904-96b6-ed9740923742",
               "system": true
             },
             {
@@ -6674,7 +6674,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "53aea5fb-5e0c-4548-bd90-73dd6df7823a",
+          "id": "e848204e-18bb-4b24-80c7-b7962719d016",
           "status": "OK",
           "code": 200,
           "header": [
@@ -6684,7 +6684,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:20 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -7103,10 +7103,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 2,
           "responseSize": 398
         },
-        "id": "8f484758-547e-47ad-98ea-d17cd6acc041",
+        "id": "9506a283-4061-4483-b066-994dace6c99d",
         "assertions": [
           {
             "assertion": "Status code is 200 OK for category filter query",
@@ -7128,15 +7128,15 @@
       },
       {
         "cursor": {
-          "ref": "5e7c92e6-ecdb-445b-84f0-8bdf1d17d298",
+          "ref": "d0e63eee-5390-4375-aad6-750120caf063",
           "length": 19,
           "cycles": 1,
           "position": 11,
           "iteration": 0,
-          "httpRequestId": "4d31f2dd-339b-47fe-b92c-4df91bf5cf4e"
+          "httpRequestId": "ed0eea55-044b-4cf6-b02d-dadbeeb0a0ff"
         },
         "item": {
-          "id": "78f711d7-478b-4aa3-898f-d26d1440b7b8",
+          "id": "b1145a4a-461b-40c0-8aad-c893445c269e",
           "name": "12 - Catalog Category Filter (Empty on Non-Existent Category)",
           "request": {
             "url": {
@@ -7174,7 +7174,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "589f6b9f-1b72-4022-9832-aea7b82aa39d",
+                "id": "b1add115-76a9-463d-bbaf-39fad6009da3",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Invalid category ID returns 400 Bad Request', function () {",
@@ -7186,7 +7186,7 @@
                   "    pm.expect(JSON.stringify(body).toLowerCase()).to.include('category');",
                   "});"
                 ],
-                "_lastExecutionId": "856d8fcf-78fb-4559-a98e-fd8f90ec1990"
+                "_lastExecutionId": "510ddc2e-da93-4382-9957-0fcd03fab2a3"
               }
             }
           ]
@@ -7218,7 +7218,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -7236,7 +7236,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "e69bc645-37b3-4923-99aa-e41b49e2a309",
+              "value": "87df5a67-c37e-4f28-ae23-6463d9d2213a",
               "system": true
             },
             {
@@ -7258,7 +7258,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "a7c94f05-8d2c-4256-a3be-5d87b7d687cf",
+          "id": "21eebbbd-3342-4019-ae6e-8a708d20fbce",
           "status": "Bad Request",
           "code": 400,
           "header": [
@@ -7268,7 +7268,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -7341,10 +7341,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 6,
+          "responseTime": 2,
           "responseSize": 52
         },
-        "id": "78f711d7-478b-4aa3-898f-d26d1440b7b8",
+        "id": "b1145a4a-461b-40c0-8aad-c893445c269e",
         "assertions": [
           {
             "assertion": "Invalid category ID returns 400 Bad Request",
@@ -7358,15 +7358,15 @@
       },
       {
         "cursor": {
-          "ref": "35c5149d-14dc-49bd-bead-dae27290b231",
+          "ref": "974b05eb-26c6-472e-baed-93d29f87a908",
           "length": 19,
           "cycles": 1,
           "position": 12,
           "iteration": 0,
-          "httpRequestId": "5cf1ebc7-f7d5-4630-9a33-8430d3a147b3"
+          "httpRequestId": "d7788271-c884-4283-ace8-6033bb4d7436"
         },
         "item": {
-          "id": "7da6727c-5306-46e9-b5a7-c23673f81177",
+          "id": "5a551c99-f72f-4a4d-b40d-9231bf30ec99",
           "name": "13 - Catalog Search Query (Search for \"Paneer\")",
           "request": {
             "url": {
@@ -7404,7 +7404,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "a2b17102-2e09-408d-bd9a-6b34a219c4cd",
+                "id": "8c401ead-cc31-465c-89f9-e01fde768a61",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK for search query', function () {",
@@ -7428,7 +7428,7 @@
                   "    pm.expect(products.map(product => product.name)).to.include('Paneer Butter Masala');",
                   "});"
                 ],
-                "_lastExecutionId": "59dc2357-66d4-4e68-b324-22568b9237b2"
+                "_lastExecutionId": "191df62f-3b3b-4c83-a9f8-09ec454dbf34"
               }
             }
           ]
@@ -7460,7 +7460,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -7478,7 +7478,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "3c1d2eeb-553d-4c9e-95af-de2edeb2d34a",
+              "value": "5731ee42-9a4c-47b8-9e21-7488501fd389",
               "system": true
             },
             {
@@ -7500,7 +7500,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "8dcaef68-9b6c-41a0-81e2-6e5f4e0eeae9",
+          "id": "da173e8c-901b-466e-817e-41c0443e0bd2",
           "status": "OK",
           "code": 200,
           "header": [
@@ -7510,7 +7510,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -7669,10 +7669,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 5,
+          "responseTime": 3,
           "responseSize": 138
         },
-        "id": "7da6727c-5306-46e9-b5a7-c23673f81177",
+        "id": "5a551c99-f72f-4a4d-b40d-9231bf30ec99",
         "assertions": [
           {
             "assertion": "Status code is 200 OK for search query",
@@ -7694,15 +7694,15 @@
       },
       {
         "cursor": {
-          "ref": "0818107c-a8f2-45f7-b345-35a07632e8ea",
+          "ref": "d6ce870c-c3e7-4e74-b518-641fd1332898",
           "length": 19,
           "cycles": 1,
           "position": 13,
           "iteration": 0,
-          "httpRequestId": "824807ef-69a8-4e77-9d57-4a7456444852"
+          "httpRequestId": "db21b3c8-3c57-40ee-9058-ea5cefeea4e5"
         },
         "item": {
-          "id": "45bf91a1-812a-4009-9f5f-878389598c96",
+          "id": "94f4845b-7f14-4b2d-9fde-4902a7397369",
           "name": "14 - Catalog Search Query Case-Insensitive (Search for \"naan\")",
           "request": {
             "url": {
@@ -7740,7 +7740,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "f7fca372-b5a9-4712-8fb0-2b8a3a5178c2",
+                "id": "f0098d6c-f90e-457b-9a98-fc3d7b737746",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK for case-insensitive search', function () {",
@@ -7754,7 +7754,7 @@
                   "    pm.expect(products.map(product => product.name)).to.include('Garlic Naan');",
                   "});"
                 ],
-                "_lastExecutionId": "92195aa2-eec4-4e6f-b404-eea079a44375"
+                "_lastExecutionId": "8a48ef64-6194-422c-b106-2280fd4c1f0b"
               }
             }
           ]
@@ -7786,7 +7786,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -7804,7 +7804,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "52a951b0-cae9-4739-8fcd-74cf58848235",
+              "value": "adb0256e-08c1-4a81-878e-d0c53c82652a",
               "system": true
             },
             {
@@ -7826,7 +7826,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "b52e2bd9-2f84-4447-957e-b39aba0eb3ec",
+          "id": "01f273f1-70c6-467b-9666-a01b8382f355",
           "status": "OK",
           "code": 200,
           "header": [
@@ -7836,7 +7836,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -7985,10 +7985,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 6,
+          "responseTime": 5,
           "responseSize": 128
         },
-        "id": "45bf91a1-812a-4009-9f5f-878389598c96",
+        "id": "94f4845b-7f14-4b2d-9fde-4902a7397369",
         "assertions": [
           {
             "assertion": "Status code is 200 OK for case-insensitive search",
@@ -8002,15 +8002,15 @@
       },
       {
         "cursor": {
-          "ref": "7d1d3e27-d284-4f3b-8bd8-7646c9f48bb9",
+          "ref": "610ae2e6-4a41-4551-9254-860fb99f9417",
           "length": 19,
           "cycles": 1,
           "position": 14,
           "iteration": 0,
-          "httpRequestId": "975fdbc9-af09-4a43-b43f-b18523a9c12c"
+          "httpRequestId": "129bd26c-5751-46ad-a4d3-11fea654106e"
         },
         "item": {
-          "id": "b8985cbc-bcd8-4076-b1ba-6babebdaee0c",
+          "id": "aa709bd1-73f2-4654-bf16-925f3410d442",
           "name": "15 - Catalog Pagination (Page 1 with Size 2)",
           "request": {
             "url": {
@@ -8052,7 +8052,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "643016e9-e3a8-47cf-9b19-e0cf3ef84220",
+                "id": "093d4f0e-9b3e-4cb7-b1fa-793fdad7649a",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK for paginated query', function () {",
@@ -8073,7 +8073,7 @@
                   "    pm.environment.set('page1_first_id', jsonData.items[0].id);",
                   "});"
                 ],
-                "_lastExecutionId": "df434a54-c6ed-4cc5-8d4e-3b79bc2dbe34"
+                "_lastExecutionId": "ad421ec1-ff21-471d-89c4-55668f4022f4"
               }
             }
           ]
@@ -8109,7 +8109,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -8127,7 +8127,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "1d5c0e9b-a31e-4911-a91f-fe7392abd3f1",
+              "value": "8cf9053f-4628-4e23-b7f8-2fbf445b0c86",
               "system": true
             },
             {
@@ -8149,7 +8149,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "18de16c1-3f80-42f1-adb0-5430cc45e34d",
+          "id": "126fc207-7490-42a5-adc1-8e464f3e94f3",
           "status": "OK",
           "code": 200,
           "header": [
@@ -8159,7 +8159,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -8507,10 +8507,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 6,
+          "responseTime": 2,
           "responseSize": 327
         },
-        "id": "b8985cbc-bcd8-4076-b1ba-6babebdaee0c",
+        "id": "aa709bd1-73f2-4654-bf16-925f3410d442",
         "assertions": [
           {
             "assertion": "Status code is 200 OK for paginated query",
@@ -8524,15 +8524,15 @@
       },
       {
         "cursor": {
-          "ref": "6bafcfa7-a298-474f-9fa1-7a639cf0d3e2",
+          "ref": "2f32b556-6d0f-4658-9246-246a6f14375e",
           "length": 19,
           "cycles": 1,
           "position": 15,
           "iteration": 0,
-          "httpRequestId": "413413ed-b84c-4337-bba0-bdfedf7a257f"
+          "httpRequestId": "b9123fd1-64ea-4ca9-8e68-742975b8196a"
         },
         "item": {
-          "id": "2a7412ed-2e0d-40dc-b3b7-b81f60356d2c",
+          "id": "22f69908-42bb-491a-90a2-98f038e57363",
           "name": "16 - Catalog Pagination (Page 2 with Size 2)",
           "request": {
             "url": {
@@ -8574,7 +8574,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "8d2e4e87-9505-4ca4-b0cb-6e7be0f009bd",
+                "id": "49b1239a-37e2-41ad-b0dd-a0232e75e0df",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK for page 2 query', function () {",
@@ -8594,7 +8594,7 @@
                   "    pm.expect(page2Ids).to.not.include(page1FirstId);",
                   "});"
                 ],
-                "_lastExecutionId": "31c56b68-2eab-433b-a87e-e7f45e986c8f"
+                "_lastExecutionId": "58a5cba0-33de-44a8-9227-ccd1e3251480"
               }
             }
           ]
@@ -8630,7 +8630,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -8648,7 +8648,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "c504e150-6a8f-4131-b790-108b18ec5217",
+              "value": "3327c0c5-75d9-4731-b607-4e51244c7fc3",
               "system": true
             },
             {
@@ -8670,7 +8670,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "e5e1a296-5a7f-4301-b01e-897aa931f8e6",
+          "id": "4e37f6e5-32a8-4631-bc56-0c30495e02a0",
           "status": "OK",
           "code": 200,
           "header": [
@@ -8680,7 +8680,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -9019,10 +9019,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 4,
           "responseSize": 318
         },
-        "id": "2a7412ed-2e0d-40dc-b3b7-b81f60356d2c",
+        "id": "22f69908-42bb-491a-90a2-98f038e57363",
         "assertions": [
           {
             "assertion": "Status code is 200 OK for page 2 query",
@@ -9036,15 +9036,15 @@
       },
       {
         "cursor": {
-          "ref": "ed2db097-30a0-451d-bd80-e2258f808084",
+          "ref": "f09a6531-69a6-4c8d-98fd-b7099a2ddba7",
           "length": 19,
           "cycles": 1,
           "position": 16,
           "iteration": 0,
-          "httpRequestId": "8c4474f2-b784-4491-a867-6160ddf2cffa"
+          "httpRequestId": "50060e3e-7010-4645-8e22-a23a4d491515"
         },
         "item": {
-          "id": "fd07bbc8-94a0-4839-b668-047249706240",
+          "id": "4f8ddfa9-0775-4a0a-8b26-040acf05bafe",
           "name": "17 - Out-of-Stock and Multi-Tax Inventory Verification",
           "request": {
             "url": {
@@ -9078,7 +9078,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "dd79d3bf-0f27-4683-acf1-83b0afdeaed8",
+                "id": "14b7aa52-6510-4116-9e44-3275d1e84b0a",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status code is 200 OK for full inventory audit', function () {",
@@ -9133,7 +9133,7 @@
                   "    pm.expect(multiTaxItems.length).to.be.above(0);",
                   "});"
                 ],
-                "_lastExecutionId": "65ce1265-f5f9-4e05-9db6-30c7cc693ef4"
+                "_lastExecutionId": "4e384398-cabb-4d6e-90d4-5697d232ec7c"
               }
             }
           ]
@@ -9161,7 +9161,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -9179,7 +9179,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "ef579c0d-1c84-4998-887f-ce984e1a7b52",
+              "value": "4bc3aae8-8d13-460d-b5bf-f8007817fb8f",
               "system": true
             },
             {
@@ -9201,7 +9201,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "8e0d363d-c4a2-45f1-9ea6-f9bd42fbeb6f",
+          "id": "e90ab4ad-8a77-419c-a7b0-35d864b73271",
           "status": "OK",
           "code": 200,
           "header": [
@@ -9211,7 +9211,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -10869,10 +10869,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 5,
+          "responseTime": 4,
           "responseSize": 1637
         },
-        "id": "fd07bbc8-94a0-4839-b668-047249706240",
+        "id": "4f8ddfa9-0775-4a0a-8b26-040acf05bafe",
         "assertions": [
           {
             "assertion": "Status code is 200 OK for full inventory audit",
@@ -10902,17 +10902,17 @@
       },
       {
         "cursor": {
-          "ref": "8b3254e9-4a28-4464-8a98-43f99393627e",
+          "ref": "7ae83224-f117-4b10-ad3e-d59753f4cad3",
           "length": 19,
           "cycles": 1,
           "position": 17,
           "iteration": 0,
-          "httpRequestId": "5b9d6d01-1b04-4b52-a252-21d140552da7",
-          "scriptId": "c4f18a74-800f-4e8b-8f1d-49c82d1d4baa",
-          "execution": "0b92a08e-c605-4c5f-9a8d-df06e6a8859a"
+          "httpRequestId": "c1bf694a-5abe-499e-aa0f-24987ab951f2",
+          "scriptId": "5ee3377f-b49f-4d45-9e66-d693d9c43a45",
+          "execution": "6e92db0d-22b1-419f-a510-1fe3cbefe867"
         },
         "item": {
-          "id": "9ebe4dfe-e904-4b2f-91ff-4ee427acc90f",
+          "id": "7e8198aa-1fe8-49a3-9dd5-9a76c0dc06db",
           "name": "18 - JWT Tenant Isolation (X-Tenant-ID Cannot Override JWT)",
           "request": {
             "url": {
@@ -10948,7 +10948,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "c4f18a74-800f-4e8b-8f1d-49c82d1d4baa",
+                "id": "5ee3377f-b49f-4d45-9e66-d693d9c43a45",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Orders endpoint returns 200 for authenticated Manager', function () {",
@@ -10980,7 +10980,7 @@
                   "    });",
                   "});"
                 ],
-                "_lastExecutionId": "0b92a08e-c605-4c5f-9a8d-df06e6a8859a"
+                "_lastExecutionId": "6e92db0d-22b1-419f-a510-1fe3cbefe867"
               }
             }
           ]
@@ -11006,7 +11006,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -11024,7 +11024,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "da9ad702-8cb3-4df1-bce9-986774e38ed2",
+              "value": "994628f3-7f56-4fcb-9cb0-52b5d3f538e0",
               "system": true
             },
             {
@@ -11046,7 +11046,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "13c0790a-ba5b-492e-b9dc-242cd10090fb",
+          "id": "48f71635-9707-4627-acf1-20b2d77805e9",
           "status": "OK",
           "code": 200,
           "header": [
@@ -11056,7 +11056,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -11143,10 +11143,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 5,
+          "responseTime": 1,
           "responseSize": 66
         },
-        "id": "6f0df78b-baa8-4512-a4a2-6bd2c682c3b7",
+        "id": "85c97209-aef2-42ae-be60-e21c54c1486d",
         "assertions": [
           {
             "assertion": "Orders endpoint returns 200 for authenticated Manager",
@@ -11164,17 +11164,17 @@
       },
       {
         "cursor": {
-          "ref": "8b3254e9-4a28-4464-8a98-43f99393627e",
+          "ref": "7ae83224-f117-4b10-ad3e-d59753f4cad3",
           "length": 19,
           "cycles": 1,
           "position": 17,
           "iteration": 0,
-          "httpRequestId": "5b9d6d01-1b04-4b52-a252-21d140552da7",
-          "scriptId": "c4f18a74-800f-4e8b-8f1d-49c82d1d4baa",
-          "execution": "0b92a08e-c605-4c5f-9a8d-df06e6a8859a"
+          "httpRequestId": "c1bf694a-5abe-499e-aa0f-24987ab951f2",
+          "scriptId": "5ee3377f-b49f-4d45-9e66-d693d9c43a45",
+          "execution": "6e92db0d-22b1-419f-a510-1fe3cbefe867"
         },
         "item": {
-          "id": "9ebe4dfe-e904-4b2f-91ff-4ee427acc90f",
+          "id": "7e8198aa-1fe8-49a3-9dd5-9a76c0dc06db",
           "name": "18 - JWT Tenant Isolation (X-Tenant-ID Cannot Override JWT)",
           "request": {
             "url": {
@@ -11210,7 +11210,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "c4f18a74-800f-4e8b-8f1d-49c82d1d4baa",
+                "id": "5ee3377f-b49f-4d45-9e66-d693d9c43a45",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Orders endpoint returns 200 for authenticated Manager', function () {",
@@ -11242,7 +11242,7 @@
                   "    });",
                   "});"
                 ],
-                "_lastExecutionId": "0b92a08e-c605-4c5f-9a8d-df06e6a8859a"
+                "_lastExecutionId": "6e92db0d-22b1-419f-a510-1fe3cbefe867"
               }
             }
           ]
@@ -11268,7 +11268,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -11286,7 +11286,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "da9ad702-8cb3-4df1-bce9-986774e38ed2",
+              "value": "994628f3-7f56-4fcb-9cb0-52b5d3f538e0",
               "system": true
             },
             {
@@ -11308,7 +11308,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "13c0790a-ba5b-492e-b9dc-242cd10090fb",
+          "id": "48f71635-9707-4627-acf1-20b2d77805e9",
           "status": "OK",
           "code": 200,
           "header": [
@@ -11318,7 +11318,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -11405,10 +11405,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 5,
+          "responseTime": 1,
           "responseSize": 66
         },
-        "id": "6f0df78b-baa8-4512-a4a2-6bd2c682c3b7",
+        "id": "85c97209-aef2-42ae-be60-e21c54c1486d",
         "assertions": [
           {
             "assertion": "Orders endpoint returns 200 for authenticated Manager",
@@ -11426,15 +11426,15 @@
       },
       {
         "cursor": {
-          "ref": "01b88ab1-1887-4f0c-8d84-ce86338d137a",
+          "ref": "44059de1-c383-43b8-a4c1-72a2f13f801b",
           "length": 19,
           "cycles": 1,
           "position": 18,
           "iteration": 0,
-          "httpRequestId": "70393f97-9e71-4b9b-bbea-9c7accd88872"
+          "httpRequestId": "fc8dcb53-ed34-4c7a-91dd-280e81341784"
         },
         "item": {
-          "id": "e3845038-bfc1-4f39-b728-ccb3814ba57e",
+          "id": "82491a2a-4ac7-41ec-b17b-26a4ab04dde0",
           "name": "19 - Platform API Access Control (Manager Denied)",
           "request": {
             "url": {
@@ -11467,14 +11467,14 @@
             {
               "listen": "test",
               "script": {
-                "id": "4a4e8a59-82d7-493e-aaeb-9425f993065c",
+                "id": "8381aa0c-decc-4b4a-898b-f6dd01dea2e1",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Manager token is denied access to platform hotel administration', function () {",
                   "    pm.response.to.have.status(403);",
                   "});"
                 ],
-                "_lastExecutionId": "e952465d-e95b-4bd4-a77b-c1dc8e57968c"
+                "_lastExecutionId": "83311c97-c487-4429-bb48-49d689ee6e98"
               }
             }
           ]
@@ -11501,7 +11501,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2MzY0NjgwLCJleHAiOjE3OTYzNjgyODAsImp0aSI6Imp0aS11dWlkLTV4cGkzYzB2OTQ1In0.simulatedRS256Signature_hashBytesWithPrivateKey"
+              "value": "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoidXNyLTAwMSIsImhvdGVsX2lkIjoidGVuYW50LWhvdGVsLTAwMSIsInJvbGUiOiJNQU5BR0VSIiwiaWF0IjoxNzk2Mzc2ODUzLCJleHAiOjE3OTYzODA0NTMsImp0aSI6Imp0aS11dWlkLTE4NHhxMmJhOHVxIn0.simulatedRS256Signature_hashBytesWithPrivateKey"
             },
             {
               "key": "Accept",
@@ -11519,7 +11519,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "c410f574-09c2-40e8-91e1-31d50a2d1d83",
+              "value": "deb53691-42c3-4b90-be69-65e9b3907402",
               "system": true
             },
             {
@@ -11541,7 +11541,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "b5faa8c8-29ac-4aaf-8c56-a1877941b5b5",
+          "id": "324c4ec4-56fa-4742-9820-f7c0d7f593f3",
           "status": "Forbidden",
           "code": 403,
           "header": [
@@ -11551,7 +11551,7 @@
             },
             {
               "key": "Date",
-              "value": "Fri, 04 Dec 2026 06:11:21 GMT"
+              "value": "Fri, 04 Dec 2026 09:34:14 GMT"
             },
             {
               "key": "Connection",
@@ -11651,10 +11651,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 4,
+          "responseTime": 3,
           "responseSize": 79
         },
-        "id": "e3845038-bfc1-4f39-b728-ccb3814ba57e",
+        "id": "82491a2a-4ac7-41ec-b17b-26a4ab04dde0",
         "assertions": [
           {
             "assertion": "Manager token is denied access to platform hotel administration",
