@@ -1,5 +1,8 @@
 import { CheckCircle2, Download, Loader2, MonitorDown, MonitorOff, X } from "lucide-react";
-import { usePwaInstall, type PwaInstallStatus } from "../../lib/pwaInstallStore";
+import {
+  usePwaInstall,
+  type PwaInstallStatus,
+} from "../../pages/Table_Management/Hooks/usePwaInstall";
 
 interface PwaInstallPromptProps {
   canInstall?: boolean;

@@ -10,6 +10,8 @@ export interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
 
+export type PwaInstallOutcome = "accepted" | "dismissed" | "unavailable";
+
 export type PwaInstallStatus =
   | "available"
   | "installing"
@@ -59,7 +61,7 @@ export interface PwaInstallState {
   isDismissed: boolean;
   setDeferredPrompt: (event: BeforeInstallPromptEvent | null) => void;
   setInstalled: (installed: boolean) => void;
-  promptInstall: () => Promise<"accepted" | "dismissed" | "unavailable">;
+  promptInstall: () => Promise<PwaInstallOutcome>;
   dismiss: () => void;
   restore: () => void;
   resetForTest: () => void;
@@ -82,7 +84,7 @@ export const usePwaInstallStore = create<PwaInstallState>((set, get) => ({
 
   promptInstall: async () => {
     const { deferredPrompt, isInstalled, isInstalling } = get();
-    if (isInstalled || isInstalling || !deferredPrompt) {
+    if (isInstalled || isStandaloneMode() || isInstalling || !deferredPrompt) {
       return "unavailable";
     }
 
@@ -174,10 +176,11 @@ export function usePwaInstall() {
   const dismiss = usePwaInstallStore((s) => s.dismiss);
   const restore = usePwaInstallStore((s) => s.restore);
 
+  const effectiveInstalled = isInstalled || isStandaloneMode();
   const status = derivePwaInstallStatus({
     deferredPrompt,
     isInstalling,
-    isInstalled,
+    isInstalled: effectiveInstalled,
     isDismissed,
   });
 
@@ -185,7 +188,7 @@ export function usePwaInstall() {
     status,
     canInstall: status === "available",
     isInstalling,
-    isInstalled,
+    isInstalled: effectiveInstalled,
     isDismissed,
     promptInstall,
     dismiss,
