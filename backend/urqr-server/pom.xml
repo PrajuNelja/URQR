@@ -31,6 +31,7 @@
 		<flyway.version>12.4.0</flyway.version>
 		<spring-modulith.version>2.1.2</spring-modulith.version>
 		<testcontainers.version>2.0.5</testcontainers.version>
+		<jacoco.version>0.8.16</jacoco.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
@@ -219,6 +220,31 @@
 									<artifactId>lombok</artifactId>
 								</path>
 							</annotationProcessorPaths>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco.version}</version>
+				<executions>
+					<execution>
+						<id>prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>billing-report</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+						<configuration>
+							<includes>
+								<include>com/nelja/urqr/billing/**</include>
+							</includes>
 						</configuration>
 					</execution>
 				</executions>
