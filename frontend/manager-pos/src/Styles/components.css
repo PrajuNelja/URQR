@@ -2329,7 +2329,7 @@
   .urqr-billing-screen .pos-product-card--active { border: 2px solid var(--bill-primary) !important; background: #F4E7D4 !important; }
   .urqr-billing-screen .pos-product-card--default:hover { border-color: var(--bill-primary) !important; background: #F3ECE0 !important; }
   .urqr-billing-screen .pos-product-card--sold-out { background: #ECE5D8 !important; opacity: .75; }
-  .urqr-billing-screen .pos-product-card__image { height: 80px; flex: none; border-radius: 12px; background: #F0EAE1; color: #B5A898; font-size: 10px; font-weight: 700; letter-spacing: .09em; }
+  .urqr-billing-screen .pos-product-card__image { height: 80px; flex: none; border-radius: 12px; background: #F0EAE1; color: #5E5042; font-size: 10px; font-weight: 700; letter-spacing: .09em; }
   .urqr-billing-screen .pos-product-card__name-row { margin-top: 9px; }
   .urqr-billing-screen .pos-product-card__name { font-size: 12px; line-height: 1.4; color: var(--bill-dark); }
   .urqr-billing-screen .pos-product-card__price-row { margin: 2px 0 9px; }
