@@ -3,6 +3,7 @@ name: Stack Compliance — Ban Kafka, Kubernetes & Microservices
 on:
   push:
     branches: ["**"]
+    tags: ["v*"]
   pull_request:
     branches: ["**"]
 

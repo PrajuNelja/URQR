@@ -8,6 +8,8 @@ name: URQR QA Performance Pipeline
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
     paths:
       - "backend/**"
       - "qa/k6-tests/**"
