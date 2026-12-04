@@ -38,3 +38,35 @@ At inspection, `Girish` HEAD and `origin/develop` were both `15faeacd3ff9dc51ab4
 3. Run the live Cash/CARD/UPI, Menu CRUD, cancellation, and receipt flow on the intended `develop` build.
 4. Run Centrifugo event delivery and restart recovery; capture measured p95 for the agreed load profile.
 5. Produce configured coverage metrics, check CI/tag results, and complete the release decision before publishing `v0.2.0`.
+
+---
+
+## Team Consolidation Template (Days 7–12 • All 10 Tracks)
+
+> **Owner:** Swaroopa (`@swaroopa`) — Stage 1 template prepared on `develop`; Stage 3 populates final verified metrics ahead of `v0.2.0` tag.
+
+### 1. Verification & Quality Gate Summary
+| Track / Metric | Target | Verified Result | Source / Evidence | Owner |
+| --- | --- | --- | --- | --- |
+| Frontend ESLint (`pnpm lint`) | 0 errors | _Pending Stage 3_ | CI / local log | Vennela / Manjunatha S |
+| Frontend TypeScript (`pnpm typecheck`) | 0 errors | _Pending Stage 3_ | CI / local log | Vennela / Vishal |
+| Frontend Vitest (`pnpm test:run`) | 100% pass (0 skipped) | _Pending Stage 3_ | Vitest summary | Swaroopa / Vennela |
+| Frontend Production Build (`pnpm build`) | Clean `dist/` + SW | _Pending Stage 3_ | Vite build output | Vennela / Vishal |
+| Backend Maven + `ModularityTests` | 100% pass (`-DforkCount=0`) | _Pending Stage 3_ | Surefire report | Girish / Prajval / Prajwal B N |
+| Newman API Regression | 80+ assertions (100%) | _Pending Stage 2/3_ | `qa/evidence/` | Nayana |
+| Playwright E2E (`1366x768` & `1920x1080`) | 100% pass | _Pending Stage 2/3_ | `qa/` Playwright summary | Bharath |
+| k6 Load & Centrifugo Latency | `<300ms` HTTP / `<500ms` WS | _Pending Stage 2/3_ | `qa/` k6 report | Bharath / Prajwal B N |
+| Lighthouse 4-Screen Audit | `90+` Perf / `95+` A11y & BP / `100` PWA | _Pending Stage 2/3_ | Lighthouse report | Manasa |
+| GitHub Actions CI (`develop` & `v0.2.0`) | 4/4 pipelines green | _Pending Stage 4_ | GitHub Actions | Prajval |
+
+### 2. Per-Member Deliverable Sign-Off (Stage 3 Inputs)
+- **Prajwal B N (`@Prajwal-BN` — Infra & Analytics):** _Docker clean-start, actuator probes, `docker stats`, Flyway `V1–V17`, `DailySales*Test`._
+- **Girish (`@Girish` — Billing, Catalog & Outbox):** _Multi-payment, cancel, outbox relay, `ReceiptController` `CANCELLED`, JaCoCo coverage._
+- **Prajval (`@Prajval` — Security, Audit & Release):** _RLS cross-tenant isolation, Stack Compliance, `ModularityTests`, `v0.2.0` tag._
+- **Manasa (`@UI/UX-design` — UI/UX & Visual QA):** _4-screen Lighthouse scores, `URQR_Phase2_Integration_Architecture.md`, visual sign-off._
+- **Vennela (`@vennela` — FE Core, Centrifugo & PWA):** _VitePWA offline reload, `registerSW`, `useCentrifugo`, `catalogStorage` 500-item cap._
+- **Swaroopa (`@swaroopa` — FE Billing & Offline):** _Cash/UPI/Card, `F9` reprint, `10+` FIFO & `4xx` poison-pill drain, `CART_ENGINE_ARCHITECTURE.md`._
+- **Vishal (`@Vishal` — FE Dashboard & Perf):** _Lazy route chunks, TanStack Query retry, Dashboard KPIs, `OrderCancelModal`._
+- **Manjunatha S (`@Manjunatha-S` — FE UI & A11y):** _`ManagerLogin` offline UX, `PwaInstallPrompt`, `1366x768` stacking, `95+` A11y, 0 `any`/`console.log`._
+- **Nayana (`@Nayana` — QA API & Manual E2E):** _80+ Newman suite, PWA standalone offline, `URQR_Week2_QA_SignOff_Report.md`._
+- **Bharath (`@Bharath` — QA Automation, k6 & Bridge):** _Playwright E2E, k6 benchmark report, `urqr-bridge` 20-print burst._
