@@ -201,7 +201,7 @@ describe("Vennela Day 2/4: Screen 1 (ManagerLogin) Component & Accessibility Sui
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Unable to connect to authentication server\. Please ensure the backend is running\./i)
+        screen.getByText(/Cannot reach server\. Please check your connection\./i)
       ).toBeDefined();
     });
     // Submit button re-enables and doesn't remain stuck in loading state
@@ -244,5 +244,37 @@ describe("Vennela Day 2/4: Screen 1 (ManagerLogin) Component & Accessibility Sui
     fireEvent.click(extendBtn);
 
     expect(screen.queryByText(/Session Expiring Soon/i)).toBeNull();
+  });
+
+  it("blocks login submission with an offline message when navigator.onLine is false", async () => {
+    const originalOnLine = navigator.onLine;
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      value: false,
+    });
+
+    try {
+      const { container } = render(<ManagerLogin />);
+
+      const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
+      const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
+      const submitBtn = screen.getByRole("button", { name: /^Sign In$/i });
+
+      fireEvent.change(usernameInput, { target: { value: "mgr01" } });
+      fireEvent.change(passwordInput, { target: { value: "password123" } });
+      fireEvent.click(submitBtn);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText("You are currently offline, Please try again"),
+        ).toBeDefined();
+      });
+      expect(apiClient.post).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        value: originalOnLine,
+      });
+    }
   });
 });
