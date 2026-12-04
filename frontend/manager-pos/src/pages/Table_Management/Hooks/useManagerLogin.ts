@@ -56,21 +56,31 @@ export const useManagerLogin = () => {
   };
 
   const onSubmit = form.handleSubmit(async (data) => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setFeedback({
+        isOpen: true,
+        type: "error",
+        message: "You are currently offline, Please try again",
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     dismissFeedback();
 
     try {
       // Day 3 Task 1: Live Backend Endpoint
+      const trimmedUsername = data.username.trim();
       const response = await apiClient.post<BackendAuthResponse>(
         "/auth/login",
         {
-          username: data.username.trim(),
+          username: trimmedUsername,
           password: data.password,
         }
       );
 
       const { accessToken, refreshToken, username: responseUsername } = response.data;
-      const username = responseUsername || data.username;
+      const username = responseUsername || trimmedUsername;
 
       // Day 3 Task 2 & 3: Parse JWT and store securely in Zustand
       setAuth(accessToken, refreshToken);
@@ -122,14 +132,16 @@ export const useManagerLogin = () => {
           });
         } else if (serverMessage) {
           errorMessage = serverMessage;
+        } else if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          errorMessage = "You are currently offline, Please try again";
         } else if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT" || status === 504) {
           errorMessage = "Connection timed out. Please try again.";
         } else if (status === 502 || status === 503) {
-          errorMessage = "Authentication service is currently unavailable. Please try again shortly.";
+          errorMessage = "Service unavailable. Please try again shortly.";
         } else if (status && status >= 500) {
-          errorMessage = "Server error occurred. Please try again later.";
+          errorMessage = "Server error. Please try again later.";
         } else if (!err.response) {
-          errorMessage = "Unable to connect to authentication server. Please ensure the backend is running.";
+          errorMessage = "Cannot reach server. Please check your connection.";
         }
       }
 

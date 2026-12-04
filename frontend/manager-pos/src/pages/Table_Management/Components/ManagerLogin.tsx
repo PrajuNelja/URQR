@@ -9,6 +9,7 @@ import { SessionTimeoutModal } from "../../../components/PopupModal/SessionTimeo
 
 import { LOGIN_COPY, LOGIN_HIGHLIGHTS } from "../Config/Login.config";
 import { useManagerLogin } from "../Hooks/useManagerLogin";
+import { useNetworkStatus } from "../Hooks/useNetworkStatus";
 import { PwaInstallPrompt } from "../../../components/PWA/PwaInstallPrompt";
 
 const formatToday = () => {
@@ -23,6 +24,7 @@ const ManagerLogin = () => {
   // 1. Destructure setFeedback from the hook
   const { form, feedback, isSubmitting, onSubmit, dismissFeedback, setFeedback } = useManagerLogin();
   const { errors } = form.formState;
+  const isOnline = useNetworkStatus();
 
   const [showPassword, setShowPassword] = useState(false);
   const [today, setToday] = useState(formatToday());
@@ -94,9 +96,19 @@ const ManagerLogin = () => {
 
           {/* HEADER ACTIONS */}
           <div className="flex items-center gap-2.5">
-            <span className="hidden h-9 items-center gap-1.5 rounded-full border border-border bg-success-bg px-3 text-xs font-medium text-success sm:inline-flex">
-              <span className="h-2 w-2 rounded-full bg-success" />
-              Online
+            <span
+              className={`hidden h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium sm:inline-flex ${
+                isOnline
+                  ? "bg-success-bg text-success"
+                  : "bg-error-bg text-error"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  isOnline ? "bg-success" : "bg-error"
+                }`}
+              />
+              {isOnline ? "Online" : "Offline"}
             </span>
 
             <span className="hidden h-9 items-center rounded-md border border-border bg-surface px-3 text-xs font-medium text-text md:inline-flex">
