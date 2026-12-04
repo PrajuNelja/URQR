@@ -70,3 +70,22 @@ At inspection, `Girish` HEAD and `origin/develop` were both `15faeacd3ff9dc51ab4
 - **Manjunatha S (`@Manjunatha-S` — FE UI & A11y):** _`ManagerLogin` offline UX, `PwaInstallPrompt`, `1366x768` stacking, `95+` A11y, 0 `any`/`console.log`._
 - **Nayana (`@Nayana` — QA API & Manual E2E):** _80+ Newman suite, PWA standalone offline, `URQR_Week2_QA_SignOff_Report.md`._
 - **Bharath (`@Bharath` — QA Automation, k6 & Bridge):** _Playwright E2E, k6 benchmark report, `urqr-bridge` 20-print burst._
+
+### Vishal's Stage 3 Task 2 : Dashboard, Card & Item UI metrics from Vishal -> Swaroopa
+
+- **Branch / Base:** `Vishal` (`6b6507b`) synced with `origin/develop` (`cb0ea3c`)
+- **Sequential FE Checks (`frontend/`):**
+  - `pnpm lint` (`eslint manager-pos`): **PASS** (0 errors)
+  - `pnpm typecheck` (`tsc -b manager-pos/tsconfig.json --noEmit`): **PASS** (0 errors)
+  - `pnpm build`: **PASS** (`4.74s`, 3,037 modules transformed, PWA precache: 22 entries / `2639.13 KiB`)
+- **Vitest (`pnpm test:run --maxWorkers=1`):**
+  - Overall: **72 passed, 2 failed (74 files)** | **466 passed, 1 failed (467 tests)**
+    - `DashboardCancelFlow.test.tsx` hit a transient Windows/OneDrive `EBUSY` file lock during the full run and **passed 7/7** on individual re-run.
+    - `manager-pos/src/test/billing.test.ts:237` has 1 pre-existing failure (`getAllByRole("button", ...)` vs `role="tab"` introduced in `6fd188d`).
+  - **Dashboard & Vishal Suites (all passing):** `DashboardOrders.test.tsx`, `CancelOrderModal.test.tsx`, `DashboardCancelFlow.test.tsx` (7/7), `OrderCancelModal.test.tsx`, `DashboardBreakdown.test.tsx`, `DashboardSkeleton.test.tsx`, `DashboardDateRange.test.ts`, `analyticsSummary.test.ts`, `useAnalyticsSummary.test.tsx`, `vishal_day4.test.tsx`, `vishal_page1.test.ts`, `vishal_page3.test.ts`, `vishal_page4.test.ts`
+- **Production Bundle & Lazy-Split Chunk Sizes (`pnpm build`):**
+  - `Dashboard-CZt6zA0-.js`: `76.93 kB` (`17.56 kB` gzip) + `Dashboard-DwnSD5-0.css`: `30.04 kB` (`5.60 kB` gzip)
+  - `MenuManagementPage-Bk6IVVDS.js`: `70.09 kB` (`17.04 kB` gzip)
+  - `index-CtPESrxV.js`: `661.51 kB` (`191.33 kB` gzip) + `index-C2Q5ZkjX.css`: `160.56 kB` (`28.41 kB` gzip)
+  - Vendor chunks: `vendor-icons` `861.05 kB` (`217.62 kB` gzip), `vendor-charts` `499.11 kB` (`138.81 kB` gzip), `vendor-react` `207.12 kB` (`64.96 kB` gzip), `vendor-tanstack` `107.98 kB` (`35.58 kB` gzip)
+- **Lighthouse Note:** Dev-server (`:5173`) non-incognito runs recorded Perf `50` (Billing), `55` (Login, TBT `80 ms`, CLS `0.001`), `30` (Dashboard); A11y `93` / `100` / `97`, Best Practices `100`. Production preview (`:4173`) Incognito Perf `90+` confirmation remains pending.
