@@ -49,6 +49,7 @@ export const PopupModal = ({
   closeOnBackdrop = true,
   closeOnEscape = true,
   className = "",
+  backdropClassName = "",
   hideCloseButton = false,
 }: PopupModalProps) => {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -88,7 +89,10 @@ export const PopupModal = ({
 
       if (event.defaultPrevented) return;
 
-      if (event.key === "Escape" && closeOnEscapeRef.current) {
+      if (event.key === "Escape") {
+        if (!closeOnEscapeRef.current) return;
+        event.preventDefault();
+        event.stopPropagation();
         onCloseRef.current();
         return;
       }
@@ -121,9 +125,9 @@ export const PopupModal = ({
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, true);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, true);
       if (previousFocus?.isConnected) {
         previousFocus.focus();
       }
@@ -187,7 +191,7 @@ export const PopupModal = ({
 
   const modalContent = (
     <div
-      className={MODAL_BACKDROP}
+      className={`${MODAL_BACKDROP} ${backdropClassName}`.trim()}
       onClick={handleBackdrop}
       role="presentation"
     >

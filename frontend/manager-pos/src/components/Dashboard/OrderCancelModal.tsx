@@ -76,6 +76,7 @@ export function OrderCancelModal({
       onClose={onClose}
       title={title}
       size="md"
+      backdropClassName="z-[70]"
       closeOnBackdrop={!isSubmitting}
       closeOnEscape={!isSubmitting}
       footer={

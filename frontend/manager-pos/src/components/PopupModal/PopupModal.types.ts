@@ -19,6 +19,7 @@ export interface PopupModalProps {
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   className?: string;
+  backdropClassName?: string;
   hideCloseButton?: boolean;
 }
 
