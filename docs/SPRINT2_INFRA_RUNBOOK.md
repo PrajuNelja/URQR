@@ -55,3 +55,8 @@ docker compose ps
   - `redis`: `0.71% CPU`, `25.7MiB / 128MiB` (`20.07%`), `1.32M` used memory
   - `centrifugo`: `0.11% CPU`, `68.43MiB / 128MiB` (`53.46%`)
 - **Analytics Unit/Controller Suite:** `.\mvnw.cmd test -Dtest=DailySalesControllerTest,DailySalesServiceTest -DforkCount=0` → `5/5` passed (`BUILD SUCCESS`).
+- **Day 12 Stage 2 Live 50-VU Load + Centrifugo Snapshot (`1,000` HTTP requests, `p95 = 13.55ms`, `50/50` WS `p95 = 4.6ms`, `0%` errors):**
+  - `postgres`: `1.75% CPU`, `89.09MiB / 512MiB` (`17.40%`), `1` active connection, `max_active_query_ms = 0.00` (`0` OOMs, `0` slow queries `>50ms`)
+  - `redis`: `0.75% CPU`, `6.051MiB / 128MiB` (`4.73%`)
+  - `centrifugo`: `0.10% CPU`, `30.5MiB / 128MiB` (`23.83%`)
+- **Seeded Hotel ID for `dev-seed.sql`:** `a0000000-0000-0000-0000-000000000001` (`Grand Horizon Hotel & Restaurant`).

@@ -1,41 +1,42 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<title>URQR Mixed Payment k6 Report</title>
-<style>
-body{font-family:Segoe UI,Arial;background:#1e293b;color:#f8fafc;padding:30px}
-.container{max-width:1000px;margin:auto}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px}
-.card{background:#0f172a;padding:20px;border:1px solid #334155;border-radius:9px}
-.value{font-size:25px;font-weight:bold;color:#38bdf8}
-table{width:100%;border-collapse:collapse;margin-top:20px}
-th,td{text-align:left;padding:12px;border-bottom:1px solid #475569}
-.pass{color:#4ade80;font-weight:bold}.fail{color:#f87171;font-weight:bold}
-.skip{color:#facc15;font-weight:bold}
-.badge{font-size:20px;font-weight:bold;color:#4ade80}
-</style>
+  <meta charset="UTF-8">
+  <title>URQR Day 12 Stage 2 — Live 50-VU Load &amp; Centrifugo Summary</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+    .container { max-width: 900px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 28px; }
+    h1 { margin-top: 0; font-size: 20px; color: #38bdf8; display: flex; justify-content: space-between; align-items: center; }
+    .badge { background: #16a34a; color: #fff; padding: 4px 12px; border-radius: 999px; font-size: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
+    .card { background: #334155; padding: 14px; border-radius: 8px; text-align: center; }
+    .val { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    .lbl { font-size: 11px; text-transform: uppercase; color: #94a3b8; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+    th, td { padding: 10px; text-align: left; border-bottom: 1px solid #475569; }
+    th { background: #334155; color: #cbd5e1; }
+    .pass { color: #4ade80; font-weight: 700; }
+  </style>
 </head>
-<body><div class="container">
-<h1>NELJA TECH | URQR PLATFORM</h1>
-<h3>Phase 1 Mixed Payment k6 Performance Report</h3>
-<p class="badge">PASSED</p>
-<div class="grid">
-<div class="card">p95 Latency<div class="value">136.04 ms</div></div>
-<div class="card">p99 Latency<div class="value">145.15 ms</div></div>
-<div class="card">Average Latency<div class="value">25.79 ms</div></div>
-<div class="card">Total Requests<div class="value">480</div></div>
-<div class="card">HTTP Error Rate<div class="value">0.00%</div></div>
-</div>
-<h2>Successful Payment Orders</h2>
-<div class="grid">
-<div class="card">CASH<div class="value">0</div></div>
-<div class="card">UPI<div class="value">0</div></div>
-<div class="card">CARD<div class="value">0</div></div>
-</div>
-<h2>Actual Endpoint Check Results</h2>
-<table><thead><tr><th>Endpoint</th><th>Result</th></tr></thead>
-<tbody><tr><td>Liveness</td><td><span class="pass">PASSED</span></td></tr><tr><td>Readiness</td><td><span class="pass">PASSED</span></td></tr><tr><td>Actuator Health</td><td><span class="pass">PASSED</span></td></tr><tr><td>Staff Login</td><td><span class="pass">PASSED</span></td></tr><tr><td>Menu Items</td><td><span class="pass">PASSED</span></td></tr><tr><td>CASH Order</td><td><span class="skip">NOT RUN</span></td></tr><tr><td>UPI Order</td><td><span class="skip">NOT RUN</span></td></tr><tr><td>CARD Order</td><td><span class="skip">NOT RUN</span></td></tr><tr><td>Daily Sales</td><td><span class="pass">PASSED</span></td></tr></tbody></table>
-<p>Thresholds: p95 &lt; 200 ms | p99 &lt; 400 ms | HTTP errors &lt; 1%</p>
-<p>Test target: http://127.0.0.1:8080</p>
-</div></body></html>
+<body>
+  <div class="container">
+    <h1>URQR Day 12 Stage 2 — 50-VU Live Load &amp; Centrifugo Summary <span class="badge">PASSED (0% ERR)</span></h1>
+    <div class="grid">
+      <div class="card"><div class="lbl">HTTP Requests</div><div class="val">1,000</div></div>
+      <div class="card"><div class="lbl">HTTP p95</div><div class="val" style="color:#38bdf8;">13.55 ms</div></div>
+      <div class="card"><div class="lbl">Centrifugo WS (50/50)</div><div class="val" style="color:#38bdf8;">4.60 ms</div></div>
+      <div class="card"><div class="lbl">Failure Rate</div><div class="val" style="color:#4ade80;">0.00%</div></div>
+    </div>
+    <table>
+      <thead><tr><th>Endpoint</th><th>OK / Total</th><th>Observed p95</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td><code>/actuator/health/readiness</code></td><td>200 / 200</td><td>2.69 ms</td><td class="pass">PASS</td></tr>
+        <tr><td><code>/api/v1/menu/categories</code></td><td>200 / 200</td><td>9.41 ms</td><td class="pass">PASS</td></tr>
+        <tr><td><code>/api/v1/menu/items</code></td><td>200 / 200</td><td>8.96 ms</td><td class="pass">PASS</td></tr>
+        <tr><td><code>/api/v1/reports/daily-sales</code></td><td>200 / 200</td><td>15.90 ms</td><td class="pass">PASS</td></tr>
+        <tr><td><code>/api/v1/realtime/token</code></td><td>200 / 200</td><td>5.36 ms</td><td class="pass">PASS</td></tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

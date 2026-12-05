@@ -6,7 +6,7 @@ import { Trend } from 'k6/metrics';
 const BASE_URL = __ENV.BASE_URL || 'http://127.0.0.1:8080';
 const WS_URL = __ENV.CENTRIFUGO_WS_URL || 'ws://127.0.0.1:8000/connection/websocket';
 const USERNAME = __ENV.MANAGER_USERNAME || 'pos_manager_1';
-const PASSWORD = __ENV.MANAGER_PASSWORD || 'PosManager@123';
+const PASSWORD = __ENV.MANAGER_PASSWORD || 'Manager@123';
 
 const dailySalesTrend = new Trend('daily_sales_duration', true);
 const realtimeTokenTrend = new Trend('realtime_token_duration', true);
@@ -51,7 +51,7 @@ export default function (data) {
   dailySalesTrend.add(salesRes.timings.duration);
   check(salesRes, { 'daily-sales 200': (r) => r.status === 200 });
 
-  const connToken = tokenRes.status === 200 ? tokenRes.json()?.token : null;
+  const connToken = tokenRes.status === 200 ? (tokenRes.json()?.connectionToken ?? tokenRes.json()?.token) : null;
   if (connToken) {
     ws.connect(WS_URL, {}, (socket) => {
       socket.on('open', () => {
