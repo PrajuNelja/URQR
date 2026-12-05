@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-04
 **Release:** `v0.2.0`
-**Release commit:** `3d3939c9df6a9d96319dc4095d215d767d2260c2` (`ci: run release checks for v0.2.0`)
+**Final Stage 3 content SHA:** `348269453fa363ebe88040834c8652f8e60ce96b` (Girish and Swaroopa deliverables merged after the earlier `3d3939c` release-check snapshot)
 
 ## Stage 1 - Live verification and merge-gate precheck
 
@@ -116,3 +116,30 @@ The planned 4:05–4:45 PM local retrospective window had ended by the time the 
 - This report.
 
 No frontend files or backend application source files were changed. The pre-existing deletions under the repository-root `docs/` directory were left untouched. The protected `URQR_Week2_Technical_SignOff.md` was not edited.
+
+## Final Stage 3/4 closeout — 2026-12-05
+
+This section supersedes the earlier Stage 3/4 status above where the upstream branches and release tag had since advanced.
+
+### Stage 3 — sequential deliverable merge and verification
+
+- Refreshed from GitHub `develop` at `fd83307965dff95350dbdef4ad68aac88bd496ed`. The Manasa architecture/design docs, Bharath Playwright summary (`qa/evidence/playwright-summary.json`, 22/22 passed), Nayana QA sign-off, Vennela readmes, and sanitized snapshot evidence were already present on that revision.
+- Merged Girish's latest documentation commit (`b2ee7d7`, `GIRISH_REMAINING_TASKS_COMPLETION.md`) and Swaroopa's owner-authored technical sign-off (`81224d5`) sequentially. The final Stage 3 content merge is `348269453fa363ebe88040834c8652f8e60ce96b`.
+- `ModularityTests` passed on that merged revision: **1 test, 0 failures, 0 errors, 0 skipped**. The full backend suite passed on its immediately preceding `develop` parent: **157 tests across 29 suites, 0 failures, 0 errors, 0 skipped**, including RLS/atomicity 4/4. The merge commits changed documentation only; backend application and workflow files match `fd83307`.
+- GitHub Actions had 4/4 successful runs on `develop` at `fd83307` before these documentation-only merges: [CI #902](https://github.com/PrajuNelja/URQR/actions/runs/47508778916), [Newman #465](https://github.com/PrajuNelja/URQR/actions/runs/47508778959), [Performance #452](https://github.com/PrajuNelja/URQR/actions/runs/47508778894), and [Stack Compliance #915](https://github.com/PrajuNelja/URQR/actions/runs/47508778933). Final-SHA Actions verification is recorded after release promotion below.
+- The full-suite console emitted Lettuce/Netty executor-shutdown `RejectedExecutionException` traces during test cleanup despite Maven finishing `BUILD SUCCESS`; all reported tests passed. Treat this as test-process cleanup noise, not an HTTP error-response failure.
+
+### Stage 4 — final release promotion and branch sync
+
+- Before promotion, the remote annotated `v0.2.0` tag still pointed to `467b72d445d4a5ade11c8e6d840b35ae9392c1af`; `develop` was `fd83307`. The latest Girish and Swaroopa owner branches were merged before release. All ten team branches were verified as ancestors of the merged Stage 3 revision and are eligible for fast-forward to the final report-bearing release head.
+- The final report-bearing commit is a documentation-only closeout on top of the content SHA above. Stage 4 promotes that commit to `develop` and the annotated `v0.2.0` tag, then fast-forwards all ten team branches to it. Since a report cannot contain its own commit hash, the exact final SHA is resolved from `git rev-parse develop` and must equal `git rev-parse 'v0.2.0^{}'`; final-SHA Actions results are reported in the completion handoff.
+- Sprint 2 retrospective attendance was not claimed; async notes above remain the documented handoff.
+
+### Known follow-ups retained
+
+- `/pos/billing` Lighthouse performance scored 62 against the 90 target.
+- The two-tab Centrifugo UI toast was measured at 896 ms against the 500 ms target.
+- Existing-data replay and V17 duplicate-name preflight against Prajval's populated snapshot remain unverified; the schema-only restore does not prove this check.
+- Formal Sprint 2 retrospective closure remains unconfirmed.
+
+These gaps remain visible and are not represented as passed gates. No frontend files or backend production source were changed in this closeout.
