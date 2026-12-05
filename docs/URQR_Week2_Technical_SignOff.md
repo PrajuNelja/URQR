@@ -48,16 +48,16 @@ At inspection, `Girish` HEAD and `origin/develop` were both `15faeacd3ff9dc51ab4
 ### 1. Verification & Quality Gate Summary
 | Track / Metric | Target | Verified Result | Source / Evidence | Owner |
 | --- | --- | --- | --- | --- |
-| Frontend ESLint (`pnpm lint`) | 0 errors | _Pending Stage 3_ | CI / local log | Vennela / Manjunatha S |
-| Frontend TypeScript (`pnpm typecheck`) | 0 errors | _Pending Stage 3_ | CI / local log | Vennela / Vishal |
-| Frontend Vitest (`pnpm test:run`) | 100% pass (0 skipped) | _Pending Stage 3_ | Vitest summary | Swaroopa / Vennela |
-| Frontend Production Build (`pnpm build`) | Clean `dist/` + SW | _Pending Stage 3_ | Vite build output | Vennela / Vishal |
-| Backend Maven + `ModularityTests` | 100% pass (`-DforkCount=0`) | _Pending Stage 3_ | Surefire report | Girish / Prajval / Prajwal B N |
-| Newman API Regression | 80+ assertions (100%) | _Pending Stage 2/3_ | `qa/evidence/` | Nayana |
-| Playwright E2E (`1366x768` & `1920x1080`) | 100% pass | _Pending Stage 2/3_ | `qa/` Playwright summary | Bharath |
-| k6 Load & Centrifugo Latency | `<300ms` HTTP / `<500ms` WS | _Pending Stage 2/3_ | `qa/` k6 report | Bharath / Prajwal B N |
-| Lighthouse 4-Screen Audit | `90+` Perf / `95+` A11y & BP / `100` PWA | _Pending Stage 2/3_ | Lighthouse report | Manasa |
-| GitHub Actions CI (`develop` & `v0.2.0`) | 4/4 pipelines green | _Pending Stage 4_ | GitHub Actions | Prajval |
+| Frontend ESLint (`pnpm lint`) | 0 errors | **PASS** (`0` errors) | `pnpm --dir frontend run lint` on `develop` | Vennela / Manjunatha S |
+| Frontend TypeScript (`pnpm typecheck`) | 0 errors | **PASS** (`0` errors) | `tsc -b manager-pos/tsconfig.json --noEmit` on `develop` | Vennela / Vishal |
+| Frontend Vitest (`pnpm test:run`) | 100% pass (0 skipped) | **PASS** (`74/74` files, `475/475` tests, `0` skipped) | `vitest run --maxWorkers=1` on `develop` | Swaroopa / Vennela |
+| Frontend Production Build (`pnpm build`) | Clean `dist/` + SW | **PASS** (`3,038` modules, `2.23s`, `22` precache entries / `2639.65 KiB`) | `vite build` + `dist/sw.js` | Vennela / Vishal |
+| Backend Maven + `ModularityTests` + JaCoCo | 100% pass + coverage | **PASS** (`157/157` tests, `0` skipped; overall `81.27%` lines / `55.05%` branches; billing `90.74%` lines / `65.46%` branches); Go `urqr-bridge` `go test ./...` **PASS** | `mvn -B test jacoco:report -DforkCount=1` + `target/site/jacoco/` | Girish / Prajval / Prajwal B N |
+| Newman API Regression | 80+ assertions (100%) | **PASS** (`80/80` assertions, `28` requests, `0` failures) | `qa/evidence/Stage3_Newman_Summary_2026-12-04.json` | Nayana |
+| Playwright E2E (`1366x768` & `1920x1080`) | 100% pass | **PASS** (`20/20` local Stage 2 execution) | `qa/test-execution/URQR_Week2_QA_SignOff_Report.md` | Bharath |
+| k6 Load & Centrifugo Latency | `<300ms` HTTP / `<500ms` WS | **Stage 2 live:** `p95 136.04ms` / `p99 145.15ms` (`0%` err); 150-req burst `p95 294ms` | `URQR_Week2_QA_SignOff_Report.md` / `SPRINT2_INFRA_RUNBOOK.md` | Bharath / Prajwal B N |
+| Lighthouse 4-Screen Audit | `90+` Perf / `95+` A11y & BP / `100` PWA | **Partial** (`PosSidebar` ARIA fix applied; `/login` `:4173` Perf `69` / CLS `0.00` — `:4173` Incognito `90+` Perf re-audit pending) | `STAGE2_UNDERPERFORMANCE_ANALYSIS.md` / `LIGHTHOUSE_A11Y_AUDIT_FIXES.md` | Manasa |
+| GitHub Actions CI (`develop` & `v0.2.0`) | 4/4 pipelines green | **PASS** (`4/4` green on `develop` & `v0.2.0` at `c052778`; re-verified after final push) | GitHub Actions (`ci`, `qa-newman`, `qa-performance`, `stack-compliance`) | Prajval |
 
 ### 2. Per-Member Deliverable Sign-Off (Stage 3 Inputs)
 - **Prajwal B N (`@Prajwal-BN` — Infra & Analytics):** _Docker clean-start, actuator probes, `docker stats`, Flyway `V1–V17`, `DailySales*Test`._

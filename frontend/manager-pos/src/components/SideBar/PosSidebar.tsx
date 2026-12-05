@@ -123,6 +123,7 @@ export function PosSidebar({
         <div className="dashboard-sidebar-footer">
           {user && (
             <div
+              role="group"
               className="dashboard-sidebar-identity flex items-center gap-3 px-2 pb-3"
               aria-label={`Logged in as ${user.name}`}
               title={`${user.name} (${user.role})`}

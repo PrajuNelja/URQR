@@ -17,10 +17,10 @@
 | Playwright E2E | 1366x768 and 1920x1080 | 20/20 passed | Local Stage 2 execution |
 | PWA standalone/offline | Standalone and offline route checks | Verified | Manual Stage 2 checks |
 | k6 HTTP performance | p95 <300ms | p95 136.04ms; p99 145.15ms; error rate 0% | Stage 2 k6 summary |
-| Backend Maven tests | 100% pass | Not verified by QA | Swaroopa technical sign-off reports Maven unavailable |
-| Backend code coverage | Measured coverage | Not measured | JaCoCo coverage not available in source sign-off |
-| Lighthouse 4-screen audit | 90+ Performance, 95+ Accessibility and Best Practices, 100 PWA | Pending | Awaiting Manasa evidence |
-| GitHub Actions CI / v0.2.0 tag | 4/4 pipelines green | Pending Stage 4 | Not part of this QA execution |
+| Backend Maven tests | 100% pass | **Passed** (`157/157`, 0 failures, 0 skipped) | `mvn -B test jacoco:report -DforkCount=1` on `develop` |
+| Backend code coverage | Measured coverage | **Measured** (Overall `81.27%` lines / `55.05%` branches; Billing `90.74%` lines / `65.46%` branches) | `backend/urqr-server/target/site/jacoco/` |
+| Lighthouse 4-screen audit | 90+ Performance, 95+ Accessibility and Best Practices, 100 PWA | Pending (`PosSidebar` ARIA fix applied; `:4173` Incognito 90+ Perf re-audit pending) | `docs/STAGE2_UNDERPERFORMANCE_ANALYSIS.md` |
+| GitHub Actions CI / v0.2.0 tag | 4/4 pipelines green | **Passed** (`4/4` green on `c052778`; re-verified after final push) | GitHub Actions (`develop` & `v0.2.0`) |
 
 ## 2. Newman API Regression Evidence
 
