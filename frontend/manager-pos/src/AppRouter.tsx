@@ -26,6 +26,27 @@ const LazyDashboard = lazy(
 const LazyMenuManagementPage = lazy(
   () => import("./pages/Table_Management/Components/MenuManagement/MenuManagementPage"),
 );
+const LazyShowcase = lazy(
+  () => import("./components/Showcase/Showcase"),
+);
+
+function ShowcaseRouteView() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          aria-busy="true"
+          className="p-6 text-sm text-[#6B5A4D]"
+        >
+          Loading showcase...
+        </div>
+      }
+    >
+      <LazyShowcase />
+    </Suspense>
+  );
+}
 
 function PosLayoutRouteView() {
   return (

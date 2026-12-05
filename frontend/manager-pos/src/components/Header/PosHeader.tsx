@@ -2,7 +2,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
 } from "react";
 
@@ -83,7 +82,7 @@ export function PosHeader({
   // FIXED HEADER HEIGHT
   // ==========================================
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const header = headerRef.current;
 
     const shell =
@@ -93,35 +92,36 @@ export function PosHeader({
 
     if (!header || !shell) return;
 
-    const update = () => {
-      shell.style.setProperty(
-        "--pos-header-height",
-        `${header.getBoundingClientRect().height}px`
-      );
+    const applyHeight = (height: number) => {
+      if (height > 0) {
+        shell.style.setProperty("--pos-header-height", `${height}px`);
+      }
     };
 
-    update();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const height =
+          entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+        applyHeight(height);
+      });
 
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? undefined
-        : new ResizeObserver(update);
+      observer.observe(header);
 
-    observer?.observe(header);
+      return () => {
+        observer.disconnect();
+        shell.style.removeProperty("--pos-header-height");
+      };
+    }
 
-    window.addEventListener("resize", update);
+    const frameId = requestAnimationFrame(() => {
+      applyHeight(header.getBoundingClientRect().height);
+    });
 
     return () => {
-      observer?.disconnect();
-
-      window.removeEventListener(
-        "resize",
-        update
-      );
-
-      shell.style.removeProperty(
-        "--pos-header-height"
-      );
+      cancelAnimationFrame(frameId);
+      shell.style.removeProperty("--pos-header-height");
     };
   }, []);
 
