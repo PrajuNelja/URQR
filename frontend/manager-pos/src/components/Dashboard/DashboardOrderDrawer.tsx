@@ -580,15 +580,15 @@ export function DashboardOrderDrawer({
                 Reconnect to the network to cancel this order.
               </p>
             )}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
                 id="drawerPrintBtn"
+                aria-label="Print Receipt"
                 onClick={() => window.print()}
-                className="flex-1 py-2.5 px-4 bg-[#5C3D26] hover:bg-[#3B2A1E] text-[#FFFFFF] rounded-lg font-label-md text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                className="p-2 text-[#5C3D26] hover:text-[#3B2A1E] transition-colors flex items-center justify-center cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[17px]">print</span>
-                <span>Print Receipt</span>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>
               </button>
               {canShowCancelOrder && (
                 <Button

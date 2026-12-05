@@ -36,6 +36,7 @@ import {
   getAnalyticsErrorMessage,
   useAnalyticsSummary,
 } from "./useAnalyticsSummary";
+import { computeSummaryFromOrders } from "./analyticsSummary";
 import "../../../../Styles/Dashboard.css";
 
 export default function Dashboard() {
@@ -85,6 +86,31 @@ export default function Dashboard() {
     from: utcRange.from,
     to: utcRange.to,
   });
+
+  // Effective summary: use the backend daily-sales summary when it contains
+  // real data; otherwise derive KPIs from the orders already loaded so the
+  // cards never show ₹0.00 while the orders table below has real data.
+  const orders = ordersQuery.data?.content ?? [];
+  const computedSummary = computeSummaryFromOrders(orders);
+  const effectiveSummary = useMemo(() => {
+    const backendSummary = summaryQuery.data;
+    const hasBackendGross =
+      backendSummary && (backendSummary.grossSalesRevenue ?? 0) > 0;
+    const hasBackendTax =
+      backendSummary && (backendSummary.totalTaxCollected ?? 0) > 0;
+    const hasComputedTax = (computedSummary.totalTaxCollected ?? 0) > 0;
+
+    // If the backend reports gross revenue but zero tax while the visible
+    // orders have real tax, there is a business-date vs createdAt mismatch
+    // (caused by the hotel day cutoff). Fall back to orders-derived values so
+    // every card matches the orders table below.
+    if (hasBackendGross && !hasBackendTax && hasComputedTax) {
+      return computedSummary;
+    }
+
+    if (hasBackendGross) return backendSummary;
+    return computedSummary;
+  }, [summaryQuery.data, computedSummary]);
   const catalogQuery = useCatalogSync();
   const [exporting, setExporting] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -310,7 +336,7 @@ export default function Dashboard() {
 
         {/* KPI Bento Matrix (4 Cards) */}
         <DashboardKpiGrid
-          summary={summaryQuery.data}
+          summary={effectiveSummary}
           isLoading={summaryQuery.isPending || showSkeleton}
           error={
             summaryQuery.error
@@ -322,7 +348,7 @@ export default function Dashboard() {
 
         {/* Secondary Analytics Row: 50% / 50% Split */}
         <DashboardBreakdown
-          summary={summaryQuery.data}
+          summary={effectiveSummary}
           isLoading={summaryQuery.isPending || showSkeleton}
           error={
             summaryQuery.error
