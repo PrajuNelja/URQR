@@ -10,6 +10,7 @@
 package printer
 
 import (
+	"errors"
 	"log"
 	"sync"
 	"time"
@@ -64,6 +65,9 @@ func (h *Heartbeat) Send(data []byte) (time.Duration, error) {
 	h.mu.RLock()
 	c := h.conn
 	h.mu.RUnlock()
+	if c == nil {
+		return 0, errors.New("printer disconnected")
+	}
 	elapsed, err := c.Send(data)
 	if err != nil {
 		h.logger.Printf("[heartbeat] write failed (%v); will reconnect", err)

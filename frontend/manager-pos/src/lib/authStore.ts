@@ -34,7 +34,9 @@ const getInitialState = () => {
       storedTenantId && storedTenantId !== "undefined" ? storedTenantId : null;
     if (token) {
       const payload = decodeJWT(token);
-      if (payload) {
+      const isExpired =
+        typeof payload?.exp === "number" && payload.exp * 1000 <= Date.now();
+      if (payload && !isExpired) {
         const extracted = extractAuthFromPayload(payload, cleanTenantId);
         return {
           accessToken: token,
