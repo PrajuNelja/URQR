@@ -1,6 +1,6 @@
 # URQR Week 2 QA Sign-Off Report
 
-**Prepared:** 2026-12-04
+**Prepared:** 2026-12-05
 **Owner:** Nayana (`@Nayana`)
 **Scope:** Week 2 QA API regression and manual E2E evidence
 **Status:** QA evidence consolidated; cross-track items remain pending where source evidence is unavailable.
@@ -17,10 +17,10 @@
 | Playwright E2E | 1366x768 and 1920x1080 | 20/20 passed | Local Stage 2 execution |
 | PWA standalone/offline | Standalone and offline route checks | Verified | Manual Stage 2 checks |
 | k6 HTTP performance | p95 <300ms | p95 136.04ms; p99 145.15ms; error rate 0% | Stage 2 k6 summary |
-| Backend Maven tests | 100% pass | **Passed** (`157/157`, 0 failures, 0 skipped) | `mvn -B test jacoco:report -DforkCount=1` on `develop` |
-| Backend code coverage | Measured coverage | **Measured** (Overall `81.27%` lines / `55.05%` branches; Billing `90.74%` lines / `65.46%` branches) | `backend/urqr-server/target/site/jacoco/` |
-| Lighthouse 4-screen audit | 90+ Performance, 95+ Accessibility and Best Practices, 100 PWA | Pending (`PosSidebar` ARIA fix applied; `:4173` Incognito 90+ Perf re-audit pending) | `docs/STAGE2_UNDERPERFORMANCE_ANALYSIS.md` |
-| GitHub Actions CI / v0.2.0 tag | 4/4 pipelines green | **Passed** (`4/4` green on `c052778`; re-verified after final push) | GitHub Actions (`develop` & `v0.2.0`) |
+| Backend Maven tests | 100% pass | 91 tests in available Surefire XML; 0 failures, 0 errors, 0 skipped (run provenance not established) | `backend/urqr-server/target/surefire-reports/` |
+| Backend code coverage | Measured coverage | Not verified; JaCoCo XML and HTML reports were not found | JaCoCo evidence unavailable in current checkout |
+| Lighthouse 4-screen audit | Performance 90+, Accessibility 95+, Best Practices 95+, CLS <0.05 | Partial: Login 97, Billing 62, Dashboard 99, Menu 94 Performance; Accessibility 100 and Best Practices 96 on all four; CLS 0.001 on all four | [Lighthouse audit evidence](../../docs/LIGHTHOUSE_A11Y_AUDIT_FIXES.md); billing Performance remains below target |
+| GitHub Actions CI / v0.2.0 tag | 4/4 pipelines green | Reported as 4/4 green on `c052778` in technical sign-off; current workflow status and tag alignment not independently reverified | [Technical sign-off reference](../../docs/URQR_Week2_Technical_SignOff.md) |
 
 ## 2. Newman API Regression Evidence
 
@@ -37,24 +37,24 @@ The UPI suite covered manager authentication, menu CRUD, menu retrieval, daily s
 The Day 10 suite covered manager authentication, hotel settings, menu retrieval, daily sales baseline, unpaid order creation and cancellation, cancellation validation, repeated cancellation, and realtime token authorization.
 
 Evidence files:
-- `qa/evidence/Stage3_UPI_2026-12-04.log`
-- `qa/evidence/Stage3_Day10_2026-12-04.log`
-- `qa/evidence/Stage3_Newman_Summary_2026-12-04.json`
-- `qa/evidence/Stage3_Newman_Summary_2026-12-04.html`
+- [UPI Newman log](../evidence/Stage3_UPI_2026-12-04.log)
+- [Day 10 Newman log](../evidence/Stage3_Day10_2026-12-04.log)
+- [Newman JSON summary](../evidence/Stage3_Newman_Summary_2026-12-04.json)
+- [Newman HTML summary](../evidence/Stage3_Newman_Summary_2026-12-04.html)
 
 The JSON and HTML files are compiled summary reports based on successful Newman CLI logs, not raw Newman reporter exports.
 
 ## 3. Cross-Review Against Technical Sign-Off
 
-Swaroopa's `docs/URQR_Week2_Technical_SignOff.md` was prepared on 2026-12-01 and listed several QA metrics as pending Stage 2/3. This report updates only the QA results verified after that document's preparation.
+Swaroopa's [Technical sign-off reference](../../docs/URQR_Week2_Technical_SignOff.md) was prepared on 2026-12-01 and listed several QA metrics as pending Stage 2/3. This report updates only the QA results verified after that document's preparation.
 
-The backend Maven test execution, JaCoCo coverage, and Lighthouse audit are not claimed as passed because their supporting evidence was not available in the reviewed material. CI and release-tag verification remain Stage 4 items.
+The available local Surefire XML contains 91 tests with zero failures, errors, or skipped tests; its run provenance is not established, so it does not substantiate the 157/157 figure in the technical sign-off. No JaCoCo XML or HTML report was found, so backend coverage is not verified. Lighthouse results are partial, with Billing Performance below target. The technical sign-off records CI as 4/4 green on c052778, but current workflow status and release-tag alignment have not been independently reverified in this checkout. These discrepancies are recorded without modifying the team-owned technical sign-off.
 
 ## 4. QA Disposition
 
 The assigned QA API regression target of 80+ assertions is met: 80 assertions passed with zero failures across 28 requests.
 
-Stage 2 frontend, Playwright, PWA, and k6 results are recorded from the completed QA execution. This report does not certify backend Maven coverage, Lighthouse, CI, release tagging, or other team-owned deliverables without their supporting evidence.
+Stage 2 frontend, Playwright, PWA, and manual clean-DB results are recorded from the QA execution. Newman API regression passed 80/80 assertions. The available Surefire XML records 91 passing tests, but does not establish the claimed 157-test run. Backend coverage remains unverified. Lighthouse is partial because Billing Performance is 62. CI and release-tag alignment remain pending independent verification.
 
 ## 5. Sign-Off
 
@@ -94,4 +94,4 @@ Stage 2 frontend, Playwright, PWA, and k6 results are recorded from the complete
 
 **P0–P2 gate assessment:** No open P0–P2 defect was identified in the reviewed defect logs. Final clearance remains subject to the project's severity mapping and confirmation that no additional open P0–P2 defects exist.
 
-**Stage 2 performance evidence:** December 4 k6 summary inspected. Results: p95 136.04 ms, p99 145.15 ms, 0% failed requests, and 800/800 checks passed. Evidence: qa/evidence/k6-summary.json and qa/evidence/k6-summary.html. Bharath's handoff acknowledgement remains unverified.
+**Stage 2 performance evidence:** December 4 k6 summary inspected. Results: p95 136.04 ms, p99 145.15 ms, 0% failed requests, and 800/800 checks passed. Evidence: [k6 JSON summary](../evidence/k6-summary.json) and [k6 HTML summary](../evidence/k6-summary.html). Bharath's handoff acknowledgement remains unverified.
