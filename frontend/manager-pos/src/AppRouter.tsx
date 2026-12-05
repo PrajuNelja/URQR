@@ -10,20 +10,67 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 
-import Showcase from "./components/Showcase/Showcase";
 import ManagerLogin from "./pages/Table_Management/Components/ManagerLogin";
-import Billing from "./pages/Table_Management/Components/Billing/Billing";
-import PosLayout from "./components/Layout/PosLayout";
 import { useAuthStore } from "./lib/authStore";
 import { RouteErrorFallback } from "./components/ErrorBoundary/RouteErrorFallback";
 import { DashboardRouteFallback } from "./components/Dashboard/DashboardSkeleton";
 
+const LazyPosLayout = lazy(() => import("./components/Layout/PosLayout"));
+const LazyBilling = lazy(
+  () => import("./pages/Table_Management/Components/Billing/Billing"),
+);
+const LazyShowcase = lazy(() => import("./components/Showcase/Showcase"));
 const LazyDashboard = lazy(
   () => import("./pages/Table_Management/Components/Dashboard/Dashboard"),
 );
 const LazyMenuManagementPage = lazy(
   () => import("./pages/Table_Management/Components/MenuManagement/MenuManagementPage"),
 );
+
+function PosLayoutRouteView() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading workspace"
+          className="min-h-screen w-full bg-bg"
+        />
+      }
+    >
+      <LazyPosLayout />
+    </Suspense>
+  );
+}
+
+function BillingRouteView() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading billing workspace"
+          className="flex flex-1 w-full px-6 py-5 animate-pulse gap-6"
+        >
+          <div className="flex-1 h-96 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl" />
+          <div className="w-80 h-96 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl hidden lg:block" />
+        </div>
+      }
+    >
+      <LazyBilling />
+    </Suspense>
+  );
+}
+
+function ShowcaseRouteView() {
+  return (
+    <Suspense fallback={<div className="min-h-screen w-full bg-bg" />}>
+      <LazyShowcase />
+    </Suspense>
+  );
+}
 
 function DashboardRouteView() {
   return (
@@ -133,7 +180,7 @@ const loginRoute = createRoute({
 const posRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/pos",
-  component: PosLayout,
+  component: PosLayoutRouteView,
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} />,
 });
 
@@ -166,7 +213,7 @@ const legacyDashboardRoute = createRoute({
 const billingRoute = createRoute({
   getParentRoute: () => posRoute,
   path: "billing",
-  component: Billing,
+  component: BillingRouteView,
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Billing Screen Error" />,
   beforeLoad: ({ location }) => {
     if (!useAuthStore.getState().isAuthenticated()) {
@@ -209,7 +256,7 @@ const menuRoute = createRoute({
 const showcaseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/showcase",
-  component: Showcase,
+  component: ShowcaseRouteView,
 });
 
 // 9. Register all routes
