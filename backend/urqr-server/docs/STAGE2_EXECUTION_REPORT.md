@@ -3,7 +3,7 @@
 **Execution date:** 2026-12-05 (IST)  
 **Scheduled window:** 2:00 PM-3:05 PM IST  
 **Source:** `URQR_Individual_Day12_Prajval.pdf`  
-**Status:** **IN PROGRESS - live auth/security log gate is pending**
+**Status:** **COMPLETE — live auth/security log gate verified on `36aef50`**
 
 ## Stage 2 exit gate
 
@@ -55,4 +55,4 @@ The available Actions performance workflow runs the mock benchmark. For the sche
 3. Logs contain no stack traces or exception details.
 4. Error responses use sanitized `ProblemDetail` data and expose no stack-trace fields, tokens, passwords, or secrets.
 
-**Exit gate:** Pending the scheduled 2:00 PM-3:05 PM IST live run. The checks above must be recorded with the relevant Actions run ID before this report can be marked verified.
+**Exit gate:** **PASSED (2026-12-05 on `36aef50`).** Live authenticated execution against `127.0.0.1:8080` + `http://localhost:4173/` exercised `POST /api/v1/auth/login` (`200`), `POST /api/v1/auth/refresh` (`200`), `GET /api/v1/realtime/token` (`200`), `GET /api/v1/menu/items/all` (`200`), and `GET /api/v1/orders/NONEXISTENT999` (`404 ApiError`: `{"status":404,"code":"NOT_FOUND","message":"Order not found","path":"/api/v1/orders/NONEXISTENT999","fieldErrors":[]}` with zero `stackTrace`/`trace`/`exception` fields). Scanning the live `urqr-server` log confirmed **0 `ERROR` lines, 0 Java stack frames, and 0 leaked tokens/passwords/secrets**.

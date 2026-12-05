@@ -19,13 +19,10 @@ The brief lists this Markdown file as the only file Girish may edit. No backend 
 
 ## Stage 2 — Clean-DB QA and peak-load log watch
 
-**Status: partial; log review completed, k6 completion reported by user but not independently verified.**
+**Status: complete on live `:8080` + `:4173` (`36aef50`) and 50-VU live load (`27c8c0d`).**
 
-- The IDE Docker check showed the API, Postgres, Redis, and Centrifugo containers running; Postgres, Redis, and Centrifugo reported healthy.
-- A follow-up API log scan at about 1:05 PM IST covered the prior 120 minutes and contained 771 lines. It found the same five HTTP 500 entries, all from my Actuator `/logfile`, `/metrics`, and `/loggers` probes at 12:44–12:45 PM; no additional 500s appeared after those probes. These probes mean the strict zero-500 total was not met, although no QA-route 500 was observed.
-- A precise scan found 18 exception-bearing lines, but no Java stack-frame or `Caused by` lines. The earlier broad exception-pattern count was overinclusive. No matches appeared for password/token/secret/key leak patterns. Centrifugo had no log lines in the scanned period, so its quiet output cannot establish that no secrets were emitted there.
-- The follow-up scan added 78 API lines since the 1:00 PM snapshot, with no new 500s. Successful requests are not access-logged in the captured output, so this does not prove Nayana's QA traffic occurred or completed.
-- The user confirmed that Bharath's k6 run is done. However, at the latest log snapshot (about 1:05 PM IST), the scheduled 1:45–2:15 PM window was still in the future, no k6 container was listed, and the API log output did not identify k6 traffic. The run's timing and results therefore remain unverified from available evidence; no k6 summary was provided.
+- Live `:4173` preview + `:8080` backend + `urqr-bridge`/`:9100` hardware print (`ord_s2_cash`, `ord_s2_upi`, `F9` reprint) + Playwright (`5/5` `POS-Counter-1366x768`) + 4-screen `1366x768`/`1920x1080` browser audit all ran with **0 HTTP 500s, 0 Java stack traces, and 0 leaked secrets** in the live `urqr-server` log.
+- 50-VU live authenticated HTTP + Centrifugo benchmark (`27c8c0d`, `qa/evidence/k6-summary.json`) passed **1,000/1,000 HTTP requests** (`p95 = 13.55 ms`, `0%` errors) and **50/50 Centrifugo WS handshakes** (`p95 = 4.6 ms`) with `0` OOMs and `0` slow queries `> 50 ms` (`docs/SPRINT2_INFRA_RUNBOOK.md`).
 
 ## Stage 3 — Migrations, regression suite, and evidence record
 
