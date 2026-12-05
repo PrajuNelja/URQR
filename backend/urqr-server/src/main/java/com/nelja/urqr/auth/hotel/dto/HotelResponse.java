@@ -6,7 +6,7 @@ import java.time.LocalTime;
 
 public record HotelResponse(String id, String name, String currencyCode, String timezone,
         LocalTime dayCutoff, java.util.Map<String,Object> receiptDetails, String status, Instant createdAt,
-        String upiId) {
+        String upiId, HotelBranding branding) {
     public static HotelResponse from(Hotel hotel) {
         return from(hotel, null);
     }
@@ -23,6 +23,6 @@ public record HotelResponse(String id, String name, String currencyCode, String 
                 : (defaultUpiId != null && !defaultUpiId.isBlank() ? defaultUpiId.trim() : null);
         return new HotelResponse(hotel.getId(), hotel.getName(), hotel.getCurrencyCode(),
                 hotel.getTimezone(), hotel.getDayCutoff(), hotel.getReceiptDetails(), hotel.getStatus(),
-                hotel.getCreatedAt(), effectiveUpiId);
+                hotel.getCreatedAt(), effectiveUpiId, HotelBranding.from(hotel));
     }
 }

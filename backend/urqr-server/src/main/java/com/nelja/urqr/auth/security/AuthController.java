@@ -1,7 +1,10 @@
 package com.nelja.urqr.auth.security;
 
+import com.nelja.urqr.auth.access.user.StaffUser;
 import com.nelja.urqr.auth.access.user.StaffUserRepository;
 import com.nelja.urqr.auth.access.role.RoleRepository;
+import com.nelja.urqr.auth.hotel.Hotel;
+import com.nelja.urqr.auth.hotel.dto.HotelBranding;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -17,9 +20,11 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -51,12 +56,41 @@ public class AuthController {
         this.rls = rls;
     }
 
+    @GetMapping("/branding")
+    @Transactional(readOnly = true)
+    public HotelBranding branding(@RequestParam(name = "username", required = false) String username) {
+        if (username == null) {
+            return HotelBranding.neutralDefault();
+        }
+        String normalized = username.trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalized.length() < 2 || normalized.length() > 254) {
+            return HotelBranding.neutralDefault();
+        }
+        List<Hotel> matchedHotels = new ArrayList<>();
+        for (var hotel : hotels.findAll()) {
+            if (!"ACTIVE".equals(hotel.getStatus())) continue;
+            rls.bindHotel(hotel.getId());
+            var account = users.findByHotelIdAndUsernameIgnoreCase(hotel.getId(), normalized)
+                    .filter(StaffUser::isActive);
+            if (account.isPresent()) {
+                matchedHotels.add(hotel);
+                if (matchedHotels.size() > 1) {
+                    return HotelBranding.neutralDefault();
+                }
+            }
+        }
+        return matchedHotels.size() == 1
+                ? HotelBranding.from(matchedHotels.get(0))
+                : HotelBranding.neutralDefault();
+    }
+
     @PostMapping("/login")
     @Transactional(readOnly = true)
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         // Email login identifiers are case-insensitive; normalize consistently with staff creation.
         String username = request.username().trim().toLowerCase(java.util.Locale.ROOT);
         List<StaffPrincipal> matchingAccounts = new ArrayList<>();
+        Hotel matchedHotel = null;
 
         // User accounts are protected by RLS, so probe each hotel in its own RLS context.
         for (var hotel : hotels.findAll()) {
@@ -70,6 +104,7 @@ public class AuthController {
                         new UsernamePasswordAuthenticationToken(principal, request.password()));
                 StaffPrincipal staff = (StaffPrincipal) authentication.getPrincipal();
                 matchingAccounts.add(staff);
+                matchedHotel = hotel;
             } catch (AuthenticationException ignored) {
                 // A username can exist in multiple hotels; check each account without revealing which matched.
             }
@@ -85,7 +120,7 @@ public class AuthController {
         String refreshToken = isManager ? jwtService.issueRefresh(staff) : null;
         return new LoginResponse(token, "Bearer", jwtService.expiresAt(), refreshToken,
                 isManager ? jwtService.refreshExpiresAt() : null, staff.staffId(),
-                staff.hotelId(), staff.username(), staff.role());
+                staff.hotelId(), staff.username(), staff.role(), HotelBranding.from(matchedHotel));
     }
 
     @PostMapping("/refresh")
@@ -127,7 +162,7 @@ public class AuthController {
             StaffPrincipal staff = StaffPrincipal.from(user.get(), role.get().getName());
             return new LoginResponse(jwtService.issue(staff), "Bearer", jwtService.expiresAt(),
                     jwtService.issueRefresh(staff), jwtService.refreshExpiresAt(), staff.staffId(),
-                    staff.hotelId(), staff.username(), staff.role());
+                    staff.hotelId(), staff.username(), staff.role(), HotelBranding.from(hotel.get()));
         } catch (IllegalArgumentException | NullPointerException exception) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh token");
         }
@@ -165,5 +200,5 @@ public class AuthController {
     public record LogoutRequest(String refreshToken) { }
     public record LoginResponse(String accessToken, String tokenType, Instant expiresAt,
             String refreshToken, Instant refreshExpiresAt,
-            String userId, String hotelId, String username, String role) { }
+            String userId, String hotelId, String username, String role, HotelBranding branding) { }
 }
