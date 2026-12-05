@@ -29,3 +29,10 @@ This document summarizes the accessibility fixes applied across the 4 Manager PO
 - `pnpm --dir frontend run typecheck` — passed.
 - `pnpm --dir frontend --filter manager-pos exec vitest run --pool=threads --no-file-parallelism src/pages/Table_Management/Components/Billing` — 8 test files, 98 tests passed.
 - `pnpm --dir frontend --filter manager-pos exec vitest run --pool=threads --no-file-parallelism src/components/Dashboard` — 5 test files, 29 tests passed.
+
+## Day 12 Stage 2 Re-Audit on `:4173` Preview (`7084988`)
+- **`/login`** (`lighthouse` 12.8.2 `--preset=desktop`): **Perf `97` | A11y `100` | BP `96` | SEO `91`** (`FCP 1.0 s`, `LCP 1.0 s`, `TBT 0 ms`, `CLS 0.001`)
+- **`/pos/billing`** (authenticated CDP `:4173`): **Perf `62` | A11y `100` | BP `96` | SEO `91`** (`FCP 3.7 s`, `LCP 3.8 s`, `TBT 0 ms`, `CLS 0.001`)
+- **`/pos/dashboard`** (authenticated CDP `:4173`): **Perf `99` | A11y `100` | BP `96` | SEO `91`** (`FCP 0.1 s`, `LCP 0.2 s`, `TBT 100 ms`, `CLS 0.001`)
+- **`/pos/menu`** (authenticated CDP `:4173`): **Perf `94` | A11y `100` | BP `96` | SEO `91`** (`FCP 0.1 s`, `LCP 0.2 s`, `TBT 190 ms`, `CLS 0.001`)
+- **`1366x768` & `1920x1080` Screenshots:** Captured across all 4 routes with `0` horizontal overflow, `0` console errors, `0` HTTP `>= 400` errors, and active Service Worker.
