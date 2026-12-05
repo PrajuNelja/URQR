@@ -24,7 +24,7 @@ const ManagerLogin = () => {
   // 1. Destructure setFeedback from the hook
   const { form, feedback, isSubmitting, onSubmit, dismissFeedback, setFeedback } = useManagerLogin();
   const { errors } = form.formState;
-  const isOnline = useNetworkStatus();
+  const isOnline = useNetworkStatus(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [today, setToday] = useState(formatToday());

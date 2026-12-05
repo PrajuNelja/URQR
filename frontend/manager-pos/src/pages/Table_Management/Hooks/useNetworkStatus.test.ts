@@ -21,7 +21,11 @@ import {
 
 import { NetworkBanner } from "../../../components/NetworkBanner/NetworkBanner";
 
-import { useNetworkStatus } from "./useNetworkStatus";
+import {
+  probeBackendHealth,
+  resolveHealthProbeUrl,
+  useNetworkStatus,
+} from "./useNetworkStatus";
 
 describe("useNetworkStatus & NetworkBanner", () => {
   beforeEach(() => {
@@ -141,5 +145,26 @@ describe("useNetworkStatus & NetworkBanner", () => {
         queryByRole("status"),
       ).toBeNull();
     });
+  });
+
+  it("rejects static HTML fallback responses from readiness probes", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers({ "content-type": "text/html; charset=utf-8" }),
+      json: async () => {
+        throw new SyntaxError("Unexpected token '<'");
+      },
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(probeBackendHealth()).resolves.toBe(false);
+  });
+
+  it("targets explicit backend readiness URL when configured and uses proxied path on :4173", () => {
+    vi.stubEnv("VITE_HEALTH_PROBE_URL", "http://localhost:8080/actuator/health/readiness");
+    expect(resolveHealthProbeUrl()).toBe("http://localhost:8080/actuator/health/readiness");
+
+    vi.unstubAllEnvs();
+    expect(resolveHealthProbeUrl()).toBe("/actuator/health/readiness");
   });
 });

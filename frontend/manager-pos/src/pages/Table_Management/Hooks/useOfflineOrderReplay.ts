@@ -3,7 +3,7 @@ import { isAxiosError } from "axios";
 import { useAuthStore } from "../../../lib/authStore";
 import { decodeJWT } from "../../../lib/jwt";
 import { getOfflineOrders, updateOfflineOrderStatus } from "../../../lib/indexedDB/offlineOrderStorage";
-import { submitOrder, type OrderPayload } from "../Components/Billing/orderApi";
+import type { OrderPayload } from "../Components/Billing/orderApi";
 import { isTauriRuntime } from "../../../lib/bridge/bridgeClient";
 
 export function isLiveOrderMode(): boolean {
@@ -96,6 +96,7 @@ export function useOfflineOrderReplay(storeId: string | null, tenantId: string |
             await updateOfflineOrderStatus(order.id, storeId, { status: "syncing", retryCount: order.retryCount + 1 });
             if (!sameSession()) break;
             try {
+              const { submitOrder } = await import("../Components/Billing/orderApi");
               const result = await submitOrder(order.payload, { "Idempotency-Key": order.idempotencyKey });
               if (result.demo || !result.orderId) throw new Error("Live order confirmation missing.");
               await updateOfflineOrderStatus(order.id, storeId, { status: "synced", serverOrderId: result.orderId, lastError: undefined });

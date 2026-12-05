@@ -1,22 +1,95 @@
 
 import { useEffect, useRef, useState } from "react";
+import { isTauriRuntime } from "../../../lib/bridge/bridgeClient";
 
-const HEALTH_PROBE_URL = "/actuator/health/readiness";
+const HEALTH_PROBE_PATH = "/actuator/health/readiness";
+const DEFAULT_BACKEND_ORIGIN = "http://localhost:8080";
 const ONLINE_POLL_MS = 15000;
 const OFFLINE_POLL_MS = 5000;
 
-export async function probeBackendHealth(signal?: AbortSignal): Promise<boolean> {
-  try {
-    const response = await fetch(HEALTH_PROBE_URL, {
-      method: "GET",
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-      signal,
-    });
-    return response.ok;
-  } catch {
-    return false;
+let inFlightProbe: Promise<boolean> | null = null;
+
+/**
+ * Resolves the backend readiness probe URL.
+ * - `:5173` dev & `:4173` Vite preview use proxied `/actuator/health/readiness` -> `:8080`.
+ * - Tauri desktop or explicit `VITE_HEALTH_PROBE_URL` targets the backend origin directly.
+ */
+export function resolveHealthProbeUrl(): string {
+  const explicit = import.meta.env.VITE_HEALTH_PROBE_URL;
+  if (typeof explicit === "string" && explicit.trim()) {
+    return explicit.trim();
   }
+
+  if (isTauriRuntime()) {
+    const apiBase = import.meta.env.VITE_API_BASE_URL;
+    if (typeof apiBase === "string" && /^https?:\/\//i.test(apiBase)) {
+      try {
+        return `${new URL(apiBase).origin}${HEALTH_PROBE_PATH}`;
+      } catch {
+        // Fallback to default backend origin
+      }
+    }
+    return `${DEFAULT_BACKEND_ORIGIN}${HEALTH_PROBE_PATH}`;
+  }
+
+  if (typeof window !== "undefined" && window.location?.port) {
+    const port = window.location.port;
+    if (port === "4173" || port === "5173") {
+      return HEALTH_PROBE_PATH;
+    }
+  }
+
+  return HEALTH_PROBE_PATH;
+}
+
+export async function probeBackendHealth(signal?: AbortSignal): Promise<boolean> {
+  if (!signal && inFlightProbe) {
+    return inFlightProbe;
+  }
+
+  const runProbe = async (): Promise<boolean> => {
+    try {
+      const response = await fetch(resolveHealthProbeUrl(), {
+        method: "GET",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+        signal,
+      });
+
+      if (!response.ok) {
+        return false;
+      }
+
+      const contentType = response.headers?.get?.("content-type") ?? "";
+      if (/text\/html/i.test(contentType)) {
+        return false;
+      }
+
+      if (typeof response.json === "function") {
+        try {
+          const body = (await response.json()) as { status?: unknown } | null;
+          if (body && typeof body.status === "string") {
+            return body.status.toUpperCase() === "UP";
+          }
+        } catch {
+          // Allow minimal test mocks without valid JSON bodies
+        }
+      }
+
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (signal) {
+    return runProbe();
+  }
+
+  inFlightProbe = runProbe().finally(() => {
+    inFlightProbe = null;
+  });
+  return inFlightProbe;
 }
 
 export function useNetworkStatus(

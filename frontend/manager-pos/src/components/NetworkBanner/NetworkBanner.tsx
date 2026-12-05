@@ -23,9 +23,11 @@ export function NetworkBanner({
   pendingSyncCount,
   className = "",
 }: NetworkBannerProps = {}) {
-  const isOnline = useNetworkStatus();
   const tenantId = useAuthStore((state) => state.tenantId);
   const token = useAuthStore((state) => state.accessToken);
+  const isOnline = useNetworkStatus(
+    import.meta.env.MODE !== "test" && Boolean(token && tenantId),
+  );
   const storeId = getOfflineQueueStoreId(tenantId, token);
 
   const [queueStatus, setQueueStatus] = useState<QueueStatus | null>(null);

@@ -4,6 +4,22 @@ import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from "node:url";
 
+const sharedBackendProxy = {
+  '/api/v1': {
+    target: 'http://localhost:8080',
+    changeOrigin: true,
+  },
+  '/actuator': {
+    target: 'http://localhost:8080',
+    changeOrigin: true,
+  },
+  '/connection/websocket': {
+    target: 'http://localhost:8000',
+    ws: true,
+    changeOrigin: true,
+  },
+};
+
 export default defineConfig({
   plugins: [
     react(),
@@ -171,21 +187,13 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5173,
     strictPort: true,
-    // ADDED: Proxy rules for Spring Boot backend
-    proxy: {
-      '/api/v1': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
-      '/actuator': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
-      '/connection/websocket': {
-        target: 'http://localhost:8000',
-        ws: true,
-        changeOrigin: true,
-      },
-    }
+    proxy: sharedBackendProxy,
+  },
+
+  preview: {
+    host: "0.0.0.0",
+    port: 4173,
+    strictPort: true,
+    proxy: sharedBackendProxy,
   },
 });
