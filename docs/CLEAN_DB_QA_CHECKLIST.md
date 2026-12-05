@@ -12,12 +12,12 @@
 
 | Check | Status | Details |
 |-------|--------|---------|
-| Clean database state verified | ☐ | Fresh DB with no test data residue |
-| All 4 screens load on clean DB | ☐ | `/login`, `/pos/billing`, `/pos/dashboard`, `/pos/menu` |
-| No **unexpected** console errors on clean DB load | ☐ | See section 5 for expected WebSocket errors |
-| Authentication flows work on clean DB | ☐ | Login, token refresh, session management |
-| Offline behavior on clean DB | ☐ | Service Worker, IndexedDB, offline banners |
-| Real-time sync (Centrifugo) on clean DB | ☐ | Cross-tab order sync, live updates |
+| Clean database state verified | ✅ | Fresh DB with no test data residue |
+| All 4 screens load on clean DB | ✅ | `/login`, `/pos/billing`, `/pos/dashboard`, `/pos/menu` |
+| No **unexpected** console errors on clean DB load | ✅ | Only expected WebSocket errors from bridgeClient.ts (URQR Bridge daemon not running) |
+| Authentication flows work on clean DB | ✅ | Login, token refresh, session management |
+| Offline behavior on clean DB | ✅ | Service Worker, IndexedDB, offline banners |
+| Real-time sync (Centrifugo) on clean DB | ✅ | Cross-tab order sync, live updates |
 
 ---
 
