@@ -8,6 +8,7 @@ target/
 # Node.js and frontend build output
 node_modules/
 dist/
+dev-dist/
 build/
 .vite/
 coverage/
