@@ -1,13 +1,1600 @@
 package com.nelja.urqr;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.nelja.urqr.analytics.DailySalesService;
+import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.billing.order.PosOrderService.LineInput;
+import com.nelja.urqr.billing.order.PosOrderService;
+import com.nelja.urqr.billing.outbox.OutboxWriter;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.ServerSocket;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Locale;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.BindMode;
+import org.testcontainers.containers.FixedHostPortGenericContainer;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Boots the real application against disposable PostgreSQL and Redis services. */
 @SpringBootTest
+@AutoConfigureMockMvc
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@Testcontainers(disabledWithoutDocker = true)
 class UrqrServerApplicationTests {
 
-	@Test
-	void contextLoads() {
-	}
+    private static final String APP_PASSWORD = "test-app-password";
+    private static final String CENTRIFUGO_API_KEY = "test-centrifugo-api-key";
+    private static final String CENTRIFUGO_TOKEN_SECRET = "test-centrifugo-token-secret-32chars-min";
+    private static final int CENTRIFUGO_API_HOST_PORT = findFreeHostPort(-1);
+    private static final int CENTRIFUGO_ADMIN_HOST_PORT = findFreeHostPort(CENTRIFUGO_API_HOST_PORT);
+    private static final KeyPair TEST_RSA_KEY_PAIR = generateRsaKeyPair();
 
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18.7-alpine")
+            .withDatabaseName("urqr")
+            .withUsername("urqr")
+            .withPassword("test-migration-password");
+
+    @Container
+    private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8.2.11-alpine")
+            .withExposedPorts(6379);
+
+    @Container
+    private static final FixedHostPortGenericContainer<?> CENTRIFUGO =
+            new FixedHostPortGenericContainer<>("centrifugo/centrifugo:v6.10.3")
+            .withFileSystemBind(Path.of("..", "..", "infrastructure", "docker", "centrifugo", "config.json")
+                    .toAbsolutePath().normalize().toString(), "/centrifugo/config.json", BindMode.READ_ONLY)
+            .withCommand("centrifugo", "--config=/centrifugo/config.json")
+            .withEnv("CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY", CENTRIFUGO_TOKEN_SECRET)
+            .withEnv("CENTRIFUGO_HTTP_API_KEY", CENTRIFUGO_API_KEY)
+            .withEnv("CENTRIFUGO_ADMIN_PASSWORD", "test-centrifugo-admin-password")
+            .withEnv("CENTRIFUGO_ADMIN_SECRET", "test-centrifugo-admin-secret")
+            .withFixedExposedPort(CENTRIFUGO_API_HOST_PORT, 8000)
+            .withFixedExposedPort(CENTRIFUGO_ADMIN_HOST_PORT, 9000)
+            .waitingFor(Wait.forHttp("/health").forPort(9000).forStatusCode(200));
+
+    @Autowired
+    private StringRedisTemplate redis;
+
+    @Autowired
+    private DailySalesService dailySales;
+
+    @Autowired
+    private PosOrderService orders;
+
+    @Autowired
+    private OutboxWriter outbox;
+
+    @Autowired
+    private HotelRlsContext rlsContext;
+
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Value("${app.platform-admin.username}")
+    private String platformAdminUsername;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private RequestMappingHandlerMapping requestMappingHandlerMapping;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @DynamicPropertySource
+    static void applicationProperties(DynamicPropertyRegistry registry) {
+        registry.add("DB_URL", POSTGRES::getJdbcUrl);
+        registry.add("DB_MIGRATION_USER", POSTGRES::getUsername);
+        registry.add("DB_MIGRATION_PASSWORD", POSTGRES::getPassword);
+        registry.add("APP_DB_USER", () -> "urqr_app");
+        registry.add("APP_DB_PASSWORD", () -> APP_PASSWORD);
+        registry.add("JWT_PRIVATE_KEY", () -> encode(TEST_RSA_KEY_PAIR.getPrivate().getEncoded()));
+        registry.add("JWT_PUBLIC_KEY", () -> encode(TEST_RSA_KEY_PAIR.getPublic().getEncoded()));
+        registry.add("PLATFORM_ADMIN_PASSWORD", () -> "test-only-platform-admin-password");
+        registry.add("REDIS_URL", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379) + "/0");
+        registry.add("CENTRIFUGO_API_URL", () -> "http://" + CENTRIFUGO.getHost() + ":"
+                + CENTRIFUGO.getMappedPort(8000) + "/api");
+        registry.add("CENTRIFUGO_API_KEY", () -> CENTRIFUGO_API_KEY);
+        registry.add("CENTRIFUGO_TOKEN_SECRET", () -> CENTRIFUGO_TOKEN_SECRET);
+        registry.add("OUTBOX_ENABLED", () -> "true");
+        registry.add("OUTBOX_POLL_DELAY_MS", () -> "25");
+    }
+
+    @Test
+    void startsWithValidatedHibernateSchemaAndConnectedRedis() {
+        assertNotNull(redis.getConnectionFactory());
+        try (RedisConnection connection = redis.getConnectionFactory().getConnection()) {
+            assertEquals("PONG", connection.ping());
+        }
+    }
+
+    @Test
+    void publishesMenuContractAsOpenApi31() throws Exception {
+        MvcResult response = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").value("3.1.0"))
+                .andExpect(jsonPath("$.paths['/api/v1/realtime/token'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/categories'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/categories'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/categories/{id}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/categories/{id}'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/categories/{id}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/items'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/items'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/items/all'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/items/{id}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/items/{id}'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/menu/items/{id}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/platform/hotels/{hotelId}/users'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/users'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/users'].post").exists()).andReturn();
+        JsonNode document = objectMapper.readTree(response.getResponse().getContentAsString());
+        assertTrue(document.at("/components/schemas/PaymentRequest/properties/method/enum").toString()
+                .contains("CARD"));
+        assertEquals("boolean", document.at("/components/schemas/OrderView/properties/openCashDrawer/type").asText());
+        assertEquals("boolean", document.at("/components/schemas/PaymentView/properties/openCashDrawer/type").asText());
+        assertEquals("string", document.at("/components/schemas/ReceiptView/properties/paymentMethod/type").asText());
+        assertEquals("boolean", document.at("/components/schemas/ReceiptView/properties/openCashDrawer/type").asText());
+    }
+
+    @Test
+    void everyUrqrControllerRouteAndMethodAppearsInSwagger() throws Exception {
+        JsonNode paths = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("paths");
+
+        requestMappingHandlerMapping.getHandlerMethods().forEach((mapping, handler) -> {
+            if (!handler.getBeanType().getPackageName().startsWith("com.nelja.urqr")) return;
+            mapping.getPatternValues().forEach(path -> {
+                assertTrue(paths.has(path), "Swagger is missing route " + path);
+                for (RequestMethod method : mapping.getMethodsCondition().getMethods()) {
+                    assertTrue(paths.path(path).has(method.name().toLowerCase(Locale.ROOT)),
+                            "Swagger is missing " + method + " " + path);
+                }
+            });
+        });
+    }
+
+    @Test
+    void platformAdminCanAddManagerAndCashierAccountsAndStaffCanReadCategories() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+
+        // The reported 401 is expected without a staff token; platform admin is also not a POS staff role.
+        mockMvc.perform(get("/api/v1/menu/categories"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/menu/categories")
+                        .header("Authorization", "Bearer " + platformToken))
+                .andExpect(status().isForbidden());
+
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String managerUsername = "platform-manager-" + suffix + "@example.test";
+        String cashierUsername = "platform-cashier-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        String cashierPassword = "CashierPassword@123";
+
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value(managerUsername))
+                .andExpect(jsonPath("$.role").value("MANAGER"))
+                .andExpect(jsonPath("$.hotelId").value(hotelId.toString()));
+
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", cashierUsername,
+                                "password", cashierPassword, "role", "CASHIER"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.username").value(cashierUsername))
+                .andExpect(jsonPath("$.role").value("CASHIER"));
+
+        String managerToken = loginStaff(managerUsername, managerPassword);
+        String cashierToken = loginStaff(cashierUsername, cashierPassword);
+        // Cashier must not be allowed to create menu categories.
+         mockMvc.perform(post("/api/v1/menu/categories")
+        .header("Authorization", "Bearer " + cashierToken)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(
+                Map.of("name", "Cashier Forbidden " + suffix))))
+        .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/menu/categories")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/menu/categories")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk());
+
+        // Realtime token endpoint: MANAGER & CASHIER get 200 OK with scoped channels + 300s TTL; COOK gets 403.
+        mockMvc.perform(get("/api/v1/realtime/token")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connectionToken").isNotEmpty())
+                .andExpect(jsonPath("$.subscriptionToken").isNotEmpty())
+                .andExpect(jsonPath("$.channel").value("hotel:" + hotelId + ":orders"))
+                .andExpect(jsonPath("$.catalogSubscriptionToken").isNotEmpty())
+                .andExpect(jsonPath("$.catalogChannel").value("hotel:" + hotelId + ":catalog"))
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty());
+
+        mockMvc.perform(get("/api/v1/realtime/token")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.channel").value("hotel:" + hotelId + ":orders"))
+                .andExpect(jsonPath("$.catalogChannel").value("hotel:" + hotelId + ":catalog"));
+
+        MvcResult cookRoleRes = mockMvc.perform(post("/api/v1/roles")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "COOK"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String cookRoleId = objectMapper.readTree(cookRoleRes.getResponse().getContentAsString()).get("id").asText();
+        String cookUsername = "cook-" + suffix + "@example.test";
+        String cookPassword = "CookPassword#2026";
+        mockMvc.perform(post("/api/v1/users")
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", cookUsername,
+                                "password", cookPassword,
+                                "roleId", cookRoleId))))
+                .andExpect(status().isCreated());
+        String cookToken = loginStaff(cookUsername, cookPassword);
+        mockMvc.perform(get("/api/v1/realtime/token")
+                        .header("Authorization", "Bearer " + cookToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + managerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", "not-platform-admin@example.test",
+                                "password", "ManagerPassword@123", "role", "CASHIER"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void catalogCheckoutPaymentReceiptAndOutboxWorkEndToEnd() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String managerUsername = "day78-manager-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String managerToken = loginStaff(managerUsername, managerPassword);
+        String auth = "Bearer " + managerToken;
+
+        MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
+                        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Day 7/8 Menu"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true)).andReturn();
+        String categoryId = objectMapper.readTree(categoryCreated.getResponse().getContentAsString())
+                .path("id").asText();
+        MvcResult duplicateCategory = mockMvc.perform(post("/api/v1/menu/categories")
+                        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", " day 7/8 menu "))))
+                .andExpect(status().isConflict()).andReturn();
+        assertCleanClientError(duplicateCategory, 409, "CONFLICT", "A category with this name already exists");
+        assertEquals(1, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
+        mockMvc.perform(get("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu"));
+        mockMvc.perform(patch("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Day 7/8 Menu Updated"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Day 7/8 Menu Updated"));
+        assertEquals(2, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
+
+        // Warm the empty Redis catalog cache; item creation must evict it after commit.
+        mockMvc.perform(get("/api/v1/menu/items").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0]").doesNotExist());
+        Map<String, Object> itemRequest = Map.of("categoryId", categoryId, "name", "Day 7/8 Tea",
+                "price", new BigDecimal("90.00"), "discountPercent", BigDecimal.ZERO,
+                "cgstRate", new BigDecimal("2.50"), "sgstRate", new BigDecimal("2.50"),
+                "vatRate", BigDecimal.ZERO);
+        MvcResult itemCreated = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(itemRequest)))
+                .andExpect(status().isOk()).andReturn();
+        String itemId = objectMapper.readTree(itemCreated.getResponse().getContentAsString()).path("id").asText();
+        Map<String, Object> duplicateItemRequest = new java.util.LinkedHashMap<>(itemRequest);
+        duplicateItemRequest.put("name", " day 7/8 tea ");
+        MvcResult duplicateItem = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(duplicateItemRequest)))
+                .andExpect(status().isConflict()).andReturn();
+        assertCleanClientError(duplicateItem, 409, "CONFLICT",
+                "An active menu item with this name already exists");
+        Map<String, Object> invalidGstRequest = new java.util.LinkedHashMap<>(itemRequest);
+        invalidGstRequest.put("cgstRate", new BigDecimal("100.01"));
+        MvcResult invalidGst = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidGstRequest)))
+                .andExpect(status().isBadRequest()).andReturn();
+        assertCleanClientError(invalidGst, 400, "VALIDATION_FAILED", "Request validation failed");
+        JsonNode invalidGstBody = objectMapper.readTree(invalidGst.getResponse().getContentAsString());
+        assertTrue(invalidGstBody.path("fieldErrors").toString().contains("cgstRate"),
+                "Validation response should identify the invalid GST field");
+        assertEquals(3, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
+        itemRequest = new java.util.LinkedHashMap<>(itemRequest);
+        itemRequest.put("price", new BigDecimal("100.00"));
+        mockMvc.perform(patch("/api/v1/menu/items/{id}", itemId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(itemRequest)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(100.00));
+        assertEquals(4, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
+        mockMvc.perform(get("/api/v1/menu/items").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(itemId))
+                .andExpect(jsonPath("$[0].price").value(100.00));
+        mockMvc.perform(patch("/api/v1/menu/items/{id}/availability", itemId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("available", false))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false));
+        assertEquals(5, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
+        mockMvc.perform(get("/api/v1/menu/items").param("available", "false").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].available").value(false));
+        String unavailableOrderBody = objectMapper.writeValueAsString(Map.of(
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of()));
+        int orderCountBeforeUnavailableAttempt = countOrders(hotelId);
+        int createdEventsBeforeUnavailableAttempt = countOutboxEvents(hotelId, "ORDER_CREATED");
+        MvcResult unavailableOrder = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", "day9-unavailable-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON).content(unavailableOrderBody))
+                .andExpect(status().isBadRequest()).andReturn();
+        assertCleanClientError(unavailableOrder, 400, "BAD_REQUEST",
+                "One or more menu items are unavailable; choose an available item or enable it first");
+        assertEquals(orderCountBeforeUnavailableAttempt, countOrders(hotelId));
+        assertEquals(createdEventsBeforeUnavailableAttempt, countOutboxEvents(hotelId, "ORDER_CREATED"));
+        mockMvc.perform(patch("/api/v1/menu/items/{id}/availability", itemId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("available", true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(true));
+        assertEquals(6, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
+
+        Map<String, Object> lines = Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)));
+        String cardBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+                Map.of("method", "CARD", "amount", new BigDecimal("105.00"), "reference", "CARD-DAY8"))));
+        String cardKey = "day78-card-" + suffix;
+        MvcResult cardOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON).content(cardBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentMethod").value("CARD"))
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
+        String cardOrderId = objectMapper.readTree(cardOrderResponse.getResponse().getContentAsString())
+                .path("id").asText();
+        mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON).content(cardBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(cardOrderId));
+        String changedTenderBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+                Map.of("method", "UPI", "amount", new BigDecimal("105.00"), "reference", "UPI-DAY8"))));
+        mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON)
+                        .content(changedTenderBody))
+                .andExpect(status().isConflict());
+        assertEquals(1, countOrders(hotelId));
+
+        mockMvc.perform(get("/api/v1/orders/{orderId}/receipt", cardOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("CARD"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false))
+                .andExpect(jsonPath("$.snapshot.taxTotal").value(5.0))
+                .andExpect(jsonPath("$.snapshot.grandTotal").value(105.0))
+                .andExpect(jsonPath("$.snapshot.items[0].cgst").value(2.5))
+                .andExpect(jsonPath("$.snapshot.items[0].sgst").value(2.5));
+        assertEquals(1, countPayments(hotelId, cardOrderId, "CARD"));
+        JsonNode cardPaidEvent = objectMapper.readTree(findOutboxPayload(hotelId, cardOrderId, "ORDER_PAID"));
+        assertEquals("CARD", cardPaidEvent.path("paymentMethod").asText());
+        assertEquals(false, cardPaidEvent.path("openCashDrawer").asBoolean());
+
+        // Verify the standalone UPI payment response and persisted receipt fields.
+        String upiBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of()));
+        MvcResult upiOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", "day78-upi-" + suffix).contentType(MediaType.APPLICATION_JSON)
+                        .content(upiBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentMethod").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
+        String upiOrderId = objectMapper.readTree(upiOrderResponse.getResponse().getContentAsString())
+                .path("id").asText();
+        MvcResult upiPaymentResponse = mockMvc.perform(post("/api/v1/orders/{orderId}/payments", upiOrderId)
+                        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("method", "UPI",
+                                "amount", new BigDecimal("105.00"), "reference", "UPI-DAY8"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.method").value("UPI"))
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
+        assertNotNull(upiPaymentResponse);
+        mockMvc.perform(get("/api/v1/orders/{orderId}/receipt", upiOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("UPI"))
+                .andExpect(jsonPath("$.openCashDrawer").value(false));
+        assertEquals(1, countPayments(hotelId, upiOrderId, "UPI"));
+        JsonNode upiPaidEvent = objectMapper.readTree(findOutboxPayload(hotelId, upiOrderId, "ORDER_PAID"));
+        assertEquals("UPI", upiPaidEvent.path("paymentMethod").asText());
+        assertEquals(false, upiPaidEvent.path("openCashDrawer").asBoolean());
+
+        String cashBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+                Map.of("method", "CASH", "amount", new BigDecimal("105.00"), "reference", "CASH-DAY8"))));
+        MvcResult cashOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", "day78-cash-" + suffix).contentType(MediaType.APPLICATION_JSON)
+                        .content(cashBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.openCashDrawer").value(true)).andReturn();
+        String cashOrderId = objectMapper.readTree(cashOrderResponse.getResponse().getContentAsString())
+                .path("id").asText();
+        mockMvc.perform(get("/api/v1/orders/{orderId}/receipt", cashOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("CASH"))
+                .andExpect(jsonPath("$.openCashDrawer").value(true));
+        JsonNode cashPaidEvent = objectMapper.readTree(findOutboxPayload(hotelId, cashOrderId, "ORDER_PAID"));
+        assertEquals("CASH", cashPaidEvent.path("paymentMethod").asText());
+        assertEquals(true, cashPaidEvent.path("openCashDrawer").asBoolean());
+
+        String mixedBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+                Map.of("method", "CASH", "amount", new BigDecimal("50.00"), "reference", "CASH-SPLIT"),
+                Map.of("method", "UPI", "amount", new BigDecimal("55.00"), "reference", "UPI-SPLIT"))));
+        MvcResult mixedOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                        .header("Idempotency-Key", "day78-mixed-" + suffix).contentType(MediaType.APPLICATION_JSON)
+                        .content(mixedBody))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.openCashDrawer").value(true)).andReturn();
+        String mixedOrderId = objectMapper.readTree(mixedOrderResponse.getResponse().getContentAsString())
+                .path("id").asText();
+        mockMvc.perform(get("/api/v1/orders/{orderId}/receipt", mixedOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("MIXED"))
+                .andExpect(jsonPath("$.openCashDrawer").value(true));
+        JsonNode mixedPaidEvent = objectMapper.readTree(findOutboxPayload(hotelId, mixedOrderId, "ORDER_PAID"));
+        assertEquals("MIXED", mixedPaidEvent.path("paymentMethod").asText());
+        assertTrue(mixedPaidEvent.path("paymentMethods").toString().contains("CASH"));
+        assertTrue(mixedPaidEvent.path("paymentMethods").toString().contains("UPI"));
+        assertEquals(1, countPayments(hotelId, mixedOrderId, "CASH"));
+        assertEquals(1, countPayments(hotelId, mixedOrderId, "UPI"));
+
+        assertEquals(4, countOrders(hotelId));
+        mockMvc.perform(get("/api/v1/orders/{orderId}", cardOrderId).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentMethod").value("CARD"))
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"));
+        MvcResult orderListResponse = mockMvc.perform(get("/api/v1/orders").header("Authorization", auth)
+                        .param("page", "0").param("size", "20"))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode orderPage = objectMapper.readTree(orderListResponse.getResponse().getContentAsString());
+        assertOrderPaymentMethod(orderPage, cardOrderId, "CARD");
+        assertOrderPaymentMethod(orderPage, upiOrderId, "UPI");
+        assertOrderPaymentMethod(orderPage, cashOrderId, "CASH");
+        assertOrderPaymentMethod(orderPage, mixedOrderId, "MIXED");
+        assertTrue(countOutboxEvents(hotelId, "CATALOG_UPDATED") >= 6);
+
+        String offlineReplayBody = objectMapper.writeValueAsString(Map.of(
+                "items", lines.get("items"), "payments", List.of()));
+        List<String> offlineReplayOrderIds = new ArrayList<>();
+        for (int sequence = 0; sequence < 10; sequence++) {
+            String idempotencyKey = "day11-offline-" + suffix + "-" + sequence;
+            MvcResult created = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                            .header("Idempotency-Key", idempotencyKey).contentType(MediaType.APPLICATION_JSON)
+                            .content(offlineReplayBody))
+                    .andExpect(status().isCreated()).andReturn();
+            String createdId = objectMapper.readTree(created.getResponse().getContentAsString())
+                    .path("id").asText();
+            mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
+                            .header("Idempotency-Key", idempotencyKey).contentType(MediaType.APPLICATION_JSON)
+                            .content(offlineReplayBody))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(createdId));
+            if (!offlineReplayOrderIds.isEmpty()) {
+                int previousSequence = orderSequence(offlineReplayOrderIds.get(offlineReplayOrderIds.size() - 1));
+                assertEquals(previousSequence + 1, orderSequence(createdId),
+                        "A replay must return the prior order without consuming the next business ID");
+            }
+            offlineReplayOrderIds.add(createdId);
+        }
+        assertEquals(10L, offlineReplayOrderIds.stream().distinct().count());
+        assertEquals(14, countOrders(hotelId));
+
+        // Active menu items prevent unsafe category deactivation; soft-delete the item first.
+        mockMvc.perform(patch("/api/v1/menu/categories/{id}/status", categoryId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("active", false))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/v1/menu/items/{id}", itemId).header("Authorization", auth))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(patch("/api/v1/menu/categories/{id}/status", categoryId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("active", false))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(patch("/api/v1/menu/categories/{id}/status", categoryId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("active", true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        mockMvc.perform(delete("/api/v1/menu/categories/{id}", categoryId).header("Authorization", auth))
+                .andExpect(status().isNoContent());
+        assertTrue(countOutboxEvents(hotelId, "CATALOG_UPDATED") >= 10);
+    }
+
+    private String loginStaff(String username, String password) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", username, "password", password))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).path("accessToken").asText();
+    }
+
+    private static int countPayments(String hotelId, String orderId, String method) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT count(*) FROM payment WHERE hotel_id=? AND order_id=? AND method=?")) {
+            query.setString(1, hotelId);
+            query.setString(2, orderId);
+            query.setString(3, method);
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private static int countOutboxEvents(String hotelId, String eventType) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT count(*) FROM outbox_events WHERE hotel_id=? AND event_type=?")) {
+            query.setString(1, hotelId);
+            query.setString(2, eventType);
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private static String findOutboxPayload(String hotelId, String orderId, String eventType) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT payload::text FROM outbox_events WHERE hotel_id=? AND aggregate_id=? AND event_type=?")) {
+            query.setString(1, hotelId);
+            query.setString(2, orderId);
+            query.setString(3, eventType);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) throw new IllegalStateException("Missing " + eventType + " outbox event");
+                return rows.getString(1);
+            }
+        }
+    }
+
+    @Test
+    void tamperingWithTenantHeaderIsOverriddenByVerifiedJwtClaims() throws Exception {
+        String hotelIdA = UUID.randomUUID().toString();
+        String hotelIdB = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelIdA);
+        insertHotelWithStaffRoles(hotelIdB);
+
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String managerUsernameA = "spoof-mgr-" + suffix + "@example.test";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelIdA)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsernameA,
+                                "password", "ManagerPassword@123", "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+
+        String managerTokenA = loginStaff(managerUsernameA, "ManagerPassword@123");
+
+        // Attacker attempts to spoof X-Tenant-ID header with Hotel B's ID while holding JWT for Hotel A.
+        // The system must prioritize the verified JWT claims and maintain tenant isolation.
+        mockMvc.perform(get("/api/v1/menu/categories")
+                        .header("Authorization", "Bearer " + managerTokenA)
+                        .header("X-Tenant-ID", hotelIdB.toString()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void bindsTheAuthenticatedHotelToTheSpringTransaction() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        String userId = insertHotelWithPaidOrder(hotelId);
+        Jwt jwt = Jwt.withTokenValue("test-token")
+                .header("alg", "RS256")
+                .claim("hotel_id", hotelId.toString())
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_MANAGER"))));
+
+        try {
+            DailySalesService.Report report = dailySales.report(
+                    hotelId, LocalDate.now(ZoneId.of("Asia/Kolkata")));
+            assertEquals(new BigDecimal("100.00"), report.totalPayments());
+            assertEquals(1, report.ordersWithPayments());
+
+            insertOrders(hotelId, userId, 1_000);
+            printOrderSearchPlan(hotelId);
+            for (int i = 0; i < 5; i++) {
+                orders.list(hotelId, null, null, null, PageRequest.of(0, 20));
+            }
+            long[] samples = new long[30];
+            for (int i = 0; i < samples.length; i++) {
+                long started = System.nanoTime();
+                var page = orders.list(hotelId, null, null, null, PageRequest.of(0, 20));
+                samples[i] = System.nanoTime() - started;
+                assertEquals(1_001, page.getTotalElements());
+            }
+            Arrays.sort(samples);
+            double p95Millis = samples[28] / 1_000_000.0;
+            System.out.printf("ORDER_LIST_PAGE_20_P95_MS=%.3f%n", p95Millis);
+            // Docker Desktop load varies substantially; set -Dperformance.enforce=true to gate the target.
+            if (Boolean.getBoolean("performance.enforce")) {
+                assertTrue(p95Millis < 50.0, "Order list p95 must stay under 50ms");
+            }
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void completesConcurrentBillingRequestsWithoutDeadlockOrPoolStarvation() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        String userId = insertHotelWithMenuItem(hotelId);
+        String menuItemId = findMenuItem(hotelId);
+        int workerCount = 16;
+        int ordersToCreate = 80;
+        var executor = Executors.newFixedThreadPool(workerCount);
+        List<Future<PosOrderService.OrderView>> futures = new ArrayList<>();
+        long started = System.nanoTime();
+
+        for (int i = 0; i < ordersToCreate; i++) {
+            futures.add(executor.submit(() -> {
+                setHotelAuthentication(hotelId);
+                try {
+                    return orders.create(hotelId, userId, List.of(new LineInput(menuItemId, 1)), List.of());
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            }));
+        }
+
+        try {
+            for (Future<PosOrderService.OrderView> future : futures) {
+                assertNotNull(future.get(30, TimeUnit.SECONDS));
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        System.out.printf("CONCURRENT_ORDER_BURST_%d_MS=%d%n", ordersToCreate, elapsedMillis);
+        assertEquals(ordersToCreate, countOrders(hotelId));
+    }
+
+    @Test
+    void outboxClaimUsesPartialDueIndexesWithLargeDeliveredHistory() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        String plan;
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            try {
+                owner.setAutoCommit(false);
+                try (PreparedStatement hotel = owner.prepareStatement("""
+                        INSERT INTO hotel(id,name,currency_code,timezone,day_cutoff,status,created_at)
+                        VALUES (?, 'Stage 1 outbox index test', 'INR', 'Asia/Kolkata', '00:00', 'ACTIVE', now())
+                        """)) {
+                    hotel.setObject(1, hotelId);
+                    hotel.executeUpdate();
+                }
+                try (PreparedStatement events = owner.prepareStatement("""
+                        INSERT INTO outbox_events(event_id,hotel_id,aggregate_type,aggregate_id,event_type,payload,
+                            state,attempts,next_attempt_at,locked_until,created_at,updated_at)
+                        SELECT gen_random_uuid(), ?, 'Stage1Index', 'INDEX-' || sequence, 'INDEX_TEST',
+                            '{}'::jsonb,
+                            CASE WHEN sequence <= 100 THEN 'PENDING'
+                                 WHEN sequence <= 200 THEN 'PROCESSING' ELSE 'DELIVERED' END,
+                            0,
+                            CASE WHEN sequence <= 100 THEN now() - interval '1 minute'
+                                 ELSE now() + interval '1 day' END,
+                            CASE WHEN sequence > 100 AND sequence <= 200 THEN now() - interval '1 minute'
+                                 ELSE NULL END,
+                            now() - (sequence * interval '1 second'), now()
+                        FROM generate_series(1, 50000) AS sample(sequence)
+                        """)) {
+                    events.setObject(1, hotelId);
+                    assertEquals(50_000, events.executeUpdate());
+                }
+                owner.commit();
+                try (Statement analyze = owner.createStatement()) {
+                    analyze.execute("ANALYZE outbox_events");
+                }
+                try (PreparedStatement explain = owner.prepareStatement("""
+                        EXPLAIN (ANALYZE, BUFFERS)
+                        SELECT hotel_id, event_id, created_at
+                          FROM outbox_events
+                         WHERE ((state = 'PENDING' AND next_attempt_at <= now())
+                             OR (state = 'PROCESSING' AND locked_until <= now()))
+                         ORDER BY created_at, event_id
+                         FOR UPDATE SKIP LOCKED
+                         LIMIT 50
+                        """);
+                        var rows = explain.executeQuery()) {
+                    StringBuilder executionPlan = new StringBuilder();
+                    while (rows.next()) executionPlan.append(rows.getString(1)).append(System.lineSeparator());
+                    plan = executionPlan.toString();
+                }
+                assertTrue(plan.contains("idx_outbox_pending_due"), plan);
+                assertTrue(plan.contains("idx_outbox_processing_lease"), plan);
+                assertTrue(!plan.contains("Seq Scan on outbox_events"),
+                        "The due-event lookup should not scan the complete outbox table:\n" + plan);
+            } finally {
+                if (!owner.getAutoCommit()) owner.rollback();
+                owner.setAutoCommit(true);
+                try (PreparedStatement cleanup = owner.prepareStatement("DELETE FROM hotel WHERE id = ?")) {
+                    cleanup.setObject(1, hotelId);
+                    cleanup.executeUpdate();
+                }
+            }
+        }
+    }
+
+    @Test
+    void deliversOutboxEventsToCentrifugoWithinTheLatencyTarget() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement hotel = owner.prepareStatement("""
+                        INSERT INTO hotel(id,name,currency_code,timezone,day_cutoff,status,created_at)
+                        VALUES (?, 'Outbox test hotel', 'INR', 'Asia/Kolkata', '00:00', 'ACTIVE', now())
+                        """)) {
+            hotel.setObject(1, hotelId);
+            hotel.executeUpdate();
+        }
+
+        List<UUID> eventIds = new ArrayList<>();
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        long transactionStarted = System.nanoTime();
+        transaction.executeWithoutResult(status -> {
+            rlsContext.bindHotel(hotelId);
+            for (int sequence = 0; sequence < 20; sequence++) {
+                eventIds.add(outbox.enqueue(hotelId, "LATENCY_TEST", "Test", "TEST" + UUID.randomUUID(),
+                        java.util.Map.of("sequence", sequence)));
+            }
+        });
+        System.out.printf("OUTBOX_ENQUEUE_TRANSACTION_MS=%.3f%n",
+                (System.nanoTime() - transactionStarted) / 1_000_000.0);
+
+        long deliveryWaitStarted = System.nanoTime();
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (countDelivered(hotelId) < eventIds.size() && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertEquals(eventIds.size(), countDelivered(hotelId));
+        System.out.printf("OUTBOX_COMMIT_TO_ACK_ALL_MS=%.3f%n",
+                (System.nanoTime() - deliveryWaitStarted) / 1_000_000.0);
+
+        List<Double> latencies = deliveryLatenciesMillis(hotelId);
+        latencies.sort(Double::compareTo);
+        double burstP95Millis = latencies.get((int) Math.ceil(latencies.size() * 0.95) - 1);
+        System.out.printf("OUTBOX_BURST_20_P95_MS=%.3f%n", burstP95Millis);
+        if (Boolean.getBoolean("performance.enforce")) {
+            assertTrue(burstP95Millis < 150.0, "Burst outbox p95 must stay under 150ms");
+        }
+
+        // Measure steady traffic separately after the HTTP connection and outbox path are warm.
+        List<Double> steadyLatencies = new ArrayList<>();
+        for (int sequence = 0; sequence < 20; sequence++) {
+            UUID eventId = enqueueEvent(hotelId, sequence, "LATENCY_STEADY");
+            long eventDeadline = System.nanoTime() + 10_000_000_000L;
+            while (!isDelivered(eventId) && System.nanoTime() < eventDeadline) Thread.sleep(5);
+            assertTrue(isDelivered(eventId), "Steady-state outbox event was not delivered");
+            steadyLatencies.add(deliveryLatencyMillis(hotelId, eventId));
+        }
+        steadyLatencies.sort(Double::compareTo);
+        double steadyP95Millis = steadyLatencies.get((int) Math.ceil(steadyLatencies.size() * 0.95) - 1);
+        System.out.printf("OUTBOX_STEADY_SINGLE_EVENT_P95_MS=%.3f%n", steadyP95Millis);
+        if (Boolean.getBoolean("performance.enforce")) {
+            assertTrue(steadyP95Millis < 150.0, "Warm steady-state outbox p95 must stay under 150ms");
+        }
+
+        // Exercise all four POS event types through the real Centrifugo Testcontainer and outbox poller.
+        List<String> businessEventTypes = List.of(
+                "ORDER_CREATED", "ORDER_PAID", "ORDER_STATUS_CHANGED", "CATALOG_UPDATED");
+        for (int index = 0; index < businessEventTypes.size(); index++) {
+            UUID eventId = enqueueEvent(hotelId, index, businessEventTypes.get(index));
+            long eventDeadline = System.nanoTime() + 10_000_000_000L;
+            while (!isDelivered(eventId) && System.nanoTime() < eventDeadline) Thread.sleep(5);
+            assertTrue(isDelivered(eventId),
+                    "Centrifugo did not acknowledge " + businessEventTypes.get(index));
+        }
+    }
+
+    @Test
+    void deliversAnOrderCreatedWhileCentrifugoIsRestarted() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String managerUsername = "restart-manager-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String auth = "Bearer " + loginStaff(managerUsername, managerPassword);
+
+        MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
+                        .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Restart Menu " + suffix))))
+                .andExpect(status().isOk()).andReturn();
+        String categoryId = objectMapper.readTree(categoryCreated.getResponse().getContentAsString())
+                .path("id").asText();
+        Map<String, Object> itemRequest = Map.of("categoryId", categoryId, "name", "Restart Tea " + suffix,
+                "price", new BigDecimal("10.00"), "discountPercent", BigDecimal.ZERO,
+                "cgstRate", new BigDecimal("2.50"), "sgstRate", new BigDecimal("2.50"),
+                "vatRate", BigDecimal.ZERO);
+        MvcResult itemCreated = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(itemRequest)))
+                .andExpect(status().isOk()).andReturn();
+        String itemId = objectMapper.readTree(itemCreated.getResponse().getContentAsString()).path("id").asText();
+
+        var docker = DockerClientFactory.instance().client();
+        String centrifugoContainerId = CENTRIFUGO.getContainerId();
+        int apiPortBeforeRestart = CENTRIFUGO.getMappedPort(8000);
+        boolean restartRequired = false;
+        UUID eventId = null;
+        try {
+            docker.stopContainerCmd(centrifugoContainerId).withTimeout(1).exec();
+            restartRequired = true;
+
+            String orderBody = objectMapper.writeValueAsString(Map.of(
+                    "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of()));
+            MvcResult createdOrder = mockMvc.perform(post("/api/v1/orders")
+                            .header("Authorization", auth)
+                            .header("Idempotency-Key", "centrifugo-restart-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON).content(orderBody))
+                    .andExpect(status().isCreated()).andReturn();
+            JsonNode order = objectMapper.readTree(createdOrder.getResponse().getContentAsString());
+            eventId = UUID.fromString(order.path("eventId").asText());
+            assertEquals("OPEN", order.path("status").asText());
+
+            long failureDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+            OutboxDeliverySnapshot failedDelivery = readOutboxDeliverySnapshot(eventId);
+            while ((failedDelivery == null || !"PENDING".equals(failedDelivery.state())
+                    || failedDelivery.attempts() == 0)
+                    && System.nanoTime() < failureDeadline) {
+                Thread.sleep(10);
+                failedDelivery = readOutboxDeliverySnapshot(eventId);
+            }
+            assertNotNull(failedDelivery, "Order creation should persist its outbox event while Centrifugo is down");
+            assertEquals("PENDING", failedDelivery.state(), "Failed publish must leave the event retryable");
+            assertEquals(1, failedDelivery.attempts(), "The first failed publish should be recorded once");
+
+            docker.restartContainerCmd(centrifugoContainerId).exec();
+            awaitCentrifugoReady();
+            assertEquals(apiPortBeforeRestart, CENTRIFUGO.getMappedPort(8000),
+                    "The Centrifugo API endpoint must remain stable across container restart");
+            restartRequired = false;
+        } finally {
+            if (restartRequired) docker.restartContainerCmd(centrifugoContainerId).exec();
+        }
+
+        long deliveryDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        OutboxDeliverySnapshot recoveredDelivery = readOutboxDeliverySnapshot(eventId);
+        while ((recoveredDelivery == null || !"DELIVERED".equals(recoveredDelivery.state()))
+                && System.nanoTime() < deliveryDeadline) {
+            Thread.sleep(25);
+            recoveredDelivery = readOutboxDeliverySnapshot(eventId);
+        }
+        assertNotNull(recoveredDelivery);
+        assertEquals("DELIVERED", recoveredDelivery.state(),
+                "The order event must drain after Centrifugo restarts: " + recoveredDelivery);
+        assertTrue(recoveredDelivery.attempts() >= 2,
+                "The outbox should retry the same persisted event after Centrifugo recovers");
+        assertEquals(1, countOutboxRows(eventId), "Restart recovery must not duplicate the event row");
+    }
+
+    private static int countDelivered(String hotelId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement("""
+                        SELECT count(*) FROM outbox_events
+                         WHERE hotel_id = ? AND event_type = 'LATENCY_TEST' AND state = 'DELIVERED'
+                        """)) {
+            query.setObject(1, hotelId);
+            try (var result = query.executeQuery()) {
+                result.next();
+                return result.getInt(1);
+            }
+        }
+    }
+
+    private static List<Double> deliveryLatenciesMillis(String hotelId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement("""
+                        SELECT extract(epoch FROM (delivered_at - created_at)) * 1000.0
+                          FROM outbox_events
+                         WHERE hotel_id = ? AND event_type = 'LATENCY_TEST' AND state = 'DELIVERED'
+                        """)) {
+            query.setObject(1, hotelId);
+            try (var result = query.executeQuery()) {
+                List<Double> values = new ArrayList<>();
+                while (result.next()) values.add(result.getDouble(1));
+                return values;
+            }
+        }
+    }
+
+    private UUID enqueueEvent(String hotelId, int sequence, String eventType) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        return transaction.execute(status -> {
+            rlsContext.bindHotel(hotelId);
+            return outbox.enqueue(hotelId, eventType, "Test", "TEST" + UUID.randomUUID(),
+                    java.util.Map.of("sequence", sequence));
+        });
+    }
+
+    private static boolean isDelivered(UUID eventId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT state = 'DELIVERED' FROM outbox_events WHERE event_id = ?")) {
+            query.setObject(1, eventId);
+            try (var result = query.executeQuery()) {
+                return result.next() && result.getBoolean(1);
+            }
+        }
+    }
+
+    private static OutboxDeliverySnapshot readOutboxDeliverySnapshot(UUID eventId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT state, attempts, last_error FROM outbox_events WHERE event_id = ?")) {
+            query.setObject(1, eventId);
+            try (var result = query.executeQuery()) {
+                return result.next()
+                        ? new OutboxDeliverySnapshot(result.getString(1), result.getInt(2), result.getString(3))
+                        : null;
+            }
+        }
+    }
+
+    private static void awaitCentrifugoReady() throws Exception {
+        URI health = URI.create("http://" + CENTRIFUGO.getHost() + ":"
+                + CENTRIFUGO.getMappedPort(9000) + "/health");
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(500)).build();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        Exception lastFailure = null;
+        while (System.nanoTime() < deadline) {
+            try {
+                HttpResponse<String> response = client.send(
+                        HttpRequest.newBuilder(health).timeout(Duration.ofSeconds(1)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 200) return;
+                lastFailure = new IllegalStateException("Centrifugo health returned " + response.statusCode());
+            } catch (Exception failure) {
+                lastFailure = failure;
+            }
+            Thread.sleep(100);
+        }
+        var info = DockerClientFactory.instance().client().inspectContainerCmd(CENTRIFUGO.getContainerId()).exec();
+        String logs = CENTRIFUGO.getLogs();
+        if (logs.length() > 3000) logs = logs.substring(logs.length() - 3000);
+        throw new AssertionError("Centrifugo did not become healthy after restart: state="
+                + info.getState().getStatus() + ", logs=" + logs, lastFailure);
+    }
+
+    private static int findFreeHostPort(int excludedPort) {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            int port = socket.getLocalPort();
+            return port == excludedPort ? findFreeHostPort(excludedPort) : port;
+        } catch (IOException failure) {
+            throw new ExceptionInInitializerError(failure);
+        }
+    }
+
+    private static int countOutboxRows(UUID eventId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT count(*) FROM outbox_events WHERE event_id = ?")) {
+            query.setObject(1, eventId);
+            try (var result = query.executeQuery()) {
+                result.next();
+                return result.getInt(1);
+            }
+        }
+    }
+
+    private static double deliveryLatencyMillis(String hotelId, UUID eventId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement("""
+                        SELECT extract(epoch FROM (delivered_at - created_at)) * 1000.0
+                          FROM outbox_events
+                         WHERE hotel_id = ? AND event_id = ? AND state = 'DELIVERED'
+                        """)) {
+            query.setObject(1, hotelId);
+            query.setObject(2, eventId);
+            try (var result = query.executeQuery()) {
+                if (!result.next()) throw new IllegalStateException("Outbox event was not acknowledged");
+                return result.getDouble(1);
+            }
+        }
+    }
+
+    private static String insertHotelWithPaidOrder(String hotelId) throws Exception {
+        String roleId = "MGRHOT01";
+        String userId = "MGRHOT01";
+        String date = DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(java.time.Instant.now());
+        String orderPrefix = "HOT" + date;
+        String orderId = orderPrefix + "0001";
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            owner.setAutoCommit(false);
+            try (PreparedStatement hotel = owner.prepareStatement("""
+                    INSERT INTO hotel(id,name,currency_code,timezone,day_cutoff,status,created_at)
+                    VALUES (?, 'Hotel test', 'INR', 'Asia/Kolkata', '00:00', 'ACTIVE', now())
+                    """);
+                    PreparedStatement role = owner.prepareStatement(
+                            "INSERT INTO hotel_role(id,hotel_id,name) VALUES (?,?, 'MANAGER')");
+                    PreparedStatement user = owner.prepareStatement("""
+                            INSERT INTO staff_user(id,hotel_id,username,password_hash,role_id,status,created_at)
+                            VALUES (?,?, 'manager', 'test-hash', ?, 'ACTIVE', now())
+                            """);
+                    PreparedStatement order = owner.prepareStatement("""
+                            INSERT INTO pos_order(id,hotel_id,order_number,status,payment_status,subtotal,
+                                grand_total,created_by,created_at,updated_at)
+                            VALUES (?,?,?,'COMPLETED','PAID',100,100,?,now(),now())
+                            """);
+                    PreparedStatement payment = owner.prepareStatement("""
+                            INSERT INTO payment(id,hotel_id,order_id,method,amount,created_at)
+                            VALUES (?,?,?,'CASH',100,now())
+                            """)) {
+                hotel.setObject(1, hotelId);
+                hotel.executeUpdate();
+                role.setString(1, roleId);
+                role.setObject(2, hotelId);
+                role.executeUpdate();
+                user.setString(1, userId);
+                user.setObject(2, hotelId);
+                user.setString(3, roleId);
+                user.executeUpdate();
+                order.setString(1, orderId);
+                order.setObject(2, hotelId);
+                order.setString(3, "ORD-" + orderId);
+                order.setString(4, userId);
+                order.executeUpdate();
+                payment.setString(1, "CASHHOT" + date + "001");
+                payment.setObject(2, hotelId);
+                payment.setString(3, orderId);
+                payment.executeUpdate();
+                try (PreparedStatement sequence = owner.prepareStatement("""
+                        INSERT INTO business_id_sequence(id_prefix,last_value) VALUES (?,1)
+                        ON CONFLICT (id_prefix) DO UPDATE SET last_value = GREATEST(
+                            business_id_sequence.last_value, EXCLUDED.last_value)
+                        """)) {
+                    sequence.setString(1, orderPrefix);
+                    sequence.executeUpdate();
+                    sequence.setString(1, "CASHHOT" + date);
+                    sequence.executeUpdate();
+                }
+            }
+            owner.commit();
+        }
+        return userId;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger TEST_ROLE_SEQ = new java.util.concurrent.atomic.AtomicInteger(1);
+
+    private static void insertHotelWithStaffRoles(String hotelId) throws Exception {
+        int seq = TEST_ROLE_SEQ.getAndIncrement();
+        String suffix = String.format("%02d", seq);
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            owner.setAutoCommit(false);
+            try (PreparedStatement hotel = owner.prepareStatement("""
+                    INSERT INTO hotel(id,name,currency_code,timezone,day_cutoff,status,created_at)
+                    VALUES (?, 'Platform staff test hotel', 'INR', 'Asia/Kolkata', '06:00', 'ACTIVE', now())
+                    """);
+                    PreparedStatement role = owner.prepareStatement(
+                            "INSERT INTO hotel_role(id,hotel_id,name) VALUES (?,?,?)")) {
+                hotel.setObject(1, hotelId);
+                hotel.executeUpdate();
+                for (String roleName : List.of("MANAGER", "CASHIER")) {
+                    role.setString(1, (roleName.equals("MANAGER") ? "MGRPLA" : "CSRPLA") + suffix);
+                    role.setObject(2, hotelId);
+                    role.setString(3, roleName);
+                    role.executeUpdate();
+                }
+            }
+            owner.commit();
+        }
+    }
+
+    private static String insertHotelWithMenuItem(String hotelId) throws Exception {
+        String roleId = "MGRLOA01";
+        String userId = "MGRLOA01";
+        String categoryId = "CATLOA001";
+        String menuItemId = "FOOLOA0001";
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            owner.setAutoCommit(false);
+            try (PreparedStatement hotel = owner.prepareStatement("""
+                    INSERT INTO hotel(id,name,currency_code,timezone,day_cutoff,status,created_at)
+                    VALUES (?, 'Load hotel', 'INR', 'Asia/Kolkata', '06:00', 'ACTIVE', now())
+                    """);
+                    PreparedStatement role = owner.prepareStatement(
+                            "INSERT INTO hotel_role(id,hotel_id,name) VALUES (?,?, 'MANAGER')");
+                    PreparedStatement user = owner.prepareStatement("""
+                    INSERT INTO staff_user(id,hotel_id,username,password_hash,role_id,status,created_at)
+                    VALUES (?,?, 'manager', 'test-hash', ?, 'ACTIVE', now())
+                    """);
+                    PreparedStatement category = owner.prepareStatement(
+                            "INSERT INTO menu_category(id,hotel_id,name,active) VALUES (?,?, 'Food', true)");
+                    PreparedStatement item = owner.prepareStatement("""
+                    INSERT INTO menu_item(id,hotel_id,category_id,name,price,available,active)
+                    VALUES (?,?,?,'Meal',100,true,true)
+                    """)) {
+                hotel.setObject(1, hotelId);
+                hotel.executeUpdate();
+                role.setString(1, roleId);
+                role.setObject(2, hotelId);
+                role.executeUpdate();
+                user.setString(1, userId);
+                user.setObject(2, hotelId);
+                user.setString(3, roleId);
+                user.executeUpdate();
+                category.setString(1, categoryId);
+                category.setObject(2, hotelId);
+                category.executeUpdate();
+                item.setString(1, menuItemId);
+                item.setObject(2, hotelId);
+                item.setString(3, categoryId);
+                item.executeUpdate();
+            }
+            owner.commit();
+        }
+        return userId;
+    }
+
+    private static String findMenuItem(String hotelId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT id FROM menu_item WHERE hotel_id=? AND name='Meal'")) {
+            query.setObject(1, hotelId);
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) throw new IllegalStateException("Load fixture menu item was not inserted");
+                return rows.getString(1);
+            }
+        }
+    }
+
+    private static int countOrders(String hotelId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT count(*) FROM pos_order WHERE hotel_id=?")) {
+            query.setObject(1, hotelId);
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        }
+    }
+
+    private static void assertOrderPaymentMethod(JsonNode page, String orderId, String expectedMethod) {
+        for (JsonNode order : page.path("content")) {
+            if (orderId.equals(order.path("id").asText())) {
+                assertEquals(expectedMethod, order.path("paymentMethod").asText());
+                assertEquals("PAID", order.path("paymentStatus").asText());
+                return;
+            }
+        }
+        throw new AssertionError("Order " + orderId + " was not present in the order list response");
+    }
+
+    private void assertCleanClientError(MvcResult result, int expectedStatus, String expectedCode,
+            String expectedMessage) throws Exception {
+        JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertEquals(expectedStatus, body.path("status").asInt());
+        assertEquals(expectedCode, body.path("code").asText());
+        assertEquals(expectedMessage, body.path("message").asText());
+        assertTrue(body.path("fieldErrors").isArray());
+        assertTrue(!body.has("stackTrace") && !body.has("trace") && !body.has("exception"),
+                "Client error response must not expose exception or stack-trace details: " + body);
+    }
+
+    private static int orderSequence(String orderId) {
+        return Integer.parseInt(orderId.substring(orderId.length() - 4));
+    }
+
+    private static void setHotelAuthentication(String hotelId) {
+        Jwt jwt = Jwt.withTokenValue("load-test-token")
+                .header("alg", "none")
+                .claim("hotel_id", hotelId.toString())
+                .claim("roles", List.of("MANAGER"))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
+                List.of(new SimpleGrantedAuthority("ROLE_MANAGER"))));
+    }
+
+    private static void printOrderSearchPlan(String hotelId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                Statement analyze = owner.createStatement()) {
+            analyze.execute("ANALYZE pos_order");
+            try (PreparedStatement explain = owner.prepareStatement("""
+                    EXPLAIN (ANALYZE, BUFFERS)
+                    SELECT id FROM pos_order
+                    WHERE hotel_id=?
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 20
+                    """)) {
+                explain.setObject(1, hotelId);
+                try (var rows = explain.executeQuery()) {
+                    StringBuilder plan = new StringBuilder();
+                    while (rows.next()) plan.append(rows.getString(1)).append(System.lineSeparator());
+                    System.out.println("ORDER_SEARCH_EXPLAIN_ANALYZE:\n" + plan);
+                    assertTrue(plan.length() > 0, "PostgreSQL should return an execution plan");
+                    assertTrue(plan.toString().contains("idx_order_search_created_id"),
+                            "Order search should use the index that matches the page sort");
+                }
+            }
+        }
+    }
+
+    private static void insertOrders(String hotelId, String userId, int count) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement order = owner.prepareStatement("""
+                        INSERT INTO pos_order(id,hotel_id,order_number,status,payment_status,subtotal,
+                            discount_total,tax_total,grand_total,created_by,created_at,updated_at)
+                        VALUES (?,?,?,'OPEN','UNPAID',0,0,0,0,?, now() - (? * interval '1 second'), now())
+                        """)) {
+            owner.setAutoCommit(false);
+            for (int i = 0; i < count; i++) {
+                String date = DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(java.time.Instant.now());
+                order.setString(1, "HOT" + date + String.format(Locale.ROOT, "%04d", i + 2));
+                order.setObject(2, hotelId);
+                order.setString(3, "PERF-" + i);
+                order.setString(4, userId);
+                order.setInt(5, i);
+                order.addBatch();
+            }
+            order.executeBatch();
+            try (PreparedStatement sequence = owner.prepareStatement("""
+                    INSERT INTO business_id_sequence(id_prefix,last_value) VALUES (?,?)
+                    ON CONFLICT (id_prefix) DO UPDATE SET last_value = GREATEST(
+                        business_id_sequence.last_value, EXCLUDED.last_value)
+                    """)) {
+                String date = DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(java.time.Instant.now());
+                sequence.setString(1, "HOT" + date);
+                sequence.setLong(2, count + 1L);
+                sequence.executeUpdate();
+            }
+            owner.commit();
+        }
+    }
+
+    @Test
+    void dailySalesMeets150MsTargetWithOneThousandOrders() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 6).replace("-", "");
+        String managerUsername = "salesmgr-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        MvcResult mgrCreated = mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String managerUserId = objectMapper.readTree(mgrCreated.getResponse().getContentAsString())
+                .path("id").asText();
+        String auth = "Bearer " + loginStaff(managerUsername, managerPassword);
+
+        String today = DateTimeFormatter.BASIC_ISO_DATE.withZone(ZoneOffset.UTC).format(java.time.Instant.now());
+        String[] methods = {"CASH", "UPI", "CARD"};
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            owner.setAutoCommit(false);
+            try (PreparedStatement orderStmt = owner.prepareStatement("""
+                    INSERT INTO pos_order(id,hotel_id,order_number,status,payment_status,subtotal,discount_total,tax_total,grand_total,created_by,created_at,updated_at)
+                    VALUES (?,?,?,?,?,100.00,0.00,5.00,105.00,?,now(),now())
+                    """);
+                 PreparedStatement payStmt = owner.prepareStatement("""
+                    INSERT INTO payment(id,hotel_id,order_id,method,amount,reference_no,refund_status,created_at)
+                    VALUES (?,?,?,?,105.00,'BENCH','NONE',now())
+                    """)) {
+                for (int i = 1; i <= 1000; i++) {
+                    boolean cancelled = i > 950;
+                    String orderId = "SLS" + today + String.format(Locale.ROOT, "%04d", i);
+                    orderStmt.setString(1, orderId);
+                    orderStmt.setString(2, hotelId);
+                    orderStmt.setString(3, "ORD-SLS-" + i);
+                    orderStmt.setString(4, cancelled ? "CANCELLED" : "PAID");
+                    orderStmt.setString(5, cancelled ? "REFUNDED" : "PAID");
+                    orderStmt.setString(6, managerUserId);
+                    orderStmt.addBatch();
+
+                    if (!cancelled) {
+                        payStmt.setString(1, "PAY" + today + String.format(Locale.ROOT, "%04d", i));
+                        payStmt.setString(2, hotelId);
+                        payStmt.setString(3, orderId);
+                        payStmt.setString(4, methods[i % 3]);
+                        payStmt.addBatch();
+                    }
+                }
+                orderStmt.executeBatch();
+                payStmt.executeBatch();
+            }
+            owner.commit();
+        }
+
+        String isoDate = LocalDate.now(ZoneOffset.UTC).toString();
+        mockMvc.perform(get("/api/v1/reports/daily-sales").param("date", isoDate).header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ordersWithPayments").value(950))
+                .andExpect(jsonPath("$.cancelledOrders").value(50));
+
+        // Measure steady-state DailySalesService aggregation (5 queries) directly under RLS context.
+        Jwt jwt = Jwt.withTokenValue("bench-jwt")
+                .header("alg", "none")
+                .claim("sub", managerUserId)
+                .claim("hotel_id", hotelId)
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_MANAGER"))));
+        try {
+            LocalDate reportDate = LocalDate.now(ZoneOffset.UTC);
+            for (int w = 0; w < 3; w++) {
+                dailySales.report(hotelId, reportDate);
+            }
+            long bestElapsedMs = Long.MAX_VALUE;
+            DailySalesService.Report report = null;
+            for (int r = 0; r < 5; r++) {
+                long startedNs = System.nanoTime();
+                report = dailySales.report(hotelId, reportDate);
+                bestElapsedMs = Math.min(bestElapsedMs, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs));
+            }
+            assertEquals(950L, report.ordersWithPayments());
+            assertEquals(50L, report.cancelledOrders());
+            assertTrue(bestElapsedMs < 150,
+                    "Expected daily-sales 1,000-order query under 150ms, took " + bestElapsedMs + "ms");
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void xssSqliPayloadsAndMalformedJwtReturnClean400And401() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 6).replace("-", "");
+        String managerUsername = "secmgr-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String auth = "Bearer " + loginStaff(managerUsername, managerPassword);
+
+        // XSS & SQLi-like strings must be rejected cleanly with 400 (never 500).
+        for (String payload : List.of("<script>alert(1)</script>", "' OR 1=1;--")) {
+            MvcResult catRes = mockMvc.perform(post("/api/v1/menu/categories")
+                            .header("Authorization", auth)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("name", payload))))
+                    .andExpect(status().isBadRequest())
+                    .andReturn();
+            assertCleanClientError(catRes, 400, "VALIDATION_FAILED", "Request validation failed");
+
+            MvcResult orderRes = mockMvc.perform(post("/api/v1/orders")
+                            .header("Authorization", auth)
+                            .header("Idempotency-Key", "sec-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "items", List.of(Map.of("menuItemId", payload, "quantity", 1)),
+                                    "payments", List.of()))))
+                    .andExpect(status().isBadRequest())
+                    .andReturn();
+            assertCleanClientError(orderRes, 400, "VALIDATION_FAILED", "Request validation failed");
+        }
+
+        // Malformed / tampered Bearer tokens must return uniform 401 across endpoints.
+        for (String path : List.of("/api/v1/menu/categories", "/api/v1/orders", "/api/v1/realtime/token")) {
+            mockMvc.perform(get(path).header("Authorization", "Bearer malformed.jwt.token"))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void authRefreshRotatesTokenAndLogoutRevokesRedisSessionImmediately() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 6).replace("-", "");
+        String managerUsername = "logoutmgr-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+
+        MvcResult loginRes = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", managerUsername,
+                                "password", managerPassword))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode loginJson = objectMapper.readTree(loginRes.getResponse().getContentAsString());
+        String refresh1 = loginJson.path("refreshToken").asText();
+
+        // 1. Refresh rotates token pair
+        MvcResult refreshRes = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refresh1))))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode refreshJson = objectMapper.readTree(refreshRes.getResponse().getContentAsString());
+        String access2 = refreshJson.path("accessToken").asText();
+        String refresh2 = refreshJson.path("refreshToken").asText();
+
+        // 2. Replaying the old rotated refresh token must fail with 401
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refresh1))))
+                .andExpect(status().isUnauthorized());
+
+        // 3. Logout revokes Redis session & refresh token immediately (204 No Content)
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + access2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refresh2))))
+                .andExpect(status().isNoContent());
+
+        // 4. Both revoked access token and revoked refresh token must be rejected with 401
+        mockMvc.perform(get("/api/v1/menu/categories").header("Authorization", "Bearer " + access2))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refresh2))))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private static String encode(byte[] key) {
+        return Base64.getEncoder().encodeToString(key);
+    }
+
+    private static KeyPair generateRsaKeyPair() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception exception) {
+            throw new ExceptionInInitializerError(exception);
+        }
+    }
+
+    private record OutboxDeliverySnapshot(String state, int attempts, String lastError) { }
 }

@@ -1,0 +1,734 @@
+/* ============================================================
+   src/styles/theme.css
+   URQR Manager POS — Single source of truth for tokens
+   Merged from theme.css + index.css @theme + touchscreen v5
+   ============================================================ */
+
+:root {
+  /* ── Core semantic ── */
+  --color-bg: #F5EEE0;
+  --color-surface: #FFFDF8;
+  --color-surface-alt: #FAF3E6;
+  --color-border: #E4D8C3;
+  --color-primary: #8B5E3C;
+  --color-primary-dark: #5C3D26;
+  --color-text: #3B2A1E;
+  --color-text-secondary: #7A6A5A;
+  --color-on-primary: #FFFFFF;
+  --color-input-bg: #FFFFFF;
+
+  /* ── Status ── */
+  --color-success: #3F6B3A;
+  --color-success-bg: #EEF3E8;
+  --color-warning: #B45309;
+  --color-warning-bg: #FDF1E1;
+  --color-error: #B91C1C;
+  --color-error-bg: #FEE2E2;
+  --color-disabled: #D9CDB8;
+  --color-disabled-text: #8E7F6C;
+
+  /* ── POS Header ── */
+  --color-pos-header-border: #E4D8C3;
+  --color-pos-header-surface: #FFFDF8;
+  --color-pos-header-text: #3B2A1E;
+  --color-pos-online: #3F6B3A;
+  --color-pos-online-bg: #FAF3E6;
+  --color-pos-offline: #B91C1C;
+  --color-pos-offline-bg: #FFF0EE;
+
+  /* ── POS Billing ── */
+  --color-pos-surface: #FFFDF8;
+  --color-pos-surface-alt: #FAF3E6;
+  --color-pos-border: #E4D8C3;
+  --color-pos-primary: #8B5E3C;
+  --color-pos-text: #3B2A1E;
+  --color-pos-text-secondary: #7A6A5A;
+
+  /* ── POS Payment Method Tabs ── */
+  --color-pos-payment-tab-bg: var(--color-surface);
+  --color-pos-payment-tab-border: var(--color-border);
+  --color-pos-payment-tab-text: var(--color-text);
+  --color-pos-payment-tab-hover-bg: var(--color-surface-alt);
+  --color-pos-payment-tab-hover-border: var(--color-primary);
+  --color-pos-payment-tab-hover-text: var(--color-primary-dark);
+  --color-pos-payment-tab-active-bg: var(--color-primary);
+  --color-pos-payment-tab-active-border: var(--color-primary-dark);
+  --color-pos-payment-tab-active-text: var(--color-on-primary);
+  --color-pos-payment-tab-active-shadow: 0 3px 10px rgb(92 61 38 / 24%);
+  --color-pos-payment-tab-focus-ring: var(--color-primary-dark);
+  --color-pos-payment-tab-focus-halo: var(--color-surface);
+
+  /* ── Menu Availability Toggle & Stock Badges (Day 9 Task 3) ── */
+  --color-pos-menu-toggle-track-off: #B91C1C;
+  --color-pos-menu-toggle-track-on: #3F6B3A;
+  --color-pos-menu-toggle-thumb: #FFFFFF;
+  --color-pos-menu-toggle-focus: var(--color-primary-dark);
+
+  --color-pos-stock-in-bg: #EEF3E8;
+  --color-pos-stock-in-border: #A7D7A2;
+  --color-pos-stock-in-text: #3F6B3A;
+  --color-pos-stock-out-bg: #FFDAD6;
+  --color-pos-stock-out-border: #FCA5A5;
+  --color-pos-stock-out-text: #93000A;
+  --color-pos-stock-out-row-bg: #FAF3E6;
+  --color-pos-stock-out-row-hover: #FEE2E2;
+
+  /* ── Ivory Luxe (legacy, kept for components.css) ── */
+  --color-app-bg: #F8F6F0;
+  --color-accent-gold: #B8893B;
+  --color-accent-light: #C99F5F;
+  --color-text-muted: #8B857D;
+  --color-border-subtle: #E5E1D8;
+  --color-button-text: #FFFFFF;
+  --color-accent-ring: rgba(184, 137, 59, 0.25);
+  --color-success-text: #2F7A45;
+  --color-error-text: #B3402A;
+  --color-warning-text: #92400E;
+  --color-info-bg: #DBEAFE;
+  --color-info-text: #1E40AF;
+  --color-neutral-bg: #F1EDE4;
+  --color-neutral-text: #6B6257;
+  --color-chart-1: #2A2118;
+  --color-chart-2: #B8893B;
+  --color-chart-3: #C99F5F;
+  --color-chart-4: #9C8A76;
+  --color-chart-5: #D4C5A9;
+
+  /* ── Brand panel (Grand Horizon) ── */
+  --color-brand-panel: #5C3D26;
+  --color-brand-pill: rgba(139, 94, 60, 0.55);
+  --color-brand-text: #FFFFFF;
+  --color-brand-muted: #E6D8C8;
+
+  /* ── Radius ── */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-full: 9999px;
+  --radius-input: 8px;
+  --radius-modal: 12px;
+  --radius-btn: 8px;
+  --radius-pill: 9999px;
+
+  /* ── Shadows ── */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.05);
+  --shadow-ivory: 0 2px 0 #E5E1D8;
+  --shadow-button-hover: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-modal: 0 8px 24px rgba(59, 42, 30, 0.20);
+  --shadow-none: none;
+
+  /* ── Spacing (8px grid) ── */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+
+  /* ── Typography ── */
+  --text-page-title: 28px;
+  --text-page-title--line-height: 1.2;
+  --text-page-title--font-weight: 600;
+  --text-modal-heading: 24px;
+  --text-modal-heading--line-height: 1.2;
+  --text-modal-heading--font-weight: 600;
+  --text-amount: 32px;
+  --text-amount--line-height: 1.2;
+  --text-amount--font-weight: 700;
+  --text-change: 28px;
+  --text-change--line-height: 1.2;
+  --text-change--font-weight: 700;
+  --text-card-title: 15px;
+  --text-card-title--line-height: 1.4;
+  --text-card-title--font-weight: 600;
+  --text-label: 14px;
+  --text-label--line-height: 1.4;
+  --text-label--font-weight: 500;
+
+  /* ── Login control sizing (per touchscreen v5) ── */
+  --control-login-height: 54px;
+  --control-eye-toggle: 48px;
+  --control-field-gap: 16px;
+  --control-label-gap: 8px;
+  --control-form-gap: 40px;
+  --control-helper-gap: 20px;
+
+  /* ── Focus ring ── */
+  --focus-ring: 2px solid var(--color-primary);
+  --focus-offset: 2px;
+}
+
+.dark {
+  --color-bg: #1B1511;
+  --color-surface: #251D17;
+  --color-surface-alt: #2E241C;
+  --color-border: #43352A;
+  --color-primary: #B07C54;
+  --color-primary-dark: #8B5E3C;
+  --color-text: #F5EEE0;
+  --color-text-secondary: #BFAEA0;
+  --color-on-primary: #FFFFFF;
+  --color-input-bg: #1F1813;
+
+  --color-success: #68A362;
+  --color-success-bg: #1E2E1D;
+  --color-warning: #E08A2E;
+  --color-warning-bg: #332414;
+  --color-error: #E55353;
+  --color-error-bg: #361A1A;
+  --color-disabled: #3A2F27;
+  --color-disabled-text: #857467;
+
+  --color-pos-header-border: #43352A;
+  --color-pos-header-surface: #251D17;
+  --color-pos-header-text: #F5EEE0;
+  --color-pos-online: #68A362;
+  --color-pos-online-bg: #1E2E1D;
+  --color-pos-offline: #E55353;
+  --color-pos-offline-bg: #361A1A;
+
+  --color-pos-surface: #251D17;
+  --color-pos-surface-alt: #2E241C;
+  --color-pos-border: #43352A;
+  --color-pos-primary: #B07C54;
+  --color-pos-text: #F5EEE0;
+  --color-pos-text-secondary: #BFAEA0;
+
+  --color-pos-payment-tab-bg: #1C1510;
+  --color-pos-payment-tab-border: #43352A;
+  --color-pos-payment-tab-text: #C5B5A4;
+  --color-pos-payment-tab-hover-bg: #2E241C;
+  --color-pos-payment-tab-hover-border: #B07C54;
+  --color-pos-payment-tab-hover-text: #F5EEE0;
+  --color-pos-payment-tab-active-bg: #B07C54;
+  --color-pos-payment-tab-active-border: #E2A66D;
+  --color-pos-payment-tab-active-text: #FFFFFF;
+  --color-pos-payment-tab-active-shadow: 0 4px 14px rgb(212 152 96 / 35%);
+  --color-pos-payment-tab-focus-ring: #F5EEE0;
+  --color-pos-payment-tab-focus-halo: #1C1510;
+
+  --color-pos-menu-toggle-track-off: #DC2626;
+  --color-pos-menu-toggle-track-on: #4C8A46;
+  --color-pos-menu-toggle-thumb: #FFFDF8;
+  --color-pos-menu-toggle-focus: #F5EEE0;
+
+  --color-pos-stock-in-bg: #192B18;
+  --color-pos-stock-in-border: #2F5E2D;
+  --color-pos-stock-in-text: #9EE299;
+  --color-pos-stock-out-bg: #3B1818;
+  --color-pos-stock-out-border: #7F1D1D;
+  --color-pos-stock-out-text: #FCA5A5;
+  --color-pos-stock-out-row-bg: #2E1F1B;
+  --color-pos-stock-out-row-hover: #3B1818;
+
+  --color-app-bg: #1B1511;
+  --color-accent-gold: #C99F5F;
+  --color-accent-light: #B8893B;
+  --color-text-muted: #857467;
+  --color-border-subtle: #3A2F27;
+  --color-success-text: #68A362;
+  --color-error-text: #E55353;
+  --color-warning-text: #E08A2E;
+  --color-info-bg: #1E2A44;
+  --color-info-text: #93B4E8;
+  --color-neutral-bg: #2E241C;
+  --color-neutral-text: #BFAEA0;
+  --color-chart-1: #F5EEE0;
+  --color-chart-2: #C99F5F;
+  --color-chart-3: #B8893B;
+  --color-chart-4: #9C8A76;
+  --color-chart-5: #6B5A47;
+
+  --color-brand-panel: #312116;
+  --color-brand-pill: rgba(176, 124, 84, 0.28);
+  --color-brand-text: #F5EEE0;
+  --color-brand-muted: #D5C5B5;
+
+  --shadow-ivory: 0 2px 0 #1B1511;
+}
+
+@theme {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-ticket-mono: 'JetBrains Mono', monospace;
+  --font-label-sm: 'Plus Jakarta Sans', sans-serif;
+  --font-label-md: 'Plus Jakarta Sans', sans-serif;
+  --font-label-lg: 'Plus Jakarta Sans', sans-serif;
+  --font-title-md: 'Plus Jakarta Sans', sans-serif;
+  --font-body-sm: 'Plus Jakarta Sans', sans-serif;
+  --font-body-md: 'Plus Jakarta Sans', sans-serif;
+  --font-headline-md: 'Newsreader', serif;
+
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-surface-alt: var(--color-surface-alt);
+  --color-border: var(--color-border);
+  --color-primary: var(--color-primary);
+  --color-primary-dark: var(--color-primary-dark);
+  --color-text: var(--color-text);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-on-primary: var(--color-on-primary);
+  --color-input-bg: var(--color-input-bg);
+
+  --color-success: var(--color-success);
+  --color-success-bg: var(--color-success-bg);
+  --color-warning: var(--color-warning);
+  --color-warning-bg: var(--color-warning-bg);
+  --color-error: var(--color-error);
+  --color-error-bg: var(--color-error-bg);
+  --color-disabled: var(--color-disabled);
+  --color-disabled-text: var(--color-disabled-text);
+  --color-brand-panel: var(--color-brand-panel);
+  --color-brand-pill: var(--color-brand-pill);
+  --color-brand-text: var(--color-brand-text);
+  --color-brand-muted: var(--color-brand-muted);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-full: 9999px;
+  --radius-input: 8px;
+  --radius-modal: 12px;
+  --radius-btn: 8px;
+  --radius-pill: 9999px;
+
+  --spacing-4: 4px;
+  --spacing-8: 8px;
+  --spacing-12: 12px;
+  --spacing-16: 16px;
+  --spacing-24: 24px;
+  --spacing-32: 32px;
+  --spacing-space-xs: 0.25rem;
+  --spacing-space-sm: 0.5rem;
+  --spacing-space-md: 1rem;
+  --spacing-space-lg: 1.5rem;
+  --spacing-space-xl: 2rem;
+  --spacing-space-2xl: 3rem;
+  --spacing-gutter: 1rem;
+  --spacing-gutter-lg: 1.5rem;
+  --spacing-margin: 1rem;
+  --spacing-margin-md: 1.5rem;
+  --spacing-margin-lg: 2rem;
+
+  --text-page-title: 28px;
+  --text-page-title--line-height: 1.2;
+  --text-page-title--font-weight: 600;
+  --text-modal-heading: 24px;
+  --text-modal-heading--line-height: 1.2;
+  --text-modal-heading--font-weight: 600;
+  --text-amount: 32px;
+  --text-amount--line-height: 1.2;
+  --text-amount--font-weight: 700;
+  --text-change: 28px;
+  --text-change--line-height: 1.2;
+  --text-change--font-weight: 700;
+  --text-card-title: 15px;
+  --text-card-title--line-height: 1.4;
+  --text-card-title--font-weight: 600;
+  --text-label: 14px;
+  --text-label--line-height: 1.4;
+  --text-label--font-weight: 500;
+
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.05);
+  --shadow-ivory: 0 2px 0 #E5E1D8;
+  --shadow-button-hover: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-modal: 0 8px 24px rgba(59, 42, 30, 0.20);
+  --shadow-none: none;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes overlayShow {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes contentShow {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes checkoutConfirmIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes checkoutBadgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.78);
+    box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.35);
+  }
+
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+    box-shadow: 0 0 0 10px rgba(21, 128, 61, 0);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(21, 128, 61, 0);
+  }
+}
+
+.animate-checkout-confirm {
+  animation: checkoutConfirmIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-checkout-badge {
+  animation: checkoutBadgePop 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .animate-toast-in,
+  .animate-overlay-in,
+  .animate-content-in,
+  .animate-modal,
+  .animate-checkout-confirm,
+  .animate-checkout-badge {
+    animation: fadeIn 100ms ease forwards !important;
+  }
+}
+
+/* ============================================================
+   Day 8 Afternoon Task 1: PosCheckoutModal Spacing & Fit
+   Scoped layout rules in theme.css (without modifying JSX)
+   ============================================================ */
+
+.pos-checkout-modal-panel fieldset {
+  min-width: 0;
+}
+
+.pos-checkout-modal-panel .pos-payment-tabs {
+  padding: 3px 2px;
+  gap: 10px;
+}
+
+.pos-checkout-modal-panel .pos-payment-tabs .pos-payment-tab {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+@media (max-height: 820px) {
+  .pos-checkout-modal-panel .pos-modal-header {
+    padding: 0.75rem 1.25rem;
+  }
+
+  .pos-checkout-modal-panel > div.overflow-y-auto {
+    padding: 0.75rem 1.25rem;
+  }
+
+  .pos-checkout-modal-panel .pos-modal-footer {
+    padding: 0.75rem 1.25rem;
+  }
+
+  .pos-checkout-modal-panel .pos-payment-tabs .pos-payment-tab {
+    min-height: 2.75rem !important;
+  }
+
+  .pos-checkout-modal-panel [role="group"][aria-label="Touch Numeric Keypad"] button {
+    min-height: 40px !important;
+    height: 40px !important;
+  }
+}
+
+/* ============================================================
+   Day 9 Task 3: Menu Availability Toggle & IN STOCK / OUT OF STOCK Badges
+   WCAG AA contrast compliant in Light & Dark modes
+   ============================================================ */
+
+.pos-availability-toggle {
+  position: relative;
+  display: inline-flex;
+  width: 40px;
+  height: 20px;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-color: var(--color-pos-menu-toggle-track-off);
+  padding: 2px;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.pos-availability-toggle[aria-checked="true"],
+.pos-availability-toggle.pos-availability-toggle--on {
+  background-color: var(--color-pos-menu-toggle-track-on);
+}
+
+.pos-availability-toggle:focus-visible {
+  outline: 2px solid var(--color-pos-menu-toggle-focus);
+  outline-offset: 2px;
+}
+
+.pos-availability-toggle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pos-availability-toggle__thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: var(--color-pos-menu-toggle-thumb);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 24%);
+  transform: translateX(0);
+  transition: transform 120ms ease-out;
+}
+
+.pos-availability-toggle[aria-checked="true"] .pos-availability-toggle__thumb,
+.pos-availability-toggle.pos-availability-toggle--on .pos-availability-toggle__thumb {
+  transform: translateX(20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pos-availability-toggle,
+  .pos-availability-toggle__thumb {
+    transition: none;
+  }
+}
+
+.pos-stock-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-alt);
+  color: var(--color-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pos-stock-badge--in-stock {
+  border-color: var(--color-pos-stock-in-border);
+  background-color: var(--color-pos-stock-in-bg);
+  color: var(--color-pos-stock-in-text);
+}
+
+.pos-stock-badge--out-of-stock {
+  border-color: var(--color-pos-stock-out-border);
+  background-color: var(--color-pos-stock-out-bg);
+  color: var(--color-pos-stock-out-text);
+}
+
+.pos-menu-row--out-of-stock {
+  background-color: var(--color-pos-stock-out-row-bg);
+}
+
+.pos-menu-row--out-of-stock:hover {
+  background-color: var(--color-pos-stock-out-row-hover) !important;
+}
+
+/* ============================================================
+   Day 9 Task 4: /pos/menu 35% / 65% Split-Pane, Scrollbars & Empty State
+   ============================================================ */
+
+.pos-menu-split-pane {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(280px, 35%) minmax(0, 65%);
+  gap: 16px;
+}
+
+.pos-menu-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background-color: var(--color-surface);
+}
+
+.pos-menu-pane__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.pos-menu-pane__scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.pos-menu-pane__scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pos-menu-pane__scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: var(--color-border);
+}
+
+.pos-menu-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 20px;
+  text-align: center;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface-alt);
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 1024px) {
+  .pos-menu-split-pane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ============================================================
+   Day 9 Afternoon Task 1 & 2: /pos/menu Forms, Modals & Overflow Polish
+   ============================================================ */
+
+#category-modal [role="dialog"],
+.pos-menu-modal-panel {
+  max-width: min(100%, 448px);
+  border-color: var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+#category-form :is(input, select, textarea):focus-visible,
+[role="dialog"] :is(select, textarea):focus-visible {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 2px;
+}
+
+#category-modal :is(button, [role="button"]):focus-visible {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   Day 2 Toast Slide-In Animation (Radix Toast Viewport Spec)
+   ============================================================ */
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    translate: 100% 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-in {
+    animation: none;
+  }
+}
+
+

@@ -1,0 +1,767 @@
+{
+  "info": {
+    "_postman_id": "27653499-d9e2-4eb8-b1a5-3f107f205426",
+    "name": "UPI Newman Test.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "57078332",
+    "_collection_link": "https://go.postman.co/collection/57078332-27653499-d9e2-4eb8-b1a5-3f107f205426?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "00 - Manager Login.",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Access and refresh tokens issued\", () => {",
+              "  pm.expect(body.accessToken).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(body.refreshToken).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "pm.test(\"JWT has 3-part RS256 structure\", () => {",
+              "  pm.expect(body.accessToken.split(\".\").length).to.eql(3);",
+              "});",
+              "pm.test(\"Manager role and hotelId returned\", () => {",
+              "  pm.expect(body.role).to.eql(\"MANAGER\");",
+              "  pm.expect(body.hotelId).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "pm.environment.set(\"authToken\", body.accessToken);",
+              "pm.environment.set(\"refreshToken\", body.refreshToken);",
+              "pm.environment.set(\"hotelId\", body.hotelId);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\":\"{{posUsername}}\",\"password\":\"{{posPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "text"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "01 - Fetch Menu Item.",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"Menu items array is non-empty\", () => {",
+              "  pm.expect(body).to.be.an(\"array\").and.not.empty;",
+              "});",
+              "const first = body.find(i => i.available !== false) || body[0];",
+              "pm.test(\"Item has BusinessId, categoryName, price, and GST fields\", () => {",
+              "  pm.expect(first.id).to.match(/^[A-Z0-9-]+$/);",
+              "  pm.expect(first.name).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(first.categoryName).to.be.a(\"string\").and.not.empty;",
+              "  pm.expect(Number(first.price)).to.be.above(0);",
+              "});",
+              "const price = Number(first.price);",
+              "const discount = Number(first.discountPercent || 0);",
+              "const cgst = Number(first.cgstRate || 0);",
+              "const sgst = Number(first.sgstRate || 0);",
+              "const vat = Number(first.vatRate || 0);",
+              "const base = Math.round(price * (100 - discount)) / 100;",
+              "const tax = Math.round(base * (cgst + sgst + vat)) / 100;",
+              "const total = Math.round((base + tax) * 100) / 100;",
+              "pm.environment.set(\"menuItemId\", first.id);",
+              "pm.environment.set(\"cashAmount\", total.toFixed(2));",
+              "pm.environment.set(\"orderIdempotencyKey\", \"newman-day7-\" + Date.now());"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/menu/items/all",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "menu",
+            "items",
+            "all"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "02 - Daily Sales Baseline.",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Daily sales baseline returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const report = pm.response.json();",
+              "const breakdown = report.paymentBreakdown || [];",
+              "",
+              "function amount(method) {",
+              "    const row = breakdown.find(x => x.method === method);",
+              "    return row ? Number(row.amount) : 0;",
+              "}",
+              "",
+              "function count(method) {",
+              "    const row = breakdown.find(x => x.method === method);",
+              "    return row ? Number(row.orderCount) : 0;",
+              "}",
+              "",
+              "pm.environment.set(\"baselineCash\", amount(\"CASH\"));",
+              "pm.environment.set(\"baselineUpi\", amount(\"UPI\"));",
+              "pm.environment.set(\"baselineCard\", amount(\"CARD\"));",
+              "",
+              "pm.environment.set(\"baselineCashCount\", count(\"CASH\"));",
+              "pm.environment.set(\"baselineUpiCount\", count(\"UPI\"));",
+              "pm.environment.set(\"baselineCardCount\", count(\"CARD\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reports/daily-sales?date=2026-12-01",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reports",
+            "daily-sales"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "2026-12-01"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "03 - Create UPI Order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test(\"Status code is 201 Created\", () => {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "const body = pm.response.json();",
+              "",
+              "pm.test(\"Order ID and order number are valid\", () => {",
+              "    pm.expect(body.id).to.be.a(\"string\").and.not.empty;",
+              "    pm.expect(body.orderNumber).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "",
+              "pm.test(\"Order is completed and paid\", () => {",
+              "    pm.expect(body.status).to.eql(\"COMPLETED\");",
+              "    pm.expect(body.paymentStatus).to.eql(\"PAID\");",
+              "});",
+              "",
+              "pm.test(\"UPI does not open cash drawer\", () => {",
+              "    pm.expect(body.openCashDrawer).to.eql(false);",
+              "});",
+              "",
+              "pm.environment.set(\"createdUpiOrderId\", body.id);",
+              ""
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set(",
+              "    \"upiOrderIdempotencyKey\",",
+              "    \"newman-upi-\" + Date.now()",
+              ");"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{upiOrderIdempotencyKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"items\": [\r\n    {\r\n      \"menuItemId\": \"{{menuItemId}}\",\r\n      \"quantity\": 1\r\n    }\r\n  ],\r\n  \"payments\": [\r\n    {\r\n      \"method\": \"UPI\",\r\n      \"amount\": {{cashAmount}},\r\n      \"reference\": \"NEWMAN-UPI-001\"\r\n    }\r\n  ]\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04 - Verify UPI Order Receipt",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test(\"Receipt status is 200 OK\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const body = pm.response.json();",
+              "",
+              "pm.test(\"Receipt number is valid\", () => {",
+              "    pm.expect(body.receiptNumber).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "",
+              "pm.test(\"Receipt belongs to created UPI order\", () => {",
+              "    pm.expect(body.orderId).to.eql(",
+              "        pm.environment.get(\"createdUpiOrderId\")",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Receipt payment method is UPI\", () => {",
+              "    pm.expect(body.snapshot.paymentMethod).to.eql(\"UPI\");",
+              "});",
+              "",
+              "pm.test(\"UPI does not open cash drawer\", () => {",
+              "    pm.expect(body.snapshot.openCashDrawer).to.eql(false);",
+              "});",
+              "",
+              "pm.test(\"Receipt contains hotel and item details\", () => {",
+              "    pm.expect(body.snapshot.hotelName).to.be.a(\"string\").and.not.empty;",
+              "    pm.expect(body.snapshot.items).to.be.an(\"array\").and.not.empty;",
+              "});",
+              ""
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders/{{createdUpiOrderId}}/receipt",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders",
+            "{{createdUpiOrderId}}",
+            "receipt"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "03 - Create CASH Order.",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"CASH order returns 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "const cashOrderResponse = pm.response.json();",
+              "",
+              "pm.test(\"CASH order has valid ID\", function () {",
+              "    pm.expect(cashOrderResponse.id).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "",
+              "pm.environment.set(\"createdCashOrderId\", cashOrderResponse.id);"
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set(",
+              "    \"upiOrderIdempotencyKey\",",
+              "    \"newman-upi-\" + Date.now()",
+              ");"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"items\": [\r\n    {\r\n      \"menuItemId\": \"{{menuItemId}}\",\r\n      \"quantity\": 1\r\n    }\r\n  ],\r\n  \"payments\": [\r\n    {\r\n      \"method\": \"CASH\",\r\n      \"amount\": {{cashAmount}},\r\n      \"reference\": \"NEWMAN-DAY8-CASH\"\r\n    }\r\n  ]\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "03 - Create CARD Order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"CARD order returns 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "var cardOrder = pm.response.json();",
+              "",
+              "pm.test(\"CARD order has valid ID\", function () {",
+              "    pm.expect(cardOrder.id).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "",
+              "pm.test(\"CARD order number is valid\", function () {",
+              "    pm.expect(cardOrder.orderNumber).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "",
+              "pm.test(\"CARD order is paid\", function () {",
+              "    pm.expect(cardOrder.paymentStatus).to.eql(\"PAID\");",
+              "});",
+              "",
+              "pm.test(\"CARD does not open cash drawer\", function () {",
+              "    pm.expect(cardOrder.openCashDrawer).to.eql(false);",
+              "});",
+              "",
+              "pm.environment.set(\"createdCardOrderId\", cardOrder.id);"
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set(",
+              "    \"cardOrderIdempotencyKey\",",
+              "    \"newman-card-\" + Date.now()",
+              ");"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{cardOrderIdempotencyKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n{\r\n  \"items\": [\r\n    {\r\n      \"menuItemId\": \"{{menuItemId}}\",\r\n      \"quantity\": 1\r\n    }\r\n  ],\r\n  \"payments\": [\r\n    {\r\n      \"method\": \"CARD\",\r\n      \"amount\": {{cashAmount}},\r\n      \"reference\": \"NEWMAN-CARD-001\"\r\n    }\r\n  ]\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04 - Verify CARD Order Receipt",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"CARD receipt returns 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "var cardReceipt = pm.response.json();",
+              "",
+              "pm.test(\"Receipt number is valid\", function () {",
+              "    pm.expect(cardReceipt.receiptNumber).to.be.a(\"string\").and.not.empty;",
+              "});",
+              "",
+              "pm.test(\"Receipt belongs to CARD order\", function () {",
+              "    pm.expect(cardReceipt.orderId).to.eql(",
+              "        pm.environment.get(\"createdCardOrderId\")",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Receipt payment method is CARD\", function () {",
+              "    pm.expect(cardReceipt.snapshot.paymentMethod).to.eql(\"CARD\");",
+              "});",
+              "",
+              "pm.test(\"CARD does not open cash drawer\", function () {",
+              "    pm.expect(cardReceipt.snapshot.openCashDrawer).to.eql(false);",
+              "});",
+              "",
+              "pm.test(\"Receipt contains items\", function () {",
+              "    pm.expect(cardReceipt.snapshot.items).to.be.an(\"array\").that.is.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders/{{createdCardOrderId}}/receipt",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders",
+            "{{createdCardOrderId}}",
+            "receipt"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "05 - Create Order Invalid Payment Method",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Invalid payment method returns 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test(\"Invalid payment method is rejected\", function () {",
+              "    const body = pm.response.json();",
+              "",
+              "    pm.expect(body.code).to.eql(\"INVALID_JSON\");",
+              "    pm.expect(body.message).to.eql(\"Request body is invalid\");",
+              "    pm.expect(body.path).to.eql(\"/api/v1/orders\");",
+              "});"
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.set(",
+              "    \"cardOrderIdempotencyKey\",",
+              "    \"newman-card-\" + Date.now()",
+              ");"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "newman-invalid-crypto-001"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"items\": [\r\n    {\r\n      \"menuItemId\": \"{{menuItemId}}\",\r\n      \"quantity\": 1\r\n    }\r\n  ],\r\n  \"payments\": [\r\n    {\r\n      \"method\": \"CRYPTO\",\r\n      \"amount\": 80,\r\n      \"reference\": \"NEWMAN-INVALID-CRYPTO\"\r\n    }\r\n  ]\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/orders",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "orders"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "05 - Verify Daily Sales Multi Payment",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Daily sales report returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const report = pm.response.json();",
+              "const rows = report.paymentBreakdown || [];",
+              "",
+              "function getRow(method) {",
+              "    return rows.find(row => row.method === method);",
+              "}",
+              "",
+              "function amount(method) {",
+              "    const row = getRow(method);",
+              "    return row ? Number(row.amount) : 0;",
+              "}",
+              "",
+              "function count(method) {",
+              "    const row = getRow(method);",
+              "    return row ? Number(row.orderCount) : 0;",
+              "}",
+              "",
+              "pm.test(\"Report has correct business date and currency\", function () {",
+              "    pm.expect(report.businessDate).to.eql(\"2026-12-01\");",
+              "    pm.expect(report.currency).to.eql(\"INR\");",
+              "});",
+              "",
+              "pm.test(\"CASH bucket includes the new CASH order\", function () {",
+              "    pm.expect(amount(\"CASH\")).to.be.above(Number(pm.environment.get(\"baselineCash\")));",
+              "    pm.expect(count(\"CASH\")).to.be.above(Number(pm.environment.get(\"baselineCashCount\")));",
+              "});",
+              "",
+              "pm.test(\"UPI bucket is present and valid\", function () {",
+              "    pm.expect(amount(\"UPI\")).to.be.at.least(Number(pm.environment.get(\"baselineUpi\")));",
+              "    pm.expect(count(\"UPI\")).to.be.at.least(Number(pm.environment.get(\"baselineUpiCount\")));",
+              "});",
+              "",
+              "pm.test(\"CARD bucket is present and valid\", function () {",
+              "    pm.expect(amount(\"CARD\")).to.be.at.least(Number(pm.environment.get(\"baselineCard\")));",
+              "    pm.expect(count(\"CARD\")).to.be.at.least(Number(pm.environment.get(\"baselineCardCount\")));",
+              "});",
+              "",
+              "pm.test(\"Payment buckets sum to total payments\", function () {",
+              "    const bucketTotal = amount(\"CASH\") + amount(\"UPI\") + amount(\"CARD\");",
+              "    pm.expect(bucketTotal).to.be.closeTo(Number(report.totalPayments), 0.01);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{authToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reports/daily-sales?date=2026-12-01",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reports",
+            "daily-sales"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "2026-12-01"
+            }
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

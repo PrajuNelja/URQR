@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="URQR Phase 1 POS - API Regression Collection" tests="19" time="0.699">
+  <testsuite name="01 - Health &amp; Liveness Probe" id="2c50b59c-1e43-4011-ba0a-5acd561ee96b" timestamp="2026-12-03T11:35:59.903Z" tests="3" failures="0" errors="0" time="0.048">
+    <testcase name="Status code is 200 OK" time="0.048" classname="01HealthAmpLivenessProbe"/>
+    <testcase name="Response latency is acceptable (&lt;1000ms)" time="0.048" classname="01HealthAmpLivenessProbe"/>
+    <testcase name="Service reports UP status" time="0.048" classname="01HealthAmpLivenessProbe"/>
+  </testsuite>
+  <testsuite name="02 - Manager Login (Happy Path &amp; JWT RS256 Audit)" id="efa0772f-fa3e-4a93-98bd-3be373a48a36" timestamp="2026-12-03T11:35:59.903Z" tests="4" failures="0" errors="0" time="0.134">
+    <testcase name="Status code is 200 OK" time="0.134" classname="02ManagerLoginHappyPathAmpJwtRs256Audit"/>
+    <testcase name="Login response latency is acceptable (&lt;3000ms)" time="0.134" classname="02ManagerLoginHappyPathAmpJwtRs256Audit"/>
+    <testcase name="JWT Access Token has valid 3-part signature structure" time="0.134" classname="02ManagerLoginHappyPathAmpJwtRs256Audit"/>
+    <testcase name="User profile returned with matching username and role" time="0.134" classname="02ManagerLoginHappyPathAmpJwtRs256Audit"/>
+  </testsuite>
+  <testsuite name="03 - Auth Token Refresh (/api/v1/auth/refresh)" id="e87c1688-ac61-4a0e-87d0-3a6edab5a691" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.027">
+    <testcase name="Status code is 200 OK for refresh" time="0.027" classname="03AuthTokenRefreshApiV1AuthRefresh"/>
+    <testcase name="Rotated access token is issued with RS256 algorithm" time="0.027" classname="03AuthTokenRefreshApiV1AuthRefresh"/>
+  </testsuite>
+  <testsuite name="04 - Negative: Incorrect Password" id="92b059f7-cdb7-49a2-b2e9-c719759713e4" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.101">
+    <testcase name="Status code is 401 Unauthorized" time="0.101" classname="04NegativeIncorrectPassword"/>
+    <testcase name="Error payload contains descriptive rejection" time="0.101" classname="04NegativeIncorrectPassword"/>
+  </testsuite>
+  <testsuite name="05 - Negative: Invalid / Unknown Tenant Slug Account" id="493dfc47-6d43-45c6-80b1-85d4d664eb38" timestamp="2026-12-03T11:35:59.903Z" tests="1" failures="0" errors="0" time="0.031">
+    <testcase name="Status code is 401 Unauthorized for unknown tenant account" time="0.031" classname="05NegativeInvalidUnknownTenantSlugAccount"/>
+  </testsuite>
+  <testsuite name="06 - Negative: Expired or Revoked Refresh Token" id="76cd4249-e799-4e10-92e7-4971b883970e" timestamp="2026-12-03T11:35:59.903Z" tests="1" failures="0" errors="0" time="0.007">
+    <testcase name="Status code is 401 Unauthorized for expired refresh token" time="0.007" classname="06NegativeExpiredOrRevokedRefreshToken"/>
+  </testsuite>
+  <testsuite name="07 - Negative: Malformed JSON Payload" id="8ee8deec-a1ee-49e6-aabd-10fff3dec638" timestamp="2026-12-03T11:35:59.903Z" tests="1" failures="0" errors="0" time="0.008">
+    <testcase name="Status code is 400 Bad Request for malformed JSON syntax" time="0.008" classname="07NegativeMalformedJsonPayload"/>
+  </testsuite>
+  <testsuite name="08 - Brute-Force Rate Limiting (10 Rapid Failed Logins)" id="9ff83158-515c-46dc-99bd-31da6a6d4c0c" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.114">
+    <testcase name="Brute-force security check: returns 401 Unauthorized or 429 Too Many Requests" time="0.114" classname="08BruteForceRateLimiting10RapidFailedLogins"/>
+    <testcase name="Unauthorized credentials rejected by security barrier" time="0.114" classname="08BruteForceRateLimiting10RapidFailedLogins"/>
+  </testsuite>
+  <testsuite name="09 - Catalog Products (Contract Schema Validation)" id="c599eb95-5706-44b3-9845-31c6fae19e53" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.044">
+    <testcase name="Status code is 200 OK" time="0.044" classname="09CatalogProductsContractSchemaValidation"/>
+    <testcase name="Products conform to Menu Item contract" time="0.044" classname="09CatalogProductsContractSchemaValidation"/>
+  </testsuite>
+  <testsuite name="10 - Catalog Categories (Contract Schema Validation)" id="9cb136f4-bb1b-45df-ad72-ab7ed4639991" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.017">
+    <testcase name="Status code is 200 OK" time="0.017" classname="10CatalogCategoriesContractSchemaValidation"/>
+    <testcase name="Categories conform to Menu Category contract" time="0.017" classname="10CatalogCategoriesContractSchemaValidation"/>
+  </testsuite>
+  <testsuite name="11 - Catalog Category Filter (Main Course)" id="57b30042-8196-46da-b487-ab973c2661f2" timestamp="2026-12-03T11:35:59.903Z" tests="4" failures="0" errors="0" time="0.013">
+    <testcase name="Status code is 200 OK for category filter query" time="0.013" classname="11CatalogCategoryFilterMainCourse"/>
+    <testcase name="Main Course results are a non-empty array" time="0.013" classname="11CatalogCategoryFilterMainCourse"/>
+    <testcase name="All returned products belong to Main Course category ID" time="0.013" classname="11CatalogCategoryFilterMainCourse"/>
+    <testcase name="Results include an existing Main Course item" time="0.013" classname="11CatalogCategoryFilterMainCourse"/>
+  </testsuite>
+  <testsuite name="12 - Catalog Category Filter (Empty on Non-Existent Category)" id="57b043cf-ace4-47b8-ad9f-af97d93f176c" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.012">
+    <testcase name="Invalid category ID returns 400 Bad Request" time="0.012" classname="12CatalogCategoryFilterEmptyOnNonExistentCategory"/>
+    <testcase name="Response identifies the invalid category" time="0.012" classname="12CatalogCategoryFilterEmptyOnNonExistentCategory"/>
+  </testsuite>
+  <testsuite name="13 - Catalog Search Query (Search for &quot;Paneer&quot;)" id="9e527c4f-a613-4914-8c99-32796ea7bcf9" timestamp="2026-12-03T11:35:59.903Z" tests="4" failures="0" errors="0" time="0.014">
+    <testcase name="Status code is 200 OK for search query" time="0.014" classname="13CatalogSearchQuerySearchForQuotPaneerQuot"/>
+    <testcase name="Search returns matching item records" time="0.014" classname="13CatalogSearchQuerySearchForQuotPaneerQuot"/>
+    <testcase name="Returned items match substring query Salmon" time="0.014" classname="13CatalogSearchQuerySearchForQuotPaneerQuot"/>
+    <testcase name="Search includes the known Grilled Salmon Steak item" time="0.014" classname="13CatalogSearchQuerySearchForQuotPaneerQuot"/>
+  </testsuite>
+  <testsuite name="14 - Catalog Search Query Case-Insensitive (Search for &quot;naan&quot;)" id="4b83ec22-3da1-4c3c-9ea9-04168aecb7af" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.015">
+    <testcase name="Status code is 200 OK for case-insensitive search" time="0.015" classname="14CatalogSearchQueryCaseInsensitiveSearchForQuotNaanQuot"/>
+    <testcase name="Case-insensitive search finds Wagyu Ribeye" time="0.015" classname="14CatalogSearchQueryCaseInsensitiveSearchForQuotNaanQuot"/>
+  </testsuite>
+  <testsuite name="15 - Catalog Pagination (Page 1 with Size 2)" id="88c9cf45-5d47-4b13-bf42-8ca17ba21fd3" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.018">
+    <testcase name="Status code is 200 OK for paginated query" time="0.018" classname="15CatalogPaginationPage1WithSize2"/>
+    <testcase name="Pagination metadata conforms to the API contract" time="0.018" classname="15CatalogPaginationPage1WithSize2"/>
+  </testsuite>
+  <testsuite name="16 - Catalog Pagination (Page 2 with Size 2)" id="7fba72df-c026-46e6-bf41-2b3a084ec690" timestamp="2026-12-03T11:35:59.903Z" tests="2" failures="0" errors="0" time="0.012">
+    <testcase name="Status code is 200 OK for page 2 query" time="0.012" classname="16CatalogPaginationPage2WithSize2"/>
+    <testcase name="Page 2 returns distinct items from Page 1" time="0.012" classname="16CatalogPaginationPage2WithSize2"/>
+  </testsuite>
+  <testsuite name="17 - Out-of-Stock and Multi-Tax Inventory Verification" id="5b93230d-db83-41c9-a483-300616506305" timestamp="2026-12-03T11:35:59.903Z" tests="6" failures="0" errors="0" time="0.021">
+    <testcase name="Status code is 200 OK for full inventory audit" time="0.021" classname="17OutOfStockAndMultiTaxInventoryVerification"/>
+    <testcase name="Full inventory returns a non-empty array" time="0.021" classname="17OutOfStockAndMultiTaxInventoryVerification"/>
+    <testcase name="Every inventory item has valid availability data" time="0.021" classname="17OutOfStockAndMultiTaxInventoryVerification"/>
+    <testcase name="Unavailable inventory records are correctly flagged when present" time="0.021" classname="17OutOfStockAndMultiTaxInventoryVerification"/>
+    <testcase name="Tax rates contain valid CGST, SGST and VAT values" time="0.021" classname="17OutOfStockAndMultiTaxInventoryVerification"/>
+    <testcase name="At least one item has both CGST and SGST configured" time="0.021" classname="17OutOfStockAndMultiTaxInventoryVerification"/>
+  </testsuite>
+  <testsuite name="18 - JWT Tenant Isolation (X-Tenant-ID Cannot Override JWT)" id="eab96adb-106d-4031-9047-0a5900e933c0" timestamp="2026-12-03T11:35:59.903Z" tests="3" failures="0" errors="0" time="0.052">
+    <testcase name="Orders endpoint returns 200 for authenticated Manager" time="0.052" classname="18JwtTenantIsolationXTenantIdCannotOverrideJwt"/>
+    <testcase name="Orders response contains a paginated content array" time="0.052" classname="18JwtTenantIsolationXTenantIdCannotOverrideJwt"/>
+    <testcase name="X-Tenant-ID cannot change the JWT-scoped order results" time="0.052" classname="18JwtTenantIsolationXTenantIdCannotOverrideJwt"/>
+  </testsuite>
+  <testsuite name="19 - Platform API Access Control (Manager Denied)" id="804e939b-8a54-44cc-bcfd-39f154a7d376" timestamp="2026-12-03T11:35:59.903Z" tests="1" failures="0" errors="0" time="0.011">
+    <testcase name="Manager token is denied access to platform hotel administration" time="0.011" classname="19PlatformApiAccessControlManagerDenied"/>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,891 @@
+import { useQuery } from "@tanstack/react-query";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Plus, RotateCcw, WifiOff } from "lucide-react";
+
+import { Button } from "../../../../components/Buttons/Button";
+import { ErrorBoundary } from "../../../../components/ErrorBoundary/ErrorBoundary";
+import { PosLayoutContext } from "../../../../components/Layout/PosLayoutContext";
+import { ItemDeleteModal } from "../../../../components/MenuManagement/ItemDeleteModal";
+import { ItemForm } from "../../../../components/MenuManagement/ItemForm";
+import {
+  MenuItemList,
+  type MenuItemListItem,
+} from "../../../../components/MenuManagement/MenuItemList";
+import type {
+  ItemFormInitialValues,
+  ItemFormSubmitPayload,
+} from "../../../../components/MenuManagement/menuItemForm.utils";
+import { useNotification } from "../../../../components/Notification/useNotification";
+import { useAuthStore } from "../../../../lib/authStore";
+import {
+  DEFAULT_CATEGORIES,
+  INITIAL_ITEMS,
+} from "../../Config/menu.config";
+import {
+  POS_MENU_CATEGORIES_KEY,
+  POS_MENU_ITEMS_KEY,
+  useCatalogSync,
+  useMenuMutations,
+} from "../../Hooks/useCatalogSync";
+import {
+  CatalogApiError,
+  fetchAllItems,
+  fetchCategories,
+} from "../Billing/catalogApi";
+import { CategoryDeleteModal } from "./CategoryDeleteModal";
+import { CategoryForm, type CategoryFormValues } from "./CategoryForm";
+import { DietaryFilterDropdown } from "./DietaryFilterDropdown";
+import {
+  MenuCategoryList,
+  type MenuCategoryItem,
+} from "./MenuCategoryList";
+import {
+  DEFAULT_DIETARY_OPTIONS,
+  inferDietaryTags,
+  type DietaryOptionId,
+} from "./menuFilterOptions";
+import { MenuKpiGrid } from "./MenuKpiGrid";
+
+const ALL_DIETARY_IDS: DietaryOptionId[] = DEFAULT_DIETARY_OPTIONS.map(
+  (opt) => opt.id,
+);
+
+const INITIAL_LOCAL_CATEGORIES: MenuCategoryItem[] = DEFAULT_CATEGORIES.filter(
+  (c) => c.id !== "all",
+).map((c) => ({ id: c.id, name: c.name, active: true }));
+
+const INITIAL_LOCAL_ITEMS: MenuItemListItem[] = INITIAL_ITEMS.map((item) => {
+  const cat = INITIAL_LOCAL_CATEGORIES.find((c) => c.name === item.category);
+  return {
+    id: item.id,
+    categoryId: cat?.id ?? "main",
+    category: item.category,
+    name: item.name,
+    description: "",
+    price: Math.round(item.price * 100),
+    pricePaise: Math.round(item.price * 100),
+    available: item.inStock,
+    cgstRate: 2.5,
+    sgstRate: 2.5,
+    vatRate: 0,
+  };
+});
+
+const OFFLINE_MENU_TOOLTIP = "Menu editing requires internet";
+
+function extractErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof CatalogApiError) return error.message;
+  if (error instanceof Error && error.message.trim()) return error.message;
+  return fallback;
+}
+
+export default function MenuManagementPage() {
+  const posLayout = useContext(PosLayoutContext);
+  const notification = useNotification();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const token = useAuthStore((s) => s.accessToken);
+  const tenantId = useAuthStore((s) => s.tenantId);
+  const isLiveMode = Boolean(token && tenantId);
+
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
+  const isOffline = !isOnline;
+  const offlineTooltip = isOffline ? OFFLINE_MENU_TOOLTIP : undefined;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncOnlineStatus = () => {
+      setIsOnline(typeof navigator === "undefined" ? true : navigator.onLine);
+    };
+    window.addEventListener("online", syncOnlineStatus);
+    window.addEventListener("offline", syncOnlineStatus);
+    return () => {
+      window.removeEventListener("online", syncOnlineStatus);
+      window.removeEventListener("offline", syncOnlineStatus);
+    };
+  }, []);
+
+  // Shared Billing catalog sync & CRUD mutation hooks
+  const catalogSync = useCatalogSync();
+  const mutations = useMenuMutations();
+
+  const categoriesQuery = useQuery({
+    queryKey: [...POS_MENU_CATEGORIES_KEY, tenantId],
+    enabled: isLiveMode,
+    queryFn: () => fetchCategories(true, token ?? undefined),
+  });
+
+  const itemsQuery = useQuery({
+    queryKey: [...POS_MENU_ITEMS_KEY, tenantId],
+    enabled: isLiveMode,
+    queryFn: () => fetchAllItems(token ?? undefined),
+  });
+
+  // Local fallback state when rendered without an authenticated session
+  const [localCategories, setLocalCategories] = useState<MenuCategoryItem[]>(
+    INITIAL_LOCAL_CATEGORIES,
+  );
+  const [localItems, setLocalItems] =
+    useState<MenuItemListItem[]>(INITIAL_LOCAL_ITEMS);
+
+  // Shared split-pane & modal state
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
+    null,
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedDietary, setSelectedDietary] =
+    useState<DietaryOptionId[]>(ALL_DIETARY_IDS);
+
+  const [categoryFormOpen, setCategoryFormOpen] = useState(false);
+  const [editingCategory, setEditingCategory] =
+    useState<MenuCategoryItem | null>(null);
+  const [categoryToDelete, setCategoryToDelete] =
+    useState<MenuCategoryItem | null>(null);
+
+  const [itemFormOpen, setItemFormOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<MenuItemListItem | null>(null);
+  const [itemToDelete, setItemToDelete] = useState<MenuItemListItem | null>(
+    null,
+  );
+  const [deletingItemIds, setDeletingItemIds] = useState<Set<string | number>>(
+    () => new Set(),
+  );
+  const [itemImagesById, setItemImagesById] = useState<Record<string, string>>(
+    () => ({}),
+  );
+
+  // Connect top PosHeader search bar when inside PosLayout
+  const setPageHeader = posLayout?.setPageHeader;
+  const headerConfig = useMemo(
+    () => ({
+      searchText: searchQuery,
+      onSearchChange: setSearchQuery,
+      searchInputRef,
+      isKeyboardOpen: false,
+      onToggleKeyboard: () => {},
+      onClearSearch: () => setSearchQuery(""),
+    }),
+    [searchQuery],
+  );
+
+  useLayoutEffect(() => {
+    if (!setPageHeader) return;
+    setPageHeader(headerConfig);
+    return () => setPageHeader(null);
+  }, [headerConfig, setPageHeader]);
+
+  // Normalize categories & items across live API, offline IndexedDB fallback, and local preview
+  const categories = useMemo<MenuCategoryItem[]>(() => {
+    if (!isLiveMode) return localCategories;
+    if (categoriesQuery.data) {
+      return categoriesQuery.data.map((c) => ({
+        id: c.id,
+        name: c.name,
+        active: c.active,
+      }));
+    }
+    if (isOffline && catalogSync.data) {
+      const seen = new Set<string>();
+      const derived: MenuCategoryItem[] = [];
+      for (const dish of catalogSync.data) {
+        const name = dish.category?.trim() || "Main Course";
+        if (!seen.has(name)) {
+          seen.add(name);
+          derived.push({ id: name, name, active: true });
+        }
+      }
+      return derived;
+    }
+    return [];
+  }, [isLiveMode, categoriesQuery.data, localCategories, isOffline, catalogSync.data]);
+
+  const items = useMemo<MenuItemListItem[]>(() => {
+    if (!isLiveMode) return localItems;
+    const catNameById = new Map(categories.map((c) => [c.id, c.name]));
+    if (itemsQuery.data) {
+      return itemsQuery.data.map((item) => {
+        const paise = Math.round(item.price * 100);
+        const localImage = itemImagesById[String(item.id)];
+        return {
+          id: item.id,
+          categoryId: item.categoryId,
+          category:
+            item.categoryName ?? catNameById.get(item.categoryId) ?? "Menu",
+          name: item.name,
+          description: "",
+          price: paise,
+          pricePaise: paise,
+          available: item.available,
+          discountPercent: item.discountPercent,
+          cgstRate: item.cgstRate,
+          sgstRate: item.sgstRate,
+          vatRate: item.vatRate,
+          ...(localImage ? { imageUrl: localImage } : {}),
+        };
+      });
+    }
+    if (isOffline && catalogSync.data) {
+      const catIdByName = new Map(categories.map((c) => [c.name, c.id]));
+      return catalogSync.data.map((dish) => {
+        const catName = dish.category?.trim() || "Main Course";
+        const paise = Math.round(dish.price * 100);
+        return {
+          id: dish.id,
+          categoryId: catIdByName.get(catName) ?? catName,
+          category: catName,
+          name: dish.name,
+          description: dish.description ?? "",
+          price: paise,
+          pricePaise: paise,
+          available: dish.available !== false,
+          discountPercent: dish.discountPercent,
+          cgstRate: dish.cgstRate,
+          sgstRate: dish.sgstRate,
+          vatRate: dish.vatRate,
+          ...(dish.imageUrl ? { imageUrl: dish.imageUrl } : {}),
+        };
+      });
+    }
+    return [];
+  }, [
+    isLiveMode,
+    localItems,
+    itemsQuery.data,
+    categories,
+    itemImagesById,
+    isOffline,
+    catalogSync.data,
+  ]);
+
+  const itemCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of items) {
+      const key = item.categoryId ?? item.category;
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts;
+  }, [items]);
+
+  const stats = useMemo(() => {
+    const inStock = items.filter((i) => i.available).length;
+    return {
+      total: items.length,
+      inStock,
+      soldOut: items.length - inStock,
+    };
+  }, [items]);
+
+  const selectedCategory = useMemo(
+    () => categories.find((c) => c.id === selectedCategoryId) ?? null,
+    [categories, selectedCategoryId],
+  );
+
+  const scopedItems = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      const catMatches =
+        selectedCategoryId === null ||
+        item.categoryId === selectedCategoryId ||
+        item.category === selectedCategoryId;
+      if (!catMatches) return false;
+      if (!query) return true;
+      return (
+        item.name.toLowerCase().includes(query) ||
+        Boolean(item.description?.toLowerCase().includes(query))
+      );
+    });
+  }, [items, searchQuery, selectedCategoryId]);
+
+  const dietaryOptionCounts = useMemo(() => {
+    const counts: Partial<Record<DietaryOptionId, number>> = {};
+    for (const opt of DEFAULT_DIETARY_OPTIONS) {
+      counts[opt.id] = 0;
+    }
+    for (const item of scopedItems) {
+      const tags = inferDietaryTags(item.name, item.category);
+      for (const tag of tags) {
+        counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [scopedItems]);
+
+  const filterItemsByDietary = (
+    sourceItems: MenuItemListItem[],
+    activeFilters: DietaryOptionId[],
+  ) => {
+    if (activeFilters.length === ALL_DIETARY_IDS.length) {
+      return sourceItems;
+    }
+    if (activeFilters.length === 0) {
+      return [];
+    }
+    return sourceItems.filter((item) => {
+      const tags = inferDietaryTags(item.name, item.category);
+      return tags.some((tag) => activeFilters.includes(tag));
+    });
+  };
+
+  const dietaryFilteredItems = useMemo(
+    () => filterItemsByDietary(items, selectedDietary),
+    [items, selectedDietary],
+  );
+
+  const visibleMatchedCount = useMemo(
+    () => filterItemsByDietary(scopedItems, selectedDietary).length,
+    [scopedItems, selectedDietary],
+  );
+
+  const isLoading =
+    isLiveMode &&
+    (isOffline
+      ? !itemsQuery.data && catalogSync.isLoading
+      : categoriesQuery.isLoading || itemsQuery.isLoading);
+  const hasLoadError =
+    isLiveMode &&
+    !isOffline &&
+    (categoriesQuery.isError || itemsQuery.isError);
+
+  const itemFormInitialValues = useMemo<
+    ItemFormInitialValues | undefined
+  >(() => {
+    if (editingItem) {
+      return {
+        id: editingItem.id,
+        name: editingItem.name,
+        pricePaise: editingItem.pricePaise ?? editingItem.price,
+        cgstRate: editingItem.cgstRate,
+        sgstRate: editingItem.sgstRate,
+        vatRate: editingItem.vatRate,
+        categoryId: editingItem.categoryId,
+        category: editingItem.category,
+        available: editingItem.available,
+        discountPercent: editingItem.discountPercent,
+        imageUrl: editingItem.imageUrl,
+      };
+    }
+    if (selectedCategoryId) {
+      return { categoryId: selectedCategoryId };
+    }
+    return undefined;
+  }, [editingItem, selectedCategoryId]);
+
+  const guardOnlineMutation = (): boolean => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setIsOnline(false);
+      notification.warning(OFFLINE_MENU_TOOLTIP);
+      return false;
+    }
+    if (isOffline) {
+      notification.warning(OFFLINE_MENU_TOOLTIP);
+      return false;
+    }
+    return true;
+  };
+
+  // --- Handlers ---
+  const handleSaveCategory = async (values: CategoryFormValues) => {
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
+    if (!isLiveMode) {
+      if (editingCategory) {
+        setLocalCategories((prev) =>
+          prev.map((c) =>
+            c.id === editingCategory.id ? { ...c, name: values.name } : c,
+          ),
+        );
+        setLocalItems((prev) =>
+          prev.map((i) =>
+            i.categoryId === editingCategory.id
+              ? { ...i, category: values.name }
+              : i,
+          ),
+        );
+        setCategoryFormOpen(false);
+        setEditingCategory(null);
+        notification.success(`Category renamed to "${values.name}".`);
+        return;
+      }
+
+      const newCat: MenuCategoryItem = {
+        id: `cat-${Date.now()}`,
+        name: values.name,
+        active: true,
+      };
+      setLocalCategories((prev) => [...prev, newCat]);
+      setSelectedCategoryId(newCat.id);
+      setCategoryFormOpen(false);
+      notification.success(`Category "${newCat.name}" created.`);
+      return;
+    }
+
+    try {
+      if (editingCategory) {
+        const updated = await mutations.updateCategory.mutateAsync({
+          id: editingCategory.id,
+          input: { name: values.name },
+        });
+        setCategoryFormOpen(false);
+        setEditingCategory(null);
+        notification.success(`Category renamed to "${updated.name}".`);
+        return;
+      }
+
+      const created = await mutations.createCategory.mutateAsync({
+        name: values.name,
+      });
+      setSelectedCategoryId(created.id);
+      setCategoryFormOpen(false);
+      notification.success(`Category "${created.name}" created.`);
+    } catch (error) {
+      const msg = extractErrorMessage(error, "Unable to save category.");
+      notification.error(msg);
+      throw error;
+    }
+  };
+
+  const handleDeleteCategory = async (categoryId: string) => {
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
+    if (!isLiveMode) {
+      const count = itemCounts[categoryId] ?? 0;
+      if (count > 0) {
+        const msg =
+          "Cannot deactivate a category while active menu items reference it";
+        notification.error(msg);
+        throw new CatalogApiError(409, msg);
+      }
+      setLocalCategories((prev) => prev.filter((c) => c.id !== categoryId));
+      setSelectedCategoryId(null);
+      setCategoryToDelete(null);
+      notification.success("Category deleted.");
+      return;
+    }
+
+    try {
+      await mutations.deleteCategory.mutateAsync(categoryId);
+      setSelectedCategoryId(null);
+      setCategoryToDelete(null);
+      notification.success("Category deleted.");
+    } catch (error) {
+      const msg = extractErrorMessage(error, "Unable to delete category.");
+      notification.error(msg);
+      throw error;
+    }
+  };
+
+  const handleSaveItem = async (payload: ItemFormSubmitPayload) => {
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
+    const categoryName =
+      categories.find((c) => c.id === payload.categoryId)?.name ?? "Menu";
+    const resolvedCgst = Number(
+      (payload.cgstRate ?? payload.gstPercent / 2).toFixed(2),
+    );
+    const resolvedSgst = Number(
+      (payload.sgstRate ?? payload.gstPercent / 2).toFixed(2),
+    );
+    const resolvedVatRate = Number((payload.vatRate ?? 0).toFixed(2));
+
+    if (!isLiveMode) {
+      const duplicate = localItems.some(
+        (i) =>
+          i.id !== editingItem?.id &&
+          i.name.trim().toLowerCase() === payload.name.trim().toLowerCase(),
+      );
+      if (duplicate) {
+        const msg = "An active menu item with this name already exists";
+        notification.error(msg);
+        throw new CatalogApiError(409, msg);
+      }
+      if (editingItem) {
+        setLocalItems((prev) =>
+          prev.map((i) =>
+            i.id === editingItem.id
+              ? {
+                  ...i,
+                  name: payload.name,
+                  categoryId: payload.categoryId,
+                  category: categoryName,
+                  price: payload.pricePaise,
+                  pricePaise: payload.pricePaise,
+                  available: payload.available,
+                  cgstRate: resolvedCgst,
+                  sgstRate: resolvedSgst,
+                  vatRate: resolvedVatRate,
+                  discountPercent: payload.discountPercent,
+                  imageUrl: payload.imageUrl,
+                }
+              : i,
+          ),
+        );
+      } else {
+        setLocalItems((prev) => [
+          {
+            id: `item-${Date.now()}`,
+            categoryId: payload.categoryId,
+            category: categoryName,
+            name: payload.name,
+            description: "",
+            price: payload.pricePaise,
+            pricePaise: payload.pricePaise,
+            available: payload.available,
+            cgstRate: resolvedCgst,
+            sgstRate: resolvedSgst,
+            vatRate: resolvedVatRate,
+            discountPercent: payload.discountPercent,
+            imageUrl: payload.imageUrl,
+          },
+          ...prev,
+        ]);
+      }
+      setItemFormOpen(false);
+      setEditingItem(null);
+      notification.success(
+        editingItem
+          ? `"${payload.name}" updated.`
+          : `"${payload.name}" added to menu.`,
+      );
+      return;
+    }
+
+    const input = {
+      categoryId: payload.categoryId,
+      name: payload.name,
+      price: Number((payload.pricePaise / 100).toFixed(2)),
+      discountPercent: payload.discountPercent,
+      cgstRate: resolvedCgst,
+      sgstRate: resolvedSgst,
+      vatRate: resolvedVatRate,
+    };
+
+    try {
+      if (editingItem) {
+        const updated = await mutations.updateItem.mutateAsync({
+          id: String(editingItem.id),
+          input,
+        });
+        setItemImagesById((prev) => {
+          const next = { ...prev };
+          if (payload.imageUrl) {
+            next[String(updated.id)] = payload.imageUrl;
+          } else {
+            delete next[String(updated.id)];
+          }
+          return next;
+        });
+        if (updated.available !== payload.available) {
+          await mutations.toggleItemAvailability.mutateAsync({
+            id: updated.id,
+            available: payload.available,
+          });
+        }
+        notification.success(`"${payload.name}" updated.`);
+      } else {
+        const created = await mutations.createItem.mutateAsync(input);
+        if (payload.imageUrl) {
+          setItemImagesById((prev) => ({
+            ...prev,
+            [String(created.id)]: payload.imageUrl!,
+          }));
+        }
+        if (!payload.available) {
+          await mutations.toggleItemAvailability.mutateAsync({
+            id: created.id,
+            available: false,
+          });
+        }
+        notification.success(`"${payload.name}" added to menu.`);
+      }
+      setItemFormOpen(false);
+      setEditingItem(null);
+    } catch (error) {
+      const msg = extractErrorMessage(error, "Unable to save menu item.");
+      notification.error(msg);
+      throw error;
+    }
+  };
+
+  const handleToggleAvailability = async (
+    itemId: string | number,
+    nextAvailable: boolean,
+  ) => {
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
+    if (!isLiveMode) {
+      setLocalItems((prev) =>
+        prev.map((i) =>
+          i.id === itemId ? { ...i, available: nextAvailable } : i,
+        ),
+      );
+      return;
+    }
+
+    try {
+      await mutations.toggleItemAvailability.mutateAsync({
+        id: String(itemId),
+        available: nextAvailable,
+      });
+    } catch (error) {
+      const msg = extractErrorMessage(
+        error,
+        "Failed to update item availability.",
+      );
+      notification.error(msg);
+      throw error;
+    }
+  };
+
+  const handleConfirmDeleteItem = async () => {
+    if (!itemToDelete) return;
+    if (!guardOnlineMutation()) {
+      throw new Error(OFFLINE_MENU_TOOLTIP);
+    }
+    const id = itemToDelete.id;
+
+    if (!isLiveMode) {
+      setLocalItems((prev) => prev.filter((i) => i.id !== id));
+      setItemToDelete(null);
+      notification.success(`"${itemToDelete.name}" deleted.`);
+      return;
+    }
+
+    setDeletingItemIds((prev) => new Set(prev).add(id));
+    try {
+      await mutations.deleteItem.mutateAsync(String(id));
+      notification.success(`"${itemToDelete.name}" deleted.`);
+      setItemToDelete(null);
+    } catch (error) {
+      const msg = extractErrorMessage(error, "Unable to delete menu item.");
+      notification.error(msg);
+      throw error;
+    } finally {
+      setDeletingItemIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  };
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-[20px] bg-bg px-[24px] py-[20px] text-text">
+      {/* 1. Summary KPI Cards & Add Category Row */}
+      <section
+        className="flex flex-col justify-between gap-[16px] lg:flex-row lg:items-center"
+        aria-label="Menu Summary"
+      >
+        <MenuKpiGrid
+          totalItems={stats.total}
+          inStockCount={stats.inStock}
+          soldOutCount={stats.soldOut}
+          isLoading={isLoading}
+          className="flex-1 max-w-none"
+        />
+
+        <div className="shrink-0">
+          <Button
+            id="open-add-category-modal"
+            type="button"
+            variant="primary"
+            leftIcon={<Plus size={16} aria-hidden="true" />}
+            disabled={isLoading || isOffline}
+            title={offlineTooltip}
+            onClick={() => {
+              if (!guardOnlineMutation()) return;
+              setEditingCategory(null);
+              setCategoryFormOpen(true);
+            }}
+            className="font-label-lg !h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary shadow-none hover:bg-primary-dark"
+          >
+            Add Category
+          </Button>
+        </div>
+      </section>
+
+      {/* Offline Read-Only Banner */}
+      {isOffline && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="menu-offline-guard-banner"
+          className="flex items-center gap-2.5 rounded-xl border border-amber-300/70 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{OFFLINE_MENU_TOOLTIP} — menu creation, editing, deletion, and stock toggles are disabled while offline.</span>
+        </div>
+      )}
+
+      {/* Live Load Error Banner */}
+      {hasLoadError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-error/40 bg-error-bg px-4 py-3 text-sm text-error-text"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Unable to load live menu catalog.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => {
+              void categoriesQuery.refetch();
+              void itemsQuery.refetch();
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {/* 2 & 3. Borderless Category Bar + Menu Items List */}
+      <ErrorBoundary>
+        <div className="flex flex-col gap-5 min-w-0">
+          <MenuCategoryList
+            variant="bar"
+            categories={categories}
+            selectedCategoryId={selectedCategoryId}
+            itemCounts={itemCounts}
+            totalItemCount={items.length}
+            isLoading={isLoading}
+            mutationsDisabled={isOffline}
+            mutationTooltip={offlineTooltip}
+            onSelect={setSelectedCategoryId}
+            onEditClick={(cat) => {
+              if (!guardOnlineMutation()) return;
+              setEditingCategory(cat);
+              setCategoryFormOpen(true);
+            }}
+            onDeleteClick={(cat) => {
+              if (!guardOnlineMutation()) return;
+              setCategoryToDelete(cat);
+            }}
+            filterSlot={
+              <>
+                <DietaryFilterDropdown
+                  selectedFilters={selectedDietary}
+                  optionCounts={dietaryOptionCounts}
+                  totalMatchingCount={visibleMatchedCount}
+                  previewMatchingCount={(draft) =>
+                    filterItemsByDietary(scopedItems, draft).length
+                  }
+                  onApply={setSelectedDietary}
+                />
+                <Button
+                  id="open-add-item-btn"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Plus size={16} aria-hidden="true" />}
+                  disabled={isLoading || isOffline}
+                  title={offlineTooltip}
+                  onClick={() => {
+                    if (!guardOnlineMutation()) return;
+                    setEditingItem(null);
+                    setItemFormOpen(true);
+                  }}
+                  className="font-label-md !h-[36px] shrink-0 cursor-pointer !gap-[6px] !rounded-[12px] !border-border !bg-surface !px-[14px] !text-[12px] !leading-[16px] !font-semibold !tracking-[0.02em] !text-text shadow-none hover:!border-border hover:!bg-surface-alt hover:!text-text"
+                >
+                  Add Item
+                </Button>
+              </>
+            }
+          />
+
+          <MenuItemList
+            items={dietaryFilteredItems}
+            selectedCategoryId={selectedCategoryId ?? "all"}
+            selectedCategoryLabel={selectedCategory?.name}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            showToolbar={false}
+            showMetaBadges={false}
+            onAddItem={() => {
+              if (!guardOnlineMutation()) return;
+              setEditingItem(null);
+              setItemFormOpen(true);
+            }}
+            onEdit={(item) => {
+              if (!guardOnlineMutation()) return;
+              setEditingItem(item);
+              setItemFormOpen(true);
+            }}
+            onDelete={(itemId) => {
+              if (!guardOnlineMutation()) return;
+              const found = items.find((i) => i.id === itemId) ?? null;
+              setItemToDelete(found);
+            }}
+            onToggleAvailability={handleToggleAvailability}
+            deletingItemIds={deletingItemIds}
+            disabled={isLoading}
+            mutationsDisabled={isOffline}
+            mutationTooltip={offlineTooltip}
+          />
+        </div>
+      </ErrorBoundary>
+
+      {/* Modals */}
+      <CategoryForm
+        isOpen={categoryFormOpen}
+        initialCategory={editingCategory}
+        onClose={() => {
+          setCategoryFormOpen(false);
+          setEditingCategory(null);
+        }}
+        onSubmit={handleSaveCategory}
+        existingCategoryNames={categories.map((c) => c.name)}
+        isSubmitting={
+          mutations.createCategory.isPending ||
+          mutations.updateCategory.isPending
+        }
+      />
+
+      <CategoryDeleteModal
+        isOpen={Boolean(categoryToDelete)}
+        category={categoryToDelete}
+        itemCount={
+          categoryToDelete ? (itemCounts[categoryToDelete.id] ?? 0) : 0
+        }
+        isDeleting={mutations.deleteCategory.isPending}
+        onClose={() => setCategoryToDelete(null)}
+        onConfirm={handleDeleteCategory}
+      />
+
+      <ItemForm
+        isOpen={itemFormOpen}
+        variant="reference"
+        initialValues={itemFormInitialValues}
+        categories={categories}
+        isSubmitting={
+          mutations.createItem.isPending || mutations.updateItem.isPending
+        }
+        onSubmit={handleSaveItem}
+        onCancel={() => {
+          setItemFormOpen(false);
+          setEditingItem(null);
+        }}
+      />
+
+      <ItemDeleteModal
+        isOpen={Boolean(itemToDelete)}
+        item={
+          itemToDelete
+            ? { id: String(itemToDelete.id), name: itemToDelete.name }
+            : null
+        }
+        isDeleting={mutations.deleteItem.isPending}
+        onClose={() => setItemToDelete(null)}
+        onConfirm={() => handleConfirmDeleteItem()}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,44 @@
+{
+  "timestamp": "2026-12-05T09:16:43.000Z",
+  "environment": "Production Preview (http://localhost:4173) + Live Backend (127.0.0.1:8080)",
+  "status": "PASSED",
+  "assignee": "Bharath | QA Automation, k6 Load & urqr-bridge Lead",
+  "baselineCommit": "467b72d",
+  "summary": {
+    "total": 22,
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0,
+    "projects": {
+      "POS-Counter-1366x768": { "passed": 11, "failed": 0, "durationSec": 9.7 },
+      "chromium": { "passed": 11, "failed": 0, "durationSec": 9.5 }
+    },
+    "bridgeGoTests": "passed (github.com/nelja/urqr-bridge, printer, ws)"
+  },
+  "suites": [
+    {
+      "spec": "tests/frontend-smoke.spec.ts",
+      "cases": 1,
+      "POS-Counter-1366x768": "PASS",
+      "chromium": "PASS"
+    },
+    {
+      "spec": "tests/pos-viewport.spec.ts",
+      "cases": 1,
+      "POS-Counter-1366x768": "PASS",
+      "chromium": "PASS"
+    },
+    {
+      "spec": "tests/screen1-login.spec.ts",
+      "cases": 4,
+      "POS-Counter-1366x768": "PASS",
+      "chromium": "PASS"
+    },
+    {
+      "spec": "tests/ui-primitives.spec.ts",
+      "cases": 5,
+      "POS-Counter-1366x768": "PASS",
+      "chromium": "PASS"
+    }
+  ]
+}

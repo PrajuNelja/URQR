@@ -1,0 +1,574 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
+import {
+  formatInr,
+  formatIstDate,
+  formatIstTime,
+  istDateRangeToUtcInstants,
+  type BackendOrderStatus,
+  type BackendPaymentStatus,
+  type OrderView,
+} from "../../pages/Table_Management/Types/Orders";
+import {
+  getOrdersErrorMessage,
+  useOrdersList,
+} from "../../pages/Table_Management/Components/Dashboard/useOrders";
+import { downloadDashboardOrdersCsv } from "./DashboardOrdersExport";
+import { DashboardOrdersTableRowsSkeleton } from "./DashboardSkeleton";
+
+interface DashboardOrdersTableProps {
+  from?: string;
+  to?: string;
+  onSelectOrder?: (orderId: string) => void;
+}
+
+type StatusFilterMode = "ALL" | BackendOrderStatus;
+
+interface FilterOption {
+  mode: StatusFilterMode;
+  label: string;
+  icon: string;
+}
+
+const filterOptions: FilterOption[] = [
+  { mode: "ALL", label: "All Statuses", icon: "select_all" },
+  { mode: "COMPLETED", label: "Completed", icon: "check_circle" },
+  { mode: "OPEN", label: "Open", icon: "pending" },
+  { mode: "CANCELLED", label: "Cancelled", icon: "cancel" },
+];
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+
+function getOrderStatusBadge(status: BackendOrderStatus) {
+  switch (status) {
+    case "COMPLETED":
+      return {
+        label: "Completed",
+        container: "bg-[#EEF3E8] border-[#3F6B3A]/20 text-[#3F6B3A]",
+        dot: "bg-[#3F6B3A]",
+      };
+    case "OPEN":
+      return {
+        label: "Open",
+        container: "bg-[#FAF3E6] border-[#8B5E3C]/25 text-[#8B5E3C]",
+        dot: "bg-[#8B5E3C]",
+      };
+    case "CANCELLED":
+      return {
+        label: "Cancelled",
+        container: "bg-[#F3EFE8] border-[#D9CDB8] text-[#5E5042]",
+        dot: "bg-[#5E5042]",
+      };
+  }
+}
+
+function getPaymentStatusBadge(paymentStatus: BackendPaymentStatus) {
+  switch (paymentStatus) {
+    case "PAID":
+      return { label: "Paid", dot: "#3F6B3A" };
+    case "PARTIAL":
+      return { label: "Partial", dot: "#8B5E3C" };
+    case "UNPAID":
+      return { label: "Unpaid", dot: "#B91C1C" };
+  }
+}
+
+const PAYMENT_METHOD_BADGE: Record<
+  PaymentMethod,
+  { label: PaymentMethod; container: string; dot: string }
+> = {
+  CASH: {
+    label: "CASH",
+    container: "bg-[#FAF3E6] border-[#D9CDB8] text-[#5C3D26]",
+    dot: "#A68B75",
+  },
+  UPI: {
+    label: "UPI",
+    container: "bg-[#EEF3E8] border-[#3F6B3A]/25 text-[#3F6B3A]",
+    dot: "#5C3D26",
+  },
+  CARD: {
+    label: "CARD",
+    container: "bg-[#F5EEE0] border-[#8B5E3C]/30 text-[#8B5E3C]",
+    dot: "#8B5E3C",
+  },
+};
+
+function resolveOrderPaymentMethod(raw?: string | null): PaymentMethod | null {
+  if (typeof raw !== "string") return null;
+  const parsed = PaymentMethodSchema.safeParse(raw.trim().toUpperCase());
+  return parsed.success ? parsed.data : null;
+}
+
+function summarizeItems(order: OrderView): string {
+  if (order.items.length === 0) return "No items";
+  const summary = order.items
+    .slice(0, 2)
+    .map((item) => `${item.quantity}x ${item.name}`)
+    .join(", ");
+  return order.items.length > 2
+    ? `${summary} +${order.items.length - 2} more`
+    : summary;
+}
+
+export function DashboardOrdersTable({
+  from,
+  to,
+  onSelectOrder,
+}: DashboardOrdersTableProps) {
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("ALL");
+  const rangeKey = `${from ?? ""}:${to ?? ""}`;
+  const [pageState, setPageState] = useState({ rangeKey, page: 0 });
+  const page = pageState.rangeKey === rangeKey ? pageState.page : 0;
+  const setPage = (updater: number | ((prev: number) => number)) => {
+    setPageState((prev) => {
+      const current = prev.rangeKey === rangeKey ? prev.page : 0;
+      const next = typeof updater === "function" ? updater(current) : updater;
+      return { rangeKey, page: next };
+    });
+  };
+  const [pageSize, setPageSize] = useState<number>(10);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const dropdownBtnRef = useRef<HTMLButtonElement>(null);
+
+  const utcRange = useMemo(
+    () => istDateRangeToUtcInstants(from, to),
+    [from, to],
+  );
+
+  const ordersQuery = useOrdersList({
+    page,
+    size: pageSize,
+    status: statusFilter === "ALL" ? undefined : statusFilter,
+    from: utcRange.from,
+    to: utcRange.to,
+  });
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        dropdownOpen &&
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node) &&
+        dropdownBtnRef.current &&
+        !dropdownBtnRef.current.contains(e.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("click", handleClickOutside);
+    return () => document.removeEventListener("click", handleClickOutside);
+  }, [dropdownOpen]);
+
+  const rawOrders = useMemo(
+    () => ordersQuery.data?.content ?? [],
+    [ordersQuery.data?.content],
+  );
+  const totalElements = ordersQuery.data?.totalElements ?? 0;
+  const totalPages = Math.max(1, ordersQuery.data?.totalPages ?? 1);
+  const currentPage = ordersQuery.data?.number ?? page;
+
+  const visibleOrders = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return rawOrders;
+    return rawOrders.filter((order) => {
+      const itemsText = order.items.map((item) => item.name).join(" ");
+      const haystack =
+        `${order.orderNumber} ${order.id} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [rawOrders, search]);
+
+  const handleExportCsv = () => {
+    const csvRows = visibleOrders.map((order) => {
+      const paymentMethod = resolveOrderPaymentMethod(order.paymentMethod);
+      const statusLabel = getPaymentStatusBadge(order.paymentStatus).label;
+      return {
+        id: order.id,
+        date: formatIstDate(order.createdAt),
+        time: formatIstTime(order.createdAt),
+        orderId: order.orderNumber,
+        items: summarizeItems(order),
+        beforeTax: formatInr(order.subtotal),
+        afterTax: formatInr(order.grandTotal),
+        paymentMode: paymentMethod ? `${statusLabel} (${paymentMethod})` : statusLabel,
+        status: getOrderStatusBadge(order.status).label,
+      };
+    });
+    downloadDashboardOrdersCsv(csvRows);
+  };
+
+  const rangeStart = totalElements > 0 ? currentPage * pageSize + 1 : 0;
+  const rangeEnd = Math.min((currentPage + 1) * pageSize, totalElements);
+
+  return (
+    <div className="bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl shadow-sm overflow-hidden mb-gutter-lg">
+      {/* Top Section Header */}
+      <div className="p-space-lg border-b border-[#E4D8C3] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <h3
+            className="text-xl font-bold text-[#3B2A1E]"
+            style={{ fontFamily: "Newsreader, Georgia, serif" }}
+          >
+            Order Details
+          </h3>
+          <span
+            id="ordersCountBadge"
+            className="px-2.5 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] font-ticket-mono text-xs font-bold text-[#8B5E3C]"
+            style={{ fontFamily: "'JetBrains Mono', monospace" }}
+          >
+            {totalElements === 1 ? "1 Order" : `${totalElements} Orders`}
+          </span>
+        </div>
+
+        <div className="flex items-center flex-wrap gap-2.5">
+          {/* Search + Status Filter Dropdown */}
+          <div className="relative flex items-center" id="orderSearchFilterWrapper">
+            <span className="material-symbols-outlined absolute left-space-md text-[#7A6A5A] text-[18px] pointer-events-none">
+              search
+            </span>
+            <input
+              id="orderSearchInput"
+              type="text"
+              aria-label="Search orders by Order ID or items"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by Order ID, Items..."
+              className="h-9 pl-9 pr-8 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] font-body-md text-xs text-[#3B2A1E] placeholder:text-[#7A6A5A] focus:outline-none focus:bg-[#FFFDF8] focus:border-[#8B5E3C] focus-visible:ring-2 focus-visible:ring-[#8B5E3C] transition-all w-64"
+            />
+            <button
+              ref={dropdownBtnRef}
+              id="orderFilterDropdownBtn"
+              type="button"
+              aria-label="Filter order statuses"
+              aria-expanded={dropdownOpen}
+              onClick={() => setDropdownOpen((open) => !open)}
+              className="absolute right-space-sm text-[#7A6A5A] hover:text-[#3B2A1E] flex items-center justify-center p-0.5 rounded cursor-pointer transition-colors"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                filter_list
+              </span>
+            </button>
+
+            {dropdownOpen && (
+              <div
+                ref={dropdownRef}
+                id="orderFilterDropdown"
+                className="absolute top-full right-0 mt-2 z-50 p-1.5 flex flex-col gap-1 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl shadow-[0_10px_25px_-5px_rgba(59,42,30,0.18)] min-w-[200px]"
+              >
+                {filterOptions.map((opt) => {
+                  const isSelected = statusFilter === opt.mode;
+                  return (
+                    <button
+                      key={opt.mode}
+                      type="button"
+                      data-mode={opt.mode}
+                      onClick={() => {
+                        setStatusFilter(opt.mode);
+                        setPage(0);
+                        setDropdownOpen(false);
+                      }}
+                      className={`order-filter-item w-full flex items-center justify-between px-3.5 py-2 rounded-lg text-xs transition-all cursor-pointer text-left ${
+                        isSelected
+                          ? "bg-[#3B2A1E] text-[#FFFFFF] font-semibold shadow-sm"
+                          : "text-[#3B2A1E] hover:bg-[#FAF3E6] font-medium"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`material-symbols-outlined text-[17px] ${
+                            isSelected ? "text-white" : "text-[#7A6A5A]"
+                          }`}
+                        >
+                          {opt.icon}
+                        </span>
+                        <span>{opt.label}</span>
+                      </div>
+                      {isSelected && (
+                        <span className="material-symbols-outlined text-[15px] check-mark">
+                          check
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Export CSV button */}
+          <button
+            type="button"
+            disabled={visibleOrders.length === 0}
+            onClick={handleExportCsv}
+            className="h-9 px-space-md bg-[#5C3D26] hover:bg-[#3B2A1E] text-[#FFFFFF] font-label-md text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <span className="material-symbols-outlined text-[16px]">download</span>
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Orders Table */}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead className="bg-[#FAF3E6] text-[#7A6A5A] font-label-sm text-[11px] uppercase tracking-wider border-b border-[#E4D8C3]">
+            <tr>
+              <th className="py-3 px-space-md font-bold">Date (IST)</th>
+              <th className="py-3 px-space-md font-bold">Time (IST)</th>
+              <th className="py-3 px-space-md font-bold">Order ID</th>
+              <th className="py-3 px-space-md font-bold">Items</th>
+              <th className="py-3 px-space-md font-bold text-right">Before Tax</th>
+              <th className="py-3 px-space-md font-bold text-right">After Tax</th>
+              <th className="py-3 px-space-md font-bold">Payment</th>
+              <th className="py-3 px-space-md font-bold text-center">Status</th>
+              <th className="py-3 px-space-md font-bold text-center">Refund Status</th>
+              <th className="py-3 px-space-md font-bold text-center">Action</th>
+            </tr>
+          </thead>
+          <tbody
+            id="orderTableBody"
+            className="divide-y divide-[#E4D8C3]/60 text-xs font-body-md text-[#3B2A1E]"
+          >
+            {ordersQuery.isPending ? (
+              <DashboardOrdersTableRowsSkeleton rows={Math.min(pageSize, 10)} />
+            ) : ordersQuery.isError ? (
+              <tr id="orderErrorStateRow">
+                <td className="py-8 px-space-md text-center" colSpan={10}>
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <span className="material-symbols-outlined text-3xl text-[#B91C1C]">
+                      error_outline
+                    </span>
+                    <span className="text-sm font-semibold text-[#B91C1C]">
+                      {getOrdersErrorMessage(ordersQuery.error)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void ordersQuery.refetch()}
+                      className="mt-1 px-4 py-1.5 bg-[#5C3D26] text-white text-xs font-bold rounded-lg shadow-sm cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ) : visibleOrders.length === 0 ? (
+              <tr id="orderEmptyStateRow">
+                <td className="py-8 px-space-md text-center" colSpan={10}>
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <span className="material-symbols-outlined text-3xl text-[#7A6A5A]/70">
+                      search_off
+                    </span>
+                    <span className="text-sm font-semibold text-[#7A6A5A]">
+                      No orders found.
+                    </span>
+                    <span className="text-xs text-[#7A6A5A]/60">
+                      Try clearing the search query or switching status filter to &apos;All Statuses&apos;.
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              visibleOrders.map((order) => {
+                const isCancelled = order.status === "CANCELLED";
+                const statusBadge = getOrderStatusBadge(order.status);
+                const paymentMethod = resolveOrderPaymentMethod(order.paymentMethod);
+                const methodBadge = paymentMethod
+                  ? PAYMENT_METHOD_BADGE[paymentMethod]
+                  : null;
+                return (
+                  <tr
+                    key={order.id}
+                    data-order-id={order.id}
+                    data-status={order.status}
+                    onClick={() => onSelectOrder?.(order.id)}
+                    className={`order-table-row hover:bg-[#FAF3E6]/60 transition-colors cursor-pointer ${
+                      isCancelled ? "bg-[#FAF3E6]/35" : ""
+                    }`}
+                  >
+                    <td className="py-3 px-space-md whitespace-nowrap font-medium">
+                      {formatIstDate(order.createdAt)}
+                    </td>
+                    <td className="py-3 px-space-md whitespace-nowrap text-[#7A6A5A]">
+                      {formatIstTime(order.createdAt)}
+                    </td>
+                    <td
+                      className={`py-3 px-space-md whitespace-nowrap font-ticket-mono font-bold ${
+                        isCancelled ? "text-[#5E5042]" : "text-[#5C3D26]"
+                      }`}
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {order.orderNumber}
+                    </td>
+                    <td
+                      className={`py-3 px-space-md font-medium ${
+                        isCancelled ? "text-[#5E5042]" : "text-[#3B2A1E]"
+                      }`}
+                    >
+                      {summarizeItems(order)}
+                    </td>
+                    <td
+                      className={`py-3 px-space-md whitespace-nowrap text-right font-ticket-mono tabular-nums ${
+                        isCancelled
+                          ? "line-through text-[#5E5042]"
+                          : "text-[#7A6A5A]"
+                      }`}
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(order.subtotal)}
+                    </td>
+                    <td
+                      data-testid={`order-grand-total-${order.id}`}
+                      className={`py-3 px-space-md whitespace-nowrap text-right font-ticket-mono font-bold tabular-nums ${
+                        isCancelled
+                          ? "line-through text-[#5E5042]"
+                          : "text-[#3B2A1E]"
+                      }`}
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(order.grandTotal)}
+                    </td>
+                    <td className="py-3 px-space-md whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        {methodBadge && (
+                          <span
+                            className={`inline-flex items-center gap-space-xs px-2 py-0.5 rounded border text-[11px] font-bold tracking-wide shrink-0 whitespace-nowrap ${methodBadge.container}`}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: methodBadge.dot }}
+                            />
+                            {methodBadge.label}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3 px-space-md whitespace-nowrap text-center">
+                      <span
+                        data-testid={`order-status-badge-${order.id}`}
+                        title={isCancelled && order.cancelReason ? order.cancelReason : undefined}
+                        className={`inline-flex items-center gap-space-xs px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 whitespace-nowrap ${statusBadge.container}`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusBadge.dot}`}
+                        />
+                        {statusBadge.label}
+                      </span>
+                    </td>
+                    <td className="py-3 px-space-md whitespace-nowrap text-center">
+                      {isCancelled ? (
+                        <span
+                          data-testid={`order-refund-status-${order.id}`}
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 whitespace-nowrap ${
+                            order.paymentStatus === "PAID"
+                              ? "bg-[#EAF3EA] text-[#2F5B2B] border-[#BBD6BB]"
+                              : "bg-[#FAF3E6] text-[#5E5042] border-[#E4D8C3]"
+                          }`}
+                        >
+                          {order.paymentStatus === "PAID" ? "Refunded" : "Not Paid"}
+                        </span>
+                      ) : (
+                        <span className="text-[#7A6A5A]">—</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-space-md whitespace-nowrap text-center">
+                      <button
+                        type="button"
+                        data-order-id={order.id}
+                        aria-label={`View order ${order.orderNumber}`}
+                        title="View Order Check"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectOrder?.(order.id);
+                        }}
+                        className="view-order-btn w-7 h-7 rounded hover:bg-[#FAF3E6] text-[#7A6A5A] hover:text-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">
+                          visibility
+                        </span>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Pagination Footer */}
+      <div className="p-space-md border-t border-[#E4D8C3] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#7A6A5A]">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div>
+            Showing{" "}
+            <span className="font-bold text-[#3B2A1E]" id="paginationShowingRange">
+              {totalElements > 0 ? `${rangeStart}–${rangeEnd}` : "0"}
+            </span>{" "}
+            of{" "}
+            <span className="font-bold text-[#3B2A1E]" id="paginationTotalCount">
+              {totalElements}
+            </span>{" "}
+            recorded transactions
+          </div>
+          <label className="flex items-center gap-1.5">
+            <span>Rows:</span>
+            <select
+              aria-label="Rows per page"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(0);
+              }}
+              className="h-7 px-2 rounded border border-[#E4D8C3] bg-[#FAF3E6] text-[#3B2A1E] font-semibold text-xs cursor-pointer"
+            >
+              {PAGE_SIZE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={currentPage <= 0}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
+          >
+            Previous
+          </button>
+          {Array.from({ length: totalPages }, (_, i) => i).map((pageIndex) => {
+            const isActive = pageIndex === currentPage;
+            return (
+              <button
+                key={pageIndex}
+                type="button"
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => setPage(pageIndex)}
+                className={`w-7 h-7 rounded text-xs transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C] ${
+                  isActive
+                    ? "bg-[#5C3D26] text-[#FFFFFF] font-bold shadow-sm"
+                    : "border border-[#E4D8C3] bg-[#FFFDF8] hover:bg-[#FAF3E6] text-[#3B2A1E] font-semibold"
+                }`}
+              >
+                {pageIndex + 1}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            disabled={currentPage + 1 >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            className="px-2.5 py-1 rounded border border-[#E4D8C3] bg-[#FAF3E6] hover:bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#3B2A1E] transition-colors cursor-pointer text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

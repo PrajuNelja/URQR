@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="UPI Newman Test." tests="10" time="1.203">
+  <testsuite name="00 - Manager Login." id="e0c94188-68f9-4d4e-9844-ccfd24adce89" timestamp="2026-12-03T06:23:55.273Z" tests="4" failures="0" errors="0" time="0.289">
+    <testcase name="Status code is 200 OK" time="0.289" classname="00ManagerLogin"/>
+    <testcase name="Access and refresh tokens issued" time="0.289" classname="00ManagerLogin"/>
+    <testcase name="JWT has 3-part RS256 structure" time="0.289" classname="00ManagerLogin"/>
+    <testcase name="Manager role and hotelId returned" time="0.289" classname="00ManagerLogin"/>
+  </testsuite>
+  <testsuite name="01 - Fetch Menu Item." id="68887c98-eafb-4519-93fb-e31d7fb6330a" timestamp="2026-12-03T06:23:55.273Z" tests="3" failures="0" errors="0" time="0.080">
+    <testcase name="Status code is 200 OK" time="0.080" classname="01FetchMenuItem"/>
+    <testcase name="Menu items array is non-empty" time="0.080" classname="01FetchMenuItem"/>
+    <testcase name="Item has BusinessId, categoryName, price, and GST fields" time="0.080" classname="01FetchMenuItem"/>
+  </testsuite>
+  <testsuite name="02 - Daily Sales Baseline." id="03b0d6a4-5032-430f-a1a0-6fb66bbbd5fe" timestamp="2026-12-03T06:23:55.273Z" tests="1" failures="0" errors="0" time="0.063">
+    <testcase name="Daily sales baseline returns 200" time="0.063" classname="02DailySalesBaseline"/>
+  </testsuite>
+  <testsuite name="03 - Create UPI Order" id="80ed42da-e4a7-4723-9a75-903cdb4c2784" timestamp="2026-12-03T06:23:55.273Z" tests="4" failures="0" errors="0" time="0.179">
+    <testcase name="Status code is 201 Created" time="0.179" classname="03CreateUpiOrder"/>
+    <testcase name="Order ID and order number are valid" time="0.179" classname="03CreateUpiOrder"/>
+    <testcase name="Order is completed and paid" time="0.179" classname="03CreateUpiOrder"/>
+    <testcase name="UPI does not open cash drawer" time="0.179" classname="03CreateUpiOrder"/>
+  </testsuite>
+  <testsuite name="04 - Verify UPI Order Receipt" id="b106e958-f0f9-4419-98a7-e7f535937012" timestamp="2026-12-03T06:23:55.273Z" tests="6" failures="0" errors="0" time="0.073">
+    <testcase name="Receipt status is 200 OK" time="0.073" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt number is valid" time="0.073" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt belongs to created UPI order" time="0.073" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt payment method is UPI" time="0.073" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="UPI does not open cash drawer" time="0.073" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt contains hotel and item details" time="0.073" classname="04VerifyUpiOrderReceipt"/>
+  </testsuite>
+  <testsuite name="03 - Create CASH Order." id="3ecad43e-45fe-4f6a-b9db-a53e7e5e4fcb" timestamp="2026-12-03T06:23:55.273Z" tests="2" failures="0" errors="0" time="0.179">
+    <testcase name="CASH order returns 201" time="0.179" classname="03CreateCashOrder"/>
+    <testcase name="CASH order has valid ID" time="0.179" classname="03CreateCashOrder"/>
+  </testsuite>
+  <testsuite name="03 - Create CARD Order" id="bedc9d9e-6ec1-4102-9824-2decb51001f3" timestamp="2026-12-03T06:23:55.273Z" tests="5" failures="0" errors="0" time="0.179">
+    <testcase name="CARD order returns 201 Created" time="0.179" classname="03CreateCardOrder"/>
+    <testcase name="CARD order has valid ID" time="0.179" classname="03CreateCardOrder"/>
+    <testcase name="CARD order number is valid" time="0.179" classname="03CreateCardOrder"/>
+    <testcase name="CARD order is paid" time="0.179" classname="03CreateCardOrder"/>
+    <testcase name="CARD does not open cash drawer" time="0.179" classname="03CreateCardOrder"/>
+  </testsuite>
+  <testsuite name="04 - Verify CARD Order Receipt" id="746e5af0-0a7f-4eb1-8b56-9796f87e78e0" timestamp="2026-12-03T06:23:55.273Z" tests="6" failures="0" errors="0" time="0.072">
+    <testcase name="CARD receipt returns 200 OK" time="0.072" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt number is valid" time="0.072" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt belongs to CARD order" time="0.072" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt payment method is CARD" time="0.072" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="CARD does not open cash drawer" time="0.072" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt contains items" time="0.072" classname="04VerifyCardOrderReceipt"/>
+  </testsuite>
+  <testsuite name="05 - Create Order Invalid Payment Method" id="da692147-74db-4b9d-b8c8-9f8410413d65" timestamp="2026-12-03T06:23:55.273Z" tests="2" failures="0" errors="0" time="0.028">
+    <testcase name="Invalid payment method returns 400" time="0.028" classname="05CreateOrderInvalidPaymentMethod"/>
+    <testcase name="Invalid payment method is rejected" time="0.028" classname="05CreateOrderInvalidPaymentMethod"/>
+  </testsuite>
+  <testsuite name="05 - Verify Daily Sales Multi Payment" id="ba0ab736-8d92-4c9c-a0ef-e9ee4f597082" timestamp="2026-12-03T06:23:55.273Z" tests="6" failures="0" errors="0" time="0.061">
+    <testcase name="Daily sales report returns 200" time="0.061" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="Report has correct business date and currency" time="0.061" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="CASH bucket includes the new CASH order" time="0.061" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="UPI bucket is present and valid" time="0.061" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="CARD bucket is present and valid" time="0.061" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="Payment buckets sum to total payments" time="0.061" classname="05VerifyDailySalesMultiPayment"/>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,166 @@
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import axios from "axios";
+import { z } from "zod";
+
+import { apiClient } from "../../../lib/apiClient";
+import { useAuthStore } from "../../../lib/authStore";
+import type { BackendAuthResponse, LoginFeedback } from "../Types/Login.types";
+
+
+// ---------------------------------------------
+// LOGIN VALIDATION (Matches @urqr/types)
+// ---------------------------------------------
+const LoginFormSchema = z.object({
+  username: z.string().trim().min(1, "Enter your username."),
+  password: z.string().min(4, "Password must be at least 4 characters."),
+});
+
+export type LoginFormValues = z.infer<typeof LoginFormSchema>;
+
+// ---------------------------------------------
+// MANAGER LOGIN HOOK (Day 3 Final)
+// ---------------------------------------------
+export const useManagerLogin = () => {
+  const navigate = useNavigate();
+  
+  // Grab the redirect URL from TanStack Router (Day 3 Afternoon Task 2)
+  const search = useSearch({ strict: false }) as { redirect?: string };
+
+  const setAuth = useAuthStore((state) => state.setAuth);
+
+  const [feedback, setFeedback] = useState<LoginFeedback>({
+    isOpen: false,
+    type: "error",
+    message: "",
+  });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const form = useForm<LoginFormValues>({
+    resolver: zodResolver(LoginFormSchema),
+    defaultValues: {
+      username: "",
+      password: "",
+    },
+    mode: "onSubmit",
+  });
+
+  const dismissFeedback = () => {
+    setFeedback((previous) => ({
+      ...previous,
+      isOpen: false,
+    }));
+  };
+
+  const onSubmit = form.handleSubmit(async (data) => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setFeedback({
+        isOpen: true,
+        type: "error",
+        message: "You are currently offline, Please try again",
+      });
+      return;
+    }
+
+    setIsSubmitting(true);
+    dismissFeedback();
+
+    try {
+      // Day 3 Task 1: Live Backend Endpoint
+      const trimmedUsername = data.username.trim();
+      const response = await apiClient.post<BackendAuthResponse>(
+        "/auth/login",
+        {
+          username: trimmedUsername,
+          password: data.password,
+        }
+      );
+
+      const { accessToken, refreshToken, username: responseUsername } = response.data;
+      const username = responseUsername || trimmedUsername;
+
+      // Day 3 Task 2 & 3: Parse JWT and store securely in Zustand
+      setAuth(accessToken, refreshToken);
+
+      setFeedback({
+        isOpen: true,
+        type: "success",
+        message: `Welcome, ${username}. Opening register…`,
+      });
+
+      // Keep isSubmitting = true and spin for ~1.4 seconds before navigating
+      await new Promise((resolve) => setTimeout(resolve, 1400));
+      void navigate({ to: search.redirect || "/pos/billing" });
+      
+    } catch (err: unknown) {
+      let errorMessage = "Unable to connect to authentication server.";
+
+      if (axios.isAxiosError(err)) {
+        const status = err.response?.status;
+        const responseData = err.response?.data as { message?: string; code?: string } | undefined;
+        const serverMessage = responseData?.message ? String(responseData.message) : "";
+        const serverCode = responseData?.code ? String(responseData.code) : "";
+
+        if (status === 423 || serverCode === "ACCOUNT_LOCKED" || /lock/i.test(serverMessage)) {
+          errorMessage = "Account is locked. Please contact your system administrator.";
+          form.setValue("password", "", {
+            shouldValidate: false,
+            shouldDirty: false,
+            shouldTouch: false,
+          });
+        } else if (status === 403 || serverCode === "ACCOUNT_DISABLED" || /disabled|inactive/i.test(serverMessage)) {
+          errorMessage = "Account is disabled. Please contact your manager.";
+          form.setValue("password", "", {
+            shouldValidate: false,
+            shouldDirty: false,
+            shouldTouch: false,
+          });
+        } else if (status === 429) {
+          errorMessage = "Too many failed login attempts. Please try again later.";
+        } else if (status === 401) {
+          errorMessage =
+            serverMessage && !/invalid credentials/i.test(serverMessage)
+              ? serverMessage
+              : "Unable to sign in. Check your credentials and try again.";
+          form.setValue("password", "", {
+            shouldValidate: false,
+            shouldDirty: false,
+            shouldTouch: false,
+          });
+        } else if (serverMessage) {
+          errorMessage = serverMessage;
+        } else if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          errorMessage = "You are currently offline, Please try again";
+        } else if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT" || status === 504) {
+          errorMessage = "Connection timed out. Please try again.";
+        } else if (status === 502 || status === 503) {
+          errorMessage = "Service unavailable. Please try again shortly.";
+        } else if (status && status >= 500) {
+          errorMessage = "Server error. Please try again later.";
+        } else if (!err.response) {
+          errorMessage = "Cannot reach server. Please check your connection.";
+        }
+      }
+
+      setIsSubmitting(false);
+
+      setFeedback({
+        isOpen: true,
+        type: "error",
+        message: errorMessage,
+      });
+    }
+  });
+
+  return {
+    form,
+    feedback,
+    isSubmitting,
+    onSubmit,
+    dismissFeedback,
+    setFeedback, // 👈 ADDED THIS LINE HERE
+  };
+};
