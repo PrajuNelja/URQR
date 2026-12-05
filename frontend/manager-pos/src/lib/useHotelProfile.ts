@@ -21,7 +21,7 @@ export function useHotelProfile() {
       return res.data;
     },
     staleTime: 1000 * 60 * 30,
-    enabled: !!tenantId,
+    enabled: !!tenantId && (typeof navigator === "undefined" || navigator.onLine),
   });
 
   return {

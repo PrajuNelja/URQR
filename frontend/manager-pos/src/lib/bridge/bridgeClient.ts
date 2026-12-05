@@ -886,7 +886,8 @@ export class BridgeWebSocketClient {
   private scheduleReconnect(): void {
     if (
       this.reconnectTimer !== null ||
-      this.isExplicitlyClosed
+      this.isExplicitlyClosed ||
+      (typeof navigator !== "undefined" && !navigator.onLine)
     ) {
       return;
     }
@@ -900,7 +901,7 @@ export class BridgeWebSocketClient {
 
       void this.connect().catch(
         (error: unknown) => {
-          console.error(
+          console.warn(
             "Could not reconnect to URQR-Bridge",
             error,
           );

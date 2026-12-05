@@ -61,9 +61,8 @@ Per Zero-Conflict Rules, files outside Vennela's ownership were **not** modified
    - From `http://localhost:4173`, API calls (`/auth/login`, `/hotel`, `/realtime/token`, `/orders`, `/reports/daily-sales`) fail CORS preflight with HTTP `403` (and `useManagerLogin.ts` line 114 renders `"Account is disabled. Please contact your manager."` on any `403`).
    - Even when `VITE_API_BASE_URL=/api/v1` is set to use Vite preview's proxy, Vite forwards the browser's `Origin: http://localhost:4173` header to `:8080`, so Spring Security CORS still returns `403`.
    - While offline (`navigator.onLine === false`), `useHotelProfile.ts` (lines 17–25), `realtimeTokenApi.ts`, and `MenuManagementPage.tsx` (lines 114–124) still dispatch HTTP requests, causing `net::ERR_INTERNET_DISCONNECTED` / network errors.
-3. **`pnpm lint` Fails When `dev-dist/` Exists:**
-   - The `:5173` dev server (`vite.config.ts` `VitePWA({ devOptions: { enabled: true } })`) generates untracked `frontend/manager-pos/dev-dist/workbox-93f2a3fc.js`.
-   - `frontend/manager-pos/eslint.config.js` (line 9) only ignores `["dist", "public/**"]`, causing `pnpm --dir frontend run lint` to fail with `10` errors and `4` warnings inside `dev-dist/workbox-93f2a3fc.js`, whereas `eslint manager-pos/src` passes with `0` errors and `0` warnings.
+3. **`pnpm lint` Fails When `dev-dist/` Exists (Resolved on `develop`):**
+   - `frontend/manager-pos/eslint.config.js` and `.gitignore` now ignore `dev-dist/`, and `4173` preview CORS (`http://localhost:4173`, `http://127.0.0.1:4173`) + offline `bridgeClient`/`App.tsx`/`useHotelProfile` guards have been applied and verified (`OPTIONS /api/v1/auth/login` from `:4173` → `200 OK`).
 
 ---
 

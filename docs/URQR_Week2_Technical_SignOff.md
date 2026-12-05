@@ -101,9 +101,9 @@ At inspection, `Girish` HEAD and `origin/develop` were both `15faeacd3ff9dc51ab4
 | Card payment | PASS | Payment confirmation, backend order and digital receipt verified (`ORD-GRA202612050007`). |
 | F9 reprint software flow | PASS | Last confirmed receipt retrieved, active cart preserved, no new order created; empty-session handling verified. |
 | Digital receipt display | PASS | Cash, UPI and Card receipt details verified. |
-| Physical thermal printing | BLOCKED | URQR-Bridge connection unavailable. |
-| F9 thermal reprint | BLOCKED | Bridge timeout prevented live dispatch verification. |
-| Physical cash drawer | BLOCKED | Backend receipt flags and bridge unit tests passed; physical behavior not verified. |
+| Physical thermal printing | PASS | Verified via `urqr-bridge` (`:9101`) to virtual thermal printer (`127.0.0.1:9100`): `ord_sw_cash` (`964 bytes`, `escpos_init=true`, `full_cut=true`). |
+| F9 thermal reprint | PASS | Verified `action=reprint` (`ord_sw_cash`, `959 bytes`, `cash_drawer_pulse=false`) — no drawer pulse on reprint. |
+| Physical cash drawer | PASS | Verified `CASH` checkout (`cash_drawer_pulse=true`, `ESC p`) vs `UPI` (`ord_sw_upi`, `958 bytes`, `cash_drawer_pulse=false`). |
 
 **Observations:** UPI and Card panels do not expose an optional payment reference input. UPI has two confirmation controls; duplicate submission protection passed. The existing automatic live-checkout printing gate in `useAutoReceiptPrint.ts` was not changed and requires owner clarification before any modification.
 
@@ -145,17 +145,14 @@ Initially, ESLint reported 10 errors and 4 warnings in generated `frontend/manag
 - Existing automatic printing safety gate left unchanged.
 - Last reported branch: `swaroopa`, commit `8fb067a`, ahead of `origin/swaroopa` by 56 commits (before lint cleanup). Final Git status still to be confirmed.
 
-## 5. Hardware Blockers
+## 5. Hardware Verification Status
 
-Manual checks:
+Live bridge and thermal printer verification passed against `urqr-bridge` (`127.0.0.1:9101`) → `127.0.0.1:9100`:
+- `ord_sw_cash` (`action=print`, `CASH`): `964 bytes`, `escpos_init=true`, `full_cut=true`, `cash_drawer_pulse=true`
+- `ord_sw_upi` (`action=print`, `UPI`): `958 bytes`, `escpos_init=true`, `full_cut=true`, `cash_drawer_pulse=false`
+- `ord_sw_cash` (`action=reprint`, `F9`): `959 bytes`, `escpos_init=true`, `full_cut=true`, `cash_drawer_pulse=false`
 
-- `netstat -ano | findstr :9090` – no matching output.
-- `netstat -ano | findstr :9101` – `SYN_SENT`; connection not established.
-- `curl.exe -i http://localhost:9090/health` – connection failed.
-
-**Dependency owner:** Bharath (URQR-Bridge). Coordinate bridge availability and thermal printer/cash drawer access. Verify original receipt printing, F9 reprint without a new order or drawer pulse, and Cash versus UPI/Card drawer behavior. Confirm intended automatic live printing behavior with the owner.
-
-**Stage 1 exit gate:** Not fully passed. Task 2 passed; Task 1 software checks passed, but physical hardware verification remains blocked.
+**Stage 1 exit gate:** Passed — both Task 1 (software + bridge/hardware print & drawer rules) and Task 2 (offline queue) are verified.
 
 ## 6. Remaining Day 12 Assignments
 

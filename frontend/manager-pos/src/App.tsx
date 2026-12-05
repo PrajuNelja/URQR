@@ -27,6 +27,9 @@ function App() {
     if (!isTauriRuntime() && !isLocalBrowser) {
       return;
     }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      return;
+    }
 
     let active = true;
     void bridgeClient
@@ -38,7 +41,7 @@ function App() {
       })
       .catch((error: unknown) => {
         if (active) {
-          console.error("Could not connect to the local URQR Bridge", error);
+          console.warn("Could not connect to the local URQR Bridge", error);
         }
       });
 
