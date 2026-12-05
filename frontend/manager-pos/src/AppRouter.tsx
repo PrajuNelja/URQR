@@ -26,9 +26,6 @@ const LazyDashboard = lazy(
 const LazyMenuManagementPage = lazy(
   () => import("./pages/Table_Management/Components/MenuManagement/MenuManagementPage"),
 );
-const LazyShowcase = lazy(
-  () => import("./components/Showcase/Showcase"),
-);
 
 function ShowcaseRouteView() {
   return (
@@ -81,14 +78,6 @@ function BillingRouteView() {
       }
     >
       <LazyBilling />
-    </Suspense>
-  );
-}
-
-function ShowcaseRouteView() {
-  return (
-    <Suspense fallback={<div className="min-h-screen w-full bg-bg" />}>
-      <LazyShowcase />
     </Suspense>
   );
 }
