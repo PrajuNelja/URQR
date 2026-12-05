@@ -52,7 +52,10 @@ func GSBarcodeCode128(data string) []byte {
 	// Code128 requires subset prefix: '{B' (0x7B 0x42) selects Code Set B (alphanumeric)
 	prefix := []byte{0x7B, 0x42}
 	payload := append(prefix, []byte(data)...)
-	
+	if len(payload) > 255 {
+		payload = payload[:255]
+	}
+
 	cmd := []byte{GS, 0x6B, byte(BarcodeCode128), byte(len(payload))}
 	return append(cmd, payload...)
 }

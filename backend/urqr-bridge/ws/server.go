@@ -115,7 +115,14 @@ func (s *Server) Addr() string {
 // Stop gracefully terminates the WebSocket server and disconnects clients.
 func (s *Server) Stop(ctx context.Context) error {
 	s.clientMu.Lock()
+	conns := make([]*websocket.Conn, 0, len(s.clients))
 	for conn := range s.clients {
+		conns = append(conns, conn)
+	}
+	s.clients = make(map[*websocket.Conn]bool)
+	s.clientMu.Unlock()
+
+	for _, conn := range conns {
 		_ = conn.WriteControl(
 			websocket.CloseMessage,
 			websocket.FormatCloseMessage(websocket.CloseNormalClosure, "server shutdown"),
@@ -123,8 +130,6 @@ func (s *Server) Stop(ctx context.Context) error {
 		)
 		_ = conn.Close()
 	}
-	s.clients = make(map[*websocket.Conn]bool)
-	s.clientMu.Unlock()
 
 	if s.server != nil {
 		return s.server.Shutdown(ctx)
@@ -134,24 +139,37 @@ func (s *Server) Stop(ctx context.Context) error {
 
 // BroadcastStatus publishes a printer status event to all connected WebSocket clients.
 func (s *Server) BroadcastStatus(status, message string) {
-	s.clientMu.Lock()
-	s.lastState = status
 	event := NewStatusEvent(status, message)
 	data, err := json.Marshal(event)
+
+	s.clientMu.Lock()
+	s.lastState = status
 	if err != nil {
 		s.clientMu.Unlock()
 		return
 	}
-
+	conns := make([]*websocket.Conn, 0, len(s.clients))
 	for conn := range s.clients {
+		conns = append(conns, conn)
+	}
+	s.clientMu.Unlock()
+
+	var failed []*websocket.Conn
+	for _, conn := range conns {
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
 		if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
 			s.logger.Printf("[ws-bridge] Broadcast failed to client: %v", err)
 			_ = conn.Close()
-			delete(s.clients, conn)
+			failed = append(failed, conn)
 		}
 	}
-	s.clientMu.Unlock()
+	if len(failed) > 0 {
+		s.clientMu.Lock()
+		for _, conn := range failed {
+			delete(s.clients, conn)
+		}
+		s.clientMu.Unlock()
+	}
 }
 
 // SetPrinter dynamically updates the printer handle.
@@ -224,10 +242,13 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 		Action string `json:"action"`
 	}
 	if err := json.Unmarshal(message, &probe); err == nil && probe.Action == "ping" {
+		s.clientMu.Lock()
+		status := s.lastState
+		s.clientMu.Unlock()
 		_ = conn.WriteJSON(map[string]any{
 			"event":     "pong",
 			"timestamp": time.Now().UnixMilli(),
-			"status":    s.lastState,
+			"status":    status,
 		})
 		return
 	}
@@ -312,11 +333,16 @@ func shouldPulseCashDrawer(req *PrintRequest) bool {
 
 // handleHTTPStatus returns an immediate JSON health status.
 func (s *Server) handleHTTPStatus(w http.ResponseWriter, _ *http.Request) {
+	s.clientMu.Lock()
+	status := s.lastState
+	activeClients := len(s.clients)
+	s.clientMu.Unlock()
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"service":       "urqr-bridge-ws",
-		"status":        s.lastState,
-		"activeClients": len(s.clients),
+		"status":        status,
+		"activeClients": activeClients,
 	})
 }
