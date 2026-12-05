@@ -1,7 +1,12 @@
 import socket
 import os
 import threading
+import uuid
 from datetime import datetime
+
+MAX_CAPTURE_BYTES = 10 * 1024 * 1024
+MAX_CLIENT_THREADS = 16
+CLIENT_SEMAPHORE = threading.BoundedSemaphore(MAX_CLIENT_THREADS)
 
 # URQR Platform — Phase 1 Standalone Manager POS
 # Bharath | QA Automation & Hardware Lead
@@ -61,12 +66,12 @@ def decode_escpos(data: bytes):
     print("Printable Text:", data.decode("cp437", errors="replace").strip())
 
 
-def handle_client(conn, address):
+def handle_client(conn, address, semaphore=None):
     print(f"\n[PRINTER-SIM] Connection accepted from: {address}")
     conn.settimeout(30.0)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    capture_path = os.path.join(CAPTURE_DIR, f"print_{timestamp}.bin")
+    capture_path = os.path.join(CAPTURE_DIR, f"print_{timestamp}_{uuid.uuid4().hex[:6]}.bin")
     log_path = os.path.join(LOG_DIR, "printer.log")
 
     total_bytes = 0
@@ -76,6 +81,10 @@ def handle_client(conn, address):
             while True:
                 data = conn.recv(BUFFER_SIZE)
                 if not data:
+                    break
+
+                if total_bytes + len(data) > MAX_CAPTURE_BYTES:
+                    print(f"[PRINTER-SIM] Max capture size exceeded for {address}; closing")
                     break
 
                 capture.write(data)
@@ -101,6 +110,8 @@ def handle_client(conn, address):
             conn.close()
         except Exception:
             pass
+        if semaphore is not None:
+            semaphore.release()
         print(f"[PRINTER-SIM] Connection closed: {address}")
 
 
@@ -125,9 +136,16 @@ def start_printer(ready_event=None):
 
         while True:
             conn, address = server.accept()
+            if not CLIENT_SEMAPHORE.acquire(blocking=False):
+                print(f"[PRINTER-SIM] Too many concurrent connections; rejecting {address}")
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                continue
             client_thread = threading.Thread(
                 target=handle_client,
-                args=(conn, address),
+                args=(conn, address, CLIENT_SEMAPHORE),
                 daemon=True,
             )
             client_thread.start()

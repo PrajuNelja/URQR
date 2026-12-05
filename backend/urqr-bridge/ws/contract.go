@@ -8,6 +8,7 @@ package ws
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/nelja/urqr-bridge/printer"
@@ -92,6 +93,17 @@ func (r *PrintRequest) Validate() error {
 	}
 	if len(r.Items) == 0 {
 		return errors.New("cannot print empty order items")
+	}
+	for i, it := range r.Items {
+		if it.Quantity <= 0 {
+			return fmt.Errorf("item %d has invalid quantity %d", i, it.Quantity)
+		}
+		if it.UnitPrice < 0 || it.TotalPrice < 0 {
+			return fmt.Errorf("item %d has negative price", i)
+		}
+	}
+	if r.Totals.GrandTotal < 0 {
+		return errors.New("negative grand total in print request")
 	}
 	return nil
 }
