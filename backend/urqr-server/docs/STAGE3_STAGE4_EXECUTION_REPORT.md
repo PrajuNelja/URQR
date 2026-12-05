@@ -1,8 +1,35 @@
-# Stage 3 and Stage 4 Execution Report
+﻿# Day 12 Execution Report - Stages 1, 3 and 4
 
 **Date:** 2026-12-04
 **Release:** `v0.2.0`
 **Release commit:** `3d3939c9df6a9d96319dc4095d215d767d2260c2` (`ci: run release checks for v0.2.0`)
+
+## Stage 1 - Live verification and merge-gate precheck
+
+**Run date:** 2026-12-05
+**Target:** local API at http://localhost:8080
+
+### Live RLS and authorization checks
+
+- The API health endpoint returned HTTP 200 with status UP.
+- Hotel A and Hotel B category and order lists returned HTTP 200. A Hotel A category and order were absent from Hotel B's lists; direct reads by Hotel B returned HTTP 404.
+- Daily sales for 2026-12-04 were tenant-scoped: Hotel A returned 1424.98; Hotel B returned 0.
+- An anonymous request and a signed, expired Hotel A access token returned HTTP 401. A PLATFORM_ADMIN token calling the manager-only menu endpoint returned HTTP 403.
+- The checked 401, 403, and 404 payloads contained no stackTrace, trace, or exception fields.
+- A temporary Hotel B manager was provisioned for the checks and then deactivated successfully (HTTP 200). The normal audit entries for provisioning and deactivation remain.
+
+### Workflow and file-lock precheck
+
+- All four tracked workflows (ci.yml, qa-newman.yml, qa-performance.yml, and stack-compliance.yml) are present, have no local diff, and include branch-push and v* tag triggers.
+- .git/index.lock was absent.
+- The working tree has pre-existing deletions under the repository-root docs/ directory and an untracked frontend/manager-pos/dev-dist/ directory. The current Prajval branch is 20 commits ahead of origin/Prajval. These files and refs were left untouched, and no push was performed.
+- Gate: live RLS/authentication checks passed. Window A merge readiness still needs owner review of the existing worktree changes and branch divergence.
+
+### Stage 1 handoff draft
+
+Prepared, not sent, per the draft-only handoff preference:
+
+> Live Stage 1 checks passed on localhost:8080: Hotel B could not read Hotel A menu or order records; anonymous and expired-token requests returned 401; the wrong role returned 403; and error payloads exposed no stack details. All four workflows are tracked and have no local diff. The merge gate still needs review of the existing dirty worktree and Prajval branch divergence.
 
 ## Stage 3 — Verification and handoff
 
