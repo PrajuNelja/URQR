@@ -1,8 +1,8 @@
-﻿# URQR Week 2 QA Sign-Off Report
+# URQR Week 2 QA Sign-Off Report
 
-**Prepared:** 2026-12-04  
-**Owner:** Nayana (`@Nayana`)  
-**Scope:** Week 2 QA API regression and manual E2E evidence  
+**Prepared:** 2026-12-04
+**Owner:** Nayana (`@Nayana`)
+**Scope:** Week 2 QA API regression and manual E2E evidence
 **Status:** QA evidence consolidated; cross-track items remain pending where source evidence is unavailable.
 
 ## 1. Verification and Quality Gate Summary
@@ -58,6 +58,40 @@ Stage 2 frontend, Playwright, PWA, and k6 results are recorded from the complete
 
 ## 5. Sign-Off
 
-**QA API regression:** Passed — 80/80 assertions.  
-**QA report:** Prepared by Nayana.  
+**QA API regression:** Passed — 80/80 assertions.
+**QA report:** Prepared by Nayana.
 **Cross-track evidence:** Pending where explicitly identified above.
+
+## 6. December 5 – Clean-DB Manual QA and Defect Triage
+
+**Environment:** Local clean database
+**Date:** 2026-12-05
+
+### Manual smoke-test results
+
+| Test | Result | Evidence / Notes |
+|---|---|---|
+| Frontend preview on port 4173 | Passed | Local preview accessible |
+| Backend health on port 8080 | Passed | Liveness and readiness UP |
+| PWA four-route offline reload | Passed | All four routes reloaded offline |
+| Cash payment | Passed | Manual clean-DB smoke |
+| UPI payment | Passed | Manual clean-DB smoke |
+| Card payment | Passed | Manual clean-DB smoke |
+| Order cancellation | Passed | Order transitioned to Cancelled |
+| F9 receipt shortcut | Passed | Receipt preview opened |
+| Physical printer integration | Pending development | Physical printer implementation not delivered |
+
+### Defect triage
+
+- DEF-AUTH-001 (P1): Resolved by successful retest.
+- DEF-AUTH-002 (P2): Resolved by successful retest.
+- DEF-AUTH-003 (P3): Resolved.
+- Day 7 manager login and refresh defects: Resolved by successful retest.
+- Day 7 catalog authentication blocker: No longer reproduced; remaining catalog scenarios tracked separately.
+- Platform Metrics discrepancy: Closed as Not Applicable to current API scope following backend-team confirmation that no separate Platform Metrics endpoint is implemented.
+
+**Outstanding QA coverage:** Cross-tenant authorization, complete order/receipt/order-item ID verification, dashboard-to-receipt reconciliation, browser console/network verification, and remaining catalog scenarios are not claimed as passed by this clean-DB smoke.
+
+**P0–P2 gate assessment:** No open P0–P2 defect was identified in the reviewed defect logs. Final clearance remains subject to the project's severity mapping and confirmation that no additional open P0–P2 defects exist.
+
+**Stage 2 performance evidence:** December 4 k6 summary inspected. Results: p95 136.04 ms, p99 145.15 ms, 0% failed requests, and 800/800 checks passed. Evidence: qa/evidence/k6-summary.json and qa/evidence/k6-summary.html. Bharath's handoff acknowledgement remains unverified.
