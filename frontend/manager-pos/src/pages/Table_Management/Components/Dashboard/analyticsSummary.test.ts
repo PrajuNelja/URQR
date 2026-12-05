@@ -54,6 +54,39 @@ describe("dailySalesReportSchema & analyticsSummary", () => {
     expect(mapped.totalTaxCollected).toBe(0);
   });
 
+  it("maps backend totalTaxCollected / cgst / sgst when present", () => {
+    const reportWithTax = {
+      ...VERIFIED_BACKEND_RESPONSE,
+      totalTaxCollected: 625.0,
+      cgst: 312.5,
+      sgst: 312.5,
+      vat: 0,
+    };
+
+    const parsed = dailySalesReportSchema.parse(reportWithTax);
+    const mapped = mapDailySalesToAnalyticsSummary(parsed);
+
+    expect(mapped.totalTaxCollected).toBe(625.0);
+    expect(mapped.cgst).toBe(312.5);
+    expect(mapped.sgst).toBe(312.5);
+  });
+
+  it("defaults tax fields to 0 when backend does not return them", () => {
+    const reportWithoutTax = {
+      ...VERIFIED_BACKEND_RESPONSE,
+      totalTaxCollected: undefined,
+      cgst: undefined,
+      sgst: undefined,
+    };
+
+    const parsed = dailySalesReportSchema.parse(reportWithoutTax);
+    const mapped = mapDailySalesToAnalyticsSummary(parsed);
+
+    expect(mapped.totalTaxCollected).toBe(0);
+    expect(mapped.cgst).toBe(0);
+    expect(mapped.sgst).toBe(0);
+  });
+
   it("handles zero orders without division by zero", () => {
     const zeroReport = {
       ...VERIFIED_BACKEND_RESPONSE,

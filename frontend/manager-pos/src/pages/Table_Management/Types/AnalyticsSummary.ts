@@ -24,6 +24,10 @@ export const dailySalesReportSchema = z.object({
   ordersWithPayments: z.number().int().nonnegative(),
   cancelledOrders: z.number().int().nonnegative().optional(),
   refundedAmount: z.number().nonnegative().optional(),
+  totalTaxCollected: z.number().nonnegative().optional(),
+  cgst: z.number().nonnegative().optional(),
+  sgst: z.number().nonnegative().optional(),
+  vat: z.number().nonnegative().optional(),
   paymentBreakdown: z.array(paymentBreakdownItemSchema).nullish(),
 });
 
@@ -57,8 +61,8 @@ export type AnalyticsSummary = z.infer<typeof analyticsSummarySchema>;
 
 /**
  * Maps the backend `DailySalesService.Report` DTO to the frontend
- * `AnalyticsSummary` view model. Tax breakdown fields default to 0 until
- * the backend report endpoint exposes tax totals.
+ * `AnalyticsSummary` view model. Tax breakdown fields default to 0 when the
+ * backend report does not expose them.
  */
 export function mapDailySalesToAnalyticsSummary(
   report: DailySalesReport,
@@ -72,9 +76,9 @@ export function mapDailySalesToAnalyticsSummary(
     grossSalesRevenue: report.totalPayments,
     totalOrderCount: report.ordersWithPayments,
     averageOrderValue,
-    totalTaxCollected: 0,
-    cgst: 0,
-    sgst: 0,
+    totalTaxCollected: report.totalTaxCollected ?? 0,
+    cgst: report.cgst ?? 0,
+    sgst: report.sgst ?? 0,
     businessDate: report.businessDate,
     currency: report.currency,
     startsAt: report.startsAt,

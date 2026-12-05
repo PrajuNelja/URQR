@@ -324,6 +324,7 @@ export function DashboardOrdersTable({
               <th className="py-3 px-space-md font-bold text-right">After Tax</th>
               <th className="py-3 px-space-md font-bold">Payment</th>
               <th className="py-3 px-space-md font-bold text-center">Status</th>
+              <th className="py-3 px-space-md font-bold text-center">Refund Status</th>
               <th className="py-3 px-space-md font-bold text-center">Action</th>
             </tr>
           </thead>
@@ -335,7 +336,7 @@ export function DashboardOrdersTable({
               <DashboardOrdersTableRowsSkeleton rows={Math.min(pageSize, 10)} />
             ) : ordersQuery.isError ? (
               <tr id="orderErrorStateRow">
-                <td className="py-8 px-space-md text-center" colSpan={9}>
+                <td className="py-8 px-space-md text-center" colSpan={10}>
                   <div className="flex flex-col items-center justify-center gap-2">
                     <span className="material-symbols-outlined text-3xl text-[#B91C1C]">
                       error_outline
@@ -355,7 +356,7 @@ export function DashboardOrdersTable({
               </tr>
             ) : visibleOrders.length === 0 ? (
               <tr id="orderEmptyStateRow">
-                <td className="py-8 px-space-md text-center" colSpan={9}>
+                <td className="py-8 px-space-md text-center" colSpan={10}>
                   <div className="flex flex-col items-center justify-center gap-2">
                     <span className="material-symbols-outlined text-3xl text-[#7A6A5A]/70">
                       search_off
@@ -373,7 +374,6 @@ export function DashboardOrdersTable({
               visibleOrders.map((order) => {
                 const isCancelled = order.status === "CANCELLED";
                 const statusBadge = getOrderStatusBadge(order.status);
-                const paymentBadge = getPaymentStatusBadge(order.paymentStatus);
                 const paymentMethod = resolveOrderPaymentMethod(order.paymentMethod);
                 const methodBadge = paymentMethod
                   ? PAYMENT_METHOD_BADGE[paymentMethod]
@@ -443,13 +443,6 @@ export function DashboardOrdersTable({
                             {methodBadge.label}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-space-xs px-2 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[11px] font-medium text-[#7A6A5A] shrink-0 whitespace-nowrap">
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ backgroundColor: paymentBadge.dot }}
-                          />
-                          {paymentBadge.label}
-                        </span>
                       </div>
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
@@ -463,6 +456,22 @@ export function DashboardOrdersTable({
                         />
                         {statusBadge.label}
                       </span>
+                    </td>
+                    <td className="py-3 px-space-md whitespace-nowrap text-center">
+                      {isCancelled ? (
+                        <span
+                          data-testid={`order-refund-status-${order.id}`}
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 whitespace-nowrap ${
+                            order.paymentStatus === "PAID"
+                              ? "bg-[#EAF3EA] text-[#2F5B2B] border-[#BBD6BB]"
+                              : "bg-[#FAF3E6] text-[#5E5042] border-[#E4D8C3]"
+                          }`}
+                        >
+                          {order.paymentStatus === "PAID" ? "Refunded" : "Not Paid"}
+                        </span>
+                      ) : (
+                        <span className="text-[#7A6A5A]">—</span>
+                      )}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
                       <button
