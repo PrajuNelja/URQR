@@ -1,0 +1,45 @@
+import type { ReceiptView } from "../Components/Billing/orderApi";
+import type { ProductItem } from "@urqr/types";
+
+export interface Dish extends ProductItem {
+  available?: boolean;
+  stock?: number;
+  lowStockThreshold?: number;
+  imageUrl?: string;
+
+  // Backend tax rates
+  cgstRate?: number;
+  sgstRate?: number;
+  vatRate?: number;
+
+  // Product discount
+  discountPercent?: number;
+}
+
+export interface CartItem {
+  dish: Dish;
+  quantity: number;
+}
+
+export type PaymentMethod = "Cash" | "UPI" | "Card";
+
+export interface ReceiptData {
+  orderId: string;
+  backendReceipt?: ReceiptView;
+  date: string;
+  time: string;
+
+  items: {
+    name: string;
+    price: number;
+    quantity: number;
+  }[];
+
+  subtotal: number;
+  taxRate: number;
+  tax: number;
+  total: number;
+  paymentMethod: string;
+  cashCollected?: number;
+  change?: number;
+}

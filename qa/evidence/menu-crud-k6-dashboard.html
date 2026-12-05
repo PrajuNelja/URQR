@@ -1,0 +1,40 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<title>URQR Day 9 Menu CRUD k6 Report</title>
+<style>
+body{font-family:Arial;margin:35px;background:#f5f7fb;color:#172033}
+h1{color:#168653}
+.card{background:white;padding:18px;margin:12px 0;border-radius:10px}
+table{width:100%;background:white;border-collapse:collapse}
+td,th{padding:12px;border:1px solid #ddd;text-align:left}
+.pass{color:green;font-weight:bold}
+</style>
+</head>
+<body>
+<h1>URQR - Day 9 Menu CRUD k6 Benchmark</h1>
+<div class="card"><h2 class="pass">PASS - All checks passed</h2>
+<p>Duration: 30.37 seconds | Virtual users: 6 | Iterations: 628 | HTTP requests: 982</p></div>
+<table>
+<tr><th>Metric</th><th>Result</th><th>Target</th><th>Status</th></tr>
+<tr><td>Overall HTTP p95</td><td>46.85 ms</td><td>&lt; 200 ms</td><td class="pass">PASS</td></tr>
+<tr><td>Overall HTTP p99</td><td>150.24 ms</td><td>&lt; 400 ms</td><td class="pass">PASS</td></tr>
+<tr><td>Catalog polling p95</td><td>58.28 ms</td><td>&lt; 200 ms</td><td class="pass">PASS</td></tr>
+<tr><td>Read-after-write p95</td><td>24.75 ms</td><td>&lt; 200 ms</td><td class="pass">PASS</td></tr>
+<tr><td>HTTP failure rate</td><td>0%</td><td>&lt; 1%</td><td class="pass">PASS</td></tr>
+</table>
+<h2>Functional checks</h2>
+<table>
+<tr><th>Check</th><th>Passed</th><th>Failed</th></tr>
+<tr><td>Manager login</td><td>1</td><td>0</td></tr>
+<tr><td>Concurrent catalog polling and array response</td><td>1080</td><td>0</td></tr>
+<tr><td>Menu item creation</td><td>88</td><td>0</td></tr>
+<tr><td>Catalog read after create and item visibility</td><td>176</td><td>0</td></tr>
+<tr><td>Menu item update</td><td>88</td><td>0</td></tr>
+<tr><td>Catalog read after update and updated price visibility</td><td>176</td><td>0</td></tr>
+<tr><td>Temporary item cleanup</td><td>88</td><td>0</td></tr>
+<tr><th>Total checks</th><th>1697</th><th>0</th></tr>
+</table>
+<p><b>Conclusion:</b> Menu CRUD operations and catalog cache eviction were verified under concurrent load. All reported checks and configured performance thresholds passed.</p>
+</body>
+</html>

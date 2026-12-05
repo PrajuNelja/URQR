@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="UPI Newman Test." tests="17" time="1.409">
+  <testsuite name="00 - Manager Login." id="c3ca9005-96c4-4927-bab3-368a5cd11fc6" timestamp="2026-12-03T12:06:33.258Z" tests="4" failures="0" errors="0" time="0.301">
+    <testcase name="Status code is 200 OK" time="0.301" classname="00ManagerLogin"/>
+    <testcase name="Access and refresh tokens issued" time="0.301" classname="00ManagerLogin"/>
+    <testcase name="JWT has 3-part RS256 structure" time="0.301" classname="00ManagerLogin"/>
+    <testcase name="Manager role and hotelId returned" time="0.301" classname="00ManagerLogin"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 01 - Create Category" id="d76f75b3-95d3-49aa-98cc-882719674e2d" timestamp="2026-12-03T12:06:33.258Z" tests="2" failures="0" errors="0" time="0.068">
+    <testcase name="Category created successfully" time="0.068" classname="Day9MenuManagementCrud01CreateCategory"/>
+    <testcase name="Category ID returned" time="0.068" classname="Day9MenuManagementCrud01CreateCategory"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 02 - Edit Category" id="8d8fa705-e418-4e8a-8e09-b9cd04a5e245" timestamp="2026-12-03T12:06:33.258Z" tests="2" failures="0" errors="0" time="0.071">
+    <testcase name="Category updated" time="0.071" classname="Day9MenuManagementCrud02EditCategory"/>
+    <testcase name="Updated category name" time="0.071" classname="Day9MenuManagementCrud02EditCategory"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 03 - Create Menu Item" id="7a26c78f-617c-48ec-9ae1-64450294ba8d" timestamp="2026-12-03T12:06:33.258Z" tests="2" failures="0" errors="0" time="0.070">
+    <testcase name="Menu item created" time="0.070" classname="Day9MenuManagementCrud03CreateMenuItem"/>
+    <testcase name="Menu item ID returned" time="0.070" classname="Day9MenuManagementCrud03CreateMenuItem"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 04 - Edit Menu Item" id="af069e50-149d-47b5-92b2-b20ba1cf7fc7" timestamp="2026-12-03T12:06:33.258Z" tests="2" failures="0" errors="0" time="0.063">
+    <testcase name="Menu item updated" time="0.063" classname="Day9MenuManagementCrud04EditMenuItem"/>
+    <testcase name="Updated item name" time="0.063" classname="Day9MenuManagementCrud04EditMenuItem"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 05 - Toggle Item Availability Off" id="3045dc6f-23e4-4968-ac25-b108641cbabb" timestamp="2026-12-03T12:06:33.258Z" tests="2" failures="0" errors="0" time="0.042">
+    <testcase name="Availability updated" time="0.042" classname="Day9MenuManagementCrud05ToggleItemAvailabilityOff"/>
+    <testcase name="Item is unavailable" time="0.042" classname="Day9MenuManagementCrud05ToggleItemAvailabilityOff"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 06 - Delete Menu Item" id="670a7df9-63b9-4dff-892d-572d3ee184d7" timestamp="2026-12-03T12:06:33.258Z" tests="1" failures="0" errors="0" time="0.040">
+    <testcase name="Menu item deactivated" time="0.040" classname="Day9MenuManagementCrud06DeleteMenuItem"/>
+  </testsuite>
+  <testsuite name="Day 9 - Menu Management CRUD / 07 - Delete Category" id="3fa4783f-5c57-4cf6-8e9c-bd359ceea279" timestamp="2026-12-03T12:06:33.258Z" tests="1" failures="0" errors="0" time="0.042">
+    <testcase name="Category deactivated" time="0.042" classname="Day9MenuManagementCrud07DeleteCategory"/>
+  </testsuite>
+  <testsuite name="01 - Fetch Menu Item." id="a6abe752-4026-4032-882d-0b870b2659d2" timestamp="2026-12-03T12:06:33.258Z" tests="3" failures="0" errors="0" time="0.030">
+    <testcase name="Status code is 200 OK" time="0.030" classname="01FetchMenuItem"/>
+    <testcase name="Menu items array is non-empty" time="0.030" classname="01FetchMenuItem"/>
+    <testcase name="Item has BusinessId, categoryName, price, and GST fields" time="0.030" classname="01FetchMenuItem"/>
+  </testsuite>
+  <testsuite name="02 - Daily Sales Baseline." id="0f33331b-e349-494a-83ae-1c9da35ade52" timestamp="2026-12-03T12:06:33.258Z" tests="1" failures="0" errors="0" time="0.039">
+    <testcase name="Daily sales baseline returns 200" time="0.039" classname="02DailySalesBaseline"/>
+  </testsuite>
+  <testsuite name="03 - Create UPI Order" id="64314946-6653-4a50-b8ae-f9939cc741a3" timestamp="2026-12-03T12:06:33.258Z" tests="4" failures="0" errors="0" time="0.126">
+    <testcase name="Status code is 201 Created" time="0.126" classname="03CreateUpiOrder"/>
+    <testcase name="Order ID and order number are valid" time="0.126" classname="03CreateUpiOrder"/>
+    <testcase name="Order is completed and paid" time="0.126" classname="03CreateUpiOrder"/>
+    <testcase name="UPI does not open cash drawer" time="0.126" classname="03CreateUpiOrder"/>
+  </testsuite>
+  <testsuite name="04 - Verify UPI Order Receipt" id="1c9009d1-3c76-4306-b3c3-5d81149db982" timestamp="2026-12-03T12:06:33.258Z" tests="6" failures="0" errors="0" time="0.050">
+    <testcase name="Receipt status is 200 OK" time="0.050" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt number is valid" time="0.050" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt belongs to created UPI order" time="0.050" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt payment method is UPI" time="0.050" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="UPI does not open cash drawer" time="0.050" classname="04VerifyUpiOrderReceipt"/>
+    <testcase name="Receipt contains hotel and item details" time="0.050" classname="04VerifyUpiOrderReceipt"/>
+  </testsuite>
+  <testsuite name="03 - Create CASH Order." id="73c313e4-0d1e-406d-8f02-a15d476db6ba" timestamp="2026-12-03T12:06:33.258Z" tests="2" failures="0" errors="0" time="0.163">
+    <testcase name="CASH order returns 201" time="0.163" classname="03CreateCashOrder"/>
+    <testcase name="CASH order has valid ID" time="0.163" classname="03CreateCashOrder"/>
+  </testsuite>
+  <testsuite name="03 - Create CARD Order" id="34bf3ded-0d61-42a2-8769-ea1db90e9de5" timestamp="2026-12-03T12:06:33.258Z" tests="5" failures="0" errors="0" time="0.179">
+    <testcase name="CARD order returns 201 Created" time="0.179" classname="03CreateCardOrder"/>
+    <testcase name="CARD order has valid ID" time="0.179" classname="03CreateCardOrder"/>
+    <testcase name="CARD order number is valid" time="0.179" classname="03CreateCardOrder"/>
+    <testcase name="CARD order is paid" time="0.179" classname="03CreateCardOrder"/>
+    <testcase name="CARD does not open cash drawer" time="0.179" classname="03CreateCardOrder"/>
+  </testsuite>
+  <testsuite name="04 - Verify CARD Order Receipt" id="dcbf74f1-e12d-406d-b775-35e89539b2ac" timestamp="2026-12-03T12:06:33.258Z" tests="6" failures="0" errors="0" time="0.049">
+    <testcase name="CARD receipt returns 200 OK" time="0.049" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt number is valid" time="0.049" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt belongs to CARD order" time="0.049" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt payment method is CARD" time="0.049" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="CARD does not open cash drawer" time="0.049" classname="04VerifyCardOrderReceipt"/>
+    <testcase name="Receipt contains items" time="0.049" classname="04VerifyCardOrderReceipt"/>
+  </testsuite>
+  <testsuite name="05 - Create Order Invalid Payment Method" id="e19dcd90-bf11-49fb-9131-0045e5fe64ac" timestamp="2026-12-03T12:06:33.258Z" tests="2" failures="0" errors="0" time="0.036">
+    <testcase name="Invalid payment method returns 400" time="0.036" classname="05CreateOrderInvalidPaymentMethod"/>
+    <testcase name="Invalid payment method is rejected" time="0.036" classname="05CreateOrderInvalidPaymentMethod"/>
+  </testsuite>
+  <testsuite name="05 - Verify Daily Sales Multi Payment" id="5f5906b7-8329-44b9-a6a0-22707cf097a6" timestamp="2026-12-03T12:06:33.258Z" tests="6" failures="0" errors="0" time="0.040">
+    <testcase name="Daily sales report returns 200" time="0.040" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="Report has correct business date and currency" time="0.040" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="CASH bucket includes the new CASH order" time="0.040" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="UPI bucket is present and valid" time="0.040" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="CARD bucket is present and valid" time="0.040" classname="05VerifyDailySalesMultiPayment"/>
+    <testcase name="Payment buckets sum to total payments" time="0.040" classname="05VerifyDailySalesMultiPayment"/>
+  </testsuite>
+</testsuites>

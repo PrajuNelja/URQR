@@ -1,0 +1,112 @@
+{
+  "_": {
+    "postman_variable_scope": "environment"
+  },
+  "id": "c1a2b3d4-0001-4000-8000-000000000001",
+  "name": "Local Docker Environment",
+  "values": [
+    {
+      "type": "any",
+      "value": "http://127.0.0.1:8080",
+      "key": "baseUrl"
+    },
+    {
+      "type": "any",
+      "value": "pos_manager_1",
+      "key": "posUsername"
+    },
+    {
+      "type": "any",
+      "value": "Manager@123",
+      "key": "posPassword"
+    },
+    {
+      "type": "any",
+      "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTYyNzcxODMsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTYyNzYyODMsImp0aSI6ImYzOTk3YzFjLTMyZmUtNDg3OS04Y2IxLTM5ZjdlOTE1ZjY4NCJ9.sN4UV-ML0464fAEjwh524NSw5x28JXjH4cp5AahhO3Wwhva1qABUn3lqbahfPJNhy4KVurwU59_ga77XmgVkbjOcPiWSWu5lgw5mePSMOd0d27ZoD4lYbtGOmwf9pHOp1b6pgeNOZLMrt_8Eej9glIGN3OCw02-dMq0onDCi4hVE59kAF59WXVe2lqUJx071Smtev32YeFnXDIOMMkvX__tROzzYH2Tiuo6KUU9CjOD6PrUpbA5hzWcSqVUHm_Wl-rEKrRk6AqaTX1HVmShBPSSUpmvRuUYqRvFXMDiPfxFYQ6UuF6uxkLsohG6jH7VzgRMttG9xCBv_Hye8tdBsSQ",
+      "key": "authToken"
+    },
+    {
+      "type": "any",
+      "value": "tenant-hotel-001",
+      "key": "activeTenantId"
+    },
+    {
+      "type": "any",
+      "value": "tenant-hotel-002",
+      "key": "tenantB_Id"
+    },
+    {
+      "type": "any",
+      "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY4ODEwODMsInRva2VuX3R5cGUiOiJyZWZyZXNoIiwiaWF0IjoxNzk2Mjc2MjgzLCJqdGkiOiI0NmRiYjczYS0yZWVlLTQwM2YtODRiNy1mODEwY2Y3YjQ2YjQifQ.AZ-PBxIdkvWyYwZ4dr0F03FlmcvlyaFqWJMueDp1M0n7aoS0WRvalMuFKiZonY8EnwvYaDybk1Vx9McvZMnsVRhsf7e9y2qrIbcHE46vguMpqEmJ-QRkJJuIkR-5SCSlanogS4f4F4n7Xb1p3EG0gIxMjlja-oVQNwhbFqlYqVUPXf-vuPYR4FULLaWXGDPeWY6Yz1qD2Mga4ec5DQQT21f5Uz2VFEuO41RGMZ7ALAwKL6Zli7fGXEyspiwRge-U2qxV-xPYZgZxBIQN1lXWmGXgUts7sNG9UKBn8y9rVbkQ1LhIc9MQQg_HjQ90yiPAQkczOijRQugdQTsv2v0FdQ",
+      "key": "refreshToken"
+    },
+    {
+      "type": "any",
+      "value": "a0000000-0000-0000-0000-000000000001",
+      "key": "hotelId"
+    },
+    {
+      "type": "any",
+      "value": "Asia/Kolkata",
+      "key": "day10Timezone"
+    },
+    {
+      "type": "any",
+      "value": "04:00:00",
+      "key": "day10Cutoff"
+    },
+    {
+      "type": "any",
+      "value": "2026-12-03",
+      "key": "day10BusinessDate"
+    },
+    {
+      "type": "any",
+      "value": "BEVGRA0001",
+      "key": "menuItemId"
+    },
+    {
+      "type": "any",
+      "value": "63.00",
+      "key": "cashAmount"
+    },
+    {
+      "type": "any",
+      "value": "newman-day7-1796276283694",
+      "key": "orderIdempotencyKey"
+    },
+    {
+      "type": "any",
+      "value": "0",
+      "key": "day10BaselineTotalPayments"
+    },
+    {
+      "type": "any",
+      "value": "0",
+      "key": "day10BaselinePaidOrders"
+    },
+    {
+      "type": "any",
+      "value": "4",
+      "key": "day10BaselineCancelledOrders"
+    },
+    {
+      "type": "any",
+      "value": "0",
+      "key": "day10BaselineRefundedAmount"
+    },
+    {
+      "type": "any",
+      "value": "day10-unpaid-1796276284158",
+      "key": "day10IdempotencyKey"
+    },
+    {
+      "type": "any",
+      "value": "GRA202612030005",
+      "key": "day10OrderId"
+    }
+  ],
+  "_postman_variable_scope": "environment",
+  "_postman_exported_at": "2026-12-03T05:38:05.147Z",
+  "_postman_exported_using": "Newman/6.2.3"
+}

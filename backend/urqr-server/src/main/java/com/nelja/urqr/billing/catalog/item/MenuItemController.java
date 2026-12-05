@@ -1,0 +1,183 @@
+package com.nelja.urqr.billing.catalog.item;
+import org.springframework.transaction.annotation.Transactional;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.Operation;
+
+import com.nelja.urqr.auth.audit.AuditService;
+import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
+import com.nelja.urqr.billing.outbox.OutboxWriter;
+import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.common.id.BusinessIdGenerator;
+import com.nelja.urqr.billing.catalog.category.MenuCategory;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/v1/menu/items") @Transactional @SecurityRequirement(name="bearerAuth")
+public class MenuItemController {
+    private final MenuItemRepository items;
+    private final MenuCatalogCache catalog;
+    private final MenuCategoryRepository categories;
+    private final CurrentHotel tenant;
+    private final AuditService audit;
+    private final BusinessIdGenerator ids;
+    private final OutboxWriter outbox;
+
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories, CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox) {
+        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit; this.ids=ids; this.outbox=outbox;
+    }
+
+    @PostMapping @PreAuthorize("hasRole('MANAGER')")
+    public ItemDto create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ItemRequest request) {
+        String hotel=tenant.hotelId(jwt); MenuCategory category=requireCategory(request.categoryId(),hotel);
+        String name = request.name().trim();
+        ensureUniqueName(hotel, name, null);
+        MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),name,request.price());
+        item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
+        try {
+            item=items.save(item);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu item already exists in this hotel");
+        }
+        audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CREATED","MenuItem",item.getId().toString(),null,item.getName()+" "+item.getPrice());
+        enqueueCatalogUpdated(item, "MENU_ITEM_CREATED");
+        catalog.evictAfterCommit(hotel);
+        return dto(item);
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    public Object list(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required=false) String categoryId,
+            @RequestParam(defaultValue="true") Boolean available,
+            @RequestParam(required=false) String search,
+            @RequestParam(required=false) Integer page,
+            @RequestParam(required=false) Integer size) {
+
+        String hotel = tenant.hotelId(jwt);
+        if (categoryId != null) requireCategory(categoryId, hotel);
+
+        List<ItemDto> products = catalog.get(hotel).stream()
+                .map(item -> new ItemDto(item.id(), item.categoryId(), item.name(), item.price(), item.available(),
+                        item.discountPercent(), item.cgstRate(), item.sgstRate(), item.vatRate()))
+                .filter(item -> categoryId == null || item.categoryId().equals(categoryId))
+                .filter(item -> available == null || item.available() == available)
+                .filter(item -> search == null || search.isBlank()
+                        || item.name().toLowerCase(java.util.Locale.ROOT)
+                                .contains(search.trim().toLowerCase(java.util.Locale.ROOT)))
+                .toList();
+
+        if (page == null && size == null) return products;
+
+        int pageNumber = page == null ? 1 : page;
+        int pageSize = size == null ? 20 : size;
+
+        if (pageNumber < 1 || pageSize < 1 || pageSize > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Page must be at least 1 and size must be between 1 and 100");
+        }
+
+        int totalElements = products.size();
+        int totalPages = (int) Math.ceil(totalElements / (double) pageSize);
+        int start = Math.min((pageNumber - 1) * pageSize, totalElements);
+        int end = Math.min(start + pageSize, totalElements);
+
+        return new PagedItems(products.subList(start, end), pageNumber, pageSize,
+                totalElements, totalPages);
+    }
+
+    @GetMapping("/all")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @Operation(
+            summary = "List active menu items across all active categories, including unavailable items",
+            description = "Items with available=false are returned for visibility but cannot be added to an order. "
+                    + "A Manager can change availability through PATCH /api/v1/menu/items/{id}/availability.")
+    public List<AllItemDto> listAll(@AuthenticationPrincipal Jwt jwt) {
+        String hotel = tenant.hotelId(jwt);
+        return items.findAllActiveWithCategory(hotel).stream()
+                .map(item -> new AllItemDto(item.getId(), item.getCategoryId(), item.getCategoryName(),
+                        item.getName(), item.getPrice(), item.isAvailable(), item.getDiscountPercent(),
+                        item.getCgstRate(), item.getSgstRate(), item.getVatRate()))
+                .toList();
+    }
+
+    @GetMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')") public ItemDto get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return dto(find(id,tenant.hotelId(jwt)));}
+
+    @PatchMapping("/{id}") @PreAuthorize("hasRole('MANAGER')")
+    public ItemDto update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody ItemRequest request) {
+        String hotel=tenant.hotelId(jwt); requireCategory(request.categoryId(),hotel); MenuItem item=find(id,hotel);
+        String name = request.name().trim();
+        ensureUniqueName(hotel, name, id);
+        String old=item.getName()+" "+item.getPrice(); item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
+        try {
+            items.save(item);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu item already exists in this hotel");
+        }
+        audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
+    }
+
+    @PatchMapping("/{id}/availability") @PreAuthorize("hasRole('MANAGER')")
+    public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody AvailabilityRequest request) {
+        String hotel=tenant.hotelId(jwt); MenuItem item=find(id,hotel); item.setAvailable(request.available()); items.save(item);
+        audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
+    }
+
+    @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasRole('MANAGER')")
+    public void deactivate(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);item.deactivate();items.save(item);audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_DEACTIVATED","MenuItem",id,null,item.getName());enqueueCatalogUpdated(item, "MENU_ITEM_DEACTIVATED");catalog.evictAfterCommit(hotel);}
+
+    private void enqueueCatalogUpdated(MenuItem item, String operation) {
+        outbox.enqueue(item.getHotelId(), "CATALOG_UPDATED", "MenuItem", item.getId(),
+                Map.of("itemId", item.getId(), "categoryId", item.getCategoryId(),
+                        "operation", operation, "available", item.isAvailable()));
+    }
+
+    private void ensureUniqueName(String hotelId, String name, String excludeId) {
+        boolean duplicate = excludeId == null
+                ? items.existsByHotelIdAndActiveTrueAndNameIgnoreCase(hotelId, name)
+                : items.existsByHotelIdAndActiveTrueAndNameIgnoreCaseAndIdNot(hotelId, name, excludeId);
+        if (duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An active menu item with this name already exists");
+        }
+    }
+
+    private MenuItem find(String id,String hotel){return items.findByIdAndHotelIdAndActiveTrue(id,hotel).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Menu item not found"));}
+    private MenuCategory requireCategory(String id,String hotel){return categories.findByIdAndHotelId(id,hotel).filter(c->c.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"Active category not found in this hotel"));}
+    private static ItemDto dto(MenuItem item){return new ItemDto(item.getId(),item.getCategoryId(),item.getName(),item.getPrice(),item.isAvailable(),item.getDiscountPercent(),item.getCgstRate(),item.getSgstRate(),item.getVatRate());}
+    public record ItemRequest(
+            @NotBlank
+            @Pattern(regexp = "^[A-Za-z0-9_-]+$",
+                    message = "Category ID may contain only letters, numbers, hyphens, or underscores")
+            String categoryId,
+            @NotBlank @Size(max=160)
+            @Pattern(regexp = "^(?=(?:.*\\p{L}){3,})[\\p{L}\\p{N} .,&'()/+_-]+$",
+                    message = "Name must contain at least three letters and use only valid menu characters") String name,
+            @NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal price,
+            @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal discountPercent,
+            @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal cgstRate,
+            @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal sgstRate,
+            @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal vatRate) {
+        public ItemRequest(String categoryId,String name,BigDecimal price){this(categoryId,name,price,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO);}
+    }
+    public record AvailabilityRequest(@NotNull Boolean available){}
+    public record ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){}
+    public record PagedItems(List<ItemDto> items, int page, int size, int totalElements, int totalPages) { }
+    public record AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
+            boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
+            BigDecimal vatRate) { }
+}
+

@@ -1,0 +1,387 @@
+{
+  "root_group": {
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": [
+      {
+        "path": "::Health Endpoints",
+        "id": "682bfb47b5d15c0930d86b0fa68a8422",
+        "groups": [],
+        "checks": [
+          {
+            "name": "Liveness returns 200",
+            "path": "::Health Endpoints::Liveness returns 200",
+            "id": "63ac23f074c9f4f2f27691d97d8ba2e5",
+            "passes": 65,
+            "fails": 0
+          },
+          {
+            "name": "Liveness status is UP",
+            "path": "::Health Endpoints::Liveness status is UP",
+            "id": "9a521b986692743da7e6f4949fc713d2",
+            "passes": 65,
+            "fails": 0
+          },
+          {
+            "fails": 0,
+            "name": "Readiness returns 200",
+            "path": "::Health Endpoints::Readiness returns 200",
+            "id": "4b7af5b5ee1846ac950527af0cc0f93b",
+            "passes": 65
+          },
+          {
+            "fails": 0,
+            "name": "Readiness status is UP",
+            "path": "::Health Endpoints::Readiness status is UP",
+            "id": "9e92bfe2a3a6f02dd7b0a3deb905b7f0",
+            "passes": 65
+          }
+        ],
+        "name": "Health Endpoints"
+      },
+      {
+        "checks": [
+          {
+            "name": "Health returns 200",
+            "path": "::Metadata Endpoints::Health returns 200",
+            "id": "81c5cd682bb28e16ebba2ef11a754520",
+            "passes": 65,
+            "fails": 0
+          }
+        ],
+        "name": "Metadata Endpoints",
+        "path": "::Metadata Endpoints",
+        "id": "b3901ce1620a61fbaabf303cb4ea4d12",
+        "groups": []
+      },
+      {
+        "groups": [],
+        "checks": [
+          {
+            "name": "Login returns 200",
+            "path": "::Authenticated Business Endpoints::Login returns 200",
+            "id": "36fc86e6583ad5e64024ea833cd46528",
+            "passes": 65,
+            "fails": 0
+          },
+          {
+            "fails": 0,
+            "name": "Login returns a Bearer access token",
+            "path": "::Authenticated Business Endpoints::Login returns a Bearer access token",
+            "id": "d677ddc6fe3bfcbfba632d250d0d2106",
+            "passes": 65
+          },
+          {
+            "name": "Menu items returns 200",
+            "path": "::Authenticated Business Endpoints::Menu items returns 200",
+            "id": "e3a40412c8464dd55e704fd833113360",
+            "passes": 65,
+            "fails": 0
+          },
+          {
+            "name": "Menu items returns a list",
+            "path": "::Authenticated Business Endpoints::Menu items returns a list",
+            "id": "0ac410549e0eb602ed433b7a66beb31a",
+            "passes": 65,
+            "fails": 0
+          },
+          {
+            "passes": 25,
+            "fails": 0,
+            "name": "Order submission (CASH) returns 201",
+            "path": "::Authenticated Business Endpoints::Order submission (CASH) returns 201",
+            "id": "2388c9685ac471cdbd18dd12a0edcef2"
+          },
+          {
+            "name": "Daily sales report returns 200",
+            "path": "::Authenticated Business Endpoints::Daily sales report returns 200",
+            "id": "affe8720af3ad6de7e484280e99b55f6",
+            "passes": 65,
+            "fails": 0
+          },
+          {
+            "passes": 20,
+            "fails": 0,
+            "name": "Order submission (UPI) returns 201",
+            "path": "::Authenticated Business Endpoints::Order submission (UPI) returns 201",
+            "id": "270d56379fa0edc37d7f87ece50f86d9"
+          },
+          {
+            "name": "Order submission (CARD) returns 201",
+            "path": "::Authenticated Business Endpoints::Order submission (CARD) returns 201",
+            "id": "ee9aed3d7f6dee2015a4e611100f02e1",
+            "passes": 20,
+            "fails": 0
+          }
+        ],
+        "name": "Authenticated Business Endpoints",
+        "path": "::Authenticated Business Endpoints",
+        "id": "e4343288a0d37a9ed0984a808038683c"
+      }
+    ],
+    "checks": [],
+    "name": ""
+  },
+  "options": {
+    "summaryTrendStats": [
+      "avg",
+      "min",
+      "med",
+      "max",
+      "p(95)",
+      "p(99)"
+    ],
+    "summaryTimeUnit": "",
+    "noColor": false
+  },
+  "state": {
+    "isStdOutTTY": false,
+    "isStdErrTTY": false,
+    "testRunDurationMs": 10203.8247
+  },
+  "metrics": {
+    "http_req_duration{type:metadata}": {
+      "thresholds": {
+        "p(95)<200": {
+          "ok": true
+        }
+      },
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(99)": 20.10636,
+        "avg": 10.518256923076923,
+        "min": 5.1098,
+        "med": 10.5273,
+        "max": 20.5646,
+        "p(95)": 15.680719999999997
+      }
+    },
+    "http_req_blocked": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 0,
+        "med": 0,
+        "max": 4.7485,
+        "p(95)": 0,
+        "p(99)": 2.376087999999923,
+        "avg": 0.059272967032967035
+      }
+    },
+    "http_req_tls_handshaking": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 0,
+        "med": 0,
+        "max": 0,
+        "p(95)": 0,
+        "p(99)": 0,
+        "avg": 0
+      }
+    },
+    "http_req_duration{expected_response:true}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 2.6507,
+        "med": 12.5588,
+        "max": 236.5089,
+        "p(95)": 147.08082999999982,
+        "p(99)": 183.45572399999998,
+        "avg": 39.667893846153824
+      }
+    },
+    "http_req_waiting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 12.2529,
+        "max": 236.1387,
+        "p(95)": 146.92746999999983,
+        "p(99)": 183.45572399999998,
+        "avg": 39.34465032967033,
+        "min": 2.1333
+      }
+    },
+    "http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 39.667893846153824,
+        "min": 2.6507,
+        "med": 12.5588,
+        "max": 236.5089,
+        "p(95)": 147.08082999999982,
+        "p(99)": 183.45572399999998
+      },
+      "thresholds": {
+        "p(95)<200": {
+          "ok": true
+        },
+        "p(99)<400": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_receiving": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0.30429142857142866,
+        "min": 0,
+        "med": 0,
+        "max": 6.3121,
+        "p(95)": 1.1813499999999992,
+        "p(99)": 2.450711999999992
+      }
+    },
+    "orders_by_payment_method": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 65,
+        "rate": 6.370160396816695
+      }
+    },
+    "http_req_duration{type:health}": {
+      "values": {
+        "max": 20.4902,
+        "p(95)": 11.3208,
+        "p(99)": 13.50027799999999,
+        "avg": 6.42732846153846,
+        "min": 2.6507,
+        "med": 6.15635
+      },
+      "thresholds": {
+        "p(95)<100": {
+          "ok": true
+        }
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "http_req_connecting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 0,
+        "p(99)": 1.7930799999999203,
+        "avg": 0.04508879120879121,
+        "min": 0,
+        "med": 0,
+        "max": 4.4107
+      }
+    },
+    "http_req_sending": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 1.0202,
+        "p(95)": 0,
+        "p(99)": 0.5964939999999996,
+        "avg": 0.018952087912087908,
+        "min": 0,
+        "med": 0
+      }
+    },
+    "iteration_duration": {
+      "contains": "time",
+      "values": {
+        "avg": 781.3457507692309,
+        "min": 690.833,
+        "med": 771.1351,
+        "max": 963.4622,
+        "p(95)": 911.2596399999999,
+        "p(99)": 960.760312
+      },
+      "type": "trend"
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 5,
+        "min": 5,
+        "max": 5
+      }
+    },
+    "http_reqs": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 455,
+        "rate": 44.59112277771687
+      }
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 65,
+        "rate": 6.370160396816695
+      }
+    },
+    "checks": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 715,
+        "fails": 0
+      }
+    },
+    "data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 208385,
+        "rate": 20422.244219856108
+      }
+    },
+    "vus_max": {
+      "values": {
+        "value": 5,
+        "min": 5,
+        "max": 5
+      },
+      "type": "gauge",
+      "contains": "default"
+    },
+    "http_req_failed": {
+      "thresholds": {
+        "rate<0.01": {
+          "ok": true
+        }
+      },
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 0,
+        "passes": 0,
+        "fails": 455
+      }
+    },
+    "data_received": {
+      "values": {
+        "count": 472670,
+        "rate": 46322.82638097458
+      },
+      "type": "counter",
+      "contains": "data"
+    },
+    "group_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 93.56679948717951,
+        "min": 5.3512,
+        "med": 14.2749,
+        "max": 446.1179,
+        "p(95)": 308.88836,
+        "p(99)": 428.875268
+      }
+    }
+  }
+}

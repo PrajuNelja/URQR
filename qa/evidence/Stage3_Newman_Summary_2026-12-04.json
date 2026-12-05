@@ -1,0 +1,25 @@
+﻿{
+    "date":  "2026-12-04",
+    "environment":  "Local Docker real backend",
+    "totalRequests":  28,
+    "totalAssertions":  80,
+    "passedAssertions":  80,
+    "failedAssertions":  0,
+    "suites":  [
+                   {
+                       "assertions":  51,
+                       "name":  "UPI Newman Test",
+                       "requests":  17,
+                       "log":  "Stage3_UPI_2026-12-04.log",
+                       "failures":  0
+                   },
+                   {
+                       "assertions":  29,
+                       "name":  "URQR Day 10 Cancellation and Realtime",
+                       "requests":  11,
+                       "log":  "Stage3_Day10_2026-12-04.log",
+                       "failures":  0
+                   }
+               ],
+    "note":  "Summary compiled from successful Newman CLI execution logs; not a raw Newman JSON reporter export."
+}

@@ -1,0 +1,618 @@
+import { useEffect, useState } from "react";
+import { XCircle } from "lucide-react";
+import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
+import { useAuthStore } from "../../lib/authStore";
+import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
+import {
+  formatInr,
+  formatIstDateTime,
+  type BackendOrderStatus,
+  type BackendPaymentStatus,
+  type OrderView,
+} from "../../pages/Table_Management/Types/Orders";
+import {
+  getOrdersErrorMessage,
+  useOrderDetail,
+} from "../../pages/Table_Management/Components/Dashboard/useOrders";
+import { Button } from "../Buttons/Button";
+
+interface DashboardOrderDrawerProps {
+  orderId: string | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onCancelClick?: (order: OrderView) => void;
+}
+
+function getDrawerStatusStyles(status: BackendOrderStatus) {
+  switch (status) {
+    case "COMPLETED":
+      return {
+        label: "Completed",
+        badge: "bg-[#EEF3E8] border-[#3F6B3A]/25 text-[#3F6B3A]",
+        dot: "bg-[#3F6B3A]",
+      };
+    case "OPEN":
+      return {
+        label: "Open",
+        badge: "bg-[#FAF3E6] border-[#8B5E3C]/25 text-[#8B5E3C]",
+        dot: "bg-[#8B5E3C]",
+      };
+    case "CANCELLED":
+      return {
+        label: "Cancelled",
+        badge: "bg-[#FDF1E1] border-[#B91C1C]/25 text-[#B91C1C]",
+        dot: "bg-[#B91C1C]",
+      };
+  }
+}
+
+function getPaymentLabel(paymentStatus: BackendPaymentStatus) {
+  switch (paymentStatus) {
+    case "PAID":
+      return { label: "Paid", color: "#3F6B3A" };
+    case "PARTIAL":
+      return { label: "Partial", color: "#8B5E3C" };
+    case "UNPAID":
+      return { label: "Unpaid", color: "#B91C1C" };
+  }
+}
+
+const PAYMENT_METHOD_BADGE: Record<
+  PaymentMethod,
+  { label: PaymentMethod; container: string; dot: string }
+> = {
+  CASH: {
+    label: "CASH",
+    container: "bg-[#FAF3E6] border-[#D9CDB8] text-[#5C3D26]",
+    dot: "#A68B75",
+  },
+  UPI: {
+    label: "UPI",
+    container: "bg-[#EEF3E8] border-[#3F6B3A]/25 text-[#3F6B3A]",
+    dot: "#5C3D26",
+  },
+  CARD: {
+    label: "CARD",
+    container: "bg-[#F5EEE0] border-[#8B5E3C]/30 text-[#8B5E3C]",
+    dot: "#8B5E3C",
+  },
+};
+
+function resolveDrawerPaymentMethod(raw?: string | null): PaymentMethod | null {
+  if (typeof raw !== "string") return null;
+  const parsed = PaymentMethodSchema.safeParse(raw.trim().toUpperCase());
+  return parsed.success ? parsed.data : null;
+}
+
+export function DashboardOrderDrawer({
+  orderId,
+  isOpen,
+  onClose,
+  onCancelClick,
+}: DashboardOrderDrawerProps) {
+  const [rendered, setRendered] = useState(isOpen);
+  const [visible, setVisible] = useState(false);
+
+  const userRole = useAuthStore((state) => state.user?.role);
+  const normalizedRole = userRole?.trim().toUpperCase();
+  const isManager =
+    normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
+  const isOnline = useNetworkStatus();
+
+  const detailQuery = useOrderDetail(orderId, isOpen);
+  const order = detailQuery.data;
+  const shouldRender = isOpen || rendered;
+  const canShowCancelOrder =
+    Boolean(order) && isManager && order?.status !== "CANCELLED";
+
+  const handleCancelClick = () => {
+    if (!order || !isManager || !isOnline || order.status === "CANCELLED") {
+      return;
+    }
+    onCancelClick?.(order);
+  };
+
+  useEffect(() => {
+    let animTimer: ReturnType<typeof setTimeout>;
+    let closeTimer: ReturnType<typeof setTimeout>;
+
+    if (isOpen) {
+      animTimer = setTimeout(() => {
+        setRendered(true);
+        setVisible(true);
+      }, 10);
+    } else {
+      animTimer = setTimeout(() => setVisible(false), 0);
+      closeTimer = setTimeout(() => setRendered(false), 300);
+    }
+
+    return () => {
+      clearTimeout(animTimer);
+      clearTimeout(closeTimer);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!shouldRender) return null;
+
+  const statusStyle = order ? getDrawerStatusStyles(order.status) : null;
+  const paymentStyle = order ? getPaymentLabel(order.paymentStatus) : null;
+  const paymentMethod = order
+    ? resolveDrawerPaymentMethod(order.paymentMethod)
+    : null;
+  const methodBadge = paymentMethod
+    ? PAYMENT_METHOD_BADGE[paymentMethod]
+    : null;
+  const hasCashTendered =
+    paymentMethod === "CASH" &&
+    typeof order?.cashTendered === "number" &&
+    Number.isFinite(order.cashTendered);
+  const hasChangeDue =
+    paymentMethod === "CASH" &&
+    typeof order?.changeDue === "number" &&
+    Number.isFinite(order.changeDue);
+  const totalCgst = order
+    ? order.items.reduce((sum, item) => sum + item.cgst, 0)
+    : 0;
+  const totalSgst = order
+    ? order.items.reduce((sum, item) => sum + item.sgst, 0)
+    : 0;
+  const totalVat = order
+    ? order.items.reduce((sum, item) => sum + item.vat, 0)
+    : 0;
+
+  return (
+    <div
+      id="orderDrawerBackdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawerOrderId"
+      className="fixed inset-0 z-50 overflow-hidden"
+    >
+      {/* Dimmed & subtle blur backdrop overlay */}
+      <div
+        id="orderDrawerOverlay"
+        onClick={onClose}
+        className={`absolute inset-0 bg-[#3B2A1E]/45 backdrop-blur-[2px] transition-opacity duration-300 ${
+          visible ? "opacity-100" : "opacity-0"
+        }`}
+      />
+
+      <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
+        <div
+          id="orderDrawerPanel"
+          className={`w-screen max-w-[520px] bg-[#FFFDF8] border-l border-[#E4D8C3] shadow-[-8px_0_30px_rgba(59,42,30,0.15)] flex flex-col justify-between transform transition-transform duration-300 ease-out ${
+            visible ? "translate-x-0" : "translate-x-full"
+          }`}
+        >
+          {/* Top Drawer Header */}
+          <div className="px-6 py-5 border-b border-[#E4D8C3] bg-[#FFFDF8] sticky top-0 z-20">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col">
+                <div className="flex items-center gap-2 mb-1">
+                  <span
+                    className="font-ticket-mono text-xl font-bold text-[#5C3D26] tracking-tight"
+                    id="drawerOrderId"
+                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  >
+                    {order?.orderNumber ?? orderId ?? "Order"}
+                  </span>
+                  {statusStyle && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${statusStyle.badge}`}
+                      id="drawerStatusBadge"
+                    >
+                      <span
+                        id="drawerStatusDot"
+                        className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`}
+                      />
+                      <span id="drawerStatusText">{statusStyle.label}</span>
+                    </span>
+                  )}
+                </div>
+                {order && (
+                  <div className="flex items-center gap-2 text-xs text-[#7A6A5A] font-label-md">
+                    <span className="flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[15px] text-[#8B5E3C]">
+                        schedule
+                      </span>
+                      <span id="drawerDateTime">
+                        {formatIstDateTime(order.createdAt)}
+                      </span>
+                    </span>
+                    <span>•</span>
+                    <span
+                      className="font-ticket-mono text-[11px] font-semibold text-[#3B2A1E]"
+                      id="drawerTableService"
+                    >
+                      {order.id}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Close Button */}
+              <button
+                type="button"
+                id="closeOrderDrawerBtn"
+                onClick={onClose}
+                aria-label="Close Order Detail Drawer"
+                className="w-8 h-8 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-[#7A6A5A] hover:text-[#3B2A1E] hover:bg-[#E4D8C3]/40 flex items-center justify-center transition-all cursor-pointer shadow-sm"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            {order && paymentStyle && (
+              <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-[#E4D8C3]/60 text-xs">
+                <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
+                  <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
+                    Payment
+                  </span>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    {methodBadge && (
+                      <span
+                        id="drawerPaymentMethodBadge"
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-bold tracking-wide ${methodBadge.container}`}
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: methodBadge.dot }}
+                        />
+                        {methodBadge.label}
+                      </span>
+                    )}
+                    <span
+                      id="drawerPaymentMode"
+                      className="font-bold text-[#3B2A1E] truncate flex items-center gap-1"
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: paymentStyle.color }}
+                      />
+                      {paymentStyle.label}
+                    </span>
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
+                  <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
+                    Updated (IST)
+                  </span>
+                  <span
+                    id="drawerTerminal"
+                    className="font-ticket-mono text-[11px] font-semibold text-[#3B2A1E] truncate mt-0.5"
+                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  >
+                    {formatIstDateTime(order.updatedAt)}
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
+                  <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
+                    Order Number
+                  </span>
+                  <span
+                    id="drawerCheckToken"
+                    className="font-ticket-mono text-[11px] font-bold text-[#8B5E3C] truncate mt-0.5"
+                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                  >
+                    {order.orderNumber}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Scrollable Content Body */}
+          <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-5">
+            {detailQuery.isPending ? (
+              <div className="flex flex-col gap-3 animate-pulse" id="drawerLoadingState">
+                <div className="h-14 bg-[#FAF3E6] rounded-lg" />
+                <div className="h-32 bg-[#FAF3E6] rounded-xl" />
+                <div className="h-36 bg-[#FAF3E6] rounded-xl" />
+              </div>
+            ) : detailQuery.isError ? (
+              <div
+                id="drawerErrorState"
+                className="p-6 bg-[#FAF3E6] border border-[#E4D8C3] rounded-xl text-center flex flex-col items-center gap-2"
+              >
+                <span className="material-symbols-outlined text-3xl text-[#B91C1C]">
+                  error_outline
+                </span>
+                <p className="text-sm font-semibold text-[#B91C1C]">
+                  {getOrdersErrorMessage(detailQuery.error)}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void detailQuery.refetch()}
+                  className="px-4 py-1.5 bg-[#5C3D26] text-white text-xs font-bold rounded-lg cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : order ? (
+              <>
+                {/* Staff & Cancel Reason Section */}
+                <div className="flex items-center justify-between text-xs p-3 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3]">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-full bg-[#5C3D26] text-[#FFFFFF] flex items-center justify-center font-bold text-xs">
+                      <span className="material-symbols-outlined text-[16px]">
+                        person
+                      </span>
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
+                        Captain / Cashier
+                      </span>
+                      <span id="drawerCashier" className="font-bold text-[#3B2A1E]">
+                        {order.createdBy || "POS Staff"}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[#3F6B3A] font-semibold font-label-md">
+                    <span className="w-2 h-2 rounded-full bg-[#3F6B3A]" />
+                    <span>Persisted Ledger</span>
+                  </div>
+                </div>
+
+                {order.status === "CANCELLED" && (
+                  <section
+                    data-testid="drawer-cancellation-section"
+                    aria-label="Cancellation details"
+                    className="p-3.5 rounded-lg bg-[#F3EFE8] border border-[#D9CDB8] text-xs text-[#3B2A1E] flex flex-col gap-1.5 min-w-0"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[14px] text-[#7A6A5A]">
+                          cancel
+                        </span>
+                        Cancellation Reason
+                      </span>
+                      {order.cancelledAt && (
+                        <span
+                          className="font-ticket-mono text-[10px] text-[#7A6A5A]"
+                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        >
+                          {formatIstDateTime(order.cancelledAt)}
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      data-testid="drawer-cancellation-reason"
+                      className="text-xs font-medium text-[#3B2A1E] whitespace-pre-wrap break-words"
+                    >
+                      {order.cancelReason?.trim() || "No cancellation reason provided."}
+                    </p>
+                  </section>
+                )}
+
+                {/* Itemized List Header */}
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h4 className="font-title-md text-sm font-bold text-[#3B2A1E] uppercase tracking-wider font-label-sm flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px] text-[#8B5E3C]">
+                        restaurant_menu
+                      </span>
+                      Ordered Items (
+                      <span id="drawerItemCount">{order.items.length}</span>)
+                    </h4>
+                    <span
+                      className="text-[11px] font-ticket-mono text-[#7A6A5A]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      Qty × Rate = Total
+                    </span>
+                  </div>
+
+                  {/* Items Table / Container */}
+                  <div
+                    className="border border-[#E4D8C3] rounded-xl overflow-hidden divide-y divide-[#E4D8C3]/70 bg-[#FFFDF8]"
+                    id="drawerItemsList"
+                  >
+                    {order.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3.5 flex items-start justify-between gap-3 hover:bg-[#FAF3E6]/40 transition-colors"
+                      >
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-xs text-[#3B2A1E]">
+                              {item.name}
+                            </span>
+                            <span
+                              className="px-1.5 py-0.2 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[10px] font-bold text-[#8B5E3C]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              ×{item.quantity}
+                            </span>
+                          </div>
+                          <span
+                            className="text-[10px] text-[#7A6A5A]"
+                            style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                          >
+                            Rate: {formatInr(item.price)} each
+                            {item.discount > 0
+                              ? ` • Discount: ${formatInr(item.discount)}`
+                              : ""}
+                          </span>
+                        </div>
+                        <div
+                          className="text-right font-ticket-mono"
+                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        >
+                          <span className="font-bold text-xs text-[#3B2A1E]">
+                            {formatInr(item.lineTotal)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Financial Summary / Tax Breakdown Ledger */}
+                <div className="px-4.5 py-3 rounded-xl bg-[#FAF3E6]/90 border border-[#E4D8C3] flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[#7A6A5A] font-medium">
+                      Subtotal (Net Items)
+                    </span>
+                    <span
+                      className="font-ticket-mono font-bold text-[#3B2A1E]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(order.subtotal)}
+                    </span>
+                  </div>
+                  {order.discountTotal > 0 && (
+                    <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                      <span>Discounts</span>
+                      <span
+                        className="font-ticket-mono text-[#3B2A1E]"
+                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                      >
+                        -{formatInr(order.discountTotal)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                    <span>CGST</span>
+                    <span
+                      className="font-ticket-mono text-[#3B2A1E]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(totalCgst)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                    <span>SGST</span>
+                    <span
+                      className="font-ticket-mono text-[#3B2A1E]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(totalSgst)}
+                    </span>
+                  </div>
+                  {totalVat > 0 && (
+                    <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                      <span>VAT</span>
+                      <span
+                        className="font-ticket-mono text-[#3B2A1E]"
+                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                      >
+                        {formatInr(totalVat)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
+                    <span>Total Tax</span>
+                    <span
+                      className="font-ticket-mono text-[#3B2A1E]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(order.taxTotal)}
+                    </span>
+                  </div>
+
+                  {/* Highlighted Grand Total Box */}
+                  <div className="pt-3 mt-1 border-t border-[#E4D8C3] flex items-center justify-between p-3 rounded-lg bg-[#FFFDF8] border border-[#8B5E3C]/30 shadow-sm">
+                    <div className="flex flex-col">
+                      <span className="text-xs uppercase font-bold text-[#5C3D26] tracking-wider">
+                        Grand Total (After Tax)
+                      </span>
+                      <span className="text-[11px] text-[#7A6A5A]">
+                        Inclusive of all statutory levies
+                      </span>
+                    </div>
+                    <span
+                      className="font-ticket-mono text-2xl font-bold text-[#5C3D26]"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {formatInr(order.grandTotal)}
+                    </span>
+                  </div>
+
+                  {paymentMethod === "CASH" &&
+                    (hasCashTendered || hasChangeDue) && (
+                      <div className="pt-2 border-t border-dashed border-[#E4D8C3] flex flex-col gap-1.5 text-xs">
+                        {hasCashTendered && (
+                          <div className="flex items-center justify-between text-[#7A6A5A]">
+                            <span>Cash Tendered</span>
+                            <span
+                              className="font-ticket-mono font-semibold text-[#3B2A1E]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              {formatInr(order.cashTendered!)}
+                            </span>
+                          </div>
+                        )}
+                        {hasChangeDue && (
+                          <div className="flex items-center justify-between text-[#7A6A5A]">
+                            <span>Change Due</span>
+                            <span
+                              className="font-ticket-mono font-semibold text-[#3B2A1E]"
+                              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                            >
+                              {formatInr(order.changeDue!)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                </div>
+              </>
+            ) : null}
+          </div>
+
+          {/* Action Footer */}
+          <div className="p-5 border-t border-[#E4D8C3] bg-[#FFFDF8] flex flex-col gap-2.5 sticky bottom-0 z-20">
+            {canShowCancelOrder && !isOnline && (
+              <p
+                data-testid="drawer-cancel-offline-hint"
+                className="text-[11px] font-medium text-[#7A6A5A]"
+              >
+                Reconnect to the network to cancel this order.
+              </p>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                id="drawerPrintBtn"
+                aria-label="Print Receipt"
+                onClick={() => window.print()}
+                className="p-2 text-[#5C3D26] hover:text-[#3B2A1E] transition-colors flex items-center justify-center cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>
+              </button>
+              {canShowCancelOrder && (
+                <Button
+                  type="button"
+                  id="drawerCancelOrderBtn"
+                  variant="outline"
+                  size="sm"
+                  disabled={!isOnline}
+                  leftIcon={<XCircle size={15} aria-hidden="true" />}
+                  className="!rounded-xl !bg-[#FFFDF8] !border-[#A12622] !text-[#A12622] hover:!bg-[#FDF1E1]/60 !px-4 !text-xs !font-bold cursor-pointer"
+                  title={
+                    isOnline
+                      ? "Cancel this order"
+                      : "Cancel Order is unavailable while offline"
+                  }
+                  onClick={handleCancelClick}
+                >
+                  Cancel Order
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

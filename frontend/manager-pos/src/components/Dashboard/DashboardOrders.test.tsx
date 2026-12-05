@@ -1,0 +1,648 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AxiosError, AxiosHeaders } from "axios";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "../../lib/apiClient";
+import { useAuthStore } from "../../lib/authStore";
+import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
+import * as ordersApi from "../../pages/Table_Management/Components/Dashboard/ordersApi";
+import * as networkHooks from "../../pages/Table_Management/Hooks/useNetworkStatus";
+import {
+  formatIstDate,
+  formatIstDateTime,
+  formatIstTime,
+  type OrderView,
+} from "../../pages/Table_Management/Types/Orders";
+import { DashboardOrderDrawer } from "./DashboardOrderDrawer";
+import { DashboardOrdersTable } from "./DashboardOrdersTable";
+
+function createWrapper(client: QueryClient) {
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+  };
+}
+
+function makeAxiosError(status?: number): AxiosError {
+  if (status === undefined) {
+    return new AxiosError("Network Error", "ERR_NETWORK");
+  }
+  return new AxiosError(
+    `Request failed with status code ${status}`,
+    "ERR_BAD_RESPONSE",
+    undefined,
+    undefined,
+    {
+      status,
+      statusText: String(status),
+      headers: new AxiosHeaders(),
+      config: { headers: new AxiosHeaders() },
+      data: {},
+    },
+  );
+}
+
+const sampleOrders: OrderView[] = [
+  {
+    id: "ORDGRA001",
+    orderNumber: "ORD-ORDGRA001",
+    status: "COMPLETED",
+    paymentStatus: "PAID",
+    subtotal: 200.0,
+    discountTotal: 0.0,
+    taxTotal: 10.0,
+    grandTotal: 210.0,
+    createdBy: "MGR01",
+    cancelReason: null,
+    createdAt: "2026-11-26T10:30:00Z", // 16:00 IST
+    updatedAt: "2026-11-26T10:35:00Z",
+    eventId: null,
+    items: [
+      {
+        id: "ITM001",
+        menuItemId: "MENU001",
+        name: "Masala Dosa",
+        price: 100.0,
+        quantity: 2,
+        discount: 0.0,
+        cgst: 5.0,
+        sgst: 5.0,
+        vat: 0.0,
+        lineTotal: 210.0,
+      },
+    ],
+  },
+  {
+    id: "ORDGRA002",
+    orderNumber: "ORD-ORDGRA002",
+    status: "OPEN",
+    paymentStatus: "UNPAID",
+    subtotal: 150.0,
+    discountTotal: 0.0,
+    taxTotal: 7.5,
+    grandTotal: 157.5,
+    createdBy: "CSH01",
+    cancelReason: null,
+    createdAt: "2026-11-26T11:00:00Z", // 16:30 IST
+    updatedAt: "2026-11-26T11:00:00Z",
+    eventId: null,
+    items: [
+      {
+        id: "ITM002",
+        menuItemId: "MENU002",
+        name: "Filter Coffee",
+        price: 150.0,
+        quantity: 1,
+        discount: 0.0,
+        cgst: 3.75,
+        sgst: 3.75,
+        vat: 0.0,
+        lineTotal: 157.5,
+      },
+    ],
+  },
+  {
+    id: "ORDGRA003",
+    orderNumber: "ORD-ORDGRA003",
+    status: "CANCELLED",
+    paymentStatus: "UNPAID",
+    subtotal: 80.0,
+    discountTotal: 0.0,
+    taxTotal: 4.0,
+    grandTotal: 84.0,
+    createdBy: "MGR01",
+    cancelReason: "Customer changed mind",
+    createdAt: "2026-11-26T12:00:00Z", // 17:30 IST
+    updatedAt: "2026-11-26T12:05:00Z",
+    eventId: null,
+    items: [],
+  },
+];
+
+describe("IST timestamp formatting & ordersApi", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("formats UTC timestamps into Asia/Kolkata (IST)", () => {
+    // 2026-11-26T10:30:00Z = 26 Nov 2026, 04:00 pm IST (+05:30)
+    expect(formatIstDate("2026-11-26T10:30:00Z")).toContain("26 Nov 2026");
+    expect(formatIstTime("2026-11-26T10:30:00Z").toLowerCase()).toContain("4:00");
+    expect(formatIstTime("2026-11-26T10:30:00Z")).toContain("IST");
+    expect(formatIstDateTime("2026-11-26T10:30:00Z")).toContain("IST");
+  });
+
+  it("calls GET /orders with Spring Data Pageable params and validates response", async () => {
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: {
+        content: sampleOrders,
+        number: 0,
+        size: 10,
+        totalElements: 3,
+        totalPages: 1,
+      },
+    });
+
+    const page = await ordersApi.getOrders({ page: 0, size: 10, status: "COMPLETED" });
+    expect(getSpy).toHaveBeenCalledWith("/orders", {
+      params: {
+        page: 0,
+        size: 10,
+        sort: "createdAt,desc",
+        status: "COMPLETED",
+      },
+      signal: undefined,
+    });
+    expect(page.content).toHaveLength(3);
+    expect(page.totalElements).toBe(3);
+  });
+});
+
+describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
+  let client: QueryClient;
+
+  beforeEach(() => {
+    client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, retryDelay: 0 },
+      },
+    });
+    useAuthStore.setState({
+      accessToken: "token-1",
+      tenantId: "hotel-1",
+      user: { id: "mgr-1", name: "Manager", role: "ROLE_MANAGER" },
+    });
+    useCentrifugoStore.getState().clearOrders();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    client.clear();
+  });
+
+  it("renders persisted orders, status badges, IST timestamps, and handles pagination & page size changes", async () => {
+    const getOrdersSpy = vi
+      .spyOn(ordersApi, "getOrders")
+      .mockImplementation(async (params) => ({
+        content: sampleOrders,
+        number: params?.page ?? 0,
+        size: params?.size ?? 10,
+        totalElements: 25,
+        totalPages: 3,
+        first: (params?.page ?? 0) === 0,
+        last: (params?.page ?? 0) === 2,
+        empty: false,
+      }));
+
+    render(
+      <DashboardOrdersTable
+        from="2026-11-26"
+        to="2026-11-26"
+        onSelectOrder={vi.fn()}
+      />,
+      {
+        wrapper: createWrapper(client),
+      },
+    );
+
+    await waitFor(() =>
+      expect(getOrdersSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 0,
+          size: 10,
+          from: new Date("2026-11-26T00:00:00.000+05:30").toISOString(),
+          to: new Date("2026-11-26T23:59:59.999+05:30").toISOString(),
+        }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("ORD-ORDGRA001")).toBeTruthy(),
+    );
+
+    expect(screen.getByText("ORD-ORDGRA002")).toBeTruthy();
+    expect(screen.getByText("ORD-ORDGRA003")).toBeTruthy();
+    expect(screen.getByText("Completed")).toBeTruthy();
+    expect(screen.getByText("Open")).toBeTruthy();
+    expect(screen.getByText("Cancelled")).toBeTruthy();
+
+    // Click page 2 (0-indexed page=1)
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    await waitFor(() =>
+      expect(getOrdersSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, size: 10 }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    // Change page size to 20 (resets to page=0)
+    fireEvent.change(screen.getByLabelText("Rows per page"), {
+      target: { value: "20" },
+    });
+    await waitFor(() =>
+      expect(getOrdersSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 0, size: 20 }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("renders empty state when backend returns 0 orders", async () => {
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: [],
+      number: 0,
+      size: 10,
+      totalElements: 0,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: true,
+    });
+
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() =>
+      expect(screen.getByText("No orders found.")).toBeTruthy(),
+    );
+  });
+
+  it("displays clean error states for 401, 500, and network errors", async () => {
+    const spy = vi
+      .spyOn(ordersApi, "getOrders")
+      .mockRejectedValue(makeAxiosError(401));
+
+    const { unmount } = render(<DashboardOrdersTable />, {
+      wrapper: createWrapper(client),
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByText("Session expired or unauthorized. Please sign in again."),
+      ).toBeTruthy(),
+    );
+    unmount();
+    client.clear();
+
+    spy.mockRejectedValue(makeAxiosError(500));
+    const res500 = render(<DashboardOrdersTable />, {
+      wrapper: createWrapper(client),
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByText("Server error while loading orders. Please retry."),
+      ).toBeTruthy(),
+    );
+    res500.unmount();
+    client.clear();
+
+    spy.mockRejectedValue(makeAxiosError(undefined));
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Network error while loading orders. Check your connection and retry.",
+        ),
+      ).toBeTruthy(),
+    );
+  });
+
+  it("fetches order detail via GET /orders/{id} when DashboardOrderDrawer opens", async () => {
+    const getByIdSpy = vi
+      .spyOn(ordersApi, "getOrderById")
+      .mockResolvedValue(sampleOrders[0]);
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    await waitFor(() =>
+      expect(getByIdSpy).toHaveBeenCalledWith(
+        "ORDGRA001",
+        expect.any(AbortSignal),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("Masala Dosa")).toBeTruthy(),
+    );
+    expect(screen.getByText("MGR01")).toBeTruthy();
+    expect(screen.getByText("Completed")).toBeTruthy();
+  });
+
+  it("displays distinguishable CASH, UPI, and CARD payment method badges in DashboardOrdersTable", async () => {
+    const ordersWithMethods: OrderView[] = [
+      { ...sampleOrders[0], id: "ORD-CASH", orderNumber: "ORD-101", paymentMethod: "CASH" },
+      { ...sampleOrders[0], id: "ORD-UPI", orderNumber: "ORD-102", paymentMethod: "UPI" },
+      { ...sampleOrders[0], id: "ORD-CARD", orderNumber: "ORD-103", paymentMethod: "CARD" },
+    ];
+
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: ordersWithMethods,
+      number: 0,
+      size: 10,
+      totalElements: 3,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => expect(screen.getByText("ORD-101")).toBeTruthy());
+    expect(screen.getByText("CASH")).toBeTruthy();
+    expect(screen.getByText("UPI")).toBeTruthy();
+    expect(screen.getByText("CARD")).toBeTruthy();
+  });
+
+  it("displays CASH badge with Cash Tendered and Change Due in DashboardOrderDrawer", async () => {
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue({
+      ...sampleOrders[0],
+      id: "ORD-CASH-D",
+      paymentMethod: "CASH",
+      cashTendered: 300,
+      changeDue: 90,
+    });
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ORD-CASH-D"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    await waitFor(() => expect(screen.getByText("CASH")).toBeTruthy());
+    expect(screen.getByText("Cash Tendered")).toBeTruthy();
+    expect(screen.getByText("₹300.00")).toBeTruthy();
+    expect(screen.getByText("Change Due")).toBeTruthy();
+    expect(screen.getByText("₹90.00")).toBeTruthy();
+  });
+
+  it.each(["UPI", "CARD"] as const)(
+    "displays %s badge and hides Cash Tendered and Change Due in DashboardOrderDrawer",
+    async (method) => {
+      vi.spyOn(ordersApi, "getOrderById").mockResolvedValue({
+        ...sampleOrders[0],
+        id: `ORD-${method}-D`,
+        paymentMethod: method,
+        cashTendered: 300,
+        changeDue: 90,
+      });
+
+      render(
+        <DashboardOrderDrawer
+          orderId={`ORD-${method}-D`}
+          isOpen={true}
+          onClose={vi.fn()}
+        />,
+        { wrapper: createWrapper(client) },
+      );
+
+      await waitFor(() => expect(screen.getByText(method)).toBeTruthy());
+      expect(screen.queryByText("Cash Tendered")).toBeNull();
+      expect(screen.queryByText("Change Due")).toBeNull();
+    },
+  );
+
+  it("renders CANCELLED orders with strikethrough amount, muted badge, and leaves PAID/OPEN styles unchanged", async () => {
+    const ordersWithCancelledMinimal: OrderView[] = [
+      ...sampleOrders,
+      {
+        id: "ORDGRA004",
+        orderNumber: "ORD-ORDGRA004",
+        status: "CANCELLED",
+        paymentStatus: "PAID",
+        paymentMethod: null,
+        subtotal: 100.0,
+        discountTotal: 0.0,
+        taxTotal: 5.0,
+        grandTotal: 105.0,
+        createdBy: null,
+        cancelReason: null,
+        createdAt: "2026-11-26T13:00:00Z",
+        updatedAt: "2026-11-26T13:05:00Z",
+        eventId: null,
+        items: [],
+      },
+    ];
+
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: ordersWithCancelledMinimal,
+      number: 0,
+      size: 10,
+      totalElements: ordersWithCancelledMinimal.length,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => expect(screen.getByText("ORD-ORDGRA003")).toBeTruthy());
+    expect(screen.getByText("ORD-ORDGRA004")).toBeTruthy();
+
+    // CANCELLED rows use strikethrough on amounts
+    const cancelledTotal = screen.getByTestId("order-grand-total-ORDGRA003");
+    expect(cancelledTotal.className).toContain("line-through");
+
+    const cancelledMinimalTotal = screen.getByTestId("order-grand-total-ORDGRA004");
+    expect(cancelledMinimalTotal.className).toContain("line-through");
+
+    // CANCELLED badge is muted and preserves optional cancelReason tooltip when present
+    const cancelledBadge = screen.getByTestId("order-status-badge-ORDGRA003");
+    expect(cancelledBadge.textContent).toContain("Cancelled");
+    expect(cancelledBadge.className).toContain("bg-[#F3EFE8]");
+    expect(cancelledBadge.className).toContain("text-[#5E5042]");
+    expect(cancelledBadge.getAttribute("title")).toBe("Customer changed mind");
+
+    // COMPLETED (PAID) and OPEN (UNPAID) rows remain unchanged without line-through
+    const completedTotal = screen.getByTestId("order-grand-total-ORDGRA001");
+    expect(completedTotal.className).not.toContain("line-through");
+    expect(completedTotal.className).toContain("text-[#3B2A1E]");
+    expect(screen.getByTestId("order-status-badge-ORDGRA001").className).toContain(
+      "text-[#3F6B3A]",
+    );
+
+    const openTotal = screen.getByTestId("order-grand-total-ORDGRA002");
+    expect(openTotal.className).not.toContain("line-through");
+    expect(screen.getByTestId("order-status-badge-ORDGRA002").className).toContain(
+      "text-[#8B5E3C]",
+    );
+  });
+
+  it("renders cancellation reason for CANCELLED order, wraps long reasons, and falls back when missing", async () => {
+    const longReason =
+      "Customer requested cancellation due to duplicate kitchen ticket submission_" +
+      "A".repeat(80);
+
+    const getByIdSpy = vi
+      .spyOn(ordersApi, "getOrderById")
+      .mockResolvedValueOnce({
+        ...sampleOrders[2],
+        cancelReason: longReason,
+        cancelledAt: "2026-11-26T12:05:00Z",
+      })
+      .mockResolvedValueOnce({
+        ...sampleOrders[2],
+        id: "ORDGRA003-EMPTY",
+        cancelReason: "   ",
+      })
+      .mockResolvedValueOnce(sampleOrders[0]);
+
+    const { rerender } = render(
+      <DashboardOrderDrawer
+        orderId="ORDGRA003"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("drawer-cancellation-section")).toBeTruthy(),
+    );
+    const reasonEl = screen.getByTestId("drawer-cancellation-reason");
+    expect(reasonEl.textContent).toBe(longReason);
+    expect(reasonEl.className).toContain("break-words");
+    expect(reasonEl.className).toContain("whitespace-pre-wrap");
+
+    // Missing / whitespace-only cancelReason renders safe fallback
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA003-EMPTY"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("drawer-cancellation-reason").textContent).toBe(
+        "No cancellation reason provided.",
+      ),
+    );
+
+    // Non-cancelled order does not render cancellation section
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(getByIdSpy).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByText("Masala Dosa")).toBeTruthy());
+    expect(screen.queryByTestId("drawer-cancellation-section")).toBeNull();
+  });
+
+  it("shows Cancel Order for MANAGER on PAID and PENDING orders, invokes onCancelClick, and hides it for CANCELLED or non-MANAGER", async () => {
+    const onCancelClick = vi.fn();
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+
+    // 1. MANAGER + PAID (COMPLETED / PAID)
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce(sampleOrders[0]);
+    const { rerender } = render(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const paidCancelBtn = (await screen.findByRole("button", {
+      name: "Cancel Order",
+    })) as HTMLButtonElement;
+    expect(paidCancelBtn.disabled).toBe(false);
+    fireEvent.click(paidCancelBtn);
+    expect(onCancelClick).toHaveBeenCalledTimes(1);
+    expect(onCancelClick).toHaveBeenCalledWith(sampleOrders[0]);
+
+    // 2. MANAGER + PENDING (OPEN / UNPAID)
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce(sampleOrders[1]);
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA002"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+    );
+    const pendingCancelBtn = (await screen.findByRole("button", {
+      name: "Cancel Order",
+    })) as HTMLButtonElement;
+    expect(pendingCancelBtn.disabled).toBe(false);
+    fireEvent.click(pendingCancelBtn);
+    expect(onCancelClick).toHaveBeenCalledTimes(2);
+    expect(onCancelClick).toHaveBeenLastCalledWith(sampleOrders[1]);
+
+    // 3. MANAGER + CANCELLED -> hidden
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce(sampleOrders[2]);
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA003"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("drawer-cancellation-section")).toBeTruthy(),
+    );
+    expect(screen.queryByRole("button", { name: "Cancel Order" })).toBeNull();
+
+    // 4. Non-MANAGER + PAID -> hidden
+    useAuthStore.setState({
+      user: { id: "csh-1", name: "Cashier", role: "ROLE_CASHIER" },
+    });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce({
+      ...sampleOrders[0],
+      id: "ORDGRA001-CSH",
+    });
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001-CSH"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText("ORDGRA001-CSH")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Cancel Order" })).toBeNull();
+  });
+
+  it("disables Cancel Order and blocks onCancelClick when offline", async () => {
+    const onCancelClick = vi.fn();
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(false);
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValueOnce(sampleOrders[0]);
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ORDGRA001"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={onCancelClick}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const cancelBtn = (await screen.findByRole("button", {
+      name: "Cancel Order",
+    })) as HTMLButtonElement;
+    expect(cancelBtn.disabled).toBe(true);
+    expect(screen.getByTestId("drawer-cancel-offline-hint")).toBeTruthy();
+
+    fireEvent.click(cancelBtn);
+    expect(onCancelClick).not.toHaveBeenCalled();
+  });
+});
