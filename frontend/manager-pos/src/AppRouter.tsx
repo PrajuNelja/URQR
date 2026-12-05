@@ -10,7 +10,6 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 
-import Showcase from "./components/Showcase/Showcase";
 import ManagerLogin from "./pages/Table_Management/Components/ManagerLogin";
 import Billing from "./pages/Table_Management/Components/Billing/Billing";
 import PosLayout from "./components/Layout/PosLayout";
@@ -24,6 +23,27 @@ const LazyDashboard = lazy(
 const LazyMenuManagementPage = lazy(
   () => import("./pages/Table_Management/Components/MenuManagement/MenuManagementPage"),
 );
+const LazyShowcase = lazy(
+  () => import("./components/Showcase/Showcase"),
+);
+
+function ShowcaseRouteView() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          aria-busy="true"
+          className="p-6 text-sm text-[#6B5A4D]"
+        >
+          Loading showcase...
+        </div>
+      }
+    >
+      <LazyShowcase />
+    </Suspense>
+  );
+}
 
 function DashboardRouteView() {
   return (
@@ -209,7 +229,7 @@ const menuRoute = createRoute({
 const showcaseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/showcase",
-  component: Showcase,
+  component: ShowcaseRouteView,
 });
 
 // 9. Register all routes
