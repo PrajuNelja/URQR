@@ -89,3 +89,95 @@ At inspection, `Girish` HEAD and `origin/develop` were both `15faeacd3ff9dc51ab4
   - `index-CtPESrxV.js`: `661.51 kB` (`191.33 kB` gzip) + `index-C2Q5ZkjX.css`: `160.56 kB` (`28.41 kB` gzip)
   - Vendor chunks: `vendor-icons` `861.05 kB` (`217.62 kB` gzip), `vendor-charts` `499.11 kB` (`138.81 kB` gzip), `vendor-react` `207.12 kB` (`64.96 kB` gzip), `vendor-tanstack` `107.98 kB` (`35.58 kB` gzip)
 - **Lighthouse Note:** Dev-server (`:5173`) non-incognito runs recorded Perf `50` (Billing), `55` (Login, TBT `80 ms`, CLS `0.001`), `30` (Dashboard); A11y `93` / `100` / `97`, Best Practices `100`. Production preview (`:4173`) Incognito Perf `90+` confirmation remains pending.
+
+## 1. Stage 1 – Task 1: Billing POS E2E Verification
+
+| Verification | Status | Evidence |
+|---|---|---|
+| Cart add/edit/clear | PASS | Quantity controls, invalid quantity handling, removal, cart clearing and tax/total calculations verified. Example: ₹210 subtotal + ₹5.25 CGST + ₹5.25 SGST = ₹220.50. |
+| Held carts | PASS | Two carts parked and recalled with correct items, quantities and totals. |
+| Cash payment | PASS | Insufficient, exact and excess cash tested; rapid double-click created one order only (`ORD-GRA202612050005`). |
+| UPI payment | PASS | Payment confirmation, backend order and digital receipt verified (`ORD-GRA202612050006`). |
+| Card payment | PASS | Payment confirmation, backend order and digital receipt verified (`ORD-GRA202612050007`). |
+| F9 reprint software flow | PASS | Last confirmed receipt retrieved, active cart preserved, no new order created; empty-session handling verified. |
+| Digital receipt display | PASS | Cash, UPI and Card receipt details verified. |
+| Physical thermal printing | BLOCKED | URQR-Bridge connection unavailable. |
+| F9 thermal reprint | BLOCKED | Bridge timeout prevented live dispatch verification. |
+| Physical cash drawer | BLOCKED | Backend receipt flags and bridge unit tests passed; physical behavior not verified. |
+
+**Observations:** UPI and Card panels do not expose an optional payment reference input. UPI has two confirmation controls; duplicate submission protection passed. The existing automatic live-checkout printing gate in `useAutoReceiptPrint.ts` was not changed and requires owner clarification before any modification.
+
+## 2. Stage 1 – Task 2: Offline Queue Verification
+
+| Verification | Status | Evidence |
+|---|---|---|
+| Offline Cash buffering | PASS | 10 distinct Cash orders stored in IndexedDB (`urqr-manager-pos`, `offlineOrders`). |
+| Offline UPI/Card restriction | PASS | Both blocked while offline; no offline records created; cart preserved. |
+| Refresh persistence | PASS | All 10 pending records retained after reload with backend routes blocked. Full offline document reload in Vite development mode was not verified. |
+| Duplicate protection | PASS | Rapid double-click buffered one record; unique idempotency key enforced; no duplicate replay requests. |
+| Tenant/cashier isolation | PASS | Scoped store identifiers and isolation tests verified. |
+| FIFO synchronization | PASS | 10/10 orders synchronized in exact FIFO idempotency-key order; HTTP 201; all marked synced. |
+| 4xx poison-pill isolation | PASS | Three-order controlled test: first and third synced; middle order rejected with simulated HTTP 400 and marked failed; no repeated retry during observed interval. |
+| NetworkBanner | PASS | Pending counts, successful drain and failed-order indicator verified. |
+| Billing UI/state edge cases | PASS | Cash network interruption buffered safely; UPI interruption preserved cart and required verification; HTTP 400 preserved cart without buffering. |
+
+**FIFO evidence:** `ORD-GRA202612050008` through `ORD-GRA202612050017`; 10 successful submissions with no duplicates.
+
+## 3. Automated Checks
+
+| Check | Result |
+|---|---|
+| Vitest (`pnpm test:run --maxWorkers=1`) | PASS – 74/74 files, 475/475 tests, 0 failures |
+| TypeScript (`pnpm typecheck`) | PASS – 0 errors |
+| Production build (`pnpm build`) | PASS |
+| Manager POS source ESLint | PASS |
+| Full frontend lint (`pnpm lint`) | PASS on manual rerun – no errors or warnings displayed; prompt returned normally |
+
+### Lint issue resolution
+
+Initially, ESLint reported 10 errors and 4 warnings in generated `frontend/manager-pos/dev-dist/workbox-93f2a3fc.js`. Git confirmed no tracked files in `dev-dist`. The generated folder was removed and `pnpm lint` reran successfully with no diagnostics. No shared ESLint configuration or application source was changed for this cleanup. The explicit exit code and post-cleanup Git status were not supplied.
+
+## 4. Files and Configuration
+
+- No tracked application source, backend or shared configuration changes reported during Stage 1 verification.
+- Generated untracked `frontend/manager-pos/dev-dist/sw.js` and `workbox-93f2a3fc.js` removed during lint cleanup.
+- Local offline replay flag temporarily enabled for verification and restored to `VITE_ENABLE_OFFLINE_REPLAY=false`.
+- Existing automatic printing safety gate left unchanged.
+- Last reported branch: `swaroopa`, commit `8fb067a`, ahead of `origin/swaroopa` by 56 commits (before lint cleanup). Final Git status still to be confirmed.
+
+## 5. Hardware Blockers
+
+Manual checks:
+
+- `netstat -ano | findstr :9090` – no matching output.
+- `netstat -ano | findstr :9101` – `SYN_SENT`; connection not established.
+- `curl.exe -i http://localhost:9090/health` – connection failed.
+
+**Dependency owner:** Bharath (URQR-Bridge). Coordinate bridge availability and thermal printer/cash drawer access. Verify original receipt printing, F9 reprint without a new order or drawer pulse, and Cash versus UPI/Card drawer behavior. Confirm intended automatic live printing behavior with the owner.
+
+**Stage 1 exit gate:** Not fully passed. Task 2 passed; Task 1 software checks passed, but physical hardware verification remains blocked.
+
+## 6. Remaining Day 12 Assignments
+
+| Stage / task | Scheduled window | Status |
+|---|---|---|
+| Stage 2 / Task 3 – Final live smoke on frontend `4173`, backend `8080` and URQR-Bridge: Cash/UPI/Card, 10+ FIFO drain, F9 thermal reprint | 12:15–1:00 PM | Pending verification |
+| Stage 3 / Task 4 – Replace Partial/Pending Lighthouse and architecture entries in `docs/URQR_Week2_Technical_SignOff.md` | 3:30–3:55 PM | Pending |
+| Stage 3 / Task 5 – Cross-check every metric against Nayana's `qa/test-execution/URQR_Week2_QA_SignOff_Report.md` before committing | 3:30–3:55 PM | Pending |
+| Stage 4 / Task 6 – Confirm 4/4 CI pipelines green on final develop and `v0.2.0` | 4:00–4:25 PM | Pending |
+| Stage 4 / Task 7 – Fast-forward `swaroopa` to final `origin/develop`, verify tag alignment, close Sprint 2 retrospective | 4:25–4:45 PM | Pending |
+
+Respect the Stage 1 frontend editing cutoff; do not modify backend, teammates' locked files or the QA sign-off report. Use verified evidence only for technical sign-off. Communicate hardware blockers to TL before claiming completion.
+
+## 7. TL Status Summary
+
+Billing POS and offline queue software verification completed successfully. Cash/UPI/Card payments, held carts, 10-order FIFO synchronization, 4xx poison-pill isolation and duplicate protection passed. All 475 automated tests passed, with zero reported TypeScript or build errors. Full frontend lint reran without diagnostics after generated Workbox files were removed. No tracked source changes were reported. Physical receipt printing, F9 thermal reprint and cash drawer verification remain blocked by URQR-Bridge availability. Stages 2–4 remain to be verified.
+
+## 8. Evidence Basis
+
+- `URQR_Individual_Day12_Swaroopa.pdf` (assigned tasks and stage gates).
+- Antigravity Stage 1 Task 1 and Task 2 verification reports supplied in chat.
+- Manual bridge and lint command outputs supplied in chat.
+
+This is an individual progress report, not the final Week 2 technical sign-off or a confirmation of the release tag.
+
