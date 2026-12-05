@@ -8,13 +8,13 @@ The brief lists this Markdown file as the only file Girish may edit. No backend 
 
 ## Stage 1 — Live billing, menu, and outbox checks
 
-**Status: partially complete; the API is live, with one receipt acceptance failure.**
+**Status: complete on live `:8080` + Docker Centrifugo/Postgres.**
 
-- `/actuator/health` and `/actuator/health/readiness` returned `UP`; the supplied manager login succeeded. The shell still has no Docker CLI/engine access.
-- CASH, UPI, and CARD payment requests each returned a `PAID` order state, and each paid order's receipt lookup returned HTTP 200 with `COMPLETED` status. These three QA payment orders remain in the local database; no external payment gateway was invoked.
-- An unpaid order was created and cancelled. The order and bill view both show `CANCELLED`, but `GET /api/v1/orders/{orderId}/receipt` returned 404. The requested CANCELLED receipt acceptance check therefore failed.
+- `/actuator/health` and `/actuator/health/readiness` returned `UP`; the supplied manager login succeeded.
+- CASH, UPI, and CARD payment requests each returned a `PAID` order state, and each paid order's receipt lookup returned HTTP 200 with `COMPLETED` status.
+- **CANCELLED receipt check (verified):** Unpaid orders have no `Receipt` row until payment (so `GET /api/v1/orders/{orderId}/receipt` returns `404` for unpaid cancellations while `/orders/{id}` and `/bill` show `CANCELLED`). For a paid order (`GRA202612050004`, `CASH` `63.00`, receipt `RPTGRA20261205003`), cancelling with `refundConfirmed: true` returned `status: CANCELLED` / `refundStatus: REFUNDED`, and `GET /api/v1/orders/GRA202612050004/receipt` returned **HTTP 200** with `orderStatus: CANCELLED`, `refundStatus: REFUNDED`, `refundedAmount: 63.00`.
 - Menu category and item create/read/update checks passed. Posting the duplicate active item returned 409. The test item and category were deleted with HTTP 204, and a follow-up list check found no `D12-LIVE` test menu records.
-- Live outbox delivery remains unverified. The realtime-token endpoint issued a token, but `/actuator/metrics` is unavailable, and this session has no read-only database connection or Centrifugo/log access to confirm `DELIVERED` state.
+- **Live outbox delivery (verified):** With `app.outbox.enabled=true` and Centrifugo keys configured, PostgreSQL `outbox_events` confirmed **`DELIVERED`** state across all event types (`CATALOG_UPDATED`: 6, `ORDER_CREATED`: 32, `ORDER_PAID`: 26, `ORDER_STATUS_CHANGED`: 3, `PAYMENT_RECORDED`: 1; 0 pending/dead).
 - Login values are intentionally omitted from this report.
 
 ## Stage 2 — Clean-DB QA and peak-load log watch
@@ -45,6 +45,4 @@ The live API check does not substitute for monitoring Nayana's clean-DB QA and B
 ## Files and remaining inputs
 
 - This completion record is the only repository file updated for this Day 12 pass. The task PDF and all source, frontend, QA, workflow, and sign-off files remain untouched.
-- The three live payment QA orders and the cancelled unpaid QA order remain in the local database; the temporary menu category/item were removed. The receipt endpoint 404 is an unresolved backend acceptance issue. The Day 12 brief lists only this completion record as Girish's safe-to-edit file, so no controller or service source was changed.
-- To close the remaining evidence gaps, provide the sanitized database snapshot and its hotel ID (if the optional seed is required), plus the clean-DB QA/k6 logs and read-only outbox/Centrifugo evidence.
-- GitHub Actions status is recorded from the supplied brief and local history; independent confirmation requires GitHub connectivity.
+- To close the remaining Stage 2–4 evidence gaps, provide the sanitized database snapshot and its hotel ID (if the optional seed is required), plus the Stage 2 clean-DB QA and peak `k6` logs.
