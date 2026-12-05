@@ -63,6 +63,7 @@ def decode_escpos(data: bytes):
 
 def handle_client(conn, address):
     print(f"\n[PRINTER-SIM] Connection accepted from: {address}")
+    conn.settimeout(30.0)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     capture_path = os.path.join(CAPTURE_DIR, f"print_{timestamp}.bin")

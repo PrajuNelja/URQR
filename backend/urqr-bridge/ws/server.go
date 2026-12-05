@@ -12,6 +12,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,23 @@ type Server struct {
 	PrintDispatcher func(data []byte) (time.Duration, error)
 }
 
+// isAllowedWSOrigin restricts WebSocket upgrades to local POS origins, Tauri, and native clients.
+func isAllowedWSOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if u.Scheme == "tauri" {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "tauri.localhost"
+}
+
 // NewServer initializes a WebSocket server for the specified address (e.g. ":9101").
 func NewServer(addr string, p printer.Printer, logger *log.Logger) *Server {
 	if logger == nil {
@@ -52,10 +70,7 @@ func NewServer(addr string, p printer.Printer, logger *log.Logger) *Server {
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
 			WriteBufferSize: 4096,
-			CheckOrigin: func(r *http.Request) bool {
-				// Allow localhost, Tauri custom scheme, and desktop clients
-				return true
-			},
+			CheckOrigin: isAllowedWSOrigin,
 		},
 	}
 	return s
@@ -179,6 +194,11 @@ func (s *Server) readLoop(conn *websocket.Conn) {
 	}()
 
 	conn.SetReadLimit(512 * 1024) // 512KB max payload
+	const wsReadTimeout = 120 * time.Second
+	_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
+	})
 	for {
 		messageType, message, err := conn.ReadMessage()
 		if err != nil {
@@ -187,6 +207,7 @@ func (s *Server) readLoop(conn *websocket.Conn) {
 			}
 			break
 		}
+		_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
 
 		if messageType == websocket.TextMessage {
 			s.handleClientMessage(conn, message)

@@ -127,9 +127,15 @@ export async function bufferOfflineOrder(
     updatedAt: now,
   };
 
-  await store.add(order);
-
-  await transaction.done;
+  try {
+    await store.add(order);
+    await transaction.done;
+  } catch (err) {
+    throw new Error(
+      `Failed to persist offline order ${order.id}: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err }
+    );
+  }
 
   console.info(
     "[OFFLINE ORDERS] Order saved locally:",
