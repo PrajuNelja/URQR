@@ -165,3 +165,14 @@ The retrospective is closed as a written asynchronous review. No live meeting or
 4. Track the `/pos/billing` Lighthouse score (62 against 90) and two-tab Centrifugo toast latency (896 ms against 500 ms) as open performance work.
 
 This closes the retrospective record without claiming that the performance or existing-data follow-ups have passed.
+
+### Final release CI results — `11d2902`
+
+GitHub Actions API confirmed all four pipelines green on the same final release SHA on both `develop` and annotated `v0.2.0`:
+
+| Pipeline | `develop` | `v0.2.0` |
+|---|---|---|
+| CI | [#936 — success](https://github.com/PrajuNelja/URQR/actions/runs/47514121695) | [#928 — success](https://github.com/PrajuNelja/URQR/actions/runs/47514117119) |
+| Newman | [#498 — success](https://github.com/PrajuNelja/URQR/actions/runs/47514121801) | [#490 — success](https://github.com/PrajuNelja/URQR/actions/runs/47514117133) |
+| Performance | [#485 — success](https://github.com/PrajuNelja/URQR/actions/runs/47514121670) | [#476 — success](https://github.com/PrajuNelja/URQR/actions/runs/47514117083) |
+| Stack Compliance | [#949 — success](https://github.com/PrajuNelja/URQR/actions/runs/47514121690) | [#940 — success](https://github.com/PrajuNelja/URQR/actions/runs/47514117165) |
