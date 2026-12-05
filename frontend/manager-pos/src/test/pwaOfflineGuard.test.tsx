@@ -4,8 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationProvider } from "../components/Notification/NotificationProvider";
+import { PwaInstallPill } from "../components/Header/PwaInstallPill";
+import { PwaInstallPrompt } from "../components/PWA/PwaInstallPrompt";
 import { useAuthStore } from "../lib/authStore";
 import * as catalogStorage from "../lib/indexedDB/catalogStorage";
+import { usePwaInstallStore } from "../lib/pwaInstallStore";
 import MenuManagementPage from "../pages/Table_Management/Components/MenuManagement/MenuManagementPage";
 import { usePwaInstall } from "../pages/Table_Management/Hooks/usePwaInstall";
 
@@ -30,12 +33,14 @@ function createWrapper() {
 describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", () => {
   beforeEach(() => {
     useAuthStore.getState().clearAuth();
+    usePwaInstallStore.getState().resetForTest();
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
   });
 
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    usePwaInstallStore.getState().resetForTest();
     useAuthStore.getState().clearAuth();
   });
 
@@ -138,6 +143,55 @@ describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", ()
       });
       expect(browserResult.current.canInstall).toBe(false);
       expect(browserResult.current.isInstalled).toBe(true);
+    });
+
+    it("shares synchronized install and dismiss state across usePwaInstall, PwaInstallPrompt, and PwaInstallPill", async () => {
+      const promptMock = vi.fn().mockResolvedValue(undefined);
+      const deferredEvent = new Event("beforeinstallprompt", { cancelable: true }) as Event & {
+        platforms: string[];
+        userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+        prompt: () => Promise<void>;
+      };
+      deferredEvent.platforms = ["web"];
+      deferredEvent.prompt = promptMock;
+      deferredEvent.userChoice = Promise.resolve({ outcome: "accepted", platform: "web" });
+
+      const { result } = renderHook(() => usePwaInstall());
+      render(
+        <>
+          <PwaInstallPrompt />
+          <PwaInstallPill />
+        </>,
+      );
+
+      act(() => {
+        window.dispatchEvent(deferredEvent);
+      });
+
+      expect(result.current.canInstall).toBe(true);
+      expect(screen.getByTestId("login-pwa-section").getAttribute("data-pwa-state")).toBe("available");
+      expect(screen.getByTestId("pwa-pill-wrapper").getAttribute("data-pwa-state")).toBe("available");
+
+      act(() => {
+        result.current.dismiss();
+      });
+
+      expect(result.current.status).toBe("dismissed");
+      expect(screen.getByTestId("login-pwa-section").getAttribute("data-pwa-state")).toBe("dismissed");
+      expect(screen.getByTestId("pwa-pill-dismissed").getAttribute("data-pwa-state")).toBe("dismissed");
+
+      act(() => {
+        result.current.restore();
+      });
+
+      await act(async () => {
+        await result.current.promptInstall();
+      });
+
+      expect(promptMock).toHaveBeenCalledTimes(1);
+      expect(result.current.isInstalled).toBe(true);
+      expect(screen.getByTestId("login-pwa-section").getAttribute("data-pwa-state")).toBe("installed");
+      expect(screen.getByTestId("pwa-pill-wrapper").getAttribute("data-pwa-state")).toBe("installed");
     });
   });
 

@@ -1,83 +1,31 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  attachPwaInstallListeners,
+  usePwaInstall as usePwaInstallFromStore,
+  usePwaInstallStore,
+  type BeforeInstallPromptEvent,
+  type PwaInstallOutcome,
+  type PwaInstallStatus,
+} from "../../../lib/pwaInstallStore";
 
-export interface BeforeInstallPromptEvent extends Event {
-  readonly platforms: string[];
-  readonly userChoice: Promise<{
-    outcome: "accepted" | "dismissed";
-    platform: string;
-  }>;
-  prompt: () => Promise<void>;
-}
-
-export type PwaInstallOutcome = "accepted" | "dismissed" | "unavailable";
+export type { BeforeInstallPromptEvent, PwaInstallOutcome, PwaInstallStatus };
+export { attachPwaInstallListeners, usePwaInstallStore };
 
 export interface UsePwaInstallResult {
+  status: PwaInstallStatus;
   canInstall: boolean;
+  isInstalling: boolean;
   isInstalled: boolean;
+  isDismissed: boolean;
   promptInstall: () => Promise<PwaInstallOutcome>;
-}
-
-function isStandaloneDisplayMode(): boolean {
-  if (typeof window === "undefined") return false;
-  const mediaMatches =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(display-mode: standalone)").matches;
-  const iosStandalone =
-    (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return mediaMatches || iosStandalone;
+  dismiss: () => void;
+  restore: () => void;
 }
 
 /**
- * Captures the browser `beforeinstallprompt` event so POS header/menu install
- * triggers can invoke the native PWA install dialog on counter devices.
+ * Unified PWA install hook backed by the shared `usePwaInstallStore`,
+ * connecting browser `beforeinstallprompt` capture to both POS header/login
+ * install components and feature-level hooks without duplicate listeners.
  */
 export function usePwaInstall(): UsePwaInstallResult {
-  const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState<boolean>(isStandaloneDisplayMode);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setDeferredPrompt(event as BeforeInstallPromptEvent);
-    };
-
-    const handleAppInstalled = () => {
-      setDeferredPrompt(null);
-      setIsInstalled(true);
-    };
-
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-    window.addEventListener("appinstalled", handleAppInstalled);
-
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-      window.removeEventListener("appinstalled", handleAppInstalled);
-    };
-  }, []);
-
-  const promptInstall = useCallback(async (): Promise<PwaInstallOutcome> => {
-    if (!deferredPrompt) {
-      return "unavailable";
-    }
-
-    try {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === "accepted") {
-        setIsInstalled(true);
-      }
-      return choice.outcome;
-    } finally {
-      setDeferredPrompt(null);
-    }
-  }, [deferredPrompt]);
-
-  return {
-    canInstall: Boolean(deferredPrompt) && !isInstalled,
-    isInstalled,
-    promptInstall,
-  };
+  return usePwaInstallFromStore();
 }
