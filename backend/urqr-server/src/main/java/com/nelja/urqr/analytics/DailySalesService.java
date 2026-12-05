@@ -47,7 +47,12 @@ public class DailySalesService {
         if (rows != null) {
             for (DailySalesRepository.PaymentMethodRow row : rows) {
                 if (row.getMethod() == null) continue;
-                PaymentMethod method = PaymentMethod.valueOf(row.getMethod().toUpperCase(java.util.Locale.ROOT));
+                PaymentMethod method;
+                try {
+                    method = PaymentMethod.valueOf(row.getMethod().trim().toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException ignored) {
+                    continue;
+                }
                 BigDecimal amount = row.getAmount() != null ? row.getAmount() : BigDecimal.ZERO;
                 byMethod.put(method, new PaymentBreakdownItem(method.name(), amount, row.getOrderCount()));
             }
