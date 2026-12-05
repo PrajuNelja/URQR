@@ -143,3 +143,25 @@ This section supersedes the earlier Stage 3/4 status above where the upstream br
 - Formal Sprint 2 retrospective closure remains unconfirmed.
 
 These gaps remain visible and are not represented as passed gates. No frontend files or backend production source were changed in this closeout.
+
+## Stage 4 completion addendum — 2026-12-05
+
+This addendum records the final refresh after the preceding closeout. It supersedes the earlier release-ref status above.
+
+### Frozen develop and release sync
+
+- The refreshed GitHub `develop` was `fc86e0c227929ea55485eb9cac07a94e9bd7cbb2` (`Merge branch 'Prajval' into develop`). It includes the prior Stage 3 release commit `c476e8914f2b7ad5a1cd0bff46c1b80482ef8f8b`; the changes since that release are documentation-only. Application source and `.github/workflows/` are unchanged.
+- Before this final sync, GitHub `Prajval` was `8f823c2009cd4a09ea9722a5946223dc8e7b1d8d`, the annotated `v0.2.0` tag targeted `c476e89`, and the other nine team branches targeted `c476e89`. All were ancestors of frozen `develop` and eligible for fast-forward.
+- GitHub Actions were **4/4 successful on frozen `develop` at `fc86e0c`**: [CI #923](https://github.com/PrajuNelja/URQR/actions/runs/47513058841), [Newman #485](https://github.com/PrajuNelja/URQR/actions/runs/47513058675), [Performance #472](https://github.com/PrajuNelja/URQR/actions/runs/47513058687), and [Stack Compliance #936](https://github.com/PrajuNelja/URQR/actions/runs/47513058680).
+- This report-only closeout is included in the final release head. The annotated `v0.2.0` tag and all ten team branches are promoted to that head; its exact commit is resolved from `develop` and `v0.2.0^{}` because a report cannot embed its own commit hash. The final `develop` and tag workflow runs are checked after promotion.
+
+### Sprint 2 retrospective — asynchronous closeout
+
+The retrospective is closed as a written asynchronous review. No live meeting or attendee list is claimed, and no message was sent. Recorded follow-ups:
+
+1. Keep CI toolchain versions pinned and verify the same four workflows on the release tag and development branch.
+2. Label mock-backed CI smoke/performance results separately from live browser and hotel-environment evidence.
+3. Add populated-database replay coverage for the V17 duplicate-name preflight before treating the sanitized schema restore as existing-data verification.
+4. Track the `/pos/billing` Lighthouse score (62 against 90) and two-tab Centrifugo toast latency (896 ms against 500 ms) as open performance work.
+
+This closes the retrospective record without claiming that the performance or existing-data follow-ups have passed.
