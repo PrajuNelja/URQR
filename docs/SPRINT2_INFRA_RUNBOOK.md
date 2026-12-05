@@ -1,6 +1,6 @@
 # URQR Sprint 2 Infrastructure & Analytics Runbook (`v0.2.0`)
 
-> **Owner:** Prajwal B N (`@Prajwal-BN`) • **Verified On:** `develop` (`3209f01`)
+> **Owner:** Prajwal B N (`@Prajwal-BN`) • **Verified On:** `develop` (`467b72d`)
 
 ---
 
@@ -60,3 +60,13 @@ docker compose ps
   - `redis`: `0.75% CPU`, `6.051MiB / 128MiB` (`4.73%`)
   - `centrifugo`: `0.10% CPU`, `30.5MiB / 128MiB` (`23.83%`)
 - **Seeded Hotel ID for `dev-seed.sql`:** `a0000000-0000-0000-0000-000000000001` (`Grand Horizon Hotel & Restaurant`).
+
+---
+
+## 5. Stage 3 & Stage 4 Verification (Sanitized Snapshot & CI)
+- **Sanitized Repeatable DB Snapshot:** [`docs/database/sprint2_sanitized_snapshot.sql`](database/sprint2_sanitized_snapshot.sql)
+  - Generated via `pg_dump -U urqr -d urqr --schema-only --no-owner --no-privileges` from `urqr-server-postgres-1` (`postgres:18.7-alpine`).
+  - Flyway schema verified at `installed_rank = 21` (`V21__record_manual_order_refunds.sql`, `success = t`), with zero PII/credentials included.
+  - Repeatable local seed target: `dev-seed.sql` with `hotel_id = a0000000-0000-0000-0000-000000000001` (`Grand Horizon Hotel & Restaurant`).
+- **Docker Compose Healthy Baseline:** `postgres` (`:5434`), `redis` (`:6379`), and `centrifugo` (`:8000` / `:9000`) all verified `Up (healthy)`.
+- **CI Pipelines Confirmed Green (`4/4` on `467b72d`):** `URQR CI Pipeline`, `URQR QA API Newman Pipeline`, `URQR QA Performance Pipeline`, and `Stack Compliance — Ban Kafka, Kubernetes & Microservices`.
