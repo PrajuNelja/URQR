@@ -215,7 +215,7 @@ export function ProductCard({
           onClick={handleAddClick}
           aria-pressed={inOrder}
           className={[
-            "!flex !min-h-[40px] !w-full",
+            "!mt-0 !flex !min-h-[40px] !w-full !shrink-0",
             "!items-center !justify-center",
             "!gap-2 !rounded-[10px]",
             "!px-3 !text-[14px] !font-semibold",

@@ -153,10 +153,16 @@
 .urqr-billing-screen .urqr-billing-product-grid {
   min-width: 0;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, max(145px, calc((100% - 48px) / 4))), 1fr));
+  grid-auto-rows: max-content;
+  align-items: stretch;
 }
 .urqr-billing-screen .pos-product-card {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
   min-width: 0;
   max-width: 100%;
+  height: auto;
   box-sizing: border-box;
 }
 @media (max-width: 900px) {

@@ -50,6 +50,7 @@ export interface TabsProps {
   value: string;
   onChange: (key: string) => void;
   className?: string;
+  ariaLabel?: string;
 }
 
 // Selectable payment group

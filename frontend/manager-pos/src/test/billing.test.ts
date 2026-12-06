@@ -12,6 +12,7 @@ import { TAX_RATE } from "../pages/Table_Management/Config/billing.config";
 import { NumericKeypad } from "../components/Keypad/NumericKeypad";
 import { NumericKeypadModal } from "../components/Keypad/NumericKeypadModal";
 import { QuantityStepper } from "../components/DataTable/QuantityStepper";
+import { CartItemRow } from "../components/Cart/CartItemRow";
 import { QuickItemSearchBar } from "../components/InputField/QuickItemSearchBar";
 import { BillingCatalog } from "../pages/Table_Management/Components/Billing/BillingCatalog";
 import type { Dish } from "../pages/Table_Management/Types/billing.types";
@@ -292,6 +293,89 @@ describe("Screen 2: Responsive Catalog Grid & Card Visual States (Tasks 1-5)", (
     const soldOutCard = getByText("Lobster Linguine").closest("div[role='button']")!;
     fireEvent.click(soldOutCard);
     expect(addToCart).not.toHaveBeenCalledWith(3);
+  });
+
+  it("Task 5: supports reusable pill tabs keyboard arrow navigation and keeps long-name cards and cart rows intact", () => {
+    const setActiveTab = vi.fn();
+    const addToCart = vi.fn();
+    const longDishName =
+      "Royal Slow Roasted Herb Crusted Mediterranean Paneer Tikka Masala Platter with Artisanal Truffle Garlic Naan";
+    const dishesWithLongName: Dish[] = [
+      ...sampleDishes,
+      {
+        id: 4,
+        name: longDishName,
+        category: "Main Course",
+        description: "Chef signature platter",
+        price: 540,
+        stock: 9,
+        lowStockThreshold: 2,
+      },
+    ];
+
+    const { getAllByRole, getByText } = render(
+      React.createElement(BillingCatalog, {
+        searchQuery: "",
+        setSearchQuery: vi.fn(),
+        activeTab: "all",
+        setActiveTab,
+        filteredDishes: dishesWithLongName,
+        addToCart,
+        cart: {},
+      })
+    );
+
+    const tabs = getAllByRole("tab");
+    expect(tabs[0].className).toContain("rounded-full");
+    expect(tabs[0].getAttribute("tabindex")).toBe("0");
+    expect(tabs[1].getAttribute("tabindex")).toBe("-1");
+
+    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+    expect(setActiveTab).toHaveBeenCalledWith("starters");
+
+    fireEvent.keyDown(tabs[0], { key: "ArrowLeft" });
+    expect(setActiveTab).toHaveBeenLastCalledWith("salads");
+
+    fireEvent.keyDown(tabs[tabs.length - 1], { key: "Home" });
+    expect(setActiveTab).toHaveBeenLastCalledWith("all");
+
+    fireEvent.keyDown(tabs[0], { key: "End" });
+    expect(setActiveTab).toHaveBeenLastCalledWith("salads");
+
+    const longCard = getByText(longDishName).closest(".pos-product-card");
+    expect(longCard).not.toBeNull();
+    fireEvent.click(longCard!);
+    expect(addToCart).toHaveBeenCalledWith(4);
+
+    // Cart row with very long item name separates info from stepper controls and handles quantity updates
+    const onQuantityChange = vi.fn();
+    const onRemove = vi.fn();
+    const { container, getByRole } = render(
+      React.createElement(CartItemRow, {
+        productName: `${longDishName} ExtraLongUnbrokenDishIdentifierWithoutSpacesForOverflowVerification`,
+        unitPricePaise: 54000,
+        quantity: 2,
+        maxQuantity: 9,
+        onQuantityChange,
+        onRemove,
+      })
+    );
+
+    const infoEl = container.querySelector(".pos-cart-row__info");
+    const controlsEl = container.querySelector(".pos-cart-row__controls");
+    expect(infoEl).not.toBeNull();
+    expect(controlsEl).not.toBeNull();
+    expect(infoEl!.contains(controlsEl)).toBe(false);
+    expect(controlsEl!.contains(infoEl)).toBe(false);
+
+    fireEvent.click(getByRole("button", { name: /Increase quantity/i }));
+    expect(onQuantityChange).toHaveBeenCalledWith(3);
+
+    fireEvent.click(getByRole("button", { name: /Decrease quantity/i }));
+    expect(onQuantityChange).toHaveBeenCalledWith(1);
+
+    fireEvent.click(getByRole("button", { name: /Remove/i }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
   });
 });
 
