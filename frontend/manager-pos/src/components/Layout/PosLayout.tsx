@@ -107,8 +107,14 @@ export default function PosLayout() {
         />
 
         {/* Persistent Sidebar (Identical across Billing & Dashboard) */}
-        <PosSidebar 
+        <PosSidebar
           collapsed={sidebarCollapsed}
+          navigationLocked={pageHeader?.navigationLocked}
+          onToggleCollapse={() => {
+            if (!pageHeader?.navigationLocked) {
+              setSidebarCollapsed((previous) => !previous);
+            }
+          }}
         />          
 
         {/* Content Area: Only page content changes */}

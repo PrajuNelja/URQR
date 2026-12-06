@@ -7,6 +7,9 @@ export type BackendOrderStatus = z.infer<typeof orderStatusSchema>;
 export const paymentStatusSchema = z.enum(["UNPAID", "PARTIAL", "PAID"]);
 export type BackendPaymentStatus = z.infer<typeof paymentStatusSchema>;
 
+export const refundStatusSchema = z.enum(["NONE", "REFUNDED"]);
+export type BackendRefundStatus = z.infer<typeof refundStatusSchema>;
+
 /**
  * Matches Spring Boot `PosOrderService.LineView`.
  */
@@ -43,6 +46,8 @@ export const orderViewSchema = z.object({
   createdBy: z.string().nullable().optional(),
   cancelReason: z.string().nullable().optional(),
   cancelledAt: z.string().datetime({ offset: true }).nullable().optional(),
+  refundStatus: refundStatusSchema.optional(),
+  refundedAmount: z.number().nonnegative().optional(),
   createdAt: z.string().datetime({ offset: true }),
   updatedAt: z.string().datetime({ offset: true }),
   eventId: z.string().nullable().optional(),
@@ -184,5 +189,106 @@ export function istDateRangeToUtcInstants(
       toDate && !Number.isNaN(toDate.getTime())
         ? toDate.toISOString()
         : undefined,
+  };
+}
+
+export type OrderRefundKind =
+  | "not-applicable"
+  | "refunded"
+  | "no-refund"
+  | "unpaid";
+
+export interface OrderRefundSummary {
+  kind: OrderRefundKind;
+  shortLabel: string;
+  label: string;
+  refundedAmount: number;
+}
+
+/**
+ * Resolves consistent refund state across Orders Table, Order Drawer, and Analytics
+ * for full refunds, partial refunds, cancelled without refund, and unpaid orders.
+ */
+export function resolveOrderRefundSummary(
+  order: Pick<
+    OrderView,
+    "status" | "paymentStatus" | "refundStatus" | "refundedAmount" | "grandTotal"
+  >,
+): OrderRefundSummary {
+  if (order.status !== "CANCELLED") {
+    return {
+      kind: "not-applicable",
+      shortLabel: "—",
+      label: "—",
+      refundedAmount: 0,
+    };
+  }
+
+  const explicitAmount =
+    typeof order.refundedAmount === "number" &&
+    Number.isFinite(order.refundedAmount) &&
+    order.refundedAmount > 0
+      ? order.refundedAmount
+      : 0;
+
+  if (order.refundStatus === "REFUNDED") {
+    const amount = explicitAmount > 0 ? explicitAmount : order.grandTotal;
+    return {
+      kind: "refunded",
+      shortLabel: "Refunded",
+      label: `Refunded (${formatInr(amount)})`,
+      refundedAmount: amount,
+    };
+  }
+
+  if (order.refundStatus === "NONE") {
+    if (order.paymentStatus === "UNPAID") {
+      return {
+        kind: "unpaid",
+        shortLabel: "Not Paid",
+        label: "Not Paid (No Refund)",
+        refundedAmount: 0,
+      };
+    }
+    return {
+      kind: "no-refund",
+      shortLabel: "No Refund",
+      label: "No Refund",
+      refundedAmount: 0,
+    };
+  }
+
+  if (explicitAmount > 0) {
+    return {
+      kind: "refunded",
+      shortLabel: "Refunded",
+      label: `Refunded (${formatInr(explicitAmount)})`,
+      refundedAmount: explicitAmount,
+    };
+  }
+
+  if (order.paymentStatus === "PAID") {
+    return {
+      kind: "refunded",
+      shortLabel: "Refunded",
+      label: `Refunded (${formatInr(order.grandTotal)})`,
+      refundedAmount: order.grandTotal,
+    };
+  }
+
+  if (order.paymentStatus === "PARTIAL") {
+    return {
+      kind: "no-refund",
+      shortLabel: "No Refund",
+      label: "No Refund",
+      refundedAmount: 0,
+    };
+  }
+
+  return {
+    kind: "unpaid",
+    shortLabel: "Not Paid",
+    label: "Not Paid (No Refund)",
+    refundedAmount: 0,
   };
 }

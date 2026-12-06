@@ -2,6 +2,8 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "../../../../components/Buttons/Button";
 import { IconButton } from "../../../../components/Buttons/IconButton";
+import type { TabItem } from "../../../../components/Header/Header.types";
+import { Tabs } from "../../../../components/Header/Tabs";
 import { cn } from "../../../../lib/utils";
 
 export interface MenuCategoryItem {
@@ -163,16 +165,49 @@ export function MenuCategoryList({
     />
   ) : null;
 
+  const tabItems = useMemo<TabItem[]>(() => {
+    const items: TabItem[] = [];
+    if (showAllOption) {
+      items.push({
+        key: "__all__",
+        label: "All",
+        badge: computedTotalItems,
+        badgeTestId: "category-count-all",
+        dataAttributes: {
+          "data-category": "All",
+          "data-testid": "category-row-all",
+        },
+      });
+    }
+    for (const category of sortedCategories) {
+      items.push({
+        key: category.id,
+        label: category.name,
+        badge: itemCounts[category.id] ?? 0,
+        badgeTestId: `category-count-${category.id}`,
+        dataAttributes: {
+          "data-category": category.name,
+          "data-category-id": category.id,
+          "data-testid": `category-row-${category.id}`,
+        },
+      });
+    }
+    return items;
+  }, [computedTotalItems, itemCounts, showAllOption, sortedCategories]);
+
   const tabsContent = isLoading ? (
     <div
-      className="flex flex-wrap items-center gap-[10px]"
+      className={cn(
+        "flex items-center gap-[8px]",
+        variant === "bar" ? "flex-nowrap overflow-hidden py-0.5" : "flex-wrap",
+      )}
       role="status"
       aria-label="Loading categories"
     >
       {[0, 1, 2, 3, 4].map((pill) => (
         <div
           key={pill}
-          className="h-[36px] w-[124px] animate-pulse rounded-full border border-border bg-surface-alt"
+          className="h-[34px] w-[112px] shrink-0 animate-pulse rounded-full border border-border bg-surface-alt"
         />
       ))}
     </div>
@@ -204,77 +239,23 @@ export function MenuCategoryList({
   ) : (
     <div
       id="category-tabs"
-      className="flex flex-wrap items-center gap-[10px]"
-      role="tablist"
-      aria-label="Menu Categories"
+      className={
+        variant === "bar"
+          ? "urqr-billing-category-scroll min-w-0 flex-1"
+          : "min-w-0"
+      }
     >
-      {showAllOption && (
-        <button
-          type="button"
-          role="tab"
-          aria-selected={isAllSelected}
-          data-category="All"
-          data-testid="category-row-all"
-          onClick={() => onSelect(null)}
-          className={cn(
-            "font-label-md inline-flex h-[36px] shrink-0 cursor-pointer items-center gap-[8px] whitespace-nowrap rounded-full border px-[14px] text-[13px] font-semibold leading-[18px] tracking-[0.01em] transition-colors duration-150 focus:outline-none focus-visible:ring-2",
-            isAllSelected
-              ? "border-primary bg-primary text-on-primary hover:bg-primary-dark focus-visible:ring-primary-dark"
-              : "border-border bg-surface text-text-secondary hover:bg-surface-alt hover:text-text focus-visible:ring-primary",
-          )}
-        >
-          <span>All</span>
-          <span
-            data-testid="category-count-all"
-            className={cn(
-              "inline-flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold leading-none tabular-nums",
-              isAllSelected
-                ? "bg-surface text-text"
-                : "bg-surface-alt text-text-secondary",
-            )}
-          >
-            {computedTotalItems}
-          </span>
-        </button>
-      )}
-
-      {sortedCategories.map((category) => {
-        const isActive = category.id === selectedCategoryId;
-        const count = itemCounts[category.id] ?? 0;
-
-        return (
-          <button
-            key={category.id}
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            data-category={category.name}
-            data-category-id={category.id}
-            data-testid={`category-row-${category.id}`}
-            onClick={() => onSelect(category.id)}
-            className={cn(
-              "font-label-md inline-flex h-[36px] shrink-0 cursor-pointer items-center gap-[8px] whitespace-nowrap rounded-full border px-[14px] text-[13px] font-semibold leading-[18px] tracking-[0.01em] transition-colors duration-150 focus:outline-none focus-visible:ring-2",
-              isActive
-                ? "border-primary bg-primary text-on-primary hover:bg-primary-dark focus-visible:ring-primary-dark"
-                : "border-border bg-surface text-text-secondary hover:bg-surface-alt hover:text-text focus-visible:ring-primary",
-            )}
-          >
-            <span>{category.name}</span>
-
-            <span
-              data-testid={`category-count-${category.id}`}
-              className={cn(
-                "inline-flex h-[20px] min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold leading-none tabular-nums",
-                isActive
-                  ? "bg-surface text-text"
-                  : "bg-surface-alt text-text-secondary",
-              )}
-            >
-              {count}
-            </span>
-          </button>
-        );
-      })}
+      <Tabs
+        items={tabItems}
+        value={isAllSelected ? "__all__" : selectedCategoryId ?? "__all__"}
+        onChange={(key) => onSelect(key === "__all__" ? null : key)}
+        ariaLabel="Menu Categories"
+        className={
+          variant === "bar"
+            ? "urqr-billing-tabs urqr-menu-tabs"
+            : "urqr-billing-tabs !my-0 !flex-wrap"
+        }
+      />
     </div>
   );
 
@@ -282,13 +263,13 @@ export function MenuCategoryList({
     return (
       <section
         className={cn(
-          "flex flex-wrap items-center justify-between gap-[16px] overflow-visible",
+          "flex flex-col gap-[12px] md:flex-row md:items-center md:justify-between md:gap-[16px] overflow-visible min-w-0",
           className,
         )}
         aria-label="Menu Categories"
       >
-        {tabsContent}
-        <div className="flex flex-wrap items-center gap-[10px]">
+        <div className="min-w-0 flex-1 overflow-hidden">{tabsContent}</div>
+        <div className="flex shrink-0 flex-nowrap items-center gap-[10px]">
           {filterSlot}
           {editButton}
           {deleteButton}

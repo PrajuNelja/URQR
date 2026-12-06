@@ -59,6 +59,7 @@ export function BillingReceiptModal({
   previewOrder,
 }: Props) {
   const bottomCloseRef = useRef<HTMLButtonElement>(null);
+  const receiptDialogRef = useRef<HTMLDivElement>(null);
 
   const isPreview = Boolean(previewOrder);
 
@@ -94,6 +95,24 @@ export function BillingReceiptModal({
 
     document.body.style.overflow = "hidden";
     bottomCloseRef.current?.focus();
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
+    };
+  }, [isOpen, isPreview]);
+
+  useEffect(() => {
+    if (!isOpen || isPreview) return;
+
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    document.body.style.overflow = "hidden";
+    receiptDialogRef.current?.focus();
 
     return () => {
       document.body.style.overflow = previousOverflow;
@@ -277,20 +296,6 @@ export function BillingReceiptModal({
   // =================================================
   const normalizedPaymentMethod = resolvePaymentMethod(receipt?.paymentMethod);
   const paymentDisplayLabel = normalizedPaymentMethod ?? "Unavailable";
-  const hasCashCollected =
-    typeof receipt?.cashCollected === "number" &&
-    Number.isFinite(receipt.cashCollected) &&
-    receipt.cashCollected >= 0;
-  const hasChange =
-    typeof receipt?.change === "number" &&
-    Number.isFinite(receipt.change) &&
-    receipt.change >= 0;
-  const computedChange =
-    hasChange
-      ? receipt.change!
-      : hasCashCollected && receipt
-        ? Math.max(0, receipt.cashCollected! - receipt.total)
-        : null;
 
   return createPortal(
     <div
@@ -299,6 +304,18 @@ export function BillingReceiptModal({
         if (event.key === "Escape") {
           event.preventDefault();
           onClose();
+          return;
+        }
+        if (
+          (event.key === "p" || event.key === "P") &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          receipt &&
+          !isPrinting
+        ) {
+          event.preventDefault();
+          void handlePrintAction();
         }
       }}
       onMouseDown={(event) => {
@@ -309,10 +326,12 @@ export function BillingReceiptModal({
       className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-[#120D09]/60 backdrop-blur-xs overflow-y-auto"
     >
       <div
+        ref={receiptDialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Order receipt"
-        className="w-full max-w-[420px] mx-auto my-auto flex flex-col items-center animate-in fade-in zoom-in-95 duration-150 max-h-[calc(100dvh-24px)] sm:max-h-[calc(100dvh-32px)]"
+        className="w-full max-w-[420px] mx-auto my-auto flex flex-col items-center animate-in fade-in zoom-in-95 duration-150 max-h-[calc(100dvh-24px)] sm:max-h-[calc(100dvh-32px)] focus:outline-none"
       >
         {/* AUTHENTIC THERMAL BILL PAPER — NO NESTED OUTER CARD */}
         <article className="relative w-full max-h-[calc(100dvh-24px)] sm:max-h-[calc(100dvh-32px)] flex flex-col rounded-2xl border border-[#E3D9CB] dark:border-[#43352A] bg-white dark:bg-[#1E1712] text-[#111827] dark:text-[#F5EEE0] shadow-2xl overflow-hidden font-mono">
@@ -341,44 +360,14 @@ export function BillingReceiptModal({
                 taxRate={receipt.taxRate}
                 tax={receipt.tax}
                 total={receipt.total}
-                paymentMethod={normalizedPaymentMethod ?? receipt.paymentMethod}
+                paymentMethod={paymentDisplayLabel}
+                transactionId={receipt.transactionId}
                 cashCollected={receipt.cashCollected}
                 change={receipt.change}
                 isReprint={Boolean(currentReprint)}
                 reprintedAt={currentReprint?.printedAt}
                 className="!p-0 !max-w-none [&>div]:!p-0 [&>div]:!max-w-none [&>div]:!bg-transparent dark:[&>div]:!text-[#F5EEE0]"
               />
-            )}
-
-            {receipt && (
-              <section
-                aria-label="Payment summary"
-                className="mt-3 pt-3 border-t border-dashed border-[#9ca3af] dark:border-[#43352A] space-y-1.5 text-xs tabular-nums"
-              >
-                <div className="flex items-center justify-between font-bold text-[#111827] dark:text-[#F5EEE0]">
-                  <span>Payment: {paymentDisplayLabel}</span>
-                  <span className="rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FAF3E6] text-[#5C3D26] border border-[#E4D8C3] dark:bg-[#2E2015] dark:text-[#F3B77B] dark:border-[#4D392B]">
-                    {paymentDisplayLabel}
-                  </span>
-                </div>
-
-                {normalizedPaymentMethod === "CASH" && (
-                  <>
-                    <div className="flex items-center justify-between text-[#4b5563] dark:text-[#C8B8A8]">
-                      <span>Cash Tendered</span>
-                      <span className="font-semibold text-[#111827] dark:text-[#F5EEE0]">
-                        {hasCashCollected ? money(receipt.cashCollected!) : "—"}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[#4b5563] dark:text-[#C8B8A8]">
-                      <span>Change Due</span>
-                      <span className="font-semibold text-[#111827] dark:text-[#F5EEE0]">
-                        {computedChange !== null ? money(computedChange) : "—"}
-                      </span>
-                    </div>
-                  </>
-                )}
-              </section>
             )}
           </div>
 

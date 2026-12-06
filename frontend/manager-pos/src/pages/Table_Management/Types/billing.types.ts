@@ -40,6 +40,7 @@ export interface ReceiptData {
   tax: number;
   total: number;
   paymentMethod: string;
+  transactionId?: string;
   cashCollected?: number;
   change?: number;
 }

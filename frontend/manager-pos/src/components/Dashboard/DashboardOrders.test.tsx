@@ -645,4 +645,103 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     fireEvent.click(cancelBtn);
     expect(onCancelClick).not.toHaveBeenCalled();
   });
+
+  it("renders Refunded, No Refund, and Not Paid states consistently in table and drawer and shows skeletons when offline", async () => {
+    const ordersWithRefundCases: OrderView[] = [
+      {
+        ...sampleOrders[0],
+        id: "ORD-REF-1",
+        orderNumber: "ORD-R1",
+        status: "CANCELLED",
+        paymentStatus: "PARTIAL",
+        refundStatus: "REFUNDED",
+        refundedAmount: 85,
+        cancelReason: "Guest left",
+      },
+      {
+        ...sampleOrders[0],
+        id: "ORD-NOREF-1",
+        orderNumber: "ORD-R2",
+        status: "CANCELLED",
+        paymentStatus: "PAID",
+        refundStatus: "NONE",
+        refundedAmount: 0,
+        cancelReason: "No refund issued",
+      },
+      {
+        ...sampleOrders[2],
+        id: "ORD-UNPAID-1",
+        orderNumber: "ORD-R3",
+        refundStatus: "NONE",
+        refundedAmount: 0,
+      },
+    ];
+
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: ordersWithRefundCases,
+      number: 0,
+      size: 10,
+      totalElements: 3,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(ordersWithRefundCases[1]);
+
+    const { rerender } = render(
+      <>
+        <DashboardOrdersTable />
+        <DashboardOrderDrawer orderId="ORD-NOREF-1" isOpen={true} onClose={vi.fn()} />
+      </>,
+      { wrapper: createWrapper(client) },
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("order-refund-status-ORD-REF-1").textContent).toBe("Refunded"),
+    );
+    expect(screen.getByText("₹85.00")).toBeTruthy();
+    expect(screen.getByTestId("order-refund-status-ORD-NOREF-1").textContent).toBe("No Refund");
+    expect(screen.getByTestId("order-refund-status-ORD-UNPAID-1").textContent).toBe("Not Paid");
+    expect((await screen.findByTestId("drawer-refund-status")).textContent).toBe("No Refund");
+
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(false);
+    rerender(<DashboardOrdersTable />);
+    expect(screen.queryByText("ORD-R1")).toBeNull();
+  });
+
+  it("uses reusable SearchInput with w-64/h-9 sizing, clear button, and order filter dropdown", async () => {
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: sampleOrders,
+      number: 0,
+      size: 10,
+      totalElements: 3,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => expect(screen.getByText("ORD-ORDGRA001")).toBeTruthy());
+
+    const searchInput = screen.getByLabelText("Search orders by Order ID or items") as HTMLInputElement;
+    expect(searchInput.className).toContain("!h-9");
+    expect(document.getElementById("orderSearchFilterWrapper")?.className).toContain("w-64");
+
+    fireEvent.change(searchInput, { target: { value: "Filter Coffee" } });
+    expect(screen.getByText("ORD-ORDGRA002")).toBeTruthy();
+    expect(screen.queryByText("ORD-ORDGRA001")).toBeNull();
+
+    const clearBtn = screen.getByRole("button", { name: "Clear search" });
+    fireEvent.click(clearBtn);
+    expect(searchInput.value).toBe("");
+    expect(screen.getByText("ORD-ORDGRA001")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter order statuses" }));
+    expect(screen.getByText("All Statuses")).toBeTruthy();
+  });
 });

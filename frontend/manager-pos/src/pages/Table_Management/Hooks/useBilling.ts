@@ -1,6 +1,7 @@
 import { getOfflineQueueStoreId, isLiveOrderMode, isOrderTransportFailure, useOfflineOrderReplay } from "./useOfflineOrderReplay";
 import { bufferOfflineOrder } from "../../../lib/indexedDB/offlineOrderStorage";
 import { useAuthStore } from "../../../lib/authStore";
+import { useMenuCategorySyncStore } from "../../../lib/menuCategorySyncStore";
 import { CheckoutError } from "../Components/Billing/checkoutErrors";
 import {
   useState,
@@ -25,13 +26,10 @@ import type {
 } from "../Types/billing.types";
 
 import {
-  TAX_RATE,
   CATEGORIES,
+  TAX_RATE,
 } from "../Config/billing.config";
-
-import {
-  usePosHotkeys,
-} from "./usePosHotkeys";
+import type { Category } from "@urqr/types";
 
 import {
   useCartStore,
@@ -137,7 +135,7 @@ export const useBilling = () => {
       ? lastReceiptEntry.receipt
       : null;
 
-  const pendingReceipt = useRef<{ token: string | null; orderId: string; orderNumber: string; receivedPaise: number; payablePaise: number; tenantId: string | null; paymentMethod: PaymentMethod } | null>(null);
+  const pendingReceipt = useRef<{ token: string | null; orderId: string; orderNumber: string; receivedPaise: number; payablePaise: number; tenantId: string | null; paymentMethod: PaymentMethod; transactionId?: string } | null>(null);
   const receiptFetchLock = useRef(false);
   const [isReceiptLoading, setIsReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
@@ -164,6 +162,7 @@ export const useBilling = () => {
         subtotal: snapshot.subtotal, tax: snapshot.taxTotal,
         taxRate: 0, // Live taxes are amounts, not an assumed percentage.
         total: snapshot.grandTotal, paymentMethod: pending.paymentMethod,
+        ...(pending.transactionId ? { transactionId: pending.transactionId } : {}),
         ...(pending.paymentMethod === "Cash" ? {
           cashCollected: pending.receivedPaise / 100,
           change: (pending.receivedPaise - pending.payablePaise) / 100,
@@ -198,16 +197,83 @@ export const useBilling = () => {
     isLoading: isCatalogLoading,
   } = useCatalogSync();
 
+  const liveMenuCategories = useMenuCategorySyncStore((s) =>
+    s.liveTenantId === tenantId ? s.liveCategories : null
+  );
+  const localMenuCategories = useMenuCategorySyncStore((s) => s.localCategories);
+
+  const categories = useMemo<Category[]>(() => {
+    const seenKeys = new Set<string>(["all"]);
+    const seenLabels = new Set<string>(["all"]);
+    const result: Category[] = [{ key: "all", label: "All" }];
+
+    const addCategory = (key: string, label: string) => {
+      const normalizedKey = key.trim().toLowerCase();
+      const normalizedLabel = label.trim().toLowerCase();
+      if (!normalizedKey || !normalizedLabel) return;
+      if (seenKeys.has(normalizedKey) || seenLabels.has(normalizedLabel)) return;
+      seenKeys.add(normalizedKey);
+      seenLabels.add(normalizedLabel);
+      result.push({ key: key.trim(), label: label.trim() });
+    };
+
+    if (token && tenantId && liveMenuCategories) {
+      for (const cat of liveMenuCategories) {
+        if (cat.active !== false) {
+          addCategory(cat.name, cat.name);
+        }
+      }
+      for (const dish of dishes) {
+        if (dish.category) {
+          addCategory(dish.category, dish.category);
+        }
+      }
+      return result;
+    }
+
+    if (!token || !tenantId) {
+      for (const cat of localMenuCategories) {
+        if (cat.active !== false) {
+          addCategory(cat.id, cat.name);
+        }
+      }
+      for (const dish of dishes) {
+        if (dish.category) {
+          addCategory(dish.category, dish.category);
+        }
+      }
+      return result;
+    }
+
+    for (const category of CATEGORIES) {
+      addCategory(category.key, category.label);
+    }
+    for (const dish of dishes) {
+      if (dish.category) {
+        addCategory(dish.category, dish.category);
+      }
+    }
+    return result;
+  }, [dishes, liveMenuCategories, localMenuCategories, tenantId, token]);
+
   // ==========================================
   // PRODUCT SEARCH AND CATEGORY FILTER
   // ==========================================
 
   const filteredDishes = useMemo(() => {
+    const activeCategory = categories.find((cat) => cat.key === activeTab);
+    const targetKey = activeTab.trim().toLowerCase();
+    const targetLabel = activeCategory?.label.trim().toLowerCase() ?? "";
+
     return dishes.filter((dish) => {
+      const dishCat = dish.category.trim().toLowerCase();
       const matchesCategory =
         activeTab === "all" ||
-        dish.category.toLowerCase() ===
-          activeTab.toLowerCase();
+        dishCat === targetKey ||
+        (targetLabel !== "" && dishCat === targetLabel) ||
+        (targetKey === "drinks" && dishCat === "beverages") ||
+        (targetKey === "beverages" && dishCat === "drinks") ||
+        (targetLabel === "drinks" && dishCat === "beverages");
 
       const matchesSearch =
         dish.name
@@ -220,6 +286,7 @@ export const useBilling = () => {
     });
   }, [
     dishes,
+    categories,
     activeTab,
     searchQuery,
   ]);
@@ -801,7 +868,7 @@ export const useBilling = () => {
             setReceiptError(`Payment confirmed (${result.orderNumber}). Backend order ID missing; contact support.`);
             return true;
           }
-          pendingReceipt.current = { token, orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId, paymentMethod: selectedMethod };
+          pendingReceipt.current = { token, orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId, paymentMethod: selectedMethod, ...(paymentReference ? { transactionId: paymentReference } : {}) };
           const confirmedReceipt = await loadConfirmedReceipt();
           if (confirmedReceipt) {
             // The print hook retains the Day 7 live-receipt safety gate.
@@ -865,6 +932,7 @@ export const useBilling = () => {
             totals.total,
 
           paymentMethod: selectedMethod,
+          ...(paymentReference ? { transactionId: paymentReference } : {}),
           ...(cashOnly ? {
             cashCollected: receivedPaise / 100,
             change: (receivedPaise - payablePaise) / 100,
@@ -932,203 +1000,6 @@ export const useBilling = () => {
   );
 
   // ==========================================
-  // DAY 5 AFTERNOON TASK 2
-  // F4 QUICK CASH PAYMENT
-  // ==========================================
-
-  const openCheckoutFromHotkey =
-    useCallback(() => {
-      if (
-        checkoutLock.current ||
-        isCheckoutSubmitting ||
-        pendingPayload.current !== null ||
-        isReceiptOpen
-      ) {
-        return;
-      }
-
-      if (
-        totals.items.length === 0 ||
-        totals.total <= 0
-      ) {
-        return;
-      }
-
-      const paymentButton =
-        document.getElementById(
-          "billing-select-payment"
-        );
-
-      if (
-        !(paymentButton instanceof HTMLButtonElement) ||
-        paymentButton.disabled
-      ) {
-        return;
-      }
-
-      setPaymentMethod("Cash");
-
-      paymentButton.click();
-    }, [
-      isCheckoutSubmitting,
-      isReceiptOpen,
-      totals.items.length,
-      totals.total,
-    ]);
-
-  // ==========================================
-  // POS KEYBOARD SHORTCUTS
-  // ==========================================
-
-  usePosHotkeys({
-    // F2 - Focus Search
-
-    onSearchFocus: () => {
-      const searchInput =
-        document.querySelector<HTMLInputElement>(
-          "input[type='text']"
-        );
-
-      searchInput?.focus();
-    },
-
-    // F3 - Next Category
-
-    onNextCategory: () => {
-      if (CATEGORIES.length === 0) {
-        return;
-      }
-
-      const currentIndex =
-        CATEGORIES.findIndex(
-          (category) =>
-            category.key.toLowerCase() ===
-            activeTab.toLowerCase()
-        );
-
-      const nextIndex =
-        (currentIndex + 1) %
-        CATEGORIES.length;
-
-      setActiveTab(
-        CATEGORIES[nextIndex].key
-      );
-    },
-
-    // F4 - Quick Cash Pay
-
-    onQuickCashPay:
-      openCheckoutFromHotkey,
-
-    // Clear active cart
-
-    onClearCart: () => {
-      if (
-        checkoutLock.current ||
-        isCheckoutSubmitting ||
-        pendingPayload.current !== null
-      ) {
-        return;
-      }
-
-      clearCart();
-    },
-
-    // F5 - Refresh Catalog
-
-    onRefreshCatalog: () => {
-      if (
-        checkoutLock.current ||
-        isCheckoutSubmitting ||
-        pendingPayload.current !== null
-      ) {
-        return;
-      }
-
-      void refreshCatalog();
-    },
-
-    // F7 - Cash
-
-    onSelectCash: () => {
-      if (
-        checkoutLock.current ||
-        pendingPayload.current !== null
-      ) {
-        return;
-      }
-
-      setPaymentMethod("Cash");
-    },
-
-    // F8 - UPI
-
-    onSelectUPI: () => {
-      if (
-        checkoutLock.current ||
-        pendingPayload.current !== null
-      ) {
-        return;
-      }
-
-      setPaymentMethod("UPI");
-    },
-
-    // F9 is handled by Billing.tsx to respect the page's modal locks.
-
-    // F10 - Checkout
-
-    onCheckout: () => {
-      if (
-        checkoutLock.current ||
-        isCheckoutSubmitting ||
-        isReceiptOpen ||
-        totals.items.length === 0
-      ) {
-        return;
-      }
-
-      const paymentButton =
-        document.getElementById(
-          "billing-select-payment"
-        );
-
-      if (
-        paymentButton instanceof HTMLButtonElement &&
-        !paymentButton.disabled
-      ) {
-        paymentButton.click();
-      }
-    },
-
-    // ESC - Clear active cart
-
-    onEscape: () => {
-      if (
-        checkoutLock.current ||
-        isCheckoutSubmitting ||
-        pendingPayload.current !== null
-      ) {
-        return;
-      }
-
-      if (isReceiptOpen) {
-        setIsReceiptOpen(false);
-
-        return;
-      }
-
-      if (
-        Object.keys(cart).length === 0
-      ) {
-        return;
-      }
-
-      clearCart();
-    },
-  });
-
-  // ==========================================
   // RETURN BILLING FUNCTIONALITY
   // ==========================================
 
@@ -1141,6 +1012,7 @@ export const useBilling = () => {
 
     filteredDishes,
     dishes,
+    categories,
 
     isCatalogLoading,
     refreshCatalog,

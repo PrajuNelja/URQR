@@ -14,6 +14,8 @@ export interface CardPaymentPanelProps {
   error?: string | null;
   /** Optional accessible label override for the confirmation button. */
   confirmAriaLabel?: string;
+  /** Whether to render the confirmation button inside the panel instead of modal footer. */
+  showConfirmButton?: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ export function CardPaymentPanel({
   onConfirm,
   error = null,
   confirmAriaLabel = "Confirm Payment",
+  showConfirmButton = true,
 }: CardPaymentPanelProps) {
   const headingId = useId();
   const safePaise =
@@ -45,10 +48,10 @@ export function CardPaymentPanel({
     <section
       aria-labelledby={headingId}
       className="
-        flex w-full min-w-0 flex-1 flex-col
-        items-center justify-between gap-4
+        mb-3 flex w-full min-w-0 flex-1 flex-col
+        items-center justify-center gap-4
         rounded-xl border border-border-subtle
-        bg-surface-alt p-4 sm:p-6 text-center shadow-xs
+        bg-surface-alt px-5 py-6 text-center shadow-xs
         dark:bg-[#1A140F] dark:border-[#382B20]
       "
     >
@@ -124,19 +127,21 @@ export function CardPaymentPanel({
         )}
       </div>
 
-      <Button
-        type="button"
-        variant="primary"
-        size="md"
-        fullWidth
-        disabled={isSubmitting}
-        isLoading={isSubmitting}
-        className="!min-h-10"
-        aria-label={confirmAriaLabel}
-        onClick={handleConfirmClick}
-      >
-        Confirm Payment
-      </Button>
+      {showConfirmButton && (
+        <Button
+          type="button"
+          variant="primary"
+          size="md"
+          fullWidth
+          disabled={isSubmitting}
+          isLoading={isSubmitting}
+          className="!min-h-10"
+          aria-label={confirmAriaLabel}
+          onClick={handleConfirmClick}
+        >
+          Confirm Payment
+        </Button>
+      )}
     </section>
   );
 }

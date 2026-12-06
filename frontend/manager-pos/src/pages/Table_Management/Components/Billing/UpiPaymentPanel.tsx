@@ -7,6 +7,7 @@ export interface UpiPaymentPanelProps {
   isSubmitting: boolean;
   error: string | null;
   onConfirm: () => void;
+  showConfirmButton?: boolean;
 }
 
 const formatINR = (paise: number) => {
@@ -22,6 +23,7 @@ export function UpiPaymentPanel({
   isSubmitting,
   error,
   onConfirm,
+  showConfirmButton = true,
 }: UpiPaymentPanelProps) {
   const amount = (totalPaise / 100).toFixed(2);
 
@@ -35,7 +37,7 @@ export function UpiPaymentPanel({
     : "";
 
   return (
-    <div className="flex w-full min-h-0 flex-1 flex-col items-center justify-center gap-3 p-2">
+    <div className="flex w-full min-h-0 flex-1 flex-col items-center justify-center gap-3.5 px-3 pt-2 pb-5">
       <div className="text-center">
         <p className="text-xs font-bold text-text-muted uppercase tracking-wider">
           Amount to Pay
@@ -74,28 +76,30 @@ export function UpiPaymentPanel({
         </p>
       )}
 
-      <p className="text-center text-[11px] text-text-muted dark:text-[#8C7B6D]">
+      <p className="text-center text-[11px] text-text-muted dark:text-[#8C7B6D] mb-1">
         Scan QR with any UPI app to pay
       </p>
 
       {error && (
         <div
           role="alert"
-          className="w-full rounded-md border border-error-text bg-error-bg p-2 text-center text-xs text-error-text"
+          className="w-full rounded-md border border-error-text bg-error-bg p-2.5 text-center text-xs text-error-text"
         >
           {error}
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={onConfirm}
-        disabled={isSubmitting || !hotelUpiId}
-        aria-busy={isSubmitting}
-        className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {isSubmitting ? "Processing..." : "Confirm UPI Payment"}
-      </button>
+      {showConfirmButton && (
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={isSubmitting || !hotelUpiId}
+          aria-busy={isSubmitting}
+          className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isSubmitting ? "Processing..." : "Confirm UPI Payment"}
+        </button>
+      )}
     </div>
   );
 }

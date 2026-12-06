@@ -195,8 +195,8 @@ describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", ()
     });
   });
 
-  describe("/pos/menu offline mutation guards", () => {
-    it("disables Create, Edit, Delete, and Toggle buttons with tooltip when navigator.onLine is false", () => {
+  describe("/pos/menu offline skeletons & mutation guards", () => {
+    it("shows offline banner, disabled controls, and skeletons across KPI/categories/items when navigator.onLine is false", () => {
       vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
 
       const Wrapper = createWrapper();
@@ -224,33 +224,16 @@ describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", ()
       expect(deleteCategoryBtn.disabled).toBe(true);
       expect(deleteCategoryBtn.getAttribute("title")).toBe("Menu editing requires internet");
 
-      const toggles = screen.getAllByRole("switch") as HTMLButtonElement[];
-      expect(toggles.length).toBeGreaterThan(0);
-      for (const toggle of toggles) {
-        expect(toggle.disabled).toBe(true);
-        expect(toggle.getAttribute("title")).toBe("Menu editing requires internet");
-      }
-
-      const editButtons = screen.getAllByRole("button", { name: /^Edit /i }) as HTMLButtonElement[];
-      expect(editButtons.length).toBeGreaterThan(0);
-      for (const btn of editButtons) {
-        expect(btn.disabled).toBe(true);
-        expect(btn.getAttribute("title")).toBe("Menu editing requires internet");
-      }
-
-      const deleteButtons = screen.getAllByRole("button", { name: /^Delete /i }) as HTMLButtonElement[];
-      expect(deleteButtons.length).toBeGreaterThan(0);
-      for (const btn of deleteButtons) {
-        expect(btn.disabled).toBe(true);
-        expect(btn.getAttribute("title")).toBe("Menu editing requires internet");
-      }
+      expect(screen.getByRole("status", { name: "Loading categories" })).toBeTruthy();
+      expect(screen.getByText("Loading table data")).toBeTruthy();
+      expect(screen.queryAllByRole("switch")).toHaveLength(0);
 
       // Clicking disabled Add Category does not open the modal
       fireEvent.click(addCategoryBtn);
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("reacts to window offline and online events dynamically", () => {
+    it("reacts to window offline and online events dynamically (skeletons offline, full UI online)", () => {
       let online = true;
       vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
 
@@ -266,6 +249,7 @@ describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", ()
 
       expect(addCategoryBtn.disabled).toBe(false);
       expect(addItemBtn.disabled).toBe(false);
+      expect(screen.getAllByRole("switch").length).toBeGreaterThan(0);
 
       // Drop offline
       online = false;
@@ -277,6 +261,8 @@ describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", ()
       expect(addCategoryBtn.getAttribute("title")).toBe("Menu editing requires internet");
       expect(addItemBtn.disabled).toBe(true);
       expect(addItemBtn.getAttribute("title")).toBe("Menu editing requires internet");
+      expect(screen.getByRole("status", { name: "Loading categories" })).toBeTruthy();
+      expect(screen.getByText("Loading table data")).toBeTruthy();
 
       // Reconnect online
       online = true;
@@ -288,9 +274,10 @@ describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", ()
       expect(addCategoryBtn.getAttribute("title")).toBeNull();
       expect(addItemBtn.disabled).toBe(false);
       expect(addItemBtn.getAttribute("title")).toBeNull();
+      expect(screen.getAllByRole("switch").length).toBeGreaterThan(0);
     });
 
-    it("renders cached IndexedDB catalog items in live mode while offline with mutations disabled", async () => {
+    it("shows skeletons in live mode while offline without surfacing error alerts", async () => {
       useAuthStore.setState({
         accessToken: "pos-jwt-1",
         tenantId: "HTLGRA0001",
@@ -315,7 +302,8 @@ describe("Stage 1 Task 4: usePwaInstall & /pos/menu offline mutation guards", ()
         </Wrapper>,
       );
 
-      expect(await screen.findByText("Fresh Lime Soda")).toBeTruthy();
+      expect(screen.getByRole("status", { name: "Loading categories" })).toBeTruthy();
+      expect(screen.getByText("Loading table data")).toBeTruthy();
       expect(screen.queryByText(/Unable to load live menu catalog/i)).toBeNull();
 
       const addItemBtn = screen.getByRole("button", { name: /Add Item/i }) as HTMLButtonElement;

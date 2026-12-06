@@ -78,6 +78,8 @@ export function DashboardKpiGrid({
   const totalOrders = summary.totalOrderCount ?? 0;
   const aov = summary.averageOrderValue ?? 0;
   const totalTax = summary.totalTaxCollected ?? 0;
+  const refundedAmount = summary.refundedAmount ?? 0;
+  const cancelledOrders = summary.cancelledOrders ?? 0;
   const cgst = summary.cgst ?? 0;
   const sgst = summary.sgst ?? 0;
 
@@ -101,7 +103,16 @@ export function DashboardKpiGrid({
             {auditCurrencyFormatter.format(grossRev)}
           </span>
         </div>
-        <div className="flex items-center justify-between pt-1" />
+        <div className="flex items-center justify-between pt-1 text-[11px] font-medium text-[#7A6A5A]">
+          <span data-testid="dashboard-refund-kpi-note">
+            {refundedAmount > 0
+              ? `Refunded: ${auditCurrencyFormatter.format(refundedAmount)}`
+              : "No refunds"}
+          </span>
+          {cancelledOrders > 0 && (
+            <span className="tabular-nums">{cancelledOrders} cancelled</span>
+          )}
+        </div>
         <div className="w-full bg-[#FAF3E6] rounded-full h-1.5 mt-4 overflow-hidden border border-[#E4D8C3]/50">
           <div
             className="bg-[#8B5E3C] h-full rounded-full transition-all duration-500"
@@ -128,7 +139,16 @@ export function DashboardKpiGrid({
             {new Intl.NumberFormat("en-IN").format(totalOrders)}
           </span>
         </div>
-        <div className="flex items-center justify-between pt-1" />
+        <div className="flex items-center justify-between pt-1 text-[11px] font-medium text-[#7A6A5A]">
+          <span data-testid="dashboard-refund-kpi-note">
+            {refundedAmount > 0
+              ? `Refunded: ${auditCurrencyFormatter.format(refundedAmount)}`
+              : "No refunds"}
+          </span>
+          {cancelledOrders > 0 && (
+            <span className="tabular-nums">{cancelledOrders} cancelled</span>
+          )}
+        </div>
         <div className="w-full bg-[#FAF3E6] rounded-full h-1.5 mt-4 overflow-hidden border border-[#E4D8C3]/50">
           <div
             className="bg-[#5C3D26] h-full rounded-full transition-all duration-500"

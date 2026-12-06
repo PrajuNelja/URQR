@@ -43,6 +43,9 @@ export interface HeaderProps {
 export interface TabItem {
   key: string;
   label: string;
+  badge?: string | number;
+  badgeTestId?: string;
+  dataAttributes?: Record<string, string>;
 }
 
 export interface TabsProps {

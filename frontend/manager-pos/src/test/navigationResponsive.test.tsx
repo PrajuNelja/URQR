@@ -11,7 +11,7 @@ interface MockRouterLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   children?: ReactNode;
   to: string;
   activeProps?: unknown;
-  activeOptions?: unknown;
+  activeOptions?: { exact?: boolean; includeSearch?: boolean };
 }
 
 // Mock router navigate
@@ -26,9 +26,13 @@ vi.mock("@tanstack/react-router", () => ({
     ...props
   }: MockRouterLinkProps) => {
     void activeProps;
-    void activeOptions;
     return (
-      <a href={to} className={className} {...props}>
+      <a
+        href={to}
+        data-include-search={String(activeOptions?.includeSearch ?? true)}
+        className={className}
+        {...props}
+      >
         {children}
       </a>
     );
@@ -175,5 +179,41 @@ describe("Day 7 Afternoon Tasks 2 & 3: Navigation flow and responsive layout rea
     expect(screen.queryByRole("link", { name: /^Menu$/i })).toBeNull();
     fireEvent.keyDown(window, { key: "m", altKey: true });
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("supports Alt+B/Alt+1 (Billing), Alt+D/Alt+2 (Dashboard), Alt+3 (Menu), and Alt+S (toggle sidebar)", () => {
+    mockNavigate.mockReset();
+    const onToggleCollapse = vi.fn();
+
+    useAuthStore.setState({
+      accessToken: "mgr-jwt",
+      user: { id: "mgr-01", name: "pos_manager_1", role: "MANAGER" },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar collapsed={false} onToggleCollapse={onToggleCollapse} />
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByRole("link", { name: /^Billing$/i }).getAttribute("title")).toBe("Billing (Alt+B)");
+    expect(screen.getByRole("link", { name: /^Billing$/i }).getAttribute("data-include-search")).toBe("false");
+    expect(screen.getByRole("link", { name: /^Dashboard$/i }).getAttribute("title")).toBe("Dashboard (Alt+D)");
+    expect(screen.getByRole("link", { name: /^Dashboard$/i }).getAttribute("data-include-search")).toBe("false");
+    expect(screen.getByRole("link", { name: /^Menu$/i }).getAttribute("data-include-search")).toBe("false");
+
+    fireEvent.keyDown(window, { key: "b", altKey: true });
+    fireEvent.keyDown(window, { key: "1", altKey: true });
+    fireEvent.keyDown(window, { key: "d", altKey: true });
+    fireEvent.keyDown(window, { key: "2", altKey: true });
+    fireEvent.keyDown(window, { key: "3", altKey: true });
+    fireEvent.keyDown(window, { key: "s", altKey: true });
+
+    expect(mockNavigate).toHaveBeenNthCalledWith(1, { to: "/pos/billing" });
+    expect(mockNavigate).toHaveBeenNthCalledWith(2, { to: "/pos/billing" });
+    expect(mockNavigate).toHaveBeenNthCalledWith(3, { to: "/pos/dashboard" });
+    expect(mockNavigate).toHaveBeenNthCalledWith(4, { to: "/pos/dashboard" });
+    expect(mockNavigate).toHaveBeenNthCalledWith(5, { to: "/pos/menu" });
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1);
   });
 });

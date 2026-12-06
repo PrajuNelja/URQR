@@ -69,8 +69,21 @@ export const Tabs = ({
             className={isActive ? tabsConfig.itemActive : tabsConfig.item}
             onClick={() => onChange(item.key)}
             onKeyDown={(event) => handleKeyDown(event, index)}
+            {...(item.dataAttributes ?? {})}
           >
-            {item.label}
+            <span>{item.label}</span>
+            {item.badge !== undefined && (
+              <span
+                data-testid={item.badgeTestId}
+                className={`inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold leading-none tabular-nums ${
+                  isActive
+                    ? "bg-white/95 text-[#3B2A1E]"
+                    : "bg-surface-alt text-text-secondary"
+                }`}
+              >
+                {item.badge}
+              </span>
+            )}
           </button>
         );
       })}

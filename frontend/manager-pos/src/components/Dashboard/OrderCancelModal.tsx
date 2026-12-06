@@ -2,6 +2,10 @@ import { useState } from "react";
 import { AlertTriangle, XCircle } from "lucide-react";
 import { Button } from "../Buttons/Button";
 import { PopupModal } from "../PopupModal/PopupModal";
+import {
+  formatInr,
+  type BackendPaymentStatus,
+} from "../../pages/Table_Management/Types/Orders";
 
 const QUICK_CANCEL_REASONS = [
   "Wrong order",
@@ -15,12 +19,15 @@ const MAX_REASON_LENGTH = 500;
 export interface OrderCancelPayload {
   reason: string;
   notes: string;
+  refundConfirmed?: boolean;
 }
 
 export interface OrderCancelModalProps {
   isOpen: boolean;
   onClose: () => void;
   orderNumber?: string | null;
+  paymentStatus?: BackendPaymentStatus;
+  orderAmount?: number | null;
   isSubmitting?: boolean;
   onConfirm?: (payload: OrderCancelPayload) => void;
 }
@@ -34,16 +41,24 @@ export function OrderCancelModal({
   isOpen,
   onClose,
   orderNumber,
+  paymentStatus,
+  orderAmount,
   isSubmitting = false,
   onConfirm,
 }: OrderCancelModalProps) {
+  const defaultRefundChoice =
+    paymentStatus === "PAID" || paymentStatus === "PARTIAL";
   const [reason, setReason] = useState("");
+  const [refundChoice, setRefundChoice] = useState<boolean>(defaultRefundChoice);
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
 
   if (isOpen !== prevIsOpen) {
     setPrevIsOpen(isOpen);
-    if (!isOpen) {
+    if (isOpen) {
+      setRefundChoice(defaultRefundChoice);
+    } else {
       setReason("");
+      setRefundChoice(false);
     }
   }
 
@@ -58,6 +73,9 @@ export function OrderCancelModal({
     onConfirm?.({
       reason: trimmedReason,
       notes: "",
+      ...(paymentStatus !== undefined
+        ? { refundConfirmed: defaultRefundChoice ? refundChoice : false }
+        : {}),
     });
   };
 
@@ -170,6 +188,61 @@ export function OrderCancelModal({
             className="w-full resize-y rounded-xl border border-[#D9CDB8] bg-[#FAF3E6] p-3 text-sm text-[#3B2A1E] placeholder:text-[#7A6A5A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5E3C] disabled:cursor-not-allowed disabled:opacity-60"
           />
         </div>
+
+        {paymentStatus !== undefined && (
+          <div
+            data-testid="cancel-refund-section"
+            className="rounded-xl border border-[#E4D8C3] bg-[#FAF3E6]/70 p-3 flex flex-col gap-2"
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7A6A5A]">
+              Refund Handling
+            </span>
+            {defaultRefundChoice ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  aria-pressed={refundChoice === true}
+                  onClick={() => setRefundChoice(true)}
+                  className={`rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                    refundChoice === true
+                      ? "border-[#2F5B2B] bg-[#EAF3EA] text-[#2F5B2B]"
+                      : "border-[#D9CDB8] bg-[#FFFDF8] text-[#3B2A1E] hover:bg-[#F5EEE0]"
+                  }`}
+                >
+                  <div>Issue Refund</div>
+                  <div className="mt-0.5 font-normal text-[11px] opacity-85">
+                    {paymentStatus === "PARTIAL"
+                      ? "Refund paid portion"
+                      : typeof orderAmount === "number" && Number.isFinite(orderAmount)
+                        ? `Refund ${formatInr(orderAmount)}`
+                        : "Confirm full refund"}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  aria-pressed={refundChoice === false}
+                  onClick={() => setRefundChoice(false)}
+                  className={`rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                    refundChoice === false
+                      ? "border-[#92400E] bg-[#FEF3C7] text-[#92400E]"
+                      : "border-[#D9CDB8] bg-[#FFFDF8] text-[#3B2A1E] hover:bg-[#F5EEE0]"
+                  }`}
+                >
+                  <div>No Refund</div>
+                  <div className="mt-0.5 font-normal text-[11px] opacity-85">
+                    Cancel order without refund
+                  </div>
+                </button>
+              </div>
+            ) : (
+              <p className="text-xs font-medium text-[#5E5042]">
+                No payment was collected for this order — no refund is needed.
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </PopupModal>
   );

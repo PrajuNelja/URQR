@@ -1,5 +1,5 @@
 import { apiClient } from "../../../../lib/apiClient";
-import type { OrderView } from "../../Types/Orders";
+import { resolveOrderRefundSummary, type OrderView } from "../../Types/Orders";
 import {
   dailySalesReportSchema,
   mapDailySalesToAnalyticsSummary,
@@ -71,10 +71,19 @@ export function computeSummaryFromOrders(orders: OrderView[]): AnalyticsSummary 
     orderCount: data.orderCount,
   }));
 
+  const cancelledList = orders.filter((o) => o.status === "CANCELLED");
+  const cancelledOrders = cancelledList.length;
+  const refundedAmount = cancelledList.reduce(
+    (sum, o) => sum + resolveOrderRefundSummary(o).refundedAmount,
+    0,
+  );
+
   return analyticsSummarySchema.parse({
     grossSalesRevenue,
     totalOrderCount,
     averageOrderValue,
+    cancelledOrders,
+    refundedAmount,
     totalTaxCollected,
     cgst,
     sgst,
@@ -146,6 +155,14 @@ export async function getAnalyticsSummary(
     (sum, r) => sum + r.ordersWithPayments,
     0,
   );
+  const cancelledOrders = reports.reduce(
+    (sum, r) => sum + (r.cancelledOrders ?? 0),
+    0,
+  );
+  const refundedAmount = reports.reduce(
+    (sum, r) => sum + (r.refundedAmount ?? 0),
+    0,
+  );
   const first = reports[0];
   const last = reports[reports.length - 1];
 
@@ -174,6 +191,8 @@ export async function getAnalyticsSummary(
     endsAt: last.endsAt,
     totalPayments,
     ordersWithPayments,
+    cancelledOrders,
+    refundedAmount,
     paymentBreakdown: aggregatedBreakdown,
   });
 }

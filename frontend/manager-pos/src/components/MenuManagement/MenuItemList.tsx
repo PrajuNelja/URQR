@@ -52,6 +52,8 @@ export interface MenuItemListProps {
   showToolbar?: boolean;
   /** Show GST and stock status badges inside cells (default: true). */
   showMetaBadges?: boolean;
+  /** Show table loading skeleton rows. */
+  isLoading?: boolean;
   /** Disables row actions while parent is busy. */
   disabled?: boolean;
   /** Disables item mutations (create/edit/delete/toggle) without locking search. */
@@ -106,6 +108,7 @@ export function MenuItemList({
   onAddItem,
   showToolbar = true,
   showMetaBadges = true,
+  isLoading = false,
   disabled = false,
   mutationsDisabled = false,
   mutationTooltip,
@@ -125,6 +128,37 @@ export function MenuItemList({
 
   const pendingKeysRef = useRef<Set<string>>(new Set());
   const requestSeqRef = useRef<Map<string, number>>(new Map());
+  const [prevItems, setPrevItems] = useState(items);
+  const [prevPendingToggleKeys, setPrevPendingToggleKeys] = useState(pendingToggleKeys);
+
+  // Reconcile settled optimistic overrides as soon as parent items match `entry.value`,
+  // so subsequent Edit modal updates flip row switches immediately without page refresh.
+  if (items !== prevItems || pendingToggleKeys !== prevPendingToggleKeys) {
+    setPrevItems(items);
+    setPrevPendingToggleKeys(pendingToggleKeys);
+    const keys = Object.keys(optimisticMap);
+    if (keys.length > 0) {
+      const availableById = new Map(items.map((item) => [String(item.id), item.available]));
+      let changed = false;
+      const next: Record<string, { value: boolean; base: boolean }> = {};
+      for (const key of keys) {
+        const entry = optimisticMap[key];
+        const serverAvailable = availableById.get(key);
+        if (
+          !pendingToggleKeys.has(key) &&
+          serverAvailable !== undefined &&
+          serverAvailable === entry.value
+        ) {
+          changed = true;
+          continue;
+        }
+        next[key] = entry;
+      }
+      if (changed) {
+        setOptimisticMap(next);
+      }
+    }
+  }
 
   const handleSearchChange = (value: string) => {
     if (!isControlled) {
@@ -245,9 +279,10 @@ export function MenuItemList({
                 </span>
               )}
             </div>
-            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2 whitespace-normal">
+            <div className="min-w-0 flex-1 overflow-hidden flex flex-wrap items-center gap-2 whitespace-normal">
               <span
-                className={`min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold ${effectiveAvailable
+                title={item.name}
+                className={`block max-w-full line-clamp-2 break-words [overflow-wrap:anywhere] text-sm font-semibold ${effectiveAvailable
                   ? "text-[#3B2A1E]"
                   : "text-[#7A6A5A] line-through"
                   }`}
@@ -418,7 +453,9 @@ export function MenuItemList({
       data={visibleItems}
       columns={columns}
       rowKey={(row) => row.id}
-      minWidth="0"
+      isLoading={isLoading}
+      loadingRows={6}
+      minWidth="640px"
       emptyMessage={
         hasSearchQuery
           ? "No items match your search"
@@ -443,7 +480,7 @@ export function MenuItemList({
       rowClassName={(row) =>
         resolveEffectiveAvailable(row) ? "" : "pos-menu-row--out-of-stock"
       }
-      className="!overflow-visible rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:table-auto [&>table]:!whitespace-normal"
+      className="overflow-x-auto rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:table-fixed [&>table]:!whitespace-normal"
     />
   );
 

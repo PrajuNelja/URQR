@@ -376,6 +376,33 @@ describe("Screen 2: Responsive Catalog Grid & Card Visual States (Tasks 1-5)", (
 
     fireEvent.click(getByRole("button", { name: /Remove/i }));
     expect(onRemove).toHaveBeenCalledTimes(1);
+
+    // QuantityStepper supports +, =, -, ArrowUp, ArrowDown, Escape, and direct multi-digit typing within min/max limits
+    const onStepperChange = vi.fn();
+    const stepperRender = render(
+      React.createElement(QuantityStepper, {
+        value: 2,
+        min: 1,
+        max: 15,
+        onChange: onStepperChange,
+      })
+    );
+    const stepperInput = stepperRender.container.querySelector(
+      "input[aria-label='Item quantity']"
+    ) as HTMLInputElement;
+    expect(stepperInput).not.toBeNull();
+    fireEvent.keyDown(stepperInput, { key: "+" });
+    expect(onStepperChange).toHaveBeenLastCalledWith(3);
+    fireEvent.keyDown(stepperInput, { key: "=" });
+    expect(onStepperChange).toHaveBeenLastCalledWith(3);
+    fireEvent.keyDown(stepperInput, { key: "-" });
+    expect(onStepperChange).toHaveBeenLastCalledWith(1);
+    fireEvent.change(stepperInput, { target: { value: "13" } });
+    expect(onStepperChange).toHaveBeenLastCalledWith(13);
+    stepperInput.focus();
+    expect(document.activeElement).toBe(stepperInput);
+    fireEvent.keyDown(stepperInput, { key: "Escape" });
+    expect(document.activeElement).not.toBe(stepperInput);
   });
 });
 

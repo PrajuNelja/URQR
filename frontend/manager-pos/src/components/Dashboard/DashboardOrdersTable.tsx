@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
+import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import {
   formatInr,
   formatIstDate,
   formatIstTime,
   istDateRangeToUtcInstants,
+  resolveOrderRefundSummary,
   type BackendOrderStatus,
   type BackendPaymentStatus,
   type OrderView,
@@ -15,10 +17,12 @@ import {
 } from "../../pages/Table_Management/Components/Dashboard/useOrders";
 import { downloadDashboardOrdersCsv } from "./DashboardOrdersExport";
 import { DashboardOrdersTableRowsSkeleton } from "./DashboardSkeleton";
+import { SearchInput } from "../InputField/SearchInput";
 
 interface DashboardOrdersTableProps {
   from?: string;
   to?: string;
+  isOfflineSkeleton?: boolean;
   onSelectOrder?: (orderId: string) => void;
 }
 
@@ -114,8 +118,11 @@ function summarizeItems(order: OrderView): string {
 export function DashboardOrdersTable({
   from,
   to,
+  isOfflineSkeleton = false,
   onSelectOrder,
 }: DashboardOrdersTableProps) {
+  const isOnline = useNetworkStatus();
+  const showTableSkeleton = isOfflineSkeleton || !isOnline;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("ALL");
   const rangeKey = `${from ?? ""}:${to ?? ""}`;
@@ -224,33 +231,34 @@ export function DashboardOrdersTable({
         </div>
 
         <div className="flex items-center flex-wrap gap-2.5">
-          {/* Search + Status Filter Dropdown */}
-          <div className="relative flex items-center" id="orderSearchFilterWrapper">
-            <span className="material-symbols-outlined absolute left-space-md text-[#7A6A5A] text-[18px] pointer-events-none">
-              search
-            </span>
-            <input
+          {/* Reusable Search + Status Filter Dropdown */}
+          <div className="relative flex items-center w-64" id="orderSearchFilterWrapper">
+            <SearchInput
               id="orderSearchInput"
-              type="text"
               aria-label="Search orders by Order ID or items"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              onClear={() => setSearch("")}
               placeholder="Search by Order ID, Items..."
-              className="h-9 pl-9 pr-8 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] font-body-md text-xs text-[#3B2A1E] placeholder:text-[#7A6A5A] focus:outline-none focus:bg-[#FFFDF8] focus:border-[#8B5E3C] focus-visible:ring-2 focus-visible:ring-[#8B5E3C] transition-all w-64"
+              fieldSize="sm"
+              wrapperClassName="w-64"
+              className="!h-9 !pl-10 !rounded-lg !bg-[#FAF3E6] !border-[#E4D8C3] font-body-md !text-xs !text-[#3B2A1E] placeholder:!text-[#7A6A5A] focus:!bg-[#FFFDF8] focus:!border-[#8B5E3C]"
+              endAdornment={
+                <button
+                  ref={dropdownBtnRef}
+                  id="orderFilterDropdownBtn"
+                  type="button"
+                  aria-label="Filter order statuses"
+                  aria-expanded={dropdownOpen}
+                  onClick={() => setDropdownOpen((open) => !open)}
+                  className="text-[#7A6A5A] hover:text-[#3B2A1E] flex items-center justify-center p-0.5 rounded cursor-pointer transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px]">
+                    filter_list
+                  </span>
+                </button>
+              }
             />
-            <button
-              ref={dropdownBtnRef}
-              id="orderFilterDropdownBtn"
-              type="button"
-              aria-label="Filter order statuses"
-              aria-expanded={dropdownOpen}
-              onClick={() => setDropdownOpen((open) => !open)}
-              className="absolute right-space-sm text-[#7A6A5A] hover:text-[#3B2A1E] flex items-center justify-center p-0.5 rounded cursor-pointer transition-colors"
-            >
-              <span className="material-symbols-outlined text-[18px]">
-                filter_list
-              </span>
-            </button>
 
             {dropdownOpen && (
               <div
@@ -332,7 +340,7 @@ export function DashboardOrdersTable({
             id="orderTableBody"
             className="divide-y divide-[#E4D8C3]/60 text-xs font-body-md text-[#3B2A1E]"
           >
-            {ordersQuery.isPending ? (
+            {showTableSkeleton || ordersQuery.isPending ? (
               <DashboardOrdersTableRowsSkeleton rows={Math.min(pageSize, 10)} />
             ) : ordersQuery.isError ? (
               <tr id="orderErrorStateRow">
@@ -458,20 +466,38 @@ export function DashboardOrdersTable({
                       </span>
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
-                      {isCancelled ? (
-                        <span
-                          data-testid={`order-refund-status-${order.id}`}
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 whitespace-nowrap ${
-                            order.paymentStatus === "PAID"
-                              ? "bg-[#EAF3EA] text-[#2F5B2B] border-[#BBD6BB]"
-                              : "bg-[#FAF3E6] text-[#5E5042] border-[#E4D8C3]"
-                          }`}
-                        >
-                          {order.paymentStatus === "PAID" ? "Refunded" : "Not Paid"}
-                        </span>
-                      ) : (
-                        <span className="text-[#7A6A5A]">—</span>
-                      )}
+                      {(() => {
+                        const refundSummary = resolveOrderRefundSummary(order);
+                        if (refundSummary.kind === "not-applicable") {
+                          return <span className="text-[#7A6A5A]">—</span>;
+                        }
+                        const badgeClasses =
+                          refundSummary.kind === "refunded"
+                            ? "bg-[#EAF3EA] text-[#2F5B2B] border-[#BBD6BB]"
+                            : refundSummary.kind === "no-refund"
+                              ? "bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]"
+                              : "bg-[#FAF3E6] text-[#5E5042] border-[#E4D8C3]";
+                        return (
+                          <div className="inline-flex flex-col items-center gap-0.5">
+                            <span
+                              data-testid={`order-refund-status-${order.id}`}
+                              title={refundSummary.label}
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold shrink-0 whitespace-nowrap ${badgeClasses}`}
+                            >
+                              {refundSummary.shortLabel}
+                            </span>
+                            {refundSummary.kind === "refunded" &&
+                              refundSummary.refundedAmount > 0 && (
+                                <span
+                                  className="font-ticket-mono text-[10px] text-[#2F5B2B] tabular-nums"
+                                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                                >
+                                  {formatInr(refundSummary.refundedAmount)}
+                                </span>
+                              )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
                       <button

@@ -25,6 +25,7 @@ export interface SearchInputProps
   extends Omit<InputFieldProps, "leftIcon" | "type"> {
   onClear?: () => void;
   shortcutHint?: ReactNode;
+  endAdornment?: ReactNode;
 }
 
 export interface TextAreaProps

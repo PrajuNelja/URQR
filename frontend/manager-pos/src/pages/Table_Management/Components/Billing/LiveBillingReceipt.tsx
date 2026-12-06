@@ -1,3 +1,5 @@
+import { buildReceiptBarcodePayload } from "../../../../components/PopupModal/receiptBarcode";
+import { ReceiptBarcode } from "../../../../components/PopupModal/ReceiptBarcodeSvg";
 import type { ReceiptData } from "../../Types/billing.types";
 
 /** Billing-owned live receipt; keeps the existing receipt visual classes without editing shared components. */
@@ -11,9 +13,44 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
   const details = snapshot.receiptDetails;
   const read = (key: string) => typeof details[key] === "string" ? String(details[key]) : "";
   const business = { name: snapshot.hotelName, address: read("address"), phone: read("phone"), gstin: read("gstin") };
+  const txnId =
+    receipt.transactionId?.trim() ||
+    read("transactionId").trim() ||
+    read("paymentReference").trim();
   const sumTax = (key: "cgst" | "sgst" | "vat") => items.reduce((sum, item) => sum + Math.round(item[key] * 100), 0) / 100;
   const cgst = sumTax("cgst"), sgst = sumTax("sgst"), vat = sumTax("vat");
+  const isCash = paymentMethod.trim().toUpperCase() === "CASH";
+  const hasCashCollected =
+    typeof receipt.cashCollected === "number" &&
+    Number.isFinite(receipt.cashCollected) &&
+    receipt.cashCollected >= 0;
+  const computedChange =
+    typeof receipt.change === "number" &&
+    Number.isFinite(receipt.change) &&
+    receipt.change >= 0
+      ? receipt.change
+      : hasCashCollected
+        ? Math.max(0, receipt.cashCollected! - total)
+        : null;
   const formatMoney = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: /^[A-Z]{3}$/.test(snapshot.currency) ? snapshot.currency : "INR" }).format(value);
+  const barcodePayload = buildReceiptBarcodePayload({
+    hotelName: business.name,
+    billNumber: receiptNumber,
+    orderId,
+    date,
+    time,
+    paymentMethod,
+    items: items.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      lineTotal: item.lineTotal,
+    })),
+    subtotal,
+    tax: snapshot.taxTotal,
+    discount: discountTotal,
+    total,
+    currency: snapshot.currency,
+  });
   return (
     <div className={`w-full flex justify-center ${className}`.trim()}>
       {/* PAPER CONTAINER: Pure white, no extra shadows or borders to match the reference perfectly */}
@@ -21,7 +58,7 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
         
         {/* --- HEADER --- */}
         <div className="text-center">
-          <div className="inline-flex items-center justify-center w-[42px] h-[42px] border-[1.5px] border-[#111827] rounded-md mb-3">
+          <div className="inline-flex items-center justify-center w-[42px] h-[42px] border-[1.5px] border-current rounded-md mb-2">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="M7 3v7a2 2 0 0 0 4 0V3" fill="none"/>
               <line x1="9" y1="3" x2="9" y2="21"/>
@@ -31,24 +68,33 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
           <div className="font-sans text-[18px] font-bold tracking-[0.06em] mb-1 uppercase">
             {business.name}
           </div>
-          <div className="flex items-center justify-center gap-2 text-[11px] font-semibold tracking-[0.03em] mb-2">
-            <span className="h-px w-5 bg-[#9ca3af]"></span>
+          <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold tracking-[0.03em] mb-2">
+            <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
             <span>GOOD FOOD. GREAT MEMORIES.</span>
-            <span className="h-px w-5 bg-[#9ca3af]"></span>
+            <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
           </div>
-          <div className="text-[#4b5563] mb-1">
-            {business.address || ""}<br />
-            {business.phone ? `Ph: ${business.phone}` : ""}
-          </div>
-          <div className="font-bold mb-4">
-            {business.gstin ? `GSTIN: ${business.gstin}` : ""}
-          </div>
+          {(business.address || business.phone) && (
+            <div className="text-[#4b5563] dark:text-[#C8B9A6] mb-1.5">
+              {business.address && (
+                <>
+                  {business.address}
+                  {business.phone && <br />}
+                </>
+              )}
+              {business.phone ? `Ph: ${business.phone}` : null}
+            </div>
+          )}
+          {business.gstin && (
+            <div className="font-bold mb-2.5">
+              GSTIN: {business.gstin}
+            </div>
+          )}
         </div>
 
-        <div className="border-t border-dashed border-[#9ca3af] mb-3"></div>
+        <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- META --- */}
-        <div className="flex flex-col gap-0.5 mb-3">
+        <div className="flex flex-col gap-0.5 my-2">
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
             <span className="font-semibold">Bill No.</span><span>:</span><span className="text-right tabular-nums">{receiptNumber}</span>
           </div>
@@ -59,7 +105,7 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
             <span className="font-semibold">Time</span><span>:</span><span className="text-right tabular-nums">{time}</span>
           </div>
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Order Type</span><span>:</span><span className="text-right tabular-nums">—</span>
+            <span className="font-semibold">Order Type</span><span>:</span><span className="text-right tabular-nums">Dine In</span>
           </div>
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
             <span className="font-semibold">Order No.</span><span>:</span><span className="text-right tabular-nums font-bold">{orderId}</span>
@@ -67,17 +113,17 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
         </div>
 
 
-        <div className="border-t border-dashed border-[#9ca3af] mb-3"></div>
+        <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- ITEMS TABLE --- */}
-        <div className="grid grid-cols-[1fr_28px_64px_66px] gap-1 font-bold pb-1.5 border-b-[1.5px] border-[#111827] mb-1">
+        <div className="grid grid-cols-[1fr_28px_64px_66px] gap-1 font-bold pb-1 border-b-[1.5px] border-current mb-1">
           <span>ITEM</span>
           <span className="text-right">QTY</span>
           <span className="text-right">UNIT</span>
           <span className="text-right">TOTAL</span>
         </div>
 
-        <div className="flex flex-col mb-3">
+        <div className="flex flex-col">
           {items.map((item, i) => (
             <div key={i} className="grid grid-cols-[1fr_28px_64px_66px] gap-1 py-1.5 border-b border-dashed border-[#d1d5db] items-start last:border-0 tabular-nums">
               <span className="line-clamp-2 overflow-hidden break-words">
@@ -90,10 +136,10 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
           ))}
         </div>
 
-        <div className="border-t border-dashed border-[#9ca3af] mb-2"></div>
+        <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- TOTALS --- */}
-        <div className="flex flex-col gap-1 mb-2 tabular-nums">
+        <div className="flex flex-col gap-1 tabular-nums">
           <div className="flex justify-between">
             <span>SUBTOTAL</span>
             <span className="font-bold">{formatMoney(subtotal)}</span>
@@ -111,29 +157,53 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
         </div>
 
         {/* --- GRAND TOTAL --- */}
-        <div className="flex justify-between items-baseline font-sans text-[15px] font-bold py-2 border-t-[1.5px] border-b-[1.5px] border-[#111827] mb-2.5 tabular-nums">
+        <div className="flex justify-between items-baseline font-sans text-[15px] font-bold py-1.5 border-t-[1.5px] border-b-[1.5px] border-current my-2 tabular-nums">
           <span>GRAND TOTAL</span>
           <span>{formatMoney(total)}</span>
         </div>
 
         {/* --- PAYMENT INFO --- */}
-        <div className="flex flex-col gap-1 mb-3 tabular-nums">
+        <div className="flex flex-col gap-1 tabular-nums">
           <div className="flex justify-between">
             <span>Payment Mode</span>
             <span className="font-bold uppercase">{paymentMethod}</span>
           </div>
-
+          {isCash && (
+            <>
+              <div className="flex justify-between">
+                <span>Cash Tendered</span>
+                <span className="font-semibold">{hasCashCollected ? formatMoney(receipt.cashCollected!) : "—"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Change Due</span>
+                <span className="font-semibold">{computedChange !== null ? formatMoney(computedChange) : "—"}</span>
+              </div>
+            </>
+          )}
+          {!isCash && txnId && (
+            <div className="flex justify-between gap-2">
+              <span>Transaction ID</span>
+              <span className="text-right break-all font-semibold">{txnId}</span>
+            </div>
+          )}
         </div>
 
-        <div className="border-t border-dashed border-[#9ca3af] mb-4"></div>
+        <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- FOOTER --- */}
-        <div className="text-center">
-          <div className="font-bold mb-3">THANK YOU, VISIT AGAIN!</div>
-          
+        <div className="text-center mt-2.5">
+          <div className="font-bold tracking-[0.02em]">THANK YOU, VISIT AGAIN!</div>
 
+          <div className="mt-2.5 flex flex-col items-center">
+            <div className="inline-flex items-center justify-center rounded-md bg-white px-2.5 py-1.5">
+              <ReceiptBarcode
+                value={orderId}
+                orderId={orderId}
+                payload={barcodePayload}
+              />
+            </div>
+          </div>
         </div>
-        {/* Reprint Meta */}
       </div>
     </div>
   );

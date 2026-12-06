@@ -101,6 +101,8 @@ export function BillingCatalog({
         <nav
           className="urqr-billing-category-scroll"
           aria-label="Dish categories"
+          title="Switch category (F3 / Shift+F3)"
+          aria-keyshortcuts="F3 Shift+F3"
         >
           <Tabs
             items={categories}

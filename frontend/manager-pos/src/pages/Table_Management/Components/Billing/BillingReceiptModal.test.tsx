@@ -208,7 +208,7 @@ describe("BillingReceiptModal payment method display", () => {
     cleanup();
   });
 
-  it("displays Payment: CASH with Cash Tendered and Change Due", () => {
+  it("displays Payment Mode: CASH with Cash Tendered and Change Due above footer and encodes full barcode without trailing payment summary text", () => {
     render(
       <NotificationProvider>
         <BillingReceiptModal
@@ -224,14 +224,24 @@ describe("BillingReceiptModal payment method display", () => {
       </NotificationProvider>,
     );
 
-    expect(screen.getByText("Payment: CASH")).toBeTruthy();
+    expect(screen.getByText("Payment Mode")).toBeTruthy();
+    expect(screen.getByText("CASH")).toBeTruthy();
     expect(screen.getByText("Cash Tendered")).toBeTruthy();
     expect(screen.getByText("₹15.00")).toBeTruthy();
     expect(screen.getByText("Change Due")).toBeTruthy();
     expect(screen.getByText("₹4.50")).toBeTruthy();
+    expect(screen.queryByLabelText("Payment summary")).toBeNull();
+    expect(screen.queryByText(/^Payment: /)).toBeNull();
+
+    const barcode = screen.getByRole("img", { name: "Order barcode #DEMO-123" });
+    const payload = barcode.getAttribute("data-barcode-payload") ?? "";
+    expect(payload).toContain("Hotel: Grand Horizon");
+    expect(payload).toContain("Order: #DEMO-123");
+    expect(payload).toContain("1. Coffee x1");
+    expect(payload).toContain("Payment: CASH");
   });
 
-  it("displays Payment: UPI and hides Cash Tendered and Change Due", () => {
+  it("displays Payment Mode: UPI and hides Cash Tendered and Change Due", () => {
     render(
       <NotificationProvider>
         <BillingReceiptModal
@@ -247,12 +257,14 @@ describe("BillingReceiptModal payment method display", () => {
       </NotificationProvider>,
     );
 
-    expect(screen.getByText("Payment: UPI")).toBeTruthy();
+    expect(screen.getByText("Payment Mode")).toBeTruthy();
+    expect(screen.getByText("UPI")).toBeTruthy();
     expect(screen.queryByText("Cash Tendered")).toBeNull();
     expect(screen.queryByText("Change Due")).toBeNull();
+    expect(screen.queryByLabelText("Payment summary")).toBeNull();
   });
 
-  it("displays Payment: CARD and hides Cash Tendered and Change Due", () => {
+  it("displays Payment Mode: CARD and hides Cash Tendered and Change Due", () => {
     render(
       <NotificationProvider>
         <BillingReceiptModal
@@ -268,9 +280,11 @@ describe("BillingReceiptModal payment method display", () => {
       </NotificationProvider>,
     );
 
-    expect(screen.getByText("Payment: CARD")).toBeTruthy();
+    expect(screen.getByText("Payment Mode")).toBeTruthy();
+    expect(screen.getByText("CARD")).toBeTruthy();
     expect(screen.queryByText("Cash Tendered")).toBeNull();
     expect(screen.queryByText("Change Due")).toBeNull();
+    expect(screen.queryByLabelText("Payment summary")).toBeNull();
   });
 
   it("handles missing or invalid paymentMethod safely without Cash Tendered or Change Due", () => {
@@ -289,8 +303,101 @@ describe("BillingReceiptModal payment method display", () => {
       </NotificationProvider>,
     );
 
-    expect(screen.getByText("Payment: Unavailable")).toBeTruthy();
+    expect(screen.getByText("Payment Mode")).toBeTruthy();
+    expect(screen.getByText("Unavailable")).toBeTruthy();
     expect(screen.queryByText("Cash Tendered")).toBeNull();
     expect(screen.queryByText("Change Due")).toBeNull();
+  });
+
+  it("renders dynamic barcode on LiveBillingReceipt with hotel name, bill number, and items", () => {
+    render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            orderId: "ORD-LIVE-2",
+            paymentMethod: "UPI",
+            backendReceipt: {
+              id: "rcp-2",
+              receiptNumber: "RCP-LIVE-2",
+              orderId: "order-live-2",
+              createdAt: "2026-12-06T12:00:00Z",
+              snapshot: {
+                hotelName: "Sunrise Bistro",
+                currency: "INR",
+                receiptDetails: { address: "Indiranagar", phone: "080-55555" },
+                orderNumber: "ORD-LIVE-2",
+                items: [
+                  {
+                    name: "Paneer Tikka",
+                    price: 220,
+                    quantity: 2,
+                    discount: 0,
+                    cgst: 5.5,
+                    sgst: 5.5,
+                    vat: 0,
+                    lineTotal: 440,
+                  },
+                ],
+                subtotal: 440,
+                discountTotal: 0,
+                taxTotal: 11,
+                grandTotal: 451,
+                paidAt: "2026-12-06T12:00:00Z",
+              },
+            },
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    const barcode = screen.getByRole("img", { name: "Order barcode ORD-LIVE-2" });
+    expect(barcode.tagName.toLowerCase()).toBe("svg");
+    expect(barcode.querySelectorAll("rect").length).toBeGreaterThan(10);
+    const payload = barcode.getAttribute("data-barcode-payload") ?? "";
+    expect(payload).toContain("Hotel: Sunrise Bistro");
+    expect(payload).toContain("Bill: RCP-LIVE-2");
+    expect(payload).toContain("1. Paneer Tikka x2");
+    expect(screen.queryByLabelText("Payment summary")).toBeNull();
+  });
+
+  it("renders provided Transaction ID for non-cash receipts and avoids hardcoded UPI IDs on Card receipts", () => {
+    const { rerender } = render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            paymentMethod: "CARD",
+            transactionId: "CARDTXN9988",
+            cashCollected: undefined,
+            change: undefined,
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Transaction ID")).toBeTruthy();
+    expect(screen.getByText("CARDTXN9988")).toBeTruthy();
+
+    rerender(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            paymentMethod: "CARD",
+            cashCollected: undefined,
+            change: undefined,
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.queryByText("UPI2611251516908421")).toBeNull();
   });
 });
