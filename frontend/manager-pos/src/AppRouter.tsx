@@ -125,6 +125,16 @@ function MenuRouteView() {
 const loginSearchSchema = z.object({
   redirect: z.string().optional(),
 });
+const sanitizeLoginSearch = (
+  search: Record<string, unknown>
+): z.infer<typeof loginSearchSchema> => {
+  const parsed = loginSearchSchema.parse(search);
+  const safeRedirect =
+    parsed.redirect && parsed.redirect.startsWith("/") && !parsed.redirect.startsWith("//")
+      ? parsed.redirect
+      : undefined;
+  return safeRedirect ? { redirect: safeRedirect } : {};
+};
 const isValidDashboardDate = (value: string) => {
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(year, month - 1, day);
@@ -165,7 +175,7 @@ const indexRoute = createRoute({
   path: "/",
   component: ManagerLogin,
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Login Error" />,
-  validateSearch: (search) => loginSearchSchema.parse(search),
+  validateSearch: (search) => sanitizeLoginSearch(search),
   beforeLoad: () => {
     if (useAuthStore.getState().isAuthenticated()) {
       throw redirect({ to: "/pos/billing" });
@@ -179,7 +189,7 @@ const loginRoute = createRoute({
   path: "/login",
   component: ManagerLogin,
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Login Error" />,
-  validateSearch: (search) => loginSearchSchema.parse(search),
+  validateSearch: (search) => sanitizeLoginSearch(search),
   beforeLoad: () => {
     if (useAuthStore.getState().isAuthenticated()) {
       throw redirect({ to: "/pos/billing" });

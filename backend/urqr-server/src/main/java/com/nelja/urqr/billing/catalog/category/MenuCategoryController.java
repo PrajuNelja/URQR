@@ -54,7 +54,12 @@ public class MenuCategoryController {
         String hotelId = tenant.hotelId(jwt);
         String name = request.name().trim();
         ensureUniqueName(hotelId, name, null);
-        MenuCategory category = categories.save(new MenuCategory(ids.nextCategoryId(hotelId), hotelId, name));
+        MenuCategory category;
+        try {
+            category = categories.save(new MenuCategory(ids.nextCategoryId(hotelId), hotelId, name));
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu category already exists in this hotel");
+        }
         audit.record(hotelId, tenant.userId(jwt), "CATEGORY_CREATED", "MenuCategory",
                 category.getId().toString(), null, category.getName());
         enqueueCatalogUpdated(category, "CATEGORY_CREATED");
@@ -89,7 +94,11 @@ public class MenuCategoryController {
         String name = request.name().trim();
         ensureUniqueName(hotelId, name, id);
         category.rename(name);
-        categories.save(category);
+        try {
+            categories.save(category);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu category already exists in this hotel");
+        }
         audit.record(hotelId, tenant.userId(jwt), "CATEGORY_RENAMED", "MenuCategory",
                 id.toString(), previousName, category.getName());
         enqueueCatalogUpdated(category, "CATEGORY_UPDATED");

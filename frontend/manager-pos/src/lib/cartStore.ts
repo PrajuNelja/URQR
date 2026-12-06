@@ -59,8 +59,12 @@ export const useCartStore = create<CartState>()((set, get) => ({
   holdCurrentCart: () =>
     set((state) => {
       if (state.items.length === 0) return state;
+      const uniqueSuffix =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const newHeld: HeldCart = {
-        id: "HELD-" + Date.now(),
+        id: `HELD-${uniqueSuffix}`,
         heldAt: new Date().toLocaleTimeString(),
         items: [...state.items],
       };

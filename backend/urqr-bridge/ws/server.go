@@ -12,6 +12,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,23 @@ type Server struct {
 	PrintDispatcher func(data []byte) (time.Duration, error)
 }
 
+// isAllowedWSOrigin restricts WebSocket upgrades to local POS origins, Tauri, and native clients.
+func isAllowedWSOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if u.Scheme == "tauri" {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "tauri.localhost"
+}
+
 // NewServer initializes a WebSocket server for the specified address (e.g. ":9101").
 func NewServer(addr string, p printer.Printer, logger *log.Logger) *Server {
 	if logger == nil {
@@ -52,10 +70,7 @@ func NewServer(addr string, p printer.Printer, logger *log.Logger) *Server {
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
 			WriteBufferSize: 4096,
-			CheckOrigin: func(r *http.Request) bool {
-				// Allow localhost, Tauri custom scheme, and desktop clients
-				return true
-			},
+			CheckOrigin: isAllowedWSOrigin,
 		},
 	}
 	return s
@@ -100,7 +115,14 @@ func (s *Server) Addr() string {
 // Stop gracefully terminates the WebSocket server and disconnects clients.
 func (s *Server) Stop(ctx context.Context) error {
 	s.clientMu.Lock()
+	conns := make([]*websocket.Conn, 0, len(s.clients))
 	for conn := range s.clients {
+		conns = append(conns, conn)
+	}
+	s.clients = make(map[*websocket.Conn]bool)
+	s.clientMu.Unlock()
+
+	for _, conn := range conns {
 		_ = conn.WriteControl(
 			websocket.CloseMessage,
 			websocket.FormatCloseMessage(websocket.CloseNormalClosure, "server shutdown"),
@@ -108,8 +130,6 @@ func (s *Server) Stop(ctx context.Context) error {
 		)
 		_ = conn.Close()
 	}
-	s.clients = make(map[*websocket.Conn]bool)
-	s.clientMu.Unlock()
 
 	if s.server != nil {
 		return s.server.Shutdown(ctx)
@@ -119,24 +139,37 @@ func (s *Server) Stop(ctx context.Context) error {
 
 // BroadcastStatus publishes a printer status event to all connected WebSocket clients.
 func (s *Server) BroadcastStatus(status, message string) {
-	s.clientMu.Lock()
-	s.lastState = status
 	event := NewStatusEvent(status, message)
 	data, err := json.Marshal(event)
+
+	s.clientMu.Lock()
+	s.lastState = status
 	if err != nil {
 		s.clientMu.Unlock()
 		return
 	}
-
+	conns := make([]*websocket.Conn, 0, len(s.clients))
 	for conn := range s.clients {
+		conns = append(conns, conn)
+	}
+	s.clientMu.Unlock()
+
+	var failed []*websocket.Conn
+	for _, conn := range conns {
 		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
 		if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
 			s.logger.Printf("[ws-bridge] Broadcast failed to client: %v", err)
 			_ = conn.Close()
-			delete(s.clients, conn)
+			failed = append(failed, conn)
 		}
 	}
-	s.clientMu.Unlock()
+	if len(failed) > 0 {
+		s.clientMu.Lock()
+		for _, conn := range failed {
+			delete(s.clients, conn)
+		}
+		s.clientMu.Unlock()
+	}
 }
 
 // SetPrinter dynamically updates the printer handle.
@@ -179,6 +212,11 @@ func (s *Server) readLoop(conn *websocket.Conn) {
 	}()
 
 	conn.SetReadLimit(512 * 1024) // 512KB max payload
+	const wsReadTimeout = 120 * time.Second
+	_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
+	})
 	for {
 		messageType, message, err := conn.ReadMessage()
 		if err != nil {
@@ -187,6 +225,7 @@ func (s *Server) readLoop(conn *websocket.Conn) {
 			}
 			break
 		}
+		_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
 
 		if messageType == websocket.TextMessage {
 			s.handleClientMessage(conn, message)
@@ -203,10 +242,13 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 		Action string `json:"action"`
 	}
 	if err := json.Unmarshal(message, &probe); err == nil && probe.Action == "ping" {
+		s.clientMu.Lock()
+		status := s.lastState
+		s.clientMu.Unlock()
 		_ = conn.WriteJSON(map[string]any{
 			"event":     "pong",
 			"timestamp": time.Now().UnixMilli(),
-			"status":    s.lastState,
+			"status":    status,
 		})
 		return
 	}
@@ -291,11 +333,16 @@ func shouldPulseCashDrawer(req *PrintRequest) bool {
 
 // handleHTTPStatus returns an immediate JSON health status.
 func (s *Server) handleHTTPStatus(w http.ResponseWriter, _ *http.Request) {
+	s.clientMu.Lock()
+	status := s.lastState
+	activeClients := len(s.clients)
+	s.clientMu.Unlock()
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"service":       "urqr-bridge-ws",
-		"status":        s.lastState,
-		"activeClients": len(s.clients),
+		"status":        status,
+		"activeClients": activeClients,
 	})
 }

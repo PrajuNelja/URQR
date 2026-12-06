@@ -55,7 +55,12 @@ public class RoleController {
         if (roles.existsByHotelIdAndName(hotelId, name)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Role already exists in this hotel");
         }
-        Role role = roles.save(new Role(ids.nextRoleId(hotelId, name), hotelId, name));
+        Role role;
+        try {
+            role = roles.save(new Role(ids.nextRoleId(hotelId, name), hotelId, name));
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Role already exists in this hotel");
+        }
         audit.record(hotelId, tenant.userId(jwt), "ROLE_CREATED", "Role", role.getId(), null, role.getName());
         return dto(role);
     }
@@ -82,8 +87,15 @@ public class RoleController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Custom roles can only be renamed to COOK or WAITER");
         }
+        if (!name.equals(previousName) && roles.existsByHotelIdAndName(hotelId, name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Role already exists in this hotel");
+        }
         role.rename(name);
-        roles.save(role);
+        try {
+            roles.save(role);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Role already exists in this hotel");
+        }
         authState.invalidateHotelAuthorization(hotelId);
         audit.record(hotelId, tenant.userId(jwt), "ROLE_RENAMED", "Role", id, previousName, role.getName());
         return dto(role);

@@ -32,8 +32,14 @@ public class DailySalesService {
     public Report report(String hotelId, LocalDate businessDate) {
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE")
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found"));
-        ZoneId zone = ZoneId.of(hotel.getTimezone());
-        ZonedDateTime start = businessDate.atTime(hotel.getDayCutoff()).atZone(zone);
+        ZoneId zone;
+        try {
+            zone = ZoneId.of(hotel.getTimezone());
+        } catch (RuntimeException ex) {
+            zone = ZoneId.of("UTC");
+        }
+        java.time.LocalTime cutoff = hotel.getDayCutoff() != null ? hotel.getDayCutoff() : java.time.LocalTime.MIDNIGHT;
+        ZonedDateTime start = businessDate.atTime(cutoff).atZone(zone);
         ZonedDateTime end = start.plusDays(1);
         Instant from = start.toInstant();
         Instant to = end.toInstant();
@@ -47,7 +53,12 @@ public class DailySalesService {
         if (rows != null) {
             for (DailySalesRepository.PaymentMethodRow row : rows) {
                 if (row.getMethod() == null) continue;
-                PaymentMethod method = PaymentMethod.valueOf(row.getMethod().toUpperCase(java.util.Locale.ROOT));
+                PaymentMethod method;
+                try {
+                    method = PaymentMethod.valueOf(row.getMethod().trim().toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException ignored) {
+                    continue;
+                }
                 BigDecimal amount = row.getAmount() != null ? row.getAmount() : BigDecimal.ZERO;
                 byMethod.put(method, new PaymentBreakdownItem(method.name(), amount, row.getOrderCount()));
             }

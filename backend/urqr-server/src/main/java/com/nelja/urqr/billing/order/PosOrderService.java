@@ -368,7 +368,11 @@ public class PosOrderService {
         snapshot.put("openCashDrawer", paymentSummary.openCashDrawer());
         snapshot.put("paidAt", Instant.now().toString());
         String receiptId = ids.nextReceiptId(hotelId);
-        receipts.save(new Receipt(receiptId, hotelId, order.getId(), receiptId, snapshot));
+        try {
+            receipts.save(new Receipt(receiptId, hotelId, order.getId(), receiptId, snapshot));
+        } catch (org.springframework.dao.DataIntegrityViolationException ignored) {
+            // Concurrent completion already persisted the unique receipt for this order.
+        }
     }
 
     private void enqueueOrderPaid(String hotelId, Order order) {
