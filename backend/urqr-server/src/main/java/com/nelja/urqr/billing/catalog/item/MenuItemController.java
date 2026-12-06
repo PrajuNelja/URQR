@@ -48,7 +48,11 @@ public class MenuItemController {
         ensureUniqueName(hotel, name, null);
         MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),name,request.price());
         item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
-        item=items.save(item);
+        try {
+            item=items.save(item);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu item already exists in this hotel");
+        }
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CREATED","MenuItem",item.getId().toString(),null,item.getName()+" "+item.getPrice());
         enqueueCatalogUpdated(item, "MENU_ITEM_CREATED");
         catalog.evictAfterCommit(hotel);
@@ -118,7 +122,12 @@ public class MenuItemController {
         String hotel=tenant.hotelId(jwt); requireCategory(request.categoryId(),hotel); MenuItem item=find(id,hotel);
         String name = request.name().trim();
         ensureUniqueName(hotel, name, id);
-        String old=item.getName()+" "+item.getPrice(); item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent()); items.save(item);
+        String old=item.getName()+" "+item.getPrice(); item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
+        try {
+            items.save(item);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu item already exists in this hotel");
+        }
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
