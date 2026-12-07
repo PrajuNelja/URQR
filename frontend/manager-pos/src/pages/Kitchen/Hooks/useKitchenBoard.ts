@@ -1,16 +1,124 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuthStore } from "../../../lib/authStore";
-import { fetchKitchenOrders, updateKitchenStatus } from "../kitchenApi";
+import { useCentrifugoStore } from "../../../lib/centrifugo/centrifugoStore";
+import { getOrders } from "../../Table_Management/Components/Dashboard/ordersApi";
+import type { OrderView } from "../../Table_Management/Types/Orders";
+import {
+  fetchKitchenOrders,
+  isKitchenApiError,
+  updateKitchenStatus,
+} from "../kitchenApi";
 import {
   NEXT_KITCHEN_STATUS,
   type KitchenCancelledAlert,
   type KitchenDisplayTicket,
   type KitchenRealtimeTicketEvent,
   type KitchenStatus,
+  type KitchenToastState,
 } from "./kitchenTypes";
 
 const MAX_SEEN_EVENT_IDS = 500;
+const FALLBACK_STAGE_STORAGE_PREFIX = "urqr:kds:fallback-stage:";
+
+const KITCHEN_STAGE_RANK: Record<KitchenStatus, number> = {
+  QUEUED: 0,
+  PREPARING: 1,
+  READY: 2,
+  SERVED: 3,
+};
+
+const STAGE_BY_RANK: KitchenStatus[] = [
+  "QUEUED",
+  "PREPARING",
+  "READY",
+  "SERVED",
+];
+
+function getItemUiKey(
+  ticketId: string,
+  item: { id?: string; uiKey?: string; name: string },
+  index: number,
+): string {
+  return item.uiKey ?? item.id ?? `${ticketId}-${item.name}-${index}`;
+}
+
+type FallbackStageRecord = Record<
+  string,
+  { kitchenStatus: KitchenStatus; kitchenUpdatedAt: string }
+>;
+
+function isMissingKitchenEndpointError(error: unknown): boolean {
+  return (
+    isKitchenApiError(error) &&
+    (error.status === 404 || error.status === 500)
+  );
+}
+
+function getFallbackKey(tenantId: string | null): string {
+  return tenantId ?? "default";
+}
+
+const fallbackActiveTenants = new Set<string>();
+
+function readFallbackStageMap(tenantId: string | null): FallbackStageRecord {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(
+      `${FALLBACK_STAGE_STORAGE_PREFIX}${getFallbackKey(tenantId)}`,
+    );
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object"
+      ? (parsed as FallbackStageRecord)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveFallbackStageEntry(
+  tenantId: string | null,
+  ticketId: string,
+  kitchenStatus: KitchenStatus,
+  kitchenUpdatedAt: string,
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    const map = readFallbackStageMap(tenantId);
+    map[ticketId] = { kitchenStatus, kitchenUpdatedAt };
+    window.sessionStorage.setItem(
+      `${FALLBACK_STAGE_STORAGE_PREFIX}${getFallbackKey(tenantId)}`,
+      JSON.stringify(map),
+    );
+  } catch {
+    // Ignore storage quota / privacy mode failures
+  }
+}
+
+function mapOrderViewToKitchenTicket(
+  order: OrderView,
+  stageMap: FallbackStageRecord,
+): KitchenDisplayTicket | null {
+  if (order.status === "CANCELLED" || order.items.length === 0) {
+    return null;
+  }
+  const override = stageMap[order.id];
+  return {
+    id: order.id,
+    orderNumber: order.orderNumber,
+    kitchenStatus: override?.kitchenStatus ?? "QUEUED",
+    status: order.status,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    kitchenUpdatedAt: override?.kitchenUpdatedAt ?? order.updatedAt,
+    items: order.items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      quantity: item.quantity,
+    })),
+  };
+}
 
 export interface UseKitchenBoardOptions {
   initialTickets?: KitchenDisplayTicket[];
@@ -79,8 +187,8 @@ function recordBoardEventId(seenSet: Set<string>, eventId?: string): boolean {
  * Hardened board state hook for Kitchen Display System:
  * - Fetches live tickets from `fetchKitchenOrders()` on mount & reconnect when authenticated
  * - Optimistic transitions via `updateKitchenStatus()` with 409 Conflict rollback
- * - Bounded `eventId` duplicate suppression for realtime events
- * - Mid-prep cancellation alert state & dismissal
+ * - Stage-based Mid-Prep Cancel Alert Rules (silent remove for QUEUED; lock + Acknowledge & Discard for PREPARING/READY)
+ * - Live action & 4.5s Undo toast notifications
  */
 export function useKitchenBoard({
   initialTickets,
@@ -91,25 +199,84 @@ export function useKitchenBoard({
   onUpdateStatus,
 }: UseKitchenBoardOptions = {}) {
   const accessToken = useAuthStore((state) => state.accessToken);
+  const tenantId = useAuthStore((state) => state.tenantId);
   const shouldUseLiveApi =
     enableApi ?? (Boolean(accessToken) && initialTickets === undefined);
 
-  const resolvedFetchOrders = useMemo(
-    () =>
-      onFetchOrders ?? (shouldUseLiveApi ? fetchKitchenOrders : undefined),
-    [onFetchOrders, shouldUseLiveApi],
+  const liveFetchWithFallback = useCallback(
+    async (signal?: AbortSignal): Promise<KitchenDisplayTicket[]> => {
+      const tenantKey = getFallbackKey(tenantId);
+      try {
+        const liveTickets = await fetchKitchenOrders(signal);
+        fallbackActiveTenants.delete(tenantKey);
+        return liveTickets;
+      } catch (primaryError) {
+        if (!isMissingKitchenEndpointError(primaryError)) {
+          throw primaryError;
+        }
+        try {
+          const ordersPage = await getOrders(
+            { page: 0, size: 100, sort: "createdAt,desc" },
+            signal,
+          );
+          fallbackActiveTenants.add(tenantKey);
+          const stageMap = readFallbackStageMap(tenantId);
+          return ordersPage.content
+            .map((order) => mapOrderViewToKitchenTicket(order, stageMap))
+            .filter((ticket): ticket is KitchenDisplayTicket => ticket !== null);
+        } catch {
+          throw primaryError;
+        }
+      }
+    },
+    [tenantId],
   );
 
-  const resolvedUpdateStatus = useMemo(
-    () =>
-      onUpdateStatus ??
-      (enableApi ?? Boolean(accessToken) ? updateKitchenStatus : undefined),
-    [onUpdateStatus, enableApi, accessToken],
+  const liveUpdateWithFallback = useCallback(
+    async (
+      ticketId: string,
+      nextStatus: KitchenStatus,
+    ): Promise<KitchenDisplayTicket | void> => {
+      const tenantKey = getFallbackKey(tenantId);
+      if (fallbackActiveTenants.has(tenantKey)) {
+        saveFallbackStageEntry(
+          tenantId,
+          ticketId,
+          nextStatus,
+          new Date().toISOString(),
+        );
+        return undefined;
+      }
+
+      try {
+        return await updateKitchenStatus(ticketId, nextStatus);
+      } catch (primaryError) {
+        if (!isMissingKitchenEndpointError(primaryError)) {
+          throw primaryError;
+        }
+        fallbackActiveTenants.add(tenantKey);
+        saveFallbackStageEntry(
+          tenantId,
+          ticketId,
+          nextStatus,
+          new Date().toISOString(),
+        );
+        return undefined;
+      }
+    },
+    [tenantId],
   );
+
+  const resolvedFetchOrders = onFetchOrders ?? (shouldUseLiveApi ? liveFetchWithFallback : undefined);
+  const resolvedUpdateStatus =
+    onUpdateStatus ?? (enableApi ?? Boolean(accessToken) ? liveUpdateWithFallback : undefined);
 
   const [tickets, setTickets] = useState<KitchenDisplayTicket[]>(
     initialTickets ?? [],
   );
+  const [itemStagesByTicket, setItemStagesByTicket] = useState<
+    Record<string, Record<string, KitchenStatus>>
+  >({});
   const [searchQuery, setSearchQuery] = useState("");
   const [isServedDrawerOpen, setIsServedDrawerOpen] = useState(false);
   const [cancelledAlert, setCancelledAlert] =
@@ -118,6 +285,7 @@ export function useKitchenBoard({
   const [isFetching, setIsFetching] = useState(false);
   const [hasInitialLoaded, setHasInitialLoaded] = useState(false);
   const [updatingTicketIds, setUpdatingTicketIds] = useState<string[]>([]);
+  const [toast, setToast] = useState<KitchenToastState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const ticketsRef = useRef<KitchenDisplayTicket[]>(tickets);
@@ -125,8 +293,50 @@ export function useKitchenBoard({
     ticketsRef.current = tickets;
   }, [tickets]);
 
+  const itemStagesRef = useRef(itemStagesByTicket);
+  useEffect(() => {
+    itemStagesRef.current = itemStagesByTicket;
+  }, [itemStagesByTicket]);
+
   const inFlightRef = useRef<Set<string>>(new Set());
   const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const toastTimerRef = useRef<number | null>(null);
+  const lastCompletedRef = useRef<{
+    ticket: KitchenDisplayTicket;
+    itemKey?: string;
+    itemName?: string;
+    previousItemStages?: Record<string, KitchenStatus>;
+  } | null>(null);
+
+  const showToast = useCallback((message: string, canUndo = false) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    const id = Date.now();
+    setToast({ id, message, canUndo });
+    toastTimerRef.current = window.setTimeout(
+      () => {
+        setToast((current) => (current?.id === id ? null : current));
+      },
+      canUndo ? 4500 : 2400,
+    );
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const syncTickets = useCallback(
     async (signal?: AbortSignal): Promise<boolean> => {
@@ -185,17 +395,44 @@ export function useKitchenBoard({
     return () => window.clearInterval(timerId);
   }, [tickIntervalMs]);
 
+  // Keep live Kitchen board synced when Billing/PosLayout receives an order event over Centrifugo
+  useEffect(() => {
+    if (!shouldUseLiveApi || onFetchOrders) {
+      return;
+    }
+
+    let prevLastOrder = useCentrifugoStore.getState().lastOrder;
+    const unsubscribe = useCentrifugoStore.subscribe((state) => {
+      const nextOrder = state.lastOrder;
+      if (!nextOrder || nextOrder === prevLastOrder) {
+        return;
+      }
+      prevLastOrder = nextOrder;
+      if (nextOrder.orderId) {
+        void syncTickets();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [shouldUseLiveApi, onFetchOrders, syncTickets]);
+
   const filteredTickets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
     return tickets.filter((ticket) => {
-      if (ticket.status === "CANCELLED") return false;
+      // Keep locked mid-prep / after-prep cancelled tickets visible until acknowledged
+      if (ticket.status === "CANCELLED" && !ticket.cancelledMidPrep) {
+        return false;
+      }
       if (!query) return true;
       if (ticket.orderNumber.toLowerCase().includes(query)) return true;
       if (ticket.tableNumber?.toLowerCase().includes(query)) return true;
       return ticket.items.some(
         (item) =>
           item.name.toLowerCase().includes(query) ||
+          item.station?.toLowerCase().includes(query) ||
           item.addons?.some((addon) => addon.toLowerCase().includes(query)),
       );
     });
@@ -210,7 +447,54 @@ export function useKitchenBoard({
     };
 
     for (const ticket of filteredTickets) {
-      groups[ticket.kitchenStatus].push(ticket);
+      if (ticket.cancelledMidPrep) {
+        groups[ticket.kitchenStatus].push(ticket);
+        continue;
+      }
+
+      if (ticket.kitchenStatus === "SERVED") {
+        groups.SERVED.push(ticket);
+        continue;
+      }
+
+      const stageOverrides = itemStagesByTicket[ticket.id];
+      const byStage: Record<
+        Exclude<KitchenStatus, "SERVED">,
+        KitchenDisplayTicket["items"]
+      > = {
+        QUEUED: [],
+        PREPARING: [],
+        READY: [],
+      };
+
+      let anyActiveItem = false;
+      let anyServedItem = false;
+
+      ticket.items.forEach((item, index) => {
+        const uiKey = getItemUiKey(ticket.id, item, index);
+        const itemStage = stageOverrides?.[uiKey] ?? ticket.kitchenStatus;
+        if (itemStage === "SERVED") {
+          anyServedItem = true;
+          return;
+        }
+        anyActiveItem = true;
+        byStage[itemStage].push({ ...item, uiKey });
+      });
+
+      if (!anyActiveItem && anyServedItem) {
+        groups.SERVED.push(ticket);
+        continue;
+      }
+
+      (["QUEUED", "PREPARING", "READY"] as const).forEach((stage) => {
+        if (byStage[stage].length > 0) {
+          groups[stage].push({
+            ...ticket,
+            kitchenStatus: stage,
+            items: byStage[stage],
+          });
+        }
+      });
     }
 
     const byCreatedAsc = (a: KitchenDisplayTicket, b: KitchenDisplayTicket) =>
@@ -225,7 +509,17 @@ export function useKitchenBoard({
     groups.SERVED.sort((a, b) => getUpdatedMs(b) - getUpdatedMs(a));
 
     return groups;
-  }, [filteredTickets]);
+  }, [filteredTickets, itemStagesByTicket]);
+
+  const activeOrderCount = useMemo(() => {
+    const activeIds = new Set<string>();
+    for (const stage of ["QUEUED", "PREPARING", "READY"] as const) {
+      for (const slice of groupedTickets[stage]) {
+        activeIds.add(slice.id);
+      }
+    }
+    return activeIds.size;
+  }, [groupedTickets]);
 
   const transitionTicket = useCallback(
     async (ticketId: string, nextStatus?: KitchenStatus): Promise<boolean> => {
@@ -234,7 +528,7 @@ export function useKitchenBoard({
       }
 
       const previousTicket = ticketsRef.current.find((t) => t.id === ticketId);
-      if (!previousTicket) {
+      if (!previousTicket || previousTicket.cancelledMidPrep) {
         return false;
       }
 
@@ -244,6 +538,7 @@ export function useKitchenBoard({
         return false;
       }
 
+      const previousItemStages = itemStagesRef.current[ticketId];
       const optimisticUpdatedAt = new Date().toISOString();
       setErrorMessage(null);
 
@@ -258,8 +553,27 @@ export function useKitchenBoard({
             : ticket,
         ),
       );
+      setItemStagesByTicket((prev) => {
+        if (!prev[ticketId]) return prev;
+        const copy = { ...prev };
+        delete copy[ticketId];
+        return copy;
+      });
 
       if (!resolvedUpdateStatus) {
+        if (targetStatus === "SERVED") {
+          lastCompletedRef.current = {
+            ticket: previousTicket,
+            previousItemStages,
+          };
+          showToast(
+            `Order #${previousTicket.orderNumber} completed and cleared`,
+            true,
+          );
+        } else {
+          const label = targetStatus === "PREPARING" ? "Preparing" : "Served";
+          showToast(`Order #${previousTicket.orderNumber} → ${label}`);
+        }
         return true;
       }
 
@@ -277,6 +591,19 @@ export function useKitchenBoard({
             ),
           );
         }
+        if (targetStatus === "SERVED") {
+          lastCompletedRef.current = {
+            ticket: previousTicket,
+            previousItemStages,
+          };
+          showToast(
+            `Order #${previousTicket.orderNumber} completed and cleared`,
+            true,
+          );
+        } else {
+          const label = targetStatus === "PREPARING" ? "Preparing" : "Served";
+          showToast(`Order #${previousTicket.orderNumber} → ${label}`);
+        }
         return true;
       } catch (error) {
         // Roll back to pre-optimistic snapshot (especially on 409 Conflict)
@@ -285,6 +612,12 @@ export function useKitchenBoard({
             ticket.id === ticketId ? previousTicket : ticket,
           ),
         );
+        if (previousItemStages) {
+          setItemStagesByTicket((prev) => ({
+            ...prev,
+            [ticketId]: previousItemStages,
+          }));
+        }
         setErrorMessage(getErrorMessage(error, previousTicket.orderNumber));
         return false;
       } finally {
@@ -292,8 +625,124 @@ export function useKitchenBoard({
         setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
       }
     },
-    [resolvedUpdateStatus],
+    [resolvedUpdateStatus, showToast],
   );
+
+  const advanceItem = useCallback(
+    async (ticketId: string, itemKey: string): Promise<boolean> => {
+      if (inFlightRef.current.has(ticketId)) {
+        return false;
+      }
+
+      const ticket = ticketsRef.current.find((t) => t.id === ticketId);
+      if (!ticket || ticket.cancelledMidPrep) {
+        return false;
+      }
+
+      const currentStages = itemStagesRef.current[ticketId] ?? {};
+      const allKeys = ticket.items.map((item, idx) =>
+        getItemUiKey(ticket.id, item, idx),
+      );
+      const targetIndex = allKeys.indexOf(itemKey);
+      if (targetIndex < 0) {
+        return false;
+      }
+
+      const currentStage = currentStages[itemKey] ?? ticket.kitchenStatus;
+      const nextStage = NEXT_KITCHEN_STATUS[currentStage];
+      if (!nextStage) {
+        return false;
+      }
+
+      const updatedStages: Record<string, KitchenStatus> = {};
+      for (const k of allKeys) {
+        updatedStages[k] = currentStages[k] ?? ticket.kitchenStatus;
+      }
+      updatedStages[itemKey] = nextStage;
+
+      const minRank = Math.min(
+        ...allKeys.map((k) => KITCHEN_STAGE_RANK[updatedStages[k]]),
+      );
+      const minStage = STAGE_BY_RANK[minRank] ?? ticket.kitchenStatus;
+
+      if (minRank > KITCHEN_STAGE_RANK[ticket.kitchenStatus]) {
+        // Store updated item stages temporarily so if transition succeeds on partial CATCH-UP
+        // (e.g. item A was READY, item B moved from QUEUED -> PREPARING), READY stays READY
+        const hasMixedStages = allKeys.some((k) => updatedStages[k] !== minStage);
+        const result = await transitionTicket(ticketId, minStage);
+        if (result && hasMixedStages) {
+          setItemStagesByTicket((prev) => ({
+            ...prev,
+            [ticketId]: updatedStages,
+          }));
+        }
+        return result;
+      }
+
+      setItemStagesByTicket((prev) => ({
+        ...prev,
+        [ticketId]: updatedStages,
+      }));
+
+      const targetItem = ticket.items[targetIndex];
+      if (nextStage === "SERVED") {
+        lastCompletedRef.current = {
+          ticket,
+          itemKey,
+          itemName: targetItem?.name,
+          previousItemStages: currentStages,
+        };
+        showToast(
+          `${targetItem?.name ?? "Item"} (#${ticket.orderNumber}) completed and cleared`,
+          true,
+        );
+      } else {
+        const label = nextStage === "PREPARING" ? "Preparing" : "Served";
+        showToast(
+          `${targetItem?.name ?? "Item"} (#${ticket.orderNumber}) → ${label}`,
+        );
+      }
+      return true;
+    },
+    [showToast, transitionTicket],
+  );
+
+  const undoLastCompleted = useCallback(() => {
+    const snapshot = lastCompletedRef.current;
+    if (!snapshot) return;
+    lastCompletedRef.current = null;
+
+    if (snapshot.itemKey) {
+      setItemStagesByTicket((prev) => {
+        const existing = prev[snapshot.ticket.id] ?? {};
+        return {
+          ...prev,
+          [snapshot.ticket.id]: {
+            ...existing,
+            ...(snapshot.previousItemStages ?? {}),
+            [snapshot.itemKey!]: "READY",
+          },
+        };
+      });
+      showToast(
+        `Restored ${snapshot.itemName ?? "item"} (#${snapshot.ticket.orderNumber})`,
+      );
+      return;
+    }
+
+    setTickets((prev) =>
+      prev.map((ticket) =>
+        ticket.id === snapshot.ticket.id ? snapshot.ticket : ticket,
+      ),
+    );
+    if (snapshot.previousItemStages) {
+      setItemStagesByTicket((prev) => ({
+        ...prev,
+        [snapshot.ticket.id]: snapshot.previousItemStages!,
+      }));
+    }
+    showToast(`Restored Order #${snapshot.ticket.orderNumber}`);
+  }, [showToast]);
 
   const handleOrderCancelled = useCallback(
     (alert: KitchenCancelledAlert) => {
@@ -302,24 +751,75 @@ export function useKitchenBoard({
       }
 
       const existing = ticketsRef.current.find(
-        (t) =>
-          t.id === alert.orderId ||
-          t.orderNumber === alert.orderNumber,
+        (t) => t.id === alert.orderId || t.orderNumber === alert.orderNumber,
       );
 
       if (existing) {
-        setTickets((prev) => prev.filter((t) => t.id !== existing.id));
+        // Stage 1: QUEUED -> remove silently + 2.4s info toast (no waste risk)
+        if (existing.kitchenStatus === "QUEUED") {
+          setTickets((prev) => prev.filter((t) => t.id !== existing.id));
+          showToast(
+            `Order #${existing.orderNumber} cancelled before prep — removed from queue`,
+          );
+          return;
+        }
+
+        // Stage 2 & 3: PREPARING / READY -> lock in place with red alert until acknowledged
+        if (
+          existing.kitchenStatus === "PREPARING" ||
+          existing.kitchenStatus === "READY"
+        ) {
+          const cancelStage =
+            existing.kitchenStatus === "PREPARING" ? "mid_prep" : "after_prep";
+          const reasonText =
+            alert.reason ??
+            (cancelStage === "mid_prep"
+              ? "Stop cooking immediately · Voided at POS"
+              : "Order cancelled after prep · Recall from pass");
+
+          setTickets((prev) =>
+            prev.map((t) =>
+              t.id === existing.id
+                ? {
+                    ...t,
+                    status: "CANCELLED",
+                    cancelledMidPrep: cancelStage,
+                    cancelReason: reasonText,
+                    cancelledAt: alert.cancelledAt,
+                  }
+                : t,
+            ),
+          );
+          setCancelledAlert({
+            ...alert,
+            orderNumber: existing.orderNumber,
+            reason: reasonText,
+          });
+          return;
+        }
       }
 
-      // Surface mid-prep cancel alert whenever ticket was active or orderNumber matches
-      if (!existing || existing.kitchenStatus !== "SERVED") {
-        setCancelledAlert({
-          ...alert,
-          orderNumber: existing?.orderNumber ?? alert.orderNumber,
-        });
+      setCancelledAlert(alert);
+    },
+    [showToast],
+  );
+
+  const discardCancelledTicket = useCallback(
+    (ticketId: string) => {
+      const target = ticketsRef.current.find((t) => t.id === ticketId);
+      setTickets((prev) => prev.filter((t) => t.id !== ticketId));
+      setCancelledAlert((current) =>
+        current &&
+        (current.orderId === ticketId ||
+          (target && current.orderNumber === target.orderNumber))
+          ? null
+          : current,
+      );
+      if (target) {
+        showToast(`Acknowledged & discarded Order #${target.orderNumber}`);
       }
     },
-    [],
+    [showToast],
   );
 
   const applyRealtimeEvent = useCallback(
@@ -348,7 +848,9 @@ export function useKitchenBoard({
         if (existingIndex >= 0) {
           const current = prev[existingIndex];
           const nextStatus =
-            event.kitchenStatus ?? event.ticket?.kitchenStatus ?? current.kitchenStatus;
+            event.kitchenStatus ??
+            event.ticket?.kitchenStatus ??
+            current.kitchenStatus;
           const updated: KitchenDisplayTicket = {
             ...current,
             ...(event.ticket ?? {}),
@@ -394,33 +896,43 @@ export function useKitchenBoard({
     setIsServedDrawerOpen((prev) => !prev);
   }, []);
 
-  const activeCount =
-    groupedTickets.QUEUED.length +
-    groupedTickets.PREPARING.length +
-    groupedTickets.READY.length;
+  const clearSearch = useCallback(() => {
+    setSearchQuery("");
+  }, []);
+
+  const activeCount = activeOrderCount;
 
   return {
     tickets: filteredTickets,
     groupedTickets,
     activeCount,
-    isLoading: Boolean(resolvedFetchOrders) && (!hasInitialLoaded || isFetching),
+    totalOrdersCount: activeCount + groupedTickets.SERVED.length,
+    isLoading:
+      Boolean(onFetchOrders || shouldUseLiveApi) &&
+      (!hasInitialLoaded || isFetching),
     nowMs,
     searchQuery,
     setSearchQuery,
+    clearSearch,
     isServedDrawerOpen,
     setIsServedDrawerOpen,
     toggleServedDrawer,
     cancelledAlert,
     setCancelledAlert,
     dismissCancelledAlert,
+    discardCancelledTicket,
     handleOrderCancelled,
     applyRealtimeEvent,
     replaceTickets,
     syncTickets,
     transitionTicket,
+    advanceItem,
+    undoLastCompleted,
     updatingTicketIds,
     errorMessage,
     setErrorMessage,
     clearError,
+    toast,
+    dismissToast,
   };
 }

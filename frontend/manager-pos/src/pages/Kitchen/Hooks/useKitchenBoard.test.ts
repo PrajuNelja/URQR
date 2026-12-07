@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useAuthStore } from "../../../lib/authStore";
+import * as ordersApi from "../../Table_Management/Components/Dashboard/ordersApi";
+import * as kitchenApi from "../kitchenApi";
 import type { KitchenDisplayTicket } from "./kitchenTypes";
 import { useKitchenBoard } from "./useKitchenBoard";
 
@@ -11,7 +14,7 @@ function makeTicket(
   return {
     id: "ord-1",
     orderNumber: "ORD-2001",
-    tableNumber: "T-04",
+    tableNumber: "Table 4",
     kitchenStatus: "QUEUED",
     createdAt: "2026-12-07T10:00:00.000Z",
     kitchenUpdatedAt: "2026-12-07T10:00:00.000Z",
@@ -76,8 +79,13 @@ describe("useKitchenBoard", () => {
     expect(result.current.errorMessage).toContain("409 Conflict");
   });
 
-  it("suppresses duplicate eventId updates and handles mid-prep cancellation & dismissal", () => {
-    const initial = makeTicket({ id: "ord-7", orderNumber: "ORD-2007" });
+  it("applies stage-based cancel rules: removes QUEUED silently, locks PREPARING until discarded, and suppresses duplicate eventId", () => {
+    const queuedTicket = makeTicket({ id: "ord-q", orderNumber: "ORD-2006" });
+    const preparingTicket = makeTicket({
+      id: "ord-7",
+      orderNumber: "ORD-2007",
+      kitchenStatus: "PREPARING",
+    });
     const newTicket = makeTicket({
       id: "ord-8",
       orderNumber: "ORD-2008",
@@ -85,9 +93,10 @@ describe("useKitchenBoard", () => {
     });
 
     const { result } = renderHook(() =>
-      useKitchenBoard({ initialTickets: [initial] }),
+      useKitchenBoard({ initialTickets: [queuedTicket, preparingTicket] }),
     );
 
+    // Realtime deduplication
     act(() => {
       result.current.applyRealtimeEvent({
         eventId: "evt-new-8",
@@ -95,66 +104,158 @@ describe("useKitchenBoard", () => {
         orderId: "ord-8",
         ticket: newTicket,
       });
-      // Duplicate eventId -> suppressed
       result.current.applyRealtimeEvent({
         eventId: "evt-new-8",
         eventType: "order.paid",
         orderId: "ord-8",
         ticket: newTicket,
       });
-      // Status transition on ord-7
-      result.current.applyRealtimeEvent({
-        eventId: "evt-prep-7",
-        eventType: "order.kitchen_status_changed",
-        orderId: "ord-7",
-        kitchenStatus: "PREPARING",
-      });
     });
 
+    expect(result.current.groupedTickets.QUEUED).toHaveLength(2);
+
+    // 1. Cancel QUEUED -> removed silently + info toast
+    act(() => {
+      result.current.handleOrderCancelled({
+        eventId: "evt-cancel-q",
+        orderId: "ord-q",
+        orderNumber: "ORD-2006",
+        cancelledAt: "2026-12-07T10:04:00.000Z",
+      });
+    });
     expect(result.current.groupedTickets.QUEUED).toHaveLength(1);
+    expect(result.current.toast?.message).toContain("ORD-2006");
+
+    // 2. Cancel PREPARING -> NEVER auto-removed; locked in PREPARING with mid_prep flag
+    act(() => {
+      result.current.handleOrderCancelled({
+        eventId: "evt-cancel-7",
+        orderId: "ord-7",
+        orderNumber: "ORD-2007",
+        reason: "Guest changed mind",
+        cancelledAt: "2026-12-07T10:05:00.000Z",
+      });
+    });
+
     expect(result.current.groupedTickets.PREPARING).toHaveLength(1);
-
-    // Cancel ord-7 mid-prep
-    act(() => {
-      result.current.handleOrderCancelled({
-        eventId: "evt-cancel-7",
-        orderId: "ord-7",
-        orderNumber: "ORD-2007",
-        reason: "Guest changed mind",
-        cancelledAt: "2026-12-07T10:05:00.000Z",
-      });
-    });
-
-    expect(result.current.groupedTickets.PREPARING).toHaveLength(0);
+    expect(result.current.groupedTickets.PREPARING[0].cancelledMidPrep).toBe(
+      "mid_prep",
+    );
     expect(result.current.cancelledAlert?.orderNumber).toBe("ORD-2007");
-    expect(result.current.cancelledAlert?.reason).toBe("Guest changed mind");
 
-    // Dismiss then replay same cancel eventId -> suppressed
+    // 3. Acknowledge & Discard removes locked ticket and clears alert
     act(() => {
-      result.current.dismissCancelledAlert();
-      result.current.handleOrderCancelled({
-        eventId: "evt-cancel-7",
-        orderId: "ord-7",
-        orderNumber: "ORD-2007",
-        reason: "Guest changed mind",
-        cancelledAt: "2026-12-07T10:05:00.000Z",
-      });
+      result.current.discardCancelledTicket("ord-7");
     });
-
+    expect(result.current.groupedTickets.PREPARING).toHaveLength(0);
     expect(result.current.cancelledAlert).toBeNull();
   });
 
-  it("excludes tickets with status CANCELLED from active KDS columns", () => {
+  it("excludes non-mid-prep CANCELLED tickets from active columns and supports Undo on Completed", async () => {
     const { result } = renderHook(() =>
       useKitchenBoard({
         initialTickets: [
-          makeTicket({ id: "ord-active", status: "COMPLETED" }),
+          makeTicket({ id: "ord-ready", orderNumber: "ORD-2099", kitchenStatus: "READY" }),
           makeTicket({ id: "ord-cancelled", status: "CANCELLED" }),
         ],
       }),
     );
 
-    expect(result.current.groupedTickets.QUEUED).toHaveLength(1);
-    expect(result.current.groupedTickets.QUEUED[0].id).toBe("ord-active");
+    expect(result.current.groupedTickets.QUEUED).toHaveLength(0);
+    expect(result.current.groupedTickets.READY).toHaveLength(1);
+
+    await act(async () => {
+      await result.current.transitionTicket("ord-ready");
+    });
+
+    expect(result.current.groupedTickets.READY).toHaveLength(0);
+    expect(result.current.groupedTickets.SERVED).toHaveLength(1);
+    expect(result.current.toast?.canUndo).toBe(true);
+
+    act(() => {
+      result.current.undoLastCompleted();
+    });
+
+    expect(result.current.groupedTickets.READY).toHaveLength(1);
+    expect(result.current.groupedTickets.SERVED).toHaveLength(0);
+  });
+});
+
+describe("useKitchenBoard orders fallback when /kitchen/orders is unmounted", () => {
+  afterEach(() => {
+    useAuthStore.getState().clearAuth();
+    window.sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("falls back to GET /api/v1/orders when /kitchen/orders returns 500 and transitions tickets locally", async () => {
+    useAuthStore.setState({
+      accessToken: "mgr-jwt",
+      tenantId: "HTLGRA-FALLBACK",
+      user: { id: "u-mgr", name: "Manager", role: "MANAGER" },
+    });
+
+    vi.spyOn(kitchenApi, "fetchKitchenOrders").mockRejectedValue(
+      new kitchenApi.KitchenApiError({
+        code: "API_ERROR",
+        status: 500,
+        message: "Kitchen API request failed (500).",
+      }),
+    );
+
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      number: 0,
+      size: 100,
+      totalElements: 1,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+      content: [
+        {
+          id: "ord-bill-1",
+          orderNumber: "ORD-9001",
+          status: "COMPLETED",
+          paymentStatus: "PAID",
+          subtotal: 250,
+          discountTotal: 0,
+          taxTotal: 12.5,
+          grandTotal: 262.5,
+          createdAt: "2026-12-07T10:30:00.000Z",
+          updatedAt: "2026-12-07T10:30:00.000Z",
+          items: [
+            {
+              id: "line-1",
+              menuItemId: "item-1",
+              name: "Filter Coffee",
+              price: 125,
+              quantity: 2,
+              discount: 0,
+              cgst: 6.25,
+              sgst: 6.25,
+              vat: 0,
+              lineTotal: 262.5,
+            },
+          ],
+        },
+      ],
+    });
+
+    const { result } = renderHook(() => useKitchenBoard());
+
+    await waitFor(() => {
+      expect(result.current.groupedTickets.QUEUED).toHaveLength(1);
+    });
+
+    expect(result.current.errorMessage).toBeNull();
+    expect(result.current.groupedTickets.QUEUED[0].orderNumber).toBe("ORD-9001");
+
+    await act(async () => {
+      await result.current.transitionTicket("ord-bill-1", "PREPARING");
+    });
+
+    expect(result.current.groupedTickets.QUEUED).toHaveLength(0);
+    expect(result.current.groupedTickets.PREPARING).toHaveLength(1);
+    expect(result.current.errorMessage).toBeNull();
   });
 });

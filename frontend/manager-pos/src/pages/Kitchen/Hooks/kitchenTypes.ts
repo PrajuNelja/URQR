@@ -21,14 +21,21 @@ export type {
 // UI-only types (not duplicated from @urqr/types)
 export type KitchenTimerSeverity = "green" | "amber" | "red";
 
+export type KitchenMidPrepCancelStage = "mid_prep" | "after_prep";
+
 export interface KitchenDisplayItem extends KitchenOrderItem {
+  uiKey?: string;
   addons?: string[] | null;
+  station?: string | null;
 }
 
 export interface KitchenDisplayTicket
   extends Omit<KitchenOrderTicket, "items"> {
   items: KitchenDisplayItem[];
   urgent?: boolean;
+  cancelledMidPrep?: KitchenMidPrepCancelStage;
+  cancelReason?: string;
+  cancelledAt?: string;
 }
 
 export interface KitchenCancelledAlert {
@@ -37,6 +44,12 @@ export interface KitchenCancelledAlert {
   reason?: string;
   cancelledAt: string;
   eventId?: string;
+}
+
+export interface KitchenToastState {
+  id: number;
+  message: string;
+  canUndo?: boolean;
 }
 
 export interface KitchenRealtimeTicketEvent {
