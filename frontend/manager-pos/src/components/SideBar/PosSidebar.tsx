@@ -1,7 +1,7 @@
 // src/components/SideBar/PosSidebar.tsx
 import "../../Styles/PosNavigation.css";
 import { useEffect, useState } from "react";
-import { UtensilsCrossed } from "lucide-react";
+import { ChefHat, UtensilsCrossed } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
@@ -47,6 +47,10 @@ export function PosSidebar({
   const normalizedRole = userRole?.trim().toUpperCase();
   const isManager =
     normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
+  const isCook =
+    normalizedRole === "COOK" || normalizedRole === "ROLE_COOK";
+  const canAccessPosNav = !isCook;
+  const canAccessKitchen = isCook || isManager;
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
 
   useEffect(() => {
@@ -83,15 +87,18 @@ export function PosSidebar({
       }
 
       const key = event.key.toLowerCase();
-      if (key === "b" || key === "1") {
+      if (canAccessPosNav && (key === "b" || key === "1")) {
         event.preventDefault();
         void navigate({ to: "/pos/billing" });
-      } else if (key === "d" || key === "2") {
+      } else if (canAccessPosNav && (key === "d" || key === "2")) {
         event.preventDefault();
         void navigate({ to: "/pos/dashboard" });
       } else if (isManager && (key === "m" || key === "3")) {
         event.preventDefault();
         void navigate({ to: "/pos/menu" as "/pos/billing" });
+      } else if (canAccessKitchen && key === "4") {
+        event.preventDefault();
+        void navigate({ to: "/kitchen" });
       } else if (key === "s" && onToggleCollapse) {
         event.preventDefault();
         onToggleCollapse();
@@ -100,7 +107,7 @@ export function PosSidebar({
 
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [isManager, navigate, navigationLocked, onToggleCollapse]);
+  }, [canAccessKitchen, canAccessPosNav, isManager, navigate, navigationLocked, onToggleCollapse]);
 
   const handleLogout = () => {
     teardownCentrifugoSession();
@@ -120,30 +127,34 @@ export function PosSidebar({
         aria-label="POS navigation"
       >
         <nav className="dashboard-sidebar-nav">
-          <Link
-            className="dashboard-nav-link"
-            activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
-            activeOptions={{ exact: true, includeSearch: false }}
-            to="/pos/billing"
-            aria-label="Billing"
-            title="Billing (Alt+B)"
-            aria-keyshortcuts="Alt+B Alt+1"
-          >
-            <PosIcon name="billing" size={19} aria-hidden="true" />
-            <span>Billing</span>
-          </Link>
-          <Link
-            className="dashboard-nav-link"
-            to="/pos/dashboard"
-            aria-label="Dashboard"
-            title="Dashboard (Alt+D)"
-            aria-keyshortcuts="Alt+D Alt+2"
-            activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
-            activeOptions={{ exact: true, includeSearch: false }}
-          >
-            <PosIcon name="dashboard" size={19} aria-hidden="true" />
-            <span>Dashboard</span>
-          </Link>
+          {canAccessPosNav && (
+            <>
+              <Link
+                className="dashboard-nav-link"
+                activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+                activeOptions={{ exact: true, includeSearch: false }}
+                to="/pos/billing"
+                aria-label="Billing"
+                title="Billing (Alt+B)"
+                aria-keyshortcuts="Alt+B Alt+1"
+              >
+                <PosIcon name="billing" size={19} aria-hidden="true" />
+                <span>Billing</span>
+              </Link>
+              <Link
+                className="dashboard-nav-link"
+                to="/pos/dashboard"
+                aria-label="Dashboard"
+                title="Dashboard (Alt+D)"
+                aria-keyshortcuts="Alt+D Alt+2"
+                activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+                activeOptions={{ exact: true, includeSearch: false }}
+              >
+                <PosIcon name="dashboard" size={19} aria-hidden="true" />
+                <span>Dashboard</span>
+              </Link>
+            </>
+          )}
           {isManager && (
             <Link
               className="dashboard-nav-link"
@@ -156,6 +167,20 @@ export function PosSidebar({
             >
               <UtensilsCrossed size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
               <span>Menu</span>
+            </Link>
+          )}
+          {canAccessKitchen && (
+            <Link
+              className="dashboard-nav-link"
+              to="/kitchen"
+              aria-label="Kitchen"
+              title="Kitchen (Alt+4)"
+              aria-keyshortcuts="Alt+4"
+              activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+              activeOptions={{ exact: true, includeSearch: false }}
+            >
+              <ChefHat size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>Kitchen</span>
             </Link>
           )}
         </nav>

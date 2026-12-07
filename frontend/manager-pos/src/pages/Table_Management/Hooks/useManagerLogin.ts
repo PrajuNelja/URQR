@@ -187,15 +187,22 @@ export const useManagerLogin = () => {
       // Day 3 Task 2 & 3: Parse JWT and store securely in Zustand
       setAuth(accessToken, refreshToken);
 
+      const authenticatedRole = useAuthStore.getState().user?.role?.trim().toUpperCase();
+      const isCook = authenticatedRole === "COOK" || authenticatedRole === "ROLE_COOK";
+      const targetRoute =
+        isCook && (!search.redirect || search.redirect.startsWith("/pos"))
+          ? "/kitchen"
+          : search.redirect || (isCook ? "/kitchen" : "/pos/billing");
+
       setFeedback({
         isOpen: true,
         type: "success",
-        message: `Welcome, ${username}. Opening register…`,
+        message: `Welcome, ${username}. ${isCook ? "Opening kitchen display…" : "Opening register…"}`,
       });
 
       // Keep isSubmitting = true and spin for ~1.4 seconds before navigating
       await new Promise((resolve) => setTimeout(resolve, 1400));
-      void navigate({ to: search.redirect || "/pos/billing" });
+      void navigate({ to: targetRoute });
       
     } catch (err: unknown) {
       let errorMessage = "Unable to connect to authentication server.";

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { Sparkles, Eye, EyeOff } from "lucide-react";
 
 import { Button } from "../../../components/Buttons/Button";
@@ -11,6 +12,7 @@ import { DEFAULT_LOGIN_BRANDING, LOGIN_COPY } from "../Config/Login.config";
 import { useManagerLogin } from "../Hooks/useManagerLogin";
 import { useNetworkStatus } from "../Hooks/useNetworkStatus";
 import { PwaInstallPrompt } from "../../../components/PWA/PwaInstallPrompt";
+import { useAuthStore } from "../../../lib/authStore";
 
 const DEFAULT_DOCUMENT_TITLE = "URQR POS — Multi-Tenant Hospitality Platform";
 
@@ -28,8 +30,19 @@ const formatToday = () => {
 };
 
 const ManagerLogin = () => {
+  const navigate = useNavigate();
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const userRole = useAuthStore((state) => state.user?.role);
   const { form, branding, feedback, isSubmitting, onSubmit, dismissFeedback, setFeedback } =
     useManagerLogin();
+
+  useEffect(() => {
+    const normalizedRole = userRole?.trim().toUpperCase();
+    const isCook = normalizedRole === "COOK" || normalizedRole === "ROLE_COOK";
+    if (!isSubmitting && accessToken && isCook) {
+      void navigate({ to: "/kitchen", replace: true });
+    }
+  }, [accessToken, isSubmitting, navigate, userRole]);
   const highlights =
     branding.highlights.length > 0 ? branding.highlights.slice(0, 3) : DEFAULT_LOGIN_BRANDING.highlights;
 

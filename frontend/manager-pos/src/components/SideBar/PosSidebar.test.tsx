@@ -1,12 +1,14 @@
 // src/components/SideBar/PosSidebar.test.tsx
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+const mockNavigate = vi.fn();
+
 vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => mockNavigate,
   Link: ({
     children,
     className,
@@ -71,5 +73,46 @@ describe("PosSidebar manager identity badge", () => {
   it("does not render manager identity badge when unauthenticated", () => {
     renderSidebar();
     expect(screen.queryByTestId("manager-identity-badge")).toBeNull();
+  });
+
+  it("hides Billing, Dashboard, and Menu nav items for COOK and exposes Kitchen (/kitchen)", () => {
+    mockNavigate.mockReset();
+    useAuthStore.setState({
+      user: { id: "u-cook-1", name: "Chef Ravi", role: "COOK" },
+      tenantId: "hotel-uuid-1",
+      accessToken: "mock.cook.token",
+    });
+
+    renderSidebar();
+
+    expect(screen.queryByRole("link", { name: /^Billing$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Dashboard$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Menu$/i })).toBeNull();
+
+    const kitchenLink = screen.getByRole("link", { name: /^Kitchen$/i });
+    expect(kitchenLink.getAttribute("href")).toBe("/kitchen");
+
+    fireEvent.keyDown(window, { key: "b", altKey: true });
+    fireEvent.keyDown(window, { key: "d", altKey: true });
+    fireEvent.keyDown(window, { key: "m", altKey: true });
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "4", altKey: true });
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/kitchen" });
+  });
+
+  it("shows Kitchen (/kitchen) alongside Billing, Dashboard, and Menu for MANAGER", () => {
+    useAuthStore.setState({
+      user: { id: "u-mgr-1", name: "S. Sharma", role: "MANAGER" },
+      tenantId: "hotel-uuid-1",
+      accessToken: "mock.mgr.token",
+    });
+
+    renderSidebar();
+
+    expect(screen.getByRole("link", { name: /^Billing$/i }).getAttribute("href")).toBe("/pos/billing");
+    expect(screen.getByRole("link", { name: /^Dashboard$/i }).getAttribute("href")).toBe("/pos/dashboard");
+    expect(screen.getByRole("link", { name: /^Menu$/i }).getAttribute("href")).toBe("/pos/menu");
+    expect(screen.getByRole("link", { name: /^Kitchen$/i }).getAttribute("href")).toBe("/kitchen");
   });
 });
