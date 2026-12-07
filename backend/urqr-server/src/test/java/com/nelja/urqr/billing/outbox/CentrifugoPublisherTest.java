@@ -120,6 +120,48 @@ class CentrifugoPublisherTest {
         }
     }
 
+    @Test
+    void publishesKitchenOutboxEventsOnlyToTheTenantKitchenChannel() throws Exception {
+        AtomicReference<String> requestBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/batch", exchange -> {
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] response = "{\"replies\":[{\"publish\":{}},{\"publish\":{}},{\"publish\":{}}]}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(response);
+            }
+        });
+        server.start();
+
+        try {
+            List<OutboxTransactionService.PendingEvent> events = List.of(
+                    event("KITCHEN_ORDER_CREATED", Map.of("orderId", "ORD-1", "kitchenStatus", "QUEUED")),
+                    event("KITCHEN_STATUS_CHANGED", Map.of("orderId", "ORD-1", "kitchenStatus", "PREPARING")),
+                    event("KITCHEN_ORDER_CANCELLED", Map.of("orderId", "ORD-2", "kitchenStatus", "READY")));
+            CentrifugoPublisher publisher = new CentrifugoPublisher(
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/api", "test-api-key");
+
+            List<Throwable> failures = publisher.publishBatch(events);
+
+            assertEquals(3, failures.size());
+            assertTrue(failures.stream().allMatch(failure -> failure == null));
+            JsonNode commands = mapper.readTree(requestBody.get()).path("commands");
+            assertEquals(3, commands.size());
+            List<String> expectedTypes = List.of("kitchen.order_created", "kitchen.status_changed",
+                    "kitchen.order_cancelled");
+            for (int index = 0; index < events.size(); index++) {
+                JsonNode publish = commands.get(index).path("publish");
+                assertEquals(CentrifugoChannels.kitchen(HOTEL_ID), publish.path("channel").asText());
+                assertEquals(expectedTypes.get(index), publish.path("data").path("type").asText());
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static OutboxTransactionService.PendingEvent event(String type, Map<String, Object> payload) {
         return new OutboxTransactionService.PendingEvent(UUID.randomUUID(), HOTEL_ID, type, payload, 1);
     }

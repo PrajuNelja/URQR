@@ -1,0 +1,43 @@
+package com.nelja.urqr.kitchen;
+
+import com.nelja.urqr.auth.security.CurrentHotel;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/kitchen/orders")
+@SecurityRequirement(name = "bearerAuth")
+public class KitchenController {
+
+    private final KitchenService kitchen;
+    private final CurrentHotel currentHotel;
+
+    public KitchenController(KitchenService kitchen, CurrentHotel currentHotel) {
+        this.kitchen = kitchen;
+        this.currentHotel = currentHotel;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('MANAGER','COOK')")
+    public List<KitchenOrderTicketDto> list(@AuthenticationPrincipal Jwt jwt) {
+        return kitchen.list(currentHotel.hotelId(jwt));
+    }
+
+    @PatchMapping("/{orderId}/status")
+    @PreAuthorize("hasRole('COOK')")
+    public KitchenOrderTicketDto updateStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable String orderId,
+            @Valid @RequestBody UpdateKitchenStatusRequest request) {
+        return kitchen.updateStatus(currentHotel.hotelId(jwt), currentHotel.userId(jwt), orderId,
+                request.kitchenStatus());
+    }
+}

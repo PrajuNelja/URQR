@@ -1,8 +1,9 @@
 package com.nelja.urqr.auth.security;
 
+import com.nelja.urqr.auth.access.role.HotelStaffRole;
+import com.nelja.urqr.auth.access.role.RoleRepository;
 import com.nelja.urqr.auth.access.user.StaffUser;
 import com.nelja.urqr.auth.access.user.StaffUserRepository;
-import com.nelja.urqr.auth.access.role.RoleRepository;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.dto.HotelBranding;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -116,10 +117,10 @@ public class AuthController {
 
         StaffPrincipal staff = matchingAccounts.get(0);
         String token = jwtService.issue(staff);
-        boolean isManager = "MANAGER".equalsIgnoreCase(staff.role());
-        String refreshToken = isManager ? jwtService.issueRefresh(staff) : null;
+        boolean refreshSupported = HotelStaffRole.supports(staff.role());
+        String refreshToken = refreshSupported ? jwtService.issueRefresh(staff) : null;
         return new LoginResponse(token, "Bearer", jwtService.expiresAt(), refreshToken,
-                isManager ? jwtService.refreshExpiresAt() : null, staff.staffId(),
+                refreshSupported ? jwtService.refreshExpiresAt() : null, staff.staffId(),
                 staff.hotelId(), staff.username(), staff.role(), HotelBranding.from(matchedHotel));
     }
 
@@ -153,7 +154,7 @@ public class AuthController {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh token");
             }
             var role = roles.findByIdAndHotelId(user.get().getRoleId(), hotelId);
-            if (role.isEmpty() || !"MANAGER".equalsIgnoreCase(role.get().getName())) {
+            if (role.isEmpty() || !HotelStaffRole.supports(role.get().getName())) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh token");
             }
             if (!authState.consumeRefreshToken(refresh.getId())) {

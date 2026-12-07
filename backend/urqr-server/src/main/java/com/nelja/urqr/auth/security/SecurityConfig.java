@@ -53,10 +53,22 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/v1/kitchen/orders")
+                        .hasAnyRole("MANAGER", "COOK")
+                        .requestMatchers("/api/v1/kitchen/**")
+                        .hasRole("COOK")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders")
                         .hasAnyRole("MANAGER", "CASHIER")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/payments", "/api/v1/pay/**")
                         .hasAnyRole("MANAGER", "CASHIER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/cancel", "/api/v1/cancel/**")
+                        .hasRole("MANAGER")
+                        .requestMatchers("/api/v1/reports/**", "/api/v1/users/**")
+                        .hasRole("MANAGER")
+                        .requestMatchers("/api/v1/menu/**")
+                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
+                        .hasAnyRole("MANAGER", "CASHIER", "COOK")
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/api/v1/auth/login", "/api/v1/auth/refresh",
                                 "/api/v1/auth/branding", "/api/v1/platform/auth/login",

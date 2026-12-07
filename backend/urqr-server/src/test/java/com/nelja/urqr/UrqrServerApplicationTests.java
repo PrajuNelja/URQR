@@ -280,7 +280,7 @@ class UrqrServerApplicationTests {
                         .header("Authorization", "Bearer " + managerToken))
                 .andExpect(status().isOk());
 
-        // Realtime token endpoint: MANAGER & CASHIER get 200 OK with scoped channels + 300s TTL; COOK gets 403.
+        // Realtime token endpoint: MANAGER, CASHIER, and COOK receive their role-scoped channels.
         mockMvc.perform(get("/api/v1/realtime/token")
                         .header("Authorization", "Bearer " + managerToken))
                 .andExpect(status().isOk())
@@ -289,13 +289,17 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$.channel").value("hotel:" + hotelId + ":orders"))
                 .andExpect(jsonPath("$.catalogSubscriptionToken").isNotEmpty())
                 .andExpect(jsonPath("$.catalogChannel").value("hotel:" + hotelId + ":catalog"))
+                .andExpect(jsonPath("$.kitchenSubscriptionToken").isNotEmpty())
+                .andExpect(jsonPath("$.kitchenChannel").value("hotel:" + hotelId + ":kitchen"))
                 .andExpect(jsonPath("$.expiresAt").isNotEmpty());
 
         mockMvc.perform(get("/api/v1/realtime/token")
                         .header("Authorization", "Bearer " + cashierToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.channel").value("hotel:" + hotelId + ":orders"))
-                .andExpect(jsonPath("$.catalogChannel").value("hotel:" + hotelId + ":catalog"));
+                .andExpect(jsonPath("$.catalogChannel").value("hotel:" + hotelId + ":catalog"))
+                .andExpect(jsonPath("$.kitchenSubscriptionToken").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.kitchenChannel").value(org.hamcrest.Matchers.nullValue()));
 
         MvcResult cookRoleRes = mockMvc.perform(post("/api/v1/roles")
                         .header("Authorization", "Bearer " + managerToken)
@@ -317,6 +321,34 @@ class UrqrServerApplicationTests {
         String cookToken = loginStaff(cookUsername, cookPassword);
         mockMvc.perform(get("/api/v1/realtime/token")
                         .header("Authorization", "Bearer " + cookToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kitchenChannel").value("hotel:" + hotelId + ":kitchen"))
+                .andExpect(jsonPath("$.kitchenSubscriptionToken").isNotEmpty())
+                .andExpect(jsonPath("$.subscriptionToken").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.catalogSubscriptionToken").value(org.hamcrest.Matchers.nullValue()));
+        mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", "Bearer " + cookToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", "missing-order")
+                        .header("Authorization", "Bearer " + cookToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "PREPARING"))))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/menu/categories").header("Authorization", "Bearer " + cookToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/orders/{orderId}/payments", "missing-order")
+                        .header("Authorization", "Bearer " + cookToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("method", "CASH", "amount", 1))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/orders/{orderId}/cancel", "missing-order")
+                        .header("Authorization", "Bearer " + cookToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "not permitted"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/reports/daily-sales").param("date", "2026-12-07")
+                        .header("Authorization", "Bearer " + cookToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/users").header("Authorization", "Bearer " + cookToken))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
                         .header("Authorization", "Bearer " + managerToken)
@@ -324,6 +356,120 @@ class UrqrServerApplicationTests {
                         .content(objectMapper.writeValueAsString(Map.of("username", "not-platform-admin@example.test",
                                 "password", "ManagerPassword@123", "role", "CASHIER"))))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void kitchenWorkflowIsTenantScopedAndPersistsLinearTransitions() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String managerUsername = "kitchen-manager-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String managerToken = loginStaff(managerUsername, managerPassword);
+        String managerAuth = "Bearer " + managerToken;
+
+        MvcResult cookRole = mockMvc.perform(post("/api/v1/roles").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "COOK"))))
+                .andExpect(status().isOk()).andReturn();
+        String cookRoleId = objectMapper.readTree(cookRole.getResponse().getContentAsString()).path("id").asText();
+        String cookUsername = "kitchen-cook-" + suffix + "@example.test";
+        String cookPassword = "CookPassword#2026";
+        mockMvc.perform(post("/api/v1/users").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", cookUsername,
+                                "password", cookPassword, "roleId", cookRoleId))))
+                .andExpect(status().isCreated());
+        String cookAuth = "Bearer " + loginStaff(cookUsername, cookPassword);
+
+        MvcResult category = mockMvc.perform(post("/api/v1/menu/categories").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Kitchen Test " + suffix))))
+                .andExpect(status().isOk()).andReturn();
+        String categoryId = objectMapper.readTree(category.getResponse().getContentAsString()).path("id").asText();
+        MvcResult menuItem = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("categoryId", categoryId,
+                                "name", "Kitchen Tea " + suffix, "price", new BigDecimal("90.00")))))
+                .andExpect(status().isOk()).andReturn();
+        String itemId = objectMapper.readTree(menuItem.getResponse().getContentAsString()).path("id").asText();
+
+        String firstOrder = createKitchenTestOrder(managerAuth, itemId, "kitchen-first-" + suffix);
+        mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", managerAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(firstOrder))
+                .andExpect(jsonPath("$[0].kitchenStatus").value("QUEUED"));
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "PREPARING"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", cookAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(firstOrder))
+                .andExpect(jsonPath("$[0].kitchenStatus").value("QUEUED"))
+                .andExpect(jsonPath("$[0].orderNumber").isNotEmpty())
+                .andExpect(jsonPath("$[0].items[0].name").value("Kitchen Tea " + suffix))
+                .andExpect(jsonPath("$[0].items[0].quantity").value(1))
+                .andExpect(jsonPath("$[0].notes").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$[0].createdAt").isNotEmpty())
+                .andExpect(jsonPath("$[0].kitchenUpdatedAt").isNotEmpty());
+        assertEquals(1, countOutboxEvents(hotelId, "KITCHEN_ORDER_CREATED"));
+
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+                        .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "READY"))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+                        .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "PREPARING"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kitchenStatus").value("PREPARING"))
+                .andExpect(jsonPath("$.kitchenUpdatedAt").isNotEmpty());
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+                        .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+                        .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "READY"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.kitchenStatus").value("READY"));
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+                        .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.kitchenStatus").value("SERVED"));
+        mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", cookAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        assertEquals(3, countOutboxEvents(hotelId, "KITCHEN_STATUS_CHANGED"));
+
+        String cancelledOrder = createKitchenTestOrder(managerAuth, itemId, "kitchen-cancel-" + suffix);
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", cancelledOrder)
+                        .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "PREPARING"))))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/orders/{orderId}/cancel", cancelledOrder)
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Kitchen cancellation check"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertEquals(1, countOutboxEvents(hotelId, "KITCHEN_ORDER_CANCELLED"));
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", cancelledOrder)
+                        .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "READY"))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", cookAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
     }
 
     @Test
@@ -595,6 +741,20 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isOk())
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).path("accessToken").asText();
+    }
+
+    private String createKitchenTestOrder(String authorization, String menuItemId, String idempotencyKey)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/orders")
+                        .header("Authorization", authorization)
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "items", List.of(Map.of("menuItemId", menuItemId, "quantity", 1)),
+                                "payments", List.of()))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).path("id").asText();
     }
 
     private static int countPayments(String hotelId, String orderId, String method) throws Exception {
