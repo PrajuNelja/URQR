@@ -23,32 +23,50 @@ const COLUMN_STYLES: Record<
   Exclude<KitchenStatus, "SERVED">,
   {
     topBorder: string;
-    badgeBg: string;
+    iconColor: string;
+    emptyBadgeBg: string;
+    emptySubtitle: string;
   }
 > = {
   QUEUED: {
     topBorder: "border-t-[var(--color-info-text)]",
-    badgeBg: "bg-[var(--color-info-bg)] text-[var(--color-info-text)]",
+    iconColor: "text-[var(--color-info-text)]",
+    emptyBadgeBg: "bg-[var(--color-info-bg)] text-[var(--color-info-text)]",
+    emptySubtitle:
+      "New orders accepted from POS billing or room service will appear here automatically.",
   },
   PREPARING: {
     topBorder: "border-t-[var(--color-warning)]",
-    badgeBg: "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+    iconColor: "text-[var(--color-warning-text)]",
+    emptyBadgeBg:
+      "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+    emptySubtitle:
+      "Items moved from Queued will appear here while active on the kitchen line.",
   },
   READY: {
     topBorder: "border-t-[var(--color-success)]",
-    badgeBg: "bg-[var(--color-success-bg)] text-[var(--color-success)]",
+    iconColor: "text-[var(--color-success)]",
+    emptyBadgeBg: "bg-[var(--color-success-bg)] text-[var(--color-success)]",
+    emptySubtitle:
+      "Items marked Served from Preparing will appear here ready for table pickup.",
   },
 };
 
-function StageColumnIcon({ status }: { status: Exclude<KitchenStatus, "SERVED"> }) {
-  if (status === "QUEUED") return <ClockIcon className="w-4 h-4" />;
-  if (status === "PREPARING") return <SkilletIcon className="w-4 h-4" />;
-  return <CheckCircleIcon className="w-4 h-4" />;
+function StageColumnIcon({
+  status,
+  className = "w-[18px] h-[18px]",
+}: {
+  status: Exclude<KitchenStatus, "SERVED">;
+  className?: string;
+}) {
+  if (status === "QUEUED") return <ClockIcon className={className} />;
+  if (status === "PREPARING") return <SkilletIcon className={className} />;
+  return <CheckCircleIcon className={className} />;
 }
 
 /**
- * Responsive KDS lane styled via `theme.css` variables:
- * `--color-surface-alt` container, `--color-border`, `4px` semantic top accent border.
+ * Responsive KDS lane styled via `theme.css` variables using explicit px dimensions
+ * (preventing `--spacing-4..32` collision) and centered empty cards in every column.
  */
 export function KitchenColumn({
   status,
@@ -68,17 +86,15 @@ export function KitchenColumn({
     <section
       aria-label={`${title} column`}
       data-testid={`kitchen-column-${status.toLowerCase()}`}
-      className={`h-full min-h-[320px] bg-[var(--color-surface-alt)] border border-[var(--color-border)] border-t-4 ${style.topBorder} rounded-[var(--radius-xl,12px)] p-4 flex flex-col gap-4 shadow-[var(--shadow-sm)]`}
+      className={`h-full min-h-[360px] lg:min-h-0 bg-[var(--color-surface-alt)] border border-[var(--color-border)] border-t-4 ${style.topBorder} rounded-[var(--radius-xl,12px)] p-[16px] flex flex-col gap-[16px] shadow-[var(--shadow-sm)]`}
     >
-      <header className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--color-border)]">
-        <div className="flex items-center gap-2">
-          <span
-            className={`w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0 ${style.badgeBg}`}
-          >
-            <StageColumnIcon status={status} />
+      <header className="flex items-center justify-between gap-[8px] pb-[10px] border-b border-[var(--color-border)] shrink-0">
+        <div className="flex items-center gap-[8px] min-w-0">
+          <span className={`inline-flex items-center justify-center shrink-0 ${style.iconColor}`}>
+            <StageColumnIcon status={status} className="w-[18px] h-[18px]" />
           </span>
           <h2
-            className="text-[18px] leading-[24px] font-semibold text-[var(--color-text)]"
+            className="text-[18px] leading-[24px] font-semibold text-[var(--color-text)] truncate"
             style={{ fontFamily: "Newsreader, Georgia, serif" }}
           >
             {title}
@@ -87,43 +103,44 @@ export function KitchenColumn({
 
         <span
           data-testid={`kitchen-count-${status.toLowerCase()}`}
-          className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] font-mono text-[11px] font-semibold text-[var(--color-text)] tabular-nums shrink-0"
+          className="inline-flex items-center justify-center px-[10px] py-[2px] rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] font-mono text-[11px] font-semibold text-[var(--color-text)] tabular-nums shrink-0"
         >
           {itemCount}
         </span>
       </header>
 
-      <div className="flex-1 flex flex-col gap-3 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col gap-[12px] overflow-y-auto">
         {tickets.length === 0 ? (
-          status === "QUEUED" ? (
-            <div
-              data-testid="kitchen-empty-queue"
-              className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-6 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-xl,12px)]"
+          <div
+            data-testid={
+              status === "QUEUED"
+                ? "kitchen-empty-queue"
+                : `kitchen-empty-${status.toLowerCase()}`
+            }
+            className="flex-1 flex flex-col items-center justify-center text-center gap-[12px] p-[24px] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-xl,12px)]"
+          >
+            <span
+              className={`w-[44px] h-[44px] rounded-full inline-flex items-center justify-center ${style.emptyBadgeBg}`}
             >
-              <span className="w-11 h-11 rounded-full bg-[var(--color-info-bg)] text-[var(--color-info-text)] inline-flex items-center justify-center">
-                <ClockIcon className="w-5 h-5" />
-              </span>
-              <div className="flex flex-col gap-1 max-w-xs">
-                <p className="text-base font-semibold text-[var(--color-text)]">
-                  All caught up — the kitchen queue is empty
-                </p>
-                <p className="text-xs text-[var(--color-text-secondary)]">
-                  New orders accepted from POS billing or room service will appear
-                  here automatically.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--color-success-bg)] text-[var(--color-success)] text-[11px] font-bold">
-                <WifiSignalIcon className="w-3.5 h-3.5" />
-                <span>Live Sync · Waiting for incoming orders</span>
-              </span>
-            </div>
-          ) : (
-            <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-xl,12px)] p-4 text-center">
-              <p className="text-[12px] text-[var(--color-text-secondary)]">
-                {emptyMessage}
+              <StageColumnIcon status={status} className="w-[20px] h-[20px]" />
+            </span>
+            <div className="flex flex-col gap-[4px] max-w-[260px]">
+              <p className="text-[15px] leading-[20px] font-semibold text-[var(--color-text)]">
+                {status === "QUEUED"
+                  ? "All caught up — the kitchen queue is empty"
+                  : emptyMessage}
+              </p>
+              <p className="text-[12px] leading-[16px] text-[var(--color-text-secondary)]">
+                {style.emptySubtitle}
               </p>
             </div>
-          )
+            {status === "QUEUED" && (
+              <span className="inline-flex items-center gap-[6px] px-[12px] py-[4px] rounded-full bg-[var(--color-success-bg)] text-[var(--color-success)] text-[11px] font-bold">
+                <WifiSignalIcon className="w-[14px] h-[14px]" />
+                <span>Live Sync · Waiting for incoming orders</span>
+              </span>
+            )}
+          </div>
         ) : (
           tickets.map((ticket) => (
             <KitchenTicketCard

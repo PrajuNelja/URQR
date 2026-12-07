@@ -141,6 +141,9 @@ export async function bufferOfflineOrder(
     "[OFFLINE ORDERS] Order saved locally:",
     order.id
   );
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("urqr:offline-queue-updated"));
+  }
 
   return order;
 }
@@ -235,6 +238,9 @@ export async function updateOfflineOrderStatus(
   }
   await tx.store.put({ ...order, ...patch, updatedAt: Date.now() });
   await tx.done;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("urqr:offline-queue-updated"));
+  }
 }
 
 // Failed orders remain stored for manager review.

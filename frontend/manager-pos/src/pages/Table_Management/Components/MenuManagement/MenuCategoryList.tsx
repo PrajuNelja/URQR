@@ -202,13 +202,26 @@ export function MenuCategoryList({
         variant === "bar" ? "flex-nowrap overflow-hidden py-0.5" : "flex-wrap",
       )}
       role="status"
+      aria-busy="true"
       aria-label="Loading categories"
     >
-      {[0, 1, 2, 3, 4].map((pill) => (
+      {[
+        "w-[76px]",
+        "w-[116px]",
+        "w-[104px]",
+        "w-[128px]",
+        "w-[96px]",
+      ].map((widthClass, pill) => (
         <div
           key={pill}
-          className="h-[34px] w-[112px] shrink-0 animate-pulse rounded-full border border-border bg-surface-alt"
-        />
+          className={cn(
+            "h-[34px] shrink-0 rounded-full border border-border bg-surface px-[12px] flex items-center justify-between gap-[8px]",
+            widthClass,
+          )}
+        >
+          <span className="h-[12px] flex-1 rounded-[4px] billing-skeleton-pulse" />
+          <span className="h-[18px] w-[22px] rounded-full billing-skeleton-pulse opacity-80" />
+        </div>
       ))}
     </div>
   ) : sortedCategories.length === 0 && !showAllOption ? (

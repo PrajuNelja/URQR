@@ -10,6 +10,7 @@ import { SearchInput } from "../InputField/SearchInput";
 import { Alert } from "../Notification/Alert";
 import { formatINR } from "../../lib/money";
 import type { Dish } from "../../pages/Table_Management/Types/billing.types";
+import { MenuItemsTableSkeleton } from "./MenuSkeleton";
 
 /**
  * Menu item shape adapted from existing `Dish` interface.
@@ -448,12 +449,14 @@ export function MenuItemList({
     </Alert>
   ) : null;
 
-  const tableElement = (
+  const tableElement = isLoading ? (
+    <MenuItemsTableSkeleton showMetaBadges={showMetaBadges} rows={8} />
+  ) : (
     <DataTable
       data={visibleItems}
       columns={columns}
       rowKey={(row) => row.id}
-      isLoading={isLoading}
+      isLoading={false}
       loadingRows={6}
       minWidth="640px"
       emptyMessage={

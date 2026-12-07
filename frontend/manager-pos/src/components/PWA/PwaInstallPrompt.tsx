@@ -101,7 +101,7 @@ export function PwaInstallPrompt({
           <button
             type="button"
             onClick={restore}
-            className="text-xs font-semibold text-primary hover:underline cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded px-1"
+            className="h-8 px-3 rounded-lg border border-border bg-surface text-xs font-semibold text-primary hover:bg-surface-alt transition-colors cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             Show
           </button>
@@ -111,6 +111,8 @@ export function PwaInstallPrompt({
   }
 
   const isDisabled = status !== "available";
+  const actionBaseClass =
+    "h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1";
 
   return (
     <div
@@ -151,12 +153,12 @@ export function PwaInstallPrompt({
             onClick={handleInstallClick}
             className={
               status === "installed"
-                ? "h-8 px-3 rounded-full border border-success/25 bg-success-bg text-success text-xs font-semibold inline-flex items-center gap-1.5"
+                ? `${actionBaseClass} border border-success/30 !bg-success-bg !text-success cursor-default`
                 : status === "unavailable"
-                  ? "h-8 px-2.5 rounded-full border border-border bg-surface-alt text-text-secondary text-[11px] font-medium inline-flex items-center gap-1.5 cursor-default opacity-85"
+                  ? `${actionBaseClass} border border-border !bg-surface-alt !text-text-secondary cursor-not-allowed`
                   : status === "installing"
-                    ? "h-9 px-3.5 rounded-lg border border-border bg-surface-alt text-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-wait"
-                    : "h-9 px-3.5 rounded-lg bg-primary text-on-primary hover:bg-primary-dark text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+                    ? `${actionBaseClass} border border-border bg-surface-alt text-text cursor-wait`
+                    : `${actionBaseClass} bg-primary text-on-primary hover:bg-primary-dark shadow-xs cursor-pointer`
             }
           >
             {status === "installing" ? (
@@ -164,7 +166,7 @@ export function PwaInstallPrompt({
             ) : status === "installed" ? (
               <CheckCircle2 size={15} className="shrink-0 text-success" aria-hidden="true" />
             ) : status === "unavailable" ? (
-              <MonitorOff size={14} className="shrink-0 text-text-secondary" aria-hidden="true" />
+              <MonitorOff size={15} className="shrink-0 text-text-secondary" aria-hidden="true" />
             ) : (
               <Download size={15} className="shrink-0" aria-hidden="true" />
             )}

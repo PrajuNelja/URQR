@@ -106,7 +106,7 @@
 @media (max-width: 760px) {
   .dashboard-sidebar {
     z-index: 20;
-    top: var(--pos-header-height, 64px);
+    top: calc(var(--pos-header-height, 64px) + var(--pos-network-banner-height, 0px));
     width: 72px;
     padding-right: 12px;
     padding-left: 12px;
@@ -131,7 +131,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding-top: var(--pos-header-height, 72px);
+  padding-top: calc(var(--pos-header-height, 72px) + var(--pos-network-banner-height, 0px));
   padding-left: var(--pos-sidebar-width);
   transition: padding-left 180ms ease;
 }
@@ -140,7 +140,7 @@
 }
 .urqr-billing-screen > .dashboard-sidebar {
   box-sizing: border-box;
-  top: var(--pos-header-height, 72px);
+  top: calc(var(--pos-header-height, 72px) + var(--pos-network-banner-height, 0px));
   width: var(--pos-sidebar-width);
 }
 .dashboard-shell.urqr-billing-screen .urqr-billing-workspace {
@@ -194,7 +194,7 @@
 .urqr-dashboard-screen .dashboard-main {
   min-width: 0;
   overflow-x: hidden;
-  padding-top: calc(var(--pos-header-height, 72px) + 24px);
+  padding-top: calc(var(--pos-header-height, 72px) + var(--pos-network-banner-height, 0px) + 24px);
 }
 .dashboard-sidebar :is(a, button):focus-visible {
   outline: 2px solid var(--dashboard-accent);
