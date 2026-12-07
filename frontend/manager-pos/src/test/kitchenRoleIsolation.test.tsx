@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Outlet } from "@tanstack/react-router";
@@ -66,16 +67,19 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
 
   afterEach(() => {
     cleanup();
+    vi.doUnmock("@tanstack/react-router");
+    vi.doUnmock("../lib/apiClient");
     vi.restoreAllMocks();
   });
 
-  it("redirects unauthenticated users from /kitchen to /login", async () => {
+  it("redirects unauthenticated users from /kitchen to /login with redirect query", async () => {
     await renderRouterAt("/kitchen");
 
     await waitFor(() => {
       expect(screen.getByTestId("login-page")).toBeInTheDocument();
     });
     expect(window.location.pathname).toBe("/login");
+    expect(window.location.search).toContain("redirect=%2Fkitchen");
   });
 
   it("redirects CASHIER away from /kitchen to /pos/billing", async () => {
@@ -123,72 +127,222 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
     expect(window.location.pathname).toBe("/kitchen");
   }, 15000);
 
-  it("isolates COOK away from /, /login, /pos/billing, /pos/dashboard, and /pos/menu to /kitchen", async () => {
-    const cookAuth = {
-      accessToken: "cook-jwt",
+  it("allows MANAGER across all 4 routes (/pos/billing, /pos/dashboard, /pos/menu, /kitchen)", async () => {
+    const managerAuth = {
+      accessToken: "mgr-jwt",
       tenantId: "HTLGRA0001",
-      user: { id: "u-cook", name: "Chef", role: "COOK" },
+      user: { id: "u-mgr", name: "Manager", role: "ROLE_MANAGER" },
     };
 
-    for (const restrictedPath of [
-      "/",
-      "/login",
-      "/pos/billing",
-      "/pos/dashboard",
-      "/pos/menu",
-    ]) {
-      await renderRouterAt(restrictedPath, cookAuth);
+    const routes: Array<{ path: string; testId: string }> = [
+      { path: "/pos/billing", testId: "billing-page" },
+      { path: "/pos/dashboard", testId: "dashboard-page" },
+      { path: "/pos/menu", testId: "menu-page" },
+      { path: "/kitchen", testId: "kitchen-board-page" },
+    ];
+
+    for (const route of routes) {
+      await renderRouterAt(route.path, managerAuth);
       await waitFor(
         () => {
-          expect(screen.getByTestId("kitchen-board-page")).toBeInTheDocument();
+          expect(screen.getByTestId(route.testId)).toBeInTheDocument();
         },
         { timeout: 5000 },
       );
-      expect(window.location.pathname).toBe("/kitchen");
+      expect(window.location.pathname).toBe(route.path);
       cleanup();
     }
   }, 15000);
 
-  it("auto-redirects COOK to /kitchen on login in ManagerLogin", async () => {
+  it("isolates COOK and ROLE_COOK away from /, /login, /pos/billing, /pos/dashboard, and /pos/menu to /kitchen", async () => {
+    for (const role of ["COOK", "ROLE_COOK"]) {
+      const cookAuth = {
+        accessToken: "cook-jwt",
+        tenantId: "HTLGRA0001",
+        user: { id: "u-cook", name: "Chef", role },
+      };
+
+      for (const restrictedPath of [
+        "/",
+        "/login",
+        "/pos/billing",
+        "/pos/dashboard",
+        "/pos/menu",
+      ]) {
+        await renderRouterAt(restrictedPath, cookAuth);
+        await waitFor(
+          () => {
+            expect(screen.getByTestId("kitchen-board-page")).toBeInTheDocument();
+          },
+          { timeout: 5000 },
+        );
+        expect(window.location.pathname).toBe("/kitchen");
+        expect(screen.queryByTestId("billing-page")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("dashboard-page")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("menu-page")).not.toBeInTheDocument();
+        cleanup();
+      }
+    }
+  }, 30000);
+
+  it("auto-redirects COOK and ROLE_COOK to /kitchen on login in ManagerLogin even when redirect points to /pos/*", async () => {
+    for (const role of ["COOK", "ROLE_COOK"]) {
+      vi.resetModules();
+      vi.doUnmock("../pages/Table_Management/Components/ManagerLogin");
+      const mockNavigate = vi.fn();
+      const payload = btoa(
+        JSON.stringify({
+          sub: "cook-01",
+          tenant_id: "HTLGRA0001",
+          role,
+          exp: 1900000000,
+          username: "chef_01",
+        }),
+      );
+      const mockPost = vi.fn().mockResolvedValueOnce({
+        data: {
+          accessToken: `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${payload}.sig`,
+          tokenType: "Bearer",
+        },
+      });
+
+      vi.doMock("@tanstack/react-router", () => ({
+        useNavigate: () => mockNavigate,
+        useSearch: () => ({ redirect: "/pos/billing" }),
+      }));
+      vi.doMock("../lib/apiClient", () => ({
+        apiClient: {
+          get: vi.fn().mockResolvedValue({ data: { matched: false } }),
+          post: mockPost,
+        },
+      }));
+
+      const { default: ManagerLogin } = await import(
+        "../pages/Table_Management/Components/ManagerLogin"
+      );
+
+      const { container } = render(<ManagerLogin />);
+      const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
+      const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
+
+      fireEvent.change(usernameInput, { target: { value: "chef_01" } });
+      fireEvent.change(passwordInput, { target: { value: "password123" } });
+      fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
+
+      await waitFor(
+        () => {
+          expect(mockNavigate).toHaveBeenCalledWith({ to: "/kitchen" });
+        },
+        { timeout: 3000 },
+      );
+      cleanup();
+    }
+  }, 15000);
+
+  it("enforces PosSidebar role guards and Alt+1..4 navigation shortcuts for COOK, MANAGER, and CASHIER", async () => {
     vi.resetModules();
-    vi.doUnmock("../pages/Table_Management/Components/ManagerLogin");
     const mockNavigate = vi.fn();
-    const mockPost = vi.fn().mockResolvedValueOnce({
-      data: {
-        accessToken:
-          "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjb29rLTAxIiwidGVuYW50X2lkIjoiSFRMR1JBMDAwMSIsInJvbGUiOiJDT09LIiwiZXhwIjoxOTAwMDAwMDAwLCJ1c2VybmFtZSI6ImNoZWZfMDEifQ.sig",
-        tokenType: "Bearer",
-      },
-    });
+
+    interface MockLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+      children?: ReactNode;
+      to: string;
+      activeProps?: unknown;
+      activeOptions?: unknown;
+    }
 
     vi.doMock("@tanstack/react-router", () => ({
+      Link: ({ children, to, activeProps, activeOptions, ...props }: MockLinkProps) => {
+        void activeProps;
+        void activeOptions;
+        return (
+          <a href={to} {...props}>
+            {children}
+          </a>
+        );
+      },
       useNavigate: () => mockNavigate,
-      useSearch: () => ({ redirect: "/pos/billing" }),
-    }));
-    vi.doMock("../lib/apiClient", () => ({
-      apiClient: {
-        get: vi.fn().mockResolvedValue({ data: { matched: false } }),
-        post: mockPost,
-      },
     }));
 
-    const { default: ManagerLogin } = await import(
-      "../pages/Table_Management/Components/ManagerLogin"
+    const { useAuthStore } = await import("../lib/authStore");
+    const { PosSidebar } = await import("../components/SideBar/PosSidebar");
+
+    const queryClient = new QueryClient();
+
+    // 1. COOK sees only Kitchen link and cannot trigger POS shortcuts
+    useAuthStore.setState({
+      accessToken: "cook-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-cook", name: "Chef", role: "COOK" },
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar />
+      </QueryClientProvider>,
     );
 
-    const { container } = render(<ManagerLogin />);
-    const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
-    const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
+    expect(screen.getByRole("link", { name: /^Kitchen$/i })).toHaveAttribute("href", "/kitchen");
+    expect(screen.queryByRole("link", { name: /^Billing$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Dashboard$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Menu$/i })).not.toBeInTheDocument();
 
-    fireEvent.change(usernameInput, { target: { value: "chef_01" } });
-    fireEvent.change(passwordInput, { target: { value: "password123" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
+    fireEvent.keyDown(window, { key: "b", altKey: true });
+    fireEvent.keyDown(window, { key: "d", altKey: true });
+    fireEvent.keyDown(window, { key: "m", altKey: true });
+    expect(mockNavigate).not.toHaveBeenCalled();
 
-    await waitFor(
-      () => {
-        expect(mockNavigate).toHaveBeenCalledWith({ to: "/kitchen" });
-      },
-      { timeout: 3000 },
+    fireEvent.keyDown(window, { key: "4", altKey: true });
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/kitchen" });
+
+    // 2. MANAGER sees all 4 nav links and can jump via Alt+1..4
+    mockNavigate.mockReset();
+    useAuthStore.setState({
+      accessToken: "mgr-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-mgr", name: "Manager", role: "MANAGER" },
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar />
+      </QueryClientProvider>,
     );
+
+    expect(screen.getByRole("link", { name: /^Billing$/i })).toHaveAttribute("href", "/pos/billing");
+    expect(screen.getByRole("link", { name: /^Dashboard$/i })).toHaveAttribute("href", "/pos/dashboard");
+    expect(screen.getByRole("link", { name: /^Menu$/i })).toHaveAttribute("href", "/pos/menu");
+    expect(screen.getByRole("link", { name: /^Kitchen$/i })).toHaveAttribute("href", "/kitchen");
+
+    fireEvent.keyDown(window, { key: "1", altKey: true });
+    fireEvent.keyDown(window, { key: "2", altKey: true });
+    fireEvent.keyDown(window, { key: "3", altKey: true });
+    fireEvent.keyDown(window, { key: "4", altKey: true });
+    expect(mockNavigate).toHaveBeenNthCalledWith(1, { to: "/pos/billing" });
+    expect(mockNavigate).toHaveBeenNthCalledWith(2, { to: "/pos/dashboard" });
+    expect(mockNavigate).toHaveBeenNthCalledWith(3, { to: "/pos/menu" });
+    expect(mockNavigate).toHaveBeenNthCalledWith(4, { to: "/kitchen" });
+
+    // 3. CASHIER sees Billing & Dashboard only (no Menu, no Kitchen) and Alt+4 is blocked
+    mockNavigate.mockReset();
+    useAuthStore.setState({
+      accessToken: "cashier-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-csh", name: "Cashier", role: "CASHIER" },
+    });
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("link", { name: /^Billing$/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Dashboard$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Menu$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Kitchen$/i })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "3", altKey: true });
+    fireEvent.keyDown(window, { key: "4", altKey: true });
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });
