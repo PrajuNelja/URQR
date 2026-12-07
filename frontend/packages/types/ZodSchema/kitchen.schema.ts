@@ -15,6 +15,7 @@ export const KitchenOrderItemSchema = z.object({
   name: z.string().min(1),
   quantity: z.number().int().positive(),
   notes: z.string().nullable().optional(),
+  addons: z.array(z.string()).nullable().optional(),
 });
 
 export type KitchenOrderItem = z.infer<typeof KitchenOrderItemSchema>;
@@ -25,12 +26,14 @@ export const KitchenOrderTicketSchema = z.object({
   kitchenStatus: KitchenStatusSchema,
   status: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).nullable().optional(),
   tableNumber: z.string().nullable().optional(),
+  tableLabel: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   items: z.array(KitchenOrderItemSchema),
   createdAt: z.string().min(1),
   updatedAt: z.string().nullable().optional(),
   kitchenUpdatedAt: z.string().nullable().optional(),
   createdBy: z.string().nullable().optional(),
+  urgent: z.boolean().optional(),
 });
 
 export type KitchenOrderTicket = z.infer<typeof KitchenOrderTicketSchema>;
