@@ -424,7 +424,7 @@ describe("ItemForm", () => {
       "[&_.pos-modal-title]:text-center"
     );
     expect(screen.getByLabelText(/Price \(₹\)/i).className).toContain(
-      "!pl-[46px]"
+      "!pl-6"
     );
 
     await user.type(screen.getByLabelText(/Item Name/i), "Masala Papad");
