@@ -1,46 +1,28 @@
 {
   "metrics": {
     "http_reqs": {
-      "count": 2903,
-      "rate": 53.53
+      "count": 500
     },
     "http_req_failed": {
-      "rate": 0.0
+      "rate": 0.6
     },
     "http_req_duration": {
-      "p95": 301.83,
-      "p90": 216.0,
-      "avg": 103.59,
-      "min": 7.93,
-      "max": 1030.0
-    },
-    "daily_sales_duration": {
-      "p95": 373.09,
-      "avg": 141.67
-    },
-    "realtime_token_duration": {
-      "p95": 165.57,
-      "avg": 65.11
-    },
-    "ws_connecting": {
-      "p95": 68.01,
-      "avg": 48.22
-    },
-    "ws_session_duration": {
-      "p95": 373.97,
-      "avg": 351.93
-    },
-    "ws_sessions": {
-      "count": 1451
+      "p95": 5.78,
+      "p99": 20.16,
+      "avg": 3.47,
+      "min": 1.55,
+      "max": 81.04
     }
   },
   "thresholds": {
-    "http_req_failed:rate<0.01": true,
-    "realtime_token_duration:p(95)<500": true,
-    "http_req_duration:p(95)<300": false,
-    "daily_sales_duration:p(95)<250": false
+    "p(95)<200": true,
+    "rate<0.01": false
   },
-  "timestamp": "2026-12-07T11:13:43.000Z",
-  "status": "THRESHOLD_CROSSED",
-  "assignee": "Bharath | QA Automation & Hardware Lead (executed on Manjunatha-S)"
+  "timestamp": "2026-12-04T08:57:37.158Z",
+  "status": "FAILED",
+  "assignee": "Bharath | QA Automation & Hardware Lead"
+<<<<<<< Updated upstream
 }
+=======
+}
+>>>>>>> Stashed changes
