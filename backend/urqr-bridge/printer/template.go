@@ -264,18 +264,10 @@ func GenerateReceipt80mm(data ReceiptData) []byte {
 	b.Println(FormatSummaryLine48("Subtotal", data.Totals.Subtotal))
 
 	if data.Taxes.CGST > 0 || data.Taxes.CGSTRate > 0 {
-		rate := data.Taxes.CGSTRate
-		if rate == 0 {
-			rate = 2.5
-		}
-		b.Println(FormatTaxLine48("CGST", rate, data.Taxes.CGST))
+		b.Println(FormatTaxLine48("CGST", data.Taxes.CGSTRate, data.Taxes.CGST))
 	}
 	if data.Taxes.SGST > 0 || data.Taxes.SGSTRate > 0 {
-		rate := data.Taxes.SGSTRate
-		if rate == 0 {
-			rate = 2.5
-		}
-		b.Println(FormatTaxLine48("SGST", rate, data.Taxes.SGST))
+		b.Println(FormatTaxLine48("SGST", data.Taxes.SGSTRate, data.Taxes.SGST))
 	}
 	if data.Taxes.VAT > 0 || data.Taxes.VATRate > 0 {
 		b.Println(FormatTaxLine48("VAT", data.Taxes.VATRate, data.Taxes.VAT))

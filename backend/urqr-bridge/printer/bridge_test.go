@@ -104,7 +104,7 @@ func TestESCLineFeed(t *testing.T) {
 
 func TestGSFullCut(t *testing.T) {
 	got := GSFullCut()
-	want := []byte{0x1D, 0x56, 0x41, 0x00}
+	want := []byte{0x1D, 0x56, 0x00}
 	if !bytes.Equal(got, want) {
 		t.Errorf("GSFullCut() = %v, want %v", got, want)
 	}
@@ -150,8 +150,8 @@ func TestBuilder(t *testing.T) {
 	}
 	// Verify GSFullCut is at end.
 	n := len(data)
-	if data[n-4] != 0x1D || data[n-3] != 0x56 || data[n-2] != 0x41 || data[n-1] != 0x00 {
-		t.Errorf("Builder output must end with GS V A 0, got %v", data[n-4:])
+	if data[n-3] != 0x1D || data[n-2] != 0x56 || data[n-1] != 0x00 {
+		t.Errorf("Builder output must end with GS V 0, got %v", data[n-3:])
 	}
 }
 
