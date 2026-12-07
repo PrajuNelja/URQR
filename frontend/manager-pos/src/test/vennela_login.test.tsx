@@ -11,6 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
 // Mock API client to avoid real network calls
 vi.mock("../lib/apiClient", () => ({
   apiClient: {
+    get: vi.fn(),
     post: vi.fn(),
   },
 }));
@@ -35,6 +36,7 @@ describe("Vennela Day 2/4: Screen 1 (ManagerLogin) Component & Accessibility Sui
     // Brand and headline
     expect(screen.getByText("URQR")).toBeDefined();
     expect(screen.getByText("Where every table runs itself.")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Dismiss install option/i })).toBeNull();
 
     // Form inputs and buttons
     const usernameInput = container.querySelector('input[name="username"]');
@@ -276,5 +278,61 @@ describe("Vennela Day 2/4: Screen 1 (ManagerLogin) Component & Accessibility Sui
         value: originalOnLine,
       });
     }
+  });
+
+  it("dynamically updates left panel branding per username and resets when cleared", async () => {
+    const mockedGet = vi.mocked(apiClient.get);
+    mockedGet.mockImplementation(async (_url, config) => {
+      const params = (config as { params?: { username?: string } } | undefined)?.params;
+      if (params?.username === "orchid_mgr") {
+        return {
+          data: {
+            matched: true,
+            hotelId: "HTLORA0002",
+            brand: "ROYAL ORCHID BISTRO",
+            headline: "Royal Orchid service, elevated.",
+            description: "Fine dining POS for Royal Orchid Bistro.",
+            highlights: ["Property: Hyderabad", "Settlement: INR · Cutoff 02:00", "Timezone: Asia/Kolkata"],
+          },
+        };
+      }
+      return {
+        data: {
+          matched: true,
+          hotelId: "HTLGRA0001",
+          brand: "GRAND HORIZON HOTEL",
+          headline: "Grand Horizon operations, unified.",
+          description: "Live POS for Grand Horizon Hotel.",
+          highlights: ["Property: Bengaluru", "Settlement: INR · Cutoff 04:00", "Timezone: Asia/Kolkata"],
+        },
+      };
+    });
+
+    const { container } = render(<ManagerLogin />);
+    const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
+
+    fireEvent.change(usernameInput, { target: { value: "orchid_mgr" } });
+
+    await waitFor(() => {
+      expect(screen.getByText("ROYAL ORCHID BISTRO")).toBeDefined();
+      expect(screen.getByText("Royal Orchid service, elevated.")).toBeDefined();
+      expect(screen.getByText("Fine dining POS for Royal Orchid Bistro.")).toBeDefined();
+      expect(screen.getByText("Property: Hyderabad")).toBeDefined();
+    });
+
+    fireEvent.change(usernameInput, { target: { value: "horizon_mgr" } });
+
+    await waitFor(() => {
+      expect(screen.getByText("GRAND HORIZON HOTEL")).toBeDefined();
+      expect(screen.getByText("Grand Horizon operations, unified.")).toBeDefined();
+      expect(screen.getByText("Property: Bengaluru")).toBeDefined();
+    });
+
+    fireEvent.change(usernameInput, { target: { value: "" } });
+
+    await waitFor(() => {
+      expect(screen.getByText("URQR HOSPITALITY")).toBeDefined();
+      expect(screen.getByText("Where every table runs itself.")).toBeDefined();
+    });
   });
 });

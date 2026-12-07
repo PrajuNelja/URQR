@@ -15,10 +15,11 @@ import type {
   ItemFormInitialValues,
   ItemFormSubmitPayload,
 } from "../../../../components/MenuManagement/menuItemForm.utils";
+import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { useAuthStore } from "../../../../lib/authStore";
+import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import {
-  DEFAULT_CATEGORIES,
   INITIAL_ITEMS,
 } from "../../Config/menu.config";
 import {
@@ -27,6 +28,7 @@ import {
   useCatalogSync,
   useMenuMutations,
 } from "../../Hooks/useCatalogSync";
+import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import {
   CatalogApiError,
   fetchAllItems,
@@ -50,12 +52,10 @@ const ALL_DIETARY_IDS: DietaryOptionId[] = DEFAULT_DIETARY_OPTIONS.map(
   (opt) => opt.id,
 );
 
-const INITIAL_LOCAL_CATEGORIES: MenuCategoryItem[] = DEFAULT_CATEGORIES.filter(
-  (c) => c.id !== "all",
-).map((c) => ({ id: c.id, name: c.name, active: true }));
-
 const INITIAL_LOCAL_ITEMS: MenuItemListItem[] = INITIAL_ITEMS.map((item) => {
-  const cat = INITIAL_LOCAL_CATEGORIES.find((c) => c.name === item.category);
+  const cat = useMenuCategorySyncStore
+    .getState()
+    .localCategories.find((c) => c.name === item.category);
   return {
     id: item.id,
     categoryId: cat?.id ?? "main",
@@ -88,24 +88,10 @@ export default function MenuManagementPage() {
   const tenantId = useAuthStore((s) => s.tenantId);
   const isLiveMode = Boolean(token && tenantId);
 
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator === "undefined" ? true : navigator.onLine,
-  );
+  const isOnline = useNetworkStatus();
   const isOffline = !isOnline;
   const offlineTooltip = isOffline ? OFFLINE_MENU_TOOLTIP : undefined;
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const syncOnlineStatus = () => {
-      setIsOnline(typeof navigator === "undefined" ? true : navigator.onLine);
-    };
-    window.addEventListener("online", syncOnlineStatus);
-    window.addEventListener("offline", syncOnlineStatus);
-    return () => {
-      window.removeEventListener("online", syncOnlineStatus);
-      window.removeEventListener("offline", syncOnlineStatus);
-    };
-  }, []);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   // Shared Billing catalog sync & CRUD mutation hooks
   const catalogSync = useCatalogSync();
@@ -113,22 +99,35 @@ export default function MenuManagementPage() {
 
   const categoriesQuery = useQuery({
     queryKey: [...POS_MENU_CATEGORIES_KEY, tenantId],
-    enabled: isLiveMode,
+    enabled: isLiveMode && isOnline,
     queryFn: () => fetchCategories(true, token ?? undefined),
   });
 
   const itemsQuery = useQuery({
     queryKey: [...POS_MENU_ITEMS_KEY, tenantId],
-    enabled: isLiveMode,
+    enabled: isLiveMode && isOnline,
     queryFn: () => fetchAllItems(token ?? undefined),
   });
 
-  // Local fallback state when rendered without an authenticated session
-  const [localCategories, setLocalCategories] = useState<MenuCategoryItem[]>(
-    INITIAL_LOCAL_CATEGORIES,
-  );
+  // Shared local fallback category state synced to Billing when unauthenticated
+  const localCategories = useMenuCategorySyncStore((s) => s.localCategories);
+  const setLocalCategories = useMenuCategorySyncStore((s) => s.setLocalCategories);
+  const setLiveCategories = useMenuCategorySyncStore((s) => s.setLiveCategories);
   const [localItems, setLocalItems] =
     useState<MenuItemListItem[]>(INITIAL_LOCAL_ITEMS);
+
+  useEffect(() => {
+    if (isLiveMode && categoriesQuery.data) {
+      setLiveCategories(
+        tenantId,
+        categoriesQuery.data.map((c) => ({
+          id: c.id,
+          name: c.name,
+          active: c.active,
+        })),
+      );
+    }
+  }, [categoriesQuery.data, isLiveMode, setLiveCategories, tenantId]);
 
   // Shared split-pane & modal state
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
@@ -156,18 +155,18 @@ export default function MenuManagementPage() {
     () => ({}),
   );
 
-  // Connect top PosHeader search bar when inside PosLayout
+  // Connect top PosHeader search bar and full-width virtual keyboard
   const setPageHeader = posLayout?.setPageHeader;
   const headerConfig = useMemo(
     () => ({
       searchText: searchQuery,
       onSearchChange: setSearchQuery,
       searchInputRef,
-      isKeyboardOpen: false,
-      onToggleKeyboard: () => {},
+      isKeyboardOpen: keyboardOpen,
+      onToggleKeyboard: () => setKeyboardOpen((open) => !open),
       onClearSearch: () => setSearchQuery(""),
     }),
-    [searchQuery],
+    [keyboardOpen, searchQuery],
   );
 
   useLayoutEffect(() => {
@@ -175,6 +174,28 @@ export default function MenuManagementPage() {
     setPageHeader(headerConfig);
     return () => setPageHeader(null);
   }, [headerConfig, setPageHeader]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.isComposing || event.defaultPrevented) return;
+      if (
+        document.querySelector(
+          '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"]), dialog[open]',
+        )
+      ) {
+        return;
+      }
+      if (event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setKeyboardOpen((open) => !open);
+      } else if (event.key === "Escape" && keyboardOpen) {
+        event.preventDefault();
+        setKeyboardOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [keyboardOpen]);
 
   // Normalize categories & items across live API, offline IndexedDB fallback, and local preview
   const categories = useMemo<MenuCategoryItem[]>(() => {
@@ -339,10 +360,8 @@ export default function MenuManagementPage() {
   );
 
   const isLoading =
-    isLiveMode &&
-    (isOffline
-      ? !itemsQuery.data && catalogSync.isLoading
-      : categoriesQuery.isLoading || itemsQuery.isLoading);
+    isOffline ||
+    (isLiveMode && (categoriesQuery.isLoading || itemsQuery.isLoading));
   const hasLoadError =
     isLiveMode &&
     !isOffline &&
@@ -373,12 +392,7 @@ export default function MenuManagementPage() {
   }, [editingItem, selectedCategoryId]);
 
   const guardOnlineMutation = (): boolean => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setIsOnline(false);
-      notification.warning(OFFLINE_MENU_TOOLTIP);
-      return false;
-    }
-    if (isOffline) {
+    if ((typeof navigator !== "undefined" && !navigator.onLine) || isOffline) {
       notification.warning(OFFLINE_MENU_TOOLTIP);
       return false;
     }
@@ -826,12 +840,29 @@ export default function MenuManagementPage() {
             }}
             onToggleAvailability={handleToggleAvailability}
             deletingItemIds={deletingItemIds}
+            isLoading={isLoading}
             disabled={isLoading}
             mutationsDisabled={isOffline}
             mutationTooltip={offlineTooltip}
           />
         </div>
       </ErrorBoundary>
+
+      {keyboardOpen && (
+        <div
+          className="dashboard-keyboard-dock"
+          role="region"
+          aria-label="Menu touch keyboard"
+        >
+          <VirtualKeyboard
+            isOpen={keyboardOpen}
+            onKeyPress={(key) => setSearchQuery((prev) => prev + key)}
+            onBackspace={() => setSearchQuery((prev) => prev.slice(0, -1))}
+            onClear={() => setSearchQuery("")}
+            onEnter={() => setKeyboardOpen(false)}
+          />
+        </div>
+      )}
 
       {/* Modals */}
       <CategoryForm

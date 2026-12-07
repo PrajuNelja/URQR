@@ -5,6 +5,7 @@ import {
   useState,
 } from "react";
 
+import { ReceiptText } from "lucide-react";
 import { PosIcon } from "../../../../components/Icons/PosIcon";
 
 import {
@@ -51,6 +52,7 @@ import {
   CheckoutStatus,
   type CheckoutStatusType,
 } from "./CheckoutStatus";
+import { getProcessingButtonLabel } from "../../Config/billing.config";
 
 // ==========================================
 // DAY 5 AFTERNOON TASK 3
@@ -99,11 +101,36 @@ interface PosCheckoutModalProps {
 // QUICK CASH CONFIGURATION
 // ==========================================
 
-const QUICK_CASH_AMOUNTS = [
+const QUICK_CASH_TIERS = [
+  20,
+  50,
   100,
   200,
   500,
-];
+  1000,
+  2000,
+  5000,
+  10000,
+  20000,
+  50000,
+] as const;
+
+function getQuickCashSuggestions(payablePaise: number): number[] {
+  if (!Number.isFinite(payablePaise) || payablePaise <= 0) {
+    return [100, 200, 500];
+  }
+  const above = QUICK_CASH_TIERS.filter(
+    (amount) => amount * 100 > payablePaise
+  );
+  if (above.length >= 3) {
+    return above.slice(0, 3);
+  }
+  const fallbackBase = Math.ceil(payablePaise / 100 / 500) * 500;
+  const extras = [500, 1000, 2000].map((step) => fallbackBase + step);
+  return [...above, ...extras]
+    .filter((value, index, array) => array.indexOf(value) === index && value * 100 > payablePaise)
+    .slice(0, 3);
+}
 
 const QUICK_CASH_BUTTON_CLASS = `
   !min-w-0
@@ -271,7 +298,10 @@ export function PosCheckoutModal({
     checkoutStatus === "idle" &&
     Number.isSafeInteger(payablePaise) &&
     payablePaise > 0 &&
-    (method === "Cash" ? enoughCash : true);
+    (method === "Cash" ? enoughCash : true) &&
+    (method === "UPI" ? Boolean(hotelUpiId) : true);
+
+  const quickCashAmounts = getQuickCashSuggestions(payablePaise);
 
   // ========================================
   // UPDATE CASH AMOUNT
@@ -557,6 +587,39 @@ export function PosCheckoutModal({
   };
 
   // ========================================
+  // MODAL CLOSE HANDLER
+  // ========================================
+
+  const handleClose = useCallback(() => {
+    // Prevent closure during active payment flight.
+
+    if (
+      busy ||
+      submittingRef.current
+    ) {
+      return;
+    }
+
+    // Clicking X or dismissing an unresolved error preserves lock state for retry.
+
+    if (
+      retryLocked &&
+      checkoutStatus !== "success" &&
+      checkoutStatus !== "buffered"
+    ) {
+      setCheckoutStatus("idle");
+
+      return;
+    }
+
+    setCheckoutStatus("idle");
+    setError(null);
+    setRetryLocked(false);
+
+    onClose();
+  }, [busy, retryLocked, checkoutStatus, onClose]);
+
+  // ========================================
   // ENTER KEYBOARD SHORTCUT
   // ========================================
 
@@ -612,6 +675,14 @@ export function PosCheckoutModal({
         return;
       }
 
+      if (checkoutStatus === "buffered") {
+        event.preventDefault();
+
+        handleClose();
+
+        return;
+      }
+
       // Enter confirms valid Cash payment.
 
       if (
@@ -642,6 +713,7 @@ export function PosCheckoutModal({
     checkoutStatus,
     confirmPayment,
     handleViewReceipt,
+    handleClose,
   ]);
 
   // ========================================
@@ -715,6 +787,17 @@ export function PosCheckoutModal({
         return;
       }
 
+      if (
+        (event.key === "e" || event.key === "E") &&
+        method === "Cash" &&
+        payablePaise > 0
+      ) {
+        event.preventDefault();
+        setCashReceived((payablePaise / 100).toFixed(2));
+        setError(null);
+        return;
+      }
+
       let nextMethod: PaymentMethod | null = null;
       if (event.key === "1") {
         nextMethod = "Cash";
@@ -749,43 +832,17 @@ export function PosCheckoutModal({
     checkoutStatus,
     busy,
     paymentDetailsLocked,
+    payablePaise,
     method,
     total,
   ]);
 
-  // ========================================
-  // MODAL CLOSE HANDLER
-  // ========================================
-
-  const handleClose = () => {
-    // Prevent closure during payment.
-
-    if (
-      busy ||
-      submittingRef.current
-    ) {
-      return;
-    }
-
-    // After successful checkout,
-    // open receipt or use fallback.
-
-    if (checkoutStatus === "success") {
-      handleViewReceipt();
-
-      return;
-    }
-
-    // Preserve unresolved transaction state.
-
-    if (retryLocked) {
-      setCheckoutStatus("idle");
-
-      return;
-    }
-
-    onClose();
-  };
+  const formattedOrderId =
+    orderId !== undefined &&
+    orderId !== null &&
+    String(orderId).trim() !== ""
+      ? `Order #${String(orderId).trim().replace(/^#/, "")}`
+      : null;
 
   // ========================================
   // MAIN CHECKOUT MODAL UI
@@ -799,20 +856,38 @@ export function PosCheckoutModal({
 
       closeOnEscape={
         !busy &&
-        !retryLocked &&
-        checkoutStatus !== "success"
+        (!retryLocked ||
+          checkoutStatus === "success" ||
+          checkoutStatus === "buffered")
       }
 
       closeOnBackdrop={
         !busy &&
-        !retryLocked &&
-        checkoutStatus !== "success"
+        (!retryLocked ||
+          checkoutStatus === "success" ||
+          checkoutStatus === "buffered")
       }
 
       title={
         showStatusPopup
           ? "Checkout Status"
           : "POS Checkout & Tender"
+      }
+
+      headerMeta={
+        formattedOrderId ? (
+          <span
+            className="
+              rounded-full border border-border-subtle
+              bg-surface px-2.5 py-0.5
+              text-xs font-semibold tabular-nums
+              text-text-secondary
+              dark:border-[#3E3024] dark:bg-[#241C16] dark:text-[#D9C7B6]
+            "
+          >
+            {formattedOrderId}
+          </span>
+        ) : undefined
       }
 
       size="md"
@@ -832,8 +907,55 @@ export function PosCheckoutModal({
       `}
 
       footer={
-        !showStatusPopup &&
-        method !== "Card" && (
+        showStatusPopup ? (
+          busy ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              fullWidth
+              disabled
+              isLoading
+              className="!min-h-10"
+            >
+              {getProcessingButtonLabel(method)}
+            </Button>
+          ) : checkoutStatus === "success" ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              fullWidth
+              className="!min-h-10"
+              leftIcon={<ReceiptText size={18} />}
+              onClick={handleViewReceipt}
+            >
+              View Receipt
+            </Button>
+          ) : checkoutStatus === "buffered" ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              fullWidth
+              className="!min-h-10"
+              onClick={handleClose}
+            >
+              Continue Billing
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              fullWidth
+              className="!min-h-10"
+              onClick={handleBackToCheckout}
+            >
+              Back to Checkout
+            </Button>
+          )
+        ) : (
           <Button
             type="button"
             variant="primary"
@@ -847,9 +969,15 @@ export function PosCheckoutModal({
               void confirmPayment();
             }}
           >
-            {retryLocked
-              ? "Retry Original Checkout"
-              : "Confirm Payment"}
+            <span>
+              {retryLocked
+                ? "Retry Original Checkout"
+                : "Confirm Payment"}
+            </span>
+            <span aria-hidden="true" className="mx-1.5 opacity-75">
+              ·
+            </span>
+            <span className="tabular-nums">{formatINR(payablePaise)}</span>
           </Button>
         )
       }
@@ -864,7 +992,7 @@ export function PosCheckoutModal({
             flex w-full min-w-0
             flex-col items-center
             justify-center
-            overflow-y-auto
+            overflow-y-auto py-3
           "
         >
           <CheckoutStatus
@@ -890,6 +1018,7 @@ export function PosCheckoutModal({
               handleBackToCheckout
             }
             onContinueBilling={handleClose}
+            showActions={false}
           />
         </div>
       ) : (
@@ -901,67 +1030,12 @@ export function PosCheckoutModal({
           className="
             flex h-full min-h-0
             w-full min-w-0
-            flex-col gap-2
-            pb-2
+            flex-col gap-3
+            pb-4
           "
         >
           {/* =================================
-              1. TOTAL AMOUNT
-              ================================= */}
-
-          <section
-            className="
-              w-full min-w-0
-              shrink-0 space-y-1.5
-            "
-          >
-            <div className="flex items-center justify-between">
-              <label
-                className="
-                  block text-xs
-                  font-bold uppercase
-                  tracking-wider
-                  text-primary dark:text-[#D4A373]
-                "
-              >
-                Total Amount
-              </label>
-
-              <span
-                className="
-                  text-[11px] font-medium
-                  text-text-muted dark:text-[#A89888]
-                "
-              >
-                {orderId !== undefined && orderId !== null
-                  ? `Order #${String(orderId).replace(/^#/, "")}`
-                  : ""}
-              </span>
-            </div>
-
-            <div
-              className="
-                flex min-h-12 w-full
-                items-center justify-between rounded-xl
-                border border-border-subtle
-                bg-surface-alt px-4 py-2.5
-                font-bold text-primary
-                shadow-xs
-                dark:bg-[#1C1510] dark:border-[#382B20] dark:text-[#FFF9F0]
-              "
-              aria-label="Total payable, read only"
-            >
-              <span className="text-xs uppercase tracking-wider text-text-muted dark:text-[#A89888] font-semibold">
-                Amount Payable
-              </span>
-              <span className="text-xl font-extrabold text-primary dark:text-[#F3B77B]">
-                {formatINR(payablePaise)}
-              </span>
-            </div>
-          </section>
-
-          {/* =================================
-              2. UNRESOLVED PAYMENT WARNING
+              1. UNRESOLVED PAYMENT WARNING
               ================================= */}
 
           {retryLocked && (
@@ -1000,7 +1074,7 @@ export function PosCheckoutModal({
             className={`
               m-0 w-full min-w-0
               shrink-0 border-0
-              px-0 pt-3 pb-3 !mt-3
+              px-0 pt-1 pb-2
 
               ${
                 paymentDetailsLocked
@@ -1064,10 +1138,10 @@ export function PosCheckoutModal({
                 disabled={paymentDetailsLocked}
 
                 className={`
-                  m-0 w-full min-w-0
+                  m-0 mb-2 w-full min-w-0
                   shrink-0 rounded-lg
                   border border-border-subtle
-                  bg-surface-alt p-3
+                  bg-surface-alt p-3.5 pb-4
                   dark:bg-[#1A140F] dark:border-[#382C22]
 
                   [&_.pos-cash-input__field]:!h-10
@@ -1150,7 +1224,7 @@ export function PosCheckoutModal({
 
                   {/* QUICK TENDER AMOUNTS */}
 
-                  {QUICK_CASH_AMOUNTS.map(
+                  {quickCashAmounts.map(
                     (amount) => (
                       <Button
                         key={amount}
@@ -1185,7 +1259,7 @@ export function PosCheckoutModal({
 
                 {/* NUMERIC KEYPAD */}
 
-                <div className="mt-2 w-full">
+                <div className="my-3 w-full">
                   <NumericKeypad
                     className="gap-1.5 p-0 border-0 bg-transparent shadow-none"
                     buttonClassName="!min-h-[46px] !h-[46px] !text-lg !rounded-lg border border-border-subtle bg-surface hover:bg-surface-alt active:bg-surface-alt active:scale-95 text-primary font-bold shadow-none dark:!bg-[#241C16] dark:!border-[#3E3024] dark:!text-[#F5EEE0] dark:hover:!bg-[#2E241C] dark:active:!bg-[#382C22]"
@@ -1245,7 +1319,7 @@ export function PosCheckoutModal({
 
                 {/* CHANGE DUE SUMMARY */}
 
-                <div className="mt-2">
+                <div className="mt-3 pt-1">
                   <div
                     className="
                       mb-1 text-xs
@@ -1323,6 +1397,7 @@ export function PosCheckoutModal({
               }}
               error={error?.message || null}
               confirmAriaLabel="Confirm & Print Receipt"
+              showConfirmButton={false}
             />
           )}
 
@@ -1339,6 +1414,7 @@ export function PosCheckoutModal({
               onConfirm={() => {
                 void confirmPayment();
               }}
+              showConfirmButton={false}
             />
           )}
         </div>

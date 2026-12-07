@@ -128,7 +128,64 @@ export const mockDailySalesReport = {
   ordersWithPayments: 1428,
 };
 
+const mockBrandingByHotel = [
+  {
+    match: /(horizon|pos_manager_1|mgr)/i,
+    branding: {
+      matched: true,
+      hotelId: "HTLGRA0001",
+      brand: "GRAND HORIZON HOTEL & RESTAURANT",
+      headline: "Grand Horizon operations, unified.",
+      description:
+        "Dedicated POS billing, menu control, and live settlements for Grand Horizon Hotel & Restaurant (MG Road, Bengaluru).",
+      highlights: [
+        "Property: MG Road, Bengaluru",
+        "Settlement: INR · Cutoff 04:00",
+        "Timezone: Asia/Kolkata",
+      ],
+    },
+  },
+  {
+    match: /(orchid|royal)/i,
+    branding: {
+      matched: true,
+      hotelId: "HTLORA0002",
+      brand: "ROYAL ORCHID BISTRO",
+      headline: "Royal Orchid service, elevated.",
+      description:
+        "Dedicated POS billing, menu control, and live settlements for Royal Orchid Bistro (Jubilee Hills, Hyderabad).",
+      highlights: [
+        "Property: Jubilee Hills, Hyderabad",
+        "Settlement: INR · Cutoff 02:00",
+        "Timezone: Asia/Kolkata",
+      ],
+    },
+  },
+];
+
 export const handlers = [
+  http.get("*/auth/branding", ({ request }) => {
+    const url = new URL(request.url);
+    const username = (url.searchParams.get("username") || "").trim();
+    const matched = mockBrandingByHotel.find((entry) => entry.match.test(username));
+    if (matched) {
+      return HttpResponse.json(matched.branding);
+    }
+    return HttpResponse.json({
+      matched: false,
+      hotelId: null,
+      brand: "URQR HOSPITALITY",
+      headline: "Where every table runs itself.",
+      description:
+        "Multi-tenant operations for the modern hotel restaurant. Enter your username to load your property.",
+      highlights: [
+        "Tenant-isolated POS & billing",
+        "Live kitchen & order sync",
+        "Offline-ready order queue",
+      ],
+    });
+  }),
+
   // 1. Auth REST Endpoint (Mock Login)
   http.post("*/auth/login", async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;

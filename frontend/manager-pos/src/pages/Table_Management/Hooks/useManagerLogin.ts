@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import axios from "axios";
@@ -7,7 +7,8 @@ import { z } from "zod";
 
 import { apiClient } from "../../../lib/apiClient";
 import { useAuthStore } from "../../../lib/authStore";
-import type { BackendAuthResponse, LoginFeedback } from "../Types/Login.types";
+import { DEFAULT_LOGIN_BRANDING } from "../Config/Login.config";
+import type { BackendAuthResponse, HotelBranding, LoginFeedback } from "../Types/Login.types";
 
 
 // ---------------------------------------------
@@ -20,6 +21,40 @@ const LoginFormSchema = z.object({
 
 export type LoginFormValues = z.infer<typeof LoginFormSchema>;
 
+const resolveOfflineFallbackBranding = (username: string): HotelBranding | null => {
+  const normalized = username.trim().toLowerCase();
+  if (normalized === "pos_manager_1" || normalized.includes("horizon")) {
+    return {
+      matched: true,
+      hotelId: "a0000000-0000-0000-0000-000000000001",
+      brand: "GRAND HORIZON HOTEL & RESTAURANT",
+      headline: "Grand Horizon operations, unified.",
+      description:
+        "Dedicated POS billing, menu control, and live settlements for Grand Horizon Hotel & Restaurant (MG Road, Bengaluru).",
+      highlights: [
+        "Property: MG Road, Bengaluru",
+        "Settlement: INR · Cutoff 04:00",
+        "Timezone: Asia/Kolkata",
+      ],
+    };
+  }
+  return null;
+};
+
+const isValidBranding = (value: unknown): value is HotelBranding => {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<HotelBranding>;
+  return (
+    typeof candidate.brand === "string" &&
+    candidate.brand.trim().length > 0 &&
+    typeof candidate.headline === "string" &&
+    candidate.headline.trim().length > 0 &&
+    typeof candidate.description === "string" &&
+    candidate.description.trim().length > 0 &&
+    Array.isArray(candidate.highlights)
+  );
+};
+
 // ---------------------------------------------
 // MANAGER LOGIN HOOK (Day 3 Final)
 // ---------------------------------------------
@@ -30,6 +65,11 @@ export const useManagerLogin = () => {
   const search = useSearch({ strict: false }) as { redirect?: string };
 
   const setAuth = useAuthStore((state) => state.setAuth);
+
+  const [resolvedBranding, setResolvedBranding] = useState<{
+    username: string;
+    branding: HotelBranding;
+  } | null>(null);
 
   const [feedback, setFeedback] = useState<LoginFeedback>({
     isOpen: false,
@@ -47,6 +87,60 @@ export const useManagerLogin = () => {
     },
     mode: "onSubmit",
   });
+
+  const watchedUsername = useWatch({
+    control: form.control,
+    name: "username",
+  });
+  const normalizedUsername = (watchedUsername ?? "").trim().toLowerCase();
+
+  useEffect(() => {
+    if (
+      normalizedUsername.length < 2 ||
+      (typeof navigator !== "undefined" && navigator.onLine === false) ||
+      typeof apiClient.get !== "function"
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+
+    const timer = window.setTimeout(() => {
+      void apiClient
+        .get<HotelBranding>("/auth/branding", {
+          params: { username: normalizedUsername },
+          signal: controller?.signal,
+        })
+        .then((response) => {
+          if (cancelled) return;
+          const nextBranding =
+            isValidBranding(response?.data) && response.data.matched
+              ? response.data
+              : DEFAULT_LOGIN_BRANDING;
+          setResolvedBranding({ username: normalizedUsername, branding: nextBranding });
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setResolvedBranding({
+              username: normalizedUsername,
+              branding: resolveOfflineFallbackBranding(normalizedUsername) ?? DEFAULT_LOGIN_BRANDING,
+            });
+          }
+        });
+    }, 280);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [normalizedUsername]);
+
+  const branding =
+    normalizedUsername.length >= 2 && resolvedBranding?.username === normalizedUsername
+      ? resolvedBranding.branding
+      : DEFAULT_LOGIN_BRANDING;
 
   const dismissFeedback = () => {
     setFeedback((previous) => ({
@@ -79,8 +173,16 @@ export const useManagerLogin = () => {
         }
       );
 
-      const { accessToken, refreshToken, username: responseUsername } = response.data;
+      const { accessToken, refreshToken, username: responseUsername, branding: loginBranding } =
+        response.data;
       const username = responseUsername || trimmedUsername;
+
+      if (isValidBranding(loginBranding)) {
+        setResolvedBranding({
+          username: trimmedUsername.toLowerCase(),
+          branding: loginBranding,
+        });
+      }
 
       // Day 3 Task 2 & 3: Parse JWT and store securely in Zustand
       setAuth(accessToken, refreshToken);
@@ -157,6 +259,7 @@ export const useManagerLogin = () => {
 
   return {
     form,
+    branding,
     feedback,
     isSubmitting,
     onSubmit,

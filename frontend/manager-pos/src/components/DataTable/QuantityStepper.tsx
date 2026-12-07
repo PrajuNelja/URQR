@@ -79,14 +79,22 @@ export const QuantityStepper = ({
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      (e.target as HTMLInputElement).blur();
-    } else if (e.key === "ArrowUp") {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (disabled) return;
+    if (
+      (e.key === "Enter" || e.key === "Escape") &&
+      e.target instanceof HTMLInputElement
+    ) {
       e.preventDefault();
+      e.stopPropagation();
+      e.target.blur();
+    } else if (e.key === "ArrowUp" || e.key === "+" || e.key === "=") {
+      e.preventDefault();
+      e.stopPropagation();
       handleIncrease();
-    } else if (e.key === "ArrowDown") {
+    } else if (e.key === "ArrowDown" || e.key === "-") {
       e.preventDefault();
+      e.stopPropagation();
       handleDecrease();
     }
   };
@@ -95,6 +103,9 @@ export const QuantityStepper = ({
     <div
       role="group"
       aria-label="Quantity"
+      aria-keyshortcuts="Q Alt+Q + - Enter Escape"
+      title="Adjust quantity (- / + or press Q / digits to set exact count)"
+      onKeyDown={handleKeyDown}
       className={`pos-quantity-stepper inline-flex items-center gap-1 p-0.5 rounded-lg border border-[#E3D9CB] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#1F1813] shadow-xs ${disabled ? "opacity-50 pointer-events-none" : ""} ${className}`}
     >
       {/* Minus Button */}
@@ -102,6 +113,7 @@ export const QuantityStepper = ({
         type="button"
         className={`pos-quantity-stepper__button flex items-center justify-center rounded-md ${btnSizeClass} border border-transparent bg-transparent text-[#3B2A1E] dark:text-[#F5EEE0] hover:bg-[#F3EFE7] dark:hover:bg-[#2E241C] active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none cursor-pointer`}
         aria-label="Decrease quantity"
+        aria-keyshortcuts="-"
         onClick={handleDecrease}
         disabled={!canDecrease}
       >
@@ -116,7 +128,6 @@ export const QuantityStepper = ({
         value={localInput}
         onChange={handleInputChange}
         onBlur={handleBlur}
-        onKeyDown={handleKeyDown}
         onFocus={(e) => e.target.select()}
         disabled={disabled}
         className={`text-center font-bold font-mono tracking-tight text-[#3B2A1E] dark:text-[#F5EEE0] bg-transparent border-0 outline-none select-all ${isSm ? "w-6 text-xs" : "w-8 text-sm"}`}
@@ -128,6 +139,7 @@ export const QuantityStepper = ({
         type="button"
         className={`pos-quantity-stepper__button flex items-center justify-center rounded-md ${btnSizeClass} border border-transparent bg-transparent text-[#3B2A1E] dark:text-[#F5EEE0] hover:bg-[#F3EFE7] dark:hover:bg-[#2E241C] active:scale-95 transition-all disabled:opacity-30 disabled:pointer-events-none cursor-pointer`}
         aria-label="Increase quantity"
+        aria-keyshortcuts="+"
         onClick={handleIncrease}
         disabled={!canIncrease}
       >

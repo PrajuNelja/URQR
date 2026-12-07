@@ -16,6 +16,10 @@ interface BillingCartProps {
   ) => void;
 
   orderId?: string | number | null;
+
+  activeDishId?: string | number | null;
+
+  onSelectDish?: (id: string | number) => void;
 }
 
 // Temporary 4-digit order reference
@@ -30,6 +34,8 @@ export function BillingCart({
   items,
   updateQuantity,
   orderId,
+  activeDishId,
+  onSelectDish,
 }: BillingCartProps) {
 
   const [temporaryOrderId, setTemporaryOrderId] =
@@ -90,6 +96,27 @@ export function BillingCart({
             {totalUnits}{" "}
             {totalUnits === 1 ? "unit" : "units"}
           </p>
+
+          {items.length > 0 && (
+            <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-normal text-text-secondary">
+              <span>Qty:</span>
+              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-mono text-[10px] font-semibold text-text">
+                0-9
+              </kbd>
+              <span>or</span>
+              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-mono text-[10px] font-semibold text-text">
+                Q
+              </kbd>
+              <span>·</span>
+              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-mono text-[10px] font-semibold text-text">
+                +/-
+              </kbd>
+              <span>·</span>
+              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-mono text-[10px] font-semibold text-text">
+                Del
+              </kbd>
+            </p>
+          )}
 
         </div>
 
@@ -191,6 +218,16 @@ export function BillingCart({
               maxQuantity={
                 Math.min(15, dish.stock ?? 15)
               }
+
+              isActive={
+                activeDishId !== null &&
+                activeDishId !== undefined &&
+                String(activeDishId) === String(dish.id)
+              }
+
+              onSelect={() => {
+                onSelectDish?.(dish.id);
+              }}
 
               onQuantityChange={(newQuantity) => {
                 updateQuantity(

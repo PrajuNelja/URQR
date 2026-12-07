@@ -14,10 +14,12 @@ import { formatINR } from "../../../../lib/money";
 import { useCheckoutProgress } from "../../Hooks/useCheckoutProgress";
 
 import type { PaymentMethod } from "../../Types/billing.types";
-
-import type {
-  CheckoutErrorDetails,
-} from "./checkoutErrors";
+import type { CheckoutErrorDetails } from "./checkoutErrors";
+import {
+  getProcessingButtonLabel,
+  resolveCheckoutMethodFeedback,
+  type CheckoutPaymentMethod,
+} from "../../Config/billing.config";
 
 export type CheckoutStatusType =
   | "idle"
@@ -26,56 +28,7 @@ export type CheckoutStatusType =
   | "success"
   | "error";
 
-export type CheckoutPaymentMethod = "Cash" | "UPI" | "Card";
-
-interface PaymentMethodFeedback {
-  processingTitle: string;
-  processingMessage: string;
-  processingAction: string;
-  successTitle: string;
-  successMessage: string;
-}
-
-const PAYMENT_METHOD_FEEDBACK: Record<
-  CheckoutPaymentMethod,
-  PaymentMethodFeedback
-> = {
-  Cash: {
-    processingTitle: "Recording Cash Payment",
-    processingMessage: "Recording cash tender for this order. Please wait.",
-    processingAction: "Recording Cash...",
-    successTitle: "Cash Recorded",
-    successMessage: "Cash tender has been recorded and confirmed for this order.",
-  },
-  UPI: {
-    processingTitle: "Confirming UPI Payment",
-    processingMessage: "Waiting for UPI confirmation on this order. Please wait.",
-    processingAction: "Confirming UPI...",
-    successTitle: "UPI Confirmed",
-    successMessage: "UPI transaction confirmation has been verified for this order.",
-  },
-  Card: {
-    processingTitle: "Authorizing Card Payment",
-    processingMessage: "Authorizing card payment for this order. Please wait.",
-    processingAction: "Authorizing Card...",
-    successTitle: "Card Confirmed",
-    successMessage: "Card transaction has been authorized and confirmed for this order.",
-  },
-};
-
-function resolveMethodFeedback(
-  paymentMethod?: CheckoutPaymentMethod | PaymentMethod
-): PaymentMethodFeedback | null {
-  if (
-    paymentMethod === "Cash" ||
-    paymentMethod === "UPI" ||
-    paymentMethod === "Card"
-  ) {
-    return PAYMENT_METHOD_FEEDBACK[paymentMethod];
-  }
-
-  return null;
-}
+export type { CheckoutPaymentMethod };
 
 interface CheckoutStatusProps {
   status: CheckoutStatusType;
@@ -85,6 +38,7 @@ interface CheckoutStatusProps {
   onViewReceipt: () => void;
   onBackToCheckout: () => void;
   onContinueBilling?: () => void;
+  showActions?: boolean;
 }
 
 export function CheckoutStatus({
@@ -95,6 +49,7 @@ export function CheckoutStatus({
   onViewReceipt,
   onBackToCheckout,
   onContinueBilling,
+  showActions = true,
 }: CheckoutStatusProps) {
   const isProcessing =
     status === "processing";
@@ -110,7 +65,7 @@ export function CheckoutStatus({
     "shrink-0";
 
   const methodFeedback =
-    resolveMethodFeedback(paymentMethod);
+    resolveCheckoutMethodFeedback(paymentMethod);
 
   const showMethodProcessingCopy =
     progress.isOnline &&
@@ -126,8 +81,7 @@ export function CheckoutStatus({
     : progress.message;
 
   const processingButtonLabel =
-    methodFeedback?.processingAction ??
-    "Processing Payment...";
+    getProcessingButtonLabel(paymentMethod);
 
   return (
     <div
@@ -247,15 +201,17 @@ export function CheckoutStatus({
             Do not submit another payment.
           </p>
 
-          <Button
-            type="button"
-            variant="primary"
-            fullWidth
-            disabled
-            isLoading
-          >
-            {processingButtonLabel}
-          </Button>
+          {showActions && (
+            <Button
+              type="button"
+              variant="primary"
+              fullWidth
+              disabled
+              isLoading
+            >
+              {processingButtonLabel}
+            </Button>
+          )}
         </div>
       )}
 
@@ -315,17 +271,19 @@ export function CheckoutStatus({
             </p>
           </div>
 
-          <Button
-            type="button"
-            variant="primary"
-            fullWidth
-            leftIcon={
-              <ReceiptText size={18} />
-            }
-            onClick={onViewReceipt}
-          >
-            View Receipt
-          </Button>
+          {showActions && (
+            <Button
+              type="button"
+              variant="primary"
+              fullWidth
+              leftIcon={
+                <ReceiptText size={18} />
+              }
+              onClick={onViewReceipt}
+            >
+              View Receipt
+            </Button>
+          )}
         </div>
       )}
 
@@ -338,9 +296,11 @@ export function CheckoutStatus({
             <p className="font-semibold text-warning-text">Pending Sync</p>
             <p className="text-sm text-text-muted">Cash order saved on this device. Server confirmation is pending.</p>
           </div>
-          <Button type="button" variant="primary" fullWidth onClick={onContinueBilling}>
-            Continue Billing
-          </Button>
+          {showActions && (
+            <Button type="button" variant="primary" fullWidth onClick={onContinueBilling}>
+              Continue Billing
+            </Button>
+          )}
         </div>
       )}
 
@@ -406,14 +366,16 @@ export function CheckoutStatus({
             )}
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            fullWidth
-            onClick={onBackToCheckout}
-          >
-            Back to Checkout
-          </Button>
+          {showActions && (
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={onBackToCheckout}
+            >
+              Back to Checkout
+            </Button>
+          )}
         </>
       )}
     </div>

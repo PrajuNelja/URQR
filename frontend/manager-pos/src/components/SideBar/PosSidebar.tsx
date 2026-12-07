@@ -20,7 +20,8 @@ import {
 
 export interface PosSidebarProps {
   collapsed?: boolean;
-
+  onToggleCollapse?: () => void;
+  navigationLocked?: boolean;
 }
 
 function getUserInitials(name: string): string {
@@ -35,6 +36,8 @@ function getUserInitials(name: string): string {
 
 export function PosSidebar({
   collapsed = false,
+  onToggleCollapse,
+  navigationLocked = false,
 }: PosSidebarProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -47,11 +50,26 @@ export function PosSidebar({
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
 
   useEffect(() => {
-    if (!isManager) return;
-
     const handleShortcut = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key.toLowerCase() !== "m") return;
+      if (
+        !event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.repeat ||
+        event.defaultPrevented ||
+        navigationLocked
+      ) {
+        return;
+      }
+
+      if (
+        document.querySelector(
+          '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"]), dialog[open]'
+        )
+      ) {
+        return;
+      }
 
       const target = event.target as HTMLElement | null;
       if (
@@ -64,13 +82,25 @@ export function PosSidebar({
         return;
       }
 
-      event.preventDefault();
-      void navigate({ to: "/pos/menu" as "/pos/billing" });
+      const key = event.key.toLowerCase();
+      if (key === "b" || key === "1") {
+        event.preventDefault();
+        void navigate({ to: "/pos/billing" });
+      } else if (key === "d" || key === "2") {
+        event.preventDefault();
+        void navigate({ to: "/pos/dashboard" });
+      } else if (isManager && (key === "m" || key === "3")) {
+        event.preventDefault();
+        void navigate({ to: "/pos/menu" as "/pos/billing" });
+      } else if (key === "s" && onToggleCollapse) {
+        event.preventDefault();
+        onToggleCollapse();
+      }
     };
 
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [isManager, navigate]);
+  }, [isManager, navigate, navigationLocked, onToggleCollapse]);
 
   const handleLogout = () => {
     teardownCentrifugoSession();
@@ -93,15 +123,24 @@ export function PosSidebar({
           <Link
             className="dashboard-nav-link"
             activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
-            activeOptions={{ exact: true }}
-            to="/pos/billing" aria-label="Billing" title="Billing"
+            activeOptions={{ exact: true, includeSearch: false }}
+            to="/pos/billing"
+            aria-label="Billing"
+            title="Billing (Alt+B)"
+            aria-keyshortcuts="Alt+B Alt+1"
           >
             <PosIcon name="billing" size={19} aria-hidden="true" />
             <span>Billing</span>
           </Link>
-          <Link className="dashboard-nav-link" to="/pos/dashboard" aria-label="Dashboard" title="Dashboard"
+          <Link
+            className="dashboard-nav-link"
+            to="/pos/dashboard"
+            aria-label="Dashboard"
+            title="Dashboard (Alt+D)"
+            aria-keyshortcuts="Alt+D Alt+2"
             activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
-            activeOptions={{ exact: true }}>
+            activeOptions={{ exact: true, includeSearch: false }}
+          >
             <PosIcon name="dashboard" size={19} aria-hidden="true" />
             <span>Dashboard</span>
           </Link>
@@ -111,9 +150,9 @@ export function PosSidebar({
               to={"/pos/menu" as "/pos/billing"}
               aria-label="Menu"
               title="Menu (Alt+M)"
-              aria-keyshortcuts="Alt+M"
+              aria-keyshortcuts="Alt+M Alt+3"
               activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
-              activeOptions={{ exact: true }}
+              activeOptions={{ exact: true, includeSearch: false }}
             >
               <UtensilsCrossed size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
               <span>Menu</span>

@@ -8,21 +8,29 @@ interface CartItemRowProps {
   unitPricePaise: number;
   quantity: number;
   // Defaulting to 15 here, but you can override it if a specific item has less stock
-  maxQuantity?: number; 
+  maxQuantity?: number;
+  isActive?: boolean;
+  onSelect?: () => void;
   onQuantityChange: (value: number) => void;
   onRemove: () => void;
 }
 
 export function CartItemRow({
-  productName, 
-  unitPricePaise, 
+  productName,
+  unitPricePaise,
   quantity,
   maxQuantity = 15, // <--- Limit hardcoded to 15
-  onQuantityChange, 
+  isActive = false,
+  onSelect,
+  onQuantityChange,
   onRemove,
 }: CartItemRowProps) {
   return (
-    <div className="pos-cart-row">
+    <div
+      className={`pos-cart-row ${isActive ? "pos-cart-row--active" : ""}`.trim()}
+      data-active-cart-item={isActive ? "true" : undefined}
+      onClick={onSelect}
+    >
       <div className="pos-cart-row__thumbnail" aria-hidden="true" />
 
       <div className="pos-cart-row__info">

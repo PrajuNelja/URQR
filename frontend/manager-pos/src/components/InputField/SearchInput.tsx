@@ -14,12 +14,14 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       onChange,
       fieldSize = "md",
       shortcutHint,
+      endAdornment,
       className = "",
       ...rest
     },
     ref
   ) => {
     const hasValue = typeof value === "string" && value.length > 0;
+    const hasClear = hasValue && Boolean(onClear || onChange);
 
     const handleClear = (e?: React.MouseEvent) => {
       e?.preventDefault();
@@ -32,6 +34,48 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
         onChange(event);
       }
     };
+
+    const standardRightIcon = hasClear ? (
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={handleClear}
+        aria-label="Clear search"
+        title="Clear search"
+        className={`${SEARCH_CLEAR_BUTTON}`}
+      >
+        <X size={16} />
+      </button>
+    ) : !hasValue && shortcutHint ? (
+      <kbd className="text-[10px] font-sans font-semibold text-text-secondary bg-surface-alt px-1.5 py-0.5 rounded border border-border">
+        {shortcutHint}
+      </kbd>
+    ) : undefined;
+
+    const resolvedRightIcon = endAdornment ? (
+      <div className="flex items-center gap-1 -mr-1.5">
+        {hasClear && (
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleClear}
+            aria-label="Clear search"
+            title="Clear search"
+            className="w-6 h-6 flex items-center justify-center rounded-sm text-text-secondary dark:text-[#BFAEA0] hover:text-text dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <X size={15} />
+          </button>
+        )}
+        {!hasValue && shortcutHint && (
+          <kbd className="text-[10px] font-sans font-semibold text-text-secondary bg-surface-alt px-1.5 py-0.5 rounded border border-border">
+            {shortcutHint}
+          </kbd>
+        )}
+        {endAdornment}
+      </div>
+    ) : (
+      standardRightIcon
+    );
 
     return (
       <InputField
@@ -49,25 +93,10 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
             className="text-text-secondary"
           />
         }
-        rightIcon={
-          hasValue && (onClear || onChange) ? (
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={handleClear}
-              aria-label="Clear search"
-              title="Clear search"
-              className={`${SEARCH_CLEAR_BUTTON}`}
-            >
-              <X size={16} />
-            </button>
-          ) : !hasValue && shortcutHint ? (
-            <kbd className="text-[10px] font-sans font-semibold text-text-secondary bg-surface-alt px-1.5 py-0.5 rounded border border-border">
-              {shortcutHint}
-            </kbd>
-          ) : undefined
-        }
-        className={`[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-ms-clear]:hidden ${className}`}
+        rightIcon={resolvedRightIcon}
+        className={`[&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden [&::-ms-clear]:hidden ${
+          endAdornment && hasClear ? "!pr-16" : endAdornment ? "!pr-10" : ""
+        } ${className}`.trim()}
         {...rest}
       />
     );

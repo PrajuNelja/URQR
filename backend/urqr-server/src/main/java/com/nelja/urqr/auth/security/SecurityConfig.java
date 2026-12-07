@@ -59,7 +59,8 @@ public class SecurityConfig {
                         .hasAnyRole("MANAGER", "CASHIER")
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/api/v1/auth/login", "/api/v1/auth/refresh",
-                                "/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh")
+                                "/api/v1/auth/branding", "/api/v1/platform/auth/login",
+                                "/api/v1/platform/auth/refresh")
                         .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)

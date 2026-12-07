@@ -130,4 +130,19 @@ describe("Toast & Notification specification compliance", () => {
     fireEvent.click(closeButtons[0]);
     expect(screen.queryByText("Header Synced")).toBeNull();
   });
+
+  it("deduplicates identical active toasts so rapid duplicate triggers never show double messages", () => {
+    render(
+      <NotificationProvider>
+        <ToastTriggerHarness />
+      </NotificationProvider>,
+    );
+
+    const successBtn = screen.getByRole("button", { name: "Trigger Success" });
+    fireEvent.click(successBtn);
+    fireEvent.click(successBtn);
+
+    expect(screen.getAllByText("Order Settled")).toHaveLength(1);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+  });
 });

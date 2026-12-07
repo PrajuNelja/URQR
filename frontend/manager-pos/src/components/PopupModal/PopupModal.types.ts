@@ -7,6 +7,7 @@ export interface PopupModalProps {
   isOpen: boolean;
   onClose: () => void;
   title?: string;
+  headerMeta?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
   confirmText?: string;
@@ -35,6 +36,7 @@ export interface ReceiptProps {
     address?: string;
     phone?: string;
     email?: string;
+    gstin?: string;
   };
   orderId: string;
   date: string;
@@ -45,6 +47,7 @@ export interface ReceiptProps {
   tax: number;
   total: number;
   paymentMethod: string;
+  transactionId?: string;
   cashCollected?: number;
   change?: number;
   status?: string;

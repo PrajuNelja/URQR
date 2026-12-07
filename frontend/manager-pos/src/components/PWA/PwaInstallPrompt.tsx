@@ -10,6 +10,7 @@ interface PwaInstallPromptProps {
   isInstalling?: boolean;
   isInstalled?: boolean;
   hideWhenUnavailable?: boolean;
+  dismissible?: boolean;
   className?: string;
 }
 
@@ -50,6 +51,7 @@ export function PwaInstallPrompt({
   isInstalling: isInstallingProp,
   isInstalled: isInstalledProp,
   hideWhenUnavailable = false,
+  dismissible = true,
   className = "",
 }: PwaInstallPromptProps) {
   const storeInstall = usePwaInstall();
@@ -114,18 +116,26 @@ export function PwaInstallPrompt({
     <div
       data-testid="login-pwa-section"
       data-pwa-state={status}
-      className={`mt-5 pt-4 border-t border-border ${className}`.trim()}
+      className={`mt-6 ${className}`.trim()}
     >
       <div
         data-testid="login-pwa-card"
-        className="rounded-md bg-surface-alt border border-border p-3 flex items-center justify-between gap-2.5"
+        className="rounded-xl border border-border/90 bg-surface/90 px-3.5 py-3 shadow-[0_2px_10px_rgba(59,42,30,0.05)] flex items-center justify-between gap-3 transition-colors"
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded bg-surface border border-border text-primary flex items-center justify-center shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
+              status === "installed"
+                ? "bg-success-bg border-success/20 text-success"
+                : status === "unavailable"
+                  ? "bg-surface-alt border-border/80 text-text-secondary"
+                  : "bg-primary/10 border-primary/20 text-primary"
+            }`}
+          >
             <MonitorDown size={18} className="shrink-0" aria-hidden="true" />
           </div>
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs font-semibold text-text truncate">
+          <div className="flex flex-col min-w-0 gap-0.5">
+            <span className="text-[13px] font-semibold leading-tight text-text truncate">
               {copy.title}
             </span>
             <span className="text-[11px] leading-snug text-text-secondary">
@@ -134,40 +144,40 @@ export function PwaInstallPrompt({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             disabled={isDisabled}
             onClick={handleInstallClick}
             className={
               status === "installed"
-                ? "h-9 px-3 rounded-md bg-success-bg text-success text-xs font-semibold inline-flex items-center gap-1.5"
+                ? "h-8 px-3 rounded-full border border-success/25 bg-success-bg text-success text-xs font-semibold inline-flex items-center gap-1.5"
                 : status === "unavailable"
-                  ? "h-9 px-3 rounded-md bg-[#D9CDB8] text-[#8E7F6C] dark:bg-surface dark:text-text-secondary text-xs font-semibold inline-flex items-center gap-1.5 cursor-not-allowed"
+                  ? "h-8 px-2.5 rounded-full border border-border bg-surface-alt text-text-secondary text-[11px] font-medium inline-flex items-center gap-1.5 cursor-default opacity-85"
                   : status === "installing"
-                    ? "h-9 px-3 rounded-md border border-border bg-surface-alt text-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-wait"
-                    : "h-9 px-3 rounded-md border border-border bg-surface text-text hover:bg-surface-alt text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    ? "h-9 px-3.5 rounded-lg border border-border bg-surface-alt text-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-wait"
+                    : "h-9 px-3.5 rounded-lg bg-primary text-on-primary hover:bg-primary-dark text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
             }
           >
             {status === "installing" ? (
-              <Loader2 size={16} className="shrink-0 text-primary animate-spin" aria-hidden="true" />
+              <Loader2 size={15} className="shrink-0 text-primary animate-spin" aria-hidden="true" />
             ) : status === "installed" ? (
-              <CheckCircle2 size={16} className="shrink-0 text-success" aria-hidden="true" />
+              <CheckCircle2 size={15} className="shrink-0 text-success" aria-hidden="true" />
             ) : status === "unavailable" ? (
-              <MonitorOff size={16} className="shrink-0 text-[#8E7F6C] dark:text-text-secondary" aria-hidden="true" />
+              <MonitorOff size={14} className="shrink-0 text-text-secondary" aria-hidden="true" />
             ) : (
-              <Download size={16} className="shrink-0 text-primary" aria-hidden="true" />
+              <Download size={15} className="shrink-0" aria-hidden="true" />
             )}
             <span>{copy.buttonLabel}</span>
           </button>
 
-          {status !== "installed" && (
+          {dismissible && status !== "installed" && (
             <button
               type="button"
               onClick={dismiss}
               aria-label="Dismiss install option"
               title="Not Now"
-              className="!w-8 !h-8 !p-0 rounded text-text-secondary hover:bg-border/40 hover:text-text inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
+              className="!w-8 !h-8 !p-0 rounded-lg text-text-secondary hover:bg-surface-alt hover:text-text inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
             >
               <X size={16} className="shrink-0" aria-hidden="true" />
             </button>

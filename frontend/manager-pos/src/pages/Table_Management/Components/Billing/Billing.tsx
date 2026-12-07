@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 
 import { PosIcon } from "../../../../components/Icons/PosIcon";
@@ -13,10 +14,15 @@ import { OrderTotals } from "../../../../components/Cart/OrderTotals";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 
-import { CATEGORIES, TAX_RATE } from "../../Config/billing.config";
+import { TAX_RATE } from "../../Config/billing.config";
+import { POS_MENU_CATEGORIES_KEY } from "../../Hooks/useCatalogSync";
 import { usePosHotkeys } from "../../Hooks/usePosHotkeys";
 import { useBilling } from "../../Hooks/useBilling";
+import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
+import { useAuthStore } from "../../../../lib/authStore";
+import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
+import { fetchCategories } from "./catalogApi";
 
 import { usePosPageHeader } from "../../../../components/Layout/PosLayoutContext";
 import { BillingCatalog } from "./BillingCatalog";
@@ -46,6 +52,7 @@ export default function Billing() {
     setSearchQuery,
 
     filteredDishes,
+    categories,
     isCatalogLoading,
     refreshCatalog,
 
@@ -72,8 +79,41 @@ export default function Billing() {
   } = useBilling();
 
   const notification = useNotification();
+  const isOnline = useNetworkStatus();
+  const isOffline = !isOnline;
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const token = useAuthStore((state) => state.accessToken);
+  const setLiveCategories = useMenuCategorySyncStore((s) => s.setLiveCategories);
   const { isPrinting: isReprinting, reprintReceipt } = useReceiptReprint();
   const { hotelUpiId } = useHotelProfile();
+
+  const billingCategoriesQuery = useQuery({
+    queryKey: [...POS_MENU_CATEGORIES_KEY, tenantId],
+    enabled: Boolean(token && tenantId && isOnline),
+    queryFn: () => fetchCategories(true, token ?? undefined),
+  });
+
+  useEffect(() => {
+    if (token && tenantId && billingCategoriesQuery.data) {
+      setLiveCategories(
+        tenantId,
+        billingCategoriesQuery.data.map((c) => ({
+          id: c.id,
+          name: c.name,
+          active: c.active,
+        })),
+      );
+    }
+  }, [billingCategoriesQuery.data, setLiveCategories, tenantId, token]);
+
+  useEffect(() => {
+    if (
+      activeTab !== "all" &&
+      !categories.some((category) => category.key === activeTab)
+    ) {
+      setActiveTab("all");
+    }
+  }, [activeTab, categories, setActiveTab]);
 
   // ==========================================
   // MODAL STATES
@@ -112,6 +152,27 @@ export default function Billing() {
 
   const [keyboardOpen, setKeyboardOpen] =
     useState(false);
+
+  const [activeCartDishId, setActiveCartDishId] =
+    useState<string | number | null>(null);
+
+  const summaryFooterRef =
+    useRef<HTMLDivElement>(null);
+
+  const quantityBufferRef = useRef<{
+    dishId: string | number;
+    value: string;
+    timer: number | null;
+  }>({ dishId: "", value: "", timer: null });
+
+  const resetQuantityBuffer = useCallback(() => {
+    if (quantityBufferRef.current.timer !== null) {
+      window.clearTimeout(quantityBufferRef.current.timer);
+    }
+    quantityBufferRef.current = { dishId: "", value: "", timer: null };
+  }, []);
+
+  useEffect(() => resetQuantityBuffer, [resetQuantityBuffer]);
 
   const [orderId, setOrderId] =
     useState(generateOrderId);
@@ -174,9 +235,11 @@ export default function Billing() {
   const hasItems =
     totals.items.length > 0;
 
-  // Prevent other billing actions during checkout.
+  // Prevent other billing actions during checkout or offline skeleton mode.
   const billingLocked =
-    checkoutOpen || isCheckoutSubmitting;
+    checkoutOpen || isCheckoutSubmitting || isOffline;
+  const showBillingSkeletons =
+    showSkeleton || isCatalogLoading || isOffline;
 
   // ==========================================
   // VIRTUAL KEYBOARD
@@ -312,24 +375,227 @@ export default function Billing() {
 
   // DAY 7: Connect existing POS keyboard actions.
   // Leave modal keyboard handling to the modal itself.
+  const handleHoldCartShortcut = () => {
+    if (billingLocked) return;
+    resetQuantityBuffer();
+    if (!hasItems) {
+      notification.info("Add items to the cart before holding an order.");
+      return;
+    }
+    holdCurrentCart();
+    setActiveCartDishId(null);
+    notification.info("Order parked on hold.");
+  };
+
+  const handlePreviewShortcut = () => {
+    if (billingLocked) return;
+    resetQuantityBuffer();
+    if (!hasItems) {
+      notification.info("Add items to the cart to preview the bill.");
+      return;
+    }
+    openPreview();
+  };
+
+  const handleRecallCartShortcut = (targetId?: string) => {
+    if (billingLocked) return;
+    resetQuantityBuffer();
+    const targetHeld = targetId
+      ? heldCarts.find((item) => item.id === targetId)
+      : heldCarts[0];
+    if (!targetHeld) {
+      notification.info("No parked orders available to recall.");
+      return;
+    }
+    recallCart(targetHeld.id);
+    const restoredLast = targetHeld.items[targetHeld.items.length - 1];
+    setActiveCartDishId(restoredLast ? restoredLast.productId : null);
+    notification.success("Parked order recalled.");
+  };
+
+  const handleClearCartAction = () => {
+    if (billingLocked || !hasItems) return;
+    resetQuantityBuffer();
+    clearCart();
+    setActiveCartDishId(null);
+    notification.info("Cart cleared.");
+  };
+
+  const handleClearOrDismissShortcut = () => {
+    if (billingLocked) return;
+    resetQuantityBuffer();
+    const activeEl = document.activeElement;
+    if (activeEl === searchRef.current) {
+      if (searchQuery) {
+        setSearchQuery("");
+      }
+      searchRef.current?.blur();
+      return;
+    }
+    if (
+      activeEl instanceof HTMLInputElement ||
+      activeEl instanceof HTMLTextAreaElement ||
+      activeEl instanceof HTMLSelectElement
+    ) {
+      activeEl.blur();
+      return;
+    }
+    if (keyboardOpen) {
+      setKeyboardOpen(false);
+      return;
+    }
+    handleClearCartAction();
+  };
+
+  const resolvedActiveItem = useMemo(() => {
+    if (totals.items.length === 0) return null;
+    if (activeCartDishId !== null) {
+      const match = totals.items.find(
+        (item) => String(item.dish.id) === String(activeCartDishId)
+      );
+      if (match) return match;
+    }
+    return totals.items[totals.items.length - 1];
+  }, [totals.items, activeCartDishId]);
+
+  const handleIncrementActiveItem = () => {
+    if (billingLocked || !resolvedActiveItem) return;
+    resetQuantityBuffer();
+    const maxQuantity = Math.min(15, resolvedActiveItem.dish.stock ?? 15);
+    if (resolvedActiveItem.quantity >= maxQuantity) {
+      notification.info(`Maximum quantity (${maxQuantity}) reached for ${resolvedActiveItem.dish.name}.`);
+      return;
+    }
+    setActiveCartDishId(resolvedActiveItem.dish.id);
+    updateQuantity(resolvedActiveItem.dish.id, 1);
+  };
+
+  const handleDecrementActiveItem = () => {
+    if (billingLocked || !resolvedActiveItem) return;
+    resetQuantityBuffer();
+    if (resolvedActiveItem.quantity <= 1) return;
+    setActiveCartDishId(resolvedActiveItem.dish.id);
+    updateQuantity(resolvedActiveItem.dish.id, -1);
+  };
+
+  const handleFocusQuantityInput = () => {
+    if (billingLocked || !resolvedActiveItem) return;
+    resetQuantityBuffer();
+    setActiveCartDishId(resolvedActiveItem.dish.id);
+    const activeInput = document.querySelector<HTMLInputElement>(
+      '.urqr-billing-summary [data-active-cart-item="true"] input[aria-label="Item quantity"], .urqr-billing-summary input[aria-label="Item quantity"]'
+    );
+    if (activeInput) {
+      activeInput.focus();
+      activeInput.select();
+    }
+  };
+
+  const handleDirectQuantityDigit = (digit: string) => {
+    if (billingLocked || !resolvedActiveItem) return;
+    const dishId = resolvedActiveItem.dish.id;
+    const currentBuffer =
+      String(quantityBufferRef.current.dishId) === String(dishId) &&
+      quantityBufferRef.current.timer !== null
+        ? quantityBufferRef.current.value
+        : "";
+    if (currentBuffer === "" && digit === "0") {
+      return;
+    }
+
+    const nextBuffer = `${currentBuffer}${digit}`.slice(-3);
+    const parsed = parseInt(nextBuffer, 10);
+    if (Number.isNaN(parsed) || parsed < 1) return;
+
+    const maxQuantity = Math.min(15, resolvedActiveItem.dish.stock ?? 15);
+    const clampedQuantity = Math.min(parsed, maxQuantity);
+
+    if (quantityBufferRef.current.timer !== null) {
+      window.clearTimeout(quantityBufferRef.current.timer);
+    }
+
+    const delta = clampedQuantity - resolvedActiveItem.quantity;
+    setActiveCartDishId(dishId);
+    if (delta !== 0) {
+      updateQuantity(dishId, delta);
+    }
+
+    if (parsed > maxQuantity) {
+      notification.info(`Maximum quantity (${maxQuantity}) reached for ${resolvedActiveItem.dish.name}.`);
+      quantityBufferRef.current = { dishId: "", value: "", timer: null };
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      quantityBufferRef.current = { dishId: "", value: "", timer: null };
+    }, 900);
+    quantityBufferRef.current = { dishId, value: nextBuffer, timer };
+  };
+
+  const handleRemoveActiveItem = () => {
+    if (billingLocked || !resolvedActiveItem) return;
+    resetQuantityBuffer();
+    updateQuantity(resolvedActiveItem.dish.id, -resolvedActiveItem.quantity);
+    notification.info(`Removed ${resolvedActiveItem.dish.name} from cart.`);
+  };
+
+  const handleCycleActiveCartItem = (direction: -1 | 1) => {
+    if (billingLocked || totals.items.length === 0) return;
+    resetQuantityBuffer();
+    const currentIndex = resolvedActiveItem
+      ? totals.items.findIndex(
+          (item) => String(item.dish.id) === String(resolvedActiveItem.dish.id)
+        )
+      : 0;
+    const nextIndex =
+      (currentIndex + direction + totals.items.length) % totals.items.length;
+    setActiveCartDishId(totals.items[nextIndex].dish.id);
+  };
+
+  const handleToggleTaxBreakdown = () => {
+    const details = summaryFooterRef.current?.querySelector("details");
+    if (details) {
+      details.open = !details.open;
+    }
+  };
+
   usePosHotkeys({
     onHelp: () => notification.info(
-      "F2 Search | F3 Category | F4/F7/F10 Cash checkout | F5 Refresh | F9 Reprint last receipt | F11 Fullscreen | Quantity: Arrow Up/Down | Cash: Enter"
+      "F2 Search | F3/Shift+F3 Category | F4 Pay | F5 Refresh | F6 Hold | F7 Preview | F8 Recall | F9 Reprint | F11 Fullscreen | 0-9 / Q / +/- Qty | Del Remove | Alt+K Keyboard | Alt+T Tax | Alt+B/D/M/S Sidebar | Esc Clear"
     ),
     onSearchFocus: () => {
       searchRef.current?.focus();
       searchRef.current?.select();
     },
     onNextCategory: () => {
-      if (CATEGORIES.length === 0) return;
-      const index = CATEGORIES.findIndex((category) => category.key === activeTab);
-      const next = CATEGORIES[(index + 1) % CATEGORIES.length];
+      if (categories.length === 0) return;
+      const index = categories.findIndex((category) => category.key === activeTab);
+      const next = categories[(index + 1) % categories.length];
       if (next) setActiveTab(next.key);
+    },
+    onPrevCategory: () => {
+      if (categories.length === 0) return;
+      const index = categories.findIndex((category) => category.key === activeTab);
+      const prevIndex = index <= 0 ? categories.length - 1 : index - 1;
+      const prev = categories[prevIndex];
+      if (prev) setActiveTab(prev.key);
     },
     onQuickCashPay: openPaymentModal,
     onRefreshCatalog: () => { void refreshCatalog(); },
-    onSelectCash: openPaymentModal,
-    onCheckout: openPaymentModal,
+    onHoldCart: handleHoldCartShortcut,
+    onPreviewOrder: handlePreviewShortcut,
+    onRecallCart: () => handleRecallCartShortcut(),
+    onToggleKeyboard: toggleKeyboard,
+    onToggleTaxBreakdown: handleToggleTaxBreakdown,
+    onIncrementQuantity: handleIncrementActiveItem,
+    onDecrementQuantity: handleDecrementActiveItem,
+    onFocusQuantityInput: handleFocusQuantityInput,
+    onDirectQuantityDigit: handleDirectQuantityDigit,
+    onRemoveActiveItem: handleRemoveActiveItem,
+    onSelectPrevCartItem: () => handleCycleActiveCartItem(-1),
+    onSelectNextCartItem: () => handleCycleActiveCartItem(1),
+    onClearCart: handleClearOrDismissShortcut,
+    onEscape: handleClearOrDismissShortcut,
     onToggleFullscreen: () => {
       const operation = document.fullscreenElement
         ? document.exitFullscreen()
@@ -337,9 +603,8 @@ export default function Billing() {
       void operation.catch(() => notification.info("Fullscreen is unavailable."));
     },
     onReprintLastReceipt: handleReprintLastReceipt,
-    // F6, F8 and F12 require their corresponding features.
-    // Do not clear a cart or submit payment through an implicit shortcut.
-  }, !billingLocked && !previewOpen && !isReceiptOpen && !isReprinting && !reprintOpen);
+    onPrintReceipt: handleReprintLastReceipt,
+  }, !billingLocked && !showBillingSkeletons && !previewOpen && !isReceiptOpen && !isReprinting && !reprintOpen);
 
   // ==========================================
   // BILLING PAGE UI
@@ -380,16 +645,19 @@ export default function Billing() {
 
               setActiveTab={setActiveTab}
 
+              categories={categories}
+
               filteredDishes={filteredDishes}
 
               addToCart={(dishId) => {
                 if (!billingLocked) {
+                  setActiveCartDishId(dishId);
                   addToCart(dishId);
                 }
               }}
 
               cart={cart}
-              isLoading={isCatalogLoading || showSkeleton}
+              isLoading={showBillingSkeletons}
             />
           </div>
 
@@ -421,7 +689,7 @@ export default function Billing() {
             RIGHT SECTION - ORDER CART
             ================================= */}
 
-        {showSkeleton ? (
+        {showBillingSkeletons ? (
           <OrderSummarySkeleton itemCount={totals.items.length || 3} />
         ) : (
           <aside
@@ -433,11 +701,16 @@ export default function Billing() {
 
             items={totals.items}
 
+            activeDishId={resolvedActiveItem?.dish.id ?? null}
+
+            onSelectDish={(dishId) => setActiveCartDishId(dishId)}
+
             updateQuantity={(
               dishId,
               quantity
             ) => {
               if (!billingLocked) {
+                setActiveCartDishId(dishId);
                 updateQuantity(
                   dishId,
                   quantity
@@ -446,7 +719,7 @@ export default function Billing() {
             }}
           />
 
-          <div className="urqr-billing-summary-footer">
+          <div ref={summaryFooterRef} className="urqr-billing-summary-footer">
 
             {/* REUSABLE ORDER TOTALS */}
 
@@ -464,12 +737,18 @@ export default function Billing() {
                 HOLD AND CLEAR BUTTONS
                 ================================= */}
 
-            <div className="flex gap-2">
+            <div className="flex gap-2.5">
 
               {/* HOLD CART */}
 
               <Button
+                aria-keyshortcuts="F6"
                 leftIcon={<PosIcon name="cart" size={20} aria-hidden="true" />}
+                rightIcon={
+                  <kbd className="rounded border border-amber-300/70 bg-white/70 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-amber-900 dark:border-[#5C3D26] dark:bg-[#241C16] dark:text-[#E08A2E]">
+                    F6
+                  </kbd>
+                }
                 variant="outline"
 
                 className="
@@ -486,15 +765,7 @@ export default function Billing() {
                   billingLocked
                 }
 
-                onClick={() => {
-                  if (billingLocked) return;
-
-                  holdCurrentCart();
-
-                  notification.info(
-                    "Order parked on hold."
-                  );
-                }}
+                onClick={handleHoldCartShortcut}
               >
                 Hold Cart{" "}
 
@@ -505,6 +776,12 @@ export default function Billing() {
               {/* CLEAR CART */}
 
               <Button
+                aria-keyshortcuts="Escape"
+                rightIcon={
+                  <kbd className="rounded border border-rose-300/70 bg-white/70 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-800 dark:border-[#5C2626] dark:bg-[#241414] dark:text-[#E55353]">
+                    Esc
+                  </kbd>
+                }
                 variant="outline"
 
                 className="
@@ -521,15 +798,7 @@ export default function Billing() {
                   billingLocked
                 }
 
-                onClick={() => {
-                  if (billingLocked) return;
-
-                  clearCart();
-
-                  notification.info(
-                    "Cart cleared."
-                  );
-                }}
+                onClick={handleClearCartAction}
               >
                 Clear
               </Button>
@@ -545,12 +814,12 @@ export default function Billing() {
                   rounded-xl border
                   border-amber-200 dark:border-[#5C3D26]
                   bg-amber-50/60 dark:bg-[#2A1E14]
-                  p-2.5 text-xs
+                  p-3 text-xs space-y-2
                 "
               >
                 <span
                   className="
-                    font-semibold
+                    block font-semibold
                     text-amber-900 dark:text-[#E08A2E]
                   "
                 >
@@ -560,21 +829,21 @@ export default function Billing() {
 
                 <div
                   className="
-                    mt-1.5 flex flex-col
-                    gap-1.5 max-h-28
+                    flex flex-col
+                    gap-2 max-h-28
                     overflow-y-auto
                   "
                 >
-                  {heldCarts.map((held) => (
+                  {heldCarts.map((held, index) => (
                     <div
                       key={held.id}
 
                       className="
                         flex items-center
-                        justify-between
+                        justify-between gap-2
                         rounded-lg bg-white dark:bg-[#1F1813]
                         border border-amber-100 dark:border-[#43352A]
-                        px-2.5 py-1.5
+                        px-3 py-2
                         shadow-2xs
                       "
                     >
@@ -589,23 +858,14 @@ export default function Billing() {
 
                       <button
                         type="button"
+                        aria-keyshortcuts={index === 0 ? "F8" : undefined}
 
                         disabled={billingLocked}
 
-                        onClick={() => {
-                          if (billingLocked) {
-                            return;
-                          }
-
-                          recallCart(held.id);
-
-                          notification.success(
-                            "Parked order recalled!"
-                          );
-                        }}
+                        onClick={() => handleRecallCartShortcut(held.id)}
 
                         className="
-                          font-semibold
+                          inline-flex items-center gap-1.5 font-semibold
                           text-[#8B5E3C] dark:text-[#B07C54]
                           hover:underline
                           disabled:cursor-not-allowed
@@ -613,7 +873,12 @@ export default function Billing() {
                           cursor-pointer
                         "
                       >
-                        Recall
+                        <span>Recall</span>
+                        {index === 0 && (
+                          <kbd className="rounded border border-amber-300/70 bg-amber-50 px-1 py-0.5 font-sans text-[10px] font-semibold text-amber-900 dark:border-[#5C3D26] dark:bg-[#2E241C] dark:text-[#E08A2E]">
+                            F8
+                          </kbd>
+                        )}
                       </button>
                     </div>
                   ))}
@@ -627,8 +892,15 @@ export default function Billing() {
 
             <Button
               variant="outline"
+              aria-keyshortcuts="F7"
 
               fullWidth
+
+              rightIcon={
+                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-sans text-[10px] font-semibold text-text-secondary dark:border-[#43352A] dark:bg-[#241C16] dark:text-[#BFAEA0]">
+                  F7
+                </kbd>
+              }
 
               className="urqr-billing-preview-button"
 
@@ -648,10 +920,19 @@ export default function Billing() {
 
             <Button
               id="billing-select-payment"
+              aria-keyshortcuts="F4"
 
               variant="primary"
 
               fullWidth
+
+              rightIcon={
+                !isCheckoutSubmitting ? (
+                  <kbd className="rounded border border-white/30 bg-white/15 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white">
+                    F4
+                  </kbd>
+                ) : undefined
+              }
 
               className="urqr-billing-pay-button"
 

@@ -23,6 +23,7 @@ import type {
 } from "../Types/billing.types";
 
 import { useBilling } from "./useBilling";
+import { useMenuCategorySyncStore } from "../../../lib/menuCategorySyncStore";
 
 // ==========================================
 // MOCK DEPENDENCIES
@@ -923,6 +924,38 @@ describe("Day 10 Stage 3 Task 2: 2-tab order.paid cart isolation", () => {
     });
     await act(async () => {
       await checkoutPromise;
+    });
+  });
+
+  it("syncs newly added Menu categories dynamically into Billing categories and filters dishes accurately", () => {
+    act(() => {
+      useMenuCategorySyncStore
+        .getState()
+        .setLiveCategories("test-tenant", [
+          { id: "cat-1", name: "Food", active: true },
+          { id: "cat-2", name: "Specials", active: true },
+        ]);
+    });
+
+    const { result } = renderHook(() => useBilling());
+    expect(result.current.categories.map((c) => c.label)).toEqual([
+      "All",
+      "Food",
+      "Specials",
+    ]);
+
+    act(() => {
+      result.current.setActiveTab("Food");
+    });
+    expect(result.current.filteredDishes).toHaveLength(1);
+
+    act(() => {
+      result.current.setActiveTab("Specials");
+    });
+    expect(result.current.filteredDishes).toHaveLength(0);
+
+    act(() => {
+      useMenuCategorySyncStore.getState().setLiveCategories(null, null);
     });
   });
 });

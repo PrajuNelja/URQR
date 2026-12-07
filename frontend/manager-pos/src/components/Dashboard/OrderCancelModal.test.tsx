@@ -144,4 +144,75 @@ describe("Day 9 Task 3 & Day 10 Task 1: OrderCancelModal", () => {
       window.removeEventListener("keydown", handleDrawerEsc);
     }
   });
+
+  it("supports Issue Refund vs No Refund for PAID/PARTIAL orders and skips refund for UNPAID orders", () => {
+    const onConfirm = vi.fn();
+
+    const { rerender } = render(
+      <OrderCancelModal
+        isOpen={true}
+        onClose={vi.fn()}
+        orderNumber="#ORD-PAID"
+        paymentStatus="PAID"
+        orderAmount={450}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(screen.getByTestId("cancel-refund-section")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Wrong order" }));
+    fireEvent.click(screen.getByRole("button", { name: /No Refund/i }));
+    fireEvent.click(screen.getByRole("button", { name: /confirm cancel/i }));
+    expect(onConfirm).toHaveBeenLastCalledWith({
+      reason: "Wrong order",
+      notes: "",
+      refundConfirmed: false,
+    });
+
+    rerender(
+      <OrderCancelModal
+        isOpen={false}
+        onClose={vi.fn()}
+        orderNumber="#ORD-PAID"
+        paymentStatus="PARTIAL"
+        orderAmount={200}
+        onConfirm={onConfirm}
+      />,
+    );
+    rerender(
+      <OrderCancelModal
+        isOpen={true}
+        onClose={vi.fn()}
+        orderNumber="#ORD-PARTIAL"
+        paymentStatus="PARTIAL"
+        orderAmount={200}
+        onConfirm={onConfirm}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Guest Left" }));
+    fireEvent.click(screen.getByRole("button", { name: /confirm cancel/i }));
+    expect(onConfirm).toHaveBeenLastCalledWith({
+      reason: "Guest Left",
+      notes: "",
+      refundConfirmed: true,
+    });
+
+    rerender(
+      <OrderCancelModal
+        isOpen={true}
+        onClose={vi.fn()}
+        orderNumber="#ORD-UNPAID"
+        paymentStatus="UNPAID"
+        orderAmount={150}
+        onConfirm={onConfirm}
+      />,
+    );
+    expect(screen.getByText(/no refund is needed/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /confirm cancel/i }));
+    expect(onConfirm).toHaveBeenLastCalledWith({
+      reason: "Guest Left",
+      notes: "",
+      refundConfirmed: false,
+    });
+  });
 });

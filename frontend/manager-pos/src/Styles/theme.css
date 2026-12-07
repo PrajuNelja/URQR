@@ -530,7 +530,7 @@
   position: relative;
   display: inline-flex;
   width: 40px;
-  height: 20px;
+  height: 22px;
   flex-shrink: 0;
   align-items: center;
   border-radius: 9999px;
@@ -569,7 +569,7 @@
 
 .pos-availability-toggle[aria-checked="true"] .pos-availability-toggle__thumb,
 .pos-availability-toggle.pos-availability-toggle--on .pos-availability-toggle__thumb {
-  transform: translateX(20px);
+  transform: translateX(18px);
 }
 
 @media (prefers-reduced-motion: reduce) {
