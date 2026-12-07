@@ -79,6 +79,16 @@ describe("KitchenBoardPage", () => {
     expect(emptyQueue.textContent).toContain(
       "Live Sync · Waiting for incoming orders",
     );
+
+    const emptyPreparing = screen.getByTestId("kitchen-empty-preparing");
+    expect(emptyPreparing.className).toContain("items-center justify-center");
+    expect(emptyPreparing.textContent).toContain(
+      "No items currently in Preparing.",
+    );
+
+    const emptyServed = screen.getByTestId("kitchen-empty-ready");
+    expect(emptyServed.className).toContain("items-center justify-center");
+    expect(emptyServed.textContent).toContain("No items currently in Served.");
   });
 
   it("renders one button per item on multi-item orders and advances each item independently across Queued -> Preparing", async () => {
@@ -115,8 +125,8 @@ describe("KitchenBoardPage", () => {
     const pastaBtn = screen.getByRole("button", {
       name: "Preparing — Red Pasta",
     });
-    expect(saladBtn.className).toContain("min-h-[48px]");
-    expect(pastaBtn.className).toContain("min-h-[48px]");
+    expect(saladBtn.className).toContain("h-[34px]");
+    expect(pastaBtn.className).toContain("h-[34px]");
 
     // Advance ONLY Red Pasta first -> splits into Preparing while Caesar stays in Queued
     await act(async () => {
@@ -208,7 +218,7 @@ describe("KitchenBoardPage", () => {
       name: /^Preparing/i,
     });
     expect(prepButtons.length).toBeGreaterThanOrEqual(2);
-    expect(prepButtons[0].className).toContain("min-h-[48px]");
+    expect(prepButtons[0].className).toContain("h-[34px]");
   });
 
   it("renders offline connection banner and locked mid-prep cancel alert card with Acknowledge & Discard", () => {
@@ -246,7 +256,7 @@ describe("KitchenBoardPage", () => {
     const discardBtn = screen.getByRole("button", {
       name: /Acknowledge & Discard/i,
     });
-    expect(discardBtn.className).toContain("min-h-[48px]");
+    expect(discardBtn.className).toContain("min-h-[44px]");
 
     fireEvent.click(discardBtn);
     expect(screen.queryByTestId("kitchen-ticket-ord-1668")).toBeNull();
@@ -270,7 +280,7 @@ describe("KitchenBoardPage", () => {
 
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
     const prepBtn = screen.getByRole("button", { name: /^Preparing/i });
-    expect(prepBtn.className).toContain("min-h-[48px]");
+    expect(prepBtn.className).toContain("h-[34px]");
 
     await act(async () => {
       fireEvent.click(prepBtn);
@@ -279,7 +289,7 @@ describe("KitchenBoardPage", () => {
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
 
     const servedBtn = screen.getByRole("button", { name: /^Served/i });
-    expect(servedBtn.className).toContain("min-h-[48px]");
+    expect(servedBtn.className).toContain("h-[34px]");
     await act(async () => {
       fireEvent.click(servedBtn);
     });
@@ -289,7 +299,7 @@ describe("KitchenBoardPage", () => {
     const completedBtn = screen.getByRole("button", {
       name: "Completed — Wagyu Ribeye",
     });
-    expect(completedBtn.className).toContain("min-h-[48px]");
+    expect(completedBtn.className).toContain("h-[34px]");
     await act(async () => {
       fireEvent.click(completedBtn);
     });

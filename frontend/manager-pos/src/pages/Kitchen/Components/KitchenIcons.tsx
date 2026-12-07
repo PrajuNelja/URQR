@@ -2,7 +2,7 @@ interface IconProps {
   className?: string;
 }
 
-export function ClockIcon({ className = "w-4 h-4" }: IconProps) {
+export function ClockIcon({ className = "w-[16px] h-[16px]" }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -20,7 +20,7 @@ export function ClockIcon({ className = "w-4 h-4" }: IconProps) {
   );
 }
 
-export function SkilletIcon({ className = "w-4 h-4" }: IconProps) {
+export function SkilletIcon({ className = "w-[16px] h-[16px]" }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -40,7 +40,9 @@ export function SkilletIcon({ className = "w-4 h-4" }: IconProps) {
   );
 }
 
-export function CheckCircleIcon({ className = "w-4 h-4" }: IconProps) {
+export function CheckCircleIcon({
+  className = "w-[16px] h-[16px]",
+}: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -58,7 +60,9 @@ export function CheckCircleIcon({ className = "w-4 h-4" }: IconProps) {
   );
 }
 
-export function CompletedCheckIcon({ className = "w-4 h-4" }: IconProps) {
+export function CompletedCheckIcon({
+  className = "w-[16px] h-[16px]",
+}: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -70,16 +74,13 @@ export function CompletedCheckIcon({ className = "w-4 h-4" }: IconProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
-      <path d="M15 18H9" />
-      <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
-      <circle cx="17" cy="18" r="2" />
-      <circle cx="7" cy="18" r="2" />
+      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+      <polyline points="22 4 12 14.01 9 11.01" />
     </svg>
   );
 }
 
-export function CheckIcon({ className = "w-4 h-4" }: IconProps) {
+export function CheckIcon({ className = "w-[16px] h-[16px]" }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -96,7 +97,9 @@ export function CheckIcon({ className = "w-4 h-4" }: IconProps) {
   );
 }
 
-export function AlertTriangleIcon({ className = "w-4 h-4" }: IconProps) {
+export function AlertTriangleIcon({
+  className = "w-[16px] h-[16px]",
+}: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -115,7 +118,7 @@ export function AlertTriangleIcon({ className = "w-4 h-4" }: IconProps) {
   );
 }
 
-export function UtensilsIcon({ className = "w-8 h-8" }: IconProps) {
+export function UtensilsIcon({ className = "w-[32px] h-[32px]" }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -134,7 +137,9 @@ export function UtensilsIcon({ className = "w-8 h-8" }: IconProps) {
   );
 }
 
-export function WifiSignalIcon({ className = "w-4 h-4" }: IconProps) {
+export function WifiSignalIcon({
+  className = "w-[16px] h-[16px]",
+}: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -154,7 +159,7 @@ export function WifiSignalIcon({ className = "w-4 h-4" }: IconProps) {
   );
 }
 
-export function SearchIcon({ className = "w-4 h-4" }: IconProps) {
+export function SearchIcon({ className = "w-[16px] h-[16px]" }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -172,7 +177,7 @@ export function SearchIcon({ className = "w-4 h-4" }: IconProps) {
   );
 }
 
-export function CloseIcon({ className = "w-4 h-4" }: IconProps) {
+export function CloseIcon({ className = "w-[16px] h-[16px]" }: IconProps) {
   return (
     <svg
       aria-hidden="true"
@@ -184,8 +189,8 @@ export function CloseIcon({ className = "w-4 h-4" }: IconProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
     </svg>
   );
 }

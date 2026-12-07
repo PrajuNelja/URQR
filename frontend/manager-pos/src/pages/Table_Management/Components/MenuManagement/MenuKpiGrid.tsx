@@ -26,16 +26,22 @@ export function MenuKpiGrid({
           className,
         )}
         role="status"
+        aria-busy="true"
         aria-label="Loading menu summary"
       >
         {[0, 1, 2].map((index) => (
           <div
             key={index}
-            className="h-[88px] animate-pulse rounded-xl border border-[#E4D8C3] bg-[#FFFDF8] px-[18px] py-[14px] shadow-sm dark:border-[#43352A] dark:bg-[#251D17]"
+            className="flex min-h-[88px] flex-col justify-between rounded-[12px] border border-[#E4D8C3] bg-[#FFFDF8] px-[18px] py-[14px] shadow-sm dark:border-[#43352A] dark:bg-[#251D17]"
           >
-            <div className="mb-[10px] h-[12px] w-[80px] rounded bg-[#FAF3E6] dark:bg-[#2E241C]" />
-            <div className="mb-[10px] h-[24px] w-[48px] rounded bg-[#FAF3E6] dark:bg-[#2E241C]" />
-            <div className="h-1 w-full rounded bg-[#FAF3E6] dark:bg-[#2E241C]" />
+            <div className="flex items-center justify-between gap-[10px]">
+              <div className="min-w-0 flex-1">
+                <div className="h-[11px] w-[78px] rounded-[4px] billing-skeleton-pulse" />
+                <div className="mt-[6px] h-[28px] w-[46px] rounded-[6px] billing-skeleton-pulse" />
+              </div>
+              <div className="h-[34px] w-[34px] shrink-0 rounded-[8px] border border-[#E4D8C3] billing-skeleton-pulse dark:border-[#43352A]" />
+            </div>
+            <div className="mt-[10px] h-[4px] w-full rounded-full billing-skeleton-pulse opacity-75" />
           </div>
         ))}
       </div>

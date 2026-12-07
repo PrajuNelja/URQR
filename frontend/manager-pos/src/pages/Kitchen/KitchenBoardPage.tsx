@@ -149,7 +149,7 @@ export function KitchenBoardPage({
     <>
       <div
         data-testid="kitchen-board-page"
-        className="flex flex-col gap-5 w-full min-h-full px-4 pt-6 pb-6 sm:px-6 sm:pt-7 sm:pb-6 bg-[var(--color-bg)] text-[var(--color-text)]"
+        className="flex flex-col gap-[20px] w-full min-h-full lg:h-[calc(100dvh-var(--pos-header-height,72px))] lg:overflow-hidden px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[var(--color-bg)] text-[var(--color-text)]"
       >
         {/* Banner Slots (Offline / Reconnecting / P0 Mid-prep Cancel / 409 & API Errors) */}
         <KitchenBanners
@@ -167,27 +167,27 @@ export function KitchenBoardPage({
         ) : isSearchEmpty ? (
           <div
             data-testid="kitchen-search-empty"
-            className="bg-[var(--color-surface-alt)] border border-[var(--color-border)] rounded-[var(--radius-xl,12px)] p-8 text-center flex flex-col items-center gap-3"
+            className="bg-[var(--color-surface-alt)] border border-[var(--color-border)] rounded-[var(--radius-xl,12px)] p-[32px] text-center flex flex-col items-center gap-[12px]"
           >
             <span className="text-[var(--color-text-secondary)]">
-              <UtensilsIcon className="w-9 h-9" />
+              <UtensilsIcon className="w-[36px] h-[36px]" />
             </span>
             <h2 className="text-[18px] font-semibold text-[var(--color-text)]">
               No items match this search
             </h2>
-            <p className="text-sm text-[var(--color-text-secondary)]">
+            <p className="text-[14px] text-[var(--color-text-secondary)]">
               Try clearing the search query.
             </p>
             <button
               type="button"
               onClick={clearSearch}
-              className="min-h-[48px] px-4 py-2 rounded-[var(--radius-btn,8px)] bg-[var(--color-primary)] text-[var(--color-on-primary)] hover:bg-[var(--color-primary-dark)] text-xs font-bold transition-colors cursor-pointer"
+              className="h-[36px] px-[16px] py-[8px] rounded-[var(--radius-btn,8px)] bg-[var(--color-primary)] text-[var(--color-on-primary)] hover:bg-[var(--color-primary-dark)] text-[12px] font-bold transition-colors cursor-pointer"
             >
               Clear Search
             </button>
           </div>
         ) : (
-          <main className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch flex-1 min-h-0">
+          <main className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px] items-stretch flex-1 min-h-0">
             <KitchenColumn
               status="QUEUED"
               title="Queued"
