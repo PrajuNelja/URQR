@@ -131,3 +131,35 @@ Meeting attendance and live meeting sign-off are not claimed. The following impr
 ### Stage 4 closure assessment
 
 Newman workflow verification and branch synchronization are complete. Asynchronous retrospective notes are recorded. Final release-tag alignment and formal retrospective meeting sign-off remain subject to release-owner/team confirmation.
+
+---
+
+## 8. December 7 – Day 13 & Day 14 Phase 1 Final QA Sign-Off
+
+**Verification Date:** 2026-12-07
+**Branch:** `Manjunatha-S` (synced with `origin/develop` at `ae9a7e4`)
+
+### 8.1 Day 13 API & RBAC Verification (Nayana)
+- **Duplicate & Inactive-Hotel Tests:** [`DAY13_TASK2_DUPLICATE_INACTIVE_HOTEL_EXECUTION.md`](DAY13_TASK2_DUPLICATE_INACTIVE_HOTEL_EXECUTION.md) — Duplicate menu category, menu item, and role (`409 Conflict`) **PASS** (`11/11` assertions); inactive-hotel `404` documented as `401` JWT-revocation exception.
+- **Zero-Total & COOK Isolation:** [`DAY13_TASK3_ZERO_TOTAL_COOK_ISOLATION_EXECUTION.md`](DAY13_TASK3_ZERO_TOTAL_COOK_ISOLATION_EXECUTION.md) — **30 requests, 96 assertions, 0 failures** (`4.1s`, avg `64ms`). Verified `0.00` order (`201 Created`, `COMPLETED`, `PAID`) and COOK `403 Forbidden` on `/users`, `/orders`, and `/reports/daily-sales`.
+
+### 8.2 Day 14 Clean-DB UI Smoke (`:4173` Preview + `:8080` Backend)
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| Login (`pos_manager_1`) & 4-Route Load (`/login`, `/pos/billing`, `/pos/dashboard`, `/pos/menu`) | **PASS** | Verified in live Chromium on `:4173` |
+| Offline Banner & Stage 1 Offline Skeleton Guard | **PASS** | Verified offline transition & online recovery |
+| Cash Payment | **PASS** | Verified end-to-end checkout on `:4173` |
+| UPI Payment | **PASS** | Verified end-to-end checkout on `:4173` |
+| Card Payment | **PASS** | Verified end-to-end checkout on `:4173` |
+| F9 Reprint Shortcut | **PASS** | Reprint dialog triggered cleanly |
+| Order Cancellation & Realtime Sync | **PASS** | Verified via `day10-realtime-cancel.spec.ts` (`1366x768` & `1920x1080`) |
+
+### 8.3 Cross-Track Evidence Audit (Bharath & Manjunatha S)
+- **Playwright E2E (`qa/evidence/playwright-summary.json`):** **`38 / 38 PASSED`** across `POS-Counter-1366x768` (`19/19`) and `POS-Desktop-1920x1080` (`19/19`), `--workers=1`.
+- **`urqr-bridge` Go (`backend/urqr-bridge/`):** `go test ./...` **`100%` pass** across `urqr-bridge`, `printer`, and `ws` (including `TestIsAllowedWSOrigin`); live `:9090/health` → `UP` and `:9090/ready` → `READY`.
+- **k6 Live 50-VU (`qa/evidence/k6-summary.json`):** `2,903` HTTP requests, **`0.00%` errors**, `realtime_token p(95) = 165.57 ms` (`PASS`), `ws_connecting p(95) = 68.01 ms` / `ws_session p(95) = 373.97 ms` (`PASS`); `http_req_duration p(95) = 301.83 ms` (`+1.83 ms` over `300 ms`) & `daily_sales p(95) = 373.09 ms` (`>250 ms`).
+- **Performance, Realtime & Prod Hardening (`docs/PHASE1_PRODUCTION_DEPLOYMENT_RUNBOOK.md`):** `vendor-icons` `26.75 kB`, Desktop Lighthouse (`93/99/91/96` Perf, `100` A11y, `96` BP, `91` SEO), 2-tab Centrifugo toast (`626 ms` E2E, `0` app console errors), and live `--spring.profiles.active=prod` dry-run (`UP`, Swagger disabled).
+
+### 8.4 Phase 1 Final QA Disposition
+- **Verdict:** **READY FOR PHASE 1 MERGE & GO-LIVE** (pending Prajwal B N's `develop` merge, `4/4` CI green on `develop`, and optional `daily-sales` caching for `<250 ms` p95 under 50 VUs).
