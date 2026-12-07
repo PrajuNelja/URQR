@@ -1,23 +1,33 @@
-export type KitchenStatus = "QUEUED" | "PREPARING" | "READY" | "SERVED";
+import type {
+  KitchenOrderItem,
+  KitchenOrderTicket,
+  KitchenStatus,
+} from "@urqr/types";
 
+export {
+  KitchenOrderItemSchema,
+  KitchenOrderTicketSchema,
+  KitchenStatusSchema,
+  UpdateKitchenStatusSchema,
+} from "@urqr/types";
+
+export type {
+  KitchenOrderItem,
+  KitchenOrderTicket,
+  KitchenStatus,
+  UpdateKitchenStatus,
+} from "@urqr/types";
+
+// UI-only types (not duplicated from @urqr/types)
 export type KitchenTimerSeverity = "green" | "amber" | "red";
 
-export interface KitchenTicketItem {
-  id: string;
-  name: string;
-  quantity: number;
-  notes?: string;
+export interface KitchenDisplayItem extends KitchenOrderItem {
+  addons?: string[];
 }
 
-export interface KitchenOrderTicket {
-  id: string;
-  orderNumber: string;
-  tableLabel?: string;
-  kitchenStatus: KitchenStatus;
-  items: KitchenTicketItem[];
-  notes?: string;
-  createdAt: string;
-  kitchenUpdatedAt: string;
+export interface KitchenDisplayTicket
+  extends Omit<KitchenOrderTicket, "items"> {
+  items: KitchenDisplayItem[];
   urgent?: boolean;
 }
 
@@ -26,6 +36,25 @@ export interface KitchenCancelledAlert {
   orderNumber: string;
   reason?: string;
   cancelledAt: string;
+  eventId?: string;
+}
+
+export interface KitchenRealtimeTicketEvent {
+  eventId?: string;
+  hotelId?: string;
+  eventType:
+    | "order.created"
+    | "order.paid"
+    | "order.status_changed"
+    | "order.kitchen_status_changed";
+  orderId: string;
+  orderNumber?: string;
+  kitchenStatus?: KitchenStatus;
+  status?: string;
+  reason?: string;
+  kitchenUpdatedAt?: string;
+  createdAt?: string;
+  ticket?: KitchenDisplayTicket;
 }
 
 export const NEXT_KITCHEN_STATUS: Record<

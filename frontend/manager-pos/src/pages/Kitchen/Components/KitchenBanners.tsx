@@ -4,18 +4,20 @@ export interface KitchenBannersProps {
   isOffline?: boolean;
   isReconnecting?: boolean;
   errorMessage?: string | null;
+  onDismissError?: () => void;
   cancelledAlert?: KitchenCancelledAlert | null;
   onDismissCancelledAlert?: () => void;
 }
 
 /**
- * Top banner slots for offline/reconnecting state, API errors, and
- * order-cancelled-mid-prep kitchen alerts.
+ * Top banner slots for offline/reconnecting state, API/409 conflict errors,
+ * and order-cancelled-mid-prep kitchen alerts.
  */
 export function KitchenBanners({
   isOffline = false,
   isReconnecting = false,
   errorMessage = null,
+  onDismissError,
   cancelledAlert = null,
   onDismissCancelledAlert,
 }: KitchenBannersProps) {
@@ -29,6 +31,7 @@ export function KitchenBanners({
         <div
           role="status"
           aria-live="polite"
+          data-testid="kitchen-connection-banner"
           className="flex items-center justify-between gap-3 px-4 py-3 border bg-[var(--color-warning-bg)] border-[var(--color-warning)] text-[var(--color-warning-text)] rounded-[var(--radius-lg)]"
         >
           <div className="flex items-center gap-3">
@@ -104,9 +107,19 @@ export function KitchenBanners({
       {errorMessage && (
         <div
           role="alert"
-          className="px-4 py-3 text-sm font-semibold border bg-[var(--color-error-bg)] border-[var(--color-error)] text-[var(--color-error)] rounded-[var(--radius-lg)]"
+          data-testid="kitchen-error-banner"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm font-semibold border bg-[var(--color-error-bg)] border-[var(--color-error)] text-[var(--color-error)] rounded-[var(--radius-lg)]"
         >
-          {errorMessage}
+          <span>{errorMessage}</span>
+          {onDismissError && (
+            <button
+              type="button"
+              onClick={onDismissError}
+              className="min-h-[48px] px-4 text-sm font-semibold border border-[var(--color-error)] bg-[var(--color-surface)] text-[var(--color-error)] rounded-[var(--radius-btn)] hover:bg-[var(--color-error-bg)] transition-colors cursor-pointer"
+            >
+              Dismiss
+            </button>
+          )}
         </div>
       )}
     </div>

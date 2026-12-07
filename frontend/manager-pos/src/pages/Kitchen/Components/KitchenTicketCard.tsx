@@ -1,13 +1,15 @@
+import { useState } from "react";
+
 import { evaluateKitchenTimer } from "../Hooks/kitchenTimer";
 import {
   NEXT_KITCHEN_STATUS,
-  type KitchenOrderTicket,
+  type KitchenDisplayTicket,
   type KitchenStatus,
   type KitchenTimerSeverity,
 } from "../Hooks/kitchenTypes";
 
 export interface KitchenTicketCardProps {
-  ticket: KitchenOrderTicket;
+  ticket: KitchenDisplayTicket;
   nowMs: number;
   onTransition?: (ticketId: string, nextStatus: KitchenStatus) => void;
   isUpdating?: boolean;
@@ -24,12 +26,14 @@ const TIMER_BADGE_CLASSES: Record<KitchenTimerSeverity, string> = {
 const ACTION_LABELS: Partial<Record<KitchenStatus, string>> = {
   QUEUED: "Start Preparing",
   PREPARING: "Mark Ready",
-  READY: "Mark Served",
+  READY: "Done",
 };
 
 /**
- * Kitchen Display ticket card scaffold using `theme.css` CSS tokens and
- * 48px+ touch targets for 1.5m–2m kitchen readability.
+ * Kitchen Display ticket card using `theme.css` CSS tokens:
+ * - Quantity (`2x`, `1x`, `3x`) beside each item
+ * - Add-ons rendered below each item
+ * - 48px+ touch action buttons (`Start Preparing`, `Mark Ready`, `Done`)
  */
 export function KitchenTicketCard({
   ticket,
@@ -37,16 +41,25 @@ export function KitchenTicketCard({
   onTransition,
   isUpdating = false,
 }: KitchenTicketCardProps) {
+  const [checkedItemKeys, setCheckedItemKeys] = useState<string[]>([]);
   const timer = evaluateKitchenTimer(ticket.createdAt, nowMs);
   const nextStatus = NEXT_KITCHEN_STATUS[ticket.kitchenStatus];
   const actionLabel = ACTION_LABELS[ticket.kitchenStatus];
+
+  const toggleItemChecked = (itemKey: string) => {
+    setCheckedItemKeys((prev) =>
+      prev.includes(itemKey)
+        ? prev.filter((k) => k !== itemKey)
+        : [...prev, itemKey],
+    );
+  };
 
   return (
     <article
       data-testid={`kitchen-ticket-${ticket.id}`}
       className="flex flex-col gap-3 p-4 border bg-[var(--color-surface)] border-[var(--color-border)] text-[var(--color-text)] rounded-[var(--radius-xl)] shadow-[var(--shadow-sm)]"
     >
-      {/* Ticket Header: Order # + Timer Pill */}
+      {/* Ticket Header: Order # + Table + Timer Pill */}
       <header className="flex items-start justify-between gap-2 pb-2 border-b border-[var(--color-border)]">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -59,9 +72,9 @@ export function KitchenTicketCard({
               </span>
             )}
           </div>
-          {ticket.tableLabel && (
+          {ticket.tableNumber && (
             <p className="text-xs font-medium text-[var(--color-text-secondary)] mt-0.5">
-              {ticket.tableLabel}
+              {ticket.tableNumber}
             </p>
           )}
         </div>
@@ -89,28 +102,73 @@ export function KitchenTicketCard({
         </span>
       </header>
 
-      {/* Ticket Line Items */}
+      {/* Ticket Line Items: Quantity beside item + Add-ons below each item */}
       <ul className="flex flex-col gap-2">
-        {ticket.items.map((item) => (
-          <li
-            key={item.id}
-            className="flex items-start gap-2.5 text-sm leading-snug"
-          >
-            <span className="inline-flex items-center justify-center min-w-[28px] h-7 px-1.5 font-mono font-bold bg-[var(--color-surface-alt)] border border-[var(--color-border)] text-[var(--color-text)] rounded-[var(--radius-md)] shrink-0">
-              {item.quantity}×
-            </span>
-            <div className="min-w-0 flex-1 pt-0.5">
-              <p className="font-semibold text-[var(--color-text)]">
-                {item.name}
-              </p>
+        {ticket.items.map((item, idx) => {
+          const itemKey = item.id ?? `${ticket.id}-${item.name}-${idx}`;
+          const isItemChecked = checkedItemKeys.includes(itemKey);
+
+          return (
+            <li
+              key={itemKey}
+              data-testid={`kitchen-item-${itemKey}`}
+              className="flex flex-col gap-1 border border-[var(--color-border)] bg-[var(--color-surface-alt)] rounded-[var(--radius-lg)] px-3 py-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span
+                    data-testid={`kitchen-item-qty-${itemKey}`}
+                    className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 font-mono text-sm font-bold bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-primary-dark)] rounded-[var(--radius-md)] shrink-0"
+                  >
+                    {item.quantity}x
+                  </span>
+                  <span
+                    className={`text-sm font-semibold text-[var(--color-text)] truncate ${isItemChecked ? "line-through opacity-60" : ""}`}
+                  >
+                    {item.name}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  aria-pressed={isItemChecked}
+                  aria-label={`Mark ${item.name} prepped`}
+                  onClick={() => toggleItemChecked(itemKey)}
+                  className={`min-h-[48px] min-w-[48px] px-2.5 text-xs font-bold border rounded-[var(--radius-btn)] transition-colors cursor-pointer shrink-0 ${
+                    isItemChecked
+                      ? "bg-[var(--color-success-bg)] border-[var(--color-pos-stock-in-border)] text-[var(--color-success)]"
+                      : "bg-[var(--color-surface)] border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-primary)]"
+                  }`}
+                >
+                  {isItemChecked ? "Prepped" : "Check"}
+                </button>
+              </div>
+
+              {/* Add-ons placed directly below each item */}
+              {item.addons && item.addons.length > 0 && (
+                <ul
+                  data-testid={`kitchen-item-addons-${itemKey}`}
+                  className="flex flex-col gap-0.5 pl-10"
+                >
+                  {item.addons.map((addon, addonIndex) => (
+                    <li
+                      key={`${itemKey}-addon-${addonIndex}`}
+                      className="text-xs font-medium text-[var(--color-text-secondary)]"
+                    >
+                      + {addon}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               {item.notes && (
-                <p className="text-xs font-medium text-[var(--color-warning-text)] mt-0.5">
+                <p className="pl-10 text-xs font-medium text-[var(--color-warning-text)]">
                   Note: {item.notes}
                 </p>
               )}
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
 
       {/* Order-level Kitchen Notes */}
@@ -120,7 +178,7 @@ export function KitchenTicketCard({
         </p>
       )}
 
-      {/* Primary Action CTA (48px+ touch target) */}
+      {/* Ticket Status Action Button (48px+ touch target) */}
       {nextStatus && actionLabel && (
         <footer className="pt-1">
           <button

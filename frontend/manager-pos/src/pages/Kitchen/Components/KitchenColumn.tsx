@@ -1,14 +1,14 @@
-import type { KitchenOrderTicket, KitchenStatus } from "../Hooks/kitchenTypes";
+import type { KitchenDisplayTicket, KitchenStatus } from "../Hooks/kitchenTypes";
 import { KitchenTicketCard } from "./KitchenTicketCard";
 
 export interface KitchenColumnProps {
   status: Exclude<KitchenStatus, "SERVED">;
   title: string;
-  tickets: KitchenOrderTicket[];
+  tickets: KitchenDisplayTicket[];
   nowMs: number;
   emptyMessage: string;
   onTransition?: (ticketId: string, nextStatus: KitchenStatus) => void;
-  updatingTicketId?: string | null;
+  updatingTicketIds?: string[];
 }
 
 const COLUMN_ACCENTS: Record<Exclude<KitchenStatus, "SERVED">, string> = {
@@ -18,7 +18,7 @@ const COLUMN_ACCENTS: Record<Exclude<KitchenStatus, "SERVED">, string> = {
 };
 
 /**
- * Responsive KDS lane container for Queued, Preparing, or Ready tickets.
+ * Responsive KDS lane container for New orders, Preparing, and Ready to Pickup tickets.
  */
 export function KitchenColumn({
   status,
@@ -27,7 +27,7 @@ export function KitchenColumn({
   nowMs,
   emptyMessage,
   onTransition,
-  updatingTicketId = null,
+  updatingTicketIds = [],
 }: KitchenColumnProps) {
   return (
     <section
@@ -61,7 +61,7 @@ export function KitchenColumn({
               ticket={ticket}
               nowMs={nowMs}
               onTransition={onTransition}
-              isUpdating={updatingTicketId === ticket.id}
+              isUpdating={updatingTicketIds.includes(ticket.id)}
             />
           ))
         )}
