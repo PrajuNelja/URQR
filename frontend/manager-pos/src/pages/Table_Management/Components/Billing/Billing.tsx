@@ -80,7 +80,6 @@ export default function Billing() {
 
   const notification = useNotification();
   const isOnline = useNetworkStatus();
-  const isOffline = !isOnline;
   const tenantId = useAuthStore((state) => state.tenantId);
   const token = useAuthStore((state) => state.accessToken);
   const setLiveCategories = useMenuCategorySyncStore((s) => s.setLiveCategories);
@@ -235,11 +234,12 @@ export default function Billing() {
   const hasItems =
     totals.items.length > 0;
 
-  // Prevent other billing actions during checkout or offline skeleton mode.
+  // Prevent other billing actions during checkout submission/modal.
+  // Keep catalog & cart interactive offline so Cash orders can buffer in IndexedDB.
   const billingLocked =
-    checkoutOpen || isCheckoutSubmitting || isOffline;
+    checkoutOpen || isCheckoutSubmitting;
   const showBillingSkeletons =
-    showSkeleton || isCatalogLoading || isOffline;
+    showSkeleton || isCatalogLoading;
 
   // ==========================================
   // VIRTUAL KEYBOARD

@@ -68,16 +68,19 @@ function validPayload(value: unknown, payablePaise: number): value is OrderPaylo
 
 export function useOfflineOrderReplay(storeId: string | null, tenantId: string | null, token: string | null) {
   useEffect(() => {
-    // Enable only after backend idempotency and retention have been verified.
+    // Enable replay unless explicitly disabled via VITE_ENABLE_OFFLINE_REPLAY="false".
     if (!storeId || !tenantId || !token || !isLiveOrderMode() ||
         storeId !== getOfflineQueueStoreId(tenantId, token) ||
-        import.meta.env.VITE_ENABLE_OFFLINE_REPLAY !== "true" || !navigator.locks) return;
+        import.meta.env.VITE_ENABLE_OFFLINE_REPLAY === "false" || !navigator.locks) return;
     let stopped = false;
     const sameSession = () => !stopped && navigator.onLine &&
       useAuthStore.getState().tenantId === tenantId &&
       useAuthStore.getState().accessToken === token &&
       localStorage.getItem("tenant_id") === tenantId &&
       localStorage.getItem("access_token") === token;
+    const notifyQueueUpdated = () => {
+      window.dispatchEvent(new Event("urqr:offline-queue-updated"));
+    };
     const run = async () => {
       if (!sameSession()) return;
       try {
@@ -91,21 +94,25 @@ export function useOfflineOrderReplay(storeId: string | null, tenantId: string |
             if (order.createdAt > Date.now() || Date.now() - order.createdAt >= 23 * 60 * 60 * 1000 ||
                 !validPayload(order.payload, order.payablePaise)) {
               await updateOfflineOrderStatus(order.id, storeId, { status: "failed", lastError: "Manual verification required: expired or invalid queued order." });
+              notifyQueueUpdated();
               continue;
             }
             await updateOfflineOrderStatus(order.id, storeId, { status: "syncing", retryCount: order.retryCount + 1 });
+            notifyQueueUpdated();
             if (!sameSession()) break;
             try {
               const { submitOrder } = await import("../Components/Billing/orderApi");
               const result = await submitOrder(order.payload, { "Idempotency-Key": order.idempotencyKey });
               if (result.demo || !result.orderId) throw new Error("Live order confirmation missing.");
               await updateOfflineOrderStatus(order.id, storeId, { status: "synced", serverOrderId: result.orderId, lastError: undefined });
+              notifyQueueUpdated();
             } catch (error) {
               const failure = classifyOfflineReplayFailure(error);
               await updateOfflineOrderStatus(order.id, storeId, {
                 status: failure.status,
                 lastError: failure.lastError,
               });
+              notifyQueueUpdated();
               if (failure.continueQueue) continue;
               break;
             }
@@ -118,7 +125,13 @@ export function useOfflineOrderReplay(storeId: string | null, tenantId: string |
     const trigger = () => { void run(); };
     trigger();
     window.addEventListener("online", trigger);
+    window.addEventListener("urqr:backend-online", trigger);
     const timer = window.setInterval(trigger, 15000);
-    return () => { stopped = true; window.removeEventListener("online", trigger); window.clearInterval(timer); };
+    return () => {
+      stopped = true;
+      window.removeEventListener("online", trigger);
+      window.removeEventListener("urqr:backend-online", trigger);
+      window.clearInterval(timer);
+    };
   }, [storeId, tenantId, token]);
 }

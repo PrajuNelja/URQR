@@ -149,7 +149,7 @@ export function KitchenBoardPage({
     <>
       <div
         data-testid="kitchen-board-page"
-        className="flex flex-col gap-[20px] w-full min-h-full lg:h-[calc(100dvh-var(--pos-header-height,72px))] lg:overflow-hidden px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[var(--color-bg)] text-[var(--color-text)]"
+        className="flex flex-col gap-[20px] w-full min-h-full lg:h-[calc(100dvh-var(--pos-header-height,72px)-var(--pos-network-banner-height,0px))] lg:overflow-hidden px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[var(--color-bg)] text-[var(--color-text)]"
       >
         {/* Banner Slots (Offline / Reconnecting / P0 Mid-prep Cancel / 409 & API Errors) */}
         <KitchenBanners
