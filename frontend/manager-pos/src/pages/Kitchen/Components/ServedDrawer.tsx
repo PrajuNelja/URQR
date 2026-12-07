@@ -1,9 +1,9 @@
 import { evaluateKitchenTimer } from "../Hooks/kitchenTimer";
-import type { KitchenOrderTicket } from "../Hooks/kitchenTypes";
+import type { KitchenDisplayTicket } from "../Hooks/kitchenTypes";
 
 export interface ServedDrawerProps {
   isOpen: boolean;
-  tickets: KitchenOrderTicket[];
+  tickets: KitchenDisplayTicket[];
   nowMs: number;
   onClose: () => void;
 }
@@ -62,12 +62,12 @@ export function ServedDrawer({
                     #{ticket.orderNumber}
                   </span>
                   <span className="text-xs font-mono font-semibold text-[var(--color-success)]">
-                    Served ({timer.formatted})
+                    Done ({timer.formatted})
                   </span>
                 </div>
                 <p className="text-xs text-[var(--color-text-secondary)]">
                   {ticket.items
-                    .map((item) => `${item.quantity}× ${item.name}`)
+                    .map((item) => `${item.quantity}x ${item.name}`)
                     .join(", ")}
                 </p>
               </li>

@@ -1,4 +1,11 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { PosLayoutContext } from "../../components/Layout/PosLayoutContext";
 import { KitchenBanners } from "./Components/KitchenBanners";
@@ -6,29 +13,41 @@ import { KitchenColumn } from "./Components/KitchenColumn";
 import { ServedDrawer } from "./Components/ServedDrawer";
 import type {
   KitchenCancelledAlert,
-  KitchenOrderTicket,
+  KitchenDisplayTicket,
+  KitchenStatus,
 } from "./Hooks/kitchenTypes";
 import { useKitchenBoard } from "./Hooks/useKitchenBoard";
+import { useKitchenRealtime } from "./Hooks/useKitchenRealtime";
 
 export interface KitchenBoardPageProps {
-  initialTickets?: KitchenOrderTicket[];
+  initialTickets?: KitchenDisplayTicket[];
   initialCancelledAlert?: KitchenCancelledAlert | null;
   isOffline?: boolean;
   isReconnecting?: boolean;
   errorMessage?: string | null;
+  onUpdateStatus?: (
+    ticketId: string,
+    nextStatus: KitchenStatus,
+  ) => Promise<KitchenDisplayTicket | void>;
+  onReconnectSync?: () => void;
+  enableRealtime?: boolean;
 }
 
 /**
- * Kitchen Display System (KDS) main board page — Phase 2 Day 1 scaffold.
- * Renders a responsive 3-column grid (Queued / Preparing / Ready) plus a
- * collapsible Served drawer using `theme.css` tokens.
+ * Kitchen Display System (KDS) main board page (`NELJA KDS`):
+ * - 3 columns: `New orders`, `Preparing`, `Ready to Pickup`
+ * - Header pills: `Online`/`Offline`, `Total Orders`, `Served` drawer toggle
+ * - Wired with `useKitchenBoard` (409 rollback, dedup) + `useKitchenRealtime`
  */
 export function KitchenBoardPage({
   initialTickets = [],
   initialCancelledAlert = null,
   isOffline = false,
   isReconnecting = false,
-  errorMessage = null,
+  errorMessage: externalErrorMessage = null,
+  onUpdateStatus,
+  onReconnectSync,
+  enableRealtime = true,
 }: KitchenBoardPageProps) {
   const layoutContext = useContext(PosLayoutContext);
   const setPageHeader = layoutContext?.setPageHeader;
@@ -46,10 +65,23 @@ export function KitchenBoardPage({
     toggleServedDrawer,
     cancelledAlert,
     dismissCancelledAlert,
+    handleOrderCancelled,
+    applyRealtimeEvent,
     transitionTicket,
+    updatingTicketIds,
+    errorMessage: boardErrorMessage,
+    clearError,
   } = useKitchenBoard({
     initialTickets,
     initialCancelledAlert,
+    onUpdateStatus,
+  });
+
+  useKitchenRealtime({
+    enabled: enableRealtime,
+    onKitchenEvent: applyRealtimeEvent,
+    onOrderCancelled: handleOrderCancelled,
+    onReconnect: onReconnectSync,
   });
 
   const handleClearSearch = useCallback(() => {
@@ -85,12 +117,15 @@ export function KitchenBoardPage({
     return () => setPageHeader(null);
   }, [setPageHeader, headerConfig]);
 
+  const displayedError = externalErrorMessage ?? boardErrorMessage;
+  const totalOrdersCount = activeCount + groupedTickets.SERVED.length;
+
   return (
     <div
       data-testid="kitchen-board-page"
       className="flex flex-col gap-4 w-full min-h-full p-4 md:p-6 bg-[var(--color-bg)] text-[var(--color-text)]"
     >
-      {/* Top Action & Summary Strip */}
+      {/* Top Action & Summary Strip: NELJA KDS | Online | Total Orders | Served */}
       <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border bg-[var(--color-surface)] border-[var(--color-border)] rounded-[var(--radius-xl)] shadow-[var(--shadow-sm)]">
         <div className="flex items-center gap-3">
           <svg
@@ -108,7 +143,7 @@ export function KitchenBoardPage({
           </svg>
           <div>
             <h1 className="text-lg md:text-xl font-bold text-[var(--color-text)]">
-              Kitchen Display Board
+              NELJA KDS
             </h1>
             <p className="text-xs font-medium text-[var(--color-text-secondary)]">
               {activeCount} active {activeCount === 1 ? "ticket" : "tickets"} in
@@ -117,23 +152,52 @@ export function KitchenBoardPage({
           </div>
         </div>
 
-        <button
-          type="button"
-          data-testid="toggle-served-drawer-btn"
-          aria-expanded={isServedDrawerOpen}
-          onClick={toggleServedDrawer}
-          className="min-h-[48px] px-4 py-2 text-sm font-bold border border-[var(--color-border)] bg-[var(--color-surface-alt)] hover:border-[var(--color-primary)] text-[var(--color-text)] rounded-[var(--radius-btn)] transition-colors cursor-pointer"
-        >
-          {isServedDrawerOpen ? "Hide Served" : "Served"} (
-          {groupedTickets.SERVED.length})
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span
+            data-testid="kitchen-status-pill"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border rounded-[var(--radius-pill)] ${
+              isOffline
+                ? "bg-[var(--color-pos-offline-bg)] text-[var(--color-pos-offline)] border-[var(--color-error)]"
+                : "bg-[var(--color-pos-online-bg)] text-[var(--color-pos-online)] border-[var(--color-pos-stock-in-border)]"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`w-2 h-2 rounded-full ${
+                isOffline
+                  ? "bg-[var(--color-pos-offline)]"
+                  : "bg-[var(--color-pos-online)]"
+              }`}
+            />
+            {isOffline ? "Offline" : "Online"}
+          </span>
+
+          <span
+            data-testid="kitchen-total-orders"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text)] rounded-[var(--radius-pill)]"
+          >
+            Total Orders: <span className="font-mono">{totalOrdersCount}</span>
+          </span>
+
+          <button
+            type="button"
+            data-testid="toggle-served-drawer-btn"
+            aria-expanded={isServedDrawerOpen}
+            onClick={toggleServedDrawer}
+            className="min-h-[48px] px-4 py-2 text-sm font-bold border border-[var(--color-border)] bg-[var(--color-surface-alt)] hover:border-[var(--color-primary)] text-[var(--color-text)] rounded-[var(--radius-btn)] transition-colors cursor-pointer"
+          >
+            {isServedDrawerOpen ? "Hide Served" : "Served"} (
+            {groupedTickets.SERVED.length})
+          </button>
+        </div>
       </header>
 
-      {/* Banner Slots (Offline / Reconnecting / Mid-prep Cancel / Errors) */}
+      {/* Banner Slots (Offline / Reconnecting / Mid-prep Cancel / 409 & API Errors) */}
       <KitchenBanners
         isOffline={isOffline}
         isReconnecting={isReconnecting}
-        errorMessage={errorMessage}
+        errorMessage={displayedError}
+        onDismissError={boardErrorMessage ? clearError : undefined}
         cancelledAlert={cancelledAlert}
         onDismissCancelledAlert={dismissCancelledAlert}
       />
@@ -160,27 +224,30 @@ export function KitchenBoardPage({
       <main className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1 min-h-0">
         <KitchenColumn
           status="QUEUED"
-          title="Queued"
+          title="New orders"
           tickets={groupedTickets.QUEUED}
           nowMs={nowMs}
-          emptyMessage="No queued tickets waiting."
+          emptyMessage="No new orders waiting."
           onTransition={transitionTicket}
+          updatingTicketIds={updatingTicketIds}
         />
         <KitchenColumn
           status="PREPARING"
           title="Preparing"
           tickets={groupedTickets.PREPARING}
           nowMs={nowMs}
-          emptyMessage="No tickets currently cooking."
+          emptyMessage="No orders currently preparing."
           onTransition={transitionTicket}
+          updatingTicketIds={updatingTicketIds}
         />
         <KitchenColumn
           status="READY"
-          title="Ready"
+          title="Ready to Pickup"
           tickets={groupedTickets.READY}
           nowMs={nowMs}
-          emptyMessage="No tickets ready for pickup."
+          emptyMessage="No orders ready for pickup."
           onTransition={transitionTicket}
+          updatingTicketIds={updatingTicketIds}
         />
       </main>
     </div>
