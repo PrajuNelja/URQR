@@ -72,10 +72,10 @@ func TestV06_ESCBoldOff(t *testing.T) {
 	}
 }
 
-// V07 — GSFullCut exact 4 bytes
+// V07 — GSFullCut exact 3 bytes
 func TestV07_GSFullCut(t *testing.T) {
 	b := GSFullCut()
-	want := []byte{0x1D, 0x56, 0x41, 0x00}
+	want := []byte{0x1D, 0x56, 0x00}
 	if !bytes.Equal(b, want) {
 		t.Errorf("V07: GSFullCut = %v, want %v", b, want)
 	}
@@ -177,13 +177,13 @@ func TestV17_BuilderPrintlnHasLF(t *testing.T) {
 	}
 }
 
-// V18 — Builder.Cut ends with [1D 56 41 00]
+// V18 — Builder.Cut ends with [1D 56 00]
 func TestV18_BuilderCutBytes(t *testing.T) {
 	b := NewBuilder().Cut()
 	data := b.Bytes()
 	n := len(data)
-	tail := data[n-4:]
-	want := []byte{0x1D, 0x56, 0x41, 0x00}
+	tail := data[n-3:]
+	want := []byte{0x1D, 0x56, 0x00}
 	if !bytes.Equal(tail, want) {
 		t.Errorf("V18: Builder cut tail = %v, want %v", tail, want)
 	}
@@ -223,8 +223,8 @@ func TestV21_BuilderChaining(t *testing.T) {
 // V22 — Builder empty text produces only header + cut
 func TestV22_BuilderEmptyText(t *testing.T) {
 	data := NewBuilder().Cut().Bytes()
-	// min: 2 (ESCInit) + 3 (CharSet) + 4 (GSFullCut) = 9 bytes
-	if len(data) < 9 {
+	// min: 2 (ESCInit) + 3 (CharSet) + 3 (GSFullCut) = 8 bytes
+	if len(data) < 8 {
 		t.Errorf("V22: Builder with no text too small: %d bytes", len(data))
 	}
 }

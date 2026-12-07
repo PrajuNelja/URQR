@@ -95,9 +95,9 @@ func ESCLineFeed(lines uint8) []byte {
 	return []byte{ESC, 0x64, lines}
 }
 
-// GSFullCut returns GS V A 0 — full paper cut.
+// GSFullCut returns GS V 0 — full paper cut.
 func GSFullCut() []byte {
-	return []byte{GS, 0x56, 0x41, 0x00}
+	return []byte{GS, 0x56, 0x00}
 }
 
 // ESCCashDrawerPulse opens a drawer connected to the printer's pin 2.

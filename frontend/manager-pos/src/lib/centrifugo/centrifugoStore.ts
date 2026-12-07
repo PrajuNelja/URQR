@@ -28,6 +28,8 @@ export interface CentrifugoState {
   clearOrders: () => void;
 }
 
+const MAX_STORED_ORDERS = 100;
+
 export const useCentrifugoStore = create<CentrifugoState>((set) => ({
   status: "disconnected",
   orders: [],
@@ -41,7 +43,7 @@ export const useCentrifugoStore = create<CentrifugoState>((set) => ({
 
   handleOrderCreated: (order) =>
     set((state) => ({
-      orders: [order, ...state.orders],
+      orders: [order, ...state.orders].slice(0, MAX_STORED_ORDERS),
       lastOrder: order,
       lastOrderPaid:
         order.eventType === "order.paid" ? order : state.lastOrderPaid,

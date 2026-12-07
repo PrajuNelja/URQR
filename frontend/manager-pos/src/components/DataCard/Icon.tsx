@@ -1,13 +1,31 @@
 // src/components/DataCard/Icon.tsx
 // Lucide-react wrapper with consistent sizing & safe fallback.
 
-import * as LucideIcons from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import {
+  Download,
+  Eye,
+  IndianRupee,
+  Search,
+  ShoppingBag,
+  TrendingUp,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import type { IconProps } from "./DataCard.types";
 import { ICON_SIZES, ICON_DEFAULT_STROKE } from "./DataCard.config";
 
+const LUCIDE_ICON_MAP: Record<string, LucideIcon> = {
+  Download,
+  Eye,
+  IndianRupee,
+  Search,
+  ShoppingBag,
+  TrendingUp,
+  X,
+};
+
 /**
- * Icon — renders a lucide-react icon by name.
+ * Icon — renders a lucide-react icon by name using explicit tree-shakeable imports.
  *
  * <Icon name="Eye" />
  * <Icon name="IndianRupee" size="lg" />
@@ -20,9 +38,7 @@ export const Icon = ({
   strokeWidth = ICON_DEFAULT_STROKE,
   color,
 }: IconProps) => {
-  const LucideComponent = (
-    LucideIcons as unknown as Record<string, LucideIcon>
-  )[name];
+  const LucideComponent = LUCIDE_ICON_MAP[name];
 
   if (!LucideComponent) {
     if (import.meta.env?.DEV) {

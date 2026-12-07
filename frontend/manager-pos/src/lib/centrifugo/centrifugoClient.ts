@@ -133,6 +133,8 @@ export class CentrifugoClientManager {
   private recoveryInFlight: Promise<void> | null = null;
   private proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private subRecoveryAttempts: Map<string, number> = new Map();
+  private seenEventIds: Set<string> = new Set();
+  private static readonly MAX_SEEN_EVENT_IDS = 500;
 
   constructor(config: CentrifugoConfig = {}) {
     this.config = {
@@ -305,6 +307,7 @@ export class CentrifugoClientManager {
     this.clearProactiveRefreshTimer();
     this.unauthorizedRecoveryAttempts = 0;
     this.subRecoveryAttempts.clear();
+    this.seenEventIds.clear();
 
     if (this.client) {
       this.subscriptions.forEach((sub) => {
@@ -401,12 +404,28 @@ export class CentrifugoClientManager {
     });
   }
 
+  private isDuplicateEvent(eventId?: string): boolean {
+    if (!eventId) return false;
+    if (this.seenEventIds.has(eventId)) {
+      return true;
+    }
+    if (this.seenEventIds.size >= CentrifugoClientManager.MAX_SEEN_EVENT_IDS) {
+      const oldest = this.seenEventIds.values().next().value;
+      if (oldest !== undefined) {
+        this.seenEventIds.delete(oldest);
+      }
+    }
+    this.seenEventIds.add(eventId);
+    return false;
+  }
+
   public handleCatalogPublication(
     data: unknown,
     onCatalogUpdated?: (event: CatalogUpdatedEvent) => void,
   ): CatalogUpdatedEvent | null {
     const envelope = unwrapTenantEnvelope(data);
     if (!envelope) return null;
+    if (this.isDuplicateEvent(envelope.eventId)) return null;
 
     if (envelope.eventType && envelope.eventType.toLowerCase() !== "catalog.updated") {
       return null;
@@ -429,6 +448,7 @@ export class CentrifugoClientManager {
   ): OrderCreatedEvent | null {
     const envelope = unwrapTenantEnvelope(data);
     if (!envelope) return null;
+    if (this.isDuplicateEvent(envelope.eventId)) return null;
 
     const { raw, payload, eventType } = envelope;
     const normalizedType = eventType?.toLowerCase();
@@ -497,13 +517,7 @@ export class CentrifugoClientManager {
       ...(reason ? { reason } : {}),
     };
 
-    // Update global store
-    useCentrifugoStore.getState().handleOrderCreated(event);
-
-    // Call custom handler if provided
-    onOrder?.(event);
-
-    // Trigger instant visual toast notification
+    // Trigger instant visual toast notification before heavy store/subscriber re-renders
     const displayNum = event.orderNumber || event.orderId.slice(-6);
     const tableInfo = event.tableNumber ? ` (Table ${event.tableNumber})` : "";
     let toastMsg = `New Order #${displayNum}${tableInfo} • ₹${event.totalAmount.toFixed(2)}`;
@@ -521,6 +535,12 @@ export class CentrifugoClientManager {
     if (this.onToastHandler) {
       this.onToastHandler(toastMsg, toastType);
     }
+
+    // Update global store
+    useCentrifugoStore.getState().handleOrderCreated(event);
+
+    // Call custom handler if provided
+    onOrder?.(event);
 
     return event;
   }

@@ -5,6 +5,8 @@ package ws
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -229,7 +231,7 @@ func TestWebSocketServer_EndToEnd(t *testing.T) {
 	}
 
 	// 6. Verify mock printer received full paper cut
-	cutBytes := []byte{0x1D, 0x56, 0x41, 0x00}
+	cutBytes := []byte{0x1D, 0x56, 0x00}
 	if !strings.Contains(string(mock.sentBytes), string(cutBytes)) {
 		t.Errorf("Mock printer data does not contain GSFullCut")
 	}
@@ -368,6 +370,38 @@ func TestWebSocketServer_CashUPICardDrawerBytes(t *testing.T) {
 					gotDrawer,
 					tc.wantDrawer,
 				)
+			}
+		})
+	}
+}
+
+func TestIsAllowedWSOrigin(t *testing.T) {
+	tests := []struct {
+		name   string
+		origin string
+		want   bool
+	}{
+		{name: "empty origin (native/non-browser)", origin: "", want: true},
+		{name: "localhost vite dev", origin: "http://localhost:5173", want: true},
+		{name: "localhost vite preview", origin: "http://localhost:4173", want: true},
+		{name: "127.0.0.1 loopback", origin: "http://127.0.0.1:5173", want: true},
+		{name: "ipv6 loopback", origin: "http://[::1]:5173", want: true},
+		{name: "tauri scheme", origin: "tauri://localhost", want: true},
+		{name: "tauri.localhost https", origin: "https://tauri.localhost", want: true},
+		{name: "external domain rejected", origin: "https://evil.com", want: false},
+		{name: "lan ip rejected", origin: "http://192.168.1.50:5173", want: false},
+		{name: "subdomain spoofing rejected", origin: "http://localhost.evil.com", want: false},
+		{name: "malformed origin rejected", origin: "://bad-url", want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/ws", nil)
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			if got := isAllowedWSOrigin(req); got != tc.want {
+				t.Errorf("isAllowedWSOrigin(%q) = %t, want %t", tc.origin, got, tc.want)
 			}
 		})
 	}

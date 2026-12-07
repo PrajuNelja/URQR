@@ -45,6 +45,9 @@ type Heartbeat struct {
 // NewHeartbeat constructs a Heartbeat, establishes the initial connection, and
 // starts the background keep-alive goroutine.
 func NewHeartbeat(dial DialFunc, logger *log.Logger) (*Heartbeat, error) {
+	if logger == nil {
+		logger = log.Default()
+	}
 	conn, err := dial()
 	if err != nil {
 		return nil, err
@@ -64,8 +67,9 @@ func NewHeartbeat(dial DialFunc, logger *log.Logger) (*Heartbeat, error) {
 func (h *Heartbeat) Send(data []byte) (time.Duration, error) {
 	h.mu.RLock()
 	c := h.conn
+	stopped := h.stopped
 	h.mu.RUnlock()
-	if c == nil {
+	if stopped || c == nil {
 		return 0, errors.New("printer disconnected")
 	}
 	elapsed, err := c.Send(data)
@@ -127,6 +131,11 @@ func (h *Heartbeat) loop() {
 					continue
 				}
 				h.mu.Lock()
+				if h.stopped {
+					h.mu.Unlock()
+					_ = newConn.Close()
+					return
+				}
 				h.conn = newConn
 				h.mu.Unlock()
 				delay = reconnectBaseDelay
