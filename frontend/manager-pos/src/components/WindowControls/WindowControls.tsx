@@ -36,10 +36,12 @@ function WindowControls() {
       .isFullscreen()
       .then(setIsFullscreen)
       .catch((error: unknown) => {
-        console.error(
-          "Could not read Tauri window state",
-          error
-        );
+        if (import.meta.env.DEV) {
+          console.error(
+            "Could not read Tauri window state",
+            error
+          );
+        }
       });
 
     return unsubscribeStatus;
@@ -58,10 +60,12 @@ function WindowControls() {
     try {
       await action();
     } catch (error) {
-      console.error(
-        `Could not ${actionName} the Tauri window`,
-        error
-      );
+      if (import.meta.env.DEV) {
+        console.error(
+          `Could not ${actionName} the Tauri window`,
+          error
+        );
+      }
     }
   };
 
@@ -76,10 +80,12 @@ function WindowControls() {
 
       setIsFullscreen(nextFullscreen);
     } catch (error) {
-      console.error(
-        "Could not toggle Tauri fullscreen mode",
-        error
-      );
+      if (import.meta.env.DEV) {
+        console.error(
+          "Could not toggle Tauri fullscreen mode",
+          error
+        );
+      }
     }
   };
 

@@ -175,7 +175,9 @@ export const useBilling = () => {
       pendingReceipt.current = null;
       return mapped;
     } catch (cause) {
-      console.error("[RECEIPT] Confirmed payment; receipt retrieval failed", cause);
+      if (import.meta.env.DEV) {
+        console.error("[RECEIPT] Confirmed payment; receipt retrieval failed", cause);
+      }
       setReceiptError(`Payment confirmed (${pending.orderNumber}). Receipt unavailable. Retry View Receipt; do not pay again.`);
       return null;
     } finally {

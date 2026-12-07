@@ -28,7 +28,9 @@ export function decodeJWT(token: string): JwtPayload | null {
     );
     return JSON.parse(jsonPayload) as JwtPayload;
   } catch (error) {
-    console.error("Failed to decode JWT", error);
+    if (import.meta.env.DEV) {
+      console.error("Failed to decode JWT", error);
+    }
     return null;
   }
 }

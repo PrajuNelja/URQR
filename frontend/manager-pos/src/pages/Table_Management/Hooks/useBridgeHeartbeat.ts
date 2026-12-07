@@ -28,7 +28,9 @@ export function useBridgeHeartbeat(autoConnect = true) {
           window.location.hostname === "127.0.0.1");
       if (isTauriRuntime() || isLocalBrowser) {
         void bridgeClient.connect().catch((error: unknown) => {
-          console.error("Could not connect to the local URQR Bridge", error);
+          if (import.meta.env.DEV) {
+            console.error("Could not connect to the local URQR Bridge", error);
+          }
         });
       }
     }
@@ -52,7 +54,9 @@ export function useBridgeHeartbeat(autoConnect = true) {
   const reconnect = () => {
     bridgeClient.disconnect();
     void bridgeClient.connect().catch((error: unknown) => {
-      console.error("Could not reconnect to the local URQR Bridge", error);
+      if (import.meta.env.DEV) {
+        console.error("Could not reconnect to the local URQR Bridge", error);
+      }
     });
   };
 

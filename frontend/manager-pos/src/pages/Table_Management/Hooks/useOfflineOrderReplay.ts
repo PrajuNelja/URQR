@@ -112,7 +112,9 @@ export function useOfflineOrderReplay(storeId: string | null, tenantId: string |
           }
         });
       } catch (error) {
-        console.error("[OFFLINE REPLAY] Queue processing failed", error);
+        if (import.meta.env.DEV) {
+          console.error("[OFFLINE REPLAY] Queue processing failed", error);
+        }
       }
     };
     const trigger = () => { void run(); };

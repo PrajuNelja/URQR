@@ -62,10 +62,12 @@ export function BillingCatalog({
 
       // Cart update should happen after successful API response
     } catch (error) {
-      console.error(
-        `Failed to add product ${dishId} to cart:`,
-        error
-      );
+      if (import.meta.env.DEV) {
+        console.error(
+          `Failed to add product ${dishId} to cart:`,
+          error
+        );
+      }
 
       // Request failed. User can try adding again.
     } finally {

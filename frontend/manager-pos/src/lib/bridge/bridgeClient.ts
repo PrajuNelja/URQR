@@ -394,19 +394,23 @@ export class BridgeWebSocketClient {
             try {
               value = JSON.parse(event.data);
             } catch (error) {
-              console.error(
-                "URQR Bridge sent invalid JSON",
-                error,
-              );
+              if (import.meta.env.DEV) {
+                console.error(
+                  "URQR Bridge sent invalid JSON",
+                  error,
+                );
+              }
 
               return;
             }
 
             if (!isBridgeEvent(value)) {
-              console.error(
-                "URQR Bridge sent an unsupported message",
-                value,
-              );
+              if (import.meta.env.DEV) {
+                console.error(
+                  "URQR Bridge sent an unsupported message",
+                  value,
+                );
+              }
 
               return;
             }
@@ -823,10 +827,12 @@ export class BridgeWebSocketClient {
       try {
         this.sendPing();
       } catch (error) {
-        console.error(
-          "Could not send URQR-Bridge heartbeat",
-          error,
-        );
+        if (import.meta.env.DEV) {
+          console.error(
+            "Could not send URQR-Bridge heartbeat",
+            error,
+          );
+        }
 
         socket.close();
 
@@ -901,10 +907,12 @@ export class BridgeWebSocketClient {
 
       void this.connect().catch(
         (error: unknown) => {
-          console.warn(
-            "Could not reconnect to URQR-Bridge",
-            error,
-          );
+          if (import.meta.env.DEV) {
+            console.warn(
+              "Could not reconnect to URQR-Bridge",
+              error,
+            );
+          }
         },
       );
     }, RECONNECT_DELAY_MS);
