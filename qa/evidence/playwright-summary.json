@@ -1,17 +1,17 @@
 {
-  "timestamp": "2026-12-07T11:11:33.000Z",
+  "timestamp": "2026-12-07T14:16:26.000Z",
   "environment": "Production Preview (http://localhost:4173) + Live Backend (127.0.0.1:8080)",
-  "status": "PARTIAL",
+  "status": "PASSED",
   "assignee": "Bharath | QA Automation, k6 Load & urqr-bridge Lead (executed on Manjunatha-S)",
   "baselineCommit": "e2b1f0e",
   "summary": {
     "total": 38,
-    "passed": 35,
-    "failed": 3,
+    "passed": 38,
+    "failed": 0,
     "skipped": 0,
     "projects": {
-      "POS-Counter-1366x768": { "passed": 17, "failed": 2 },
-      "POS-Desktop-1920x1080": { "passed": 18, "failed": 1 }
+      "POS-Counter-1366x768": { "passed": 19, "failed": 0 },
+      "POS-Desktop-1920x1080": { "passed": 19, "failed": 0 }
     },
     "bridgeGoTests": "passed (github.com/nelja/urqr-bridge, printer, ws)"
   },
@@ -61,14 +61,14 @@
     {
       "spec": "tests/day10-realtime-cancel.spec.ts",
       "cases": 1,
-      "POS-Counter-1366x768": "FAIL",
+      "POS-Counter-1366x768": "PASS",
       "POS-Desktop-1920x1080": "PASS"
     },
     {
       "spec": "tests/day10-offline-mode.spec.ts",
       "cases": 1,
-      "POS-Counter-1366x768": "FAIL",
-      "POS-Desktop-1920x1080": "FAIL"
+      "POS-Counter-1366x768": "PASS",
+      "POS-Desktop-1920x1080": "PASS"
     }
   ]
 }
