@@ -1,0 +1,91 @@
+package com.nelja.urqr.kitchen;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.nelja.urqr.auth.security.CurrentHotel;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+class KitchenControllerTest {
+
+    private static final String HOTEL_ID = "hotel-controller-test";
+    private static final String COOK_ID = "cook-controller-test";
+
+    private KitchenService kitchen;
+    private CurrentHotel currentHotel;
+    private KitchenController controller;
+    private Jwt jwt;
+
+    @BeforeEach
+    void setUp() {
+        kitchen = mock(KitchenService.class);
+        currentHotel = mock(CurrentHotel.class);
+        controller = new KitchenController(kitchen, currentHotel);
+        jwt = Jwt.withTokenValue("unit-test-token")
+                .header("alg", "none")
+                .subject(COOK_ID)
+                .claim("hotel_id", HOTEL_ID)
+                .claim("uid", COOK_ID)
+                .build();
+        when(currentHotel.hotelId(jwt)).thenReturn(HOTEL_ID);
+        when(currentHotel.userId(jwt)).thenReturn(COOK_ID);
+    }
+
+    @Test
+    void listUsesAuthenticatedHotelAndReturnsKitchenTickets() {
+        KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
+        when(kitchen.list(HOTEL_ID)).thenReturn(List.of(ticket));
+
+        List<KitchenOrderTicketDto> result = controller.list(jwt);
+
+        assertEquals(List.of(ticket), result);
+        verify(kitchen).list(HOTEL_ID);
+    }
+
+    @Test
+    void updateUsesAuthenticatedHotelAndCookIdentity() {
+        KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.PREPARING);
+        when(kitchen.updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.PREPARING)).thenReturn(ticket);
+
+        KitchenOrderTicketDto result = controller.updateStatus(jwt, "order-1",
+                new UpdateKitchenStatusRequest(KitchenStatus.PREPARING));
+
+        assertSame(ticket, result);
+        verify(kitchen).updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.PREPARING);
+    }
+
+    @Test
+    void endpointsRetainSwaggerPathsAndRoleRequirements() throws ReflectiveOperationException {
+        assertEquals("/api/v1/kitchen/orders", KitchenController.class
+                .getAnnotation(RequestMapping.class).value()[0]);
+        assertEquals("bearerAuth", KitchenController.class
+                .getAnnotation(SecurityRequirement.class).name());
+        assertEquals("hasAnyRole('MANAGER','COOK')", KitchenController.class
+                .getMethod("list", Jwt.class).getAnnotation(PreAuthorize.class).value());
+        assertEquals("hasRole('COOK')", KitchenController.class
+                .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
+                .getAnnotation(PreAuthorize.class).value());
+        assertEquals(0, KitchenController.class.getMethod("list", Jwt.class).getAnnotation(GetMapping.class).value().length);
+        assertEquals("/{orderId}/status", KitchenController.class
+                .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
+                .getAnnotation(PatchMapping.class).value()[0]);
+    }
+
+    private static KitchenOrderTicketDto ticket(String id, KitchenStatus status) {
+        return new KitchenOrderTicketDto(id, "ORD-TEST-1",
+                List.of(new KitchenOrderItemDto("Test meal", 2)), null, status,
+                Instant.parse("2026-12-08T09:00:00Z"), Instant.parse("2026-12-08T09:01:00Z"));
+    }
+}
