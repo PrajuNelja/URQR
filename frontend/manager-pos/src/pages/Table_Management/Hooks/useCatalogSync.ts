@@ -37,7 +37,9 @@ export async function invalidateCatalogSync(
     try {
       await clearCatalog(storeId);
     } catch (error) {
-      console.error("[CATALOG SYNC] Failed to clear IndexedDB cache", error);
+      if (import.meta.env.DEV) {
+        console.error("[CATALOG SYNC] Failed to clear IndexedDB cache", error);
+      }
     }
   }
   await Promise.all([
@@ -209,10 +211,12 @@ export function useCatalogSync() {
             `[CATALOG SYNC] Saved ${products.length} fresh products for ${storeId}`
           );
         } catch (error) {
-          console.error(
-            "[CATALOG SYNC] IndexedDB write failed",
-            error
-          );
+          if (import.meta.env.DEV) {
+            console.error(
+              "[CATALOG SYNC] IndexedDB write failed",
+              error
+            );
+          }
         }
 
         return products;

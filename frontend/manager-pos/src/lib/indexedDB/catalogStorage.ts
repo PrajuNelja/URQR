@@ -43,7 +43,7 @@ export async function saveCatalog<T>(
   const db = await getPosDatabase();
   const capped = capCatalogProducts(products, MAX_CATALOG_ITEMS);
 
-  if (products.length > MAX_CATALOG_ITEMS) {
+  if (products.length > MAX_CATALOG_ITEMS && import.meta.env.DEV) {
     console.warn(
       `[IndexedDB] Capped catalog for ${storeId} from ${products.length} to ${MAX_CATALOG_ITEMS} items`,
     );

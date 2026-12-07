@@ -40,7 +40,7 @@ function App() {
         }
       })
       .catch((error: unknown) => {
-        if (active) {
+        if (active && import.meta.env.DEV) {
           console.warn("Could not connect to the local URQR Bridge", error);
         }
       });
@@ -118,7 +118,9 @@ function AppContent() {
 
       return () => clearInterval(interval);
     } catch (err) {
-      console.error("Failed to parse JWT for session timeout", err);
+      if (import.meta.env.DEV) {
+        console.error("Failed to parse JWT for session timeout", err);
+      }
     }
   }, [accessToken]);
 

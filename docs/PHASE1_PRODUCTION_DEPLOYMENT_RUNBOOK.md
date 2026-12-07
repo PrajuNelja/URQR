@@ -157,7 +157,7 @@ Start services strictly in this sequence:
 ## 5. Day 13 Hardening Snapshot (`Manjunatha-S` + `Bharath`)
 
 - **Frontend Bundle Optimization:** Replaced wildcard `lucide-react` import in `frontend/manager-pos/src/components/DataCard/Icon.tsx` with explicit imports (`vendor-icons` chunk reduced from `868.91 kB` to `26.34 kB` / `9.60 kB` gzip).
-- **Centrifugo Realtime Hardening:** Added bounded `eventId` deduplication (`MAX_SEEN_EVENT_IDS = 500`) in `centrifugoClient.ts`, prioritized `onToastHandler` before store subscriber updates, and capped stored orders (`MAX_STORED_ORDERS = 100`) in `centrifugoStore.ts`.
+- **Centrifugo Realtime Hardening:** Added bounded `eventId` deduplication (`MAX_SEEN_EVENT_IDS = 500`) in `centrifugoClient.ts`, prioritized `onToastHandler` before store subscriber updates, and capped stored orders (`MAX_STORED_ORDERS = 100`) in `centrifugoStore.ts`. Verified live 2-tab delivery on `:4173` preview + Docker `:8080` (`OUTBOX_ENABLED=true`) + Centrifugo `:8000`: toast (`New Order #ORD-GRA202612070003 • ₹63.00`) delivered in **`626 ms`** end-to-end from `POST /api/v1/orders 201` (with `0` application console errors/warnings).
 - **`urqr-bridge` Go Hardening:** Replaced `logger.Fatalf` in HTTP server goroutine with graceful `wsServer.Stop` + `httpServer.Shutdown`, removed dead `webSocketHandler`, updated `GSFullCut()` to `GS V 0x00` (`{0x1D, 0x56, 0x00}`), kept `5ms` TCP write deadline, added `nil` logger / `stopped` lock guards in `heartbeat.go`, removed the `2.5%` GST fallback in `template.go`, and added `TestIsAllowedWSOrigin` in `ws/ws_test.go`.
 - **Playwright Desktop Viewport:** `POS-Desktop-1920x1080` (`1920x1080`, `hasTouch: true`) configured alongside `POS-Counter-1366x768` in `playwright.config.ts`.
 

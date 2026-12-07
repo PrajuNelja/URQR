@@ -61,7 +61,9 @@ export function NetworkBanner({
         });
       } catch (error) {
         if (cancelled) return;
-        console.error("[NETWORK BANNER] Unable to read offline orders:", error);
+        if (import.meta.env.DEV) {
+          console.error("[NETWORK BANNER] Unable to read offline orders:", error);
+        }
         setQueueStatus({
           storeId,
           pending: 0,
