@@ -1,0 +1,99 @@
+# Prajval Backend Work Summary
+
+**Prepared:** 2026-12-07  
+**Scope:** Backend fixes and API behavior recorded for the Prajval work in this repository.  
+**Project:** `..`
+
+This document summarizes the backend implementation work and the API routes it affects. It contains no credentials or live tokens.
+
+## Work completed
+
+### Authentication and refresh-token rotation
+
+- Hotel staff login issues a refresh token and expiry for the supported roles: `MANAGER`, `CASHIER`, `COOK`, and `WAITER`.
+- Refresh validates the active hotel, active staff account, and current supported role. It consumes the presented refresh token and returns a new access/refresh token pair, preventing reuse of the old refresh token.
+- Logout revokes the staff member's active tokens and invalidates cached authorization state.
+- A staff member who logged in before this change and received no refresh token must log in again to obtain one.
+
+### Realtime channel permissions
+
+- Realtime role names are normalized, including `ROLE_` prefixes. When an older caller omits the role, the service retains its cashier-compatible default.
+- Managers and cashiers receive order and catalog subscriptions. Managers and cooks receive kitchen subscriptions.
+- A cook therefore gets a kitchen subscription; order and catalog subscription fields are null by design. A waiter can authenticate but is not currently eligible for `/api/v1/realtime/token`.
+
+### Kitchen access and response shape
+
+- The kitchen ticket DTO uses `id` for its order identifier.
+- Managers can read the kitchen overview. Only cooks can update kitchen order status.
+
+### Order cancellation tests and audit behavior
+
+- `PosOrderServiceTest` supplies a mocked `JdbcTemplate` for cancellation cases that query the locked kitchen status. This addresses the null `jdbc` dependency in the affected test setup.
+- Cancellation records an `ORDER_CANCELLED` audit event and an order-status outbox event. The cancel route is manager-only; repeated cancellation is rejected by the service's state checks.
+
+### Daily sales tax fields
+
+- The daily sales report includes `totalTaxCollected`, `cgst`, `sgst`, and `vat`, alongside payment totals, payment-method breakdown, cancellations, and refunds.
+- The report uses the hotel's configured timezone and business-day cutoff.
+
+## Relevant API endpoints
+
+All protected routes require `Authorization: Bearer <access-token>`. Login, refresh, and branding are public routes.
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `POST /api/v1/auth/login` | Public | Authenticate hotel staff and return an access token plus a refresh token for supported staff roles. |
+| `POST /api/v1/auth/refresh` | Public; valid refresh token required | Rotate a one-time refresh token and issue a new token pair. |
+| `POST /api/v1/auth/logout` | Authenticated staff | Revoke the staff member's active tokens; may include the refresh token in the request body. |
+| `GET /api/v1/auth/branding?username={username}` | Public | Resolve hotel branding for a username when exactly one active account matches. |
+| `GET /api/v1/realtime/token` | Manager, cashier, or cook | Issue a short-lived Centrifugo connection token and role-scoped channel subscriptions. |
+| `POST /api/v1/orders` | Manager or cashier | Create an order. Send an `Idempotency-Key` header for safe retries. |
+| `GET /api/v1/orders` | Manager or cashier | List tenant-scoped orders with optional status/time filters and pagination. |
+| `GET /api/v1/orders/{id}` | Manager or cashier | Read one tenant-scoped order. |
+| `PATCH /api/v1/orders/{id}` | Manager or cashier | Update an order's items. |
+| `POST /api/v1/orders/{id}/cancel` | Manager | Cancel an order with a reason and, when needed, refund confirmation. |
+| `GET /api/v1/orders/{id}/bill` | Manager or cashier | Read the order bill. |
+| `GET /api/v1/kitchen/orders` | Manager or cook | Read the kitchen overview. |
+| `PATCH /api/v1/kitchen/orders/{orderId}/status` | Cook | Update a kitchen ticket's status. |
+| `GET /api/v1/reports/daily-sales?date=YYYY-MM-DD` | Manager | Read daily sales, payment breakdown, refunds, and tax totals for the business date. |
+| `GET /api/v1/audit` | Manager | Read the hotel's paginated audit history. |
+
+## Verification status
+
+- A full Maven run completed successfully earlier in this work: **163 tests, 0 failures, 0 errors, 0 skipped**. That run preceded the later change that expanded refresh-token issuance and rotation to cashier, cook, and waiter roles.
+- The existing cashier login test expectation was updated for the new behavior. The full Maven suite has not been rerun after that refresh-token change. The later Day 1 integration run below does not include `AuthControllerTest`.
+- Backend-only files were targeted for these changes; no frontend files were intentionally edited as part of this work.
+
+## Day 1 incomplete tasks — completed 2026-12-07
+
+### Prajval branch sync
+
+- Fetched `origin/develop`. The requested baseline `ae9a7e4` is an ancestor of the fetched branch, which had advanced to `96d9465`.
+- Fast-forwarded local `Prajval` from `dbebe6b` to `96d9465`; no merge commit was created.
+- After the sync, local `Prajval` and `origin/develop` both pointed to `96d9465`. Local `Prajval` was 37 commits ahead of `origin/Prajval`; this sync was not pushed.
+
+### Testcontainers and Flyway V22 verification
+
+Docker Desktop was started. The Compose Postgres service (`postgres:18.7-alpine`) was healthy on `127.0.0.1:5433`. Ran the requested Maven classes with Docker/Testcontainers enabled:
+
+```powershell
+.\mvnw.cmd '-Dmaven.repo.local=C:\Users\CMIT\.m2\repository' -B '-Dtest=UrqrServerApplicationTests,RlsAndAtomicityIntegrationTest,MenuCatalogCacheIntegrationTest' '-DforkCount=0' test
+```
+
+| Test class | Run | Failures | Errors | Skipped |
+|---|---:|---:|---:|---:|
+| `UrqrServerApplicationTests` | 15 | 0 | 0 | 0 |
+| `RlsAndAtomicityIntegrationTest` | 4 | 0 | 0 | 0 |
+| `MenuCatalogCacheIntegrationTest` | 3 | 0 | 0 | 0 |
+| **Total** | **22** | **0** | **0** | **0** |
+
+Maven reported `BUILD SUCCESS` in 3:03. The checklist estimated 23 tests, while the three selected classes currently contain 22; all 22 ran with no skips. Testcontainers used PostgreSQL 18.7 and Flyway validated 22 migrations, applying V22 (`add kitchen status`) successfully. A read-only query of the Compose Postgres `flyway_schema_history` also confirmed version 22, `V22__add_kitchen_status.sql`, was installed.
+
+**Result:** The branch sync and requested Testcontainers/Flyway verification passed locally. No push was performed.
+
+## Related execution reports
+
+- [Stage 2 execution report](STAGE2_EXECUTION_REPORT.md)
+- [Stages 3 and 4 execution report](STAGE3_STAGE4_EXECUTION_REPORT.md)
+- [API endpoint guide](API_ENDPOINTS_GUIDE.pdf)
+
