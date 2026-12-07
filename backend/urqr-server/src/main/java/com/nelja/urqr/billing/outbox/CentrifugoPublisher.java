@@ -97,8 +97,10 @@ public class CentrifugoPublisher {
     }
 
     private static String channel(OutboxTransactionService.PendingEvent event) {
-        return "catalog.updated".equals(publicEventType(event.eventType()))
-                ? CentrifugoChannels.catalog(event.hotelId()) : CentrifugoChannels.orders(event.hotelId());
+        String eventType = publicEventType(event.eventType());
+        if ("catalog.updated".equals(eventType)) return CentrifugoChannels.catalog(event.hotelId());
+        if (eventType.startsWith("kitchen.")) return CentrifugoChannels.kitchen(event.hotelId());
+        return CentrifugoChannels.orders(event.hotelId());
     }
 
     /** Maps persisted legacy event names to the stable wire names consumed by POS subscribers. */
@@ -110,6 +112,9 @@ public class CentrifugoPublisher {
             case "CATALOG_UPDATED" -> "catalog.updated";
             case "ORDER_UPDATED" -> "order.updated";
             case "PAYMENT_RECORDED" -> "payment.recorded";
+            case "KITCHEN_ORDER_CREATED" -> "kitchen.order_created";
+            case "KITCHEN_ORDER_CANCELLED" -> "kitchen.order_cancelled";
+            case "KITCHEN_STATUS_CHANGED" -> "kitchen.status_changed";
             default -> eventType.toLowerCase(Locale.ROOT).replace('_', '.');
         };
     }

@@ -49,6 +49,10 @@ public class CentrifugoTokenService {
     }
 
     public TokenPair issueOrderCredentials(String hotelId, String userId) {
+        return issueCredentials(hotelId, userId, "CASHIER");
+    }
+
+    public TokenPair issueCredentials(String hotelId, String userId, String role) {
         if (hotelId == null || userId == null) {
             throw new IllegalArgumentException("Hotel and user IDs are required for realtime credentials");
         }
@@ -61,8 +65,11 @@ public class CentrifugoTokenService {
         Instant issuedAt = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         Instant expiresAt = issuedAt.plus(tokenTtl);
         String subject = userId;
-        String ordersChannel = CentrifugoChannels.orders(hotelId);
-        String catalogChannel = CentrifugoChannels.catalog(hotelId);
+        boolean orderAccess = "MANAGER".equals(role) || "CASHIER".equals(role);
+        boolean kitchenAccess = "MANAGER".equals(role) || "COOK".equals(role);
+        String ordersChannel = orderAccess ? CentrifugoChannels.orders(hotelId) : null;
+        String catalogChannel = orderAccess ? CentrifugoChannels.catalog(hotelId) : null;
+        String kitchenChannel = kitchenAccess ? CentrifugoChannels.kitchen(hotelId) : null;
 
         Map<String, Object> connectionClaims = new LinkedHashMap<>();
         connectionClaims.put("sub", subject);
@@ -71,8 +78,12 @@ public class CentrifugoTokenService {
         connectionClaims.put("exp", expiresAt.getEpochSecond());
 
         return new TokenPair(sign(connectionClaims, secret),
-                signSubscription(subject, ordersChannel, issuedAt, expiresAt, secret), ordersChannel,
-                signSubscription(subject, catalogChannel, issuedAt, expiresAt, secret), catalogChannel, expiresAt);
+                ordersChannel == null ? null : signSubscription(subject, ordersChannel, issuedAt, expiresAt, secret),
+                ordersChannel,
+                catalogChannel == null ? null : signSubscription(subject, catalogChannel, issuedAt, expiresAt, secret),
+                catalogChannel,
+                kitchenChannel == null ? null : signSubscription(subject, kitchenChannel, issuedAt, expiresAt, secret),
+                kitchenChannel, expiresAt);
     }
 
     public static String ordersChannel(String hotelId) {
@@ -82,6 +93,10 @@ public class CentrifugoTokenService {
 
     public static String catalogChannel(String hotelId) {
         return CentrifugoChannels.catalog(hotelId);
+    }
+
+    public static String kitchenChannel(String hotelId) {
+        return CentrifugoChannels.kitchen(hotelId);
     }
 
     private String signSubscription(String subject, String channel, Instant issuedAt, Instant expiresAt,
@@ -110,5 +125,6 @@ public class CentrifugoTokenService {
     }
 
     public record TokenPair(String connectionToken, String subscriptionToken, String channel,
-            String catalogSubscriptionToken, String catalogChannel, Instant expiresAt) { }
+            String catalogSubscriptionToken, String catalogChannel, String kitchenSubscriptionToken,
+            String kitchenChannel, Instant expiresAt) { }
 }
