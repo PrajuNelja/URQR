@@ -410,7 +410,7 @@ class UrqrServerApplicationTests {
         String firstOrder = createKitchenTestOrder(managerAuth, itemId, "kitchen-first-" + suffix);
         mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", managerAuth))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].orderId").value(firstOrder))
+                .andExpect(jsonPath("$[0].id").value(firstOrder))
                 .andExpect(jsonPath("$[0].kitchenStatus").value("QUEUED"));
         mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
                         .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
@@ -418,7 +418,7 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", cookAuth))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].orderId").value(firstOrder))
+                .andExpect(jsonPath("$[0].id").value(firstOrder))
                 .andExpect(jsonPath("$[0].kitchenStatus").value("QUEUED"))
                 .andExpect(jsonPath("$[0].orderNumber").isNotEmpty())
                 .andExpect(jsonPath("$[0].items[0].name").value("Kitchen Tea " + suffix))

@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -65,8 +66,9 @@ public class CentrifugoTokenService {
         Instant issuedAt = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         Instant expiresAt = issuedAt.plus(tokenTtl);
         String subject = userId;
-        boolean orderAccess = "MANAGER".equals(role) || "CASHIER".equals(role);
-        boolean kitchenAccess = "MANAGER".equals(role) || "COOK".equals(role);
+        String normalizedRole = normalizeRole(role);
+        boolean orderAccess = "MANAGER".equals(normalizedRole) || "CASHIER".equals(normalizedRole);
+        boolean kitchenAccess = "MANAGER".equals(normalizedRole) || "COOK".equals(normalizedRole);
         String ordersChannel = orderAccess ? CentrifugoChannels.orders(hotelId) : null;
         String catalogChannel = orderAccess ? CentrifugoChannels.catalog(hotelId) : null;
         String kitchenChannel = kitchenAccess ? CentrifugoChannels.kitchen(hotelId) : null;
@@ -97,6 +99,15 @@ public class CentrifugoTokenService {
 
     public static String kitchenChannel(String hotelId) {
         return CentrifugoChannels.kitchen(hotelId);
+    }
+
+    private static String normalizeRole(String role) {
+        // Older controller callers may not supply a role; keep their historical cashier scope.
+        if (role == null || role.isBlank()) {
+            return "CASHIER";
+        }
+        String normalized = role.trim().toUpperCase(Locale.ROOT);
+        return normalized.startsWith("ROLE_") ? normalized.substring("ROLE_".length()) : normalized;
     }
 
     private String signSubscription(String subject, String channel, Instant issuedAt, Instant expiresAt,

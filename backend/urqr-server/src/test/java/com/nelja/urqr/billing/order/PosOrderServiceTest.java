@@ -39,6 +39,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -59,6 +60,7 @@ class PosOrderServiceTest {
     @Mock private HotelRepository hotels;
     @Mock private AuditService audit;
     @Mock private OutboxWriter outbox;
+    @Mock private JdbcTemplate jdbc;
     @Mock private BusinessIdGenerator ids;
 
     @InjectMocks private PosOrderService service;
