@@ -82,4 +82,53 @@ describe("Phase 2 Day 1: Kitchen Zod Contracts (@urqr/types)", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("supports optional item addons and ticket tableLabel/urgent compatibility fields", () => {
+    const kdsTicket = {
+      id: "ORDGRA202612070002",
+      orderNumber: "ORD-0002",
+      kitchenStatus: "PREPARING",
+      tableLabel: "Table 4",
+      urgent: true,
+      items: [
+        {
+          id: "ITM-1",
+          name: "Masala Dosa",
+          quantity: 1,
+          addons: ["Extra Ghee", "Sambar"],
+        },
+        {
+          name: "Filter Coffee",
+          quantity: 2,
+          addons: null,
+        },
+      ],
+      createdAt: "2026-12-07T05:12:00Z",
+      kitchenUpdatedAt: "2026-12-07T05:14:00Z",
+    };
+
+    expect(KitchenOrderTicketSchema.parse(kdsTicket)).toEqual(kdsTicket);
+
+    expect(
+      KitchenOrderTicketSchema.parse({
+        ...kdsTicket,
+        tableLabel: null,
+        urgent: false,
+      }).tableLabel,
+    ).toBeNull();
+
+    expect(
+      KitchenOrderTicketSchema.safeParse({
+        ...kdsTicket,
+        urgent: "yes",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      KitchenOrderTicketSchema.safeParse({
+        ...kdsTicket,
+        items: [{ name: "Masala Dosa", quantity: 1, addons: [123] }],
+      }).success,
+    ).toBe(false);
+  });
 });
