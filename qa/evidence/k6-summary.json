@@ -1,33 +1,24 @@
 {
-  "timestamp": "2026-12-05T07:23:39.386Z",
-  "environment": "Live Local Backend (127.0.0.1:8080) + Centrifugo (127.0.0.1:8000)",
-  "status": "PASSED",
-  "assignee": "Bharath | QA Automation & Hardware Lead",
   "metrics": {
-    "vus": 50,
-    "http_reqs": { "count": 1000 },
-    "http_req_failed": { "rate": 0, "failures": 0 },
-    "http_req_duration": {
-      "p50": 6.17,
-      "p95": 13.55,
-      "p99": 16.25
+    "http_reqs": {
+      "count": 500
     },
-    "centrifugo_ws": {
-      "connected": 50,
-      "target": 50,
-      "p95": 4.6
+    "http_req_failed": {
+      "rate": 0.6
+    },
+    "http_req_duration": {
+      "p95": 36.98,
+      "p99": 60.89,
+      "avg": 18.91,
+      "min": 4.55,
+      "max": 450.49
     }
   },
   "thresholds": {
-    "p(95)<300": true,
-    "centrifugo_ws_p(95)<500": true,
-    "rate<0.01": true
+    "p(95)<200": true,
+    "rate<0.01": false
   },
-  "endpoints": {
-    "readiness": { "ok": 200, "fail": 0, "p95Ms": 2.69 },
-    "menu_categories": { "ok": 200, "fail": 0, "p95Ms": 9.41 },
-    "menu_items": { "ok": 200, "fail": 0, "p95Ms": 8.96 },
-    "daily_sales": { "ok": 200, "fail": 0, "p95Ms": 15.9 },
-    "realtime_token": { "ok": 200, "fail": 0, "p95Ms": 5.36 }
-  }
+  "timestamp": "2026-12-05T10:09:51.211Z",
+  "status": "FAILED",
+  "assignee": "Bharath | QA Automation & Hardware Lead"
 }
