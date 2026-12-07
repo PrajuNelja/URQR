@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useAuthStore } from "../../../lib/authStore";
+import { fetchKitchenOrders, updateKitchenStatus } from "../kitchenApi";
 import {
   NEXT_KITCHEN_STATUS,
   type KitchenCancelledAlert,
@@ -14,6 +16,8 @@ export interface UseKitchenBoardOptions {
   initialTickets?: KitchenDisplayTicket[];
   initialCancelledAlert?: KitchenCancelledAlert | null;
   tickIntervalMs?: number;
+  enableApi?: boolean;
+  onFetchOrders?: (signal?: AbortSignal) => Promise<KitchenDisplayTicket[]>;
   onUpdateStatus?: (
     ticketId: string,
     nextStatus: KitchenStatus,
@@ -38,14 +42,24 @@ function isConflictError(error: unknown): boolean {
   return false;
 }
 
-function getErrorMessage(error: unknown, orderNumber: string): string {
+function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as Record<string, unknown>;
+  return record.name === "AbortError" || record.name === "CanceledError";
+}
+
+function getErrorMessage(error: unknown, orderNumber?: string): string {
   if (isConflictError(error)) {
-    return `Order #${orderNumber} was updated elsewhere (409 Conflict). Ticket reverted.`;
+    return orderNumber
+      ? `Order #${orderNumber} was updated elsewhere (409 Conflict). Ticket reverted.`
+      : "Order state changed elsewhere (409 Conflict). Please refresh.";
   }
   if (error instanceof Error && error.message.trim()) {
     return error.message;
   }
-  return `Unable to update Order #${orderNumber}. Please try again.`;
+  return orderNumber
+    ? `Unable to update Order #${orderNumber}. Please try again.`
+    : "Unable to load kitchen orders. Please try again.";
 }
 
 function recordBoardEventId(seenSet: Set<string>, eventId?: string): boolean {
@@ -63,23 +77,46 @@ function recordBoardEventId(seenSet: Set<string>, eventId?: string): boolean {
 
 /**
  * Hardened board state hook for Kitchen Display System:
- * - Optimistic kitchen status transitions with 409 Conflict rollback
+ * - Fetches live tickets from `fetchKitchenOrders()` on mount & reconnect when authenticated
+ * - Optimistic transitions via `updateKitchenStatus()` with 409 Conflict rollback
  * - Bounded `eventId` duplicate suppression for realtime events
  * - Mid-prep cancellation alert state & dismissal
  */
 export function useKitchenBoard({
-  initialTickets = [],
+  initialTickets,
   initialCancelledAlert = null,
   tickIntervalMs = 1000,
+  enableApi,
+  onFetchOrders,
   onUpdateStatus,
 }: UseKitchenBoardOptions = {}) {
-  const [tickets, setTickets] =
-    useState<KitchenDisplayTicket[]>(initialTickets);
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const shouldUseLiveApi =
+    enableApi ?? (Boolean(accessToken) && initialTickets === undefined);
+
+  const resolvedFetchOrders = useMemo(
+    () =>
+      onFetchOrders ?? (shouldUseLiveApi ? fetchKitchenOrders : undefined),
+    [onFetchOrders, shouldUseLiveApi],
+  );
+
+  const resolvedUpdateStatus = useMemo(
+    () =>
+      onUpdateStatus ??
+      (enableApi ?? Boolean(accessToken) ? updateKitchenStatus : undefined),
+    [onUpdateStatus, enableApi, accessToken],
+  );
+
+  const [tickets, setTickets] = useState<KitchenDisplayTicket[]>(
+    initialTickets ?? [],
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [isServedDrawerOpen, setIsServedDrawerOpen] = useState(false);
   const [cancelledAlert, setCancelledAlert] =
     useState<KitchenCancelledAlert | null>(initialCancelledAlert);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isFetching, setIsFetching] = useState(false);
+  const [hasInitialLoaded, setHasInitialLoaded] = useState(false);
   const [updatingTicketIds, setUpdatingTicketIds] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -90,6 +127,55 @@ export function useKitchenBoard({
 
   const inFlightRef = useRef<Set<string>>(new Set());
   const seenEventIdsRef = useRef<Set<string>>(new Set());
+
+  const syncTickets = useCallback(
+    async (signal?: AbortSignal): Promise<boolean> => {
+      if (!resolvedFetchOrders) return false;
+      setIsFetching(true);
+      try {
+        const fetched = await resolvedFetchOrders(signal);
+        if (signal?.aborted) return false;
+        setTickets(fetched);
+        setErrorMessage(null);
+        return true;
+      } catch (error) {
+        if (signal?.aborted || isAbortError(error)) {
+          return false;
+        }
+        setErrorMessage(getErrorMessage(error));
+        return false;
+      } finally {
+        if (!signal?.aborted) {
+          setIsFetching(false);
+        }
+      }
+    },
+    [resolvedFetchOrders],
+  );
+
+  useEffect(() => {
+    if (!resolvedFetchOrders) {
+      return;
+    }
+
+    const controller = new AbortController();
+    resolvedFetchOrders(controller.signal)
+      .then((fetched) => {
+        if (controller.signal.aborted) return;
+        setTickets(fetched);
+        setErrorMessage(null);
+        setHasInitialLoaded(true);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted || isAbortError(error)) return;
+        setErrorMessage(getErrorMessage(error));
+        setHasInitialLoaded(true);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [resolvedFetchOrders]);
 
   useEffect(() => {
     const timerId = window.setInterval(() => {
@@ -173,7 +259,7 @@ export function useKitchenBoard({
         ),
       );
 
-      if (!onUpdateStatus) {
+      if (!resolvedUpdateStatus) {
         return true;
       }
 
@@ -183,7 +269,7 @@ export function useKitchenBoard({
       );
 
       try {
-        const persisted = await onUpdateStatus(ticketId, targetStatus);
+        const persisted = await resolvedUpdateStatus(ticketId, targetStatus);
         if (persisted) {
           setTickets((prev) =>
             prev.map((ticket) =>
@@ -206,7 +292,7 @@ export function useKitchenBoard({
         setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
       }
     },
-    [onUpdateStatus],
+    [resolvedUpdateStatus],
   );
 
   const handleOrderCancelled = useCallback(
@@ -243,8 +329,9 @@ export function useKitchenBoard({
       }
 
       if (
-        event.eventType === "order.status_changed" &&
-        event.status?.toUpperCase() === "CANCELLED"
+        event.eventType === "kitchen.order_cancelled" ||
+        (event.eventType === "order.status_changed" &&
+          event.status?.toUpperCase() === "CANCELLED")
       ) {
         handleOrderCancelled({
           orderId: event.orderId,
@@ -255,6 +342,7 @@ export function useKitchenBoard({
         return;
       }
 
+      let needsResync = false;
       setTickets((prev) => {
         const existingIndex = prev.findIndex((t) => t.id === event.orderId);
         if (existingIndex >= 0) {
@@ -279,10 +367,15 @@ export function useKitchenBoard({
           return [...prev, event.ticket];
         }
 
+        needsResync = true;
         return prev;
       });
+
+      if (needsResync) {
+        void syncTickets();
+      }
     },
-    [handleOrderCancelled],
+    [handleOrderCancelled, syncTickets],
   );
 
   const replaceTickets = useCallback((nextTickets: KitchenDisplayTicket[]) => {
@@ -310,6 +403,7 @@ export function useKitchenBoard({
     tickets: filteredTickets,
     groupedTickets,
     activeCount,
+    isLoading: Boolean(resolvedFetchOrders) && (!hasInitialLoaded || isFetching),
     nowMs,
     searchQuery,
     setSearchQuery,
@@ -322,6 +416,7 @@ export function useKitchenBoard({
     handleOrderCancelled,
     applyRealtimeEvent,
     replaceTickets,
+    syncTickets,
     transitionTicket,
     updatingTicketIds,
     errorMessage,

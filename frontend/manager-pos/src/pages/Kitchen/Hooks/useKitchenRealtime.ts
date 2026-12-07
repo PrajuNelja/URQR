@@ -104,7 +104,10 @@ export function parseKitchenRealtimePayload(
     normalizedType !== "order.kitchen_status_changed" &&
     normalizedType !== "order.status_changed" &&
     normalizedType !== "order.paid" &&
-    normalizedType !== "order.created"
+    normalizedType !== "order.created" &&
+    normalizedType !== "kitchen.status_changed" &&
+    normalizedType !== "kitchen.order_created" &&
+    normalizedType !== "kitchen.order_cancelled"
   ) {
     return null;
   }
@@ -217,8 +220,9 @@ export function useKitchenRealtime({
       }
 
       if (
-        parsed.eventType === "order.status_changed" &&
-        parsed.status?.toUpperCase() === "CANCELLED"
+        parsed.eventType === "kitchen.order_cancelled" ||
+        (parsed.eventType === "order.status_changed" &&
+          parsed.status?.toUpperCase() === "CANCELLED")
       ) {
         callbacksRef.current.onOrderCancelled?.({
           orderId: parsed.orderId,

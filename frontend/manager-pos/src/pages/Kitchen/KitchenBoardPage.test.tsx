@@ -9,6 +9,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useAuthStore } from "../../lib/authStore";
+import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
+import * as kitchenApi from "./kitchenApi";
 import {
   classifyTimerThreshold,
   evaluateKitchenTimer,
@@ -20,6 +23,9 @@ import { KitchenBoardPage } from "./KitchenBoardPage";
 
 afterEach(() => {
   cleanup();
+  useAuthStore.getState().clearAuth();
+  useCentrifugoStore.getState().clearOrders();
+  useCentrifugoStore.setState({ status: "disconnected" });
   vi.restoreAllMocks();
 });
 
@@ -263,5 +269,59 @@ describe("KitchenBoardPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByTestId("kitchen-error-banner")).toBeNull();
+  });
+
+  it("fetches kitchen orders on mount, transitions via updateKitchenStatus by default, and resyncs on reconnect", async () => {
+    const nowIso = new Date().toISOString();
+    const fetchedTicket: KitchenDisplayTicket = {
+      id: "ord-live-1",
+      orderNumber: "ORD-5001",
+      tableNumber: "Table 9",
+      kitchenStatus: "QUEUED",
+      createdAt: nowIso,
+      kitchenUpdatedAt: nowIso,
+      items: [{ id: "item-5001", name: "Grilled Salmon", quantity: 1 }],
+    };
+
+    const fetchSpy = vi
+      .spyOn(kitchenApi, "fetchKitchenOrders")
+      .mockResolvedValue([fetchedTicket]);
+    const updateSpy = vi
+      .spyOn(kitchenApi, "updateKitchenStatus")
+      .mockResolvedValue({
+        ...fetchedTicket,
+        kitchenStatus: "PREPARING",
+      });
+
+    useAuthStore.setState({
+      accessToken: "cook-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-cook", name: "Chef", role: "COOK" },
+    });
+    useCentrifugoStore.setState({ status: "disconnected" });
+
+    render(<KitchenBoardPage enableRealtime={false} />);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("#ORD-5001")).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Start Preparing" }));
+    });
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("ord-live-1", "PREPARING");
+      expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
+    });
+
+    act(() => {
+      useCentrifugoStore.setState({ status: "connected" });
+    });
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
   });
 });
