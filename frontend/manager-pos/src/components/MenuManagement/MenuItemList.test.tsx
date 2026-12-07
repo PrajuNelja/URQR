@@ -540,7 +540,7 @@ describe("MenuItemList", () => {
     const tableWrapper = document.querySelector("table")?.parentElement;
     expect(tableWrapper?.className).not.toContain("overflow-y-auto");
     expect(tableWrapper?.className).not.toContain("max-h-[calc(100vh-310px)]");
-    expect(tableWrapper?.className).toContain("[&>table]:table-auto");
+    expect(tableWrapper?.className).toContain("[&>table]:table-fixed");
 
     const soldOutRow = screen.getByText("Crispy Corn").closest("tr");
     expect(soldOutRow?.className).toContain("pos-menu-row--out-of-stock");
@@ -575,5 +575,56 @@ describe("MenuItemList", () => {
     expect(categoryBadge?.className).toContain("w-[116px]");
     expect(categoryBadge?.className).toContain("rounded-full");
     expect(categoryBadge?.className).toContain("mx-auto");
+  });
+
+  it("reconciles row toggle state immediately when Edit modal updates availability back to IN STOCK", async () => {
+    const user = userEvent.setup();
+    const onToggleAvailability = vi.fn().mockResolvedValue(undefined);
+
+    const { rerender } = render(
+      <MenuItemList
+        items={sampleItems}
+        selectedCategoryId="cat-starters"
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onToggleAvailability={onToggleAvailability}
+      />
+    );
+
+    const paneerSwitch = screen.getByRole("switch", {
+      name: "Toggle availability for Paneer Tikka",
+    });
+    await user.click(paneerSwitch);
+    expect(paneerSwitch).toHaveAttribute("aria-checked", "false");
+
+    // Parent query settles with available: false
+    rerender(
+      <MenuItemList
+        items={[{ ...sampleItems[0], available: false }, sampleItems[1], sampleItems[2]]}
+        selectedCategoryId="cat-starters"
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onToggleAvailability={onToggleAvailability}
+      />
+    );
+    expect(paneerSwitch).toHaveAttribute("aria-checked", "false");
+
+    // Edit modal turns availability back ON and updates parent items
+    rerender(
+      <MenuItemList
+        items={[{ ...sampleItems[0], available: true }, sampleItems[1], sampleItems[2]]}
+        selectedCategoryId="cat-starters"
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onToggleAvailability={onToggleAvailability}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("switch", { name: "Toggle availability for Paneer Tikka" })
+      ).toHaveAttribute("aria-checked", "true");
+    });
+    expect(screen.getByTestId("menu-item-status-item-1")).toHaveTextContent("IN STOCK");
   });
 });

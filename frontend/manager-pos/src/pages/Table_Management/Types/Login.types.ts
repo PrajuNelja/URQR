@@ -6,6 +6,15 @@ export interface LoginFeedback {
   message: string;
 }
 
+export interface HotelBranding {
+  matched?: boolean;
+  hotelId?: string | null;
+  brand: string;
+  headline: string;
+  description: string;
+  highlights: string[];
+}
+
 export interface BackendAuthResponse {
   accessToken: string;
   tokenType: string;
@@ -16,4 +25,5 @@ export interface BackendAuthResponse {
   userId: string;
   username: string;
   role: string;
+  branding?: HotelBranding;
 }

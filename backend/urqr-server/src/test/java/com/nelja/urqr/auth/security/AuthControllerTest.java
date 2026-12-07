@@ -16,7 +16,9 @@ import com.nelja.urqr.auth.access.user.StaffUser;
 import com.nelja.urqr.auth.access.user.StaffUserRepository;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
+import com.nelja.urqr.auth.hotel.dto.HotelBranding;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -254,5 +256,45 @@ class AuthControllerTest {
 
         verify(authState).revokeStaffTokens(HOTEL_ID, USER_ID);
         verify(authState).invalidateStaffAuthorization(HOTEL_ID, USER_ID);
+    }
+
+    @Test
+    void brandingReturnsDistinctHotelDetailsForMatchedActiveUsername() {
+        Hotel hotelA = Hotel.create("HTLORA0001", "Royal Orchid Bistro", "INR", "Asia/Kolkata",
+                LocalTime.of(3, 0), Map.of(
+                        "address", "Jubilee Hills, Hyderabad",
+                        "headline", "Royal Orchid service, elevated.",
+                        "description", "Fine dining POS for Royal Orchid Bistro.",
+                        "highlights", List.of("24-table dining hall", "Live bar & kitchen KOT", "Instant UPI & Card desk")));
+        when(hotels.findAll()).thenReturn(List.of(hotelA));
+        when(staffUser.isActive()).thenReturn(true);
+        when(users.findByHotelIdAndUsernameIgnoreCase("HTLORA0001", "orchid.mgr@example.test"))
+                .thenReturn(Optional.of(staffUser));
+
+        HotelBranding branding = controller.branding("Orchid.Mgr@example.test");
+
+        assertEquals(true, branding.matched());
+        assertEquals("HTLORA0001", branding.hotelId());
+        assertEquals("ROYAL ORCHID BISTRO", branding.brand());
+        assertEquals("Royal Orchid service, elevated.", branding.headline());
+        assertEquals("Fine dining POS for Royal Orchid Bistro.", branding.description());
+        assertEquals(3, branding.highlights().size());
+    }
+
+    @Test
+    void brandingFallsBackToNeutralWhenUsernameUnknownOrAmbiguous() {
+        Hotel hotelA = Hotel.create("HTLA0001", "Hotel Alpha", "INR", "Asia/Kolkata", LocalTime.of(4, 0), Map.of());
+        Hotel hotelB = Hotel.create("HTLB0001", "Hotel Beta", "INR", "Asia/Kolkata", LocalTime.of(4, 0), Map.of());
+        when(hotels.findAll()).thenReturn(List.of(hotelA, hotelB));
+        when(staffUser.isActive()).thenReturn(true);
+        when(users.findByHotelIdAndUsernameIgnoreCase("HTLA0001", "shared_mgr")).thenReturn(Optional.of(staffUser));
+        when(users.findByHotelIdAndUsernameIgnoreCase("HTLB0001", "shared_mgr")).thenReturn(Optional.of(staffUser));
+
+        HotelBranding ambiguous = controller.branding("shared_mgr");
+        HotelBranding blank = controller.branding(" ");
+
+        assertEquals(false, ambiguous.matched());
+        assertEquals("URQR HOSPITALITY", ambiguous.brand());
+        assertEquals(false, blank.matched());
     }
 }

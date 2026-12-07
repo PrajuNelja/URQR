@@ -7,9 +7,35 @@ export interface PosHotkeyActions {
 
   onNextCategory?: () => void;
 
+  onPrevCategory?: () => void;
+
   onQuickCashPay?: () => void;
 
   onClearCart?: () => void;
+
+  onHoldCart?: () => void;
+
+  onPreviewOrder?: () => void;
+
+  onRecallCart?: () => void;
+
+  onToggleKeyboard?: () => void;
+
+  onToggleTaxBreakdown?: () => void;
+
+  onIncrementQuantity?: () => void;
+
+  onDecrementQuantity?: () => void;
+
+  onFocusQuantityInput?: () => void;
+
+  onDirectQuantityDigit?: (digit: string) => void;
+
+  onRemoveActiveItem?: () => void;
+
+  onSelectPrevCartItem?: () => void;
+
+  onSelectNextCartItem?: () => void;
 
   onRefreshCatalog?: () => void;
 
@@ -66,14 +92,35 @@ export function usePosHotkeys(
         return;
       }
 
-      // Prevent repeated shortcut execution.
+      const isInputTarget =
+        event.target instanceof HTMLElement &&
+        (event.target.isContentEditable ||
+          Boolean(
+            event.target.closest(
+              "input, textarea, select, [contenteditable='true']"
+            )
+          ));
+
+      const lowerKey = event.key.toLowerCase();
+      const isAllowedAltShortcut =
+        event.altKey &&
+        (lowerKey === "k" ||
+          lowerKey === "t" ||
+          lowerKey === "q" ||
+          event.key === "ArrowUp" ||
+          event.key === "ArrowDown");
+      const isAllowedShiftShortcut =
+        event.shiftKey &&
+        (event.key === "F3" || event.key === "+" || event.key === "=");
+
+      // Ignore repeats and disallowed modifiers.
       if (
         event.repeat ||
         event.isComposing ||
         event.ctrlKey ||
-        event.altKey ||
         event.metaKey ||
-        event.shiftKey
+        (event.altKey && !isAllowedAltShortcut) ||
+        (event.shiftKey && !isAllowedShiftShortcut)
       ) {
         return;
       }
@@ -82,6 +129,71 @@ export function usePosHotkeys(
       // their own keyboard events.
       if (hasOpenDialog()) {
         return;
+      }
+
+      if (event.altKey) {
+        if (lowerKey === "k" && actions.onToggleKeyboard) {
+          event.preventDefault();
+          actions.onToggleKeyboard();
+        } else if (lowerKey === "t" && actions.onToggleTaxBreakdown) {
+          event.preventDefault();
+          actions.onToggleTaxBreakdown();
+        } else if (lowerKey === "q" && actions.onFocusQuantityInput) {
+          event.preventDefault();
+          actions.onFocusQuantityInput();
+        } else if (
+          event.key === "ArrowUp" &&
+          !isInputTarget &&
+          actions.onSelectPrevCartItem
+        ) {
+          event.preventDefault();
+          actions.onSelectPrevCartItem();
+        } else if (
+          event.key === "ArrowDown" &&
+          !isInputTarget &&
+          actions.onSelectNextCartItem
+        ) {
+          event.preventDefault();
+          actions.onSelectNextCartItem();
+        }
+        return;
+      }
+
+      if (!isInputTarget) {
+        if (
+          (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") &&
+          actions.onIncrementQuantity
+        ) {
+          event.preventDefault();
+          actions.onIncrementQuantity();
+          return;
+        }
+        if (
+          (event.key === "-" || event.code === "NumpadSubtract") &&
+          actions.onDecrementQuantity
+        ) {
+          event.preventDefault();
+          actions.onDecrementQuantity();
+          return;
+        }
+        if (lowerKey === "q" && actions.onFocusQuantityInput) {
+          event.preventDefault();
+          actions.onFocusQuantityInput();
+          return;
+        }
+        const digitMatch = /^[0-9]$/.test(event.key)
+          ? event.key
+          : /^Numpad([0-9])$/.exec(event.code)?.[1] ?? null;
+        if (digitMatch !== null && actions.onDirectQuantityDigit) {
+          event.preventDefault();
+          actions.onDirectQuantityDigit(digitMatch);
+          return;
+        }
+        if (event.key === "Delete" && actions.onRemoveActiveItem) {
+          event.preventDefault();
+          actions.onRemoveActiveItem();
+          return;
+        }
       }
 
       const key = event.key;
@@ -114,11 +226,15 @@ export function usePosHotkeys(
           break;
 
         // ==================================
-        // F3 - NEXT CATEGORY
+        // F3 / SHIFT+F3 - CYCLE CATEGORY
         // ==================================
 
         case "F3":
-          if (actions.onNextCategory) {
+          if (event.shiftKey && actions.onPrevCategory) {
+            event.preventDefault();
+
+            actions.onPrevCategory();
+          } else if (!event.shiftKey && actions.onNextCategory) {
             event.preventDefault();
 
             actions.onNextCategory();
@@ -153,11 +269,15 @@ export function usePosHotkeys(
           break;
 
         // ==================================
-        // F6 - FOCUS ORDER NOTE
+        // F6 - HOLD CART (OR FOCUS NOTE)
         // ==================================
 
         case "F6":
-          if (actions.onNoteFocus) {
+          if (actions.onHoldCart) {
+            event.preventDefault();
+
+            actions.onHoldCart();
+          } else if (actions.onNoteFocus) {
             event.preventDefault();
 
             actions.onNoteFocus();
@@ -166,11 +286,15 @@ export function usePosHotkeys(
           break;
 
         // ==================================
-        // F7 - SELECT CASH
+        // F7 - PREVIEW ORDER (OR SELECT CASH)
         // ==================================
 
         case "F7":
-          if (actions.onSelectCash) {
+          if (actions.onPreviewOrder) {
+            event.preventDefault();
+
+            actions.onPreviewOrder();
+          } else if (actions.onSelectCash) {
             event.preventDefault();
 
             actions.onSelectCash();
@@ -179,11 +303,15 @@ export function usePosHotkeys(
           break;
 
         // ==================================
-        // F8 - SELECT UPI
+        // F8 - RECALL PARKED ORDER (OR SELECT UPI)
         // ==================================
 
         case "F8":
-          if (actions.onSelectUPI) {
+          if (actions.onRecallCart) {
+            event.preventDefault();
+
+            actions.onRecallCart();
+          } else if (actions.onSelectUPI) {
             event.preventDefault();
 
             actions.onSelectUPI();
@@ -265,17 +393,19 @@ export function usePosHotkeys(
       }
     };
 
-    // Register keyboard event listener.
+    // Register keyboard event listener in capture phase so browser F-key defaults are cleanly intercepted.
     window.addEventListener(
       "keydown",
-      handleKeyDown
+      handleKeyDown,
+      true
     );
 
     // Remove listener when component unmounts.
     return () => {
       window.removeEventListener(
         "keydown",
-        handleKeyDown
+        handleKeyDown,
+        true
       );
     };
   }, [actions, enabled]);

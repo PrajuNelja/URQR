@@ -280,6 +280,8 @@ export function PosHeader({
 
           <IconButton
             label="Toggle navigation"
+            title="Toggle navigation (Alt+S)"
+            aria-keyshortcuts="Alt+S"
 
             icon={
               <PosIcon
@@ -358,6 +360,12 @@ export function PosHeader({
                 ? "Hide touch keyboard"
                 : "Open touch keyboard"
             }
+            title={
+              isKeyboardOpen
+                ? "Hide touch keyboard (Alt+K)"
+                : "Open touch keyboard (Alt+K)"
+            }
+            aria-keyshortcuts="Alt+K"
 
             icon={
               <PosIcon

@@ -6,6 +6,7 @@ import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkS
 import {
   formatInr,
   formatIstDateTime,
+  resolveOrderRefundSummary,
   type BackendOrderStatus,
   type BackendPaymentStatus,
   type OrderView,
@@ -391,6 +392,28 @@ export function DashboardOrderDrawer({
                     >
                       {order.cancelReason?.trim() || "No cancellation reason provided."}
                     </p>
+                    {(() => {
+                      const refundSummary = resolveOrderRefundSummary(order);
+                      const pillClasses =
+                        refundSummary.kind === "refunded"
+                          ? "bg-[#EAF3EA] text-[#2F5B2B] border-[#BBD6BB]"
+                          : refundSummary.kind === "no-refund"
+                            ? "bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]"
+                            : "bg-[#FFFDF8] text-[#5E5042] border-[#D9CDB8]";
+                      return (
+                        <div className="mt-1 pt-2 border-t border-[#D9CDB8]/70 flex items-center justify-between gap-2">
+                          <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider">
+                            Refund Status
+                          </span>
+                          <span
+                            data-testid="drawer-refund-status"
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${pillClasses}`}
+                          >
+                            {refundSummary.label}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </section>
                 )}
 

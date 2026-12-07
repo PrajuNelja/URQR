@@ -1,6 +1,65 @@
 
 import type { Category } from "@urqr/types";
-import type { Dish } from "../Types/billing.types";
+import type { Dish, PaymentMethod } from "../Types/billing.types";
+
+export type CheckoutPaymentMethod = "Cash" | "UPI" | "Card";
+
+export interface PaymentMethodFeedback {
+  processingTitle: string;
+  processingMessage: string;
+  processingAction: string;
+  successTitle: string;
+  successMessage: string;
+}
+
+export const CHECKOUT_METHOD_FEEDBACK: Record<
+  CheckoutPaymentMethod,
+  PaymentMethodFeedback
+> = {
+  Cash: {
+    processingTitle: "Recording Cash Payment",
+    processingMessage: "Recording cash tender for this order. Please wait.",
+    processingAction: "Recording Cash...",
+    successTitle: "Cash Recorded",
+    successMessage: "Cash tender has been recorded and confirmed for this order.",
+  },
+  UPI: {
+    processingTitle: "Confirming UPI Payment",
+    processingMessage: "Waiting for UPI confirmation on this order. Please wait.",
+    processingAction: "Confirming UPI...",
+    successTitle: "UPI Confirmed",
+    successMessage: "UPI transaction confirmation has been verified for this order.",
+  },
+  Card: {
+    processingTitle: "Authorizing Card Payment",
+    processingMessage: "Authorizing card payment for this order. Please wait.",
+    processingAction: "Authorizing Card...",
+    successTitle: "Card Confirmed",
+    successMessage: "Card transaction has been authorized and confirmed for this order.",
+  },
+};
+
+export function resolveCheckoutMethodFeedback(
+  paymentMethod?: CheckoutPaymentMethod | PaymentMethod
+): PaymentMethodFeedback | null {
+  if (
+    paymentMethod === "Cash" ||
+    paymentMethod === "UPI" ||
+    paymentMethod === "Card"
+  ) {
+    return CHECKOUT_METHOD_FEEDBACK[paymentMethod];
+  }
+  return null;
+}
+
+export function getProcessingButtonLabel(
+  paymentMethod?: CheckoutPaymentMethod | PaymentMethod
+): string {
+  return (
+    resolveCheckoutMethodFeedback(paymentMethod)?.processingAction ??
+    "Processing Payment..."
+  );
+}
 
 export const TAX_RATE = 5;
 

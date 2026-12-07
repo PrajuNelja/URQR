@@ -354,12 +354,12 @@ describe("Stage 2: Dashboard OrderCancelModal + cancelOrder + live status invali
       empty: false,
     });
 
-    const networkSpy = vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(false);
+    const networkSpy = vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
     vi.spyOn(ordersApi, "getOrderById")
       .mockResolvedValueOnce(cancelledLongOrder)
       .mockResolvedValueOnce(paidOrder);
 
-    render(<Dashboard />, { wrapper: createWrapper(client) });
+    const { rerender } = render(<Dashboard />, { wrapper: createWrapper(client) });
 
     await screen.findByText("ORD-1003");
     const badge = screen.getByTestId("order-status-badge-ORD-LONG-3");
@@ -374,9 +374,12 @@ describe("Stage 2: Dashboard OrderCancelModal + cancelOrder + live status invali
     expect(reasonEl.className).toContain("whitespace-pre-wrap");
     expect(screen.queryByRole("button", { name: "Cancel Order" })).toBeNull();
 
-    // Close drawer, open PAID order while offline -> Cancel Order disabled + offline hint
+    // Close drawer, open PAID order, then go offline -> Cancel Order disabled + offline hint
     fireEvent.click(screen.getByLabelText("Close Order Detail Drawer"));
     fireEvent.click(screen.getByText("ORD-1001"));
+    await screen.findByRole("button", { name: "Cancel Order" });
+    networkSpy.mockReturnValue(false);
+    rerender(<Dashboard />);
     const cancelBtn = (await screen.findByRole("button", {
       name: "Cancel Order",
     })) as HTMLButtonElement;
@@ -408,10 +411,8 @@ describe("Stage 2: Dashboard OrderCancelModal + cancelOrder + live status invali
 
     render(<Dashboard />, { wrapper: createWrapper(client) });
 
-    await screen.findByText("ORD-1001");
-    expect(screen.getByText("Gross Revenue")).toBeTruthy();
-    expect(screen.getAllByText("₹210.00").length).toBeGreaterThan(0);
-    expect(screen.getByText("1 Order")).toBeTruthy();
+    expect(await screen.findAllByTestId("kpi-skeleton-card")).toHaveLength(4);
+    expect(screen.getByText("Loading dashboard metrics...")).toBeTruthy();
   });
 
   it("Stage 3: updates Tab 2 Dashboard table and subtracts KPI revenue on live order.status_changed publication from Tab 1", async () => {

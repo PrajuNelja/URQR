@@ -32,6 +32,7 @@ import { getOrders } from "./ordersApi";
 import { getOrderDetailQueryKey, useOrdersList } from "./useOrders";
 import { useCatalogSync } from "../../Hooks/useCatalogSync";
 import { useCentrifugo } from "../../Hooks/useCentrifugo";
+import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import {
   getAnalyticsErrorMessage,
   useAnalyticsSummary,
@@ -59,6 +60,8 @@ export default function Dashboard() {
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
   const notification = useNotification();
+  const isOnline = useNetworkStatus();
+  const isOfflineSkeleton = !isOnline || showSkeleton;
 
   useCentrifugo({
     onOrderStatusChanged: (event) => {
@@ -179,7 +182,8 @@ export default function Dashboard() {
         ? `${payload.reason} - ${payload.notes}`.slice(0, 500)
         : payload.reason;
       const refundConfirmed =
-        order.paymentStatus === "PAID" || order.paymentStatus === "PARTIAL";
+        payload.refundConfirmed ??
+        (order.paymentStatus === "PAID" || order.paymentStatus === "PARTIAL");
       return cancelOrder(order.id, combinedReason, refundConfirmed);
     },
     onSuccess: (cancelledOrder) => {
@@ -194,7 +198,19 @@ export default function Dashboard() {
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, cancelledOrder.id),
       });
-      notification.success(`Order ${cancelledOrder.orderNumber} cancelled.`);
+      if (cancelledOrder.refundStatus === "REFUNDED") {
+        const refundAmount =
+          cancelledOrder.refundedAmount > 0
+            ? cancelledOrder.refundedAmount
+            : cancelledOrder.grandTotal;
+        notification.success(
+          `Order ${cancelledOrder.orderNumber} cancelled and refunded (${formatInr(refundAmount)}).`,
+        );
+      } else {
+        notification.success(
+          `Order ${cancelledOrder.orderNumber} cancelled (no refund).`,
+        );
+      }
     },
     onError: (err) => {
       let message = "Unable to cancel order. Please try again.";
@@ -337,7 +353,7 @@ export default function Dashboard() {
         {/* KPI Bento Matrix (4 Cards) */}
         <DashboardKpiGrid
           summary={effectiveSummary}
-          isLoading={summaryQuery.isPending || showSkeleton}
+          isLoading={summaryQuery.isPending || isOfflineSkeleton}
           error={
             summaryQuery.error
               ? getAnalyticsErrorMessage(summaryQuery.error)
@@ -349,7 +365,7 @@ export default function Dashboard() {
         {/* Secondary Analytics Row: 50% / 50% Split */}
         <DashboardBreakdown
           summary={effectiveSummary}
-          isLoading={summaryQuery.isPending || showSkeleton}
+          isLoading={summaryQuery.isPending || isOfflineSkeleton}
           error={
             summaryQuery.error
               ? getAnalyticsErrorMessage(summaryQuery.error)
@@ -358,7 +374,7 @@ export default function Dashboard() {
           onRetry={() => void summaryQuery.refetch()}
           orders={ordersQuery.data?.content}
           catalog={catalogQuery.data}
-          ordersLoading={ordersQuery.isPending || showSkeleton}
+          ordersLoading={ordersQuery.isPending || isOfflineSkeleton}
           ordersError={
             ordersQuery.error
               ? getAnalyticsErrorMessage(ordersQuery.error)
@@ -371,6 +387,7 @@ export default function Dashboard() {
         <DashboardOrdersTable
           from={from}
           to={to}
+          isOfflineSkeleton={isOfflineSkeleton}
           onSelectOrder={handleSelectOrder}
         />
       </div>
@@ -408,6 +425,8 @@ export default function Dashboard() {
           }
         }}
         orderNumber={cancellingOrder?.orderNumber ?? null}
+        paymentStatus={cancellingOrder?.paymentStatus}
+        orderAmount={cancellingOrder?.grandTotal ?? null}
         isSubmitting={cancelMutation.isPending}
         onConfirm={(payload) => {
           if (!cancellingOrder) return;

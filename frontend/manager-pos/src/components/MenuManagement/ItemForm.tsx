@@ -523,7 +523,7 @@ export function ItemForm({
         htmlFor={imageInputId}
         className={
           isReference
-            ? "group relative flex h-[156px] w-full shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-dashed border-[#D1C4B5] bg-[#FAF3E6] transition-colors hover:border-[#8B5E3C]"
+            ? "group relative aspect-[16/9] min-h-[144px] max-h-[190px] w-full shrink-0 cursor-pointer flex flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[#E4D8C3] bg-[#FAF3E6] transition-colors hover:border-[#8B5E3C] dark:border-[#4A3728] dark:bg-[#251D17] dark:hover:border-[#B07C54]"
             : "group relative flex h-40 w-full shrink-0 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface-alt transition-colors hover:border-primary/60"
         }
       >
@@ -576,7 +576,7 @@ export function ItemForm({
         disabled={isPending}
         className={
           isReference
-            ? "rounded-xl border border-border bg-surface text-text hover:bg-surface-alt shadow-none"
+            ? "rounded-xl border border-[#E4D8C3] bg-[#FFFDF8] text-[#3B2A1E] hover:bg-[#FAF3E6] shadow-none dark:border-[#382B20] dark:bg-[#251D17] dark:text-[#F5EEE0] dark:hover:bg-[#32271F]"
             : ""
         }
       >
@@ -606,7 +606,7 @@ export function ItemForm({
       onKeyDown={handleFormKeyDown}
       noValidate
       aria-label={isEditMode ? "Edit Menu Item Form" : "Add Menu Item Form"}
-      className={`flex flex-col gap-[16px] ${className}`.trim()}
+      className={`flex flex-col gap-4 py-1 ${className}`.trim()}
     >
       {submitError ? <Alert type="error">{submitError}</Alert> : null}
 
@@ -625,12 +625,13 @@ export function ItemForm({
         }}
         placeholder="e.g. Paneer Tikka"
         maxLength={160}
+        className="!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
         error={fieldErrors.name}
         disabled={isPending}
         required
       />
 
-      <div className="grid grid-cols-2 gap-[16px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {renderSelectField({
           id: categorySelectId,
           name: "categoryId",
@@ -645,6 +646,7 @@ export function ItemForm({
           error: fieldErrors.categoryId,
           options: categorySelectOptions,
           compact: true,
+          selectClassName: "!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]",
         })}
 
         <InputField
@@ -662,18 +664,18 @@ export function ItemForm({
           }}
           placeholder="18.00"
           leftIcon={
-            <span className="text-lg font-mono font-semibold text-text-secondary">
-              ₹ 
+            <span className="text-sm font-mono font-semibold text-text-secondary">
+              ₹
             </span>
           }
-          className="font-mono pl-[20px]"
+           className="font-mono !pl-6 !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
           error={fieldErrors.priceInr}
           disabled={isPending}
           required
         />
       </div>
 
-      <div className="grid grid-cols-3 gap-[12px]">
+      <div className="grid grid-cols-3 gap-3">
         <InputField
           label="CGST (%)"
           name="cgstRate"
@@ -688,7 +690,7 @@ export function ItemForm({
             }
           }}
           placeholder="2.5"
-          className="font-mono"
+          className="font-mono !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
           error={fieldErrors.cgstRate}
           disabled={isPending}
         />
@@ -707,7 +709,7 @@ export function ItemForm({
             }
           }}
           placeholder="2.5"
-          className="font-mono"
+          className="font-mono !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
           error={fieldErrors.sgstRate}
           disabled={isPending}
         />
@@ -726,13 +728,13 @@ export function ItemForm({
             }
           }}
           placeholder="0"
-          className="font-mono"
+          className="font-mono !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
           error={fieldErrors.vatRate}
           disabled={isPending}
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-[16px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {renderSelectField({
           id: gstSelectId,
           name: "gstPercent",
@@ -755,7 +757,7 @@ export function ItemForm({
           error: fieldErrors.gstPercent,
           options: gstSelectOptions,
           compact: true,
-          selectClassName: "font-mono",
+          selectClassName: "font-mono !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]",
         })}
 
         <InputField
@@ -775,7 +777,7 @@ export function ItemForm({
             }
           }}
           placeholder="0"
-          className="font-mono"
+          className="font-mono !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
           error={fieldErrors.discountPercent}
           disabled={isPending}
         />
@@ -784,7 +786,7 @@ export function ItemForm({
       {availabilityControl}
 
       {!isModalMode ? (
-        <div className="flex items-center justify-end gap-[8px] pt-[12px] border-t border-[#E4D8C3]">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E4D8C3] dark:border-[#382B20]">
           {actionButtons}
         </div>
       ) : null}
@@ -870,13 +872,13 @@ export function ItemForm({
               setFieldErrors((prev) => ({ ...prev, priceInr: undefined }));
             }
           }}
-          placeholder=" 18.00"
+          placeholder="18.00"
           leftIcon={
             <span className="text-sm font-mono font-semibold text-text-secondary">
-              ₹ 
+              ₹
             </span>
           }
-          className="font-mono pl-8"
+          className="font-mono !pl-[46px]"
           error={fieldErrors.priceInr}
           disabled={isPending}
           required
@@ -966,6 +968,12 @@ export function ItemForm({
         onClose={onCancel}
         title={isEditMode ? "Edit Menu Item" : "Add Menu Item"}
         size={isReference ? "md" : "lg"}
+        backdropClassName={isReference ? "!bg-[#3B2A1E]/40" : ""}
+        className={
+          isReference
+            ? "!min-w-0 sm:!min-w-[400px] !max-w-md border border-[#E4D8C3] dark:border-[#382B20] [&>div.overflow-y-auto]:!py-5"
+            : ""
+        }
         closeOnBackdrop={!isPending}
         closeOnEscape={!isPending}
         footer={actionButtons}

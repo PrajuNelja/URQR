@@ -43,8 +43,13 @@ export function OrderTotals({
 
       {taxLines.length > 0 && collapsibleTaxes ? (
         <details className="pos-order-totals__details">
-          <summary>
-            <span>Tax breakdown</span>
+          <summary title="Toggle tax breakdown (Alt+T)" aria-keyshortcuts="Alt+T">
+            <span className="inline-flex items-center gap-1.5">
+              <span>Tax breakdown</span>
+              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-sans text-[10px] font-medium text-text-secondary">
+                Alt+T
+              </kbd>
+            </span>
             <span className="pos-order-totals__tax-label">
               {formatINR(taxes)}
               <ChevronDown size={16} aria-hidden="true" />

@@ -153,7 +153,7 @@ describe("Day 8 Afternoon Tasks 2 & 3: PosCheckoutModal keyboard tab-order, focu
     );
 
     expect(screen.getByText("Payment Mode")).toBeDefined();
-    expect(screen.getByLabelText("Payment summary").textContent).toContain("CASH");
+    expect(screen.getByText("CASH")).toBeDefined();
 
     rerender(
       <NotificationProvider>
@@ -175,7 +175,7 @@ describe("Day 8 Afternoon Tasks 2 & 3: PosCheckoutModal keyboard tab-order, focu
       </NotificationProvider>
     );
 
-    expect(screen.getByLabelText("Payment summary").textContent).toContain("UPI");
+    expect(screen.getByText("UPI")).toBeDefined();
 
     rerender(
       <NotificationProvider>
@@ -197,6 +197,57 @@ describe("Day 8 Afternoon Tasks 2 & 3: PosCheckoutModal keyboard tab-order, focu
       </NotificationProvider>
     );
 
-    expect(screen.getByLabelText("Payment summary").textContent).toContain("CARD");
+    expect(screen.getByText("CARD")).toBeDefined();
+    expect(screen.queryByLabelText("Payment summary")).toBeNull();
+  });
+
+  it("places Order ID in modal header right side, removes top Total Amount box, uses dynamic cash pills for 400rs, keeps single footer CTAs, and closes CheckoutStatus to billing on X click", async () => {
+    const onClose = vi.fn();
+    const onViewReceipt = vi.fn();
+    const onConfirmPayment = vi.fn().mockResolvedValue(true);
+
+    render(
+      <PosCheckoutModal
+        isOpen={true}
+        onClose={onClose}
+        orderId="4512"
+        subtotal={380}
+        tax={20}
+        total={400}
+        initialMode="Cash"
+        onConfirmPayment={onConfirmPayment}
+        onViewReceipt={onViewReceipt}
+      />
+    );
+
+    expect(screen.queryByText("Total Amount")).toBeNull();
+    expect(screen.queryByText("Amount Payable")).toBeNull();
+
+    const modalHeader = document.querySelector(".pos-modal-header")!;
+    expect(modalHeader.textContent).toContain("Order #4512");
+
+    // Dynamic cash pills for 400 INR -> Exact Cash, ₹500, ₹1000, ₹2000
+    expect(screen.getByRole("button", { name: "Exact Cash" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "₹500" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "₹1000" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "₹2000" })).toBeDefined();
+
+    // Only one footer CTA across Cash, UPI, and Card
+    fireEvent.click(screen.getByRole("radio", { name: "UPI" }));
+    expect(screen.getAllByRole("button", { name: /Confirm/i }).length).toBe(1);
+    expect(document.querySelector(".pos-modal-footer")!.textContent).toContain("Confirm Payment");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Card" }));
+    expect(screen.getAllByRole("button", { name: /Confirm/i }).length).toBe(1);
+    expect(document.querySelector(".pos-modal-footer")!.textContent).toContain("Confirm Payment");
+
+    // Confirm Card -> View Receipt sits in fixed footer, and clicking X closes back to Billing instead of opening receipt
+    fireEvent.click(screen.getByRole("button", { name: /Confirm & Print Receipt/i }));
+    const viewReceiptBtn = await screen.findByRole("button", { name: /View Receipt/i });
+    expect(document.querySelector(".pos-modal-footer")!.contains(viewReceiptBtn)).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /Close modal/i }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onViewReceipt).not.toHaveBeenCalled();
   });
 });

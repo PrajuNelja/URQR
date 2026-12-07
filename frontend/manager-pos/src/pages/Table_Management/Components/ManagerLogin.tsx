@@ -7,10 +7,17 @@ import { Notification } from "../../../components/Notification/Notification";
 import { Alert } from "../../../components/Notification/Alert";
 import { SessionTimeoutModal } from "../../../components/PopupModal/SessionTimeoutModal";
 
-import { LOGIN_COPY, LOGIN_HIGHLIGHTS } from "../Config/Login.config";
+import { DEFAULT_LOGIN_BRANDING, LOGIN_COPY } from "../Config/Login.config";
 import { useManagerLogin } from "../Hooks/useManagerLogin";
 import { useNetworkStatus } from "../Hooks/useNetworkStatus";
 import { PwaInstallPrompt } from "../../../components/PWA/PwaInstallPrompt";
+
+const DEFAULT_DOCUMENT_TITLE = "URQR POS — Multi-Tenant Hospitality Platform";
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const formatToday = () => {
   const now = new Date();
@@ -21,8 +28,58 @@ const formatToday = () => {
 };
 
 const ManagerLogin = () => {
-  // 1. Destructure setFeedback from the hook
-  const { form, feedback, isSubmitting, onSubmit, dismissFeedback, setFeedback } = useManagerLogin();
+  const { form, branding, feedback, isSubmitting, onSubmit, dismissFeedback, setFeedback } =
+    useManagerLogin();
+  const highlights =
+    branding.highlights.length > 0 ? branding.highlights.slice(0, 3) : DEFAULT_LOGIN_BRANDING.highlights;
+
+  const isTestMode = import.meta.env.MODE === "test";
+  const shouldAnimateLetters = Boolean(branding.matched) && !isTestMode && !prefersReducedMotion();
+  const brandingKey = `${branding.hotelId ?? "default"}::${branding.brand}::${branding.headline}::${branding.description}`;
+  const totalChars = branding.brand.length + branding.headline.length + branding.description.length;
+
+  const [revealState, setRevealState] = useState<{ key: string; count: number }>({
+    key: brandingKey,
+    count: totalChars,
+  });
+
+  useEffect(() => {
+    document.title = branding.matched ? `${branding.brand} — URQR POS` : DEFAULT_DOCUMENT_TITLE;
+    return () => {
+      document.title = DEFAULT_DOCUMENT_TITLE;
+    };
+  }, [branding.matched, branding.brand]);
+
+  useEffect(() => {
+    if (!shouldAnimateLetters) {
+      return;
+    }
+    let current = 0;
+    const timer = window.setInterval(() => {
+      current += 2;
+      setRevealState({ key: brandingKey, count: Math.min(current, totalChars) });
+      if (current >= totalChars) {
+        window.clearInterval(timer);
+      }
+    }, 18);
+    return () => window.clearInterval(timer);
+  }, [brandingKey, shouldAnimateLetters, totalChars]);
+
+  const visibleCount = !shouldAnimateLetters
+    ? totalChars
+    : revealState.key === brandingKey
+      ? revealState.count
+      : 0;
+
+  const visibleBrand = branding.brand.slice(0, Math.min(visibleCount, branding.brand.length));
+  const headlineOffset = Math.max(0, visibleCount - branding.brand.length);
+  const visibleHeadline = branding.headline.slice(0, Math.min(headlineOffset, branding.headline.length));
+  const descriptionOffset = Math.max(0, headlineOffset - branding.headline.length);
+  const visibleDescription = branding.description.slice(
+    0,
+    Math.min(descriptionOffset, branding.description.length)
+  );
+  const isTypingActive = shouldAnimateLetters && visibleCount < totalChars;
   const { errors } = form.formState;
   const isOnline = useNetworkStatus(false);
 
@@ -154,25 +211,53 @@ const ManagerLogin = () => {
             className="grand-horizon-brand-col bg-[#5C3D26] flex flex-col justify-between px-6 pt-8 pb-16 sm:px-10 sm:pt-10 sm:pb-20 lg:col-span-6 lg:bg-transparent lg:pl-[72px] lg:pr-14 lg:pt-12 lg:pb-24 xl:pl-[76px] xl:pr-16 xl:pt-16 xl:pb-28"
             style={{ color: "var(--color-brand-text, #FFFFFF)" }}
           >
-            <div className="max-w-lg space-y-4 lg:space-y-4 xl:space-y-6">
+            <div
+              key={brandingKey}
+              className="max-w-lg space-y-4 lg:space-y-4 xl:space-y-6 transition-opacity duration-300"
+              aria-live="polite"
+              aria-atomic="true"
+            >
               <div
-                className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em]"
+                className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] transition-opacity duration-300"
                 style={{ color: "var(--color-brand-muted, #E6D8C8)" }}
               >
                 <span
-                  className="h-1.5 w-1.5 rounded-full"
+                  className={`h-1.5 w-1.5 rounded-full transition-transform duration-300 ${
+                    branding.matched ? "scale-125" : ""
+                  }`}
                   style={{ backgroundColor: "var(--color-brand-muted, #E6D8C8)" }}
                 />
-                <span>{LOGIN_COPY.brand}</span>
+                <span>
+                  {visibleBrand}
+                  {isTypingActive && visibleBrand.length < branding.brand.length ? (
+                    <span className="ml-0.5 inline-block animate-pulse" aria-hidden="true">
+                      |
+                    </span>
+                  ) : null}
+                </span>
               </div>
-              <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-[44px] lg:leading-[54px] xl:text-[56px] xl:leading-[68px]">
-                {LOGIN_COPY.headline}
+              <h1 className="min-h-[3.5rem] text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:min-h-[6.75rem] lg:text-[44px] lg:leading-[54px] xl:text-[56px] xl:leading-[68px]">
+                {visibleHeadline}
+                {isTypingActive &&
+                visibleBrand.length === branding.brand.length &&
+                visibleHeadline.length < branding.headline.length ? (
+                  <span className="ml-0.5 inline-block animate-pulse" aria-hidden="true">
+                    |
+                  </span>
+                ) : null}
               </h1>
               <p
-                className="text-base font-normal leading-relaxed text-white/90 sm:text-lg lg:text-[18px] lg:leading-[28px] xl:text-[22px] xl:leading-[34px]"
+                className="min-h-[3.5rem] text-base font-normal leading-relaxed text-white/90 sm:text-lg lg:text-[18px] lg:leading-[28px] xl:text-[22px] xl:leading-[34px]"
                 style={{ color: "var(--color-brand-muted, #E6D8C8)" }}
               >
-                {LOGIN_COPY.description}
+                {visibleDescription}
+                {isTypingActive &&
+                visibleHeadline.length === branding.headline.length &&
+                visibleDescription.length < branding.description.length ? (
+                  <span className="ml-0.5 inline-block animate-pulse" aria-hidden="true">
+                    |
+                  </span>
+                ) : null}
               </p>
             </div>
 
@@ -181,19 +266,25 @@ const ManagerLogin = () => {
               className="mt-10 flex flex-col items-start gap-4 sm:gap-4.5 lg:gap-5"
               aria-label="Operational highlights"
             >
-              {LOGIN_HIGHLIGHTS.map((highlight) => (
-                <div
-                  key={highlight}
-                  className="inline-flex h-[52px] items-center gap-3.5 rounded-full border border-white/20 px-6 text-[15px] sm:text-[16px] font-semibold leading-[24px] shadow-sm backdrop-blur-sm transition-transform hover:translate-x-1"
-                  style={{
-                    backgroundColor: "var(--color-brand-pill, rgba(139, 94, 60, 0.55))",
-                    color: "var(--color-brand-text, #FFFFFF)",
-                  }}
-                >
-                  <Sparkles size={18} className="text-white shrink-0" aria-hidden="true" />
-                  <span className="text-white whitespace-nowrap">{highlight}</span>
-                </div>
-              ))}
+              {highlights.map((highlight, index) => {
+                const pillThreshold = branding.brand.length + Math.floor(branding.headline.length * 0.4) + index * 12;
+                const isPillVisible = !shouldAnimateLetters || visibleCount >= pillThreshold;
+                return (
+                  <div
+                    key={`${brandingKey}-${highlight}`}
+                    className={`inline-flex h-[52px] items-center gap-3.5 rounded-full border border-white/20 px-6 text-[15px] sm:text-[16px] font-semibold leading-[24px] shadow-sm backdrop-blur-sm transition-all duration-300 hover:translate-x-1 ${
+                      isPillVisible ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"
+                    }`}
+                    style={{
+                      backgroundColor: "var(--color-brand-pill, rgba(139, 94, 60, 0.55))",
+                      color: "var(--color-brand-text, #FFFFFF)",
+                    }}
+                  >
+                    <Sparkles size={18} className="text-white shrink-0" aria-hidden="true" />
+                    <span className="text-white whitespace-nowrap">{highlight}</span>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -275,7 +366,7 @@ const ManagerLogin = () => {
                 </Button>
               </form>
 
-              <PwaInstallPrompt />
+              <PwaInstallPrompt dismissible={false} />
             </div>
           </section>
         </div>

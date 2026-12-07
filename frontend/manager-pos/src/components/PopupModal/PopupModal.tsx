@@ -37,6 +37,7 @@ export const PopupModal = ({
   isOpen,
   onClose,
   title,
+  headerMeta,
   children,
   footer,
   confirmText = "Confirm",
@@ -224,20 +225,24 @@ export const PopupModal = ({
               {title}
             </h2>
 
-            {!hideCloseButton && (
-              <button
-                type="button"
-                className={MODAL_CLOSE_BTN}
-                onClick={onClose}
-                aria-label="Close modal"
-                title="Close"
-              >
-                <X
-                  size={18}
-                  strokeWidth={2.5}
-                />
-              </button>
-            )}
+            <div className="flex items-center gap-2.5 shrink-0">
+              {headerMeta}
+
+              {!hideCloseButton && (
+                <button
+                  type="button"
+                  className={MODAL_CLOSE_BTN}
+                  onClick={onClose}
+                  aria-label="Close modal"
+                  title="Close"
+                >
+                  <X
+                    size={18}
+                    strokeWidth={2.5}
+                  />
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           !hideCloseButton && (

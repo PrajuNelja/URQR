@@ -1,5 +1,7 @@
 // src/components/PopupModal/Receipt.tsx
 import type { ReceiptProps } from "./PopupModal.types";
+import { buildReceiptBarcodePayload } from "./receiptBarcode";
+import { ReceiptBarcode } from "./ReceiptBarcodeSvg";
 
 const formatMoney = (n: number) =>
   `₹${n.toLocaleString("en-IN", {
@@ -14,19 +16,49 @@ export const Receipt = ({
   time,
   items,
   subtotal,
+  tax,
   total,
   paymentMethod,
+  transactionId,
+  cashCollected,
+  change,
   isReprint = false,
-  reprintedAt,
+  currency,
   className = "",
 }: ReceiptProps) => {
-  const isCash = paymentMethod.toLowerCase() === "cash";
+  const normalizedMethod = paymentMethod.trim().toUpperCase();
+  const isCash = normalizedMethod === "CASH";
   // Mock logic for CGST/SGST based on the reference layout
   const cgst = +(subtotal * 0.025).toFixed(2);
   const sgst = +(subtotal * 0.025).toFixed(2);
-  
-  // Transaction ID for non-cash payments
-  const txnId = isCash ? "" : "UPI2611251516908421"; 
+  const hasCashCollected =
+    typeof cashCollected === "number" && Number.isFinite(cashCollected) && cashCollected >= 0;
+  const computedChange =
+    typeof change === "number" && Number.isFinite(change) && change >= 0
+      ? change
+      : hasCashCollected
+        ? Math.max(0, cashCollected - total)
+        : null;
+
+  const txnId = !isCash && transactionId ? transactionId.trim() : "";
+
+  const barcodePayload = buildReceiptBarcodePayload({
+    hotelName: business.name,
+    billNumber: orderId,
+    orderId,
+    date,
+    time,
+    paymentMethod,
+    items: items.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      lineTotal: item.price * item.quantity,
+    })),
+    subtotal,
+    tax,
+    total,
+    currency,
+  });
 
   return (
     <div className={`w-full flex justify-center ${className}`.trim()}>
@@ -35,7 +67,7 @@ export const Receipt = ({
         
         {/* --- HEADER --- */}
         <div className="text-center">
-          <div className="inline-flex items-center justify-center w-[42px] h-[42px] border-[1.5px] border-[#111827] rounded-md mb-3">
+          <div className="inline-flex items-center justify-center w-[42px] h-[42px] border-[1.5px] border-current rounded-md mb-2">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="M7 3v7a2 2 0 0 0 4 0V3" fill="none"/>
               <line x1="9" y1="3" x2="9" y2="21"/>
@@ -45,25 +77,25 @@ export const Receipt = ({
           <div className="font-sans text-[18px] font-bold tracking-[0.06em] mb-1 uppercase">
             {business.name}
           </div>
-          <div className="flex items-center justify-center gap-2 text-[11px] font-semibold tracking-[0.03em] mb-2">
-            <span className="h-px w-5 bg-[#9ca3af]"></span>
+          <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold tracking-[0.03em] mb-2">
+            <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
             <span>GOOD FOOD. GREAT MEMORIES.</span>
-            <span className="h-px w-5 bg-[#9ca3af]"></span>
+            <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
           </div>
-          <div className="text-[#4b5563] mb-1">
+          <div className="text-[#4b5563] dark:text-[#C8B9A6] mb-1.5">
             {business.address || "Your Restaurant Address"}<br />
             Bengaluru, Karnataka 560001<br />
             {business.phone ? `Ph: ${business.phone}` : "Ph: 080-4567-8910"}
           </div>
-          <div className="font-bold mb-4">
-            GSTIN: 29ABCDE1234F1Z5
+          <div className="font-bold mb-2.5">
+            {business.gstin ? `GSTIN: ${business.gstin}` : "GSTIN: 29ABCDE1234F1Z5"}
           </div>
         </div>
 
-        <div className="border-t border-dashed border-[#9ca3af] mb-3"></div>
+        <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- META --- */}
-        <div className="flex flex-col gap-0.5 mb-3">
+        <div className="flex flex-col gap-0.5 my-2">
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
             <span className="font-semibold">Bill No.</span><span>:</span><span className="text-right tabular-nums">{orderId}</span>
           </div>
@@ -82,22 +114,22 @@ export const Receipt = ({
         </div>
 
         {isReprint && (
-          <div className="text-center font-bold text-xs tracking-wider uppercase py-1 border-t border-dashed border-[#9ca3af] mb-1">
+          <div className="text-center font-bold text-xs tracking-wider uppercase py-1 border-t border-dashed border-[#9ca3af] mt-2">
             Receipt reprint
           </div>
         )}
 
-        <div className="border-t border-dashed border-[#9ca3af] mb-3"></div>
+        <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- ITEMS TABLE --- */}
-        <div className="grid grid-cols-[1fr_28px_64px_66px] gap-1 font-bold pb-1.5 border-b-[1.5px] border-[#111827] mb-1">
+        <div className="grid grid-cols-[1fr_28px_64px_66px] gap-1 font-bold pb-1 border-b-[1.5px] border-current mb-1">
           <span>ITEM</span>
           <span className="text-right">QTY</span>
           <span className="text-right">UNIT</span>
           <span className="text-right">TOTAL</span>
         </div>
 
-        <div className="flex flex-col mb-3">
+        <div className="flex flex-col">
           {items.map((item, i) => (
             <div key={i} className="grid grid-cols-[1fr_28px_64px_66px] gap-1 py-1.5 border-b border-dashed border-[#d1d5db] items-start last:border-0 tabular-nums">
               <span className="line-clamp-2 overflow-hidden break-words">
@@ -110,10 +142,10 @@ export const Receipt = ({
           ))}
         </div>
 
-        <div className="border-t border-dashed border-[#9ca3af] mb-2"></div>
+        <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- TOTALS --- */}
-        <div className="flex flex-col gap-1 mb-2 tabular-nums">
+        <div className="flex flex-col gap-1 tabular-nums">
           <div className="flex justify-between">
             <span>SUBTOTAL</span>
             <span className="font-bold">{formatMoney(subtotal)}</span>
@@ -129,58 +161,53 @@ export const Receipt = ({
         </div>
 
         {/* --- GRAND TOTAL --- */}
-        <div className="flex justify-between items-baseline font-sans text-[15px] font-bold py-2 border-t-[1.5px] border-b-[1.5px] border-[#111827] mb-2.5 tabular-nums">
+        <div className="flex justify-between items-baseline font-sans text-[15px] font-bold py-1.5 border-t-[1.5px] border-b-[1.5px] border-current my-2 tabular-nums">
           <span>GRAND TOTAL</span>
           <span>{formatMoney(total)}</span>
         </div>
 
         {/* --- PAYMENT INFO --- */}
-        <div className="flex flex-col gap-1 mb-3 tabular-nums">
+        <div className="flex flex-col gap-1 tabular-nums">
           <div className="flex justify-between">
             <span>Payment Mode</span>
             <span className="font-bold uppercase">{paymentMethod}</span>
           </div>
+          {isCash && (
+            <>
+              <div className="flex justify-between">
+                <span>Cash Tendered</span>
+                <span className="font-semibold">{hasCashCollected ? formatMoney(cashCollected) : "—"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Change Due</span>
+                <span className="font-semibold">{computedChange !== null ? formatMoney(computedChange) : "—"}</span>
+              </div>
+            </>
+          )}
           {!isCash && txnId && (
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span>Transaction ID</span>
               <span className="text-right break-all font-semibold">{txnId}</span>
             </div>
           )}
         </div>
 
-        <div className="border-t border-dashed border-[#9ca3af] mb-4"></div>
+        <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- FOOTER --- */}
-        <div className="text-center">
-          <div className="font-bold mb-3">THANK YOU, VISIT AGAIN!</div>
-          
-          {/* BARCODE SVG (Exact reference replica) */}
-          <div className="flex flex-col items-center mt-2 mb-4" aria-label={`Order barcode ${orderId}`}>
-            <svg className="w-[210px] h-[44px] block" viewBox="0 0 212 44" fill="currentColor" aria-hidden="true">
-              <rect x="4" y="0" width="3" height="44"/><rect x="9" y="0" width="1.5" height="44"/><rect x="13" y="0" width="2" height="44"/>
-              <rect x="18" y="0" width="1.5" height="44"/><rect x="22" y="0" width="4" height="44"/><rect x="28" y="0" width="1.5" height="44"/>
-              <rect x="32" y="0" width="2.5" height="44"/><rect x="37" y="0" width="1.5" height="44"/><rect x="41" y="0" width="3" height="44"/>
-              <rect x="47" y="0" width="2" height="44"/><rect x="51" y="0" width="1.5" height="44"/><rect x="55" y="0" width="4" height="44"/>
-              <rect x="61" y="0" width="1.5" height="44"/><rect x="65" y="0" width="2" height="44"/><rect x="70" y="0" width="3" height="44"/>
-              <rect x="75" y="0" width="1.5" height="44"/><rect x="79" y="0" width="2.5" height="44"/><rect x="84" y="0" width="4" height="44"/>
-              <rect x="90" y="0" width="1.5" height="44"/><rect x="94" y="0" width="2" height="44"/><rect x="99" y="0" width="1.5" height="44"/>
-              <rect x="103" y="0" width="3.5" height="44"/><rect x="109" y="0" width="2" height="44"/><rect x="113" y="0" width="1.5" height="44"/>
-              <rect x="118" y="0" width="3" height="44"/><rect x="123" y="0" width="1.5" height="44"/><rect x="127" y="0" width="4" height="44"/>
-              <rect x="133" y="0" width="2" height="44"/><rect x="138" y="0" width="1.5" height="44"/><rect x="142" y="0" width="2.5" height="44"/>
-              <rect x="147" y="0" width="3" height="44"/><rect x="152" y="0" width="1.5" height="44"/><rect x="156" y="0" width="2" height="44"/>
-              <rect x="161" y="0" width="4" height="44"/><rect x="167" y="0" width="1.5" height="44"/><rect x="171" y="0" width="2.5" height="44"/>
-              <rect x="176" y="0" width="1.5" height="44"/><rect x="180" y="0" width="3" height="44"/><rect x="186" y="0" width="2" height="44"/>
-              <rect x="190" y="0" width="1.5" height="44"/><rect x="194" y="0" width="3.5" height="44"/><rect x="200" y="0" width="1.5" height="44"/>
-              <rect x="204" y="0" width="4" height="44"/>
-            </svg>
+        <div className="text-center mt-2.5">
+          <div className="font-bold tracking-[0.02em]">THANK YOU, VISIT AGAIN!</div>
+
+          <div className="mt-2.5 flex flex-col items-center">
+            <div className="inline-flex items-center justify-center rounded-md bg-white px-2.5 py-1.5">
+              <ReceiptBarcode
+                value={orderId}
+                orderId={orderId}
+                payload={barcodePayload}
+              />
+            </div>
           </div>
         </div>
-        {/* Reprint Meta */}
-        {isReprint && reprintedAt && (
-          <div className="text-center text-[#4b5563] text-[11px] mt-4 font-mono">
-            Reprinted {reprintedAt} · Duplicate copy
-          </div>
-        )}
       </div>
     </div>
   );

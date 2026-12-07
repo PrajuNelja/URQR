@@ -405,10 +405,27 @@ describe("ItemForm", () => {
     );
 
     expect(screen.getByText("UPLOAD PRODUCT IMAGE")).toBeInTheDocument();
+    expect(
+      screen.getByText("UPLOAD PRODUCT IMAGE").closest("label")?.className
+    ).toContain("aspect-[16/9]");
 
     const saveBtn = screen.getByRole("button", { name: "Save Item" });
     expect(saveBtn.closest(".pos-modal-footer")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Add Menu Item" }).closest(".pos-modal-header")).toBeInTheDocument();
+    const modalHeading = screen.getByRole("heading", { name: "Add Menu Item" });
+    expect(modalHeading.closest(".pos-modal-header")).toBeInTheDocument();
+    const closeBtn = screen.getByRole("button", { name: "Close modal" });
+    expect(closeBtn.className).toContain("pos-modal-close-btn");
+    expect(closeBtn.className).toContain("rounded-full");
+    expect(screen.getByRole("dialog").className).toContain("!max-w-md");
+    expect(screen.getByRole("dialog").className).toContain(
+      "[&>div.overflow-y-auto]:!py-5"
+    );
+    expect(screen.getByRole("dialog").className).not.toContain(
+      "[&_.pos-modal-title]:text-center"
+    );
+    expect(screen.getByLabelText(/Price \(₹\)/i).className).toContain(
+      "!pl-6"
+    );
 
     await user.type(screen.getByLabelText(/Item Name/i), "Masala Papad");
     await user.selectOptions(screen.getByLabelText(/Category/i), "cat-starters");
