@@ -25,29 +25,33 @@ export interface KitchenBoardPageProps {
   isOffline?: boolean;
   isReconnecting?: boolean;
   errorMessage?: string | null;
+  onFetchOrders?: (signal?: AbortSignal) => Promise<KitchenDisplayTicket[]>;
   onUpdateStatus?: (
     ticketId: string,
     nextStatus: KitchenStatus,
   ) => Promise<KitchenDisplayTicket | void>;
   onReconnectSync?: () => void;
   enableRealtime?: boolean;
+  enableApi?: boolean;
 }
 
 /**
  * Kitchen Display System (KDS) main board page (`NELJA KDS`):
  * - 3 columns: `New orders`, `Preparing`, `Ready to Pickup`
  * - Header pills: `Online`/`Offline`, `Total Orders`, `Served` drawer toggle
- * - Wired with `useKitchenBoard` (409 rollback, dedup) + `useKitchenRealtime`
+ * - Wired with `useKitchenBoard` (live fetchKitchenOrders, updateKitchenStatus, 409 rollback, dedup) + `useKitchenRealtime`
  */
 export function KitchenBoardPage({
-  initialTickets = [],
+  initialTickets,
   initialCancelledAlert = null,
   isOffline = false,
   isReconnecting = false,
   errorMessage: externalErrorMessage = null,
+  onFetchOrders,
   onUpdateStatus,
   onReconnectSync,
   enableRealtime = true,
+  enableApi,
 }: KitchenBoardPageProps) {
   const layoutContext = useContext(PosLayoutContext);
   const setPageHeader = layoutContext?.setPageHeader;
@@ -68,20 +72,32 @@ export function KitchenBoardPage({
     handleOrderCancelled,
     applyRealtimeEvent,
     transitionTicket,
+    syncTickets,
+    isLoading,
     updatingTicketIds,
     errorMessage: boardErrorMessage,
     clearError,
   } = useKitchenBoard({
     initialTickets,
     initialCancelledAlert,
+    enableApi,
+    onFetchOrders,
     onUpdateStatus,
   });
+
+  const handleReconnect = useCallback(() => {
+    if (onReconnectSync) {
+      onReconnectSync();
+      return;
+    }
+    void syncTickets();
+  }, [onReconnectSync, syncTickets]);
 
   useKitchenRealtime({
     enabled: enableRealtime,
     onKitchenEvent: applyRealtimeEvent,
     onOrderCancelled: handleOrderCancelled,
-    onReconnect: onReconnectSync,
+    onReconnect: handleReconnect,
   });
 
   const handleClearSearch = useCallback(() => {
@@ -211,7 +227,7 @@ export function KitchenBoardPage({
       />
 
       {/* Empty Queue Banner Slot when no active tickets exist */}
-      {activeCount === 0 && (
+      {!isLoading && activeCount === 0 && (
         <div
           data-testid="kitchen-empty-queue"
           className="px-4 py-3 text-sm font-medium text-center border bg-[var(--color-surface)] border-[var(--color-border)] text-[var(--color-text-secondary)] rounded-[var(--radius-xl)]"

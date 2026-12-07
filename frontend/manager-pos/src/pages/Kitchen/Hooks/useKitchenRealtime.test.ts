@@ -169,6 +169,39 @@ describe("useKitchenRealtime", () => {
       }),
     );
 
+    // 4. Backend wire events: kitchen.status_changed & kitchen.order_cancelled
+    act(() => {
+      emit("hotel:HTLGRA0001:kitchen", {
+        eventId: "evt-be-status",
+        hotelId: "HTLGRA0001",
+        type: "kitchen.status_changed",
+        payload: {
+          orderId: "ord-2",
+          orderNumber: "ORD-1002",
+          kitchenStatus: "READY",
+        },
+      });
+      emit("hotel:HTLGRA0001:kitchen", {
+        eventId: "evt-be-cancel",
+        hotelId: "HTLGRA0001",
+        type: "kitchen.order_cancelled",
+        payload: {
+          orderId: "ord-2",
+          orderNumber: "ORD-1002",
+          reason: "Kitchen out of stock",
+        },
+      });
+    });
+
+    expect(onKitchenEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventId: "evt-be-status",
+        eventType: "kitchen.status_changed",
+        kitchenStatus: "READY",
+      }),
+    );
+    expect(onOrderCancelled).toHaveBeenCalledTimes(2);
+
     unmount();
     expect(subs.size).toBe(0);
   });

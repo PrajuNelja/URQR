@@ -46,7 +46,10 @@ export interface KitchenRealtimeTicketEvent {
     | "order.created"
     | "order.paid"
     | "order.status_changed"
-    | "order.kitchen_status_changed";
+    | "order.kitchen_status_changed"
+    | "kitchen.order_created"
+    | "kitchen.order_cancelled"
+    | "kitchen.status_changed";
   orderId: string;
   orderNumber?: string;
   kitchenStatus?: KitchenStatus;
