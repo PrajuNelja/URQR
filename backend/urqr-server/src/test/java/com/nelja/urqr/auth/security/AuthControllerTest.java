@@ -102,7 +102,7 @@ class AuthControllerTest {
     }
 
     @Test
-    void loginCashierDoesNotReceiveRefreshToken() {
+    void loginCashierReceivesRefreshToken() {
         String username = "cashier@example.test";
         String password = "Password@123";
 
@@ -114,13 +114,16 @@ class AuthControllerTest {
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(authenticated);
 
         when(jwtService.issue(principal)).thenReturn("cashier-access-token");
+        when(jwtService.issueRefresh(principal)).thenReturn("cashier-refresh-token");
         when(jwtService.expiresAt()).thenReturn(Instant.now().plusSeconds(900));
+        when(jwtService.refreshExpiresAt()).thenReturn(Instant.now().plusSeconds(604800));
 
         AuthController.LoginResponse response = controller.login(new AuthController.LoginRequest(username, password));
 
         assertNotNull(response);
         assertEquals("cashier-access-token", response.accessToken());
-        assertNull(response.refreshToken(), "Cashiers must not be issued refresh tokens");
+        assertEquals("cashier-refresh-token", response.refreshToken());
+        assertNotNull(response.refreshExpiresAt());
         assertEquals("CASHIER", response.role());
     }
 

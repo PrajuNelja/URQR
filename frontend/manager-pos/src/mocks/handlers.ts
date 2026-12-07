@@ -1,5 +1,10 @@
 import { http, HttpResponse } from "msw";
-import type { AuthResponse } from "@urqr/types";
+import {
+  UpdateKitchenStatusSchema,
+  type AuthResponse,
+  type KitchenOrderTicket,
+  type KitchenStatus,
+} from "@urqr/types";
 
 export const mockCatalogDishes = [
   {
@@ -163,6 +168,156 @@ const mockBrandingByHotel = [
   },
 ];
 
+export const mockKitchenOrders: KitchenOrderTicket[] = [
+  {
+    id: "ORDGRA202612070001",
+    orderNumber: "ORD-2001",
+    kitchenStatus: "QUEUED",
+    status: "OPEN",
+    tableNumber: "T-04",
+    tableLabel: "Table 4",
+    notes: "Serve together",
+    urgent: true,
+    items: [
+      {
+        id: "ITMGRA202612070001",
+        menuItemId: "MENUGRA0001",
+        name: "Masala Dosa",
+        quantity: 2,
+        notes: "Crisp",
+        addons: ["Extra Chutney", "Ghee Roast"],
+      },
+      {
+        id: "ITMGRA202612070002",
+        menuItemId: "MENUGRA0002",
+        name: "Filter Coffee",
+        quantity: 2,
+        notes: null,
+        addons: null,
+      },
+    ],
+    createdAt: "2026-12-07T06:00:00Z",
+    updatedAt: "2026-12-07T06:00:00Z",
+    kitchenUpdatedAt: "2026-12-07T06:00:00Z",
+    createdBy: "CSHGRA01",
+  },
+  {
+    id: "ORDGRA202612070002",
+    orderNumber: "ORD-2002",
+    kitchenStatus: "PREPARING",
+    status: "OPEN",
+    tableNumber: "T-07",
+    tableLabel: "Table 7",
+    notes: null,
+    urgent: false,
+    items: [
+      {
+        id: "ITMGRA202612070003",
+        menuItemId: "MENUGRA0003",
+        name: "Paneer Tikka",
+        quantity: 1,
+        notes: "Mild spice",
+        addons: ["Mint Dip"],
+      },
+    ],
+    createdAt: "2026-12-07T05:55:00Z",
+    updatedAt: "2026-12-07T05:57:00Z",
+    kitchenUpdatedAt: "2026-12-07T05:57:00Z",
+    createdBy: "CSHGRA01",
+  },
+  {
+    id: "ORDGRA202612070003",
+    orderNumber: "ORD-2003",
+    kitchenStatus: "READY",
+    status: "OPEN",
+    tableNumber: "T-02",
+    tableLabel: "Table 2",
+    notes: null,
+    items: [
+      {
+        id: "ITMGRA202612070004",
+        menuItemId: "MENUGRA0004",
+        name: "Grilled Salmon Steak",
+        quantity: 1,
+      },
+    ],
+    createdAt: "2026-12-07T05:45:00Z",
+    updatedAt: "2026-12-07T05:58:00Z",
+    kitchenUpdatedAt: "2026-12-07T05:58:00Z",
+    createdBy: "MGRGRA01",
+  },
+  {
+    id: "ORDGRA202612070004",
+    orderNumber: "ORD-2004",
+    kitchenStatus: "SERVED",
+    status: "COMPLETED",
+    tableNumber: "T-01",
+    tableLabel: "Table 1",
+    notes: null,
+    items: [
+      {
+        id: "ITMGRA202612070005",
+        menuItemId: "MENUGRA0005",
+        name: "Artisanal Espresso",
+        quantity: 2,
+      },
+    ],
+    createdAt: "2026-12-07T05:30:00Z",
+    updatedAt: "2026-12-07T05:44:00Z",
+    kitchenUpdatedAt: "2026-12-07T05:44:00Z",
+    createdBy: "MGRGRA01",
+  },
+];
+
+let mockKitchenOrdersStore: KitchenOrderTicket[] = structuredClone(mockKitchenOrders);
+
+export function resetMockKitchenOrders(): void {
+  mockKitchenOrdersStore = structuredClone(mockKitchenOrders);
+}
+
+const ALLOWED_KITCHEN_TRANSITIONS: Record<KitchenStatus, KitchenStatus | null> = {
+  QUEUED: "PREPARING",
+  PREPARING: "READY",
+  READY: "SERVED",
+  SERVED: null,
+};
+
+function extractBearerRole(request: Request): string | null {
+  const authHeader = request.headers.get("authorization");
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return null;
+  }
+  const token = authHeader.slice("Bearer ".length).trim();
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    return null;
+  }
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const payload = JSON.parse(atob(padded)) as { role?: unknown };
+    return typeof payload.role === "string" ? payload.role.trim().toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+function isKitchenAuthorized(request: Request): boolean {
+  if (request.headers.get("x-mock-status") === "403") {
+    return false;
+  }
+  const role = extractBearerRole(request);
+  if (!role) {
+    return true;
+  }
+  return (
+    role === "COOK" ||
+    role === "ROLE_COOK" ||
+    role === "MANAGER" ||
+    role === "ROLE_MANAGER"
+  );
+}
+
 export const handlers = [
   http.get("*/auth/branding", ({ request }) => {
     const url = new URL(request.url);
@@ -241,7 +396,113 @@ export const handlers = [
     });
   }),
 
-  // 4. POS Orders Listing, Detail & Submission Endpoints
+  // 4. Phase 2 Kitchen Display System (KDS) Endpoints (registered before */orders wildcard)
+  http.get("*/api/v1/kitchen/orders", ({ request }) => {
+    if (!isKitchenAuthorized(request)) {
+      return HttpResponse.json(
+        {
+          status: 403,
+          code: "FORBIDDEN",
+          message: "You do not have permission to view kitchen orders",
+        },
+        { status: 403 },
+      );
+    }
+
+    return HttpResponse.json(mockKitchenOrdersStore);
+  }),
+
+  http.patch("*/api/v1/kitchen/orders/:id/status", async ({ params, request }) => {
+    if (!isKitchenAuthorized(request)) {
+      return HttpResponse.json(
+        {
+          status: 403,
+          code: "FORBIDDEN",
+          message: "You do not have permission to perform this action",
+        },
+        { status: 403 },
+      );
+    }
+
+    const orderId = String(params.id ?? "");
+    if (request.headers.get("x-mock-status") === "409" || orderId === "ORD-CONFLICT") {
+      return HttpResponse.json(
+        {
+          status: 409,
+          code: "CONFLICT",
+          message: "Kitchen order status transition conflicted with current order state",
+        },
+        { status: 409 },
+      );
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return HttpResponse.json(
+        {
+          status: 400,
+          code: "INVALID_JSON",
+          message: "Request body is invalid",
+        },
+        { status: 400 },
+      );
+    }
+
+    const parsedBody = UpdateKitchenStatusSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return HttpResponse.json(
+        {
+          status: 400,
+          code: "VALIDATION_FAILED",
+          message: "Invalid kitchenStatus transition payload",
+        },
+        { status: 400 },
+      );
+    }
+
+    const ticketIndex = mockKitchenOrdersStore.findIndex((o) => o.id === orderId);
+    if (ticketIndex === -1) {
+      return HttpResponse.json(
+        {
+          status: 404,
+          code: "NOT_FOUND",
+          message: "Kitchen order not found",
+        },
+        { status: 404 },
+      );
+    }
+
+    const currentTicket = mockKitchenOrdersStore[ticketIndex];
+    const nextAllowed = ALLOWED_KITCHEN_TRANSITIONS[currentTicket.kitchenStatus];
+    if (
+      currentTicket.status === "CANCELLED" ||
+      nextAllowed !== parsedBody.data.kitchenStatus
+    ) {
+      return HttpResponse.json(
+        {
+          status: 409,
+          code: "CONFLICT",
+          message: `Cannot transition order ${currentTicket.orderNumber} from ${currentTicket.kitchenStatus} to ${parsedBody.data.kitchenStatus}`,
+        },
+        { status: 409 },
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedTicket: KitchenOrderTicket = {
+      ...currentTicket,
+      kitchenStatus: parsedBody.data.kitchenStatus,
+      kitchenUpdatedAt: nowIso,
+      updatedAt: nowIso,
+    };
+    mockKitchenOrdersStore[ticketIndex] = updatedTicket;
+
+    return HttpResponse.json(updatedTicket);
+  }),
+
+  // 5. POS Orders Listing, Detail & Submission Endpoints
   http.get("*/orders", ({ request }) => {
     const url = new URL(request.url);
     const page = Number(url.searchParams.get("page") ?? 0);

@@ -29,6 +29,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,12 +47,14 @@ public class PosOrderService {
     private final HotelRepository hotels;
     private final AuditService audit;
     private final OutboxWriter outbox;
+    private final JdbcTemplate jdbc;
     private final BusinessIdGenerator ids;
     private final OrderCalculationEngine calculation = new OrderCalculationEngine();
 
     public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
             MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
-            HotelRepository hotels, AuditService audit, OutboxWriter outbox, BusinessIdGenerator ids) {
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids) {
         this.orders = orders;
         this.lines = lines;
         this.menu = menu;
@@ -61,6 +64,7 @@ public class PosOrderService {
         this.hotels = hotels;
         this.audit = audit;
         this.outbox = outbox;
+        this.jdbc = jdbc;
         this.ids = ids;
     }
 
@@ -80,6 +84,9 @@ public class PosOrderService {
                         "grandTotal", order.getGrandTotal(), "currency", currencyFor(hotelId),
                         "itemCount", inputs.size(), "subtotal", totals.subtotal(),
                         "discountTotal", totals.discount(), "taxTotal", totals.tax()));
+        outbox.enqueue(hotelId, "KITCHEN_ORDER_CREATED", "Order", order.getId(),
+                Map.of("orderId", order.getId(), "orderNumber", order.getOrderNumber(),
+                        "kitchenStatus", "QUEUED", "createdAt", order.getCreatedAt().toString()));
         if (order.getPaymentStatus() == PaymentStatus.PAID && initialPayments != null && !initialPayments.isEmpty()) {
             enqueueOrderPaid(hotelId, order);
         }
@@ -158,6 +165,9 @@ public class PosOrderService {
     @Transactional
     public OrderView cancel(String hotelId, String userId, String id, String reason, boolean refundConfirmed) {
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        String kitchenStatus = jdbc.queryForObject(
+                "SELECT kitchen_status FROM pos_order WHERE id = ? AND hotel_id = ? FOR UPDATE",
+                String.class, id, hotelId);
         OrderStatus previousStatus = order.getStatus();
         if (order.getStatus() != OrderStatus.OPEN && order.getStatus() != OrderStatus.COMPLETED) {
             throw conflict("Only open or completed orders can be cancelled");
@@ -214,6 +224,11 @@ public class PosOrderService {
         audit.record(hotelId, userId, "ORDER_CANCELLED", "Order", id.toString(), previousStatus.name(), afterStatus);
         outbox.enqueue(hotelId, "ORDER_STATUS_CHANGED", "Order", id,
                 Map.of("orderId", id, "status", OrderStatus.CANCELLED.name(), "reason", reason.trim()));
+        if ("PREPARING".equals(kitchenStatus) || "READY".equals(kitchenStatus)) {
+            outbox.enqueue(hotelId, "KITCHEN_ORDER_CANCELLED", "Order", id,
+                    Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
+                            "kitchenStatus", kitchenStatus, "reason", reason.trim()));
+        }
         return get(hotelId, id);
     }
 

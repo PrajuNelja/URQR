@@ -3,6 +3,7 @@ package com.nelja.urqr.auth.security;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -106,8 +107,10 @@ class RealtimeTokenControllerTest {
         Jwt jwtB = Jwt.withTokenValue("jwt-b").header("alg", "RS256").subject("MGR-B").build();
         when(tenant.hotelId(jwtA)).thenReturn(hotelA);
         when(tenant.userId(jwtA)).thenReturn("MGR-A");
+        when(tenant.role(jwtA)).thenReturn("ROLE_MANAGER");
         when(tenant.hotelId(jwtB)).thenReturn(hotelB);
         when(tenant.userId(jwtB)).thenReturn("MGR-B");
+        when(tenant.role(jwtB)).thenReturn("ROLE_CASHIER");
 
         CentrifugoTokenService tokenService = new CentrifugoTokenService(new ObjectMapper(), SECRET, 300, fixedClock);
         RealtimeTokenController controller = new RealtimeTokenController(tenant, tokenService);
@@ -117,6 +120,10 @@ class RealtimeTokenControllerTest {
 
         assertEquals("hotel:" + hotelA + ":orders", resA.channel());
         assertEquals("hotel:" + hotelA + ":catalog", resA.catalogChannel());
+        assertNotNull(resA.kitchenChannel());
+        assertNotNull(resB.channel());
+        assertNotNull(resB.catalogChannel());
+        assertNull(resB.kitchenChannel());
         assertNotEquals(resA.channel(), resB.channel());
         assertNotEquals(resA.catalogChannel(), resB.catalogChannel());
         assertNotEquals(resA.subscriptionToken(), resB.subscriptionToken());

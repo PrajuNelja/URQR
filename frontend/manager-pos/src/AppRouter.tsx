@@ -26,6 +26,9 @@ const LazyDashboard = lazy(
 const LazyMenuManagementPage = lazy(
   () => import("./pages/Table_Management/Components/MenuManagement/MenuManagementPage"),
 );
+const LazyKitchenBoardPage = lazy(
+  () => import("./pages/Kitchen/KitchenBoardPage"),
+);
 
 function ShowcaseRouteView() {
   return (
@@ -121,6 +124,54 @@ function MenuRouteView() {
   );
 }
 
+function KitchenRouteFallback() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading kitchen display"
+      className="flex flex-col w-full gap-4 p-4 md:p-6 animate-pulse"
+    >
+      <span className="sr-only">Loading kitchen display...</span>
+      <div className="h-16 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
+        {[1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="h-80 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-4"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function KitchenRouteView() {
+  return (
+    <Suspense fallback={<KitchenRouteFallback />}>
+      <LazyKitchenBoardPage />
+    </Suspense>
+  );
+}
+
+function normalizeRole(role: string | undefined): string {
+  return role?.trim().toUpperCase() ?? "";
+}
+
+function isCookRole(role: string | undefined): boolean {
+  const normalized = normalizeRole(role);
+  return normalized === "COOK" || normalized === "ROLE_COOK";
+}
+
+function isManagerRole(role: string | undefined): boolean {
+  const normalized = normalizeRole(role);
+  return normalized === "MANAGER" || normalized === "ROLE_MANAGER";
+}
+
+function getDefaultRouteForRole(role: string | undefined): "/kitchen" | "/pos/billing" {
+  return isCookRole(role) ? "/kitchen" : "/pos/billing";
+}
+
 // 1. Define the search schema for the login route (Day 3 Afternoon Task 2)
 const loginSearchSchema = z.object({
   redirect: z.string().optional(),
@@ -177,8 +228,9 @@ const indexRoute = createRoute({
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Login Error" />,
   validateSearch: (search) => sanitizeLoginSearch(search),
   beforeLoad: () => {
-    if (useAuthStore.getState().isAuthenticated()) {
-      throw redirect({ to: "/pos/billing" });
+    const auth = useAuthStore.getState();
+    if (auth.isAuthenticated()) {
+      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
     }
   },
 });
@@ -191,8 +243,9 @@ const loginRoute = createRoute({
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Login Error" />,
   validateSearch: (search) => sanitizeLoginSearch(search),
   beforeLoad: () => {
-    if (useAuthStore.getState().isAuthenticated()) {
-      throw redirect({ to: "/pos/billing" });
+    const auth = useAuthStore.getState();
+    if (auth.isAuthenticated()) {
+      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
     }
   },
 });
@@ -212,11 +265,15 @@ const dashboardRoute = createRoute({
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Dashboard Error" />,
   validateSearch: (search) => dashboardSearchSchema.parse(search),
   beforeLoad: ({ location }) => {
-    if (!useAuthStore.getState().isAuthenticated()) {
+    const auth = useAuthStore.getState();
+    if (!auth.isAuthenticated()) {
       throw redirect({
         to: "/login",
         search: { redirect: location.href },
       });
+    }
+    if (isCookRole(auth.user?.role)) {
+      throw redirect({ to: "/kitchen" });
     }
   },
 });
@@ -236,11 +293,15 @@ const billingRoute = createRoute({
   component: BillingRouteView,
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} title="Billing Screen Error" />,
   beforeLoad: ({ location }) => {
-    if (!useAuthStore.getState().isAuthenticated()) {
+    const auth = useAuthStore.getState();
+    if (!auth.isAuthenticated()) {
       throw redirect({
         to: "/login",
         search: { redirect: location.href },
       });
+    }
+    if (isCookRole(auth.user?.role)) {
+      throw redirect({ to: "/kitchen" });
     }
   },
 });
@@ -264,27 +325,59 @@ const menuRoute = createRoute({
       });
     }
 
-    // Logged in but not a MANAGER → silently bounce to billing
-    // Added .toUpperCase() to handle both "manager" and "MANAGER" from JWT payload
-    if (auth.user?.role?.toUpperCase() !== "MANAGER") {
+    // Logged in but not a MANAGER → bounce to role default route
+    if (!isManagerRole(auth.user?.role)) {
+      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
+    }
+  },
+});
+
+// 8. Kitchen Display System route (PROTECTED + COOK & MANAGER)
+const kitchenLayoutRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "kitchen-layout",
+  component: PosLayoutRouteView,
+  errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} />,
+});
+
+const kitchenRoute = createRoute({
+  getParentRoute: () => kitchenLayoutRoute,
+  path: "/kitchen",
+  component: KitchenRouteView,
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Kitchen Display Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    const auth = useAuthStore.getState();
+
+    if (!auth.isAuthenticated()) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.href },
+      });
+    }
+
+    const role = auth.user?.role;
+    if (!isCookRole(role) && !isManagerRole(role)) {
       throw redirect({ to: "/pos/billing" });
     }
   },
 });
 
-// 8. Showcase route
+// 9. Showcase route
 const showcaseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/showcase",
   component: ShowcaseRouteView,
 });
 
-// 9. Register all routes
+// 10. Register all routes
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   legacyDashboardRoute,
   posRoute.addChildren([billingRoute, dashboardRoute, menuRoute]), // ✅ menuRoute added
+  kitchenLayoutRoute.addChildren([kitchenRoute]),
   showcaseRoute,
 ]);
 
