@@ -22,7 +22,7 @@ export type {
 export type KitchenTimerSeverity = "green" | "amber" | "red";
 
 export interface KitchenDisplayItem extends KitchenOrderItem {
-  addons?: string[];
+  addons?: string[] | null;
 }
 
 export interface KitchenDisplayTicket
