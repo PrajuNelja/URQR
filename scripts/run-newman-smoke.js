@@ -248,6 +248,27 @@ const defaultItems = [
 
 const catalogItems = (catalogData && catalogData.items) ? catalogData.items : defaultItems;
 
+if (!catalogItems.some(item => item.name === 'Grilled Salmon Steak')) {
+  catalogItems.push({
+    id: 401,
+    name: 'Grilled Salmon Steak',
+    category: 'Main Course',
+    categoryKey: 'main-course',
+    categoryName: 'Main Course',
+    description: 'Grilled salmon steak',
+    price: 350,
+    discountPercent: 0,
+    discountPercentage: 0,
+    taxComponents: [
+      { name: 'CGST', rate: 2.5, amount: 8.75 },
+      { name: 'SGST', rate: 2.5, amount: 8.75 }
+    ],
+    inStock: true,
+    stockQuantity: 20,
+    lowStockThreshold: 5
+  });
+}
+
 const catalogCategories = [
   { id: 1, key: 'main-course', label: 'Main Course', name: 'Main Course', slug: 'main-course' },
   { id: 2, key: 'breads', label: 'Breads', name: 'Breads', slug: 'breads' },
@@ -352,7 +373,10 @@ const server = http.createServer((req, res) => {
 
       // Positive Happy Path Login
       if (parsedBody.username && parsedBody.password) {
-        const accessToken = createMockRS256Jwt(parsedBody.username, 'MANAGER');
+        const role = String(parsedBody.username).toLowerCase().includes('cook')
+          ? 'COOK'
+          : 'MANAGER';
+        const accessToken = createMockRS256Jwt(parsedBody.username, role);
         const refreshToken = 'simulated.valid.refresh.token.jti123';
 
         res.writeHead(200);
@@ -366,7 +390,7 @@ const server = http.createServer((req, res) => {
             userId: 'usr-001',
             hotelId: 'tenant-hotel-001',
             username: parsedBody.username,
-            role: 'MANAGER',
+            role,
           })
         );
       }
@@ -427,6 +451,8 @@ const server = http.createServer((req, res) => {
       return {
         id: item.id,
         categoryId: menuCategoryIds[key] || 'CATGRA999',
+        categoryName: item.categoryName || item.category || '',
+        discountPercent: Number(item.discountPercent ?? item.discountPercentage ?? 0),
         name: item.name,
         price: Number(item.price || 0),
         available: typeof item.inStock === 'boolean' ? item.inStock : true,
@@ -435,6 +461,33 @@ const server = http.createServer((req, res) => {
         vatRate: rateFor('VAT')
       };
     };
+
+// Mock duplicate and menu update endpoints
+    if (pathname === '/api/v1/menu/categories' && method === 'POST') {
+      res.writeHead(409);
+      return res.end(JSON.stringify({ error: 'Category already exists' }));
+    }
+
+    if (pathname === '/api/v1/menu/items' && method === 'POST') {
+      res.writeHead(409);
+      return res.end(JSON.stringify({ error: 'Menu item already exists' }));
+    }
+
+    if (pathname === '/api/v1/roles' && method === 'POST') {
+      res.writeHead(409);
+      return res.end(JSON.stringify({ error: 'Role already exists' }));
+    }
+
+    if (pathname === '/api/v1/menu/items/DAYGRA0003' && method === 'PATCH') {
+      const discountPercent = Number(parsedBody.discountPercent ?? 0);
+      res.writeHead(200);
+      return res.end(JSON.stringify({
+        ...parsedBody,
+        id: 'DAYGRA0003',
+        categoryName: 'QA Category',
+        discountPercent
+      }));
+    }
 
     if (pathname === '/api/v1/menu/categories' && method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -493,6 +546,47 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify(items));
     }
 
+// COOK role isolation
+    const authorization = req.headers.authorization || '';
+    let requestRole = '';
+
+    try {
+      const token = authorization.replace(/^Bearer\s+/i, '');
+      const payload = JSON.parse(
+        Buffer.from(token.split('.')[1], 'base64url').toString()
+      );
+      requestRole = payload.role || '';
+    } catch (_) {
+      requestRole = '';
+    }
+
+    if (
+      requestRole === 'COOK' &&
+      (
+        pathname === '/api/v1/users' ||
+        pathname === '/api/v1/orders' ||
+        pathname === '/api/v1/reports/daily-sales'
+      ) &&
+      method === 'GET'
+    ) {
+      res.writeHead(403);
+      return res.end(JSON.stringify({ error: 'Forbidden' }));
+    }
+
+    // Mock zero-total order
+    if (pathname === '/api/v1/orders' && method === 'POST') {
+      res.writeHead(201);
+      return res.end(JSON.stringify({
+        id: 'MOCK-ZERO-ORDER-001',
+        status: 'COMPLETED',
+        paymentStatus: 'PAID',
+        subtotal: 99,
+        discountTotal: 99,
+        taxTotal: 0,
+        grandTotal: 0
+      }));
+    }
+
     if (pathname === '/api/v1/orders' && method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({
@@ -515,7 +609,12 @@ const server = http.createServer((req, res) => {
       const pageParam = url.searchParams.get('page');
       const sizeParam = url.searchParams.get('size');
 
-      let filtered = [...catalogItems];
+      let filtered = catalogItems.map(item => ({
+        ...item,
+        categoryName: item.categoryName || item.category || '',
+        discountPercent: Number(item.discountPercent ?? item.discountPercentage ?? 0),
+        discountPercentage: Number(item.discountPercentage ?? item.discountPercent ?? 0)
+      }));
 
       // Category filter
       if (categoryParam) {
@@ -583,11 +682,12 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[MOCK-SERVER] Mock backend server listening on http://127.0.0.1:${PORT}`);
+const liveMode = process.env.NEWMAN_MODE === 'live';
 
+function runNewman(mockMode) {
   const collectionPath = path.join(__dirname, '..', 'qa', 'postman', 'URQR_Phase1_POS_API_Collection.json');
-  const envPath = path.join(__dirname, '..', 'qa', 'postman', 'environments', 'Local_Mock.postman_environment.json');
+  const envName = mockMode ? 'Local_Mock.postman_environment.json' : 'Local_Docker.postman_environment.json';
+  const envPath = path.join(__dirname, '..', 'qa', 'postman', 'environments', envName);
 
   const junitReportPath = path.join(evidenceDir, 'newman-results.xml');
   const htmlReportPath = path.join(evidenceDir, 'newman-report.html');
@@ -595,15 +695,28 @@ server.listen(PORT, '127.0.0.1', () => {
 
   const newman = require('newman');
 
+  console.log('[NEWMAN] Mode: ' + (mockMode ? 'MOCK' : 'LIVE'));
+  console.log('[NEWMAN] Environment: ' + envName);
   console.log('[NEWMAN] Starting Newman through its Node.js API...');
+
+  const envVar = [
+    { key: 'tenantB_Id', value: 'tenant-hotel-002' },
+    ...(mockMode ? [
+      { key: 'cookUsername', value: 'qa_cook_mock' },
+      { key: 'cookPassword', value: 'MockOnlyPass123!' }
+    ] : []),
+    {
+      key: 'baseUrl',
+      value: mockMode
+        ? 'http://127.0.0.1:' + PORT
+        : (process.env.NEWMAN_BASE_URL || 'http://127.0.0.1:8080')
+    }
+  ];
 
   newman.run({
     collection: collectionPath,
     environment: envPath,
-    envVar: [
-      { key: 'baseUrl', value: 'http://127.0.0.1:' + PORT },
-      { key: 'tenantB_Id', value: 'tenant-hotel-002' }
-    ],
+    envVar,
     reporters: ['cli', 'junit', 'htmlextra', 'json'],
     reporter: {
       junit: { export: junitReportPath },
@@ -633,9 +746,24 @@ server.listen(PORT, '127.0.0.1', () => {
     console.log('[REPORTS] HTML: ' + htmlReportPath);
     console.log('[REPORTS] JSON: ' + jsonReportPath);
 
-    server.close(() => {
-      console.log('[MOCK-SERVER] Server stopped cleanly.');
+    if (mockMode) {
+      server.close(() => {
+        console.log('[MOCK-SERVER] Server stopped cleanly.');
+        process.exitCode = exitCode;
+      });
+    } else {
       process.exitCode = exitCode;
-    });
+    }
   });
-});
+}
+
+if (liveMode) {
+  console.log('[LIVE] Using existing Docker backend at ' +
+    (process.env.NEWMAN_BASE_URL || 'http://127.0.0.1:8080'));
+  runNewman(false);
+} else {
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`[MOCK-SERVER] Mock backend server listening on http://127.0.0.1:${PORT}`);
+    runNewman(true);
+  });
+}
