@@ -48,6 +48,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run Newman Smoke & Contract Verification
+        env:
+          NEWMAN_MODE: mock
         run: node scripts/run-newman-smoke.js
 
       - name: Archive Newman Test Reports (JUnit XML & HTML)

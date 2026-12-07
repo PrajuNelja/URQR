@@ -1,4 +1,4 @@
-{
+﻿{
     "info":  {
                  "_postman_id":  "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
                  "name":  "URQR Phase 1 POS - API Regression Collection",
@@ -24,7 +24,8 @@
                                                                    "pm.test(\u0027Service reports UP status\u0027, function () {",
                                                                    "    const jsonData = pm.response.json();",
                                                                    "    pm.expect(jsonData.status).to.eql(\u0027UP\u0027);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Health response includes a Content-Type header\u0027, function () { pm.expect(pm.response.headers.has(\u0027Content-Type\u0027)).to.be.true; });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -116,7 +117,11 @@
                                                                    "pm.test(\u0027User profile returned with matching username and role\u0027, function () {",
                                                                    "    pm.expect(jsonData.username).to.eql(pm.environment.get(\u0027posUsername\u0027) || \u0027pos_manager_1\u0027);",
                                                                    "    pm.expect(jsonData.role).to.eql(\u0027MANAGER\u0027);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Token type is Bearer\u0027, function () { pm.expect(jsonData.tokenType).to.eql(\u0027Bearer\u0027); });",
+                                                                   "pm.test(\u0027Access token expiry is in the future\u0027, function () { pm.expect(Date.parse(jsonData.expiresAt)).to.be.above(Date.now()); });",
+                                                                   "pm.test(\u0027Login response contains a non-empty user ID\u0027, function () { pm.expect(jsonData.userId).to.be.a(\u0027string\u0027).and.not.empty; });",
+                                                                   "pm.test(\u0027Login response contains a non-empty hotel ID\u0027, function () { pm.expect(jsonData.hotelId).to.be.a(\u0027string\u0027).and.not.empty; });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -188,7 +193,10 @@
                                                                    "    };",
                                                                    "    const header = JSON.parse(decodeB64(parts[0]));",
                                                                    "    pm.expect(header.alg).to.eql(\u0027RS256\u0027);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Refresh response contains a future expiry time\u0027, function () { pm.expect(Date.parse(jsonData.expiresAt)).to.be.above(Date.now()); });",
+                                                                   "pm.test(\u0027Refresh response preserves the authenticated user ID\u0027, function () { pm.expect(jsonData.userId).to.be.a(\u0027string\u0027).and.not.empty; });",
+                                                                   "pm.test(\u0027Refresh response preserves the hotel ID\u0027, function () { pm.expect(jsonData.hotelId).to.be.a(\u0027string\u0027).and.not.empty; });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -241,7 +249,8 @@
                                                                    "    const jsonData = pm.response.json();",
                                                                    "    const errorMsg = jsonData.error || jsonData.detail || jsonData.message || jsonData.title;",
                                                                    "    pm.expect(errorMsg).to.be.ok;",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Incorrect-password response does not issue an access token\u0027, function () { pm.expect(pm.response.json().accessToken).to.be.undefined; });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -285,7 +294,9 @@
                                                       "exec":  [
                                                                    "pm.test(\u0027Status code is 401 Unauthorized for unknown tenant account\u0027, function () {",
                                                                    "    pm.response.to.have.status(401);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Unknown account response does not issue an access token\u0027, function () { pm.expect(pm.response.json().accessToken).to.be.undefined; });",
+                                                                   "pm.test(\u0027Unknown account response contains an error description\u0027, function () { const b = pm.response.json(); pm.expect(b.detail || b.error || b.message || b.title).to.be.ok; });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -329,7 +340,9 @@
                                                       "exec":  [
                                                                    "pm.test(\u0027Status code is 401 Unauthorized for expired refresh token\u0027, function () {",
                                                                    "    pm.response.to.have.status(401);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Invalid refresh response does not issue an access token\u0027, function () { pm.expect(pm.response.json().accessToken).to.be.undefined; });",
+                                                                   "pm.test(\u0027Invalid refresh response contains an error description\u0027, function () { const b = pm.response.json(); pm.expect(b.detail || b.error || b.message || b.title).to.be.ok; });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -373,7 +386,8 @@
                                                       "exec":  [
                                                                    "pm.test(\u0027Status code is 400 Bad Request for malformed JSON syntax\u0027, function () {",
                                                                    "    pm.expect(pm.response.code).to.be.oneOf([400, 422]);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Malformed JSON request is rejected promptly\u0027, function () { pm.expect(pm.response.responseTime).to.be.below(3000); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -497,7 +511,10 @@
                                                                    "        pm.expect(Number(item.price)).to.be.a(\u0027number\u0027);",
                                                                    "        pm.expect(item.available).to.be.a(\u0027boolean\u0027);",
                                                                    "    });",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Catalog product IDs are unique\u0027, function () { const ids = products.map(p =\u003e p.id); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                                                                   "pm.test(\u0027Catalog product prices are positive\u0027, function () { products.forEach(p =\u003e pm.expect(Number(p.price)).to.be.above(0)); });",
+                                                                   "pm.test(\u0027Catalog product discount percentages are within range\u0027, function () { products.forEach(p =\u003e pm.expect(Number(p.discountPercent)).to.be.within(0, 100)); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -545,7 +562,9 @@
                                                                    "        pm.expect(category.name).to.be.a(\u0027string\u0027);",
                                                                    "        pm.expect(category.active).to.be.a(\u0027boolean\u0027);",
                                                                    "    });",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Category IDs are unique\u0027, function () { const ids = categories.map(c =\u003e c.id); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                                                                   "pm.test(\u0027Category names are not blank\u0027, function () { categories.forEach(c =\u003e pm.expect(c.name.trim()).not.to.eql(\u0027\u0027)); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -595,8 +614,10 @@
                                                                    "",
                                                                    "pm.test(\u0027Results include an existing Main Course item\u0027, function () {",
                                                                    "    const names = products.map(product =\u003e product.name);",
-                                                                   "    pm.expect(names).to.include(\u0027Paneer Butter Masala\u0027);",
-                                                                   "});"
+                                                                   "    pm.expect(names).to.include(\u0027Grilled Salmon Steak\u0027);",
+                                                                   "});",
+                                                                   "pm.test(\u0027Filtered Main Course items are available\u0027, function () { products.forEach(p =\u003e pm.expect(p.available).to.eql(true)); });",
+                                                                   "pm.test(\u0027Filtered Main Course item prices are positive\u0027, function () { products.forEach(p =\u003e pm.expect(Number(p.price)).to.be.above(0)); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -634,7 +655,8 @@
                                                                    "pm.test(\u0027Response identifies the invalid category\u0027, function () {",
                                                                    "    const body = pm.response.json();",
                                                                    "    pm.expect(JSON.stringify(body).toLowerCase()).to.include(\u0027category\u0027);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Invalid-category response includes a Content-Type header\u0027, function () { pm.expect(pm.response.headers.has(\u0027Content-Type\u0027)).to.be.true; });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -659,7 +681,7 @@
                                   ]
                  },
                  {
-                     "name":  "13 - Catalog Search Query (Search for \"Paneer\")",
+                     "name":  "13 - Catalog Search Query (Search for \"Salmon\")",
                      "event":  [
                                    {
                                        "listen":  "test",
@@ -676,15 +698,17 @@
                                                                    "    pm.expect(products.length).to.be.above(0);",
                                                                    "});",
                                                                    "",
-                                                                   "pm.test(\u0027Returned items match substring query Paneer\u0027, function () {",
+                                                                   "pm.test(\u0027Returned items match substring query Salmon\u0027, function () {",
                                                                    "    products.forEach(product =\u003e {",
-                                                                   "        pm.expect(product.name.toLowerCase()).to.include(\u0027paneer\u0027);",
+                                                                   "        pm.expect(product.name.toLowerCase()).to.include(\u0027salmon\u0027);",
                                                                    "    });",
                                                                    "});",
                                                                    "",
-                                                                   "pm.test(\u0027Search includes the known Paneer Butter Masala item\u0027, function () {",
-                                                                   "    pm.expect(products.map(product =\u003e product.name)).to.include(\u0027Paneer Butter Masala\u0027);",
-                                                                   "});"
+                                                                   "pm.test(\u0027Search includes the known Grilled Salmon Steak item\u0027, function () {",
+                                                                   "    pm.expect(products.map(product =\u003e product.name)).to.include(\u0027Grilled Salmon Steak\u0027);",
+                                                                   "});",
+                                                                   "pm.test(\u0027Search results include category identifiers\u0027, function () { products.forEach(p =\u003e pm.expect(p.categoryId).to.be.a(\u0027string\u0027).and.not.empty); });",
+                                                                   "pm.test(\u0027Search result prices are positive\u0027, function () { products.forEach(p =\u003e pm.expect(Number(p.price)).to.be.above(0)); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -702,14 +726,14 @@
                                                         "value":  "application/json"
                                                     }
                                                 ],
-                                     "url":  "{{baseUrl}}/api/v1/menu/items?search=Paneer"
+                                     "url":  "{{baseUrl}}/api/v1/menu/items?search=Salmon"
                                  },
                      "response":  [
 
                                   ]
                  },
                  {
-                     "name":  "14 - Catalog Search Query Case-Insensitive (Search for \"naan\")",
+                     "name":  "14 - Catalog Search Query Case-Insensitive (Search for \"SALMON\")",
                      "event":  [
                                    {
                                        "listen":  "test",
@@ -721,10 +745,11 @@
                                                                    "",
                                                                    "const products = pm.response.json();",
                                                                    "",
-                                                                   "pm.test(\u0027Case-insensitive search finds Garlic Naan\u0027, function () {",
+                                                                   "pm.test(\u0027Case-insensitive search finds Grilled Salmon Steak\u0027, function () {",
                                                                    "    pm.expect(products).to.be.an(\u0027array\u0027);",
-                                                                   "    pm.expect(products.map(product =\u003e product.name)).to.include(\u0027Garlic Naan\u0027);",
-                                                                   "});"
+                                                                   "    pm.expect(products.map(product =\u003e product.name)).to.include(\u0027Grilled Salmon Steak\u0027);",
+                                                                   "});",
+                                                                   "pm.test(\u0027Case-insensitive search results are available items\u0027, function () { products.forEach(p =\u003e pm.expect(p.available).to.eql(true)); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -742,7 +767,7 @@
                                                         "value":  "application/json"
                                                     }
                                                 ],
-                                     "url":  "{{baseUrl}}/api/v1/menu/items?search=naan"
+                                     "url":  "{{baseUrl}}/api/v1/menu/items?search=SALMON"
                                  },
                      "response":  [
 
@@ -771,7 +796,9 @@
                                                                    "    pm.expect(jsonData.totalElements).to.be.above(4);",
                                                                    "    pm.expect(jsonData.totalPages).to.be.above(2);",
                                                                    "    pm.environment.set(\u0027page1_first_id\u0027, jsonData.items[0].id);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Page 1 contains no duplicate product IDs\u0027, function () { const ids = jsonData.items.map(p =\u003e p.id); pm.expect(new Set(ids).size).to.eql(ids.length); });",
+                                                                   "pm.test(\u0027Pagination totalElements is a valid non-negative number\u0027, function () { pm.expect(jsonData.totalElements).to.be.a(\u0027number\u0027).and.at.least(0); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -817,7 +844,9 @@
                                                                    "    const page2Ids = jsonData.items.map(item =\u003e item.id);",
                                                                    "",
                                                                    "    pm.expect(page2Ids).to.not.include(page1FirstId);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Page 2 totalPages is positive\u0027, function () { pm.expect(jsonData.totalPages).to.be.above(0); });",
+                                                                   "pm.test(\u0027Page 2 contains no duplicate product IDs\u0027, function () { const ids = jsonData.items.map(p =\u003e p.id); pm.expect(new Set(ids).size).to.eql(ids.length); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -898,7 +927,10 @@
                                                                    "    );",
                                                                    "",
                                                                    "    pm.expect(multiTaxItems.length).to.be.above(0);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Inventory items include category names\u0027, function () { products.forEach(p =\u003e pm.expect(p.categoryName).to.be.a(\u0027string\u0027).and.not.empty); });",
+                                                                   "pm.test(\u0027Inventory item prices are positive\u0027, function () { products.forEach(p =\u003e pm.expect(Number(p.price)).to.be.above(0)); });",
+                                                                   "pm.test(\u0027Inventory discount percentages are within range\u0027, function () { products.forEach(p =\u003e pm.expect(Number(p.discountPercent)).to.be.within(0, 100)); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -968,7 +1000,8 @@
                                                                    "        const baselineIds = baseline.content.map(order =\u003e order.id).sort();",
                                                                    "        pm.expect(actualIds).to.deep.equal(baselineIds);",
                                                                    "    });",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Orders pagination totalElements is non-negative\u0027, function () { pm.expect(actual.totalElements).to.be.a(\u0027number\u0027).and.at.least(0); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -1015,7 +1048,8 @@
                                                       "exec":  [
                                                                    "pm.test(\u0027Manager token is denied access to platform hotel administration\u0027, function () {",
                                                                    "    pm.response.to.have.status(403);",
-                                                                   "});"
+                                                                   "});",
+                                                                   "pm.test(\u0027Platform access denial response is returned promptly\u0027, function () { pm.expect(pm.response.responseTime).to.be.below(3000); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   }
@@ -1046,6 +1080,448 @@
                                                           ]
                                              }
                                  },
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "url":  "{{baseUrl}}/api/v1/menu/categories",
+                                     "method":  "POST",
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"Main Course\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "20 - Duplicate Menu Category (409 Conflict)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Duplicate menu category is rejected with 409 CONFLICT\u0027, function () {",
+                                                                   "    pm.response.to.have.status(409);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "url":  "{{baseUrl}}/api/v1/menu/items",
+                                     "method":  "POST",
+                                     "body":  {
+                                                  "raw":  "{\"categoryId\":\"CATGRA002\",\"name\":\"Grilled Salmon Steak\",\"price\":350}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "21 - Duplicate Menu Item (409 Conflict)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Duplicate menu item is rejected with 409 CONFLICT\u0027, function () {",
+                                                                   "    pm.response.to.have.status(409);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "url":  "{{baseUrl}}/api/v1/roles",
+                                     "method":  "POST",
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"WAITER\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "22 - Duplicate Role Name (409 Conflict)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Duplicate role name is rejected with 409 CONFLICT\u0027, function () {",
+                                                                   "    pm.response.to.have.status(409);",
+                                                                   "});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"categoryId\":\"CATGRA007\",\"name\":\"Day9 QA Item 1796192304\",\"price\":99.00,\"discountPercent\":100,\"cgstRate\":0,\"sgstRate\":0,\"vatRate\":0}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/menu/items/DAYGRA0003",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "23 - Prepare Zero-Total QA Item (100% Discount)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027QA item discount preparation returns 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "pm.test(\u0027QA item is set to 100 percent discount\u0027, function () { pm.expect(Number(pm.response.json().discountPercent)).to.eql(100); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"items\":[{\"menuItemId\":\"DAYGRA0003\",\"quantity\":1}],\"payments\":[]}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/orders",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Idempotency-Key",
+                                                        "value":  "{{}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "24 - Zero-Total Order (100% Discount)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Zero-total order creation returns 201 Created\u0027, function () { pm.response.to.have.status(201); });",
+                                                                   "pm.test(\u0027Zero-total order is automatically completed\u0027, function () { pm.expect(pm.response.json().status).to.eql(\u0027COMPLETED\u0027); });",
+                                                                   "pm.test(\u0027Zero-total order is automatically marked paid\u0027, function () { pm.expect(pm.response.json().paymentStatus).to.eql(\u0027PAID\u0027); });",
+                                                                   "pm.test(\u0027Grand total is exactly zero after full discount\u0027, function () { pm.expect(Number(pm.response.json().grandTotal)).to.eql(0); pm.expect(Number(pm.response.json().discountTotal)).to.eql(99); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"categoryId\":\"CATGRA007\",\"name\":\"Day9 QA Item 1796192304\",\"price\":99.00,\"discountPercent\":0,\"cgstRate\":0,\"sgstRate\":0,\"vatRate\":0}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/menu/items/DAYGRA0003",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "25 - Restore QA Item Discount to 0%",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027QA item discount restoration returns 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "pm.test(\u0027QA item discount is restored to zero\u0027, function () { pm.expect(Number(pm.response.json().discountPercent)).to.eql(0); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{cookUsername}}\",\"password\":\"{{cookPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/auth/login",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "26 - COOK Login and Role Verification",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027COOK login returns 200\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "const cookData = pm.response.json();",
+                                                                   "pm.test(\u0027Authenticated account has COOK role\u0027, function () { pm.expect(cookData.role).to.eql(\u0027COOK\u0027); });",
+                                                                   "if (cookData.accessToken) { pm.environment.set(\u0027cookToken\u0027, cookData.accessToken); }"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/users",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "27 - COOK Role Isolation: Staff Users (403)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027COOK cannot access staff users\u0027, function () { pm.response.to.have.status(403); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/orders",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "28 - COOK Role Isolation: Orders (403)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027COOK cannot access orders\u0027, function () { pm.response.to.have.status(403); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/reports/daily-sales?date=2026-12-07",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "29 - COOK Role Isolation: Daily Sales (403)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027COOK cannot access daily sales report\u0027, function () { pm.response.to.have.status(403); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
                      "response":  [
 
                                   ]

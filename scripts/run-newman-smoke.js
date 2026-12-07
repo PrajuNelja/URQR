@@ -583,11 +583,12 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[MOCK-SERVER] Mock backend server listening on http://127.0.0.1:${PORT}`);
+const liveMode = process.env.NEWMAN_MODE === 'live';
 
+function runNewman(mockMode) {
   const collectionPath = path.join(__dirname, '..', 'qa', 'postman', 'URQR_Phase1_POS_API_Collection.json');
-  const envPath = path.join(__dirname, '..', 'qa', 'postman', 'environments', 'Local_Mock.postman_environment.json');
+  const envName = mockMode ? 'Local_Mock.postman_environment.json' : 'Local_Docker.postman_environment.json';
+  const envPath = path.join(__dirname, '..', 'qa', 'postman', 'environments', envName);
 
   const junitReportPath = path.join(evidenceDir, 'newman-results.xml');
   const htmlReportPath = path.join(evidenceDir, 'newman-report.html');
@@ -595,15 +596,24 @@ server.listen(PORT, '127.0.0.1', () => {
 
   const newman = require('newman');
 
+  console.log('[NEWMAN] Mode: ' + (mockMode ? 'MOCK' : 'LIVE'));
+  console.log('[NEWMAN] Environment: ' + envName);
   console.log('[NEWMAN] Starting Newman through its Node.js API...');
+
+  const envVar = [
+    { key: 'tenantB_Id', value: 'tenant-hotel-002' },
+    {
+      key: 'baseUrl',
+      value: mockMode
+        ? 'http://127.0.0.1:' + PORT
+        : (process.env.NEWMAN_BASE_URL || 'http://127.0.0.1:8080')
+    }
+  ];
 
   newman.run({
     collection: collectionPath,
     environment: envPath,
-    envVar: [
-      { key: 'baseUrl', value: 'http://127.0.0.1:' + PORT },
-      { key: 'tenantB_Id', value: 'tenant-hotel-002' }
-    ],
+    envVar,
     reporters: ['cli', 'junit', 'htmlextra', 'json'],
     reporter: {
       junit: { export: junitReportPath },
@@ -633,9 +643,24 @@ server.listen(PORT, '127.0.0.1', () => {
     console.log('[REPORTS] HTML: ' + htmlReportPath);
     console.log('[REPORTS] JSON: ' + jsonReportPath);
 
-    server.close(() => {
-      console.log('[MOCK-SERVER] Server stopped cleanly.');
+    if (mockMode) {
+      server.close(() => {
+        console.log('[MOCK-SERVER] Server stopped cleanly.');
+        process.exitCode = exitCode;
+      });
+    } else {
       process.exitCode = exitCode;
-    });
+    }
   });
-});
+}
+
+if (liveMode) {
+  console.log('[LIVE] Using existing Docker backend at ' +
+    (process.env.NEWMAN_BASE_URL || 'http://127.0.0.1:8080'));
+  runNewman(false);
+} else {
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`[MOCK-SERVER] Mock backend server listening on http://127.0.0.1:${PORT}`);
+    runNewman(true);
+  });
+}
