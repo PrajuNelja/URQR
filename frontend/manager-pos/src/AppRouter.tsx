@@ -26,6 +26,9 @@ const LazyDashboard = lazy(
 const LazyMenuManagementPage = lazy(
   () => import("./pages/Table_Management/Components/MenuManagement/MenuManagementPage"),
 );
+const LazyKitchenBoardPage = lazy(
+  () => import("./pages/Kitchen/KitchenBoardPage"),
+);
 
 function ShowcaseRouteView() {
   return (
@@ -121,24 +124,33 @@ function MenuRouteView() {
   );
 }
 
-// TODO(Wave 1): Replace with lazy(() => import("./pages/Kitchen/KitchenBoardPage"))
-// once Swaroopa merges KitchenBoardPage.tsx.
+function KitchenRouteFallback() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading kitchen display"
+      className="flex flex-col w-full gap-4 p-4 md:p-6 animate-pulse"
+    >
+      <span className="sr-only">Loading kitchen display...</span>
+      <div className="h-16 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
+        {[1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="h-80 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-4"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function KitchenRouteView() {
   return (
-    <section
-      aria-label="Kitchen Display System"
-      data-testid="kitchen-board-placeholder"
-      className="flex flex-1 flex-col gap-4 p-6"
-    >
-      <div className="rounded-xl border border-[#E4D8C3] bg-[#FFFDF8] p-6">
-        <h1 className="text-xl font-semibold text-[#3B2A1E]">
-          Kitchen Display System
-        </h1>
-        <p className="mt-1 text-sm text-[#7A6A5A]">
-          KDS queue board is ready for live ticket integration.
-        </p>
-      </div>
-    </section>
+    <Suspense fallback={<KitchenRouteFallback />}>
+      <LazyKitchenBoardPage />
+    </Suspense>
   );
 }
 

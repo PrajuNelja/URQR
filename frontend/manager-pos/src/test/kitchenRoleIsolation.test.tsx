@@ -98,9 +98,12 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
       user: { id: "u-cook", name: "Chef", role: "COOK" },
     });
 
-    await waitFor(() => {
-      expect(screen.getByTestId("kitchen-board-placeholder")).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("kitchen-board-page")).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
     expect(window.location.pathname).toBe("/kitchen");
 
     cleanup();
@@ -111,11 +114,14 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
       user: { id: "u-mgr", name: "Manager", role: "MANAGER" },
     });
 
-    await waitFor(() => {
-      expect(screen.getByTestId("kitchen-board-placeholder")).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("kitchen-board-page")).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
     expect(window.location.pathname).toBe("/kitchen");
-  });
+  }, 15000);
 
   it("isolates COOK away from /, /login, /pos/billing, /pos/dashboard, and /pos/menu to /kitchen", async () => {
     const cookAuth = {
@@ -132,13 +138,16 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
       "/pos/menu",
     ]) {
       await renderRouterAt(restrictedPath, cookAuth);
-      await waitFor(() => {
-        expect(screen.getByTestId("kitchen-board-placeholder")).toBeInTheDocument();
-      });
+      await waitFor(
+        () => {
+          expect(screen.getByTestId("kitchen-board-page")).toBeInTheDocument();
+        },
+        { timeout: 5000 },
+      );
       expect(window.location.pathname).toBe("/kitchen");
       cleanup();
     }
-  });
+  }, 15000);
 
   it("auto-redirects COOK to /kitchen on login in ManagerLogin", async () => {
     vi.resetModules();
