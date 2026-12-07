@@ -14,3 +14,16 @@ export type {
   PaymentMethod,
   PaymentMode,
 } from "./checkout.schema";
+
+export {
+  KitchenOrderItemSchema,
+  KitchenOrderTicketSchema,
+  KitchenStatusSchema,
+  UpdateKitchenStatusSchema,
+} from "./kitchen.schema";
+export type {
+  KitchenOrderItem,
+  KitchenOrderTicket,
+  KitchenStatus,
+  UpdateKitchenStatus,
+} from "./kitchen.schema";
