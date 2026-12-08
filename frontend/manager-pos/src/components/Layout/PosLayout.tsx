@@ -12,7 +12,12 @@ import {
 import { PosHeader } from "../Header/PosHeader";
 import { PosSidebar } from "../SideBar/PosSidebar";
 import { ErrorBoundary } from "../ErrorBoundary/ErrorBoundary";
+import { useAuthStore } from "../../lib/authStore";
 import { useCentrifugo } from "../../pages/Table_Management/Hooks/useCentrifugo";
+import {
+  getOfflineQueueStoreId,
+  useOfflineOrderReplay,
+} from "../../pages/Table_Management/Hooks/useOfflineOrderReplay";
 
 import {
   PosLayoutContext,
@@ -28,6 +33,10 @@ const noop = () => {};
 
 export default function PosLayout() {
   useCentrifugo();
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const token = useAuthStore((state) => state.accessToken);
+  const offlineStoreId = getOfflineQueueStoreId(tenantId, token);
+  useOfflineOrderReplay(offlineStoreId, tenantId, token);
 
   const [sidebarCollapsed, setSidebarCollapsed] =
     useState(false);
@@ -121,7 +130,7 @@ export default function PosLayout() {
         <main
           className={
             isBilling
-              ? "urqr-billing-main flex-1 min-h-0 min-w-0 w-full flex flex-col h-[calc(100dvh-var(--pos-header-height,72px))] overflow-hidden"
+              ? "urqr-billing-main flex-1 min-h-0 min-w-0 w-full flex flex-col h-[calc(100dvh-var(--pos-header-height,72px)-var(--pos-network-banner-height,0px))] overflow-hidden"
               : isMenu
                 ? "flex-1 min-w-0 w-full"
                 : "flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-clip"

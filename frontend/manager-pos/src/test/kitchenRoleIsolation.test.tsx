@@ -23,6 +23,10 @@ vi.mock("../pages/Table_Management/Components/MenuManagement/MenuManagementPage"
   default: () => <div data-testid="menu-page">Menu Page</div>,
 }));
 
+vi.mock("../pages/Kitchen/KitchenBoardPage", () => ({
+  default: () => <div data-testid="kitchen-board-page">Kitchen Board Page</div>,
+}));
+
 vi.mock("../components/Layout/PosLayout", () => ({
   default: () => (
     <div data-testid="pos-layout">

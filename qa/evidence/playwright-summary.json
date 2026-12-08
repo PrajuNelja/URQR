@@ -1,17 +1,17 @@
 {
-  "timestamp": "2026-12-05T09:16:43.000Z",
+  "timestamp": "2026-12-07T14:16:26.000Z",
   "environment": "Production Preview (http://localhost:4173) + Live Backend (127.0.0.1:8080)",
   "status": "PASSED",
-  "assignee": "Bharath | QA Automation, k6 Load & urqr-bridge Lead",
-  "baselineCommit": "467b72d",
+  "assignee": "Bharath | QA Automation, k6 Load & urqr-bridge Lead (executed on Manjunatha-S)",
+  "baselineCommit": "e2b1f0e",
   "summary": {
-    "total": 22,
-    "passed": 22,
+    "total": 38,
+    "passed": 38,
     "failed": 0,
     "skipped": 0,
     "projects": {
-      "POS-Counter-1366x768": { "passed": 11, "failed": 0, "durationSec": 9.7 },
-      "chromium": { "passed": 11, "failed": 0, "durationSec": 9.5 }
+      "POS-Counter-1366x768": { "passed": 19, "failed": 0 },
+      "POS-Desktop-1920x1080": { "passed": 19, "failed": 0 }
     },
     "bridgeGoTests": "passed (github.com/nelja/urqr-bridge, printer, ws)"
   },
@@ -20,25 +20,55 @@
       "spec": "tests/frontend-smoke.spec.ts",
       "cases": 1,
       "POS-Counter-1366x768": "PASS",
-      "chromium": "PASS"
+      "POS-Desktop-1920x1080": "PASS"
     },
     {
       "spec": "tests/pos-viewport.spec.ts",
       "cases": 1,
       "POS-Counter-1366x768": "PASS",
-      "chromium": "PASS"
+      "POS-Desktop-1920x1080": "PASS"
     },
     {
       "spec": "tests/screen1-login.spec.ts",
       "cases": 4,
       "POS-Counter-1366x768": "PASS",
-      "chromium": "PASS"
+      "POS-Desktop-1920x1080": "PASS"
+    },
+    {
+      "spec": "tests/screen2-billing.spec.ts",
+      "cases": 4,
+      "POS-Counter-1366x768": "PASS",
+      "POS-Desktop-1920x1080": "PASS"
+    },
+    {
+      "spec": "tests/dashboard.spec.ts",
+      "cases": 1,
+      "POS-Counter-1366x768": "PASS",
+      "POS-Desktop-1920x1080": "PASS"
+    },
+    {
+      "spec": "tests/menu-item-crud.spec.ts",
+      "cases": 1,
+      "POS-Counter-1366x768": "PASS",
+      "POS-Desktop-1920x1080": "PASS"
     },
     {
       "spec": "tests/ui-primitives.spec.ts",
       "cases": 5,
       "POS-Counter-1366x768": "PASS",
-      "chromium": "PASS"
+      "POS-Desktop-1920x1080": "PASS"
+    },
+    {
+      "spec": "tests/day10-realtime-cancel.spec.ts",
+      "cases": 1,
+      "POS-Counter-1366x768": "PASS",
+      "POS-Desktop-1920x1080": "PASS"
+    },
+    {
+      "spec": "tests/day10-offline-mode.spec.ts",
+      "cases": 1,
+      "POS-Counter-1366x768": "PASS",
+      "POS-Desktop-1920x1080": "PASS"
     }
   ]
 }

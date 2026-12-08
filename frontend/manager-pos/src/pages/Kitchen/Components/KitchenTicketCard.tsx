@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { evaluateKitchenTimer } from "../Hooks/kitchenTimer";
 import {
   NEXT_KITCHEN_STATUS,
@@ -7,11 +5,21 @@ import {
   type KitchenStatus,
   type KitchenTimerSeverity,
 } from "../Hooks/kitchenTypes";
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ClockIcon,
+  CompletedCheckIcon,
+  SkilletIcon,
+} from "./KitchenIcons";
 
 export interface KitchenTicketCardProps {
   ticket: KitchenDisplayTicket;
   nowMs: number;
   onTransition?: (ticketId: string, nextStatus: KitchenStatus) => void;
+  onAdvanceItem?: (ticketId: string, itemKey: string) => void;
+  onDiscardCancelled?: (ticketId: string) => void;
   isUpdating?: boolean;
 }
 
@@ -19,177 +27,234 @@ const TIMER_BADGE_CLASSES: Record<KitchenTimerSeverity, string> = {
   green:
     "bg-[var(--color-success-bg)] text-[var(--color-success)] border-[var(--color-pos-stock-in-border)]",
   amber:
-    "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] border-[var(--color-warning)]",
-  red: "bg-[var(--color-error-bg)] text-[var(--color-error)] border-[var(--color-error)]",
+    "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] border-[var(--color-warning)]/40",
+  red: "bg-[var(--color-error-bg)] text-[var(--color-error)] border-[var(--color-error)]/40",
 };
 
-const ACTION_LABELS: Partial<Record<KitchenStatus, string>> = {
-  QUEUED: "Start Preparing",
-  PREPARING: "Mark Ready",
-  READY: "Done",
+const ACTION_CONFIG: Partial<
+  Record<
+    KitchenStatus,
+    {
+      label: string;
+      kind: "preparing" | "served" | "completed";
+      buttonClass: string;
+    }
+  >
+> = {
+  QUEUED: {
+    label: "Preparing",
+    kind: "preparing",
+    buttonClass:
+      "bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-[var(--color-on-primary)] border border-[var(--color-primary-dark)]",
+  },
+  PREPARING: {
+    label: "Served",
+    kind: "served",
+    buttonClass:
+      "bg-[var(--color-warning)] hover:bg-[var(--color-primary-dark)] text-[var(--color-on-primary)] border border-[var(--color-warning-text)]",
+  },
+  READY: {
+    label: "Completed",
+    kind: "completed",
+    buttonClass:
+      "bg-[var(--color-success)] hover:opacity-90 text-[var(--color-on-primary)] border border-[var(--color-success)]",
+  },
 };
+
+function ActionIcon({ kind }: { kind: "preparing" | "served" | "completed" }) {
+  if (kind === "preparing") {
+    return <SkilletIcon className="w-[14px] h-[14px]" />;
+  }
+  if (kind === "served") {
+    return <CheckCircleIcon className="w-[14px] h-[14px]" />;
+  }
+  return <CompletedCheckIcon className="w-[14px] h-[14px]" />;
+}
 
 /**
- * Kitchen Display ticket card using `theme.css` CSS tokens:
- * - Quantity (`2x`, `1x`, `3x`) beside each item
- * - Add-ons rendered below each item
- * - 48px+ touch action buttons (`Start Preparing`, `Mark Ready`, `Done`)
+ * KDS Ticket Card styled with `theme.css` semantic tokens & compact wireframe buttons:
+ * - Explicit px spacing/padding (`p-[16px]`, `gap-[12px]`) bypassing Tailwind `--spacing-4..32` override
+ * - One item = one compact, attractive `h-[34px]` action button (`Preparing`, `Served`, `Completed`)
+ * - Crisp `14px` SVG icons (no `4px` collapsed dots) & `48px` urgent `Acknowledge & Discard` for mid-prep cancel
  */
 export function KitchenTicketCard({
   ticket,
   nowMs,
   onTransition,
+  onAdvanceItem,
+  onDiscardCancelled,
   isUpdating = false,
 }: KitchenTicketCardProps) {
-  const [checkedItemKeys, setCheckedItemKeys] = useState<string[]>([]);
   const timer = evaluateKitchenTimer(ticket.createdAt, nowMs);
   const nextStatus = NEXT_KITCHEN_STATUS[ticket.kitchenStatus];
-  const actionLabel = ACTION_LABELS[ticket.kitchenStatus];
+  const actionMeta = ACTION_CONFIG[ticket.kitchenStatus];
+  const isCancelledMidPrep = Boolean(ticket.cancelledMidPrep);
+  const isReadyCard = ticket.kitchenStatus === "READY" && !isCancelledMidPrep;
 
-  const toggleItemChecked = (itemKey: string) => {
-    setCheckedItemKeys((prev) =>
-      prev.includes(itemKey)
-        ? prev.filter((k) => k !== itemKey)
-        : [...prev, itemKey],
+  const cardBorderClass = isCancelledMidPrep
+    ? "border-2 border-[var(--color-error)]"
+    : isReadyCard
+      ? "border border-[var(--color-success)]"
+      : "border border-[var(--color-border)]";
+
+  const headerLabel = ticket.tableNumber
+    ? `${ticket.tableNumber} · #${ticket.orderNumber}`
+    : `#${ticket.orderNumber}`;
+
+  const renderItemButton = (itemKey: string, itemName: string) => {
+    if (isCancelledMidPrep) {
+      return (
+        <button
+          type="button"
+          onClick={() => onDiscardCancelled?.(ticket.id)}
+          className="min-h-[44px] px-[14px] py-[8px] rounded-[var(--radius-btn,8px)] bg-[var(--color-error)] text-[var(--color-on-primary)] border border-[var(--color-error)] hover:opacity-90 inline-flex items-center justify-center gap-[6px] text-[12px] font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer"
+        >
+          <CheckIcon className="w-[14px] h-[14px]" />
+          <span>Acknowledge &amp; Discard</span>
+        </button>
+      );
+    }
+
+    if (!nextStatus || !actionMeta) return null;
+
+    const canClick = Boolean(onAdvanceItem || onTransition);
+
+    return (
+      <button
+        type="button"
+        disabled={isUpdating || !canClick}
+        aria-label={`${actionMeta.label} — ${itemName}`}
+        onClick={() => {
+          if (onAdvanceItem) {
+            void onAdvanceItem(ticket.id, itemKey);
+            return;
+          }
+          onTransition?.(ticket.id, nextStatus);
+        }}
+        className={`h-[34px] px-[12px] py-[6px] rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[6px] text-[12px] leading-none font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-dark)] focus-visible:ring-offset-1 disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed ${actionMeta.buttonClass}`}
+      >
+        <ActionIcon kind={actionMeta.kind} />
+        <span>{isUpdating ? "Updating..." : actionMeta.label}</span>
+      </button>
     );
   };
 
   return (
     <article
       data-testid={`kitchen-ticket-${ticket.id}`}
-      className="flex flex-col gap-3 p-4 border bg-[var(--color-surface)] border-[var(--color-border)] text-[var(--color-text)] rounded-[var(--radius-xl)] shadow-[var(--shadow-sm)]"
+      role={isCancelledMidPrep ? "alert" : undefined}
+      aria-live={isCancelledMidPrep ? "assertive" : undefined}
+      className={`bg-[var(--color-surface)] ${cardBorderClass} rounded-[var(--radius-xl,12px)] p-[16px] flex flex-col gap-[12px] text-[var(--color-text)] shadow-[var(--shadow-sm)]`}
     >
-      {/* Ticket Header: Order # + Table + Timer Pill */}
-      <header className="flex items-start justify-between gap-2 pb-2 border-b border-[var(--color-border)]">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h3 className="text-base font-bold tracking-tight text-[var(--color-text)] truncate">
-              #{ticket.orderNumber}
-            </h3>
-            {ticket.urgent && (
-              <span className="px-2 py-0.5 text-xs font-bold uppercase bg-[var(--color-error-bg)] text-[var(--color-error)] rounded-[var(--radius-pill)]">
-                Urgent
+      {/* Card Header: Table / Order # + Cancelled Mid-Prep (if applicable) + Elapsed Timer */}
+      <header className="flex items-center justify-between gap-[8px] pb-[10px] border-b border-[var(--color-border)]">
+        <div className="flex flex-wrap items-center gap-[8px] min-w-0">
+          <span className="font-mono text-[13px] font-semibold text-[var(--color-text)] tabular-nums truncate">
+            {headerLabel}
+          </span>
+          {isCancelledMidPrep && (
+            <span className="inline-flex items-center gap-[4px] px-[8px] py-[2px] rounded-full bg-[var(--color-error)] text-[var(--color-on-primary)] text-[11px] font-bold uppercase tracking-wide">
+              <AlertTriangleIcon className="w-[12px] h-[12px]" />
+              <span>
+                {ticket.cancelledMidPrep === "after_prep"
+                  ? "Cancelled After Prep"
+                  : "Cancelled Mid-Prep"}
               </span>
-            )}
-          </div>
-          {ticket.tableNumber && (
-            <p className="text-xs font-medium text-[var(--color-text-secondary)] mt-0.5">
-              {ticket.tableNumber}
-            </p>
+            </span>
           )}
         </div>
 
         <span
           data-testid={`kitchen-timer-${ticket.id}`}
-          data-severity={timer.severity}
+          data-severity={isCancelledMidPrep ? "red" : timer.severity}
           aria-label={`Elapsed time ${timer.formatted}, ${timer.statusLabel}`}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-sm font-mono font-bold border rounded-[var(--radius-pill)] shrink-0 ${TIMER_BADGE_CLASSES[timer.severity]}`}
+          className={`inline-flex items-center gap-[4px] px-[10px] py-[2px] rounded-full border font-mono text-[11px] font-medium tabular-nums shrink-0 ${
+            isCancelledMidPrep
+              ? TIMER_BADGE_CLASSES.red
+              : TIMER_BADGE_CLASSES[timer.severity]
+          }`}
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="w-4 h-4 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-          {timer.formatted}
+          <ClockIcon className="w-[14px] h-[14px]" />
+          <span>{timer.formatted}</span>
         </span>
       </header>
 
-      {/* Ticket Line Items: Quantity beside item + Add-ons below each item */}
-      <ul className="flex flex-col gap-2">
+      {/* One Item = One Compact Button Line Items List */}
+      <ul className="list-none m-0 p-0 flex flex-col divide-y divide-[var(--color-border-subtle)]">
         {ticket.items.map((item, idx) => {
-          const itemKey = item.id ?? `${ticket.id}-${item.name}-${idx}`;
-          const isItemChecked = checkedItemKeys.includes(itemKey);
+          const itemKey =
+            item.uiKey ?? item.id ?? `${ticket.id}-${item.name}-${idx}`;
 
           return (
             <li
               key={itemKey}
               data-testid={`kitchen-item-${itemKey}`}
-              className="flex flex-col gap-1 border border-[var(--color-border)] bg-[var(--color-surface-alt)] rounded-[var(--radius-lg)] px-3 py-2"
+              className="list-none py-[10px] first:pt-0 last:pb-0 flex items-center justify-between gap-[12px]"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="flex flex-col gap-[2px] min-w-0 flex-1">
+                <div className="flex items-center gap-[8px] flex-wrap">
+                  <h3
+                    className={`text-[14px] font-bold leading-[20px] text-balance ${
+                      isCancelledMidPrep
+                        ? "text-[var(--color-text-secondary)] line-through"
+                        : "text-[var(--color-text)]"
+                    }`}
+                  >
+                    {item.name}
+                  </h3>
                   <span
                     data-testid={`kitchen-item-qty-${itemKey}`}
-                    className="inline-flex items-center justify-center min-w-[34px] h-7 px-2 font-mono text-sm font-bold bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-primary-dark)] rounded-[var(--radius-md)] shrink-0"
+                    className={`inline-flex items-center px-[8px] py-[2px] rounded-full font-mono text-[11px] font-medium tabular-nums shrink-0 ${
+                      isCancelledMidPrep
+                        ? "bg-[var(--color-error-bg)] text-[var(--color-error)]"
+                        : "bg-[var(--color-surface-alt)] text-[var(--color-primary-dark)] border border-[var(--color-border)]"
+                    }`}
                   >
                     {item.quantity}x
                   </span>
-                  <span
-                    className={`text-sm font-semibold text-[var(--color-text)] truncate ${isItemChecked ? "line-through opacity-60" : ""}`}
-                  >
-                    {item.name}
-                  </span>
                 </div>
 
-                <button
-                  type="button"
-                  aria-pressed={isItemChecked}
-                  aria-label={`Mark ${item.name} prepped`}
-                  onClick={() => toggleItemChecked(itemKey)}
-                  className={`min-h-[48px] min-w-[48px] px-2.5 text-xs font-bold border rounded-[var(--radius-btn)] transition-colors cursor-pointer shrink-0 ${
-                    isItemChecked
-                      ? "bg-[var(--color-success-bg)] border-[var(--color-pos-stock-in-border)] text-[var(--color-success)]"
-                      : "bg-[var(--color-surface)] border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-primary)]"
-                  }`}
-                >
-                  {isItemChecked ? "Prepped" : "Check"}
-                </button>
+                {/* Add-ons placed below each item */}
+                {item.addons && item.addons.length > 0 && (
+                  <ul
+                    data-testid={`kitchen-item-addons-${itemKey}`}
+                    className="list-none m-0 p-0 flex flex-col gap-[2px] mt-[2px]"
+                  >
+                    {item.addons.map((addon, addonIndex) => (
+                      <li
+                        key={`${itemKey}-addon-${addonIndex}`}
+                        className="list-none text-[12px] leading-[16px] text-[var(--color-text-secondary)]"
+                      >
+                        + {addon}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {item.notes && (
+                  <p className="text-[12px] leading-[16px] text-[var(--color-text-secondary)] text-balance">
+                    Note: {item.notes}
+                  </p>
+                )}
+
+                {isCancelledMidPrep && (
+                  <p className="text-[12px] leading-[16px] font-bold text-[var(--color-error)]">
+                    {ticket.cancelReason ??
+                      "Stop cooking immediately · Voided at POS"}
+                  </p>
+                )}
               </div>
 
-              {/* Add-ons placed directly below each item */}
-              {item.addons && item.addons.length > 0 && (
-                <ul
-                  data-testid={`kitchen-item-addons-${itemKey}`}
-                  className="flex flex-col gap-0.5 pl-10"
-                >
-                  {item.addons.map((addon, addonIndex) => (
-                    <li
-                      key={`${itemKey}-addon-${addonIndex}`}
-                      className="text-xs font-medium text-[var(--color-text-secondary)]"
-                    >
-                      + {addon}
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {item.notes && (
-                <p className="pl-10 text-xs font-medium text-[var(--color-warning-text)]">
-                  Note: {item.notes}
-                </p>
-              )}
+              {renderItemButton(itemKey, item.name)}
             </li>
           );
         })}
       </ul>
 
-      {/* Order-level Kitchen Notes */}
-      {ticket.notes && (
-        <p className="px-3 py-2 text-xs font-medium bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] rounded-[var(--radius-md)]">
+      {ticket.notes && !isCancelledMidPrep && (
+        <p className="px-[12px] py-[8px] text-[12px] font-medium bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] rounded-[var(--radius-lg,8px)]">
           Order Note: {ticket.notes}
         </p>
-      )}
-
-      {/* Ticket Status Action Button (48px+ touch target) */}
-      {nextStatus && actionLabel && (
-        <footer className="pt-1">
-          <button
-            type="button"
-            disabled={isUpdating || !onTransition}
-            onClick={() => onTransition?.(ticket.id, nextStatus)}
-            className="w-full min-h-[48px] px-4 py-2.5 text-sm font-bold bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] text-[var(--color-on-primary)] rounded-[var(--radius-btn)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer disabled:cursor-not-allowed"
-          >
-            {isUpdating ? "Updating..." : actionLabel}
-          </button>
-        </footer>
       )}
     </article>
   );

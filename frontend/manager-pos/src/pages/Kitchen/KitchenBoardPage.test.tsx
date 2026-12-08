@@ -10,6 +10,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "../../lib/authStore";
+import { centrifugoClient } from "../../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import * as kitchenApi from "./kitchenApi";
 import {
@@ -58,28 +59,93 @@ describe("kitchenTimer utilities", () => {
 });
 
 describe("KitchenBoardPage", () => {
-  it("renders NELJA KDS headers, Online pill, Total Orders, 3 columns, and empty state", () => {
+  it("renders pure 3-column wireframe (Queued, Preparing, Served) and spec empty queue without extra headers or badges", () => {
     render(<KitchenBoardPage enableRealtime={false} />);
 
     expect(screen.getByTestId("kitchen-board-page")).toBeTruthy();
-    expect(screen.getByText("NELJA KDS")).toBeTruthy();
-    expect(screen.getByTestId("kitchen-status-pill").textContent).toContain(
-      "Online",
-    );
-    expect(screen.getByTestId("kitchen-total-orders").textContent).toContain(
-      "Total Orders: 0",
-    );
-    expect(screen.getByText("New orders")).toBeTruthy();
-    expect(screen.getByText("Preparing")).toBeTruthy();
-    expect(screen.getByText("Ready to Pickup")).toBeTruthy();
-    expect(screen.getByTestId("kitchen-empty-queue")).toBeTruthy();
-    expect(screen.queryByTestId("kitchen-served-drawer")).toBeNull();
+    expect(screen.queryByText("NELJA KDS")).toBeNull();
+    expect(screen.queryByText("Kitchen Display")).toBeNull();
+    expect(screen.queryByTestId("kitchen-status-pill")).toBeNull();
+    expect(screen.queryByTestId("kitchen-stage-tabs")).toBeNull();
+    expect(screen.queryByTestId("kitchen-total-orders")).toBeNull();
+    expect(screen.queryByTestId("toggle-served-drawer-btn")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Queued" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Preparing" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Served" })).toBeTruthy();
 
-    const toggleBtn = screen.getByTestId("toggle-served-drawer-btn");
-    expect(toggleBtn.className).toContain("min-h-[48px]");
+    const emptyQueue = screen.getByTestId("kitchen-empty-queue");
+    expect(emptyQueue.textContent).toContain(
+      "All caught up — the kitchen queue is empty",
+    );
+    expect(emptyQueue.textContent).toContain(
+      "Live Sync · Waiting for incoming orders",
+    );
 
-    fireEvent.click(toggleBtn);
-    expect(screen.getByTestId("kitchen-served-drawer")).toBeTruthy();
+    const emptyPreparing = screen.getByTestId("kitchen-empty-preparing");
+    expect(emptyPreparing.className).toContain("items-center justify-center");
+    expect(emptyPreparing.textContent).toContain(
+      "No items currently in Preparing.",
+    );
+
+    const emptyServed = screen.getByTestId("kitchen-empty-ready");
+    expect(emptyServed.className).toContain("items-center justify-center");
+    expect(emptyServed.textContent).toContain("No items currently in Served.");
+  });
+
+  it("renders one button per item on multi-item orders and advances each item independently across Queued -> Preparing", async () => {
+    const nowIso = new Date().toISOString();
+    const order: KitchenDisplayTicket = {
+      id: "t-multi",
+      orderNumber: "ORD-7701",
+      tableNumber: "Table 11",
+      kitchenStatus: "QUEUED",
+      createdAt: nowIso,
+      kitchenUpdatedAt: nowIso,
+      items: [
+        { id: "i-salad", name: "Classic Caesar Salad", quantity: 1 },
+        { id: "i-pasta", name: "Red Pasta", quantity: 2 },
+      ],
+    };
+
+    const onUpdateStatus = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <KitchenBoardPage
+        enableRealtime={false}
+        initialTickets={[order]}
+        onUpdateStatus={onUpdateStatus}
+      />,
+    );
+
+    expect(screen.queryByTestId("kitchen-stage-badge-t-multi")).toBeNull();
+    expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("2");
+
+    const saladBtn = screen.getByRole("button", {
+      name: "Preparing — Classic Caesar Salad",
+    });
+    const pastaBtn = screen.getByRole("button", {
+      name: "Preparing — Red Pasta",
+    });
+    expect(saladBtn.className).toContain("h-[34px]");
+    expect(pastaBtn.className).toContain("h-[34px]");
+
+    // Advance ONLY Red Pasta first -> splits into Preparing while Caesar stays in Queued
+    await act(async () => {
+      fireEvent.click(pastaBtn);
+    });
+    expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
+    expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
+    expect(onUpdateStatus).not.toHaveBeenCalled();
+
+    // Advance Classic Caesar Salad -> all items now PREPARING, persists ticket transition
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Preparing — Classic Caesar Salad" }),
+      );
+    });
+    expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("0");
+    expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("2");
+    expect(onUpdateStatus).toHaveBeenCalledWith("t-multi", "PREPARING");
   });
 
   it("renders item quantities (2x, 1x, 3x), add-ons below items, and timer threshold severities", () => {
@@ -131,9 +197,6 @@ describe("KitchenBoardPage", () => {
       <KitchenBoardPage enableRealtime={false} initialTickets={tickets} />,
     );
 
-    expect(screen.getByTestId("kitchen-total-orders").textContent).toContain(
-      "Total Orders: 3",
-    );
     expect(screen.getByTestId("kitchen-item-qty-i-1").textContent).toBe("2x");
     expect(screen.getByTestId("kitchen-item-qty-i-2").textContent).toBe("3x");
     expect(screen.getByTestId("kitchen-item-qty-i-3").textContent).toBe("1x");
@@ -152,41 +215,55 @@ describe("KitchenBoardPage", () => {
       screen.getByTestId("kitchen-timer-t-red").getAttribute("data-severity"),
     ).toBe("red");
 
-    const checkBtn = screen.getByRole("button", {
-      name: "Mark Wagyu Ribeye prepped",
+    const prepButtons = screen.getAllByRole("button", {
+      name: /^Preparing/i,
     });
-    expect(checkBtn.className).toContain("min-h-[48px]");
-    fireEvent.click(checkBtn);
-    expect(checkBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(prepButtons.length).toBeGreaterThanOrEqual(2);
+    expect(prepButtons[0].className).toContain("h-[34px]");
   });
 
-  it("renders offline pill/banner and mid-prep cancel alert with Acknowledge dismissal", () => {
+  it("renders offline connection banner and locked mid-prep cancel alert card with Acknowledge & Discard", () => {
+    const nowIso = new Date().toISOString();
+    const cancelledCard: KitchenDisplayTicket = {
+      id: "ord-1668",
+      orderNumber: "1668",
+      tableNumber: "Table 4",
+      kitchenStatus: "PREPARING",
+      status: "CANCELLED",
+      cancelledMidPrep: "mid_prep",
+      cancelReason: "Stop cooking immediately · Voided at POS by Cashier",
+      createdAt: nowIso,
+      kitchenUpdatedAt: nowIso,
+      items: [{ id: "i-1668", name: "Grilled Salmon Steak", quantity: 2 }],
+    };
+
     render(
       <KitchenBoardPage
         enableRealtime={false}
         isOffline
-        initialCancelledAlert={{
-          orderId: "ord-99",
-          orderNumber: "ORD-1099",
-          reason: "Guest left",
-          cancelledAt: new Date().toISOString(),
-        }}
+        initialTickets={[cancelledCard]}
       />,
     );
 
-    expect(screen.getByTestId("kitchen-status-pill").textContent).toContain(
-      "Offline",
-    );
-    expect(screen.getByTestId("kitchen-banners")).toBeTruthy();
-    expect(screen.getByText(/Offline mode/i)).toBeTruthy();
-    expect(screen.getByTestId("kitchen-cancelled-alert")).toBeTruthy();
-    expect(screen.getByText(/ORD-1099 cancelled mid-prep/i)).toBeTruthy();
+    expect(screen.getByTestId("kitchen-connection-banner")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
-    expect(screen.queryByTestId("kitchen-cancelled-alert")).toBeNull();
+    const card = screen.getByTestId("kitchen-ticket-ord-1668");
+    expect(card.getAttribute("role")).toBe("alert");
+    expect(card.textContent).toContain("Cancelled Mid-Prep");
+    expect(card.textContent).toContain(
+      "Stop cooking immediately · Voided at POS by Cashier",
+    );
+
+    const discardBtn = screen.getByRole("button", {
+      name: /Acknowledge & Discard/i,
+    });
+    expect(discardBtn.className).toContain("min-h-[44px]");
+
+    fireEvent.click(discardBtn);
+    expect(screen.queryByTestId("kitchen-ticket-ord-1668")).toBeNull();
   });
 
-  it("advances a ticket from New orders -> Preparing -> Ready to Pickup -> Done", async () => {
+  it("advances a ticket across Queued (Preparing) -> Preparing (Served) -> Served (Completed) with Undo toast", async () => {
     const nowIso = new Date().toISOString();
     const ticket: KitchenDisplayTicket = {
       id: "t-1",
@@ -203,34 +280,44 @@ describe("KitchenBoardPage", () => {
     );
 
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
-    const startBtn = screen.getByRole("button", { name: "Start Preparing" });
-    expect(startBtn.className).toContain("min-h-[48px]");
+    const prepBtn = screen.getByRole("button", { name: /^Preparing/i });
+    expect(prepBtn.className).toContain("h-[34px]");
 
     await act(async () => {
-      fireEvent.click(startBtn);
+      fireEvent.click(prepBtn);
     });
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("0");
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
 
-    const readyBtn = screen.getByRole("button", { name: "Mark Ready" });
-    expect(readyBtn.className).toContain("min-h-[48px]");
+    const servedBtn = screen.getByRole("button", { name: /^Served/i });
+    expect(servedBtn.className).toContain("h-[34px]");
     await act(async () => {
-      fireEvent.click(readyBtn);
+      fireEvent.click(servedBtn);
     });
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("0");
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
 
-    const doneBtn = screen.getByRole("button", { name: "Done" });
-    expect(doneBtn.className).toContain("min-h-[48px]");
+    const completedBtn = screen.getByRole("button", {
+      name: "Completed — Wagyu Ribeye",
+    });
+    expect(completedBtn.className).toContain("h-[34px]");
     await act(async () => {
-      fireEvent.click(doneBtn);
+      fireEvent.click(completedBtn);
     });
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
 
-    fireEvent.click(screen.getByTestId("toggle-served-drawer-btn"));
-    expect(screen.getByTestId("kitchen-served-drawer").textContent).toContain(
-      "#ORD-2001",
-    );
+    // Undo toast restores ticket back to Served (READY) column
+    const undoBtn = screen.getByRole("button", { name: "Undo" });
+    fireEvent.click(undoBtn);
+    expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
+
+    // Complete again to clear back out of Served column
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Completed — Wagyu Ribeye" }),
+      );
+    });
+    expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
   });
 
   it("rolls back optimistic transition and shows error banner on 409 conflict", async () => {
@@ -256,7 +343,7 @@ describe("KitchenBoardPage", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Start Preparing" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Preparing/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId("kitchen-error-banner").textContent).toContain(
@@ -271,7 +358,7 @@ describe("KitchenBoardPage", () => {
     expect(screen.queryByTestId("kitchen-error-banner")).toBeNull();
   });
 
-  it("fetches kitchen orders on mount, transitions via updateKitchenStatus by default, and resyncs on reconnect", async () => {
+  it("shows KitchenSkeleton while fetching kitchen orders on mount, transitions via updateKitchenStatus, and resyncs on reconnect", async () => {
     const nowIso = new Date().toISOString();
     const fetchedTicket: KitchenDisplayTicket = {
       id: "ord-live-1",
@@ -283,9 +370,17 @@ describe("KitchenBoardPage", () => {
       items: [{ id: "item-5001", name: "Grilled Salmon", quantity: 1 }],
     };
 
+    let resolveFetch!: (tickets: KitchenDisplayTicket[]) => void;
     const fetchSpy = vi
       .spyOn(kitchenApi, "fetchKitchenOrders")
+      .mockImplementationOnce(
+        () =>
+          new Promise<KitchenDisplayTicket[]>((resolve) => {
+            resolveFetch = resolve;
+          }),
+      )
       .mockResolvedValue([fetchedTicket]);
+
     const updateSpy = vi
       .spyOn(kitchenApi, "updateKitchenStatus")
       .mockResolvedValue({
@@ -302,13 +397,19 @@ describe("KitchenBoardPage", () => {
 
     render(<KitchenBoardPage enableRealtime={false} />);
 
+    expect(screen.getByTestId("kitchen-skeleton")).toBeTruthy();
+
+    await act(async () => {
+      resolveFetch([fetchedTicket]);
+    });
+
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
-      expect(screen.getByText("#ORD-5001")).toBeTruthy();
+      expect(screen.getByText(/ORD-5001/)).toBeTruthy();
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Start Preparing" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Preparing/i }));
     });
 
     await waitFor(() => {
@@ -323,5 +424,124 @@ describe("KitchenBoardPage", () => {
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("propagates Billing->Kitchen events to DOM in <500ms and isolates duplicate/cross-tenant deliveries", async () => {
+    const listeners = new Map<string, Set<(ctx: { data: unknown }) => void>>();
+    const makeSub = (channel: string) => {
+      const channelListeners = new Set<(ctx: { data: unknown }) => void>();
+      listeners.set(channel, channelListeners);
+      return {
+        state: "unsubscribed",
+        on: (_event: string, cb: (ctx: { data: unknown }) => void) => {
+          channelListeners.add(cb);
+        },
+        off: (_event: string, cb: (ctx: { data: unknown }) => void) => {
+          channelListeners.delete(cb);
+        },
+        subscribe: vi.fn(),
+        unsubscribe: vi.fn(),
+      };
+    };
+
+    const mockClient = {
+      getSubscription: () => null,
+      newSubscription: (channel: string) => makeSub(channel),
+      removeSubscription: vi.fn(),
+    };
+
+    vi.spyOn(centrifugoClient, "getClient").mockReturnValue(
+      mockClient as unknown as ReturnType<typeof centrifugoClient.getClient>,
+    );
+    vi.spyOn(centrifugoClient, "subscribeToOrders").mockImplementation((channel = "") =>
+      makeSub(channel) as unknown as ReturnType<typeof centrifugoClient.subscribeToOrders>,
+    );
+    vi.spyOn(centrifugoClient, "connect").mockImplementation(() => {});
+
+    vi.spyOn(kitchenApi, "fetchKitchenOrders").mockResolvedValue([]);
+
+    useAuthStore.setState({
+      accessToken: "cook-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-cook", name: "Chef", role: "COOK" },
+    });
+    useCentrifugoStore.setState({ status: "connected" });
+
+    render(<KitchenBoardPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("kitchen-empty-queue")).toBeTruthy();
+    });
+
+    const emit = (channel: string, data: unknown) => {
+      listeners.get(channel)?.forEach((cb) => cb({ data }));
+    };
+
+    const nowIso = new Date().toISOString();
+    const startMs = performance.now();
+
+    act(() => {
+      const payload = {
+        eventId: "evt-fast-500",
+        hotelId: "HTLGRA0001",
+        type: "kitchen.order_created",
+        payload: {
+          orderId: "ord-fast-500",
+          orderNumber: "ORD-FAST-500",
+          kitchenStatus: "QUEUED",
+          ticket: {
+            id: "ord-fast-500",
+            orderNumber: "ORD-FAST-500",
+            tableNumber: "Table 8",
+            kitchenStatus: "QUEUED",
+            createdAt: nowIso,
+            kitchenUpdatedAt: nowIso,
+            items: [
+              {
+                id: "item-fast-1",
+                name: "Butter Chicken",
+                quantity: 2,
+                addons: ["Extra Garlic Naan"],
+              },
+            ],
+          },
+        },
+      };
+      emit("hotel:HTLGRA0001:kitchen", payload);
+      // Duplicate delivery on orders channel must be suppressed cleanly
+      emit("hotel:HTLGRA0001:orders", payload);
+      // Cross-tenant delivery must remain isolated out of HTLGRA0001 DOM
+      emit("hotel:HTLGRA0001:kitchen", {
+        eventId: "evt-other-tenant",
+        hotelId: "HTLOTHER99",
+        type: "kitchen.order_created",
+        payload: {
+          orderId: "ord-other-99",
+          orderNumber: "ORD-OTHER-99",
+          kitchenStatus: "QUEUED",
+          ticket: {
+            id: "ord-other-99",
+            orderNumber: "ORD-OTHER-99",
+            kitchenStatus: "QUEUED",
+            createdAt: nowIso,
+            kitchenUpdatedAt: nowIso,
+            items: [{ id: "item-x", name: "Other Tenant Dish", quantity: 1 }],
+          },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("kitchen-ticket-ord-fast-500")).toBeTruthy();
+    });
+    const elapsedMs = performance.now() - startMs;
+
+    expect(elapsedMs).toBeLessThan(500);
+    expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
+    expect(screen.getByTestId("kitchen-item-qty-item-fast-1").textContent).toBe("2x");
+    expect(screen.getByTestId("kitchen-item-addons-item-fast-1").textContent).toContain(
+      "+ Extra Garlic Naan",
+    );
+    expect(screen.queryByTestId("kitchen-ticket-ord-other-99")).toBeNull();
   });
 });

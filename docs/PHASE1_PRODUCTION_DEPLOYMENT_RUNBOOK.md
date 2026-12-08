@@ -154,12 +154,20 @@ Start services strictly in this sequence:
 
 ---
 
-## 5. Day 13 Hardening Snapshot (`Manjunatha-S` + `Bharath`)
+## 5. Day 13–14 Hardening & Verification Snapshot (`Manjunatha-S` + `Bharath`)
 
-- **Frontend Bundle Optimization:** Replaced wildcard `lucide-react` import in `frontend/manager-pos/src/components/DataCard/Icon.tsx` with explicit imports (`vendor-icons` chunk reduced from `868.91 kB` to `26.34 kB` / `9.60 kB` gzip).
+- **Frontend Bundle, Fonts & Console Gate:** Replaced wildcard `lucide-react` import in `frontend/manager-pos/src/components/DataCard/Icon.tsx` with explicit imports (`vendor-icons` chunk reduced from `868.91 kB` to `26.34 kB` / `9.60 kB` gzip). Loaded Google Fonts asynchronously in `frontend/manager-pos/index.html` and gated `console.error`/`warn` behind `import.meta.env.DEV`.
+- **Desktop Lighthouse (`--preset=desktop` on `:4173`):**
+  - `/login`: **Performance `93` / Accessibility `100` / Best Practices `96` / SEO `91`**
+  - `/pos/billing` *(unauth → `/login?redirect=%2Fpos%2Fbilling`)*: **Performance `99` / Accessibility `100` / Best Practices `96` / SEO `91`**
+  - `/pos/dashboard` *(unauth → `/login?redirect=%2Fpos%2Fdashboard`)*: **Performance `91` / Accessibility `100` / Best Practices `96` / SEO `91`**
+  - `/pos/menu` *(unauth → `/login?redirect=%2Fpos%2Fmenu`)*: **Performance `96` / Accessibility `100` / Best Practices `96` / SEO `91`**
+  *(Note: CLI Lighthouse runs audit the `/login` shell because `accessToken` is in-memory; run Chrome DevTools Lighthouse in the same logged-in Incognito tab to audit authenticated DOM states.)*
 - **Centrifugo Realtime Hardening:** Added bounded `eventId` deduplication (`MAX_SEEN_EVENT_IDS = 500`) in `centrifugoClient.ts`, prioritized `onToastHandler` before store subscriber updates, and capped stored orders (`MAX_STORED_ORDERS = 100`) in `centrifugoStore.ts`. Verified live 2-tab delivery on `:4173` preview + Docker `:8080` (`OUTBOX_ENABLED=true`) + Centrifugo `:8000`: toast (`New Order #ORD-GRA202612070003 • ₹63.00`) delivered in **`626 ms`** end-to-end from `POST /api/v1/orders 201` (with `0` application console errors/warnings).
-- **`urqr-bridge` Go Hardening:** Replaced `logger.Fatalf` in HTTP server goroutine with graceful `wsServer.Stop` + `httpServer.Shutdown`, removed dead `webSocketHandler`, updated `GSFullCut()` to `GS V 0x00` (`{0x1D, 0x56, 0x00}`), kept `5ms` TCP write deadline, added `nil` logger / `stopped` lock guards in `heartbeat.go`, removed the `2.5%` GST fallback in `template.go`, and added `TestIsAllowedWSOrigin` in `ws/ws_test.go`.
-- **Playwright Desktop Viewport:** `POS-Desktop-1920x1080` (`1920x1080`, `hasTouch: true`) configured alongside `POS-Counter-1366x768` in `playwright.config.ts`.
+- **`urqr-bridge` Go Hardening & Binary:** Replaced `logger.Fatalf` in HTTP server goroutine with graceful `wsServer.Stop` + `httpServer.Shutdown`, removed dead `webSocketHandler`, updated `GSFullCut()` to `GS V 0x00` (`{0x1D, 0x56, 0x00}`), kept `5ms` TCP write deadline, added `nil` logger / `stopped` lock guards in `heartbeat.go`, removed the `2.5%` GST fallback in `template.go`, and added `TestIsAllowedWSOrigin` in `ws/ws_test.go`. Verified `go test ./...` (`100%` pass across `urqr-bridge`, `printer`, `ws`), built `backend/urqr-bridge/urqr-bridge.exe` (`CGO_ENABLED=0`), and verified live HTTP probes (`:9090/health` → `{"status":"UP","service":"urqr-bridge"}`, `:9090/ready` → `{"status":"READY"}`).
+- **Day 14 Playwright Suite (`qa/evidence/playwright-summary.*`):** Ran all 9 specs (`38` cases) on `:4173` (`POS-Counter-1366x768` & `POS-Desktop-1920x1080`, `--workers=1`): **`38 / 38 passed`** (`19/19` on `1366x768`, `19/19` on `1920x1080`, `4.9m`).
+- **Day 14 Live 50-VU k6 Load (`qa/evidence/k6-summary.*`):** Ran `qa/k6-tests/day10-centrifugo-50vu.js` via Docker `grafana/k6` against live `:8080` & `:8000`: **`2,903` requests**, **`0.00%` errors**, `realtime_token p(95) = 165.57 ms` (`<500 ms` PASS), `ws_connecting p(95) = 68.01 ms` / `ws_session_duration p(95) = 373.97 ms` (`<500 ms` PASS), `http_req_duration p(95) = 301.83 ms` (`+1.83 ms` over `300 ms`), `daily_sales_duration p(95) = 373.09 ms` (`>250 ms`).
+- **Release Packaging & `prod` Profile Dry-Run:** Built `backend/urqr-server/target/urqr-server-0.0.1-SNAPSHOT.jar` (`.\mvnw.cmd -B package -DskipTests`), `frontend/manager-pos/dist`, and `backend/urqr-bridge/urqr-bridge.exe`. Verified `prod` profile fail-fast (exits immediately when env vars are missing) and live `prod` dry-run on `:18080` against Docker Postgres/Redis/Centrifugo: `/actuator/health/readiness` → `200 {"status":"UP"}`, `/actuator/health/liveness` → `200 {"status":"UP"}`, `/v3/api-docs` & `/swagger-ui/index.html` blocked (`500`, Swagger disabled). *(Note: `pnpm --dir frontend run tauri:build` requires Rust/`cargo`, which is not installed on this Windows host.)*
 
 ---
 

@@ -14,6 +14,8 @@ import ManagerLogin from "./pages/Table_Management/Components/ManagerLogin";
 import { useAuthStore } from "./lib/authStore";
 import { RouteErrorFallback } from "./components/ErrorBoundary/RouteErrorFallback";
 import { DashboardRouteFallback } from "./components/Dashboard/DashboardSkeleton";
+import { MenuManagementRouteSkeleton } from "./components/MenuManagement/MenuSkeleton";
+import { KitchenSkeleton } from "./pages/Kitchen/Components/KitchenSkeleton";
 
 const LazyPosLayout = lazy(() => import("./components/Layout/PosLayout"));
 const LazyBilling = lazy(
@@ -93,32 +95,9 @@ function DashboardRouteView() {
   );
 }
 
-function MenuRouteFallback() {
-  return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading menu management"
-      className="flex flex-col w-full px-6 py-5 animate-pulse gap-6"
-    >
-      <span className="sr-only">Loading menu management...</span>
-      <div className="h-9 w-56 bg-[#FAF3E6] rounded-md" />
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {[1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="h-32 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-6"
-          />
-        ))}
-      </div>
-      <div className="h-80 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl" />
-    </div>
-  );
-}
-
 function MenuRouteView() {
   return (
-    <Suspense fallback={<MenuRouteFallback />}>
+    <Suspense fallback={<MenuManagementRouteSkeleton />}>
       <LazyMenuManagementPage />
     </Suspense>
   );
@@ -126,22 +105,8 @@ function MenuRouteView() {
 
 function KitchenRouteFallback() {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading kitchen display"
-      className="flex flex-col w-full gap-4 p-4 md:p-6 animate-pulse"
-    >
-      <span className="sr-only">Loading kitchen display...</span>
-      <div className="h-16 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl" />
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 flex-1">
-        {[1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="h-80 bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-4"
-          />
-        ))}
-      </div>
+    <div className="flex flex-col gap-[20px] w-full min-h-full px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[var(--color-bg)]">
+      <KitchenSkeleton />
     </div>
   );
 }

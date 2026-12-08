@@ -9,7 +9,7 @@ export interface ServedDrawerProps {
 }
 
 /**
- * Collapsible drawer shell listing completed `SERVED` kitchen tickets.
+ * Collapsible drawer listing completed (`SERVED`) kitchen orders in this shift.
  */
 export function ServedDrawer({
   isOpen,
@@ -21,16 +21,16 @@ export function ServedDrawer({
 
   return (
     <aside
-      aria-label="Served orders drawer"
+      aria-label="Completed orders drawer"
       data-testid="kitchen-served-drawer"
-      className="flex flex-col gap-3 p-4 border bg-[var(--color-surface)] border-[var(--color-border)] rounded-[var(--radius-2xl)] shadow-[var(--shadow-md)]"
+      className="flex flex-col gap-3 p-4 border bg-[#FFFFFF] border-[#D3C3BB] rounded-[12px] shadow-md"
     >
-      <div className="flex items-center justify-between gap-3 pb-2 border-b border-[var(--color-border)]">
+      <div className="flex items-center justify-between gap-3 pb-2 border-b border-[#D3C3BB]">
         <div className="flex items-center gap-2">
-          <h2 className="text-base font-bold text-[var(--color-text)]">
-            Served Orders
+          <h2 className="text-base font-bold text-[#1E1B19]">
+            Completed Orders
           </h2>
-          <span className="px-2.5 py-0.5 text-xs font-mono font-bold bg-[var(--color-surface-alt)] text-[var(--color-text-secondary)] rounded-[var(--radius-pill)]">
+          <span className="px-2.5 py-0.5 text-[11px] font-mono font-semibold bg-[#FAF2EF] border border-[#D3C3BB] text-[#4F453E] rounded-full">
             {tickets.length}
           </span>
         </div>
@@ -38,15 +38,15 @@ export function ServedDrawer({
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[48px] px-4 text-sm font-semibold border border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text)] rounded-[var(--radius-btn)] hover:border-[var(--color-primary)] transition-colors cursor-pointer"
+          className="min-h-[48px] px-4 text-sm font-bold border border-[#D3C3BB] bg-[#FAF2EF] text-[#1E1B19] rounded-[8px] hover:border-[#362010] transition-colors cursor-pointer"
         >
           Close
         </button>
       </div>
 
       {tickets.length === 0 ? (
-        <p className="py-4 text-sm text-center text-[var(--color-text-secondary)]">
-          No served orders yet in this shift.
+        <p className="py-4 text-sm text-center text-[#4F453E]">
+          No completed orders yet in this shift.
         </p>
       ) : (
         <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -55,17 +55,19 @@ export function ServedDrawer({
             return (
               <li
                 key={ticket.id}
-                className="flex flex-col gap-1.5 p-3 border border-[var(--color-border)] bg-[var(--color-surface-alt)] rounded-[var(--radius-lg)]"
+                className="flex flex-col gap-1.5 p-3 border border-[#D3C3BB] bg-[#FAF2EF] rounded-[8px]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[var(--color-text)]">
-                    #{ticket.orderNumber}
+                  <span className="font-mono text-xs font-bold text-[#1E1B19]">
+                    {ticket.tableNumber
+                      ? `${ticket.tableNumber} · #${ticket.orderNumber}`
+                      : `#${ticket.orderNumber}`}
                   </span>
-                  <span className="text-xs font-mono font-semibold text-[var(--color-success)]">
-                    Done ({timer.formatted})
+                  <span className="text-[11px] font-mono font-semibold text-[#134E29] bg-[#E6F4EA] px-2 py-0.5 rounded-full">
+                    Completed ({timer.formatted})
                   </span>
                 </div>
-                <p className="text-xs text-[var(--color-text-secondary)]">
+                <p className="text-xs text-[#4F453E]">
                   {ticket.items
                     .map((item) => `${item.quantity}x ${item.name}`)
                     .join(", ")}

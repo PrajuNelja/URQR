@@ -85,6 +85,7 @@ export function NetworkBanner({
     window.addEventListener("online", handleRefresh);
     window.addEventListener("offline", handleRefresh);
     window.addEventListener("urqr:backend-online", handleRefresh);
+    window.addEventListener("urqr:offline-queue-updated", handleRefresh);
 
     return () => {
       cancelled = true;
@@ -93,6 +94,7 @@ export function NetworkBanner({
       window.removeEventListener("online", handleRefresh);
       window.removeEventListener("offline", handleRefresh);
       window.removeEventListener("urqr:backend-online", handleRefresh);
+      window.removeEventListener("urqr:offline-queue-updated", handleRefresh);
     };
   }, [storeId]);
 

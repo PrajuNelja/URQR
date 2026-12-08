@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Sparkles, Eye, EyeOff } from "lucide-react";
+import { Sparkles, Eye, EyeOff, Clock, Sun, Moon } from "lucide-react";
 
 import { Button } from "../../../components/Buttons/Button";
 import { InputField } from "../../../components/InputField/InputField";
@@ -156,7 +156,7 @@ const ManagerLogin = () => {
           
           {/* LOGO & BRAND */}
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-dashed border-primary/60 bg-surface-alt/60 text-[10px] font-medium text-text-secondary">
+            <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-md border border-dashed border-primary/60 bg-surface-alt/60 text-[10px] font-medium text-text-secondary">
               Logo
             </div>
             <span className="text-[19px] font-bold leading-[22px] tracking-tight text-text">
@@ -188,9 +188,10 @@ const ManagerLogin = () => {
             <button
               type="button"
               onClick={() => setIsTimeoutOpen(true)}
-              className="urqr-focus inline-flex h-9 items-center justify-center rounded-md border border-border bg-warning-bg px-3 text-xs font-medium text-warning transition-opacity hover:opacity-90"
+              className="urqr-focus inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-warning/35 bg-warning-bg px-3 text-xs font-semibold text-warning whitespace-nowrap cursor-pointer transition-colors hover:bg-warning/15"
             >
-              Timeout Modal
+              <Clock size={14} className="shrink-0" aria-hidden="true" />
+              <span>Timeout Modal</span>
             </button>
 
             <button
@@ -198,9 +199,14 @@ const ManagerLogin = () => {
               onClick={() => setIsDark((previous) => !previous)}
               aria-label="Toggle dark sepia theme"
               aria-pressed={isDark}
-              className="urqr-focus inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-surface-alt px-3 text-xs font-medium text-text transition-colors hover:bg-border/40"
+              className="urqr-focus inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-alt px-3 text-xs font-semibold text-text whitespace-nowrap cursor-pointer transition-colors hover:bg-border/40"
             >
-              {isDark ? "Light" : "Dark"}
+              {isDark ? (
+                <Sun size={14} className="shrink-0" aria-hidden="true" />
+              ) : (
+                <Moon size={14} className="shrink-0" aria-hidden="true" />
+              )}
+              <span>{isDark ? "Light" : "Dark"}</span>
             </button>
           </div>
         </div>
@@ -358,7 +364,7 @@ const ManagerLogin = () => {
                       onMouseDown={(e) => e.preventDefault()}
                       aria-label={showPassword ? "Hide password" : "Show password"}
                       aria-pressed={showPassword}
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-md text-text-secondary hover:text-text transition-colors"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-secondary hover:bg-surface-alt hover:text-text cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       {showPassword ? <EyeOff size={20} strokeWidth={1.8} /> : <Eye size={20} strokeWidth={1.8} />}
                     </button>
@@ -374,6 +380,7 @@ const ManagerLogin = () => {
                   fullWidth
                   isLoading={isSubmitting}
                   disabled={isSubmitting}
+                  className="cursor-pointer rounded-lg shadow-xs"
                 >
                   {isSubmitting ? LOGIN_COPY.submittingLabel : LOGIN_COPY.submitLabel}
                 </Button>
