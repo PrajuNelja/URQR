@@ -55,6 +55,16 @@ This document summarizes the accessibility fixes applied across the 4 Manager PO
 - **Accessibility (`100`):** `/login`, `/pos/menu`, and `/kitchen` achieved `100` A11y.
   - `/pos/billing` (`96` A11y): `color-contrast` flag on a foreground/background pair (frontend locked during freeze; noted for UI polish).
   - `/pos/dashboard` (`98` A11y): `heading-order` flag for non-sequential heading level (frontend locked during freeze; noted for UI polish).
+
+### Exact Phase 1 A11y Polish Selectors (For Frontend `100` A11y)
+- **`/pos/billing` (`96` → `100`, `color-contrast`):**
+  - **Selector:** `section.bg-surface > div.urqr-billing-cart-heading > div.urqr-billing-cart-heading-info > p`
+  - **Snippet:** `<p>`
+  - **Observed Issue:** Contrast ratio `4.37:1` (`#81776e` on `#ffffff`, `12px` normal) vs. required `>= 4.5:1`. Darkening text token (e.g. `#6B5A4D` or `#5E5042`) resolves it.
+- **`/pos/dashboard` (`98` → `100`, `heading-order`):**
+  - **Selector:** `main.flex-1 > div.flex > div.w-full > h3.mb-1`
+  - **Snippet:** `<h3 class="mb-1 text-lg font-bold text-text">`
+  - **Observed Issue:** Non-sequential heading jump (`h3` without preceding `h2` in that block). Changing to `<h2>` resolves it.
 - **Prod Health & Realtime Channel Isolation (`:8080` + `:8000`):**
   - `node scripts/health-preflight.js` PASS (`liveness: UP`, `readiness: UP`).
   - `/api/v1/realtime/token` for `COOK` (`qa_cook_day13@urqr.test`) returns `kitchenChannel: hotel:a0000000-0000-0000-0000-000000000001:kitchen` only (`subscriptionToken: null`, `catalogSubscriptionToken: null`).
