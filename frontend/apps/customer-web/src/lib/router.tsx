@@ -9,14 +9,12 @@ import {
   type RouterHistory,
 } from "@tanstack/react-router";
 import { z } from "zod";
+import { CartPage } from "../pages/CartPage";
+import { CustomerMenuPage } from "../pages/CustomerMenuPage";
+import { InvalidQrPage } from "../pages/InvalidQrPage";
+import { OrderTrackingPage } from "../pages/OrderTrackingPage";
 import { useCartStore } from "../stores/cartStore";
 import { isValidQrParam, useSessionStore } from "../stores/sessionStore";
-import {
-  CartPlaceholderView,
-  InvalidQrPlaceholderView,
-  MenuPlaceholderView,
-  OrderTrackingPlaceholderView,
-} from "./RoutePlaceholders";
 
 export const CUSTOMER_ROUTES = {
   MENU: "/h/$hotelCode/t/$tableCode",
@@ -61,7 +59,7 @@ const menuRoute = createRoute({
   path: "/h/$hotelCode/t/$tableCode",
   component: function MenuRouteComponent() {
     const { hotelCode, tableCode } = menuRoute.useParams();
-    return <MenuPlaceholderView hotelCode={hotelCode} tableCode={tableCode} />;
+    return <CustomerMenuPage hotelCode={hotelCode} tableCode={tableCode} />;
   },
   beforeLoad: ({ params }) => {
     if (!isValidQrParam(params.hotelCode) || !isValidQrParam(params.tableCode)) {
@@ -80,7 +78,7 @@ const menuRoute = createRoute({
 const cartRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/cart",
-  component: CartPlaceholderView,
+  component: CartPage,
   beforeLoad: () => {
     const { hotelCode, tableCode } = useSessionStore.getState();
     if (!isValidQrParam(hotelCode) || !isValidQrParam(tableCode)) {
@@ -97,7 +95,7 @@ const orderRoute = createRoute({
     const { orderId } = orderRoute.useParams();
     const search = orderRoute.useSearch();
     return (
-      <OrderTrackingPlaceholderView orderId={orderId} token={search.token} />
+      <OrderTrackingPage orderId={orderId} searchToken={search.token} />
     );
   },
   beforeLoad: ({ params, search }) => {
@@ -116,7 +114,7 @@ const orderRoute = createRoute({
 const invalidQrRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invalid-qr",
-  component: InvalidQrPlaceholderView,
+  component: InvalidQrPage,
 });
 
 const routeTree = rootRoute.addChildren([

@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppRouter } from "../AppRouter";
+import * as customerApi from "../lib/customerApi";
+import * as realtimeClient from "../lib/publicRealtimeClient";
+import { createCustomerQueryClient } from "../lib/queryClient";
+import { createCustomerMemoryRouter } from "../lib/router";
+import { useCartStore } from "../stores/cartStore";
+import { useSessionStore } from "../stores/sessionStore";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  customerApi.setMockApiModeForTests(null);
+});
+
+function renderAt(initialEntries: string[]) {
+  const queryClient = createCustomerQueryClient();
+  const router = createCustomerMemoryRouter(initialEntries);
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <AppRouter router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    customerApi.resetMockCustomerStore();
+    customerApi.setMockApiModeForTests(true);
+    useSessionStore.getState().clearSession();
+    useCartStore.setState({
+      tableKey: null,
+      items: [],
+      customerName: "",
+      customerPhone: "",
+    });
+  });
+
+  it("renders bill breakdown, validates phone on blur/submit, and submits order to OrderTrackingPage", async () => {
+    useSessionStore.getState().setTableSession({
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      hotelName: "Grand Horizon Hotel & Restaurant",
+      tableLabel: "Table 4",
+    });
+    useCartStore.getState().syncTableContext("GRANDHORIZON", "T04");
+    useCartStore.getState().addItem(
+      {
+        id: "MENUGRA0001",
+        categoryId: "cat-mains",
+        name: "Ghee Roast Masala Dosa",
+        pricePaise: 14000,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        available: true,
+        veg: true,
+      },
+      { quantity: 2, notes: "Extra crisp" },
+    );
+
+    renderAt(["/cart"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-cart-page")).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("cart-subtotal")).toHaveTextContent("280.00");
+    expect(screen.getByTestId("cart-cgst")).toHaveTextContent("7.00");
+    expect(screen.getByTestId("cart-sgst")).toHaveTextContent("7.00");
+    expect(screen.getByTestId("cart-total")).toHaveTextContent("294.00");
+
+    // Enter invalid phone and blur -> shows accessible validation error
+    const phoneInput = screen.getByLabelText("Mobile Number");
+    fireEvent.change(phoneInput, { target: { value: "abc" } });
+    fireEvent.blur(phoneInput);
+    expect(
+      screen.getByText(/Enter 7 to 16 digits/i),
+    ).toBeInTheDocument();
+
+    // Fix phone -> clears error and submits order
+    fireEvent.change(phoneInput, { target: { value: "+91 9876543210" } });
+    expect(
+      screen.queryByText(/Enter 7 to 16 digits/i),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Place Order/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-order-page")).toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("tracking-step-QUEUED")).toHaveAttribute(
+        "aria-current",
+        "step",
+      );
+    });
+    expect(screen.getByTestId("tracked-order-total")).toHaveTextContent(
+      "294.00",
+    );
+    expect(useCartStore.getState().items).toHaveLength(0);
+  });
+
+  it("displays 409 conflict error cleanly when order submission fails", async () => {
+    useSessionStore.getState().setTableSession({
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+    });
+    useCartStore.getState().syncTableContext("GRANDHORIZON", "T04");
+    useCartStore.getState().addItem({
+      id: "MENUGRA0001",
+      categoryId: "cat-mains",
+      name: "Ghee Roast Masala Dosa",
+      pricePaise: 14000,
+      cgstRate: 2.5,
+      sgstRate: 2.5,
+      available: true,
+      veg: true,
+    });
+
+    vi.spyOn(customerApi, "createPublicOrder").mockRejectedValueOnce(
+      new customerApi.CustomerApiError({
+        code: "CONFLICT",
+        status: 409,
+        message: "Masala Dosa just sold out.",
+      }),
+    );
+
+    renderAt(["/cart"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-cart-page")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Place Order/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("place-order-error")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Masala Dosa just sold out.")).toBeInTheDocument();
+  });
+
+  it("updates OrderTrackingPage timeline live via Centrifugo events and handles CANCELLED state", async () => {
+    const created = await customerApi.createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+
+    let capturedOnStatusChange:
+      | ((event: realtimeClient.PublicOrderStatusEvent) => void)
+      | undefined;
+
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation(
+      (opts) => {
+        capturedOnStatusChange = opts.onStatusChange;
+        opts.onConnectionStateChange?.("connected");
+        return () => {};
+      },
+    );
+
+    renderAt([`/order/${created.orderId}?token=${created.trackingToken}`]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("tracking-step-QUEUED")).toHaveAttribute(
+        "aria-current",
+        "step",
+      );
+    });
+    expect(screen.getByTestId("realtime-status-badge")).toHaveTextContent(
+      "Live",
+    );
+
+    act(() => {
+      capturedOnStatusChange?.({
+        eventId: "evt-prep",
+        orderId: created.orderId,
+        kitchenStatus: "PREPARING",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("tracking-step-PREPARING")).toHaveAttribute(
+        "aria-current",
+        "step",
+      );
+    });
+
+    act(() => {
+      capturedOnStatusChange?.({
+        eventId: "evt-cancel",
+        orderId: created.orderId,
+        kitchenStatus: "CANCELLED",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("order-cancelled-banner")).toBeInTheDocument();
+    });
+  });
+});

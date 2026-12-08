@@ -1,0 +1,163 @@
+/* ==========================================================================
+   URQR Customer Mobile Web (360x800) — Semantic Design Tokens
+   All components reference these CSS custom properties so final Figma tokens
+   can drop in during Wave 2 with zero component rewrites.
+   ========================================================================== */
+
+:root {
+  /* Viewport & Shell */
+  --urqr-shell-max-width: 360px;
+  --urqr-header-height: 60px;
+  --urqr-sticky-bar-height: 76px;
+  --urqr-tap-min: 44px;
+
+  /* Core Surfaces & Borders */
+  --urqr-bg: #f5eee0;
+  --urqr-surface: #fffdf8;
+  --urqr-surface-alt: #faf3e6;
+  --urqr-surface-elevated: #ffffff;
+  --urqr-border: #e4d8c3;
+  --urqr-border-strong: #c9b89c;
+
+  /* Brand & Actions */
+  --urqr-primary: #8b5e3c;
+  --urqr-primary-hover: #70492c;
+  --urqr-primary-active: #5c3d26;
+  --urqr-on-primary: #ffffff;
+  --urqr-accent-soft: #f2e5d2;
+
+  /* Typography & Ink */
+  --urqr-text: #3b2a1e;
+  --urqr-text-secondary: #6b5a4d;
+  --urqr-text-muted: #7a6a5a;
+  --urqr-font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --urqr-font-display: "Newsreader", Georgia, serif;
+  --urqr-font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Dietary Indicators */
+  --urqr-veg: #2e6b34;
+  --urqr-veg-bg: #edf5ec;
+  --urqr-nonveg: #b91c1c;
+  --urqr-nonveg-bg: #fef2f2;
+
+  /* Semantic Statuses */
+  --urqr-success: #2f6b3a;
+  --urqr-success-bg: #eef5ea;
+  --urqr-success-border: #a7d7a2;
+  --urqr-warning: #9a4706;
+  --urqr-warning-bg: #fdf1e1;
+  --urqr-warning-border: #f3c68f;
+  --urqr-error: #b91c1c;
+  --urqr-error-bg: #fee2e2;
+  --urqr-error-border: #fca5a5;
+  --urqr-info: #1e40af;
+  --urqr-info-bg: #e8f0fe;
+  --urqr-disabled-bg: #ebe3d3;
+  --urqr-disabled-text: #7d6e5d;
+
+  /* Radii & Shadows */
+  --urqr-radius-sm: 6px;
+  --urqr-radius-md: 10px;
+  --urqr-radius-lg: 14px;
+  --urqr-radius-sheet: 20px;
+  --urqr-radius-pill: 9999px;
+  --urqr-shadow-sm: 0 1px 3px rgb(59 42 30 / 8%);
+  --urqr-shadow-bar: 0 -4px 16px rgb(59 42 30 / 12%);
+  --urqr-shadow-sheet: 0 -8px 28px rgb(59 42 30 / 22%);
+
+  /* Focus Ring */
+  --urqr-focus-ring: 2px solid #5c3d26;
+  --urqr-focus-offset: 2px;
+}
+
+/* Native <dialog> Bottom Sheet & Scroll Containment */
+dialog.urqr-sheet {
+  margin: auto auto 0;
+  padding: 0;
+  width: min(100vw, var(--urqr-shell-max-width));
+  max-width: min(100vw, var(--urqr-shell-max-width));
+  max-height: 88dvh;
+  border: 1px solid var(--urqr-border);
+  border-bottom: none;
+  border-radius: var(--urqr-radius-sheet) var(--urqr-radius-sheet) 0 0;
+  background-color: var(--urqr-surface);
+  color: var(--urqr-text);
+  box-shadow: var(--urqr-shadow-sheet);
+}
+
+dialog.urqr-sheet:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.urqr-sheet::backdrop {
+  background-color: rgb(27 21 17 / 56%);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Accessible Visually-Hidden Utility */
+.urqr-visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Skeleton Shimmer */
+@keyframes urqrPulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.urqr-skeleton {
+  background-color: var(--urqr-border);
+  border-radius: var(--urqr-radius-sm);
+  animation: urqrPulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urqr-skeleton {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* Touch & Keyboard Focus */
+.urqr-focus:focus-visible {
+  outline: var(--urqr-focus-ring);
+  outline-offset: var(--urqr-focus-offset);
+}
+
+/* Form Validation Deferred Feedback */
+.urqr-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.625rem 0.75rem;
+  font: inherit;
+  font-size: max(1rem, 1em);
+  color: var(--urqr-text);
+  background-color: var(--urqr-surface-elevated);
+  border: 1px solid var(--urqr-border-strong);
+  border-radius: var(--urqr-radius-md);
+}
+
+.urqr-input:focus-visible {
+  outline: var(--urqr-focus-ring);
+  outline-offset: 1px;
+  border-color: var(--urqr-primary);
+}
+
+.urqr-input:is(:user-invalid, [aria-invalid="true"]) {
+  border-color: var(--urqr-error);
+  background-color: var(--urqr-error-bg);
+}
