@@ -1,6 +1,7 @@
 package com.nelja.urqr.customer;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
@@ -12,6 +13,7 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -120,16 +122,12 @@ public class CustomerPublicApiService {
                 .distinct().toList();
         Map<String, MenuItem> menu = lockSellableItems(hotel.getId(), uniqueItemIds);
         if (menu.size() != uniqueItemIds.size()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "One or more menu items are not available at this table");
         }
         if (menu.values().stream().anyMatch(item -> !item.available())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "One or more menu items are currently unavailable");
-        }
-        if (request.items().stream().anyMatch(line -> line.addons() != null && !line.addons().isEmpty())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Add-ons are not available for this menu yet");
         }
 
         List<CalculatedLine> lines = new ArrayList<>();
@@ -139,7 +137,7 @@ public class CustomerPublicApiService {
         BigDecimal grandTotal = BigDecimal.ZERO.setScale(2);
         for (OrderLineRequest input : request.items()) {
             MenuItem item = menu.get(input.menuItemId());
-            CalculatedLine line = calculate(item, input.quantity(), input.notes());
+            CalculatedLine line = calculate(item, input.quantity(), input.notes(), input.addons());
             lines.add(line);
             subtotal = subtotal.add(line.gross());
             discountTotal = discountTotal.add(line.discount());
@@ -173,9 +171,16 @@ public class CustomerPublicApiService {
                     "Another order with this Idempotency-Key is being processed", exception);
         }
 
-        List<Map<String, Object>> eventItems = lines.stream().map(line -> Map.<String, Object>of(
-                "menuItemId", line.item().id(), "name", line.item().name(), "quantity", line.quantity(),
-                "lineTotal", line.total())).toList();
+        List<Map<String, Object>> eventItems = lines.stream().map(line -> {
+            Map<String, Object> eventItem = new LinkedHashMap<>();
+            eventItem.put("menuItemId", line.item().id());
+            eventItem.put("name", line.item().name());
+            eventItem.put("quantity", line.quantity());
+            eventItem.put("notes", line.notes());
+            eventItem.put("addons", line.addons());
+            eventItem.put("lineTotal", line.total());
+            return eventItem;
+        }).toList();
         enqueue(hotel.getId(), orderId, "ORDER_CREATED", Map.of("orderId", orderId,
                 "orderNumber", orderNumber, "grandTotal", grandTotal, "currency", hotel.getCurrencyCode(),
                 "itemCount", lines.size(), "customerOrder", true));
@@ -196,18 +201,19 @@ public class CustomerPublicApiService {
     public OrderStatusResponse orderStatus(String orderId, String trackingToken) {
         String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
         CustomerOrder order = findCustomerOrder(hotelId, orderId);
-        String status = "CANCELLED".equals(order.orderStatus()) ? "CANCELLED" : order.kitchenStatus();
+        String status = customerVisibleStatus(order.orderStatus(), order.kitchenStatus());
         List<OrderItemResponse> items = jdbc.query("""
                 SELECT id, menu_item_id, name_snapshot, price_snapshot, quantity, customer_note,
-                       line_total
+                       line_total, addons::text AS addons
                   FROM order_item
                  WHERE hotel_id = ? AND order_id = ?
                  ORDER BY id
                 """, (rs, row) -> new OrderItemResponse(rs.getString("id"), rs.getString("menu_item_id"),
-                rs.getString("name_snapshot"), toPaise(rs.getBigDecimal("price_snapshot")),
-                rs.getInt("quantity"), rs.getString("customer_note"),
-                toPaise(rs.getBigDecimal("line_total"))), hotelId, orderId);
-        return new OrderStatusResponse(order.id(), order.orderNumber(), status, order.kitchenStatus(), items,
+                rs.getString("name_snapshot"), rs.getInt("quantity"),
+                toPaise(rs.getBigDecimal("price_snapshot")), toPaise(rs.getBigDecimal("line_total")),
+                rs.getString("customer_note"),
+                readAddons(rs.getString("addons"))), hotelId, orderId);
+        return new OrderStatusResponse(order.id(), order.orderNumber(), status, status, items,
                 toPaise(order.subtotal()), toPaise(order.taxTotal()), toPaise(order.total()),
                 order.createdAt(), order.updatedAt());
     }
@@ -271,15 +277,20 @@ public class CustomerPublicApiService {
     }
 
     private void insertOrderLine(String orderId, String hotelId, CalculatedLine line) {
-        jdbc.update("""
-                INSERT INTO order_item
-                  (id, hotel_id, order_id, menu_item_id, name_snapshot, price_snapshot, quantity,
-                   discount_amount, tax_cgst, tax_sgst, tax_vat, line_total, created_at,
-                   customer_note, addons)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, '[]'::jsonb)
-                """, ids.nextOrderItemId(orderId), hotelId, orderId, line.item().id(), line.item().name(),
-                line.item().price(), line.quantity(), line.discount(), line.cgst(), line.sgst(), line.vat(),
-                line.total(), clean(line.notes()));
+        try {
+            jdbc.update("""
+                    INSERT INTO order_item
+                      (id, hotel_id, order_id, menu_item_id, name_snapshot, price_snapshot, quantity,
+                       discount_amount, tax_cgst, tax_sgst, tax_vat, line_total, created_at,
+                       customer_note, addons)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, ?::jsonb)
+                    """, ids.nextOrderItemId(orderId), hotelId, orderId, line.item().id(), line.item().name(),
+                    line.item().price(), line.quantity(), line.discount(), line.cgst(), line.sgst(), line.vat(),
+                    line.total(), clean(line.notes()), objectMapper.writeValueAsString(
+                            line.addons() == null ? List.of() : line.addons()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalArgumentException("Customer order add-ons could not be serialized", exception);
+        }
     }
 
     private void enqueue(String hotelId, String orderId, String eventType, Map<String, ?> payload) {
@@ -297,7 +308,7 @@ public class CustomerPublicApiService {
         }
     }
 
-    private static CalculatedLine calculate(MenuItem item, int quantity, String notes) {
+    private static CalculatedLine calculate(MenuItem item, int quantity, String notes, List<String> addons) {
         BigDecimal gross = money(item.price().multiply(BigDecimal.valueOf(quantity)));
         BigDecimal discount = percent(gross, item.discountPercent());
         BigDecimal taxable = gross.subtract(discount);
@@ -305,7 +316,8 @@ public class CustomerPublicApiService {
         BigDecimal sgst = percent(taxable, item.sgstRate());
         BigDecimal vat = percent(taxable, item.vatRate());
         BigDecimal total = money(taxable.add(cgst).add(sgst).add(vat));
-        return new CalculatedLine(item, quantity, clean(notes), gross, discount, cgst, sgst, vat,
+        return new CalculatedLine(item, quantity, clean(notes), addons == null ? List.of() : List.copyOf(addons),
+                gross, discount, cgst, sgst, vat,
                 cgst.add(sgst).add(vat), total);
     }
 
@@ -329,7 +341,10 @@ public class CustomerPublicApiService {
         for (OrderLineRequest item : request.items()) {
             if (item == null || item.menuItemId() == null || item.menuItemId().isBlank()
                     || item.menuItemId().length() > 96 || item.quantity() < 1 || item.quantity() > 999
-                    || item.notes() != null && item.notes().length() > 500) {
+                    || item.notes() != null && item.notes().length() > 500
+                    || item.addons() != null && item.addons().size() > 20
+                    || item.addons() != null && item.addons().stream()
+                            .anyMatch(addon -> addon == null || addon.isBlank() || addon.length() > 80)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid customer order item");
             }
         }
@@ -365,6 +380,24 @@ public class CustomerPublicApiService {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
+    private List<String> readAddons(String raw) throws SQLException {
+        if (raw == null || raw.isBlank() || "null".equals(raw)) return List.of();
+        try {
+            List<String> addons = objectMapper.readValue(raw, new TypeReference<>() { });
+            return addons == null ? List.of() : List.copyOf(addons);
+        } catch (JsonProcessingException | RuntimeException exception) {
+            throw new SQLException("Stored customer order add-ons are invalid", exception);
+        }
+    }
+
+    private static String customerVisibleStatus(String orderStatus, String kitchenStatus) {
+        if ("CANCELLED".equals(orderStatus)) return "CANCELLED";
+        return switch (kitchenStatus == null ? "" : kitchenStatus) {
+            case "QUEUED", "PREPARING", "READY", "SERVED" -> kitchenStatus;
+            default -> "QUEUED";
+        };
+    }
+
     private static ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer QR resource not found");
     }
@@ -379,7 +412,7 @@ public class CustomerPublicApiService {
                     BigDecimal.ZERO, BigDecimal.ZERO);
         }
     }
-    private record CalculatedLine(MenuItem item, int quantity, String notes, BigDecimal gross,
+    private record CalculatedLine(MenuItem item, int quantity, String notes, List<String> addons, BigDecimal gross,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal tax,
             BigDecimal total) { }
     private record ExistingOrder(String id, String orderNumber, Instant createdAt, BigDecimal subtotal,
@@ -401,11 +434,11 @@ public class CustomerPublicApiService {
             @NotBlank @Size(max = 96) @Pattern(regexp = "[A-Za-z0-9_-]+") String menuItemId,
             @Min(1) @Max(999) int quantity,
             @Size(max = 500) String notes,
-            List<Object> addons) { }
+            @Size(max = 20) List<@NotBlank @Size(max = 80) String> addons) { }
     public record OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
             String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt) { }
-    public record OrderItemResponse(String id, String menuItemId, String name, long pricePaise,
-            int quantity, String notes, long lineTotalPaise) { }
+    public record OrderItemResponse(String id, String menuItemId, String name, int quantity,
+            long unitPricePaise, long lineTotalPaise, String notes, List<String> addons) { }
     public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
             List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
             Instant createdAt, Instant updatedAt) { }
