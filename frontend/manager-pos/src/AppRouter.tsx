@@ -220,6 +220,18 @@ const posRoute = createRoute({
   path: "/pos",
   component: PosLayoutRouteView,
   errorComponent: ({ error, reset }) => <RouteErrorFallback error={error} reset={reset} />,
+  beforeLoad: ({ location }) => {
+    const auth = useAuthStore.getState();
+    if (!auth.isAuthenticated()) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.href },
+      });
+    }
+    if (isCookRole(auth.user?.role)) {
+      throw redirect({ to: "/kitchen" });
+    }
+  },
 });
 
 // 5. Dashboard route (PROTECTED)
