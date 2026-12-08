@@ -77,6 +77,14 @@ jobs:
         if: steps.check-frontend.outputs.has_pkg == 'true'
         run: pnpm run lint
 
+      - name: Unit tests (manager-pos & customer-web)
+        if: steps.check-frontend.outputs.has_pkg == 'true'
+        run: |
+          pnpm run test:run --maxWorkers=1
+          if [ -d apps/customer-web ]; then
+            pnpm --config.verify-deps-before-run=false --filter customer-web test:run --maxWorkers=1
+          fi
+
   # ===========================================================================
   # Job 2 — Backend: Maven clean test (Spring Boot / Java 21)
   # Uses containerized PostgreSQL service container matching Task 1 specification.
@@ -196,6 +204,9 @@ jobs:
 
       - name: Vet
         run: go vet ./...
+
+      - name: Run Go tests
+        run: go test ./... -count=1
 
       - name: Build (compile check)
         run: go build ./...

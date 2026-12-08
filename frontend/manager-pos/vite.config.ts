@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -192,5 +193,10 @@ export default defineConfig({
     port: 4173,
     strictPort: true,
     proxy: sharedBackendProxy,
+  },
+
+  test: {
+    dir: fileURLToPath(new URL("./src", import.meta.url)),
+    setupFiles: [fileURLToPath(new URL("./src/test/setup.ts", import.meta.url))],
   },
 });

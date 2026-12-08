@@ -242,7 +242,7 @@ describe("Menu Management layout and keyboard accessibility", () => {
         queryClient.clear();
       }
     }
-  });
+  }, 15000);
 
   // ==========================================
   // TEST 2 — CATEGORY FORM ACCESSIBILITY

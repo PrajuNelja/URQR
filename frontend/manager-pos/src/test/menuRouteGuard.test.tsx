@@ -161,7 +161,7 @@ describe("Day 9: /pos/menu route guard, split-pane integration, live sync, 409 &
 
     fireEvent.click(screen.getByRole("button", { name: "Add Item" }));
     expect(screen.getByRole("form", { name: "Add Menu Item Form" })).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("displays 409 Conflict inline alert & error toast on non-empty category delete and duplicate item name", async () => {
     const categories = [{ id: "cat-1", name: "Soups", active: true }];

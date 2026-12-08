@@ -14,6 +14,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: [
     ['html', { open: 'never' }],
+    ['json', { outputFile: 'qa/evidence/playwright-results.json' }],
     ['list']
   ],
 

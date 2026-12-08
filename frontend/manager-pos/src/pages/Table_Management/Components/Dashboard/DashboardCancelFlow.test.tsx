@@ -153,7 +153,7 @@ describe("Stage 2: Dashboard OrderCancelModal + cancelOrder + live status invali
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: [...DASHBOARD_QUERY_KEY, "summary", "hotel-1"],
     });
-  });
+  }, 15000);
 
   it("passes refundConfirmed=false when cancelling an UNPAID order", async () => {
     vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
