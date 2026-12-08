@@ -353,3 +353,76 @@ func (w *testLogWriter) Write(p []byte) (int, error) {
 func newTestLogWriter(t *testing.T) *testLogWriter {
 	return &testLogWriter{t: t}
 }
+
+// ─── Phase 3 Table QR Sticker tests ──────────────────────────────────────────
+
+func TestTableQRSticker_GeneratesValidESCPOS(t *testing.T) {
+	data := TableQRStickerData{
+		Host:      "order.urqr.in",
+		HotelCode: "HTLGRA0001",
+		TableCode: "T-04",
+		HotelName: "GRAND HORIZON",
+	}
+
+	payload, err := GenerateTableQRSticker(data)
+	if err != nil {
+		t.Fatalf("GenerateTableQRSticker() error = %v", err)
+	}
+
+	if !bytes.HasPrefix(payload, ESCInit()) {
+		t.Errorf("expected ESC @ init prefix")
+	}
+	if !bytes.HasSuffix(payload, GSFullCut()) {
+		t.Errorf("expected GS V 0 cut suffix")
+	}
+	if !bytes.Contains(payload, []byte("GRAND HORIZON")) {
+		t.Errorf("expected hotel name in payload")
+	}
+	if !bytes.Contains(payload, []byte("Table T-04 • Scan to Order")) {
+		t.Errorf("expected canonical table label 'Table T-04 • Scan to Order'")
+	}
+
+	wantURL := "https://order.urqr.in/h/HTLGRA0001/t/T-04"
+	storeCmd, err := GSQRStoreData(wantURL)
+	if err != nil {
+		t.Fatalf("GSQRStoreData() error = %v", err)
+	}
+	if !bytes.Contains(payload, storeCmd) {
+		t.Errorf("expected QR store command for %s", wantURL)
+	}
+	if !bytes.Contains(payload, GSQRPrintSymbol()) {
+		t.Errorf("expected QR print symbol command")
+	}
+}
+
+func TestTableQRSticker_RejectsMissingRequiredFields(t *testing.T) {
+	invalid := []struct {
+		name string
+		data TableQRStickerData
+	}{
+		{
+			name: "missing hotelName",
+			data: TableQRStickerData{Host: "order.urqr.in", HotelCode: "HTLGRA0001", TableCode: "T-04"},
+		},
+		{
+			name: "missing host",
+			data: TableQRStickerData{HotelName: "GRAND HORIZON", HotelCode: "HTLGRA0001", TableCode: "T-04"},
+		},
+		{
+			name: "missing hotelCode",
+			data: TableQRStickerData{HotelName: "GRAND HORIZON", Host: "order.urqr.in", TableCode: "T-04"},
+		},
+		{
+			name: "missing tableCode",
+			data: TableQRStickerData{HotelName: "GRAND HORIZON", Host: "order.urqr.in", HotelCode: "HTLGRA0001"},
+		},
+	}
+
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := GenerateTableQRSticker(tc.data); err == nil {
+				t.Errorf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}

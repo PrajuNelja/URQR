@@ -165,6 +165,21 @@ func (b *Builder) Barcode(data string) *Builder {
 	return b
 }
 
+// QRCode appends a centered-ready ESC/POS 2D QR symbol using Model 2 defaults.
+func (b *Builder) QRCode(data string) (*Builder, error) {
+	return b.QRCodeWithOptions(data, defaultQRModuleSize, QRECM)
+}
+
+// QRCodeWithOptions appends an ESC/POS 2D QR symbol with explicit module size and error correction.
+func (b *Builder) QRCodeWithOptions(data string, moduleSize uint8, level QRErrorCorrection) (*Builder, error) {
+	cmd, err := GSQRCode(data, moduleSize, level)
+	if err != nil {
+		return b, err
+	}
+	b.buf.Write(cmd)
+	return b, nil
+}
+
 // Bytes returns the assembled command bytes.
 func (b *Builder) Bytes() []byte {
 	return b.buf.Bytes()
