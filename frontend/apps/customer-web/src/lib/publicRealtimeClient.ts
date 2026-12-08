@@ -1,0 +1,205 @@
+import {
+  Centrifuge,
+  type PublicationContext,
+  type StateContext,
+  type Subscription,
+} from "centrifuge";
+import {
+  PublicOrderStatusSchema,
+  type PublicOrderStatus,
+} from "@urqr/types";
+import { fetchPublicRealtimeToken } from "./customerApi";
+
+export type PublicRealtimeConnectionState =
+  | "idle"
+  | "connecting"
+  | "connected"
+  | "disconnected";
+
+export interface PublicOrderStatusEvent {
+  eventId?: string;
+  orderId: string;
+  kitchenStatus: PublicOrderStatus;
+  updatedAt?: string;
+}
+
+export interface SubscribePublicOrderOptions {
+  orderId: string;
+  trackingToken: string;
+  wsUrl?: string;
+  onStatusChange?: (event: PublicOrderStatusEvent) => void;
+  onConnectionStateChange?: (state: PublicRealtimeConnectionState) => void;
+}
+
+const DEFAULT_CENTRIFUGO_URL = "ws://localhost:8000/connection/websocket";
+const CENTRIFUGO_WS_PATH = "/connection/websocket";
+
+function resolveWebSocketUrl(rawUrl: string): string {
+  if (!rawUrl.startsWith("/")) {
+    return rawUrl;
+  }
+  if (typeof window !== "undefined" && window.location?.host) {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${window.location.host}${rawUrl}`;
+  }
+  return rawUrl;
+}
+
+export function getPublicCentrifugoUrl(): string {
+  const envUrl = import.meta.env.VITE_CENTRIFUGO_URL;
+  if (envUrl) {
+    return resolveWebSocketUrl(envUrl);
+  }
+  if (
+    import.meta.env.DEV &&
+    !import.meta.env.VITEST &&
+    typeof window !== "undefined" &&
+    window.location?.host
+  ) {
+    return resolveWebSocketUrl(CENTRIFUGO_WS_PATH);
+  }
+  return DEFAULT_CENTRIFUGO_URL;
+}
+
+export function parsePublicOrderPublication(
+  data: unknown,
+  fallbackOrderId: string,
+): PublicOrderStatusEvent | null {
+  if (!data || typeof data !== "object") {
+    return null;
+  }
+  const raw = data as Record<string, unknown>;
+  const payload =
+    raw.payload && typeof raw.payload === "object" && !Array.isArray(raw.payload)
+      ? (raw.payload as Record<string, unknown>)
+      : raw;
+
+  const statusCandidate = payload.kitchenStatus ?? raw.kitchenStatus ?? payload.status ?? raw.status;
+  const parsedStatus = PublicOrderStatusSchema.safeParse(statusCandidate);
+  if (!parsedStatus.success) {
+    return null;
+  }
+
+  const orderIdRaw = payload.orderId ?? raw.orderId ?? fallbackOrderId;
+  const orderId = typeof orderIdRaw === "string" && orderIdRaw.trim()
+    ? orderIdRaw.trim()
+    : fallbackOrderId;
+
+  const eventId =
+    typeof raw.eventId === "string" && raw.eventId.trim()
+      ? raw.eventId.trim()
+      : undefined;
+
+  const updatedAtRaw =
+    payload.kitchenUpdatedAt ??
+    payload.updatedAt ??
+    raw.kitchenUpdatedAt ??
+    raw.updatedAt;
+  const updatedAt =
+    typeof updatedAtRaw === "string" && updatedAtRaw.trim()
+      ? updatedAtRaw.trim()
+      : undefined;
+
+  return {
+    ...(eventId ? { eventId } : {}),
+    orderId,
+    kitchenStatus: parsedStatus.data,
+    ...(updatedAt ? { updatedAt } : {}),
+  };
+}
+
+/**
+ * Connects read-only to Centrifugo for a single customer order channel
+ * `hotel:{hotelId}:order:{orderId}` and returns a cleanup teardown function.
+ */
+export function subscribeToPublicOrder(
+  options: SubscribePublicOrderOptions,
+): () => void {
+  const { orderId, trackingToken, wsUrl, onStatusChange, onConnectionStateChange } =
+    options;
+
+  let disposed = false;
+  let client: Centrifuge | null = null;
+  let subscription: Subscription | null = null;
+  const seenEventIds = new Set<string>();
+
+  const emitState = (state: PublicRealtimeConnectionState) => {
+    if (!disposed) {
+      onConnectionStateChange?.(state);
+    }
+  };
+
+  emitState("connecting");
+
+  void (async () => {
+    try {
+      const tokenResponse = await fetchPublicRealtimeToken(orderId, trackingToken);
+      if (disposed) return;
+
+      // In standalone Wave 1 mock mode, avoid opening a dead socket to :8000.
+      if (tokenResponse.connectionToken.startsWith("mock-")) {
+        emitState("connected");
+        return;
+      }
+
+      const resolvedUrl = wsUrl
+        ? resolveWebSocketUrl(wsUrl)
+        : getPublicCentrifugoUrl();
+
+      client = new Centrifuge(resolvedUrl, {
+        minReconnectDelay: 1000,
+        maxReconnectDelay: 10000,
+        getToken: async () => {
+          const fresh = await fetchPublicRealtimeToken(orderId, trackingToken);
+          return fresh.connectionToken;
+        },
+      });
+
+      client.on("state", (ctx: StateContext) => {
+        if (ctx.newState === "connected") {
+          emitState("connected");
+        } else if (ctx.newState === "connecting") {
+          emitState("connecting");
+        } else {
+          emitState("disconnected");
+        }
+      });
+
+      subscription = client.newSubscription(tokenResponse.channel, {
+        getToken: async () => {
+          const fresh = await fetchPublicRealtimeToken(orderId, trackingToken);
+          return fresh.subscriptionToken;
+        },
+      });
+
+      subscription.on("publication", (ctx: PublicationContext) => {
+        const parsed = parsePublicOrderPublication(ctx.data, orderId);
+        if (!parsed) return;
+        if (parsed.eventId) {
+          if (seenEventIds.has(parsed.eventId)) return;
+          seenEventIds.add(parsed.eventId);
+        }
+        onStatusChange?.(parsed);
+      });
+
+      subscription.subscribe();
+      client.connect();
+    } catch {
+      emitState("disconnected");
+    }
+  })();
+
+  return () => {
+    disposed = true;
+    if (subscription) {
+      subscription.unsubscribe();
+      client?.removeSubscription(subscription);
+      subscription = null;
+    }
+    if (client) {
+      client.disconnect();
+      client = null;
+    }
+    seenEventIds.clear();
+  };
+}

@@ -1,0 +1,148 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Navigate,
+  Outlet,
+  redirect,
+  type RouterHistory,
+} from "@tanstack/react-router";
+import { z } from "zod";
+import { useCartStore } from "../stores/cartStore";
+import { isValidQrParam, useSessionStore } from "../stores/sessionStore";
+import {
+  CartPlaceholderView,
+  InvalidQrPlaceholderView,
+  MenuPlaceholderView,
+  OrderTrackingPlaceholderView,
+} from "./RoutePlaceholders";
+
+export const CUSTOMER_ROUTES = {
+  MENU: "/h/$hotelCode/t/$tableCode",
+  CART: "/cart",
+  ORDER: "/order/$orderId",
+  INVALID_QR: "/invalid-qr",
+} as const;
+
+const orderSearchSchema = z.object({
+  token: z.string().min(1).optional(),
+});
+
+function sanitizeOrderSearch(
+  search: Record<string, unknown>,
+): z.infer<typeof orderSearchSchema> {
+  const parsed = orderSearchSchema.safeParse(search);
+  return parsed.success ? parsed.data : {};
+}
+
+const rootRoute = createRootRoute({
+  component: () => <Outlet />,
+  notFoundComponent: () => <Navigate to="/invalid-qr" replace />,
+});
+
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/",
+  beforeLoad: () => {
+    const { hotelCode, tableCode } = useSessionStore.getState();
+    if (isValidQrParam(hotelCode) && isValidQrParam(tableCode)) {
+      throw redirect({
+        to: "/h/$hotelCode/t/$tableCode",
+        params: { hotelCode, tableCode },
+      });
+    }
+    throw redirect({ to: "/invalid-qr" });
+  },
+});
+
+const menuRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/h/$hotelCode/t/$tableCode",
+  component: function MenuRouteComponent() {
+    const { hotelCode, tableCode } = menuRoute.useParams();
+    return <MenuPlaceholderView hotelCode={hotelCode} tableCode={tableCode} />;
+  },
+  beforeLoad: ({ params }) => {
+    if (!isValidQrParam(params.hotelCode) || !isValidQrParam(params.tableCode)) {
+      throw redirect({ to: "/invalid-qr" });
+    }
+    useSessionStore.getState().setTableSession({
+      hotelCode: params.hotelCode,
+      tableCode: params.tableCode,
+    });
+    useCartStore
+      .getState()
+      .syncTableContext(params.hotelCode.trim(), params.tableCode.trim());
+  },
+});
+
+const cartRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/cart",
+  component: CartPlaceholderView,
+  beforeLoad: () => {
+    const { hotelCode, tableCode } = useSessionStore.getState();
+    if (!isValidQrParam(hotelCode) || !isValidQrParam(tableCode)) {
+      throw redirect({ to: "/invalid-qr" });
+    }
+  },
+});
+
+const orderRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/order/$orderId",
+  validateSearch: (search) => sanitizeOrderSearch(search),
+  component: function OrderRouteComponent() {
+    const { orderId } = orderRoute.useParams();
+    const search = orderRoute.useSearch();
+    return (
+      <OrderTrackingPlaceholderView orderId={orderId} token={search.token} />
+    );
+  },
+  beforeLoad: ({ params, search }) => {
+    if (!isValidQrParam(params.orderId)) {
+      throw redirect({ to: "/invalid-qr" });
+    }
+    const token =
+      search.token ??
+      useSessionStore.getState().getTrackingTokenForOrder(params.orderId);
+    if (!token) {
+      throw redirect({ to: "/invalid-qr" });
+    }
+  },
+});
+
+const invalidQrRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/invalid-qr",
+  component: InvalidQrPlaceholderView,
+});
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  menuRoute,
+  cartRoute,
+  orderRoute,
+  invalidQrRoute,
+]);
+
+export function createCustomerRouter(history?: RouterHistory) {
+  return createRouter({
+    routeTree,
+    ...(history ? { history } : {}),
+    defaultPreload: "intent",
+  });
+}
+
+export function createCustomerMemoryRouter(initialEntries: string[]) {
+  return createCustomerRouter(createMemoryHistory({ initialEntries }));
+}
+
+export const defaultCustomerRouter = createCustomerRouter();
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof defaultCustomerRouter;
+  }
+}
