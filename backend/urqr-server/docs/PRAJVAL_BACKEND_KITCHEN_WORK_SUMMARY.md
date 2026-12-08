@@ -141,3 +141,33 @@ An annotated `v0.3.0` tag, message `Phase 2 Kitchen Display System Release`, was
 
 The local `Prajval` branch contains the tagged release commit. This report update is a documentation-only commit on `Prajval`; it does not alter the frozen `develop` release commit or any locked frontend, kitchen, QA, or tests paths.
 
+## Backend remaining closeout - 2026-12-08
+
+This section records the follow-up checklist from `backendremaining.pdf` and supersedes the earlier `v0.3.0` tag target above. The verified source freeze before this report update is `37f2f9c7a84ddf2f6ce005b8e812bdfd4e7b5443` (`origin/develop`). The report itself is a documentation-only closeout change.
+
+### CORS preview origin - PASS
+
+- The local ignored `.env` now includes `http://localhost:4173` and `http://127.0.0.1:4173` alongside the `5173` origins. The tracked `.env.example`, Compose default, and `application.properties` already include both preview ports.
+- An `OPTIONS` preflight and a real login request from `Origin: http://localhost:4173` returned `200` with the matching `Access-Control-Allow-Origin` header. The temporary manager account used for that check was deactivated afterward.
+- `.env` is local-only and was not included in the Git commit. Any deployed environment that sets `CORS_ALLOWED_ORIGINS` must include the exact preview origin there as well.
+
+### Live kitchen event fan-out - PASS
+
+- Two simultaneous authenticated Centrifugo WebSocket subscribers joined Hotel A's kitchen channel. A fresh test order was moved from `QUEUED` to `PREPARING`; both subscribers received `kitchen.status_changed` for that order.
+- Test order `ORD-GRA202612080006` was cancelled after the check. The temporary COOK account was deactivated. No existing orders or COOK records were deleted, and no database was wiped.
+- The local outbox query after the live check showed `7` `KITCHEN_ORDER_CREATED` and `116` `KITCHEN_STATUS_CHANGED` events in `DELIVERED`, with `0` delivery errors for both types.
+- This verified live delivery to two independent subscribers. The checked-in Playwright suite mocks the realtime API, so it is not evidence of two browser tabs displaying the event.
+
+### Backend and QA gates - PASS
+
+- Full backend Maven suite on `1c58411b485750a981f903ccaea3b8d456ed691b`: **179 tests, 0 failures, 0 errors, 0 skipped**. The subsequent `develop` merge to `37f2f9c` changed no backend Java or test files.
+- `ModularityTests` on exact `37f2f9c`: **1 test, 0 failures, 0 errors, 0 skipped**.
+- QA evidence on `1c58411` records **46/46 Playwright passes**, including **8/8 Kitchen executions** across `1366x768` and `1920x1080`. The five-route Lighthouse audit records Performance `92-100` and Best Practices `96`; the noted Accessibility scores are `96` for billing and `98` for dashboard, with the other three routes at `100`.
+- On exact `37f2f9c`, all four required GitHub Actions workflows completed successfully: CI `1060`, Newman `577`, Performance `560`, Stack Compliance `1073`.
+
+### Final release sync
+
+- The team merged the Swaroopa live-realtime fix and Manjunatha QA evidence into `develop`, producing verified source freeze `37f2f9c`.
+- The annotated `v0.3.0` tag was moved from the earlier `b426c4b` target to the final frozen `develop` head after the report update and green release gate.
+- `Prajval` and `Girish` were fast-forwarded to the same final release head. The final ref check confirmed `develop`, `Prajval`, `Girish`, and `v0.3.0^{commit}` resolve to the same commit.
+
