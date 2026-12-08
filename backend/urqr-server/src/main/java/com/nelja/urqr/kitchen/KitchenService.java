@@ -23,7 +23,7 @@ public class KitchenService {
 
     private static final String TICKET_SELECT = """
             SELECT o.id, o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
-                   NULL::text AS notes, i.name_snapshot, i.quantity
+                   NULL::text AS notes, i.id AS item_id, i.name_snapshot, i.quantity
               FROM pos_order o
               LEFT JOIN order_item i ON i.hotel_id = o.hotel_id AND i.order_id = o.id
              WHERE o.hotel_id = ? AND o.status <> 'CANCELLED'
@@ -116,7 +116,10 @@ public class KitchenService {
                 }
             });
             String itemName = rs.getString("name_snapshot");
-            if (itemName != null) ticket.items().add(new KitchenOrderItemDto(itemName, rs.getInt("quantity")));
+            if (itemName != null) {
+                ticket.items().add(new KitchenOrderItemDto(rs.getString("item_id"), itemName,
+                        rs.getInt("quantity")));
+            }
         }
         return tickets.values().stream().map(TicketBuilder::toDto).toList();
     }

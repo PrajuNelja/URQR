@@ -30,7 +30,7 @@ class KitchenRlsTest {
     void cookFromHotelACannotListHotelBTickets() {
         jdbc.ticketRows.add(new KitchenServiceTest.TicketRow(
                 KitchenServiceTest.HOTEL_B, "order-b", "ORD-B", KitchenStatus.QUEUED.name(),
-                Instant.parse("2026-12-08T09:00:00Z"), null, null, "Hotel B meal", 1));
+                Instant.parse("2026-12-08T09:00:00Z"), null, null, "item-hotel-b", "Hotel B meal", 1));
 
         List<KitchenOrderTicketDto> tickets = kitchen.list(KitchenServiceTest.HOTEL_A);
 
