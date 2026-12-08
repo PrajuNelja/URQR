@@ -20,6 +20,10 @@
     "./checkout": {
       "types": "./ZodSchema/checkout.schema.ts",
       "import": "./ZodSchema/checkout.schema.ts"
+    },
+    "./customer": {
+      "types": "./ZodSchema/customer.schema.ts",
+      "import": "./ZodSchema/customer.schema.ts"
     }
   },
   "dependencies": {

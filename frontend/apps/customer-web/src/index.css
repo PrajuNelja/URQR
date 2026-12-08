@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: var(--urqr-bg);
+  color: var(--urqr-text);
+  font-family: var(--urqr-font-sans);
+  -webkit-tap-highlight-color: transparent;
+}

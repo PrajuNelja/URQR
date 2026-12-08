@@ -1,0 +1,418 @@
+import { create } from "zustand";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+import {
+  CreatePublicOrderRequestSchema,
+  type CreatePublicOrderRequest,
+  type PublicMenuItem,
+} from "@urqr/types";
+import { computeRatePaise } from "../lib/money";
+
+export const MAX_CART_ITEM_QUANTITY = 20;
+
+export interface CustomerCartItem {
+  lineKey: string;
+  menuItemId: string;
+  name: string;
+  unitPricePaise: number;
+  cgstRate: number;
+  sgstRate: number;
+  veg: boolean;
+  quantity: number;
+  notes?: string;
+  addons?: string[];
+}
+
+export interface CartTotals {
+  itemCount: number;
+  subtotalPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  taxPaise: number;
+  totalPaise: number;
+}
+
+export interface AddCartItemOptions {
+  quantity?: number;
+  notes?: string;
+  addons?: string[];
+}
+
+interface CartState {
+  tableKey: string | null;
+  items: CustomerCartItem[];
+  customerName: string;
+  customerPhone: string;
+  syncTableContext: (hotelCode: string, tableCode: string) => boolean;
+  addItem: (item: PublicMenuItem, options?: AddCartItemOptions) => void;
+  incrementItem: (lineKeyOrMenuItemId: string) => void;
+  decrementItem: (lineKeyOrMenuItemId: string) => void;
+  setQuantity: (lineKeyOrMenuItemId: string, quantity: number) => void;
+  updateLineCustomization: (
+    lineKey: string,
+    options: { notes?: string; addons?: string[] },
+  ) => void;
+  removeItem: (lineKeyOrMenuItemId: string) => void;
+  setCustomerDetails: (details: {
+    customerName?: string;
+    customerPhone?: string;
+  }) => void;
+  getItemQuantity: (menuItemId: string) => number;
+  getTotals: () => CartTotals;
+  toOrderPayload: () => CreatePublicOrderRequest;
+  clearCart: () => void;
+}
+
+const memoryStorageFallback = new Map<string, string>();
+
+const safeStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        return window.localStorage.getItem(name);
+      }
+    } catch {
+      // Fallback to in-memory map in restricted environments
+    }
+    return memoryStorageFallback.get(name) ?? null;
+  },
+  setItem: (name, value) => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.setItem(name, value);
+        return;
+      }
+    } catch {
+      // Fallback to in-memory map in restricted environments
+    }
+    memoryStorageFallback.set(name, value);
+  },
+  removeItem: (name) => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.removeItem(name);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    memoryStorageFallback.delete(name);
+  },
+};
+
+function normalizeNotes(notes?: string): string | undefined {
+  const trimmed = notes?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed.slice(0, 240) : undefined;
+}
+
+function normalizeAddons(addons?: string[]): string[] | undefined {
+  if (!addons || addons.length === 0) return undefined;
+  const cleaned = Array.from(
+    new Set(
+      addons
+        .map((addon) => addon.trim())
+        .filter((addon) => addon.length > 0),
+    ),
+  ).sort();
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+export function buildCartLineKey(
+  menuItemId: string,
+  notes?: string,
+  addons?: string[],
+): string {
+  const normalizedNotes = normalizeNotes(notes) ?? "";
+  const normalizedAddons = normalizeAddons(addons)?.join("|") ?? "";
+  return `${menuItemId}::${normalizedNotes}::${normalizedAddons}`;
+}
+
+export function computeCartTotals(items: CustomerCartItem[]): CartTotals {
+  let itemCount = 0;
+  let subtotalPaise = 0;
+  let cgstPaise = 0;
+  let sgstPaise = 0;
+
+  for (const item of items) {
+    if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+      continue;
+    }
+    const lineSubtotal = item.unitPricePaise * item.quantity;
+    itemCount += item.quantity;
+    subtotalPaise += lineSubtotal;
+    cgstPaise += computeRatePaise(lineSubtotal, item.cgstRate);
+    sgstPaise += computeRatePaise(lineSubtotal, item.sgstRate);
+  }
+
+  const taxPaise = cgstPaise + sgstPaise;
+  return {
+    itemCount,
+    subtotalPaise,
+    cgstPaise,
+    sgstPaise,
+    taxPaise,
+    totalPaise: subtotalPaise + taxPaise,
+  };
+}
+
+function matchesLineOrItem(
+  item: CustomerCartItem,
+  lineKeyOrMenuItemId: string,
+): boolean {
+  return (
+    item.lineKey === lineKeyOrMenuItemId ||
+    item.menuItemId === lineKeyOrMenuItemId
+  );
+}
+
+export const useCartStore = create<CartState>()(
+  persist(
+    (set, get) => ({
+      tableKey: null,
+      items: [],
+      customerName: "",
+      customerPhone: "",
+
+      syncTableContext: (hotelCode, tableCode) => {
+        const nextKey = `${hotelCode.trim()}:${tableCode.trim()}`;
+        const prevKey = get().tableKey;
+        if (prevKey !== null && prevKey !== nextKey) {
+          set({
+            tableKey: nextKey,
+            items: [],
+          });
+          return true;
+        }
+        if (prevKey === null) {
+          set({ tableKey: nextKey });
+        }
+        return false;
+      },
+
+      addItem: (item, options) =>
+        set((state) => {
+          if (
+            !item.available ||
+            !item.id.trim() ||
+            !item.name.trim() ||
+            !Number.isSafeInteger(item.pricePaise) ||
+            item.pricePaise < 0
+          ) {
+            return state;
+          }
+
+          const addQty =
+            options?.quantity !== undefined &&
+            Number.isSafeInteger(options.quantity) &&
+            options.quantity > 0
+              ? options.quantity
+              : 1;
+
+          const notes = normalizeNotes(options?.notes);
+          const addons = normalizeAddons(options?.addons);
+          const lineKey = buildCartLineKey(item.id, notes, addons);
+          const existing = state.items.find((entry) => entry.lineKey === lineKey);
+
+          if (existing) {
+            const nextQty = Math.min(
+              existing.quantity + addQty,
+              MAX_CART_ITEM_QUANTITY,
+            );
+            return {
+              items: state.items.map((entry) =>
+                entry.lineKey === lineKey
+                  ? { ...entry, quantity: nextQty }
+                  : entry,
+              ),
+            };
+          }
+
+          return {
+            items: [
+              ...state.items,
+              {
+                lineKey,
+                menuItemId: item.id,
+                name: item.name,
+                unitPricePaise: item.pricePaise,
+                cgstRate: item.cgstRate,
+                sgstRate: item.sgstRate,
+                veg: item.veg,
+                quantity: Math.min(addQty, MAX_CART_ITEM_QUANTITY),
+                ...(notes ? { notes } : {}),
+                ...(addons ? { addons } : {}),
+              },
+            ],
+          };
+        }),
+
+      incrementItem: (lineKeyOrMenuItemId) =>
+        set((state) => ({
+          items: state.items.map((entry) =>
+            matchesLineOrItem(entry, lineKeyOrMenuItemId)
+              ? {
+                  ...entry,
+                  quantity: Math.min(entry.quantity + 1, MAX_CART_ITEM_QUANTITY),
+                }
+              : entry,
+          ),
+        })),
+
+      decrementItem: (lineKeyOrMenuItemId) =>
+        set((state) => {
+          const target = state.items.find((entry) =>
+            matchesLineOrItem(entry, lineKeyOrMenuItemId),
+          );
+          if (!target) return state;
+
+          if (target.quantity <= 1) {
+            return {
+              items: state.items.filter(
+                (entry) => entry.lineKey !== target.lineKey,
+              ),
+            };
+          }
+
+          return {
+            items: state.items.map((entry) =>
+              entry.lineKey === target.lineKey
+                ? { ...entry, quantity: entry.quantity - 1 }
+                : entry,
+            ),
+          };
+        }),
+
+      setQuantity: (lineKeyOrMenuItemId, quantity) =>
+        set((state) => {
+          if (!Number.isSafeInteger(quantity) || quantity < 0) {
+            return state;
+          }
+
+          const target = state.items.find((entry) =>
+            matchesLineOrItem(entry, lineKeyOrMenuItemId),
+          );
+          if (!target) return state;
+
+          if (quantity === 0) {
+            return {
+              items: state.items.filter(
+                (entry) => entry.lineKey !== target.lineKey,
+              ),
+            };
+          }
+
+          const clamped = Math.min(quantity, MAX_CART_ITEM_QUANTITY);
+          return {
+            items: state.items.map((entry) =>
+              entry.lineKey === target.lineKey
+                ? { ...entry, quantity: clamped }
+                : entry,
+            ),
+          };
+        }),
+
+      updateLineCustomization: (lineKey, options) =>
+        set((state) => {
+          const target = state.items.find((entry) => entry.lineKey === lineKey);
+          if (!target) return state;
+
+          const notes = normalizeNotes(options.notes);
+          const addons = normalizeAddons(options.addons);
+          const nextKey = buildCartLineKey(target.menuItemId, notes, addons);
+
+          if (nextKey === target.lineKey) {
+            return state;
+          }
+
+          const collision = state.items.find((entry) => entry.lineKey === nextKey);
+          if (collision) {
+            const mergedQty = Math.min(
+              collision.quantity + target.quantity,
+              MAX_CART_ITEM_QUANTITY,
+            );
+            return {
+              items: state.items
+                .filter((entry) => entry.lineKey !== target.lineKey)
+                .map((entry) =>
+                  entry.lineKey === nextKey
+                    ? { ...entry, quantity: mergedQty }
+                    : entry,
+                ),
+            };
+          }
+
+          return {
+            items: state.items.map((entry) =>
+              entry.lineKey === target.lineKey
+                ? {
+                    ...entry,
+                    lineKey: nextKey,
+                    ...(notes ? { notes } : { notes: undefined }),
+                    ...(addons ? { addons } : { addons: undefined }),
+                  }
+                : entry,
+            ),
+          };
+        }),
+
+      removeItem: (lineKeyOrMenuItemId) =>
+        set((state) => {
+          const target = state.items.find((entry) =>
+            matchesLineOrItem(entry, lineKeyOrMenuItemId),
+          );
+          if (!target) return state;
+          return {
+            items: state.items.filter(
+              (entry) => entry.lineKey !== target.lineKey,
+            ),
+          };
+        }),
+
+      setCustomerDetails: ({ customerName, customerPhone }) =>
+        set((state) => ({
+          customerName:
+            customerName !== undefined ? customerName : state.customerName,
+          customerPhone:
+            customerPhone !== undefined ? customerPhone : state.customerPhone,
+        })),
+
+      getItemQuantity: (menuItemId) =>
+        get().items.reduce(
+          (sum, entry) =>
+            entry.menuItemId === menuItemId ? sum + entry.quantity : sum,
+          0,
+        ),
+
+      getTotals: () => computeCartTotals(get().items),
+
+      toOrderPayload: () => {
+        const { items, customerName, customerPhone } = get();
+        const trimmedName = customerName.trim();
+        const trimmedPhone = customerPhone.trim();
+
+        return CreatePublicOrderRequestSchema.parse({
+          items: items.map((entry) => ({
+            menuItemId: entry.menuItemId,
+            quantity: entry.quantity,
+            ...(entry.notes ? { notes: entry.notes } : {}),
+            ...(entry.addons && entry.addons.length > 0
+              ? { addons: entry.addons }
+              : {}),
+          })),
+          ...(trimmedName ? { customerName: trimmedName } : {}),
+          ...(trimmedPhone ? { customerPhone: trimmedPhone } : {}),
+        });
+      },
+
+      clearCart: () => set({ items: [] }),
+    }),
+    {
+      name: "urqr_customer_cart",
+      storage: createJSONStorage(() => safeStorage),
+      partialize: (state) => ({
+        tableKey: state.tableKey,
+        items: state.items,
+        customerName: state.customerName,
+        customerPhone: state.customerPhone,
+      }),
+    },
+  ),
+);

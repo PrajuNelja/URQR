@@ -1,0 +1,175 @@
+import { create } from "zustand";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+
+const QR_PARAM_REGEX = /^[A-Za-z0-9_-]{2,64}$/;
+const MAX_ORDER_HISTORY = 10;
+
+export interface ActiveCustomerOrder {
+  orderId: string;
+  orderNumber: string;
+  trackingToken: string;
+  hotelCode: string;
+  tableCode: string;
+  createdAt: string;
+}
+
+interface SessionState {
+  hotelCode: string | null;
+  tableCode: string | null;
+  hotelName: string | null;
+  tableLabel: string | null;
+  activeOrder: ActiveCustomerOrder | null;
+  orderHistory: ActiveCustomerOrder[];
+  setTableSession: (params: {
+    hotelCode: string;
+    tableCode: string;
+    hotelName?: string;
+    tableLabel?: string;
+  }) => boolean;
+  setTableMetadata: (hotelName: string, tableLabel: string) => void;
+  setActiveOrder: (order: ActiveCustomerOrder) => void;
+  getTrackingTokenForOrder: (orderId: string) => string | null;
+  clearActiveOrder: () => void;
+  clearSession: () => void;
+}
+
+const memoryStorageFallback = new Map<string, string>();
+
+const safeStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        return window.localStorage.getItem(name);
+      }
+    } catch {
+      // Fallback to in-memory map in restricted environments
+    }
+    return memoryStorageFallback.get(name) ?? null;
+  },
+  setItem: (name, value) => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.setItem(name, value);
+        return;
+      }
+    } catch {
+      // Fallback to in-memory map in restricted environments
+    }
+    memoryStorageFallback.set(name, value);
+  },
+  removeItem: (name) => {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.removeItem(name);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    memoryStorageFallback.delete(name);
+  },
+};
+
+export function normalizeQrCode(value: string | undefined | null): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function isValidQrParam(value: string | undefined | null): value is string {
+  const normalized = normalizeQrCode(value);
+  return QR_PARAM_REGEX.test(normalized);
+}
+
+export const useSessionStore = create<SessionState>()(
+  persist(
+    (set, get) => ({
+      hotelCode: null,
+      tableCode: null,
+      hotelName: null,
+      tableLabel: null,
+      activeOrder: null,
+      orderHistory: [],
+
+      setTableSession: ({ hotelCode, tableCode, hotelName, tableLabel }) => {
+        const nextHotel = normalizeQrCode(hotelCode);
+        const nextTable = normalizeQrCode(tableCode);
+        if (!isValidQrParam(nextHotel) || !isValidQrParam(nextTable)) {
+          return false;
+        }
+
+        const prev = get();
+        const hasContextChanged =
+          prev.hotelCode !== null &&
+          prev.tableCode !== null &&
+          (prev.hotelCode !== nextHotel || prev.tableCode !== nextTable);
+
+        set({
+          hotelCode: nextHotel,
+          tableCode: nextTable,
+          hotelName:
+            hotelName?.trim() || (hasContextChanged ? null : prev.hotelName),
+          tableLabel:
+            tableLabel?.trim() || (hasContextChanged ? null : prev.tableLabel),
+          activeOrder: hasContextChanged ? null : prev.activeOrder,
+        });
+
+        return hasContextChanged;
+      },
+
+      setTableMetadata: (hotelName, tableLabel) =>
+        set((state) => ({
+          hotelName: hotelName.trim() || state.hotelName,
+          tableLabel: tableLabel.trim() || state.tableLabel,
+        })),
+
+      setActiveOrder: (order) =>
+        set((state) => {
+          const deduped = [
+            order,
+            ...state.orderHistory.filter(
+              (entry) => entry.orderId !== order.orderId,
+            ),
+          ].slice(0, MAX_ORDER_HISTORY);
+          return {
+            activeOrder: order,
+            orderHistory: deduped,
+          };
+        }),
+
+      getTrackingTokenForOrder: (orderId) => {
+        const normalizedId = orderId.trim();
+        if (!normalizedId) return null;
+        const { activeOrder, orderHistory } = get();
+        if (activeOrder?.orderId === normalizedId) {
+          return activeOrder.trackingToken;
+        }
+        return (
+          orderHistory.find((entry) => entry.orderId === normalizedId)
+            ?.trackingToken ?? null
+        );
+      },
+
+      clearActiveOrder: () => set({ activeOrder: null }),
+
+      clearSession: () =>
+        set({
+          hotelCode: null,
+          tableCode: null,
+          hotelName: null,
+          tableLabel: null,
+          activeOrder: null,
+          orderHistory: [],
+        }),
+    }),
+    {
+      name: "urqr_customer_session",
+      storage: createJSONStorage(() => safeStorage),
+      partialize: (state) => ({
+        hotelCode: state.hotelCode,
+        tableCode: state.tableCode,
+        hotelName: state.hotelName,
+        tableLabel: state.tableLabel,
+        activeOrder: state.activeOrder,
+        orderHistory: state.orderHistory,
+      }),
+    },
+  ),
+);

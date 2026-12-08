@@ -27,3 +27,30 @@ export type {
   KitchenStatus,
   UpdateKitchenStatus,
 } from "./kitchen.schema";
+
+export {
+  CreatePublicOrderRequestSchema,
+  CreatePublicOrderResponseSchema,
+  PublicMenuCategorySchema,
+  PublicMenuItemSchema,
+  PublicMenuResponseSchema,
+  PublicOrderItemRequestSchema,
+  PublicOrderStatusSchema,
+  PublicOrderTrackedItemSchema,
+  PublicOrderTrackingResponseSchema,
+  PublicRealtimeTokenRequestSchema,
+  PublicRealtimeTokenResponseSchema,
+} from "./customer.schema";
+export type {
+  CreatePublicOrderRequest,
+  CreatePublicOrderResponse,
+  PublicMenuCategory,
+  PublicMenuItem,
+  PublicMenuResponse,
+  PublicOrderItemRequest,
+  PublicOrderStatus,
+  PublicOrderTrackedItem,
+  PublicOrderTrackingResponse,
+  PublicRealtimeTokenRequest,
+  PublicRealtimeTokenResponse,
+} from "./customer.schema";
