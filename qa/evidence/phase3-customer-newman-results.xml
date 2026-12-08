@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="URQR Phase 3 Customer QR API" tests="18" time="0.214">
+  <testsuite name="01 - Public QR Menu / 01 - Valid QR menu returns available items and integer paise prices" id="5b6e4581-08f4-49a1-8ab2-cef3b88032bc" timestamp="2026-12-08T10:03:56.930Z" tests="4" failures="0" errors="0" time="0.072">
+    <testcase name="HTTP 200" time="0.072" classname="01PublicQrMenu01ValidQrMenuReturnsAvailableItemsAndIntegerPaisePrices"/>
+    <testcase name="Menu contains items array" time="0.072" classname="01PublicQrMenu01ValidQrMenuReturnsAvailableItemsAndIntegerPaisePrices"/>
+    <testcase name="Every menu pricePaise is an integer" time="0.072" classname="01PublicQrMenu01ValidQrMenuReturnsAvailableItemsAndIntegerPaisePrices"/>
+    <testcase name="Available menu item is present" time="0.072" classname="01PublicQrMenu01ValidQrMenuReturnsAvailableItemsAndIntegerPaisePrices"/>
+  </testsuite>
+  <testsuite name="01 - Public QR Menu / 02 - Invalid hotel QR returns 404" id="e07fd2be-5d48-41cf-8e45-636e013e3d14" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.009">
+    <testcase name="Invalid hotel QR returns 404" time="0.009" classname="01PublicQrMenu02InvalidHotelQrReturns404"/>
+  </testsuite>
+  <testsuite name="01 - Public QR Menu / 03 - Invalid table QR returns 404" id="66d2607b-7879-4737-b30c-cbb0e6e38548" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.008">
+    <testcase name="Invalid table QR returns 404" time="0.008" classname="01PublicQrMenu03InvalidTableQrReturns404"/>
+  </testsuite>
+  <testsuite name="01 - Public QR Menu / 04 - Disabled table QR returns 404" id="144cc0ca-5209-4da6-9030-849a828cbddc" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.007">
+    <testcase name="Disabled table QR returns 404" time="0.007" classname="01PublicQrMenu04DisabledTableQrReturns404"/>
+  </testsuite>
+  <testsuite name="02 - Customer Orders / 01 - Create order; server ignores client-supplied price" id="d4814672-4c68-4802-9982-37a8d7f0dd66" timestamp="2026-12-08T10:03:56.930Z" tests="3" failures="0" errors="0" time="0.010">
+    <testcase name="Order created with HTTP 201" time="0.010" classname="02CustomerOrders01CreateOrderServerIgnoresClientSuppliedPrice"/>
+    <testcase name="Response contains orderId and trackingToken" time="0.010" classname="02CustomerOrders01CreateOrderServerIgnoresClientSuppliedPrice"/>
+    <testcase name="Server ignored client price and used menu price" time="0.010" classname="02CustomerOrders01CreateOrderServerIgnoresClientSuppliedPrice"/>
+  </testsuite>
+  <testsuite name="02 - Customer Orders / 02 - Replay same Idempotency-Key returns same orderId" id="e14e18ff-e5a5-4ad7-a1c6-7cd825328c34" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.008">
+    <testcase name="First idempotent order request returns 201" time="0.008" classname="02CustomerOrders02ReplaySameIdempotencyKeyReturnsSameOrderId"/>
+  </testsuite>
+  <testsuite name="02 - Customer Orders / 03 - Replay Idempotency-Key returns original order" id="6499cb49-0e76-4475-9e66-68e30150e718" timestamp="2026-12-08T10:03:56.930Z" tests="2" failures="0" errors="0" time="0.008">
+    <testcase name="Idempotent replay returns HTTP 201" time="0.008" classname="02CustomerOrders03ReplayIdempotencyKeyReturnsOriginalOrder"/>
+    <testcase name="Replay returns same orderId" time="0.008" classname="02CustomerOrders03ReplayIdempotencyKeyReturnsOriginalOrder"/>
+  </testsuite>
+  <testsuite name="02 - Customer Orders / 04 - Unavailable item returns 409" id="a9849fb5-839f-411a-b652-666a1fc6e9ce" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.008">
+    <testcase name="Unavailable item returns 409" time="0.008" classname="02CustomerOrders04UnavailableItemReturns409"/>
+  </testsuite>
+  <testsuite name="02 - Customer Orders / 05 - Invalid zero quantity returns 400" id="265b6d0c-1306-4ba4-af70-aa6017b015e1" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.007">
+    <testcase name="Invalid quantity returns 400" time="0.007" classname="02CustomerOrders05InvalidZeroQuantityReturns400"/>
+  </testsuite>
+  <testsuite name="03 - Customer Order Tracking / 01 - Valid tracking token returns order" id="068537da-8a3e-45b6-ae95-801fa3295a98" timestamp="2026-12-08T10:03:56.930Z" tests="2" failures="0" errors="0" time="0.022">
+    <testcase name="Valid tracking token returns 200" time="0.022" classname="03CustomerOrderTracking01ValidTrackingTokenReturnsOrder"/>
+    <testcase name="Returned orderId matches requested order" time="0.022" classname="03CustomerOrderTracking01ValidTrackingTokenReturnsOrder"/>
+  </testsuite>
+  <testsuite name="03 - Customer Order Tracking / 02 - Invalid tracking token is rejected" id="2cb9b5d6-0481-4f05-bf67-b844a814805b" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.007">
+    <testcase name="Invalid token is rejected with 401, 403, or 404" time="0.007" classname="03CustomerOrderTracking02InvalidTrackingTokenIsRejected"/>
+  </testsuite>
+  <testsuite name="03 - Customer Order Tracking / 03 - Missing tracking token is rejected" id="3951244f-4ae2-4f54-aea5-d4e943e9a39f" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.006">
+    <testcase name="Missing token is rejected with 401, 403, or 404" time="0.006" classname="03CustomerOrderTracking03MissingTrackingTokenIsRejected"/>
+  </testsuite>
+  <testsuite name="04 - Customer Realtime Token / 01 - Customer receives strictly scoped order channel token" id="f5c6cc75-b1c2-4241-aa80-eaf1bc8cba9c" timestamp="2026-12-08T10:03:56.930Z" tests="3" failures="0" errors="0" time="0.007">
+    <testcase name="Realtime token request returns 200" time="0.007" classname="04CustomerRealtimeToken01CustomerReceivesStrictlyScopedOrderChannelToken"/>
+    <testcase name="Channel is strictly scoped to this hotel and order" time="0.007" classname="04CustomerRealtimeToken01CustomerReceivesStrictlyScopedOrderChannelToken"/>
+    <testcase name="No staff or kitchen channel is granted" time="0.007" classname="04CustomerRealtimeToken01CustomerReceivesStrictlyScopedOrderChannelToken"/>
+  </testsuite>
+  <testsuite name="04 - Customer Realtime Token / 02 - Reject request without valid customer tracking token" id="5cb097c2-c082-4d67-a34c-574e7c37f9aa" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.007">
+    <testcase name="Invalid customer token is rejected" time="0.007" classname="04CustomerRealtimeToken02RejectRequestWithoutValidCustomerTrackingToken"/>
+  </testsuite>
+  <testsuite name="05 - Rate Limit and Tenant Isolation / 01 - Burst menu request triggers HTTP 429" id="25f7cc9b-8178-4eb9-bfa7-54f8ede3dcf6" timestamp="2026-12-08T10:03:56.930Z" tests="2" failures="0" errors="0" time="0.008">
+    <testcase name="Burst request returns HTTP 429" time="0.008" classname="05RateLimitAndTenantIsolation01BurstMenuRequestTriggersHttp429"/>
+    <testcase name="Rate limit response includes retry guidance" time="0.008" classname="05RateLimitAndTenantIsolation01BurstMenuRequestTriggersHttp429"/>
+  </testsuite>
+  <testsuite name="05 - Rate Limit and Tenant Isolation / 02 - Create Hotel B order for isolation test" id="d536a8c4-a6b6-4018-91e8-6e069cd67f8a" timestamp="2026-12-08T10:03:56.930Z" tests="2" failures="0" errors="0" time="0.007">
+    <testcase name="Hotel B order created with HTTP 201" time="0.007" classname="05RateLimitAndTenantIsolation02CreateHotelBOrderForIsolationTest"/>
+    <testcase name="Hotel B order belongs to Hotel B" time="0.007" classname="05RateLimitAndTenantIsolation02CreateHotelBOrderForIsolationTest"/>
+  </testsuite>
+  <testsuite name="05 - Rate Limit and Tenant Isolation / 03 - Hotel A token cannot track actual Hotel B order" id="c58d1c73-b28c-4774-8ab9-b8686b1480df" timestamp="2026-12-08T10:03:56.930Z" tests="1" failures="0" errors="0" time="0.006">
+    <testcase name="Hotel A token is rejected for Hotel B order" time="0.006" classname="05RateLimitAndTenantIsolation03HotelATokenCannotTrackActualHotelBOrder"/>
+  </testsuite>
+  <testsuite name="05 - Rate Limit and Tenant Isolation / 04 - Hotel B menu returns only Hotel B identity" id="30c0f8d2-ba0b-4036-8b46-d709d8f87c22" timestamp="2026-12-08T10:03:56.930Z" tests="2" failures="0" errors="0" time="0.007">
+    <testcase name="Hotel B menu returns HTTP 200" time="0.007" classname="05RateLimitAndTenantIsolation04HotelBMenuReturnsOnlyHotelBIdentity"/>
+    <testcase name="Menu identifies Hotel B, not Hotel A" time="0.007" classname="05RateLimitAndTenantIsolation04HotelBMenuReturnsOnlyHotelBIdentity"/>
+  </testsuite>
+</testsuites>

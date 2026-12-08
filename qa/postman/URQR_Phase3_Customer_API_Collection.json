@@ -1,0 +1,555 @@
+{
+  "info": {
+    "_postman_id": "d3a00003-customer-qr-api-0001",
+    "name": "URQR Phase 3 Customer QR API",
+    "description": "Planned Phase 3 public customer API contract. Designed for standalone MOCK execution; not evidence of live backend implementation.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8093"
+    },
+    {
+      "key": "hotelCode",
+      "value": "GRAND"
+    },
+    {
+      "key": "tableCode",
+      "value": "T01"
+    },
+    {
+      "key": "hotelId",
+      "value": "hotel-grand"
+    },
+    {
+      "key": "menuItemId",
+      "value": "MENU-001"
+    },
+    {
+      "key": "unavailableMenuItemId",
+      "value": "MENU-002"
+    },
+    {
+      "key": "orderId",
+      "value": "MOCK-ORDER-001"
+    },
+    {
+      "key": "trackingToken",
+      "value": "mock-track-grand-001"
+    },
+    {
+      "key": "invalidTrackingToken",
+      "value": "invalid-token"
+    },
+    {
+      "key": "idempotencyKey",
+      "value": "phase3-double-tap-001"
+    },
+    {
+      "key": "invalidHotelCode",
+      "value": "UNKNOWN"
+    },
+    {
+      "key": "invalidTableCode",
+      "value": "INVALID"
+    },
+    {
+      "key": "disabledTableCode",
+      "value": "DISABLED"
+    },
+    {
+      "key": "hotelBOrderId",
+      "value": "MOCK-B-ORDER-PENDING"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Public QR Menu",
+      "item": [
+        {
+          "name": "01 - Valid QR menu returns available items and integer paise prices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/menu"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Menu contains items array', () => pm.expect(body.items).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Every menu pricePaise is an integer', () => body.items.forEach(item => pm.expect(item.pricePaise).to.be.a('number').and.to.satisfy(Number.isInteger)));",
+                  "pm.test('Available menu item is present', () => pm.expect(body.items.some(item => item.id === pm.collectionVariables.get('menuItemId') && item.available === true)).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Invalid hotel QR returns 404",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/public/h/{{invalidHotelCode}}/t/{{tableCode}}/menu"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid hotel QR returns 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Invalid table QR returns 404",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{invalidTableCode}}/menu"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid table QR returns 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Disabled table QR returns 404",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{disabledTableCode}}/menu"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Disabled table QR returns 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Customer Orders",
+      "item": [
+        {
+          "name": "01 - Create order; server ignores client-supplied price",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "phase3-create-order-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\":[{\"menuItemId\":\"{{menuItemId}}\",\"quantity\":1,\"pricePaise\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order created with HTTP 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Response contains orderId and trackingToken', () => { pm.expect(body.orderId).to.be.a('string').and.not.empty; pm.expect(body.trackingToken).to.be.a('string').and.not.empty; });",
+                  "pm.test('Server ignored client price and used menu price', () => pm.expect(body.totalPaise).to.eql(25000));",
+                  "pm.collectionVariables.set('orderId', body.orderId);",
+                  "pm.collectionVariables.set('trackingToken', body.trackingToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Replay same Idempotency-Key returns same orderId",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "phase3-double-tap-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\":[{\"menuItemId\":\"{{menuItemId}}\",\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('First idempotent order request returns 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('idempotentOrderId', body.orderId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Replay Idempotency-Key returns original order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "phase3-double-tap-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\":[{\"menuItemId\":\"{{menuItemId}}\",\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotent replay returns HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Replay returns same orderId', () => pm.expect(pm.response.json().orderId).to.eql(pm.collectionVariables.get('idempotentOrderId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Unavailable item returns 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "phase3-unavailable-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\":[{\"menuItemId\":\"{{unavailableMenuItemId}}\",\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unavailable item returns 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 - Invalid zero quantity returns 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "phase3-invalid-quantity-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\":[{\"menuItemId\":\"{{menuItemId}}\",\"quantity\":0}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid quantity returns 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Customer Order Tracking",
+      "item": [
+        {
+          "name": "01 - Valid tracking token returns order",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/public/orders/{{orderId}}?token={{trackingToken}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Valid tracking token returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returned orderId matches requested order', () => pm.expect(pm.response.json().orderId).to.eql(pm.collectionVariables.get('orderId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Invalid tracking token is rejected",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/public/orders/{{orderId}}?token={{invalidTrackingToken}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid token is rejected with 401, 403, or 404', () => pm.expect([401,403,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Missing tracking token is rejected",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/public/orders/{{orderId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Missing token is rejected with 401, 403, or 404', () => pm.expect([401,403,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Customer Realtime Token",
+      "item": [
+        {
+          "name": "01 - Customer receives strictly scoped order channel token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{orderId}}\",\"trackingToken\":\"{{trackingToken}}\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/public/realtime/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Realtime token request returns 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Channel is strictly scoped to this hotel and order', () => pm.expect(body.channel).to.eql('hotel:' + pm.collectionVariables.get('hotelId') + ':order:' + pm.collectionVariables.get('orderId')));",
+                  "pm.test('No staff or kitchen channel is granted', () => pm.expect(body.channel).to.not.match(/staff|kitchen|orders|catalog/i));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Reject request without valid customer tracking token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{orderId}}\",\"trackingToken\":\"{{invalidTrackingToken}}\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/public/realtime/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid customer token is rejected', () => pm.expect([401,403,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Rate Limit and Tenant Isolation",
+      "item": [
+        {
+          "name": "01 - Burst menu request triggers HTTP 429",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Mock-Burst-Test",
+                "value": "true"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/menu?burst=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Burst request returns HTTP 429', () => pm.response.to.have.status(429));",
+                  "pm.test('Rate limit response includes retry guidance', () => pm.expect(pm.response.headers.get('Retry-After')).to.exist);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Create Hotel B order for isolation test",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "phase3-hotel-b-isolation-001"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\":[{\"menuItemId\":\"{{menuItemId}}\",\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/public/h/BLUE/t/T01/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hotel B order created with HTTP 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Hotel B order belongs to Hotel B', () => pm.expect(body.hotelId).to.eql('hotel-blue'));",
+                  "pm.collectionVariables.set('hotelBOrderId', body.orderId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Hotel A token cannot track actual Hotel B order",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/public/orders/{{hotelBOrderId}}?token={{trackingToken}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hotel A token is rejected for Hotel B order', () => pm.expect([403,404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Hotel B menu returns only Hotel B identity",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/public/h/BLUE/t/T01/menu"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Hotel B menu returns HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Menu identifies Hotel B, not Hotel A', () => { pm.expect(body.hotelId).to.eql('hotel-blue'); pm.expect(body.hotelCode).to.eql('BLUE'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

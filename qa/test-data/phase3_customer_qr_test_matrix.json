@@ -1,0 +1,157 @@
+{
+  "metadata": {
+    "project": "URQR Phase 3 Customer QR API",
+    "owner": "Nayana",
+    "role": "Functional & API QA Lead",
+    "version": "1.0.0",
+    "executionMode": "STANDALONE_MOCK",
+    "note": "Planned Phase 3 API contract. Mock results do not represent live backend verification."
+  },
+  "fixtures": {
+    "hotelA": {
+      "hotelCode": "GRAND",
+      "hotelId": "hotel-grand",
+      "tableCode": "T01",
+      "validTrackingToken": "mock-track-grand-001"
+    },
+    "hotelB": {
+      "hotelCode": "BLUE",
+      "hotelId": "hotel-blue",
+      "tableCode": "T01",
+      "validTrackingToken": "mock-track-blue-001"
+    },
+    "invalidHotelCode": "UNKNOWN",
+    "invalidTableCode": "INVALID",
+    "disabledTableCode": "DISABLED",
+    "availableMenuItem": {
+      "id": "MENU-001",
+      "name": "Paneer Butter Masala",
+      "pricePaise": 25000,
+      "available": true
+    },
+    "unavailableMenuItem": {
+      "id": "MENU-002",
+      "name": "Seasonal Special",
+      "pricePaise": 18000,
+      "available": false
+    }
+  },
+  "scenarios": [
+    {
+      "id": "P3-CUST-001",
+      "area": "QR Menu",
+      "scenario": "Valid hotel and table QR",
+      "method": "GET",
+      "expectedStatus": 200,
+      "assertions": [
+        "Menu response contains available items",
+        "Every pricePaise value is an integer",
+        "Unavailable items are not orderable"
+      ]
+    },
+    {
+      "id": "P3-CUST-002",
+      "area": "QR Menu",
+      "scenario": "Invalid hotel QR",
+      "method": "GET",
+      "expectedStatus": 404
+    },
+    {
+      "id": "P3-CUST-003",
+      "area": "QR Menu",
+      "scenario": "Invalid or disabled table QR",
+      "method": "GET",
+      "expectedStatus": 404
+    },
+    {
+      "id": "P3-CUST-004",
+      "area": "Customer Order",
+      "scenario": "Place order with available item",
+      "method": "POST",
+      "expectedStatus": 201,
+      "assertions": [
+        "Response contains orderId and trackingToken",
+        "Server calculates item price",
+        "Client-supplied price is ignored"
+      ]
+    },
+    {
+      "id": "P3-CUST-005",
+      "area": "Customer Order",
+      "scenario": "Unavailable menu item",
+      "method": "POST",
+      "expectedStatus": 409
+    },
+    {
+      "id": "P3-CUST-006",
+      "area": "Customer Order",
+      "scenario": "Invalid quantity",
+      "method": "POST",
+      "expectedStatus": 400
+    },
+    {
+      "id": "P3-CUST-007",
+      "area": "Customer Order",
+      "scenario": "Double tap with same Idempotency-Key",
+      "method": "POST",
+      "expectedStatus": 201,
+      "assertions": [
+        "Replay returns the original orderId",
+        "Replay does not create a second order"
+      ]
+    },
+    {
+      "id": "P3-CUST-008",
+      "area": "Order Tracking",
+      "scenario": "Valid tracking token",
+      "method": "GET",
+      "expectedStatus": 200
+    },
+    {
+      "id": "P3-CUST-009",
+      "area": "Order Tracking",
+      "scenario": "Missing or invalid tracking token",
+      "method": "GET",
+      "expectedStatuses": [401, 403, 404]
+    },
+    {
+      "id": "P3-CUST-010",
+      "area": "Realtime",
+      "scenario": "Customer order channel token",
+      "method": "POST",
+      "expectedStatus": 200,
+      "assertions": [
+        "Channel equals hotel:{hotelId}:order:{orderId}",
+        "Customer cannot subscribe to staff or kitchen channels"
+      ]
+    },
+    {
+      "id": "P3-CUST-011",
+      "area": "Rate Limiting",
+      "scenario": "Burst requests",
+      "expectedStatus": 429,
+      "assertions": [
+        "Burst limit is enforced",
+        "Response indicates rate limiting"
+      ]
+    },
+    {
+      "id": "P3-CUST-012",
+      "area": "Tenant Isolation",
+      "scenario": "Hotel A customer cannot access Hotel B order",
+      "expectedStatus": 403,
+      "assertions": [
+        "Hotel A tracking token cannot expose Hotel B order",
+        "Hotel B menu remains isolated from Hotel A"
+      ]
+    },
+    {
+      "id": "P3-CUST-013",
+      "area": "Phase 2 Integration",
+      "scenario": "Customer QR order appears in Phase 2 KDS",
+      "executionType": "MANUAL_CROSS_PHASE",
+      "expected": "Created customer order is visible only to the correct hotel's authorized kitchen workflow",
+      "liveBackendRequired": true
+    }
+  ]
+}
