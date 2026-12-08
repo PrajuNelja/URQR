@@ -73,5 +73,17 @@ export default defineConfig({
         hasTouch: true,
       },
     },
+
+    // Phase 3 Customer Mobile QR Ordering — 360x800 Touch Viewport (:4174)
+    {
+      name: 'Customer-Mobile-360x800',
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: process.env.PHASE3_FRONTEND_BASE_URL || 'http://localhost:4174',
+        viewport: { width: 360, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
   ],
 });
