@@ -423,7 +423,7 @@
                                   ]
                  },
                  {
-                     "name":  "08 - Brute-Force Rate Limiting (10 Rapid Failed Logins)",
+                     "name":  "08 - Invalid Login / Mock Rate-Limit Simulation",
                      "event":  [
                                    {
                                        "listen":  "test",
@@ -1516,6 +1516,293 @@
                                        "script":  {
                                                       "exec":  [
                                                                    "pm.test(\u0027COOK cannot access daily sales report\u0027, function () { pm.response.to.have.status(403); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders"
+                                 },
+                     "name":  "30 - Manager Kitchen Orders (200)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Manager can retrieve Kitchen orders\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "const tickets = pm.response.json();",
+                                                                   "pm.test(\u0027Kitchen response contains at least one ticket\u0027, function () { pm.expect(tickets).to.be.an(\u0027array\u0027).that.is.not.empty; });",
+                                                                   "if (tickets.length) { pm.environment.set(\u0027kitchenOrderId\u0027, tickets[0].id); pm.test(\u0027Initial Kitchen status is QUEUED\u0027, function () { pm.expect(tickets[0].kitchenStatus).to.eql(\u0027QUEUED\u0027); }); }"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders"
+                                 },
+                     "name":  "31 - COOK Kitchen Orders (200)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027COOK can retrieve Kitchen orders\u0027, function () { pm.response.to.have.status(200); });",
+                                                                   "const tickets = pm.response.json();",
+                                                                   "pm.test(\u0027COOK can see the captured Kitchen ticket\u0027, function () { pm.expect(tickets.some(t =\u003e t.id === pm.environment.get(\u0027kitchenOrderId\u0027))).to.eql(true); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "PATCH",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{authToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{kitchenOrderId}}/status",
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"PREPARING\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "32 - Manager Kitchen Status Update Forbidden (403)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Manager cannot update Kitchen status\u0027, function () { pm.response.to.have.status(403); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "PATCH",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{kitchenOrderId}}/status",
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"PREPARING\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "33 - COOK Kitchen QUEUED to PREPARING (200)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027COOK advances ticket to PREPARING\u0027, function () { pm.response.to.have.status(200); pm.expect(pm.response.json().kitchenStatus).to.eql(\u0027PREPARING\u0027); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "PATCH",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{kitchenOrderId}}/status",
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"SERVED\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "34 - COOK Invalid Kitchen Transition (409)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Skipping READY is rejected\u0027, function () { pm.response.to.have.status(409); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "PATCH",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{kitchenOrderId}}/status",
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"READY\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "35 - COOK Kitchen PREPARING to READY (200)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027COOK advances ticket to READY\u0027, function () { pm.response.to.have.status(200); pm.expect(pm.response.json().kitchenStatus).to.eql(\u0027READY\u0027); });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "PATCH",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{kitchenOrderId}}/status",
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"SERVED\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "36 - COOK Kitchen READY to SERVED (200)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027COOK advances ticket to SERVED\u0027, function () { pm.response.to.have.status(200); pm.expect(pm.response.json().kitchenStatus).to.eql(\u0027SERVED\u0027); });"
                                                                ],
                                                       "type":  "text/javascript"
                                                   },
