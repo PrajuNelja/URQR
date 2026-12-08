@@ -88,18 +88,28 @@ class KitchenServiceTest {
     }
 
     @Test
-    void itemDtoIncludesStableIdAndOmitsUnsupportedOptionalFields() throws IOException {
+    void itemDtoSupportsStableIdNotesAndAddons() throws IOException {
         ObjectMapper mapper = new ObjectMapper();
 
         JsonNode withId = mapper.readTree(mapper.writeValueAsBytes(new KitchenOrderItemDto("item-1", "Soup", 1)));
         assertEquals("item-1", withId.get("id").asText());
         assertEquals("Soup", withId.get("name").asText());
         assertEquals(1, withId.get("quantity").asInt());
-        assertFalse(withId.has("notes"));
-        assertFalse(withId.has("addons"));
+        assertTrue(withId.has("notes"));
+        assertTrue(withId.get("notes").isNull());
+        assertTrue(withId.has("addons"));
+        assertTrue(withId.get("addons").isNull());
+
+        JsonNode enriched = mapper.readTree(mapper.writeValueAsBytes(
+                new KitchenOrderItemDto("item-1", "Soup", 1, "No spice", List.of("Extra chutney"))));
+        assertEquals("No spice", enriched.get("notes").asText());
+        assertEquals(1, enriched.get("addons").size());
+        assertEquals("Extra chutney", enriched.get("addons").get(0).asText());
 
         JsonNode withoutId = mapper.readTree(mapper.writeValueAsBytes(new KitchenOrderItemDto("Soup", 1)));
         assertFalse(withoutId.has("id"));
+        assertTrue(withoutId.get("notes").isNull());
+        assertTrue(withoutId.get("addons").isNull());
     }
 
     @Test
