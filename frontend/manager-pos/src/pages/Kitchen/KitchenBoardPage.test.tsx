@@ -714,4 +714,98 @@ describe("KitchenBoardPage", () => {
     expect(screen.queryByTestId("kitchen-cancelled-alert")).toBeNull();
     expect(screen.queryByTestId("kitchen-ticket-ord-prep-99")).toBeNull();
   });
+
+  it("blocks Preparing, Served, Completed, and Acknowledge & Discard buttons for MANAGER login and shows permission banner", async () => {
+    useAuthStore.setState({
+      accessToken: "mgr-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "pos_manager_1", name: "pos_manager_1", role: "MANAGER" },
+    });
+
+    const nowIso = new Date().toISOString();
+    const onUpdateStatus = vi.fn();
+    const tickets: KitchenDisplayTicket[] = [
+      {
+        id: "t-mgr-q",
+        orderNumber: "ORD-M1",
+        kitchenStatus: "QUEUED",
+        createdAt: nowIso,
+        kitchenUpdatedAt: nowIso,
+        items: [{ id: "i-m1", name: "Artisanal Espresso", quantity: 1 }],
+      },
+      {
+        id: "t-mgr-p",
+        orderNumber: "ORD-M2",
+        kitchenStatus: "PREPARING",
+        createdAt: nowIso,
+        kitchenUpdatedAt: nowIso,
+        items: [{ id: "i-m2", name: "Fresh Lime Soda", quantity: 1 }],
+      },
+      {
+        id: "t-mgr-r",
+        orderNumber: "ORD-M3",
+        kitchenStatus: "READY",
+        createdAt: nowIso,
+        kitchenUpdatedAt: nowIso,
+        items: [{ id: "i-m3", name: "Wagyu Ribeye", quantity: 1 }],
+      },
+      {
+        id: "t-mgr-c",
+        orderNumber: "ORD-M4",
+        kitchenStatus: "PREPARING",
+        status: "CANCELLED",
+        cancelledMidPrep: "mid_prep",
+        cancelReason: "Guest Left",
+        createdAt: nowIso,
+        kitchenUpdatedAt: nowIso,
+        items: [{ id: "i-m4", name: "Lobster Linguine", quantity: 1 }],
+      },
+    ];
+
+    render(
+      <KitchenBoardPage
+        enableRealtime={false}
+        initialTickets={tickets}
+        initialCancelledAlert={{
+          orderId: "t-mgr-c",
+          orderNumber: "ORD-M4",
+          reason: "Guest Left",
+          cancelledAt: nowIso,
+        }}
+        onUpdateStatus={onUpdateStatus}
+      />,
+    );
+
+    const expectBlockedBanner = async (btn: HTMLElement) => {
+      await act(async () => {
+        fireEvent.click(btn);
+      });
+      const errBanner = screen.getByTestId("kitchen-error-banner");
+      expect(errBanner.textContent).toContain("You are not allowed to perform this action");
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByTestId("kitchen-error-banner")).toBeNull();
+    };
+
+    await expectBlockedBanner(
+      screen.getByRole("button", { name: "Preparing — Artisanal Espresso" }),
+    );
+    await expectBlockedBanner(
+      screen.getByRole("button", { name: "Served — Fresh Lime Soda" }),
+    );
+    await expectBlockedBanner(
+      screen.getByRole("button", { name: "Completed — Wagyu Ribeye" }),
+    );
+
+    const discardButtons = screen.getAllByRole("button", {
+      name: /Acknowledge & Discard/i,
+    });
+    await expectBlockedBanner(discardButtons[0]);
+    await expectBlockedBanner(discardButtons[1]);
+
+    expect(onUpdateStatus).not.toHaveBeenCalled();
+    expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
+    expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("2");
+    expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
+    expect(screen.getByTestId("kitchen-cancelled-alert")).toBeTruthy();
+  });
 });

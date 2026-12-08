@@ -190,9 +190,9 @@ describe("useKitchenBoard orders fallback when /kitchen/orders is unmounted", ()
 
   it("falls back to GET /api/v1/orders when /kitchen/orders returns 500 and transitions tickets locally", async () => {
     useAuthStore.setState({
-      accessToken: "mgr-jwt",
+      accessToken: "cook-jwt",
       tenantId: "HTLGRA-FALLBACK",
-      user: { id: "u-mgr", name: "Manager", role: "MANAGER" },
+      user: { id: "u-cook", name: "Cook", role: "COOK" },
     });
 
     vi.spyOn(kitchenApi, "fetchKitchenOrders").mockRejectedValue(
@@ -257,5 +257,59 @@ describe("useKitchenBoard orders fallback when /kitchen/orders is unmounted", ()
     expect(result.current.groupedTickets.QUEUED).toHaveLength(0);
     expect(result.current.groupedTickets.PREPARING).toHaveLength(1);
     expect(result.current.errorMessage).toBeNull();
+  });
+
+  it("blocks kitchen mutations for MANAGER login and shows permission banner instead", async () => {
+    useAuthStore.setState({
+      accessToken: "mgr-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "pos_manager_1", name: "pos_manager_1", role: "MANAGER" },
+    });
+
+    const onUpdateStatus = vi.fn();
+    const { result } = renderHook(() =>
+      useKitchenBoard({
+        initialTickets: [
+          makeTicket({ id: "ord-q", orderNumber: "ORD-Q", kitchenStatus: "QUEUED" }),
+          makeTicket({
+            id: "ord-c",
+            orderNumber: "ORD-C",
+            kitchenStatus: "PREPARING",
+            status: "CANCELLED",
+            cancelledMidPrep: "mid_prep",
+          }),
+        ],
+        initialCancelledAlert: {
+          orderId: "ord-c",
+          orderNumber: "ORD-C",
+          reason: "Guest Left",
+          cancelledAt: "2026-12-08T10:00:00.000Z",
+        },
+        onUpdateStatus,
+      }),
+    );
+
+    let moved = true;
+    await act(async () => {
+      moved = await result.current.transitionTicket("ord-q", "PREPARING");
+    });
+    expect(moved).toBe(false);
+    expect(onUpdateStatus).not.toHaveBeenCalled();
+    expect(result.current.groupedTickets.QUEUED).toHaveLength(1);
+    expect(result.current.errorMessage).toContain("You are not allowed to perform this action");
+
+    act(() => {
+      result.current.clearError();
+      result.current.discardCancelledTicket("ord-c");
+    });
+    expect(result.current.groupedTickets.PREPARING).toHaveLength(1);
+    expect(result.current.errorMessage).toContain("You are not allowed to perform this action");
+
+    act(() => {
+      result.current.clearError();
+      result.current.dismissCancelledAlert();
+    });
+    expect(result.current.cancelledAlert).not.toBeNull();
+    expect(result.current.errorMessage).toContain("You are not allowed to perform this action");
   });
 });

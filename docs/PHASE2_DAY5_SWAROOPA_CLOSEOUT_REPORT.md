@@ -1,6 +1,6 @@
 # Phase 2 Day 5 (Final Closeout & `v0.3.0` Prep) Report — Swaroopa (`@swaroopa`)
 
-**Branch:** `swaroopa` (base `0d8fc77`; local uncommitted fixes in 6 Kitchen files ready to commit & push; `origin/develop` ahead by `3edb096`, `b426c4b`)  
+**Branch:** `swaroopa` (synced onto `origin/develop @ b426c4b`; `761cabe` pushed to `origin/swaroopa`; local Manager read-only guard updates in 3 Kitchen files + this report ready to commit & push)  
 **Source Plan Audited:** `swaroopaday5.pdf` (`Tue 08/12/2026 • 10:00 AM – 5:00 PM`)  
 **Report Date:** 2026-12-08
 
@@ -8,9 +8,9 @@
 
 ## 1. Overall Status Summary
 
-All **morning and early-afternoon engineering tasks** (`11:00 AM–1:00 PM` Live 2-Tab Centrifugo + Mid-Prep Cancel Verification and `1:00–2:30 PM` UI Polish + `pnpm` Quality Gates) are **Completed and Verified**.
+All **morning and early-afternoon engineering tasks** (`10:00 AM–2:30 PM` Branch Sync, Live 2-Tab Centrifugo + Mid-Prep Cancel Verification, UI Polish + `Manager` Read-Only Guard, and `pnpm` Quality Gates) are **Completed and Verified**, with commit `761cabe` pushed to `origin/swaroopa` and the follow-up Manager read-only enforcement changes verified locally and ready for final commit/push.
 
-The **remaining open items** are strictly the **Git commit/push + `origin/develop` sync (`2:15 PM` handoff)** and the scheduled **afternoon/evening team blocks (`2:30–5:00 PM`)** that depend on the `2:30 PM` freeze and QA/Design runs (`Nayana`, `Manjunatha S`, `Vishal`, `Manasa`, `Prajval`, `Prajwal B N`).
+The **remaining open items** are pushing the Manager read-only guard commit to `origin/swaroopa` and the scheduled **afternoon/evening team blocks (`2:30–5:00 PM`)** that depend on the `2:30 PM` freeze and QA/Design runs (`Nayana`, `Manjunatha S`, `Vishal`, `Manasa`, `Prajval`, `Prajwal B N`).
 
 ---
 
@@ -18,9 +18,9 @@ The **remaining open items** are strictly the **Git commit/push + `origin/develo
 
 | Window | Task | Status | Exact Findings & Evidence |
 | :--- | :--- | :--- | :--- |
-| **10:00–11:00 AM** | **Branch Sync & Live Board Check** (`ff-only` `origin/develop`; verify `:4173/kitchen`) | **Live Board Verified / Git Sync Pending Commit** | Verified `:4173/kitchen` & `:5173/kitchen` render cleanly with `COOK` route isolation, 3 columns (`Queued` / `Preparing` / `Served`), and live `:8080/api/v1/kitchen/orders` `[200]` tickets. `origin/develop` is ahead by `3edb096` & `b426c4b` (commit your 6 local files first, then sync). |
+| **10:00–11:00 AM** | **Branch Sync & Live Board Check** (`ff-only` `origin/develop`; verify `:4173/kitchen`) | **Completed** | Rebased `swaroopa` cleanly onto `origin/develop` (`b426c4b`) in `761cabe`. Verified `:4173/kitchen` & `:5173/kitchen` render cleanly with `COOK` route isolation, 3 columns (`Queued` / `Preparing` / `Served`), and live `:8080/api/v1/kitchen/orders` `[200]` tickets. |
 | **11:00 AM–1:00 PM** | **Live Centrifugo & Cancel Alert** (2-tab `Billing → Kitchen <500ms` WS on `:8080 + :8000 + :4173`, `QUEUED→PREPARING→READY→SERVED`, mid-prep `CANCELLED` banner) | **Completed & Verified** | Live 2-tab verification caught and fixed two real issues in `useKitchenRealtime.ts` & `useKitchenBoard.ts`. Verified live `kitchen.order_created` delivery, automatic no-refresh DOM rendering, full stage transitions, and live mid-prep `CANCELLED` banner + `Acknowledge & Discard` (details in Section 4). |
-| **1:00–2:30 PM** | **UI/A11y Polish & Quality Gate** (Button sizing + banner redesign, zero overflow `1366/1920`, `pnpm` gates, push `origin swaroopa` by `2:15 PM`) | **Checks Passed / Git Push Ready** | Refined card action buttons (`Preparing`, `Served`, `Completed`) to `h-[32px] px-[10px]` matching dish text proportions (`0` overflow at `1366×768` & `1920×1080`), redesigned `<KitchenBanners />` (`border-l-4` accent + `h-[34px]` button + fixed banner logic). Passed `pnpm lint`, `pnpm typecheck`, `pnpm test:run --maxWorkers=1` (`80/80` files, `535/535` tests), and `pnpm build` (`KitchenBoardPage-Cns5skAT.js`). Pending local commit & `git push origin swaroopa`. |
+| **1:00–2:30 PM** | **UI/A11y Polish, Manager Guard & Quality Gate** (Button sizing + banner redesign + Manager read-only guard, zero overflow `1366/1920`, `pnpm` gates, push `origin swaroopa`) | **Checks Passed / Follow-up Push Ready** | Refined card action buttons (`Preparing`, `Served`, `Completed`) to `h-[32px] px-[10px]`, redesigned `<KitchenBanners />` (`border-l-4` accent + `h-[34px]` button + fixed banner logic), and enforced read-only permission banner for `MANAGER` login (`761cabe` pushed; follow-up Manager guard passes `pnpm lint`, `typecheck`, `test:run --maxWorkers=1` `80/80` / `538/538`, & `build` `KitchenBoardPage-JCJvnbYC.js`, ready to commit & push). |
 | **2:30–4:30 PM** | **QA, Design & Screen Triage** (`Nayana` E2E, `Manjunatha S` Playwright/Lighthouse, `Vishal` & `Manasa` manual walkthrough) | **Pending Schedule** | Scheduled after the `2:30 PM` `origin/develop` freeze. |
 | **4:30–5:00 PM** | **Final CI Check & `v0.3.0` Sync** (`4/4` CI green, `0` diffs, `ff-only` onto `v0.3.0`) | **Pending Release** | Waiting on `4:15 PM` QA merge and `v0.3.0` tag from `@Prajval`. |
 
@@ -28,7 +28,7 @@ The **remaining open items** are strictly the **Git commit/push + `origin/develo
 
 ## 3. Changes Applied (Strictly Within Swaroopa's Owned Files)
 
-Only these 6 files under `frontend/manager-pos/src/pages/Kitchen/` were modified (`0` files touched in `backend/**`, `AppRouter.tsx`, `kitchenApi.ts`, `ManagerLogin.tsx`, `qa/**`, or `tests/**`):
+Only files inside Swaroopa's owned scope (`frontend/manager-pos/src/pages/Kitchen/**`) plus this report were modified (`0` files touched in `backend/**`, `AppRouter.tsx`, `kitchenApi.ts`, `ManagerLogin.tsx`, `qa/**`, or `tests/**`). Commit `761cabe` landed items 1–6 below, and items 2 & 6–7 include the follow-up Manager read-only guard:
 
 1. **[useKitchenRealtime.ts](../frontend/manager-pos/src/pages/Kitchen/Hooks/useKitchenRealtime.ts)**
    - Prevented `COOK` / `ROLE_COOK` accounts from subscribing to `hotel:{hotelId}:orders` in live mode (aligns with `GET /api/v1/realtime/token`, which grants `COOK` `kitchenSubscriptionToken` only and sets `subscriptionToken` / `catalogSubscriptionToken` to `null`).
@@ -36,6 +36,7 @@ Only these 6 files under `frontend/manager-pos/src/pages/Kitchen/` were modified
 2. **[useKitchenBoard.ts](../frontend/manager-pos/src/pages/Kitchen/Hooks/useKitchenBoard.ts)**
    - Fixed a critical live-sync bug in `applyRealtimeEvent`: backend `kitchen.order_created` events omit `items` (leaving `event.ticket` undefined), and the previous `needsResync` flag inside React's deferred `setTickets(prev => ...)` updater ran too late for `if (needsResync) void syncTickets()`. Now checks `ticketsRef.current` synchronously before `setTickets` so new orders trigger `syncTickets()` immediately and appear in the DOM without refreshing.
    - Fixed banner state logic (`handleOrderCancelled`, `mergeFetchedWithLockedCancelled`, `dismissCancelledAlert`): prevents orphaned/ghost mid-prep banners when an order isn't active on the board, preserves unacknowledged mid-prep locked cards across background `syncTickets()` refreshes, and discards both banner and locked card cleanly when clicking `Acknowledge & Discard` on the banner.
+   - Added `isReadOnlyKitchenRole` + `guardKitchenAction` (`KITCHEN_ACTION_FORBIDDEN_MESSAGE = "You are not allowed to perform this action. Only COOK accounts can update kitchen orders."`) blocking `transitionTicket`, `advanceItem`, `discardCancelledTicket`, `dismissCancelledAlert`, and `undoLastCompleted` whenever logged in as `MANAGER` or any non-`COOK` role — prevents mutations/API calls and raises the top permission banner even on accidental clicks, while `COOK`/`ROLE_COOK` retain full access.
    - Scoped `isLoading` to initial load (`!hasInitialLoaded`) so live `syncTickets()` refreshes do not flash `<KitchenSkeleton />`.
 
 3. **[KitchenTicketCard.tsx](../frontend/manager-pos/src/pages/Kitchen/Components/KitchenTicketCard.tsx)**
@@ -50,26 +51,34 @@ Only these 6 files under `frontend/manager-pos/src/pages/Kitchen/` were modified
 
 6. **[KitchenBoardPage.test.tsx](../frontend/manager-pos/src/pages/Kitchen/KitchenBoardPage.test.tsx)**
    - Updated button class assertions to `h-[32px]` / `min-h-[44px]`.
-   - Added regression tests for itemless `kitchen.order_created` live sync, absent-order cancel suppression, and unified banner `Acknowledge & Discard`.
+   - Added regression tests for itemless `kitchen.order_created` live sync, absent-order cancel suppression, unified banner `Acknowledge & Discard`, and `MANAGER` login button blocking with `[data-testid="kitchen-error-banner"]`.
+
+7. **[useKitchenBoard.test.ts](../frontend/manager-pos/src/pages/Kitchen/Hooks/useKitchenBoard.test.ts)**
+   - Updated the `/orders` fallback transition test role to `COOK` and added a dedicated test confirming `MANAGER` is blocked across `transitionTicket`, `discardCancelledTicket`, and `dismissCancelledAlert` with the permission banner message.
 
 ---
 
 ## 4. Verified Outputs & Test Evidence
 
-### A. Quality Gate Outputs (Run After Final Banner & Button Edits)
+### A. Quality Gate Outputs (Run After Final Manager Read-Only Guard Edits)
 Command root: `frontend/` (`c:\Users\Lenovo\OneDrive\Desktop\URQR\frontend`)
 
 - `pnpm lint` (`eslint manager-pos`): **PASSED (`0` errors)**
 - `pnpm typecheck` (`tsc -b manager-pos/tsconfig.json --noEmit`): **PASSED (`0` errors)**
-- `pnpm build`: **PASSED (`0` errors)** — emitted `KitchenBoardPage-Cns5skAT.js` (`3,055` modules transformed in `4.88s`)
-- `pnpm test:run --maxWorkers=1`: **PASSED (`80/80` test files, `535/535` tests, `0` failed)**, including:
+- `pnpm build`: **PASSED (`0` errors)** — emitted `KitchenBoardPage-JCJvnbYC.js` (`3,055` modules transformed in `4.21s`)
+- `pnpm test:run --maxWorkers=1`: **PASSED (`80/80` test files, `538/538` tests, `0` failed)**, including:
   - `src/pages/Kitchen/kitchenApi.test.ts` (`8/8`)
   - `src/pages/Kitchen/Hooks/useKitchenRealtime.test.ts` (`2/2`)
-  - `src/pages/Kitchen/Hooks/useKitchenBoard.test.ts` (`5/5`)
-  - `src/pages/Kitchen/KitchenBoardPage.test.tsx` (`12/12`)
-  - `src/test/kitchenRoleIsolation.test.tsx` (`7/7`)
+  - `src/pages/Kitchen/Hooks/useKitchenBoard.test.ts` (`6/6`)
+  - `src/pages/Kitchen/KitchenBoardPage.test.tsx` (`13/13`)
+  - `src/test/kitchenRoleIsolation.test.tsx` (`8/8`)
+  - `src/lib/kitchenSchema.test.ts` (`5/5`)
 
-### B. Live 2-Tab Browser E2E Outputs (`:8080` + `:8000` + `:4173`)
+### B. Live 2-Tab Browser E2E Outputs (`:8080` + `:8000` + `:4173` / `:5173`)
+- **Live Manager Read-Only Enforcement & COOK Sanity Check on `:5173/kitchen` (`#ORD-GRA202612080010`..`0012`):**
+  - Logged into Tab 1 as `MANAGER` (`pos_manager_1`) across all 3 columns (`Queued: 1`, `Preparing: 1`, `Served: 1`).
+  - Clicked **`Preparing`**, **`Served`**, and **`Completed`**: every click immediately showed `[data-testid="kitchen-error-banner"]` with **`"You are not allowed to perform this action. Only COOK accounts can update kitchen orders."`** + **`Dismiss`** (closes cleanly), left column counts unchanged, sent **zero** `PATCH /api/v1/kitchen/orders/.../status` requests, and logged zero uncaught JS errors.
+  - Confirmed in Tab 2 (`COOK` `qa_cook_day13@urqr.test`) that `COOK` write access still works (`Preparing` on `#ORD-GRA202612080010` returned `PATCH .../status [200]`, moved to `Preparing` with no permission banner).
 - **Live Redesigned Banner Verification on `:5173/kitchen` (`ORD-GRA202612080008`):**
   - Banner container (`[data-testid="kitchen-cancelled-alert"]`): **`1312.01px × 64.65px`** (`px-[16px] py-[12px]`, `border-l-4`) with `Order #ORD-GRA202612080008 cancelled mid-prep.`, `P0 · STOP PREP`, and `Reason: Guest Left`.
   - Banner `Acknowledge & Discard` button: **`179.8px × 34px`** (`h-[34px] px-[12px]`).
