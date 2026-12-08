@@ -21,6 +21,15 @@ import {
 const MAX_SEEN_EVENT_IDS = 500;
 const FALLBACK_STAGE_STORAGE_PREFIX = "urqr:kds:fallback-stage:";
 
+export const KITCHEN_ACTION_FORBIDDEN_MESSAGE =
+  "You are not allowed to perform this action. Only COOK accounts can update kitchen orders.";
+
+function isReadOnlyKitchenRole(role?: string | null): boolean {
+  if (!role) return false;
+  const normalized = role.trim().toUpperCase();
+  return normalized !== "COOK" && normalized !== "ROLE_COOK";
+}
+
 const KITCHEN_STAGE_RANK: Record<KitchenStatus, number> = {
   QUEUED: 0,
   PREPARING: 1,
@@ -200,6 +209,7 @@ export function useKitchenBoard({
 }: UseKitchenBoardOptions = {}) {
   const accessToken = useAuthStore((state) => state.accessToken);
   const tenantId = useAuthStore((state) => state.tenantId);
+  const userRole = useAuthStore((state) => state.user?.role);
   const shouldUseLiveApi =
     enableApi ?? (Boolean(accessToken) && initialTickets === undefined);
 
@@ -286,6 +296,15 @@ export function useKitchenBoard({
   const [updatingTicketIds, setUpdatingTicketIds] = useState<string[]>([]);
   const [toast, setToast] = useState<KitchenToastState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const guardKitchenAction = useCallback((): boolean => {
+    const activeRole = useAuthStore.getState().user?.role ?? userRole;
+    if (!isReadOnlyKitchenRole(activeRole)) {
+      return false;
+    }
+    setErrorMessage(KITCHEN_ACTION_FORBIDDEN_MESSAGE);
+    return true;
+  }, [userRole]);
 
   const ticketsRef = useRef<KitchenDisplayTicket[]>(tickets);
   useEffect(() => {
@@ -553,6 +572,10 @@ export function useKitchenBoard({
 
   const transitionTicket = useCallback(
     async (ticketId: string, nextStatus?: KitchenStatus): Promise<boolean> => {
+      if (guardKitchenAction()) {
+        return false;
+      }
+
       if (inFlightRef.current.has(ticketId)) {
         return false;
       }
@@ -655,11 +678,15 @@ export function useKitchenBoard({
         setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
       }
     },
-    [resolvedUpdateStatus, showToast],
+    [guardKitchenAction, resolvedUpdateStatus, showToast],
   );
 
   const advanceItem = useCallback(
     async (ticketId: string, itemKey: string): Promise<boolean> => {
+      if (guardKitchenAction()) {
+        return false;
+      }
+
       if (inFlightRef.current.has(ticketId)) {
         return false;
       }
@@ -734,10 +761,14 @@ export function useKitchenBoard({
       }
       return true;
     },
-    [showToast, transitionTicket],
+    [guardKitchenAction, showToast, transitionTicket],
   );
 
   const undoLastCompleted = useCallback(() => {
+    if (guardKitchenAction()) {
+      return;
+    }
+
     const snapshot = lastCompletedRef.current;
     if (!snapshot) return;
     lastCompletedRef.current = null;
@@ -772,7 +803,7 @@ export function useKitchenBoard({
       }));
     }
     showToast(`Restored Order #${snapshot.ticket.orderNumber}`);
-  }, [showToast]);
+  }, [guardKitchenAction, showToast]);
 
   const handleOrderCancelled = useCallback(
     (alert: KitchenCancelledAlert) => {
@@ -858,6 +889,10 @@ export function useKitchenBoard({
 
   const discardCancelledTicket = useCallback(
     (ticketId: string) => {
+      if (guardKitchenAction()) {
+        return;
+      }
+
       const target = ticketsRef.current.find((t) => t.id === ticketId);
       const nextTickets = ticketsRef.current.filter((t) => t.id !== ticketId);
       ticketsRef.current = nextTickets;
@@ -877,7 +912,7 @@ export function useKitchenBoard({
         showToast(`Acknowledged & discarded Order #${target.orderNumber}`);
       }
     },
-    [showToast],
+    [guardKitchenAction, showToast],
   );
 
   const applyRealtimeEvent = useCallback(
@@ -954,6 +989,10 @@ export function useKitchenBoard({
   }, []);
 
   const dismissCancelledAlert = useCallback(() => {
+    if (guardKitchenAction()) {
+      return;
+    }
+
     const activeAlert = cancelledAlertRef.current;
     if (activeAlert) {
       const matchedTicket = ticketsRef.current.find(
@@ -968,7 +1007,7 @@ export function useKitchenBoard({
     }
     cancelledAlertRef.current = null;
     setCancelledAlert(null);
-  }, [discardCancelledTicket]);
+  }, [discardCancelledTicket, guardKitchenAction]);
 
   const clearError = useCallback(() => {
     setErrorMessage(null);
