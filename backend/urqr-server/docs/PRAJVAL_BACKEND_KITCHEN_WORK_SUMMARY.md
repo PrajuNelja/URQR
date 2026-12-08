@@ -97,3 +97,47 @@ Maven reported `BUILD SUCCESS` in 3:03. The checklist estimated 23 tests, while 
 - [Stages 3 and 4 execution report](STAGE3_STAGE4_EXECUTION_REPORT.md)
 - [API endpoint guide](API_ENDPOINTS_GUIDE.pdf)
 
+## Phase 2 final closeout — 2026-12-08
+
+This section records execution of the same-day closeout plan in `prajvalday5.pdf`. The frozen release commit is `b426c4b1123fa35e808ad36e9fcf6bcfc3dedd09`.
+
+### Branch sync and live security checks
+
+- **Prajval sync: PASS.** Local `Prajval`, `origin/develop`, and the `v0.3.0` release target all resolved to `b426c4b`. No merge was needed to align the local branch with frozen `develop`.
+- **Cook realtime scope: PASS.** A temporary Hotel A manager and cook were created for the live checks. The cook's `/api/v1/realtime/token` response contained a kitchen subscription for `hotel:a0000000-0000-0000-0000-000000000001:kitchen`; order and catalog channels and subscription tokens were null.
+- **Cook route permissions: PASS.** `GET /api/v1/kitchen/orders` returned `200`. Cook requests to payment, cancellation, daily reports, and user administration returned `403`.
+- **Tenant isolation: PASS.** Hotel A Manager read of Hotel B order `NEL202612040001` returned `404`.
+- **Temporary account cleanup: PASS.** All four temporary closeout accounts are inactive. Creation and deactivation audit events remain in the local audit history; no credentials or tokens were written to this report.
+
+### Maven verification and local services
+
+Ran the full gate from `backend/urqr-server`:
+
+```powershell
+.\mvnw.cmd '-Dmaven.repo.local=C:\Users\CMIT\.m2\repository' -B verify '-DforkCount=0'
+```
+
+**Result: BUILD SUCCESS — 175 tests, 0 failures, 0 errors, 0 skipped.** The required suites passed: `ModularityTests` (1), `KitchenSecurityTest` (2), `UrqrServerApplicationTests` (15), and `RlsAndAtomicityIntegrationTest` (4).
+
+Live Compose checks at closeout: API actuator `UP` on `127.0.0.1:8080`; Centrifugo healthy on `127.0.0.1:8000` (health check on port 9000); Postgres and Redis healthy. Local Postgres records Flyway V22 (`V22__add_kitchen_status.sql`). The local Postgres mapping is `127.0.0.1:5433`, reflecting this machine's `.env` override. The frontend preview port `4173` had no listener, so no browser-based frontend run was performed.
+
+The live outbox contained 339 `DELIVERED` rows, including all 6 `KITCHEN_ORDER_CREATED` and 115 `KITCHEN_STATUS_CHANGED` events. One older `ORDER_CREATED` event is `DEAD` after 10 attempts (created 2026-11-29); it is not a Kitchen event. It was left unchanged to avoid replaying an old order notification during release verification.
+
+### CI and v0.3.0 release
+
+GitHub Actions on frozen `develop` (`b426c4b`) were **4/4 successful**:
+
+- CI pipeline run 1037.
+- QA API Newman pipeline run 561.
+- QA performance pipeline run 544.
+- Stack compliance pipeline run 1050.
+
+An annotated `v0.3.0` tag, message `Phase 2 Kitchen Display System Release`, was created on frozen commit `b426c4b` and pushed to `origin`. **All 4/4 GitHub Actions pipelines passed on the tag**:
+
+- CI pipeline run 1045.
+- QA API Newman pipeline run 567.
+- QA performance pipeline run 550.
+- Stack compliance pipeline run 1058.
+
+The local `Prajval` branch contains the tagged release commit. This report update is a documentation-only commit on `Prajval`; it does not alter the frozen `develop` release commit or any locked frontend, kitchen, QA, or tests paths.
+
