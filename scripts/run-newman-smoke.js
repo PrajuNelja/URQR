@@ -301,6 +301,17 @@ function createMockRS256Jwt(username, role = 'MANAGER', hotelId = 'tenant-hotel-
   return `${headerB64}.${payloadB64}.${signature}`;
 }
 
+
+// Deterministic mock Kitchen ticket for Phase 2 Newman coverage
+const mockKitchenTickets = [{
+  id: 'MOCK-KITCHEN-ORDER-001',
+  orderNumber: 'MOCK-KDS-001',
+  items: [],
+  notes: 'Phase 2 mock Kitchen workflow',
+  kitchenStatus: 'QUEUED',
+  createdAt: '2026-12-08T00:00:00Z',
+  kitchenUpdatedAt: '2026-12-08T00:00:00Z'
+}];
 // Mock HTTP server responding with exact Zod schema payload structures
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -559,6 +570,48 @@ const server = http.createServer((req, res) => {
     } catch (_) {
       requestRole = '';
     }
+    // Phase 2 Kitchen KDS mock endpoints
+    if (pathname === '/api/v1/kitchen/orders' && method === 'GET') {
+      if (!['MANAGER', 'COOK'].includes(requestRole)) {
+        res.writeHead(403);
+        return res.end(JSON.stringify({ error: 'Forbidden' }));
+      }
+
+      res.writeHead(200);
+      return res.end(JSON.stringify(
+        mockKitchenTickets.filter(ticket => ticket.kitchenStatus !== 'SERVED')
+      ));
+    }
+
+    const kitchenStatusMatch = pathname.match(/^\/api\/v1\/kitchen\/orders\/([^/]+)\/status$/);
+    if (kitchenStatusMatch && method === 'PATCH') {
+      if (requestRole !== 'COOK') {
+        res.writeHead(403);
+        return res.end(JSON.stringify({ error: 'Forbidden' }));
+      }
+
+      const ticket = mockKitchenTickets.find(item => item.id === kitchenStatusMatch[1]);
+      if (!ticket) {
+        res.writeHead(404);
+        return res.end(JSON.stringify({ error: 'Kitchen order not found' }));
+      }
+
+      const targetStatus = parsedBody.kitchenStatus || parsedBody.status;
+      const statuses = ['QUEUED', 'PREPARING', 'READY', 'SERVED'];
+      const currentIndex = statuses.indexOf(ticket.kitchenStatus);
+      const targetIndex = statuses.indexOf(targetStatus);
+
+      if (targetIndex !== currentIndex + 1) {
+        res.writeHead(409);
+        return res.end(JSON.stringify({ error: 'Invalid Kitchen status transition' }));
+      }
+
+      ticket.kitchenStatus = targetStatus;
+      ticket.kitchenUpdatedAt = new Date().toISOString();
+      res.writeHead(200);
+      return res.end(JSON.stringify(ticket));
+    }
+
 
     if (
       requestRole === 'COOK' &&
