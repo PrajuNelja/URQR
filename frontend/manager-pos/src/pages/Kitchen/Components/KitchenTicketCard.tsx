@@ -74,8 +74,8 @@ function ActionIcon({ kind }: { kind: "preparing" | "served" | "completed" }) {
 /**
  * KDS Ticket Card styled with `theme.css` semantic tokens & compact wireframe buttons:
  * - Explicit px spacing/padding (`p-[16px]`, `gap-[12px]`) bypassing Tailwind `--spacing-4..32` override
- * - One item = one compact, attractive `h-[34px]` action button (`Preparing`, `Served`, `Completed`)
- * - Crisp `14px` SVG icons (no `4px` collapsed dots) & `48px` urgent `Acknowledge & Discard` for mid-prep cancel
+ * - One item = one compact, clean `h-[32px]` action button (`Preparing`, `Served`, `Completed`) aligned with item text
+ * - Crisp `13px` SVG icons & `44px` urgent `Acknowledge & Discard` for mid-prep cancel
  */
 export function KitchenTicketCard({
   ticket,
@@ -131,7 +131,7 @@ export function KitchenTicketCard({
           }
           onTransition?.(ticket.id, nextStatus);
         }}
-        className={`h-[34px] px-[12px] py-[6px] rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[6px] text-[12px] leading-none font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-dark)] focus-visible:ring-offset-1 disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed ${actionMeta.buttonClass}`}
+        className={`h-[32px] px-[10px] py-0 rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[5px] text-[12px] leading-none font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-dark)] focus-visible:ring-offset-1 disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed ${actionMeta.buttonClass}`}
       >
         <ActionIcon kind={actionMeta.kind} />
         <span>{isUpdating ? "Updating..." : actionMeta.label}</span>
@@ -189,7 +189,7 @@ export function KitchenTicketCard({
             <li
               key={itemKey}
               data-testid={`kitchen-item-${itemKey}`}
-              className="list-none py-[10px] first:pt-0 last:pb-0 flex items-center justify-between gap-[12px]"
+              className="list-none py-[10px] first:pt-0 last:pb-0 flex items-center justify-between gap-[10px]"
             >
               <div className="flex flex-col gap-[2px] min-w-0 flex-1">
                 <div className="flex items-center gap-[8px] flex-wrap">
