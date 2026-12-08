@@ -142,7 +142,7 @@ export function KitchenSkeleton() {
                         ) : null}
                       </div>
                       <div
-                        className={`${item.buttonWidth ?? "w-[96px]"} h-[34px] rounded-[8px] billing-skeleton-pulse shrink-0`}
+                        className={`${item.buttonWidth ?? "w-[88px]"} h-[32px] rounded-[8px] billing-skeleton-pulse shrink-0`}
                       />
                     </div>
                   ))}

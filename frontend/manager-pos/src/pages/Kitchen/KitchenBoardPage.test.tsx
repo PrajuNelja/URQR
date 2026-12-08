@@ -126,8 +126,8 @@ describe("KitchenBoardPage", () => {
     const pastaBtn = screen.getByRole("button", {
       name: "Preparing — Red Pasta",
     });
-    expect(saladBtn.className).toContain("h-[34px]");
-    expect(pastaBtn.className).toContain("h-[34px]");
+    expect(saladBtn.className).toContain("h-[32px]");
+    expect(pastaBtn.className).toContain("h-[32px]");
 
     // Advance ONLY Red Pasta first -> splits into Preparing while Caesar stays in Queued
     await act(async () => {
@@ -219,7 +219,7 @@ describe("KitchenBoardPage", () => {
       name: /^Preparing/i,
     });
     expect(prepButtons.length).toBeGreaterThanOrEqual(2);
-    expect(prepButtons[0].className).toContain("h-[34px]");
+    expect(prepButtons[0].className).toContain("h-[32px]");
   });
 
   it("renders offline connection banner and locked mid-prep cancel alert card with Acknowledge & Discard", () => {
@@ -281,7 +281,7 @@ describe("KitchenBoardPage", () => {
 
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
     const prepBtn = screen.getByRole("button", { name: /^Preparing/i });
-    expect(prepBtn.className).toContain("h-[34px]");
+    expect(prepBtn.className).toContain("h-[32px]");
 
     await act(async () => {
       fireEvent.click(prepBtn);
@@ -290,7 +290,7 @@ describe("KitchenBoardPage", () => {
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
 
     const servedBtn = screen.getByRole("button", { name: /^Served/i });
-    expect(servedBtn.className).toContain("h-[34px]");
+    expect(servedBtn.className).toContain("h-[32px]");
     await act(async () => {
       fireEvent.click(servedBtn);
     });
@@ -300,7 +300,7 @@ describe("KitchenBoardPage", () => {
     const completedBtn = screen.getByRole("button", {
       name: "Completed — Wagyu Ribeye",
     });
-    expect(completedBtn.className).toContain("h-[34px]");
+    expect(completedBtn.className).toContain("h-[32px]");
     await act(async () => {
       fireEvent.click(completedBtn);
     });
@@ -543,5 +543,175 @@ describe("KitchenBoardPage", () => {
       "+ Extra Garlic Naan",
     );
     expect(screen.queryByTestId("kitchen-ticket-ord-other-99")).toBeNull();
+  });
+
+  it("syncs full order snapshot when live kitchen.order_created arrives without items", async () => {
+    useAuthStore.setState({
+      accessToken: "jwt-cook-token",
+      tenantId: "HTLGRA0001",
+      user: { id: "COOKGRA01", name: "qa_cook_day13@urqr.test", role: "COOK" },
+    });
+    useCentrifugoStore.setState({ status: "connected" });
+
+    const listeners = new Map<string, Set<(ctx: { data: unknown }) => void>>();
+    vi.spyOn(centrifugoClient, "getClient").mockReturnValue({
+      getSubscription: () => null,
+      newSubscription: (channel: string) => ({
+        state: "subscribed",
+        on: (event: string, cb: (ctx: { data: unknown }) => void) => {
+          if (event === "publication") {
+            const set = listeners.get(channel) ?? new Set();
+            set.add(cb);
+            listeners.set(channel, set);
+          }
+        },
+        off: (event: string, cb: (ctx: { data: unknown }) => void) => {
+          if (event === "publication") {
+            listeners.get(channel)?.delete(cb);
+          }
+        },
+        subscribe: vi.fn(),
+        unsubscribe: vi.fn(),
+      }),
+      removeSubscription: vi.fn(),
+    } as unknown as ReturnType<typeof centrifugoClient.getClient>);
+    vi.spyOn(centrifugoClient, "connect").mockImplementation(() => undefined);
+
+    const nowIso = new Date().toISOString();
+    const onFetchOrders = vi
+      .fn<() => Promise<KitchenDisplayTicket[]>>()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "GRA202612089999",
+          orderNumber: "ORD-GRA202612089999",
+          kitchenStatus: "QUEUED",
+          createdAt: nowIso,
+          kitchenUpdatedAt: nowIso,
+          items: [{ name: "Artisanal Espresso", quantity: 1 }],
+        },
+      ]);
+
+    render(<KitchenBoardPage enableApi onFetchOrders={onFetchOrders} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("kitchen-empty-queue")).toBeTruthy();
+    });
+
+    act(() => {
+      listeners.get("hotel:HTLGRA0001:kitchen")?.forEach((cb) =>
+        cb({
+          data: {
+            eventId: "evt-itemless-create",
+            type: "kitchen.order_created",
+            payload: {
+              orderId: "GRA202612089999",
+              orderNumber: "ORD-GRA202612089999",
+              kitchenStatus: "QUEUED",
+              createdAt: nowIso,
+            },
+          },
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("kitchen-ticket-GRA202612089999")).toBeTruthy();
+    });
+    expect(onFetchOrders).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
+  });
+
+  it("banner Acknowledge & Discard clears both alert banner and locked mid-prep card, and ignores absent orders", async () => {
+    useAuthStore.setState({
+      accessToken: "jwt-cook-token",
+      tenantId: "HTLGRA0001",
+      user: { id: "COOKGRA01", name: "qa_cook_day13@urqr.test", role: "COOK" },
+    });
+    useCentrifugoStore.setState({ status: "connected" });
+
+    const listeners = new Map<string, Set<(ctx: { data: unknown }) => void>>();
+    vi.spyOn(centrifugoClient, "getClient").mockReturnValue({
+      getSubscription: () => null,
+      newSubscription: (channel: string) => ({
+        state: "subscribed",
+        on: (event: string, cb: (ctx: { data: unknown }) => void) => {
+          if (event === "publication") {
+            const set = listeners.get(channel) ?? new Set();
+            set.add(cb);
+            listeners.set(channel, set);
+          }
+        },
+        off: (event: string, cb: (ctx: { data: unknown }) => void) => {
+          if (event === "publication") {
+            listeners.get(channel)?.delete(cb);
+          }
+        },
+        subscribe: vi.fn(),
+        unsubscribe: vi.fn(),
+      }),
+      removeSubscription: vi.fn(),
+    } as unknown as ReturnType<typeof centrifugoClient.getClient>);
+    vi.spyOn(centrifugoClient, "connect").mockImplementation(() => undefined);
+
+    const nowIso = new Date().toISOString();
+    const prepTicket: KitchenDisplayTicket = {
+      id: "ord-prep-99",
+      orderNumber: "ORD-9900",
+      kitchenStatus: "PREPARING",
+      createdAt: nowIso,
+      kitchenUpdatedAt: nowIso,
+      items: [{ id: "i-99", name: "Truffle Mushroom Soup", quantity: 1 }],
+    };
+
+    render(<KitchenBoardPage initialTickets={[prepTicket]} />);
+
+    // Absent order cancellation must NOT render a ghost mid-prep banner
+    act(() => {
+      listeners.get("hotel:HTLGRA0001:kitchen")?.forEach((cb) =>
+        cb({
+          data: {
+            eventId: "evt-cancel-ghost",
+            type: "kitchen.order_cancelled",
+            payload: {
+              orderId: "ord-missing-1",
+              orderNumber: "ORD-MISSING",
+              reason: "Stale order",
+            },
+          },
+        }),
+      );
+    });
+    expect(screen.queryByTestId("kitchen-cancelled-alert")).toBeNull();
+
+    // Active PREPARING cancellation locks the card AND shows the banner
+    act(() => {
+      listeners.get("hotel:HTLGRA0001:kitchen")?.forEach((cb) =>
+        cb({
+          data: {
+            eventId: "evt-cancel-real",
+            type: "kitchen.order_cancelled",
+            payload: {
+              orderId: "ord-prep-99",
+              orderNumber: "ORD-9900",
+              reason: "Guest Left",
+            },
+          },
+        }),
+      );
+    });
+
+    const banner = screen.getByTestId("kitchen-cancelled-alert");
+    expect(banner.textContent).toContain("Order #ORD-9900 cancelled mid-prep.");
+    expect(banner.textContent).toContain("Reason: Guest Left");
+    expect(screen.getByTestId("kitchen-ticket-ord-prep-99")).toBeTruthy();
+
+    // Clicking Acknowledge & Discard inside the banner clears BOTH banner and card
+    const bannerDiscardBtn = banner.querySelector("button")!;
+    expect(bannerDiscardBtn.className).toContain("h-[34px]");
+    fireEvent.click(bannerDiscardBtn);
+
+    expect(screen.queryByTestId("kitchen-cancelled-alert")).toBeNull();
+    expect(screen.queryByTestId("kitchen-ticket-ord-prep-99")).toBeNull();
   });
 });
