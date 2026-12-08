@@ -44,9 +44,11 @@ public class OutboxTransactionService {
                            updated_at = clock_timestamp()
                       FROM due
                      WHERE e.hotel_id = due.hotel_id AND e.event_id = due.event_id
-                    RETURNING e.event_id, e.hotel_id, e.event_type, e.payload::text AS payload, e.attempts
+                    RETURNING e.event_id, e.hotel_id, e.aggregate_id, e.event_type,
+                              e.payload::text AS payload, e.attempts
                 )
-                SELECT updated.event_id, updated.hotel_id, updated.event_type, updated.payload, updated.attempts
+                SELECT updated.event_id, updated.hotel_id, updated.aggregate_id,
+                       updated.event_type, updated.payload, updated.attempts
                   FROM updated
                   JOIN due USING (hotel_id, event_id)
                  ORDER BY due.created_at, due.event_id
@@ -54,8 +56,9 @@ public class OutboxTransactionService {
                         rs.getObject(1, UUID.class),
                         rs.getString(2),
                         rs.getString(3),
-                        readPayload(rs.getString(4)),
-                        rs.getInt(5)), limit);
+                        rs.getString(4),
+                        readPayload(rs.getString(5)),
+                        rs.getInt(6)), limit);
         return due;
     }
 
@@ -95,6 +98,11 @@ public class OutboxTransactionService {
         }
     }
 
-    public record PendingEvent(UUID eventId, String hotelId, String eventType,
-            Map<String, Object> payload, int attempts) { }
+    public record PendingEvent(UUID eventId, String hotelId, String aggregateId, String eventType,
+            Map<String, Object> payload, int attempts) {
+        public PendingEvent(UUID eventId, String hotelId, String eventType,
+                Map<String, Object> payload, int attempts) {
+            this(eventId, hotelId, null, eventType, payload, attempts);
+        }
+    }
 }
