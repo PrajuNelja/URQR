@@ -10,6 +10,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "../../lib/authStore";
+import { centrifugoClient } from "../../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import * as kitchenApi from "./kitchenApi";
 import {
@@ -423,5 +424,124 @@ describe("KitchenBoardPage", () => {
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("propagates Billing->Kitchen events to DOM in <500ms and isolates duplicate/cross-tenant deliveries", async () => {
+    const listeners = new Map<string, Set<(ctx: { data: unknown }) => void>>();
+    const makeSub = (channel: string) => {
+      const channelListeners = new Set<(ctx: { data: unknown }) => void>();
+      listeners.set(channel, channelListeners);
+      return {
+        state: "unsubscribed",
+        on: (_event: string, cb: (ctx: { data: unknown }) => void) => {
+          channelListeners.add(cb);
+        },
+        off: (_event: string, cb: (ctx: { data: unknown }) => void) => {
+          channelListeners.delete(cb);
+        },
+        subscribe: vi.fn(),
+        unsubscribe: vi.fn(),
+      };
+    };
+
+    const mockClient = {
+      getSubscription: () => null,
+      newSubscription: (channel: string) => makeSub(channel),
+      removeSubscription: vi.fn(),
+    };
+
+    vi.spyOn(centrifugoClient, "getClient").mockReturnValue(
+      mockClient as unknown as ReturnType<typeof centrifugoClient.getClient>,
+    );
+    vi.spyOn(centrifugoClient, "subscribeToOrders").mockImplementation((channel = "") =>
+      makeSub(channel) as unknown as ReturnType<typeof centrifugoClient.subscribeToOrders>,
+    );
+    vi.spyOn(centrifugoClient, "connect").mockImplementation(() => {});
+
+    vi.spyOn(kitchenApi, "fetchKitchenOrders").mockResolvedValue([]);
+
+    useAuthStore.setState({
+      accessToken: "cook-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-cook", name: "Chef", role: "COOK" },
+    });
+    useCentrifugoStore.setState({ status: "connected" });
+
+    render(<KitchenBoardPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("kitchen-empty-queue")).toBeTruthy();
+    });
+
+    const emit = (channel: string, data: unknown) => {
+      listeners.get(channel)?.forEach((cb) => cb({ data }));
+    };
+
+    const nowIso = new Date().toISOString();
+    const startMs = performance.now();
+
+    act(() => {
+      const payload = {
+        eventId: "evt-fast-500",
+        hotelId: "HTLGRA0001",
+        type: "kitchen.order_created",
+        payload: {
+          orderId: "ord-fast-500",
+          orderNumber: "ORD-FAST-500",
+          kitchenStatus: "QUEUED",
+          ticket: {
+            id: "ord-fast-500",
+            orderNumber: "ORD-FAST-500",
+            tableNumber: "Table 8",
+            kitchenStatus: "QUEUED",
+            createdAt: nowIso,
+            kitchenUpdatedAt: nowIso,
+            items: [
+              {
+                id: "item-fast-1",
+                name: "Butter Chicken",
+                quantity: 2,
+                addons: ["Extra Garlic Naan"],
+              },
+            ],
+          },
+        },
+      };
+      emit("hotel:HTLGRA0001:kitchen", payload);
+      // Duplicate delivery on orders channel must be suppressed cleanly
+      emit("hotel:HTLGRA0001:orders", payload);
+      // Cross-tenant delivery must remain isolated out of HTLGRA0001 DOM
+      emit("hotel:HTLGRA0001:kitchen", {
+        eventId: "evt-other-tenant",
+        hotelId: "HTLOTHER99",
+        type: "kitchen.order_created",
+        payload: {
+          orderId: "ord-other-99",
+          orderNumber: "ORD-OTHER-99",
+          kitchenStatus: "QUEUED",
+          ticket: {
+            id: "ord-other-99",
+            orderNumber: "ORD-OTHER-99",
+            kitchenStatus: "QUEUED",
+            createdAt: nowIso,
+            kitchenUpdatedAt: nowIso,
+            items: [{ id: "item-x", name: "Other Tenant Dish", quantity: 1 }],
+          },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("kitchen-ticket-ord-fast-500")).toBeTruthy();
+    });
+    const elapsedMs = performance.now() - startMs;
+
+    expect(elapsedMs).toBeLessThan(500);
+    expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
+    expect(screen.getByTestId("kitchen-item-qty-item-fast-1").textContent).toBe("2x");
+    expect(screen.getByTestId("kitchen-item-addons-item-fast-1").textContent).toContain(
+      "+ Extra Garlic Naan",
+    );
+    expect(screen.queryByTestId("kitchen-ticket-ord-other-99")).toBeNull();
   });
 });
