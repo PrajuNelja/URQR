@@ -16,4 +16,8 @@ public final class CentrifugoChannels {
     public static String kitchen(String hotelId) {
         return "hotel:" + hotelId + ":kitchen";
     }
+
+    public static String orderChannel(String hotelId, String orderId) {
+        return "hotel:" + hotelId + ":order:" + orderId;
+    }
 }

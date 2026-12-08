@@ -33,15 +33,18 @@ public class SecurityConfig {
     private final HotelJwtAuthenticationConverter jwtConverter;
     private final TenantFilter tenantFilter;
     private final OrderIdempotencyFilter orderIdempotencyFilter;
+    private final PublicApiRateLimitFilter publicApiRateLimitFilter;
 
     public SecurityConfig(JsonAuthenticationEntryPoint authenticationEntryPoint,
             JsonAccessDeniedHandler accessDeniedHandler, HotelJwtAuthenticationConverter jwtConverter,
-            TenantFilter tenantFilter, OrderIdempotencyFilter orderIdempotencyFilter) {
+            TenantFilter tenantFilter, OrderIdempotencyFilter orderIdempotencyFilter,
+            PublicApiRateLimitFilter publicApiRateLimitFilter) {
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
         this.jwtConverter = jwtConverter;
         this.tenantFilter = tenantFilter;
         this.orderIdempotencyFilter = orderIdempotencyFilter;
+        this.publicApiRateLimitFilter = publicApiRateLimitFilter;
     }
 
     @Bean
@@ -69,6 +72,12 @@ public class SecurityConfig {
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
                         .hasAnyRole("MANAGER", "CASHIER", "COOK")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
+                                "/api/v1/public/orders/*")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
+                                "/api/v1/public/realtime/token")
+                        .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/api/v1/auth/login", "/api/v1/auth/refresh",
                                 "/api/v1/auth/branding", "/api/v1/platform/auth/login",
@@ -80,6 +89,7 @@ public class SecurityConfig {
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)))
                 .addFilterAfter(tenantFilter, org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(orderIdempotencyFilter, AuthorizationFilter.class)
+                .addFilterAfter(publicApiRateLimitFilter, AuthorizationFilter.class)
                 .build();
     }
 
@@ -91,6 +101,15 @@ public class SecurityConfig {
         // effective execution stays in the security chain, where JWT auth exists.
         registration.setOrder(Ordered.LOWEST_PRECEDENCE);
         registration.setEnabled(true);
+        return registration;
+    }
+
+    @Bean
+    FilterRegistrationBean<PublicApiRateLimitFilter> publicApiRateLimitFilterRegistration(
+            PublicApiRateLimitFilter filter) {
+        FilterRegistrationBean<PublicApiRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setOrder(Ordered.LOWEST_PRECEDENCE);
+        registration.setEnabled(false);
         return registration;
     }
 

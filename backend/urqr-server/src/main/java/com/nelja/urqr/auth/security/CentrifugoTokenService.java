@@ -88,6 +88,26 @@ public class CentrifugoTokenService {
                 kitchenChannel, expiresAt);
     }
 
+    /** Issues a read-only subscription credential for one verified customer order channel. */
+    public GuestOrderToken issueGuestOrderCredentials(String hotelId, String orderId) {
+        if (hotelId == null || hotelId.isBlank() || hotelId.length() > 64
+                || orderId == null || orderId.isBlank() || orderId.length() > 96
+                || hotelId.chars().anyMatch(Character::isISOControl)
+                || orderId.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Hotel and order IDs are required for guest realtime credentials");
+        }
+        byte[] secret = hmacSecret.getBytes(StandardCharsets.UTF_8);
+        if (secret.length < 32) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Centrifugo token signing is not configured with a strong secret");
+        }
+        Instant issuedAt = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Instant expiresAt = issuedAt.plus(tokenTtl);
+        String channel = CentrifugoChannels.orderChannel(hotelId, orderId);
+        return new GuestOrderToken(signSubscription("guest:" + orderId, channel, issuedAt, expiresAt, secret),
+                channel, expiresAt);
+    }
+
     public static String ordersChannel(String hotelId) {
 
         return CentrifugoChannels.orders(hotelId);
@@ -138,4 +158,6 @@ public class CentrifugoTokenService {
     public record TokenPair(String connectionToken, String subscriptionToken, String channel,
             String catalogSubscriptionToken, String catalogChannel, String kitchenSubscriptionToken,
             String kitchenChannel, Instant expiresAt) { }
+
+    public record GuestOrderToken(String subscriptionToken, String channel, Instant expiresAt) { }
 }

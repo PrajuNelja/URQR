@@ -1,0 +1,412 @@
+package com.nelja.urqr.customer;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nelja.urqr.auth.hotel.Hotel;
+import com.nelja.urqr.auth.hotel.HotelRepository;
+import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.auth.security.PublicTableTokenService;
+import com.nelja.urqr.common.id.BusinessIdGenerator;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Operations backing the public customer QR endpoints. */
+@Service
+public class CustomerPublicApiService {
+
+    private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
+
+    private final JdbcTemplate jdbc;
+    private final HotelRepository hotels;
+    private final HotelRlsContext rls;
+    private final BusinessIdGenerator ids;
+    private final PublicTableTokenService tokens;
+    private final ObjectMapper objectMapper;
+
+    public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
+            BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper) {
+        this.jdbc = jdbc;
+        this.hotels = hotels;
+        this.rls = rls;
+        this.ids = ids;
+        this.tokens = tokens;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional(readOnly = true)
+    public MenuResponse menu(String hotelCode, String tableCode, String qrToken) {
+        PublicTableTokenService.ResolvedTable table = tokens.resolveTable(hotelCode, tableCode, qrToken);
+        Hotel hotel = activeHotel(table.hotelId());
+        rls.bindHotel(hotel.getId());
+        List<MenuCategory> categories = jdbc.query("""
+                SELECT id, name FROM menu_category
+                 WHERE hotel_id = ? AND active = TRUE
+                 ORDER BY name, id
+                """, (rs, row) -> new MenuCategory(rs.getString("id"), rs.getString("name")), hotel.getId());
+        List<MenuItem> items = jdbc.query("""
+                SELECT i.id, i.category_id, i.name, i.price, i.available, i.is_vegetarian, i.description,
+                       i.cgst_rate, i.sgst_rate
+                  FROM menu_item i
+                  JOIN menu_category c ON c.hotel_id = i.hotel_id AND c.id = i.category_id
+                 WHERE i.hotel_id = ? AND i.active = TRUE AND c.active = TRUE
+                 ORDER BY c.name, i.name, i.id
+                """, (rs, row) -> new MenuItem(rs.getString("id"), rs.getString("category_id"),
+                rs.getString("name"), rs.getBigDecimal("price"), rs.getBoolean("available"),
+                rs.getBoolean("is_vegetarian"), rs.getString("description"),
+                rs.getBigDecimal("cgst_rate"), rs.getBigDecimal("sgst_rate")), hotel.getId());
+        return new MenuResponse(hotel.getName(), hotel.getId(), table.tableCode(), table.tableLabel(),
+                categories.stream().map(row -> new CategoryResponse(row.id(), row.name())).toList(),
+                items.stream().map(row -> new MenuItemResponse(row.id(), row.categoryId(), row.name(),
+                        toPaise(row.price()), row.cgstRate(), row.sgstRate(), row.available(), row.vegetarian(),
+                        row.description())).toList());
+    }
+
+    @Transactional
+    public OrderCreatedResponse createOrder(String hotelCode, String tableCode, String qrToken,
+            String idempotencyKey, CreateOrderRequest request) {
+        validateCreateRequest(idempotencyKey, request);
+        PublicTableTokenService.ResolvedTable table = tokens.resolveTable(hotelCode, tableCode, qrToken);
+        Hotel hotel = activeHotel(table.hotelId());
+        rls.bindHotel(hotel.getId());
+        String tableId = table.tableId();
+        String keyHash = sha256(idempotencyKey.trim());
+        String requestHash = hashRequest(request);
+
+        ExistingOrder previous = findByIdempotency(hotel.getId(), tableId, keyHash);
+        if (previous != null) {
+            if (!MessageDigest.isEqual(previous.requestHash().getBytes(StandardCharsets.US_ASCII),
+                    requestHash.getBytes(StandardCharsets.US_ASCII))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Idempotency-Key was already used with a different customer order");
+            }
+            String trackingToken = tokens.issueTrackingToken(hotel.getId(), previous.id(),
+                    previous.createdAt(), keyHash);
+            if (!tokens.matchesTrackingTokenHash(trackingToken, previous.trackingTokenHash())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The stored customer order token cannot be replayed");
+            }
+            return new OrderCreatedResponse(previous.id(), previous.orderNumber(), trackingToken,
+                    "QUEUED", toPaise(previous.subtotal()), toPaise(previous.taxTotal()),
+                    toPaise(previous.total()), previous.createdAt());
+        }
+
+        List<String> uniqueItemIds = request.items().stream().map(OrderLineRequest::menuItemId)
+                .distinct().toList();
+        Map<String, MenuItem> menu = lockSellableItems(hotel.getId(), uniqueItemIds);
+        if (menu.size() != uniqueItemIds.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "One or more menu items are not available at this table");
+        }
+        if (menu.values().stream().anyMatch(item -> !item.available())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "One or more menu items are currently unavailable");
+        }
+        if (request.items().stream().anyMatch(line -> line.addons() != null && !line.addons().isEmpty())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Add-ons are not available for this menu yet");
+        }
+
+        List<CalculatedLine> lines = new ArrayList<>();
+        BigDecimal subtotal = BigDecimal.ZERO.setScale(2);
+        BigDecimal discountTotal = BigDecimal.ZERO.setScale(2);
+        BigDecimal taxTotal = BigDecimal.ZERO.setScale(2);
+        BigDecimal grandTotal = BigDecimal.ZERO.setScale(2);
+        for (OrderLineRequest input : request.items()) {
+            MenuItem item = menu.get(input.menuItemId());
+            CalculatedLine line = calculate(item, input.quantity(), input.notes());
+            lines.add(line);
+            subtotal = subtotal.add(line.gross());
+            discountTotal = discountTotal.add(line.discount());
+            taxTotal = taxTotal.add(line.tax());
+            grandTotal = grandTotal.add(line.total());
+        }
+        if (grandTotal.precision() > 12) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Order total exceeds supported amount");
+        }
+
+        String orderId = ids.nextOrderId(hotel.getId());
+        String orderNumber = "ORD-" + orderId;
+        Instant createdAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        String trackingToken = tokens.issueTrackingToken(hotel.getId(), orderId, createdAt, keyHash);
+        String tokenHash = tokens.hashTrackingToken(trackingToken);
+        try {
+            jdbc.update("""
+                    INSERT INTO pos_order
+                      (id, hotel_id, order_number, status, payment_status, subtotal, discount_total,
+                       tax_total, grand_total, created_by, created_at, updated_at, refund_status,
+                       refunded_amount, kitchen_status, kitchen_updated_at, order_source,
+                       table_id, customer_name, customer_phone, tracking_token_hash,
+                       idempotency_key_hash, idempotency_request_hash)
+                    VALUES (?, ?, ?, 'OPEN', 'UNPAID', ?, ?, ?, ?, NULL, ?, ?, 'NONE', 0,
+                            'QUEUED', ?, 'QR_CUSTOMER', ?, ?, ?, ?, ?, ?)
+                    """, orderId, hotel.getId(), orderNumber, subtotal, discountTotal, taxTotal, grandTotal,
+                    Timestamp.from(createdAt), Timestamp.from(createdAt), Timestamp.from(createdAt), tableId,
+                    clean(request.customerName()), clean(request.customerPhone()), tokenHash, keyHash, requestHash);
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Another order with this Idempotency-Key is being processed", exception);
+        }
+
+        List<Map<String, Object>> eventItems = lines.stream().map(line -> Map.<String, Object>of(
+                "menuItemId", line.item().id(), "name", line.item().name(), "quantity", line.quantity(),
+                "lineTotal", line.total())).toList();
+        enqueue(hotel.getId(), orderId, "ORDER_CREATED", Map.of("orderId", orderId,
+                "orderNumber", orderNumber, "grandTotal", grandTotal, "currency", hotel.getCurrencyCode(),
+                "itemCount", lines.size(), "customerOrder", true));
+        enqueue(hotel.getId(), orderId, "KITCHEN_ORDER_CREATED", Map.of("orderId", orderId,
+                "orderNumber", orderNumber, "kitchenStatus", "QUEUED", "createdAt", createdAt.toString(),
+                "items", eventItems));
+        enqueue(hotel.getId(), orderId, "CUSTOMER_ORDER_CREATED", Map.of("orderId", orderId,
+                "orderNumber", orderNumber, "status", "QUEUED", "kitchenStatus", "QUEUED",
+                "subtotalPaise", toPaise(subtotal), "taxPaise", toPaise(taxTotal),
+                "totalPaise", toPaise(grandTotal), "createdAt", createdAt.toString()));
+
+        for (CalculatedLine line : lines) insertOrderLine(orderId, hotel.getId(), line);
+        return new OrderCreatedResponse(orderId, orderNumber, trackingToken, "QUEUED",
+                toPaise(subtotal), toPaise(taxTotal), toPaise(grandTotal), createdAt);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderStatusResponse orderStatus(String orderId, String trackingToken) {
+        String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
+        CustomerOrder order = findCustomerOrder(hotelId, orderId);
+        String status = "CANCELLED".equals(order.orderStatus()) ? "CANCELLED" : order.kitchenStatus();
+        List<OrderItemResponse> items = jdbc.query("""
+                SELECT id, menu_item_id, name_snapshot, price_snapshot, quantity, customer_note,
+                       line_total
+                  FROM order_item
+                 WHERE hotel_id = ? AND order_id = ?
+                 ORDER BY id
+                """, (rs, row) -> new OrderItemResponse(rs.getString("id"), rs.getString("menu_item_id"),
+                rs.getString("name_snapshot"), toPaise(rs.getBigDecimal("price_snapshot")),
+                rs.getInt("quantity"), rs.getString("customer_note"),
+                toPaise(rs.getBigDecimal("line_total"))), hotelId, orderId);
+        return new OrderStatusResponse(order.id(), order.orderNumber(), status, order.kitchenStatus(), items,
+                toPaise(order.subtotal()), toPaise(order.taxTotal()), toPaise(order.total()),
+                order.createdAt(), order.updatedAt());
+    }
+
+    private Hotel activeHotel(String hotelCode) {
+        if (hotelCode == null || hotelCode.isBlank() || hotelCode.length() > 64) throw notFound();
+        return hotels.findByIdAndStatus(hotelCode, "ACTIVE").orElseThrow(CustomerPublicApiService::notFound);
+    }
+
+    private Map<String, MenuItem> lockSellableItems(String hotelId, Collection<String> itemIds) {
+        if (itemIds.isEmpty()) return Map.of();
+        String placeholders = String.join(",", java.util.Collections.nCopies(itemIds.size(), "?"));
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(hotelId);
+        parameters.addAll(itemIds);
+        List<MenuItem> rows = jdbc.query("""
+                SELECT i.id, i.category_id, i.name, i.price, i.available, i.discount_percent,
+                       i.cgst_rate, i.sgst_rate, i.vat_rate
+                  FROM menu_item i
+                  JOIN menu_category c ON c.hotel_id = i.hotel_id AND c.id = i.category_id
+                 WHERE i.hotel_id = ? AND i.id IN (%s) AND i.active = TRUE AND c.active = TRUE
+                 ORDER BY i.id
+                 FOR UPDATE OF i, c
+                """.formatted(placeholders), (rs, row) -> new MenuItem(rs.getString("id"),
+                rs.getString("category_id"), rs.getString("name"), rs.getBigDecimal("price"),
+                rs.getBoolean("available"), false, null, rs.getBigDecimal("cgst_rate"),
+                rs.getBigDecimal("sgst_rate"), rs.getBigDecimal("vat_rate"),
+                rs.getBigDecimal("discount_percent")), parameters.toArray());
+        Map<String, MenuItem> byId = new HashMap<>();
+        rows.forEach(item -> byId.put(item.id(), item));
+        return byId;
+    }
+
+    private ExistingOrder findByIdempotency(String hotelId, String tableId, String keyHash) {
+        List<ExistingOrder> rows = jdbc.query("""
+                SELECT id, order_number, created_at, subtotal, tax_total, grand_total,
+                       tracking_token_hash, idempotency_request_hash
+                  FROM pos_order
+                 WHERE hotel_id = ? AND table_id = ? AND idempotency_key_hash = ?
+                   AND order_source = 'QR_CUSTOMER'
+                """, (rs, row) -> new ExistingOrder(rs.getString("id"), rs.getString("order_number"),
+                rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("subtotal"),
+                rs.getBigDecimal("tax_total"), rs.getBigDecimal("grand_total"),
+                rs.getString("tracking_token_hash"), rs.getString("idempotency_request_hash")),
+                hotelId, tableId, keyHash);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    private CustomerOrder findCustomerOrder(String hotelId, String orderId) {
+        List<CustomerOrder> rows = jdbc.query("""
+                SELECT id, order_number, status, kitchen_status, subtotal, tax_total, grand_total,
+                       tracking_token_hash, created_at, updated_at
+                  FROM pos_order
+                 WHERE id = ? AND hotel_id = ? AND order_source = 'QR_CUSTOMER'
+                """, (rs, row) -> new CustomerOrder(rs.getString("id"), rs.getString("order_number"),
+                rs.getString("status"), rs.getString("kitchen_status"), rs.getBigDecimal("subtotal"),
+                rs.getBigDecimal("tax_total"), rs.getBigDecimal("grand_total"),
+                rs.getString("tracking_token_hash"), rs.getTimestamp("created_at").toInstant(),
+                rs.getTimestamp("updated_at").toInstant()), orderId, hotelId);
+        return rows.stream().findFirst().orElseThrow(CustomerPublicApiService::notFound);
+    }
+
+    private void insertOrderLine(String orderId, String hotelId, CalculatedLine line) {
+        jdbc.update("""
+                INSERT INTO order_item
+                  (id, hotel_id, order_id, menu_item_id, name_snapshot, price_snapshot, quantity,
+                   discount_amount, tax_cgst, tax_sgst, tax_vat, line_total, created_at,
+                   customer_note, addons)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, '[]'::jsonb)
+                """, ids.nextOrderItemId(orderId), hotelId, orderId, line.item().id(), line.item().name(),
+                line.item().price(), line.quantity(), line.discount(), line.cgst(), line.sgst(), line.vat(),
+                line.total(), clean(line.notes()));
+    }
+
+    private void enqueue(String hotelId, String orderId, String eventType, Map<String, ?> payload) {
+        try {
+            jdbc.update("""
+                    INSERT INTO outbox_events
+                      (event_id, hotel_id, aggregate_type, aggregate_id, event_type, payload,
+                       state, attempts, next_attempt_at, created_at, updated_at)
+                    VALUES (?, ?, 'Order', ?, ?, ?::jsonb, 'PENDING', 0,
+                            clock_timestamp(), clock_timestamp(), clock_timestamp())
+                    """, java.util.UUID.randomUUID(), hotelId, orderId, eventType,
+                    objectMapper.writeValueAsString(payload));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalArgumentException("Customer order event could not be serialized", exception);
+        }
+    }
+
+    private static CalculatedLine calculate(MenuItem item, int quantity, String notes) {
+        BigDecimal gross = money(item.price().multiply(BigDecimal.valueOf(quantity)));
+        BigDecimal discount = percent(gross, item.discountPercent());
+        BigDecimal taxable = gross.subtract(discount);
+        BigDecimal cgst = percent(taxable, item.cgstRate());
+        BigDecimal sgst = percent(taxable, item.sgstRate());
+        BigDecimal vat = percent(taxable, item.vatRate());
+        BigDecimal total = money(taxable.add(cgst).add(sgst).add(vat));
+        return new CalculatedLine(item, quantity, clean(notes), gross, discount, cgst, sgst, vat,
+                cgst.add(sgst).add(vat), total);
+    }
+
+    private static BigDecimal percent(BigDecimal amount, BigDecimal rate) {
+        return amount.multiply(rate).divide(ONE_HUNDRED, 2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal money(BigDecimal amount) {
+        return amount.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private void validateCreateRequest(String key, CreateOrderRequest request) {
+        if (key == null || key.isBlank() || key.length() > 255
+                || key.chars().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Idempotency-Key header is required");
+        }
+        if (request == null || request.items() == null || request.items().isEmpty() || request.items().size() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Order must contain between 1 and 100 item lines");
+        }
+        for (OrderLineRequest item : request.items()) {
+            if (item == null || item.menuItemId() == null || item.menuItemId().isBlank()
+                    || item.menuItemId().length() > 96 || item.quantity() < 1 || item.quantity() > 999
+                    || item.notes() != null && item.notes().length() > 500) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid customer order item");
+            }
+        }
+        if (request.customerName() != null && request.customerName().length() > 120
+                || request.customerPhone() != null && request.customerPhone().length() > 32) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer details exceed supported length");
+        }
+    }
+
+    private String hashRequest(CreateOrderRequest request) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(objectMapper.writeValueAsBytes(request)));
+        } catch (JsonProcessingException | NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("Customer order request could not be fingerprinted", exception);
+        }
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    }
+
+    private static long toPaise(BigDecimal amount) {
+        return amount.movePointRight(2).setScale(0, RoundingMode.UNNECESSARY).longValueExact();
+    }
+
+    private static String clean(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static ResponseStatusException notFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer QR resource not found");
+    }
+
+    private record MenuCategory(String id, String name) { }
+    private record MenuItem(String id, String categoryId, String name, BigDecimal price, boolean available,
+            boolean vegetarian, String description, BigDecimal cgstRate, BigDecimal sgstRate,
+            BigDecimal vatRate, BigDecimal discountPercent) {
+        private MenuItem(String id, String categoryId, String name, BigDecimal price, boolean available,
+                boolean vegetarian, String description, BigDecimal cgstRate, BigDecimal sgstRate) {
+            this(id, categoryId, name, price, available, vegetarian, description, cgstRate, sgstRate,
+                    BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+    }
+    private record CalculatedLine(MenuItem item, int quantity, String notes, BigDecimal gross,
+            BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal tax,
+            BigDecimal total) { }
+    private record ExistingOrder(String id, String orderNumber, Instant createdAt, BigDecimal subtotal,
+            BigDecimal taxTotal, BigDecimal total, String trackingTokenHash, String requestHash) { }
+    private record CustomerOrder(String id, String orderNumber, String orderStatus, String kitchenStatus,
+            BigDecimal subtotal, BigDecimal taxTotal, BigDecimal total, String trackingTokenHash,
+            Instant createdAt, Instant updatedAt) { }
+
+    public record MenuResponse(String hotelName, String hotelCode, String tableCode, String tableLabel,
+            List<CategoryResponse> categories, List<MenuItemResponse> items) { }
+    public record CategoryResponse(String id, String name) { }
+    public record MenuItemResponse(String id, String categoryId, String name, long pricePaise,
+            BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description) { }
+    public record CreateOrderRequest(
+            @NotEmpty @Size(max = 100) List<@NotNull @Valid OrderLineRequest> items,
+            @Size(max = 120) String customerName,
+            @Size(max = 32) @Pattern(regexp = "[0-9+(). -]{5,32}") String customerPhone) { }
+    public record OrderLineRequest(
+            @NotBlank @Size(max = 96) @Pattern(regexp = "[A-Za-z0-9_-]+") String menuItemId,
+            @Min(1) @Max(999) int quantity,
+            @Size(max = 500) String notes,
+            List<Object> addons) { }
+    public record OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
+            String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt) { }
+    public record OrderItemResponse(String id, String menuItemId, String name, long pricePaise,
+            int quantity, String notes, long lineTotalPaise) { }
+    public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+            List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
+            Instant createdAt, Instant updatedAt) { }
+}
