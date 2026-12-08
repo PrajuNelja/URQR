@@ -2,6 +2,7 @@ package com.nelja.urqr.kitchen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,11 +13,13 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.server.ResponseStatusException;
 
 class KitchenControllerTest {
 
@@ -64,6 +67,20 @@ class KitchenControllerTest {
 
         assertSame(ticket, result);
         verify(kitchen).updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.PREPARING);
+    }
+
+    @Test
+    void updatePropagatesConflictForConcurrentOrCancelledTransition() {
+        ResponseStatusException conflict = new ResponseStatusException(HttpStatus.CONFLICT,
+                "Kitchen status changed before this update");
+        when(kitchen.updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.READY)).thenThrow(conflict);
+
+        ResponseStatusException actual = assertThrows(ResponseStatusException.class,
+                () -> controller.updateStatus(jwt, "order-1", new UpdateKitchenStatusRequest(KitchenStatus.READY)));
+
+        assertSame(conflict, actual);
+        assertEquals(HttpStatus.CONFLICT, actual.getStatusCode());
+        verify(kitchen).updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.READY);
     }
 
     @Test
