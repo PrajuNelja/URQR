@@ -11,7 +11,8 @@ export interface KitchenBannersProps {
 }
 
 /**
- * Top banner slots styled with `theme.css` status tokens & explicit px dimensions.
+ * Top banner slots styled to match KDS Pure Linen/Ivory cards (`theme.css` tokens,
+ * clean left status accent, balanced typography hierarchy, and compact action buttons).
  */
 export function KitchenBanners({
   isOffline = false,
@@ -26,21 +27,25 @@ export function KitchenBanners({
   }
 
   return (
-    <div className="flex flex-col gap-[12px]" data-testid="kitchen-banners">
+    <div className="flex flex-col gap-[12px] shrink-0" data-testid="kitchen-banners">
       {(isOffline || isReconnecting) && (
         <div
           role="status"
           aria-live="polite"
           data-testid="kitchen-connection-banner"
-          className="flex items-center justify-between gap-[12px] px-[16px] py-[12px] border bg-[var(--color-warning-bg)] border-[var(--color-warning)]/40 text-[var(--color-warning-text)] rounded-[var(--radius-xl,12px)]"
+          className="flex items-center justify-between gap-[16px] px-[16px] py-[12px] rounded-[var(--radius-xl,12px)] bg-[var(--color-warning-bg)] border border-[var(--color-warning)]/40 border-l-4 border-l-[var(--color-warning)] text-[var(--color-warning-text)] shadow-[var(--shadow-sm)]"
         >
-          <div className="flex items-center gap-[12px]">
-            <WifiSignalIcon className="w-[20px] h-[20px]" />
-            <span className="text-[14px] font-bold">
-              {isOffline
-                ? "Offline mode — kitchen updates will sync automatically once reconnected."
-                : "Reconnecting to live kitchen feed..."}
+          <div className="flex items-center gap-[12px] min-w-0">
+            <span className="w-[32px] h-[32px] rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-warning)]/30 text-[var(--color-warning-text)] inline-flex items-center justify-center shrink-0">
+              <WifiSignalIcon className="w-[16px] h-[16px]" />
             </span>
+            <div className="flex flex-col gap-[2px] min-w-0">
+              <span className="text-[13px] font-bold leading-[18px]">
+                {isOffline
+                  ? "Offline mode — kitchen updates will sync automatically once reconnected."
+                  : "Reconnecting to live kitchen feed..."}
+              </span>
+            </div>
           </div>
         </div>
       )}
@@ -50,25 +55,28 @@ export function KitchenBanners({
           role="alert"
           aria-live="assertive"
           data-testid="kitchen-cancelled-alert"
-          className="flex flex-wrap items-center justify-between gap-[12px] px-[16px] py-[12px] border-2 bg-[var(--color-error-bg)] border-[var(--color-error)] text-[var(--color-error)] rounded-[var(--radius-xl,12px)]"
+          className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-[16px] px-[16px] py-[12px] rounded-[var(--radius-xl,12px)] bg-[var(--color-error-bg)] border border-[var(--color-error)]/45 border-l-4 border-l-[var(--color-error)] text-[var(--color-text)] shadow-[var(--shadow-sm)]"
         >
-          <div className="flex items-center gap-[12px]">
-            <span className="w-[36px] h-[36px] rounded-full bg-[var(--color-error)] text-[var(--color-on-primary)] inline-flex items-center justify-center shrink-0">
-              <AlertTriangleIcon className="w-[18px] h-[18px]" />
+          <div className="flex items-center gap-[12px] min-w-0 flex-1">
+            <span className="w-[32px] h-[32px] rounded-[8px] bg-[var(--color-error)] text-[var(--color-on-primary)] inline-flex items-center justify-center shrink-0">
+              <AlertTriangleIcon className="w-[16px] h-[16px]" />
             </span>
-            <div className="flex flex-col gap-[2px] text-[14px]">
+            <div className="flex flex-col gap-[3px] min-w-0">
               <div className="flex flex-wrap items-center gap-[8px]">
-                <span className="font-bold">
+                <span className="text-[14px] font-bold leading-[20px] text-[var(--color-error)]">
                   Order #{cancelledAlert.orderNumber} cancelled mid-prep.
                 </span>
-                <span className="px-[8px] py-[2px] rounded-full bg-[var(--color-error)] text-[var(--color-on-primary)] font-mono text-[11px] font-semibold uppercase">
+                <span className="inline-flex items-center px-[8px] py-[2px] rounded-full bg-[var(--color-error)] text-[var(--color-on-primary)] font-mono text-[10px] leading-[14px] font-semibold tracking-wide uppercase shrink-0">
                   P0 · STOP PREP
                 </span>
               </div>
               {cancelledAlert.reason ? (
-                <span className="text-[12px] font-bold text-[var(--color-error)]">
+                <p className="text-[12px] leading-[16px] text-[var(--color-text-secondary)]">
+                  <span className="font-semibold text-[var(--color-error)]">
+                    Reason:
+                  </span>{" "}
                   {cancelledAlert.reason}
-                </span>
+                </p>
               ) : null}
             </div>
           </div>
@@ -77,9 +85,9 @@ export function KitchenBanners({
             <button
               type="button"
               onClick={onDismissCancelledAlert}
-              className="min-h-[44px] px-[16px] py-[8px] text-[13px] font-bold bg-[var(--color-error)] text-[var(--color-on-primary)] hover:opacity-90 rounded-[var(--radius-btn,8px)] inline-flex items-center gap-[6px] transition-opacity cursor-pointer"
+              className="h-[34px] px-[12px] py-0 text-[12px] leading-none font-bold bg-[var(--color-error)] text-[var(--color-on-primary)] hover:opacity-90 rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[6px] shadow-[var(--shadow-sm)] active:scale-[0.98] transition-all cursor-pointer shrink-0"
             >
-              <CheckIcon className="w-[16px] h-[16px]" />
+              <CheckIcon className="w-[14px] h-[14px]" />
               <span>Acknowledge &amp; Discard</span>
             </button>
           )}
@@ -90,14 +98,21 @@ export function KitchenBanners({
         <div
           role="alert"
           data-testid="kitchen-error-banner"
-          className="flex flex-wrap items-center justify-between gap-[12px] px-[16px] py-[12px] text-[14px] font-bold border bg-[var(--color-error-bg)] border-[var(--color-error)]/50 text-[var(--color-error)] rounded-[var(--radius-xl,12px)]"
+          className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-[16px] px-[16px] py-[12px] rounded-[var(--radius-xl,12px)] bg-[var(--color-error-bg)] border border-[var(--color-error)]/45 border-l-4 border-l-[var(--color-error)] text-[var(--color-error)] shadow-[var(--shadow-sm)]"
         >
-          <span>{errorMessage}</span>
+          <div className="flex items-center gap-[12px] min-w-0 flex-1">
+            <span className="w-[32px] h-[32px] rounded-[8px] bg-[var(--color-surface)] border border-[var(--color-error)]/30 text-[var(--color-error)] inline-flex items-center justify-center shrink-0">
+              <AlertTriangleIcon className="w-[16px] h-[16px]" />
+            </span>
+            <span className="text-[13px] font-bold leading-[18px]">
+              {errorMessage}
+            </span>
+          </div>
           {onDismissError && (
             <button
               type="button"
               onClick={onDismissError}
-              className="h-[36px] px-[14px] text-[13px] font-bold border border-[var(--color-error)] bg-[var(--color-surface)] text-[var(--color-error)] rounded-[var(--radius-btn,8px)] hover:bg-[var(--color-error-bg)] transition-colors cursor-pointer"
+              className="h-[32px] px-[12px] py-0 text-[12px] leading-none font-bold border border-[var(--color-error)]/50 bg-[var(--color-surface)] text-[var(--color-error)] rounded-[var(--radius-btn,8px)] hover:bg-[var(--color-error-bg)] transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center"
             >
               Dismiss
             </button>

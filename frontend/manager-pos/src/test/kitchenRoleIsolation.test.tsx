@@ -4,6 +4,7 @@ import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Outlet } from "@tanstack/react-router";
+import { KitchenOrderTicketSchema } from "@urqr/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationProvider } from "../components/Notification/NotificationProvider";
 
@@ -158,7 +159,7 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
     }
   }, 15000);
 
-  it("isolates COOK and ROLE_COOK away from /, /login, /pos/billing, /pos/dashboard, and /pos/menu to /kitchen", async () => {
+  it("isolates COOK and ROLE_COOK away from /, /login, /pos, /dashboard, /pos/billing, /pos/dashboard, and /pos/menu to /kitchen", async () => {
     for (const role of ["COOK", "ROLE_COOK"]) {
       const cookAuth = {
         accessToken: "cook-jwt",
@@ -169,6 +170,8 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
       for (const restrictedPath of [
         "/",
         "/login",
+        "/pos",
+        "/dashboard",
         "/pos/billing",
         "/pos/dashboard",
         "/pos/menu",
@@ -190,58 +193,70 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
   }, 30000);
 
   it("auto-redirects COOK and ROLE_COOK to /kitchen on login in ManagerLogin even when redirect points to /pos/*", async () => {
+    const claimVariants = [
+      (role: string) => ({
+        sub: "cook-01",
+        tenant_id: "HTLGRA0001",
+        role,
+        exp: 1900000000,
+        username: "chef_01",
+      }),
+      (role: string) => ({
+        sub: "chef_01",
+        uid: "COOKGRA01",
+        hotel_id: "HTLGRA0001",
+        roles: [role],
+        token_type: "access",
+        exp: 1900000000,
+      }),
+    ];
+
     for (const role of ["COOK", "ROLE_COOK"]) {
-      vi.resetModules();
-      vi.doUnmock("../pages/Table_Management/Components/ManagerLogin");
-      const mockNavigate = vi.fn();
-      const payload = btoa(
-        JSON.stringify({
-          sub: "cook-01",
-          tenant_id: "HTLGRA0001",
-          role,
-          exp: 1900000000,
-          username: "chef_01",
-        }),
-      );
-      const mockPost = vi.fn().mockResolvedValueOnce({
-        data: {
-          accessToken: `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${payload}.sig`,
-          tokenType: "Bearer",
-        },
-      });
+      for (const buildClaims of claimVariants) {
+        vi.resetModules();
+        vi.doUnmock("../pages/Table_Management/Components/ManagerLogin");
+        const mockNavigate = vi.fn();
+        const payload = btoa(JSON.stringify(buildClaims(role)));
+        const mockPost = vi.fn().mockResolvedValueOnce({
+          data: {
+            accessToken: `eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.${payload}.sig`,
+            tokenType: "Bearer",
+          },
+        });
 
-      vi.doMock("@tanstack/react-router", () => ({
-        useNavigate: () => mockNavigate,
-        useSearch: () => ({ redirect: "/pos/billing" }),
-      }));
-      vi.doMock("../lib/apiClient", () => ({
-        apiClient: {
-          get: vi.fn().mockResolvedValue({ data: { matched: false } }),
-          post: mockPost,
-        },
-      }));
+        vi.doMock("@tanstack/react-router", () => ({
+          useNavigate: () => mockNavigate,
+          useSearch: () => ({ redirect: "/pos/billing" }),
+        }));
+        vi.doMock("../lib/apiClient", () => ({
+          apiClient: {
+            get: vi.fn().mockResolvedValue({ data: { matched: false } }),
+            post: mockPost,
+          },
+        }));
 
-      const { default: ManagerLogin } = await import(
-        "../pages/Table_Management/Components/ManagerLogin"
-      );
+        const { default: ManagerLogin } = await import(
+          "../pages/Table_Management/Components/ManagerLogin"
+        );
 
-      const { container } = render(<ManagerLogin />);
-      const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
-      const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
+        const { container } = render(<ManagerLogin />);
+        const usernameInput = container.querySelector('input[name="username"]') as HTMLInputElement;
+        const passwordInput = container.querySelector('input[name="password"]') as HTMLInputElement;
 
-      fireEvent.change(usernameInput, { target: { value: "chef_01" } });
-      fireEvent.change(passwordInput, { target: { value: "password123" } });
-      fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
+        fireEvent.change(usernameInput, { target: { value: "chef_01" } });
+        fireEvent.change(passwordInput, { target: { value: "password123" } });
+        fireEvent.click(screen.getByRole("button", { name: /^Sign In$/i }));
 
-      await waitFor(
-        () => {
-          expect(mockNavigate).toHaveBeenCalledWith({ to: "/kitchen" });
-        },
-        { timeout: 3000 },
-      );
-      cleanup();
+        await waitFor(
+          () => {
+            expect(mockNavigate).toHaveBeenCalledWith({ to: "/kitchen" });
+          },
+          { timeout: 3000 },
+        );
+        cleanup();
+      }
     }
-  }, 15000);
+  }, 20000);
 
   it("enforces PosSidebar role guards and Alt+1..4 navigation shortcuts for COOK, MANAGER, and CASHIER", async () => {
     vi.resetModules();
@@ -293,6 +308,9 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
     fireEvent.keyDown(window, { key: "b", altKey: true });
     fireEvent.keyDown(window, { key: "d", altKey: true });
     fireEvent.keyDown(window, { key: "m", altKey: true });
+    fireEvent.keyDown(window, { key: "1", altKey: true });
+    fireEvent.keyDown(window, { key: "2", altKey: true });
+    fireEvent.keyDown(window, { key: "3", altKey: true });
     expect(mockNavigate).not.toHaveBeenCalled();
 
     fireEvent.keyDown(window, { key: "4", altKey: true });
@@ -348,5 +366,47 @@ describe("Phase 2 Day 1: /kitchen Route & COOK Role Isolation", () => {
     fireEvent.keyDown(window, { key: "3", altKey: true });
     fireEvent.keyDown(window, { key: "4", altKey: true });
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("aligns KitchenOrderTicketSchema with backend KitchenOrderTicketDto and nullable optional item fields", () => {
+    const backendMinimalDto = {
+      id: "ORDGRA202612080001",
+      orderNumber: "ORD-20261208-0001",
+      items: [{ name: "Masala Dosa", quantity: 2 }],
+      notes: null,
+      kitchenStatus: "QUEUED",
+      createdAt: "2026-12-08T05:30:00Z",
+      kitchenUpdatedAt: null,
+    };
+
+    expect(KitchenOrderTicketSchema.parse(backendMinimalDto)).toEqual(backendMinimalDto);
+
+    const nullableOptionalDto = {
+      ...backendMinimalDto,
+      urgent: null,
+      items: [
+        {
+          id: null,
+          menuItemId: null,
+          name: "Masala Dosa",
+          quantity: 2,
+          notes: null,
+          addons: null,
+        },
+      ],
+    };
+
+    expect(KitchenOrderTicketSchema.parse(nullableOptionalDto)).toEqual({
+      ...backendMinimalDto,
+      items: [
+        {
+          menuItemId: null,
+          name: "Masala Dosa",
+          quantity: 2,
+          notes: null,
+          addons: null,
+        },
+      ],
+    });
   });
 });

@@ -1,17 +1,27 @@
 {
-  "timestamp": "2026-12-07T14:16:26.000Z",
+  "timestamp": "2026-12-08T07:15:00.000Z",
   "environment": "Production Preview (http://localhost:4173) + Live Backend (127.0.0.1:8080)",
   "status": "PASSED",
-  "assignee": "Bharath | QA Automation, k6 Load & urqr-bridge Lead (executed on Manjunatha-S)",
-  "baselineCommit": "e2b1f0e",
+  "assignee": "Manjunatha S (@Manjunatha-S) | Playwright E2E, Lighthouse & Prod Gate Lead",
+  "baselineCommit": "e315660",
+  "phase2KitchenVerification": {
+    "spec": "tests/kitchen-e2e.spec.ts",
+    "workers": 1,
+    "cases": 4,
+    "executions": 8,
+    "passed": 8,
+    "failed": 0,
+    "projects": ["POS-Counter-1366x768", "POS-Desktop-1920x1080"],
+    "cookUser": "qa_cook_day13@urqr.test"
+  },
   "summary": {
-    "total": 38,
-    "passed": 38,
+    "total": 46,
+    "passed": 46,
     "failed": 0,
     "skipped": 0,
     "projects": {
-      "POS-Counter-1366x768": { "passed": 19, "failed": 0 },
-      "POS-Desktop-1920x1080": { "passed": 19, "failed": 0 }
+      "POS-Counter-1366x768": { "passed": 23, "failed": 0 },
+      "POS-Desktop-1920x1080": { "passed": 23, "failed": 0 }
     },
     "bridgeGoTests": "passed (github.com/nelja/urqr-bridge, printer, ws)"
   },
@@ -67,6 +77,12 @@
     {
       "spec": "tests/day10-offline-mode.spec.ts",
       "cases": 1,
+      "POS-Counter-1366x768": "PASS",
+      "POS-Desktop-1920x1080": "PASS"
+    },
+    {
+      "spec": "tests/kitchen-e2e.spec.ts",
+      "cases": 4,
       "POS-Counter-1366x768": "PASS",
       "POS-Desktop-1920x1080": "PASS"
     }

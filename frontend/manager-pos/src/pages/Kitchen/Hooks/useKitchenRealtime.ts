@@ -258,6 +258,9 @@ export function useKitchenRealtime({
       kitchenSub.subscribe();
     }
 
+    const normalizedRole = useAuthStore.getState().user?.role?.trim().toUpperCase();
+    const isCookOnly = normalizedRole === "COOK" || normalizedRole === "ROLE_COOK";
+
     let createdOrdersSub = false;
     let ordersSub: KitchenChannelSubscription | null = null;
     const handleOrdersPublication = (ctx: PublicationContext) => {
@@ -274,11 +277,14 @@ export function useKitchenRealtime({
       if (ordersSub.state !== "subscribed" && ordersSub.state !== "subscribing") {
         ordersSub.subscribe();
       }
-    } else {
+    } else if (!isCookOnly) {
       ordersSub = centrifugoClient.subscribeToOrders(
         ordersChannel,
       ) as unknown as KitchenChannelSubscription;
       ordersSub.on("publication", handleOrdersPublication);
+      centrifugoClient.connect();
+    } else {
+      // COOK accounts receive only kitchenSubscriptionToken (orders token is null by backend design).
       centrifugoClient.connect();
     }
 

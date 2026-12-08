@@ -36,3 +36,26 @@ This document summarizes the accessibility fixes applied across the 4 Manager PO
 - **`/pos/dashboard`** (authenticated CDP `:4173`): **Perf `99` | A11y `100` | BP `96` | SEO `91`** (`FCP 0.1 s`, `LCP 0.2 s`, `TBT 100 ms`, `CLS 0.001`)
 - **`/pos/menu`** (authenticated CDP `:4173`): **Perf `94` | A11y `100` | BP `96` | SEO `91`** (`FCP 0.1 s`, `LCP 0.2 s`, `TBT 190 ms`, `CLS 0.001`)
 - **`1366x768` & `1920x1080` Screenshots:** Captured across all 4 routes with `0` horizontal overflow, `0` console errors, `0` HTTP `>= 400` errors, and active Service Worker.
+
+---
+
+## Phase 2 Final Closeout 5-Route Re-Audit on `:4173` Preview (`e315660`)
+- **Auditor:** Manjunatha S (`@Manjunatha-S`) · **Date:** `2026-12-08` · **Tool:** `lighthouse 12.8.2` (`--preset=desktop`, Incognito CDP on `http://localhost:4173`)
+
+| Route | Perf | A11y | BP | SEO | FCP | LCP | TBT | CLS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `/login` | `98` | `100` | `96` | `91` | `0.8 s` | `1.0 s` | `80 ms` | `0` |
+| `/pos/billing` | `98` | `96` | `96` | `91` | `0.2 s` | `0.7 s` | `100 ms` | `0` |
+| `/pos/dashboard` | `100` | `98` | `96` | `91` | `0.2 s` | `0.4 s` | `30 ms` | `0` |
+| `/pos/menu` | `95` | `100` | `96` | `91` | `0.2 s` | `0.5 s` | `170 ms` | `0.002` |
+| `/kitchen` | `92` | `100` | `96` | `91` | `0.2 s` | `1.4 s` | `150 ms` | `0` |
+
+### Gate Notes & Observations
+- **Performance (`>= 90`) & Best Practices (`>= 95`):** All 5 routes PASS (`Perf 92–100`, `BP 96`).
+- **Accessibility (`100`):** `/login`, `/pos/menu`, and `/kitchen` achieved `100` A11y.
+  - `/pos/billing` (`96` A11y): `color-contrast` flag on a foreground/background pair (frontend locked during freeze; noted for UI polish).
+  - `/pos/dashboard` (`98` A11y): `heading-order` flag for non-sequential heading level (frontend locked during freeze; noted for UI polish).
+- **Prod Health & Realtime Channel Isolation (`:8080` + `:8000`):**
+  - `node scripts/health-preflight.js` PASS (`liveness: UP`, `readiness: UP`).
+  - `/api/v1/realtime/token` for `COOK` (`qa_cook_day13@urqr.test`) returns `kitchenChannel: hotel:a0000000-0000-0000-0000-000000000001:kitchen` only (`subscriptionToken: null`, `catalogSubscriptionToken: null`).
+  - Note: `PosLayout` background hooks still trigger an expected RBAC `403` on non-kitchen endpoints when `COOK` is logged in; `/api/v1/kitchen/orders` succeeds with `200`.

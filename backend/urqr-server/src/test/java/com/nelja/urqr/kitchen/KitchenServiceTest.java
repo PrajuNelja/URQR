@@ -11,7 +11,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import com.nelja.urqr.auth.audit.AuditService;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -64,7 +66,8 @@ class KitchenServiceTest {
 
         assertEquals(2, tickets.size());
         assertEquals("order-1", tickets.get(0).id());
-        assertEquals(List.of(new KitchenOrderItemDto("Soup", 1), new KitchenOrderItemDto("Bread", 2)),
+        assertEquals(List.of(new KitchenOrderItemDto("item-Soup", "Soup", 1),
+                        new KitchenOrderItemDto("item-Bread", "Bread", 2)),
                 tickets.get(0).items());
         assertEquals(KitchenStatus.PREPARING, tickets.get(1).kitchenStatus());
         assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
@@ -82,6 +85,31 @@ class KitchenServiceTest {
 
         assertTrue(tickets.isEmpty());
         assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
+    }
+
+    @Test
+    void itemDtoSupportsStableIdNotesAndAddons() throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+
+        JsonNode withId = mapper.readTree(mapper.writeValueAsBytes(new KitchenOrderItemDto("item-1", "Soup", 1)));
+        assertEquals("item-1", withId.get("id").asText());
+        assertEquals("Soup", withId.get("name").asText());
+        assertEquals(1, withId.get("quantity").asInt());
+        assertTrue(withId.has("notes"));
+        assertTrue(withId.get("notes").isNull());
+        assertTrue(withId.has("addons"));
+        assertTrue(withId.get("addons").isNull());
+
+        JsonNode enriched = mapper.readTree(mapper.writeValueAsBytes(
+                new KitchenOrderItemDto("item-1", "Soup", 1, "No spice", List.of("Extra chutney"))));
+        assertEquals("No spice", enriched.get("notes").asText());
+        assertEquals(1, enriched.get("addons").size());
+        assertEquals("Extra chutney", enriched.get("addons").get(0).asText());
+
+        JsonNode withoutId = mapper.readTree(mapper.writeValueAsBytes(new KitchenOrderItemDto("Soup", 1)));
+        assertFalse(withoutId.has("id"));
+        assertTrue(withoutId.get("notes").isNull());
+        assertTrue(withoutId.get("addons").isNull());
     }
 
     @Test
@@ -124,15 +152,37 @@ class KitchenServiceTest {
     }
 
     @Test
-    void updateRejectsCancelledAndUnknownOrdersWithoutWritingEvents() {
+    void updateRejectsMidPrepCancellationWithConflictAndNoEvent() {
         jdbc.lockedOrders.add(new LockedOrderRow(HOTEL_A, "cancelled-order", "ORD-C", "CANCELLED", "PREPARING"));
         ResponseStatusException cancelled = assertThrows(ResponseStatusException.class,
                 () -> service.updateStatus(HOTEL_A, USER_ID, "cancelled-order", KitchenStatus.READY));
         assertEquals(HttpStatus.CONFLICT, cancelled.getStatusCode());
+        assertTrue(jdbc.lastLockSql.contains("FOR UPDATE"));
+        assertTrue(jdbc.updates.isEmpty());
+        verifyNoInteractions(audit);
+    }
 
+    @Test
+    void updateReturnsNotFoundForUnknownOrderWithoutWrites() {
         ResponseStatusException missing = assertThrows(ResponseStatusException.class,
                 () -> service.updateStatus(HOTEL_A, USER_ID, "missing-order", KitchenStatus.PREPARING));
         assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
+        assertTrue(jdbc.updates.isEmpty());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void updateRejectsStaleConcurrentTransitionAfterLockingLatestStatus() {
+        jdbc.lockedOrders.add(new LockedOrderRow(HOTEL_A, ORDER_ID, "ORD-A", "OPEN", "PREPARING"));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.updateStatus(HOTEL_A, USER_ID, ORDER_ID, KitchenStatus.PREPARING));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertTrue(jdbc.lastLockSql.contains("WHERE id = ? AND hotel_id = ?"));
+        assertTrue(jdbc.lastLockSql.contains("FOR UPDATE"));
+        assertEquals(ORDER_ID, jdbc.lastLockArgs[0]);
+        assertEquals(HOTEL_A, jdbc.lastLockArgs[1]);
         assertTrue(jdbc.updates.isEmpty());
         verifyNoInteractions(audit);
     }
@@ -176,13 +226,14 @@ class KitchenServiceTest {
     static TicketRow row(String hotelId, String orderId, String orderNumber, KitchenStatus status,
             String itemName, int quantity) {
         return new TicketRow(hotelId, orderId, orderNumber, status.name(), CREATED_AT,
-                CREATED_AT.plusSeconds(1), null, itemName, quantity);
+                CREATED_AT.plusSeconds(1), null, itemName == null ? null : "item-" + itemName,
+                itemName, quantity);
     }
 
     record LockedOrderRow(String hotelId, String id, String orderNumber, String orderStatus, String kitchenStatus) { }
 
     record TicketRow(String hotelId, String id, String orderNumber, String kitchenStatus, Instant createdAt,
-            Instant kitchenUpdatedAt, String notes, String itemName, int quantity) { }
+            Instant kitchenUpdatedAt, String notes, String itemId, String itemName, int quantity) { }
 
     record UpdateCall(String sql, Object[] args) { }
 
@@ -254,15 +305,16 @@ class KitchenServiceTest {
         private static CachedRowSet resultSet(List<TicketRow> rows) throws SQLException {
             CachedRowSet result = RowSetProvider.newFactory().createCachedRowSet();
             RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
-            metadata.setColumnCount(8);
+            metadata.setColumnCount(9);
             setColumn(metadata, 1, "id", Types.VARCHAR);
             setColumn(metadata, 2, "order_number", Types.VARCHAR);
             setColumn(metadata, 3, "kitchen_status", Types.VARCHAR);
             setColumn(metadata, 4, "created_at", Types.TIMESTAMP);
             setColumn(metadata, 5, "kitchen_updated_at", Types.TIMESTAMP);
             setColumn(metadata, 6, "notes", Types.VARCHAR);
-            setColumn(metadata, 7, "name_snapshot", Types.VARCHAR);
-            setColumn(metadata, 8, "quantity", Types.INTEGER);
+            setColumn(metadata, 7, "item_id", Types.VARCHAR);
+            setColumn(metadata, 8, "name_snapshot", Types.VARCHAR);
+            setColumn(metadata, 9, "quantity", Types.INTEGER);
             result.setMetaData(metadata);
             for (TicketRow row : rows) {
                 result.moveToInsertRow();
@@ -274,9 +326,11 @@ class KitchenServiceTest {
                 else result.updateTimestamp(5, Timestamp.from(row.kitchenUpdatedAt()));
                 if (row.notes() == null) result.updateNull(6);
                 else result.updateString(6, row.notes());
-                if (row.itemName() == null) result.updateNull(7);
-                else result.updateString(7, row.itemName());
-                result.updateInt(8, row.quantity());
+                if (row.itemId() == null) result.updateNull(7);
+                else result.updateString(7, row.itemId());
+                if (row.itemName() == null) result.updateNull(8);
+                else result.updateString(8, row.itemName());
+                result.updateInt(9, row.quantity());
                 result.insertRow();
             }
             result.moveToCurrentRow();

@@ -97,3 +97,77 @@ Maven reported `BUILD SUCCESS` in 3:03. The checklist estimated 23 tests, while 
 - [Stages 3 and 4 execution report](STAGE3_STAGE4_EXECUTION_REPORT.md)
 - [API endpoint guide](API_ENDPOINTS_GUIDE.pdf)
 
+## Phase 2 final closeout — 2026-12-08
+
+This section records execution of the same-day closeout plan in `prajvalday5.pdf`. The frozen release commit is `b426c4b1123fa35e808ad36e9fcf6bcfc3dedd09`.
+
+### Branch sync and live security checks
+
+- **Prajval sync: PASS.** Local `Prajval`, `origin/develop`, and the `v0.3.0` release target all resolved to `b426c4b`. No merge was needed to align the local branch with frozen `develop`.
+- **Cook realtime scope: PASS.** A temporary Hotel A manager and cook were created for the live checks. The cook's `/api/v1/realtime/token` response contained a kitchen subscription for `hotel:a0000000-0000-0000-0000-000000000001:kitchen`; order and catalog channels and subscription tokens were null.
+- **Cook route permissions: PASS.** `GET /api/v1/kitchen/orders` returned `200`. Cook requests to payment, cancellation, daily reports, and user administration returned `403`.
+- **Tenant isolation: PASS.** Hotel A Manager read of Hotel B order `NEL202612040001` returned `404`.
+- **Temporary account cleanup: PASS.** All four temporary closeout accounts are inactive. Creation and deactivation audit events remain in the local audit history; no credentials or tokens were written to this report.
+
+### Maven verification and local services
+
+Ran the full gate from `backend/urqr-server`:
+
+```powershell
+.\mvnw.cmd '-Dmaven.repo.local=C:\Users\CMIT\.m2\repository' -B verify '-DforkCount=0'
+```
+
+**Result: BUILD SUCCESS — 175 tests, 0 failures, 0 errors, 0 skipped.** The required suites passed: `ModularityTests` (1), `KitchenSecurityTest` (2), `UrqrServerApplicationTests` (15), and `RlsAndAtomicityIntegrationTest` (4).
+
+Live Compose checks at closeout: API actuator `UP` on `127.0.0.1:8080`; Centrifugo healthy on `127.0.0.1:8000` (health check on port 9000); Postgres and Redis healthy. Local Postgres records Flyway V22 (`V22__add_kitchen_status.sql`). The local Postgres mapping is `127.0.0.1:5433`, reflecting this machine's `.env` override. The frontend preview port `4173` had no listener, so no browser-based frontend run was performed.
+
+The live outbox contained 339 `DELIVERED` rows, including all 6 `KITCHEN_ORDER_CREATED` and 115 `KITCHEN_STATUS_CHANGED` events. One older `ORDER_CREATED` event is `DEAD` after 10 attempts (created 2026-11-29); it is not a Kitchen event. It was left unchanged to avoid replaying an old order notification during release verification.
+
+### CI and v0.3.0 release
+
+GitHub Actions on frozen `develop` (`b426c4b`) were **4/4 successful**:
+
+- CI pipeline run 1037.
+- QA API Newman pipeline run 561.
+- QA performance pipeline run 544.
+- Stack compliance pipeline run 1050.
+
+An annotated `v0.3.0` tag, message `Phase 2 Kitchen Display System Release`, was created on frozen commit `b426c4b` and pushed to `origin`. **All 4/4 GitHub Actions pipelines passed on the tag**:
+
+- CI pipeline run 1045.
+- QA API Newman pipeline run 567.
+- QA performance pipeline run 550.
+- Stack compliance pipeline run 1058.
+
+The local `Prajval` branch contains the tagged release commit. This report update is a documentation-only commit on `Prajval`; it does not alter the frozen `develop` release commit or any locked frontend, kitchen, QA, or tests paths.
+
+## Backend remaining closeout - 2026-12-08
+
+This section records the follow-up checklist from `backendremaining.pdf` and supersedes the earlier `v0.3.0` tag target above. The verified source freeze before this report update is `37f2f9c7a84ddf2f6ce005b8e812bdfd4e7b5443` (`origin/develop`). The report itself is a documentation-only closeout change.
+
+### CORS preview origin - PASS
+
+- The local ignored `.env` now includes `http://localhost:4173` and `http://127.0.0.1:4173` alongside the `5173` origins. The tracked `.env.example`, Compose default, and `application.properties` already include both preview ports.
+- An `OPTIONS` preflight and a real login request from `Origin: http://localhost:4173` returned `200` with the matching `Access-Control-Allow-Origin` header. The temporary manager account used for that check was deactivated afterward.
+- `.env` is local-only and was not included in the Git commit. Any deployed environment that sets `CORS_ALLOWED_ORIGINS` must include the exact preview origin there as well.
+
+### Live kitchen event fan-out - PASS
+
+- Two simultaneous authenticated Centrifugo WebSocket subscribers joined Hotel A's kitchen channel. A fresh test order was moved from `QUEUED` to `PREPARING`; both subscribers received `kitchen.status_changed` for that order.
+- Test order `ORD-GRA202612080006` was cancelled after the check. The temporary COOK account was deactivated. No existing orders or COOK records were deleted, and no database was wiped.
+- The local outbox query after the live check showed `7` `KITCHEN_ORDER_CREATED` and `116` `KITCHEN_STATUS_CHANGED` events in `DELIVERED`, with `0` delivery errors for both types.
+- This verified live delivery to two independent subscribers. The checked-in Playwright suite mocks the realtime API, so it is not evidence of two browser tabs displaying the event.
+
+### Backend and QA gates - PASS
+
+- Full backend Maven suite on `1c58411b485750a981f903ccaea3b8d456ed691b`: **179 tests, 0 failures, 0 errors, 0 skipped**. The subsequent `develop` merge to `37f2f9c` changed no backend Java or test files.
+- `ModularityTests` on exact `37f2f9c`: **1 test, 0 failures, 0 errors, 0 skipped**.
+- QA evidence on `1c58411` records **46/46 Playwright passes**, including **8/8 Kitchen executions** across `1366x768` and `1920x1080`. The five-route Lighthouse audit records Performance `92-100` and Best Practices `96`; the noted Accessibility scores are `96` for billing and `98` for dashboard, with the other three routes at `100`.
+- On exact `37f2f9c`, all four required GitHub Actions workflows completed successfully: CI `1060`, Newman `577`, Performance `560`, Stack Compliance `1073`.
+
+### Final release sync
+
+- The team merged the Swaroopa live-realtime fix and Manjunatha QA evidence into `develop`, producing verified source freeze `37f2f9c`.
+- The annotated `v0.3.0` tag was moved from the earlier `b426c4b` target to the final frozen `develop` head after the report update and green release gate.
+- `Prajval` and `Girish` were fast-forwarded to the same final release head. The final ref check confirmed `develop`, `Prajval`, `Girish`, and `v0.3.0^{commit}` resolve to the same commit.
+

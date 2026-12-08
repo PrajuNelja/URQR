@@ -10,7 +10,10 @@ export const KitchenStatusSchema = z.enum([
 export type KitchenStatus = z.infer<typeof KitchenStatusSchema>;
 
 export const KitchenOrderItemSchema = z.object({
-  id: z.string().min(1).optional(),
+  id: z.preprocess(
+    (value) => (value === null ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   menuItemId: z.string().nullable().optional(),
   name: z.string().min(1),
   quantity: z.number().int().positive(),
@@ -33,7 +36,10 @@ export const KitchenOrderTicketSchema = z.object({
   updatedAt: z.string().nullable().optional(),
   kitchenUpdatedAt: z.string().nullable().optional(),
   createdBy: z.string().nullable().optional(),
-  urgent: z.boolean().optional(),
+  urgent: z.preprocess(
+    (value) => (value === null ? undefined : value),
+    z.boolean().optional(),
+  ),
 });
 
 export type KitchenOrderTicket = z.infer<typeof KitchenOrderTicketSchema>;
