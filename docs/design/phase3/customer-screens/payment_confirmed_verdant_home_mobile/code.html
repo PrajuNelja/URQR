@@ -1,0 +1,265 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment Confirmed — Verdant Home (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#8B5E3C',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#5C3D26',
+        'on-primary-container': '#FAF3E6',
+        'secondary': '#B45309',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FDF1E1',
+        'on-secondary-container': '#5C3D26',
+        'error': '#B91C1C',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+        'success': '#3F6B3A',
+        'on-success': '#FFFFFF',
+        'success-container': '#EEF3E8',
+        'on-success-container': '#284724',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FDF1E1',
+        'on-warning-container': '#5C3D26',
+        'background': '#F5EEE0',
+        'on-background': '#3B2A1E',
+        'surface': '#F5EEE0',
+        'surface-container-lowest': '#FFFDF8',
+        'surface-container-low': '#FAF3E6',
+        'surface-container': '#F4EBDA',
+        'surface-container-high': '#EDE2CE',
+        'surface-container-highest': '#E4D8C3',
+        'on-surface': '#3B2A1E',
+        'surface-variant': '#EFE5D3',
+        'on-surface-variant': '#7A6A5A',
+        'outline': '#7A6A5A',
+        'outline-variant': '#E4D8C3',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes celebratePop {
+      0% { transform: scale(0.75); opacity: 0; }
+      70% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .celebrate-pop { animation: celebratePop 450ms cubic-bezier(0.2, 0, 0, 1) forwards; }
+    @media (prefers-reduced-motion: reduce) {
+      .celebrate-pop { animation: none; }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="relative w-full min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Mobile Top Bar -->
+    <header class="shrink-0 flex items-center justify-between gap-gutter-sm border-b border-outline-variant bg-surface-container-low px-gutter-md py-2.5">
+      <div class="flex min-w-0 flex-col">
+        <span data-design-text-token="title-md" class="truncate font-title text-title-md text-on-surface leading-tight">Verdant Home</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant leading-tight">Table 04 · #ORD-4129</span>
+      </div>
+      <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-container px-2.5 py-1 text-on-success-container">
+        <span class="material-symbols-outlined text-body-sm" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">verified</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Paid</span>
+      </span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 bg-surface p-gutter-md flex flex-col gap-gutter-md">
+      <!-- Celebration Hero Card -->
+      <section aria-label="Payment celebration" class="relative overflow-hidden rounded-md border border-outline-variant bg-surface-container-lowest px-gutter-md py-6 flex flex-col items-center text-center gap-3">
+        <!-- Confetti / Celebration Graphic -->
+        <div class="relative flex items-center justify-center w-48 h-28 celebrate-pop">
+          <svg class="absolute inset-0 w-full h-full" viewBox="0 0 192 112" fill="none" aria-hidden="true">
+            <!-- Warm sepia & amber festive confetti shapes -->
+            <circle cx="28" cy="28" r="4" fill="#8B5E3C" opacity="0.25"></circle>
+            <circle cx="164" cy="24" r="5" fill="#B45309" opacity="0.3"></circle>
+            <circle cx="42" cy="88" r="3.5" fill="#B45309" opacity="0.35"></circle>
+            <circle cx="156" cy="86" r="4" fill="#8B5E3C" opacity="0.25"></circle>
+            <rect x="18" y="54" width="10" height="4" rx="2" transform="rotate(-24 18 54)" fill="#5C3D26" opacity="0.35"></rect>
+            <rect x="166" y="52" width="10" height="4" rx="2" transform="rotate(28 166 52)" fill="#B45309" opacity="0.4"></rect>
+            <path d="M46 22L50 14L54 22L62 26L54 30L50 38L46 30L38 26Z" fill="#B45309" opacity="0.55"></path>
+            <path d="M140 18L143 12L146 18L152 21L146 24L143 30L140 24L134 21Z" fill="#8B5E3C" opacity="0.5"></path>
+            <path d="M138 78L141 72L144 78L150 81L144 84L141 90L138 84L132 81Z" fill="#B45309" opacity="0.45"></path>
+            <path d="M32 70C36 66 42 66 46 70" stroke="#8B5E3C" stroke-width="2.5" stroke-linecap="round" opacity="0.35"></path>
+            <path d="M150 40C154 36 160 36 164 40" stroke="#5C3D26" stroke-width="2.5" stroke-linecap="round" opacity="0.3"></path>
+          </svg>
+          <div class="relative z-10 inline-flex h-16 w-16 items-center justify-center rounded-full bg-success-container p-2">
+            <div class="inline-flex h-12 w-12 items-center justify-center rounded-full bg-primary text-on-primary">
+              <span class="material-symbols-outlined text-display-md-mobile" aria-hidden="true">check</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">Payment Confirmed!</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">Thank you for dining with us .</p>
+        </div>
+
+        <div class="inline-flex items-center gap-1.5 rounded-full bg-success-container px-3.5 py-1.5 text-on-success-container">
+          <span class="material-symbols-outlined text-body-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">celebration</span>
+          <span data-design-text-token="label-lg" class="font-mono text-label-lg font-semibold tabular-nums">$37.28 Paid</span>
+        </div>
+      </section>
+
+      <!-- Rate Your Experience Card -->
+      <section aria-label="Rate your experience" class="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md flex flex-col items-center text-center gap-3">
+        <div class="flex flex-col gap-0.5">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Rate Your Experience</h2>
+          <p id="rating-caption" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Tap a star to share how we did today</p>
+        </div>
+
+        <div id="star-rating-group" role="radiogroup" aria-label="Experience rating" class="flex items-center justify-center gap-2">
+          <button type="button" role="radio" aria-checked="false" aria-label="1 star" data-star="1" class="rating-star inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low/60 text-outline hover:border-secondary transition-colors duration-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" aria-label="2 stars" data-star="2" class="rating-star inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low/60 text-outline hover:border-secondary transition-colors duration-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" aria-label="3 stars" data-star="3" class="rating-star inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low/60 text-outline hover:border-secondary transition-colors duration-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" aria-label="4 stars" data-star="4" class="rating-star inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low/60 text-outline hover:border-secondary transition-colors duration-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" aria-label="5 stars" data-star="5" class="rating-star inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low/60 text-outline hover:border-secondary transition-colors duration-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-1.5">
+          <button type="button" aria-pressed="false" class="feedback-chip rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 font-label text-label-sm text-on-surface-variant hover:bg-surface-container transition-colors duration-state-change cursor-pointer">Great Food</button>
+          <button type="button" aria-pressed="false" class="feedback-chip rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 font-label text-label-sm text-on-surface-variant hover:bg-surface-container transition-colors duration-state-change cursor-pointer">Quick Service</button>
+          <button type="button" aria-pressed="false" class="feedback-chip rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 font-label text-label-sm text-on-surface-variant hover:bg-surface-container transition-colors duration-state-change cursor-pointer">Warm Ambiance</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Action Bar -->
+    <footer class="shrink-0 border-t border-outline-variant bg-surface-container-low px-gutter-md py-3 flex flex-col gap-2">
+      
+      <a href="../verdant-home-mobile-menu/VerdantHomeMobileMenu.html" class="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-3 text-on-primary hover:bg-primary-container transition-colors duration-state-change">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Back to Menu</span>
+      </a>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var stars = document.querySelectorAll('.rating-star');
+      var caption = document.getElementById('rating-caption');
+      var labels = {
+        1: '1/5 · Sorry it fell short',
+        2: '2/5 · Room to improve',
+        3: '3/5 · Good overall',
+        4: '4/5 · Really enjoyed it',
+        5: '5/5 · Loved the experience!'
+      };
+
+      stars.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var val = parseInt(btn.dataset.star, 10);
+          stars.forEach(function (s) {
+            var sVal = parseInt(s.dataset.star, 10);
+            var active = sVal <= val;
+            s.setAttribute('aria-checked', sVal === val ? 'true' : 'false');
+            s.classList.toggle('bg-secondary-container', active);
+            s.classList.toggle('border-secondary', active);
+            s.classList.toggle('text-secondary', active);
+            s.classList.toggle('bg-surface-container-low/60', !active);
+            s.classList.toggle('border-outline-variant', !active);
+            s.classList.toggle('text-outline', !active);
+            var icon = s.querySelector('.material-symbols-outlined');
+            if (icon) {
+              icon.style.fontVariationSettings = active ? "'FILL' 1" : '';
+            }
+          });
+          if (caption && labels[val]) {
+            caption.textContent = labels[val];
+            caption.classList.remove('text-on-surface-variant');
+            caption.classList.add('text-primary', 'font-medium');
+          }
+        });
+      });
+
+      document.querySelectorAll('.feedback-chip').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var pressed = chip.getAttribute('aria-pressed') === 'true';
+          chip.setAttribute('aria-pressed', pressed ? 'false' : 'true');
+          chip.classList.toggle('bg-primary', !pressed);
+          chip.classList.toggle('text-on-primary', !pressed);
+          chip.classList.toggle('border-primary', !pressed);
+          chip.classList.toggle('bg-surface-container-low', pressed);
+          chip.classList.toggle('text-on-surface-variant', pressed);
+          chip.classList.toggle('border-outline-variant', pressed);
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
