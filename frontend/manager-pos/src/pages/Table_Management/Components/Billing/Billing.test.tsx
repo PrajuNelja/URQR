@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PosLayoutContext } from "../../../../components/Layout/PosLayoutContext";
+import { NotificationProvider } from "../../../../components/Notification/NotificationProvider";
+import { apiClient } from "../../../../lib/apiClient";
+import { useAuthStore } from "../../../../lib/authStore";
+import * as hotelProfileModule from "../../../../lib/useHotelProfile";
+import * as useBillingModule from "../../Hooks/useBilling";
+import type { Dish, ReceiptData } from "../../Types/billing.types";
+import Billing from "./Billing";
+
+const sampleDish: Dish = {
+  id: "dish-1",
+  name: "Masala Dosa",
+  price: 120,
+  category: "South Indian",
+  description: "Crispy dosa with potato masala",
+};
+
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+}
+
+function renderBilling(queryClient = createTestQueryClient()) {
+  const layoutValue = {
+    setPageHeader: vi.fn(),
+    sidebarCollapsed: false,
+    setSidebarCollapsed: vi.fn(),
+  };
+
+  return {
+    queryClient,
+    layoutValue,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <PosLayoutContext.Provider value={layoutValue}>
+          <NotificationProvider>
+            <Billing />
+          </NotificationProvider>
+        </PosLayoutContext.Provider>
+      </QueryClientProvider>,
+    ),
+  };
+}
+
+describe("Billing Phase 3 Task 2 fixes", () => {
+  beforeEach(() => {
+    useAuthStore.setState({
+      tenantId: "HTLGRA0001",
+      accessToken: "cashier-jwt",
+      user: { id: "u-cashier", name: "Cashier", role: "CASHIER" },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    useAuthStore.getState().clearAuth();
+    vi.restoreAllMocks();
+  });
+
+  it("shows dynamic hotelName from useHotelProfile, passes confirmed receipt orderNumber to PosCheckoutModal, and supports DINE_IN/TAKEAWAY + Table Selector", async () => {
+    let currentReceipt: ReceiptData | null = null;
+    const handleCompletePayment = vi.fn(async () => {
+      currentReceipt = {
+        orderId: "ORD-20261209-0042",
+        orderNumber: "ORD-20261209-0042",
+        date: "09 Dec 2026",
+        time: "11:05 AM",
+        items: [{ name: "Masala Dosa", price: 120, quantity: 1 }],
+        subtotal: 120,
+        taxRate: 5,
+        tax: 6,
+        total: 126,
+        paymentMethod: "Cash",
+        cashCollected: 150,
+        change: 24,
+      };
+      return true as const;
+    });
+
+    const billingState = {
+      activeTab: "all",
+      setActiveTab: vi.fn(),
+      searchQuery: "",
+      setSearchQuery: vi.fn(),
+      filteredDishes: [sampleDish],
+      dishes: [sampleDish],
+      categories: [{ key: "all", label: "All" }],
+      isCatalogLoading: false,
+      refreshCatalog: vi.fn(),
+      cart: { "dish-1": 1 },
+      addToCart: vi.fn(),
+      updateQuantity: vi.fn(),
+      clearCart: vi.fn(),
+      heldCarts: [],
+      holdCurrentCart: vi.fn(),
+      recallCart: vi.fn(),
+      deleteHeldCart: vi.fn(),
+      totals: {
+        items: [{ dish: sampleDish, quantity: 1 }],
+        subtotal: 120,
+        tax: 6,
+        total: 126,
+      },
+      paymentMethod: "Cash" as const,
+      setPaymentMethod: vi.fn(),
+      cashCollected: "",
+      setCashCollected: vi.fn(),
+      change: 0,
+      handleCompletePayment,
+      isCheckoutSubmitting: false,
+      get receipt() {
+        return currentReceipt;
+      },
+      confirmedOrderNumber: "ORD-20261209-0042",
+      lastCompletedReceipt: null,
+      receiptError: null,
+      loadConfirmedReceipt: vi.fn().mockResolvedValue(null),
+      isReceiptOpen: false,
+      setIsReceiptOpen: vi.fn(),
+    };
+
+    vi.spyOn(useBillingModule, "useBilling").mockImplementation(
+      () => billingState,
+    );
+
+    vi.spyOn(hotelProfileModule, "useHotelProfile").mockReturnValue({
+      hotelName: "Royal Orchid Suites",
+      hotelUpiId: "orchid@okaxis",
+    } as ReturnType<typeof hotelProfileModule.useHotelProfile>);
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url === "/tables") {
+        return {
+          data: [
+            { id: "tbl-1", tableCode: "T01", label: "Window 1", active: true },
+            { id: "tbl-4", tableCode: "T04", label: "Patio 4", active: true },
+            { id: "tbl-9", tableCode: "T09", label: "Closed", active: false },
+          ],
+        };
+      }
+      return { data: [] };
+    });
+
+    const { queryClient, layoutValue, rerender } = renderBilling();
+
+    // Wait for /tables dropdown options (active tables only)
+    const tableSelect = (await screen.findByTestId(
+      "billing-table-select",
+    )) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(tableSelect.options.length).toBe(3); // default + T01 + T04 (T09 inactive filtered out)
+    });
+    expect(screen.queryByText(/T09/)).toBeNull();
+
+    // Dynamic hotelName appears in Preview receipt instead of hardcoded "GRAND HORIZON"
+    fireEvent.click(screen.getByRole("button", { name: /Preview/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Royal Orchid Suites")).toBeTruthy();
+    });
+    expect(screen.queryByText("GRAND HORIZON")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close Preview" }));
+
+    // Toggle Takeaway hides table selector, then toggle back to Dine-In and choose T04
+    fireEvent.click(screen.getByTestId("order-type-takeaway"));
+    expect(screen.queryByTestId("billing-table-select")).toBeNull();
+    fireEvent.click(screen.getByTestId("order-type-dine-in"));
+
+    const selectAfterToggle = screen.getByTestId(
+      "billing-table-select",
+    ) as HTMLSelectElement;
+    fireEvent.change(selectAfterToggle, { target: { value: "T04" } });
+    expect(selectAfterToggle.value).toBe("T04");
+
+    // Open Proceed to Pay -> modal must NOT show random fake 4-digit #orderId before confirmation
+    fireEvent.click(screen.getByRole("button", { name: /Proceed to Pay/i }));
+    const modal = screen.getByRole("dialog");
+    expect(modal.textContent).toContain("POS Checkout & Tender");
+    expect(modal.textContent).not.toMatch(/Order #\d{4}\b/);
+
+    // Complete Cash payment -> passes DINE_IN + T04, and Checkout Status displays real backend orderNumber
+    const cashInput = screen.getByRole("textbox", { name: /CASH RECEIVED/i });
+    fireEvent.change(cashInput, { target: { value: "150" } });
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: /Confirm & Print Receipt/i }),
+      );
+    });
+
+    expect(handleCompletePayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paymentMode: "Cash",
+        payableAmount: 126,
+        amountTendered: 150,
+      }),
+      undefined,
+      undefined,
+      { orderType: "DINE_IN", tableCode: "T04" },
+    );
+
+    // Rerender so Billing reads updated getter receipt -> passes ORD-20261209-0042 to PosCheckoutModal
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosLayoutContext.Provider value={layoutValue}>
+          <NotificationProvider>
+            <Billing />
+          </NotificationProvider>
+        </PosLayoutContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Order #ORD-20261209-0042")).toBeTruthy();
+    });
+  });
+});

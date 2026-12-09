@@ -62,6 +62,11 @@ const EMPTY_CATALOG: Dish[] = [];
 
 export type CheckoutResult = boolean | "buffered";
 
+export interface BillingOrderContext {
+  orderType?: "DINE_IN" | "TAKEAWAY";
+  tableCode?: string;
+}
+
 export const useBilling = () => {
   const tenantId = useAuthStore((state) => state.tenantId);
   const token = useAuthStore((state) => state.accessToken);
@@ -122,6 +127,8 @@ export const useBilling = () => {
 
   const [receipt, setReceipt] =
     useState<ReceiptData | null>(null);
+  const [confirmedOrderNumber, setConfirmedOrderNumber] =
+    useState<string | null>(null);
 
   // Day 10: keep the last retrieved live receipt separate from checkout UI state.
   const [lastReceiptEntry, setLastReceiptEntry] = useState<{
@@ -155,7 +162,9 @@ export const useBilling = () => {
       }
       const paidAt = new Date(snapshot.paidAt);
       const mapped: ReceiptData = {
-        orderId: snapshot.orderNumber, backendReceipt,
+        orderId: snapshot.orderNumber,
+        orderNumber: snapshot.orderNumber,
+        backendReceipt,
         date: paidAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
         time: paidAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
         items: snapshot.items.map(({ name, price, quantity }) => ({ name, price, quantity })),
@@ -633,7 +642,8 @@ export const useBilling = () => {
     async (
       checkout: CheckoutRequest,
       selectedMethod: PaymentMethod = checkout.paymentMode,
-      reference?: string
+      reference?: string,
+      orderContext?: BillingOrderContext
     ): Promise<CheckoutResult> => {
       // Prevent double submission.
 
@@ -725,7 +735,7 @@ export const useBilling = () => {
       // PREPARE ORDER PAYLOAD
       // ======================================
 
-      const payload: OrderPayload = {
+      const basePayload: OrderPayload = {
         items: totals.items.map(
           ({ dish, quantity }) => ({
             // Numeric IDs are currently
@@ -745,6 +755,18 @@ export const useBilling = () => {
           },
         ],
       };
+
+      const payload: OrderPayload = orderContext
+        ? ({
+            ...basePayload,
+            ...(orderContext.orderType
+              ? { orderType: orderContext.orderType }
+              : {}),
+            ...(orderContext.tableCode
+              ? { tableCode: orderContext.tableCode }
+              : {}),
+          } as OrderPayload)
+        : basePayload;
 
       // ======================================
       // PRESERVE PAYLOAD FOR SAFE RETRY
@@ -847,6 +869,7 @@ export const useBilling = () => {
           return null;
         });
         if (result === null) {
+          setConfirmedOrderNumber(null);
           pendingReceipt.current = null;
           setReceiptError(null);
           setReceipt(null);
@@ -859,6 +882,7 @@ export const useBilling = () => {
         }
 
         if (result.demo === false) {
+          setConfirmedOrderNumber(result.orderNumber);
           // Payment has already been confirmed. Never send another POST for a receipt failure.
           setReceipt(null);
           setIsReceiptOpen(false);
@@ -880,6 +904,7 @@ export const useBilling = () => {
         }
 
         pendingReceipt.current = null;
+        setConfirmedOrderNumber(result.orderNumber);
         setReceiptError(null);
         const now = new Date();
 
@@ -890,6 +915,7 @@ export const useBilling = () => {
         const newReceipt: ReceiptData = {
           orderId:
             `#${result.orderNumber}`,
+          orderNumber: result.orderNumber,
 
           date: now.toLocaleDateString(
             "en-GB",
@@ -1042,6 +1068,7 @@ export const useBilling = () => {
     isCheckoutSubmitting: isCheckoutSubmitting || isReceiptLoading,
 
     receipt,
+    confirmedOrderNumber,
     lastCompletedReceipt,
     receiptError,
     loadConfirmedReceipt,

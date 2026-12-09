@@ -25,6 +25,7 @@ export type PaymentMethod = "Cash" | "UPI" | "Card";
 
 export interface ReceiptData {
   orderId: string;
+  orderNumber?: string;
   backendReceipt?: ReceiptView;
   date: string;
   time: string;

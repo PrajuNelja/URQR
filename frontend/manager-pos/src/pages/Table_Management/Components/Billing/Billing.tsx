@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
+import type { CheckoutRequest } from "@urqr/types";
 
 
 import { PosIcon } from "../../../../components/Icons/PosIcon";
@@ -14,12 +15,14 @@ import { OrderTotals } from "../../../../components/Cart/OrderTotals";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 
+import type { ReceiptData } from "../../Types/billing.types";
 import { TAX_RATE } from "../../Config/billing.config";
 import { POS_MENU_CATEGORIES_KEY } from "../../Hooks/useCatalogSync";
 import { usePosHotkeys } from "../../Hooks/usePosHotkeys";
 import { useBilling } from "../../Hooks/useBilling";
 import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
+import { apiClient } from "../../../../lib/apiClient";
 import { useAuthStore } from "../../../../lib/authStore";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import { fetchCategories } from "./catalogApi";
@@ -37,6 +40,45 @@ const generateOrderId = (): string =>
   String(
     Math.floor(1000 + Math.random() * 9000)
   );
+
+type PosOrderType = "DINE_IN" | "TAKEAWAY";
+
+interface BillingTableOption {
+  id: string;
+  tableCode: string;
+  label: string;
+  active?: boolean;
+}
+
+function extractActiveTables(payload: unknown): BillingTableOption[] {
+  const list = Array.isArray(payload)
+    ? payload
+    : payload &&
+        typeof payload === "object" &&
+        Array.isArray((payload as { content?: unknown[] }).content)
+      ? (payload as { content: unknown[] }).content
+      : [];
+
+  return list
+    .filter((item): item is BillingTableOption => {
+      if (!item || typeof item !== "object") return false;
+      const row = item as Record<string, unknown>;
+      return (
+        typeof row.tableCode === "string" &&
+        row.tableCode.trim().length > 0 &&
+        row.active !== false
+      );
+    })
+    .map((row) => ({
+      id: String(row.id ?? row.tableCode),
+      tableCode: row.tableCode.trim(),
+      label:
+        typeof row.label === "string" && row.label.trim().length > 0
+          ? row.label.trim()
+          : row.tableCode.trim(),
+      active: row.active,
+    }));
+}
   
 
 export default function Billing() {
@@ -71,6 +113,7 @@ export default function Billing() {
     isCheckoutSubmitting,
 
     receipt,
+    confirmedOrderNumber,
     lastCompletedReceipt,
     receiptError,
     loadConfirmedReceipt,
@@ -84,7 +127,23 @@ export default function Billing() {
   const token = useAuthStore((state) => state.accessToken);
   const setLiveCategories = useMenuCategorySyncStore((s) => s.setLiveCategories);
   const { isPrinting: isReprinting, reprintReceipt } = useReceiptReprint();
-  const { hotelUpiId } = useHotelProfile();
+  const { hotelName, hotelUpiId } = useHotelProfile();
+
+  const [orderType, setOrderType] = useState<PosOrderType>("DINE_IN");
+  const [selectedTableCode, setSelectedTableCode] = useState<string>("");
+
+  const tablesQuery = useQuery({
+    queryKey: ["pos", "tables", tenantId],
+    enabled: Boolean(token && tenantId && isOnline),
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const res = await apiClient.get<unknown>("/tables");
+      return extractActiveTables(res.data);
+    },
+  });
+
+  const activeTables = tablesQuery.data ?? [];
 
   const billingCategoriesQuery = useQuery({
     queryKey: [...POS_MENU_CATEGORIES_KEY, tenantId],
@@ -148,6 +207,10 @@ export default function Billing() {
 
   const [checkoutOpen, setCheckoutOpen] =
     useState(false);
+  const [checkoutConfirmed, setCheckoutConfirmed] =
+    useState(false);
+  const [checkoutBaselineReceipt, setCheckoutBaselineReceipt] =
+    useState<ReceiptData | null>(null);
 
   const [keyboardOpen, setKeyboardOpen] =
     useState(false);
@@ -342,8 +405,36 @@ export default function Billing() {
 
     setKeyboardOpen(false);
     setPreviewOpen(false);
+    setCheckoutBaselineReceipt(receipt);
+    setCheckoutConfirmed(false);
 
     setCheckoutOpen(true);
+  };
+
+  const handleConfirmBillingPayment = async (checkout: CheckoutRequest) => {
+    const orderContext =
+      orderType === "DINE_IN"
+        ? {
+            orderType: "DINE_IN" as const,
+            ...(selectedTableCode ? { tableCode: selectedTableCode } : {}),
+          }
+        : { orderType: "TAKEAWAY" as const };
+
+    const completed = await handleCompletePayment(
+      checkout,
+      undefined,
+      undefined,
+      orderContext,
+    );
+
+    if (completed === true) {
+      setCheckoutConfirmed(true);
+      setSelectedTableCode("");
+    } else if (completed === "buffered") {
+      setSelectedTableCode("");
+    }
+
+    return completed;
   };
 
   // ==========================================
@@ -658,6 +749,7 @@ export default function Billing() {
 
               cart={cart}
               isLoading={showBillingSkeletons}
+              hotelName={hotelName}
             />
           </div>
 
@@ -720,6 +812,84 @@ export default function Billing() {
           />
 
           <div ref={summaryFooterRef} className="urqr-billing-summary-footer">
+
+            {/* DINE-IN / TAKEAWAY TOGGLE & OPTIONAL TABLE SELECTOR */}
+
+            <div
+              data-testid="billing-order-context"
+              className="flex flex-col gap-2 rounded-xl border border-border bg-surface-alt/70 p-2.5"
+            >
+              <div
+                role="group"
+                aria-label="Order type"
+                className="grid grid-cols-2 gap-1.5"
+              >
+                <button
+                  type="button"
+                  data-testid="order-type-dine-in"
+                  aria-pressed={orderType === "DINE_IN"}
+                  disabled={billingLocked}
+                  onClick={() => setOrderType("DINE_IN")}
+                  className={`min-h-[38px] rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+                    orderType === "DINE_IN"
+                      ? "bg-primary text-on-primary shadow-sm"
+                      : "bg-surface border border-border text-text-secondary hover:text-text"
+                  }`}
+                >
+                  Dine-In
+                </button>
+                <button
+                  type="button"
+                  data-testid="order-type-takeaway"
+                  aria-pressed={orderType === "TAKEAWAY"}
+                  disabled={billingLocked}
+                  onClick={() => {
+                    setOrderType("TAKEAWAY");
+                    setSelectedTableCode("");
+                  }}
+                  className={`min-h-[38px] rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+                    orderType === "TAKEAWAY"
+                      ? "bg-primary text-on-primary shadow-sm"
+                      : "bg-surface border border-border text-text-secondary hover:text-text"
+                  }`}
+                >
+                  Takeaway
+                </button>
+              </div>
+
+              {orderType === "DINE_IN" && (
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="billing-table-select"
+                    className="text-[11px] font-semibold uppercase tracking-wide text-text-secondary"
+                  >
+                    Table (Optional)
+                  </label>
+                  <select
+                    id="billing-table-select"
+                    data-testid="billing-table-select"
+                    aria-label="Select Table"
+                    disabled={billingLocked}
+                    value={selectedTableCode}
+                    onChange={(event) => setSelectedTableCode(event.target.value)}
+                    className="min-h-[38px] w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <option value="">
+                      {tablesQuery.isLoading
+                        ? "Loading tables..."
+                        : "Select Table (Optional / Walk-in)"}
+                    </option>
+                    {activeTables.map((table) => (
+                      <option key={table.id} value={table.tableCode}>
+                        {table.label !== table.tableCode
+                          ? `${table.tableCode} · ${table.label}`
+                          : table.tableCode}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
 
             {/* REUSABLE ORDER TOTALS */}
 
@@ -992,8 +1162,7 @@ export default function Billing() {
             }
           ),
 
-          restaurantName:
-            "GRAND HORIZON",
+          restaurantName: hotelName,
 
           items: totals.items.map(
             ({ dish, quantity }) => ({
@@ -1023,7 +1192,13 @@ export default function Billing() {
 
         onClose={closePaymentModal}
 
-        orderId={orderId}
+        orderId={
+          (receipt && receipt !== checkoutBaselineReceipt
+            ? receipt.orderNumber || receipt.orderId
+            : checkoutConfirmed
+              ? receipt?.orderNumber || receipt?.orderId || confirmedOrderNumber || undefined
+              : undefined)
+        }
 
         subtotal={totals.subtotal}
 
@@ -1042,7 +1217,7 @@ export default function Billing() {
         // Return backend confirmation or buffered status.
         // =================================
 
-        onConfirmPayment={handleCompletePayment}
+        onConfirmPayment={handleConfirmBillingPayment}
 
         // Open receipt after success popup.
         onViewReceipt={() => void handleViewReceipt()}

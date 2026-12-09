@@ -12,9 +12,12 @@ import { VirtualKeyboard } from "../../components/Keyboard/VirtualKeyboard";
 import { PosLayoutContext } from "../../components/Layout/PosLayoutContext";
 import { KitchenBanners } from "./Components/KitchenBanners";
 import { KitchenColumn } from "./Components/KitchenColumn";
-import { UtensilsIcon } from "./Components/KitchenIcons";
+import { CompletedCheckIcon, UtensilsIcon } from "./Components/KitchenIcons";
 import { KitchenSkeleton } from "./Components/KitchenSkeleton";
 import { KitchenToast } from "./Components/KitchenToast";
+import { ServedDrawer } from "./Components/ServedDrawer";
+import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
+import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
 import type {
   KitchenCancelledAlert,
   KitchenDisplayTicket,
@@ -71,6 +74,9 @@ export function KitchenBoardPage({
     searchQuery,
     setSearchQuery,
     clearSearch,
+    isServedDrawerOpen,
+    setIsServedDrawerOpen,
+    toggleServedDrawer,
     cancelledAlert,
     dismissCancelledAlert,
     discardCancelledTicket,
@@ -101,12 +107,34 @@ export function KitchenBoardPage({
     void syncTickets();
   }, [onReconnectSync, syncTickets]);
 
-  useKitchenRealtime({
+  const isOnline = useNetworkStatus();
+
+  const { status: realtimeStatus } = useKitchenRealtime({
     enabled: enableRealtime,
     onKitchenEvent: applyRealtimeEvent,
     onOrderCancelled: handleOrderCancelled,
     onReconnect: handleReconnect,
   });
+
+  const [hasRealtimeConnected, setHasRealtimeConnected] = useState(
+    () => realtimeStatus === "connected",
+  );
+
+  useEffect(() => {
+    return useCentrifugoStore.subscribe((state) => {
+      if (state.status === "connected") {
+        setHasRealtimeConnected(true);
+      }
+    });
+  }, []);
+
+  const resolvedOffline = isOffline || !isOnline;
+  const resolvedReconnecting =
+    isReconnecting ||
+    (!resolvedOffline &&
+      enableRealtime &&
+      (realtimeStatus === "connecting" ||
+        (hasRealtimeConnected && realtimeStatus === "disconnected")));
 
   const handleToggleKeyboard = useCallback(() => {
     setIsKeyboardOpen((prev) => !prev);
@@ -153,12 +181,41 @@ export function KitchenBoardPage({
       >
         {/* Banner Slots (Offline / Reconnecting / P0 Mid-prep Cancel / 409 & API Errors) */}
         <KitchenBanners
-          isOffline={isOffline}
-          isReconnecting={isReconnecting}
+          isOffline={resolvedOffline}
+          isReconnecting={resolvedReconnecting}
           errorMessage={displayedError}
           onDismissError={boardErrorMessage ? clearError : undefined}
           cancelledAlert={cancelledAlert}
           onDismissCancelledAlert={dismissCancelledAlert}
+        />
+
+        {/* Completed / Served Orders Drawer Bar + Drawer */}
+        <div className="flex items-center justify-end gap-[12px] shrink-0">
+          <button
+            type="button"
+            data-testid="toggle-served-drawer-btn"
+            aria-expanded={isServedDrawerOpen}
+            onClick={toggleServedDrawer}
+            className="min-h-[48px] px-[16px] py-[8px] rounded-[var(--radius-btn,8px)] bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-primary-dark)] text-[var(--color-text)] text-[13px] font-bold inline-flex items-center gap-[8px] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
+          >
+            <CompletedCheckIcon className="w-[16px] h-[16px] text-[var(--color-success)]" />
+            <span>
+              {isServedDrawerOpen ? "Hide Completed" : "Completed Orders"}
+            </span>
+            <span
+              data-testid="kitchen-served-count"
+              className="px-[8px] py-[2px] rounded-full bg-[var(--color-surface-alt)] border border-[var(--color-border)] font-mono text-[11px] font-semibold tabular-nums"
+            >
+              {groupedTickets.SERVED.length}
+            </span>
+          </button>
+        </div>
+
+        <ServedDrawer
+          isOpen={isServedDrawerOpen}
+          tickets={groupedTickets.SERVED}
+          nowMs={nowMs}
+          onClose={() => setIsServedDrawerOpen(false)}
         />
 
         {/* Loading Skeleton | Empty Search State | 3-Column Wireframe Queue */}
