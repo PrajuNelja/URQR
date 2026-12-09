@@ -1,0 +1,88 @@
+package com.nelja.urqr.billing.table;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.nelja.urqr.auth.security.HotelRlsContext;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+@ExtendWith(MockitoExtension.class)
+class TableServiceTest {
+
+    private static final String HOTEL_ID = "a0000000-0000-0000-0000-000000000001";
+
+    @Mock private DiningTableRepository tables;
+    @Mock private HotelRlsContext rls;
+    @InjectMocks private TableService service;
+
+    @Test
+    void listsOnlyTheCurrentHotelsTablesAndReturnsQrUrl() {
+        DiningTable table = table("T01", "Table 01", true);
+        when(tables.findAllByHotelIdOrderByTableCodeAsc(HOTEL_ID)).thenReturn(List.of(table));
+
+        List<TableService.TableResponse> result = service.list(HOTEL_ID);
+
+        verify(rls).bindHotel(HOTEL_ID);
+        assertEquals(1, result.size());
+        assertEquals("/h/" + HOTEL_ID + "/t/T01?qr_token=qr-token", result.getFirst().qrUrl());
+        assertTrue(result.getFirst().active());
+    }
+
+    @Test
+    void createsAnActiveTableWithGeneratedQrUrl() {
+        when(tables.existsByHotelIdAndTableCode(HOTEL_ID, "T04")).thenReturn(false);
+        when(tables.saveAndFlush(any(DiningTable.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TableService.TableResponse result = service.create(HOTEL_ID,
+                new TableService.CreateTableRequest("T04", "Table 04"));
+
+        verify(rls).bindHotel(HOTEL_ID);
+        assertNotNull(result.id());
+        assertEquals("T04", result.tableCode());
+        assertEquals("Table 04", result.label());
+        assertTrue(result.active());
+        assertTrue(result.qrUrl().startsWith("/h/" + HOTEL_ID + "/t/T04?qr_token="));
+    }
+
+    @Test
+    void rejectsDuplicateCodesForTheSameHotel() {
+        when(tables.existsByHotelIdAndTableCode(HOTEL_ID, "T01")).thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.create(HOTEL_ID, new TableService.CreateTableRequest("T01", "Table 01")));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+    }
+
+    @Test
+    void togglesTableStatusInsideTheHotelTenant() {
+        DiningTable table = table("T01", "Table 01", true);
+        when(tables.findByIdAndHotelId("table-id", HOTEL_ID)).thenReturn(Optional.of(table));
+        when(tables.save(table)).thenReturn(table);
+
+        TableService.TableResponse result = service.setActive(HOTEL_ID, "table-id", false);
+
+        verify(rls).bindHotel(HOTEL_ID);
+        assertFalse(result.active());
+    }
+
+    private static DiningTable table(String code, String label, boolean active) {
+        DiningTable table = new DiningTable("table-id", HOTEL_ID, code, label, "qr-token");
+        table.setActive(active);
+        return table;
+    }
+}
