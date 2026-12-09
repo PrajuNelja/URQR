@@ -27,3 +27,21 @@
 ## Files
 
 Production changes and tests are confined to `backend/urqr-server`; this note is in that backend's `docs` directory. The staged `Girish_phase 3.pdf` task brief was left unchanged. No frontend, QA, security configuration, table controller, or migration files were edited.
+
+## Task 4 addendum — Regression tests and outbox latency
+
+**Recorded:** 2026-12-09
+
+### Backend completion
+
+- Added a Swagger HTTP integration flow for a `QR_CUSTOMER` order whose `created_by` is `NULL`. It verifies customer tracking, notes/add-ons in the persisted KDS ticket, KDS advance, cashier settlement, and manager cancellation with refund.
+- Strengthened the 1,000-order DailySales integration fixture: its 900 fully paid orders total **94,500.00**, and the 50 partial payments are excluded.
+- The Centrifugo Testcontainers regression asserts that `CUSTOMER_ORDER_CREATED`, `KITCHEN_STATUS_CHANGED`, `ORDER_STATUS_CHANGED`, and `PAYMENT_RECORDED` events reach `DELIVERED` in under **500 ms** each.
+- Full backend Maven suite: **209 tests passed; 0 failures, 0 errors, 0 skipped**. `git diff --check` passed.
+- Outbox Testcontainers measurements: 20-event commit-to-ack **174.396 ms**, burst p95 **131.876 ms**, and steady single-event p95 **98.631 ms**.
+
+The existing 150 ms DailySales timing assertion is opt-in with `-Dperformance.enforce=true`; its best measurement was **885 ms** on Docker Desktop. The daily-sales partial-payment correctness assertions remain enabled in the default test suite.
+
+### Live portal pairing status
+
+The backend integration test verified Centrifugo acknowledgement and database `DELIVERED` state. A live browser pairing across `:4174 ↔ :8080 ↔ :4173` was **not verified**: `:4173` and `:4174` were not listening during the check, while `:8080` and `:8000` were available. No frontend files were changed.
