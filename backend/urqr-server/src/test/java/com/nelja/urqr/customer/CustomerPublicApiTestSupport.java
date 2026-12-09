@@ -98,6 +98,8 @@ final class CustomerPublicApiTestSupport {
         row.put("tax_total", new BigDecimal("2.00"));
         row.put("grand_total", new BigDecimal("22.00"));
         row.put("tracking_token_hash", TOKEN_HASH);
+        row.put("table_code", TABLE_CODE);
+        row.put("table_label", "Table 1");
         row.put("created_at", Timestamp.from(CREATED_AT));
         row.put("updated_at", Timestamp.from(CREATED_AT.plusSeconds(30)));
         return row;

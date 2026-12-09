@@ -66,13 +66,19 @@ class KitchenServiceTest {
 
         assertEquals(2, tickets.size());
         assertEquals("order-1", tickets.get(0).id());
-        assertEquals(List.of(new KitchenOrderItemDto("item-Soup", "Soup", 1),
-                        new KitchenOrderItemDto("item-Bread", "Bread", 2)),
+        assertEquals(List.of(new KitchenOrderItemDto("item-Soup", "Soup", 1, null, List.of()),
+                        new KitchenOrderItemDto("item-Bread", "Bread", 2, null, List.of())),
                 tickets.get(0).items());
         assertEquals(KitchenStatus.PREPARING, tickets.get(1).kitchenStatus());
         assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
         assertTrue(jdbc.lastTicketSql.contains("WHERE o.hotel_id = ?"));
         assertTrue(jdbc.lastTicketSql.contains("o.status <> 'CANCELLED'"));
+        assertTrue(jdbc.lastTicketSql.contains("i.customer_note"));
+        assertTrue(jdbc.lastTicketSql.contains("i.addons::text AS addons"));
+        assertTrue(jdbc.lastTicketSql.contains("o.order_source"));
+        assertTrue(jdbc.lastTicketSql.contains("t.table_code"));
+        assertTrue(jdbc.lastTicketSql.contains("t.label AS table_label"));
+        assertTrue(jdbc.lastTicketSql.contains("o.customer_name"));
         assertTrue(jdbc.lastTicketSql.contains("o.kitchen_status <> 'SERVED'"));
         assertTrue(jdbc.lastTicketSql.contains("ORDER BY o.created_at, o.id, i.id"));
     }
@@ -136,6 +142,39 @@ class KitchenServiceTest {
         assertEquals("KITCHEN_STATUS_CHANGED", outbox.args()[3]);
         assertTrue(((String) outbox.args()[4]).contains("\"previousKitchenStatus\":\"QUEUED\""));
         assertTrue(((String) outbox.args()[4]).contains("\"kitchenStatus\":\"PREPARING\""));
+        assertEquals(1, jdbc.updates.stream().filter(call -> call.sql().contains("INSERT INTO outbox_events"))
+                .count());
+    }
+
+    @Test
+    void ticketIncludesCustomerNotesAddonsAndTableContext() {
+        jdbc.ticketRows.add(qrRow(HOTEL_A, ORDER_ID, "ORD-A", KitchenStatus.QUEUED, "Masala Dosa", 2,
+                "No onion", "[\"Extra Ghee\"]", "T1", "Table 1", "Asha"));
+
+        KitchenOrderTicketDto ticket = service.list(HOTEL_A).getFirst();
+
+        assertEquals("QR_CUSTOMER", ticket.orderSource());
+        assertEquals("T1", ticket.tableCode());
+        assertEquals("Table 1", ticket.tableLabel());
+        assertEquals("Asha", ticket.customerName());
+        assertEquals("No onion", ticket.items().getFirst().notes());
+        assertEquals(List.of("Extra Ghee"), ticket.items().getFirst().addons());
+    }
+
+    @Test
+    void kitchenAdvancePublishesCustomerStatusOnlyForQrOrders() {
+        jdbc.lockedOrders.add(new LockedOrderRow(HOTEL_A, ORDER_ID, "ORD-A", "OPEN", "QUEUED", "QR_CUSTOMER"));
+        jdbc.ticketRows.add(qrRow(HOTEL_A, ORDER_ID, "ORD-A", KitchenStatus.PREPARING, "Meal", 1,
+                null, "[]", "T1", "Table 1", "Asha"));
+
+        service.updateStatus(HOTEL_A, USER_ID, ORDER_ID, KitchenStatus.PREPARING);
+
+        UpdateCall customerEvent = jdbc.updates.stream()
+                .filter(call -> call.sql().contains("INSERT INTO outbox_events")
+                        && "CUSTOMER_ORDER_STATUS_CHANGED".equals(call.args()[3]))
+                .findFirst().orElseThrow();
+        assertTrue(((String) customerEvent.args()[4]).contains("\"status\":\"PREPARING\""));
+        assertTrue(((String) customerEvent.args()[4]).contains("\"kitchenStatus\":\"PREPARING\""));
     }
 
     @Test
@@ -227,13 +266,34 @@ class KitchenServiceTest {
             String itemName, int quantity) {
         return new TicketRow(hotelId, orderId, orderNumber, status.name(), CREATED_AT,
                 CREATED_AT.plusSeconds(1), null, itemName == null ? null : "item-" + itemName,
-                itemName, quantity);
+                itemName, quantity, "POS", null, null, null, null, "[]");
     }
 
-    record LockedOrderRow(String hotelId, String id, String orderNumber, String orderStatus, String kitchenStatus) { }
+    static TicketRow qrRow(String hotelId, String orderId, String orderNumber, KitchenStatus status,
+            String itemName, int quantity, String customerNote, String addons,
+            String tableCode, String tableLabel, String customerName) {
+        return new TicketRow(hotelId, orderId, orderNumber, status.name(), CREATED_AT,
+                CREATED_AT.plusSeconds(1), null, itemName == null ? null : "item-" + itemName,
+                itemName, quantity, "QR_CUSTOMER", customerName, tableCode, tableLabel, customerNote, addons);
+    }
+
+    record LockedOrderRow(String hotelId, String id, String orderNumber, String orderStatus, String kitchenStatus,
+            String orderSource) {
+        LockedOrderRow(String hotelId, String id, String orderNumber, String orderStatus, String kitchenStatus) {
+            this(hotelId, id, orderNumber, orderStatus, kitchenStatus, "POS");
+        }
+    }
 
     record TicketRow(String hotelId, String id, String orderNumber, String kitchenStatus, Instant createdAt,
-            Instant kitchenUpdatedAt, String notes, String itemId, String itemName, int quantity) { }
+            Instant kitchenUpdatedAt, String notes, String itemId, String itemName, int quantity,
+            String orderSource, String customerName, String tableCode, String tableLabel,
+            String customerNote, String addons) {
+        TicketRow(String hotelId, String id, String orderNumber, String kitchenStatus, Instant createdAt,
+                Instant kitchenUpdatedAt, String notes, String itemId, String itemName, int quantity) {
+            this(hotelId, id, orderNumber, kitchenStatus, createdAt, kitchenUpdatedAt, notes, itemId,
+                    itemName, quantity, "POS", null, null, null, null, "[]");
+        }
+    }
 
     record UpdateCall(String sql, Object[] args) { }
 
@@ -263,6 +323,7 @@ class KitchenServiceTest {
                 when(rs.getString("order_number")).thenReturn(order.orderNumber());
                 when(rs.getString("status")).thenReturn(order.orderStatus());
                 when(rs.getString("kitchen_status")).thenReturn(order.kitchenStatus());
+                when(rs.getString("order_source")).thenReturn(order.orderSource());
                 return List.of(rowMapper.mapRow(rs, 0));
             } catch (SQLException exception) {
                 throw new IllegalStateException(exception);
@@ -305,7 +366,7 @@ class KitchenServiceTest {
         private static CachedRowSet resultSet(List<TicketRow> rows) throws SQLException {
             CachedRowSet result = RowSetProvider.newFactory().createCachedRowSet();
             RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
-            metadata.setColumnCount(9);
+            metadata.setColumnCount(15);
             setColumn(metadata, 1, "id", Types.VARCHAR);
             setColumn(metadata, 2, "order_number", Types.VARCHAR);
             setColumn(metadata, 3, "kitchen_status", Types.VARCHAR);
@@ -315,6 +376,12 @@ class KitchenServiceTest {
             setColumn(metadata, 7, "item_id", Types.VARCHAR);
             setColumn(metadata, 8, "name_snapshot", Types.VARCHAR);
             setColumn(metadata, 9, "quantity", Types.INTEGER);
+            setColumn(metadata, 10, "order_source", Types.VARCHAR);
+            setColumn(metadata, 11, "customer_name", Types.VARCHAR);
+            setColumn(metadata, 12, "table_code", Types.VARCHAR);
+            setColumn(metadata, 13, "table_label", Types.VARCHAR);
+            setColumn(metadata, 14, "customer_note", Types.VARCHAR);
+            setColumn(metadata, 15, "addons", Types.VARCHAR);
             result.setMetaData(metadata);
             for (TicketRow row : rows) {
                 result.moveToInsertRow();
@@ -331,6 +398,12 @@ class KitchenServiceTest {
                 if (row.itemName() == null) result.updateNull(8);
                 else result.updateString(8, row.itemName());
                 result.updateInt(9, row.quantity());
+                putString(result, 10, row.orderSource());
+                putString(result, 11, row.customerName());
+                putString(result, 12, row.tableCode());
+                putString(result, 13, row.tableLabel());
+                putString(result, 14, row.customerNote());
+                putString(result, 15, row.addons());
                 result.insertRow();
             }
             result.moveToCurrentRow();
@@ -342,6 +415,11 @@ class KitchenServiceTest {
                 throws SQLException {
             metadata.setColumnName(index, name);
             metadata.setColumnType(index, type);
+        }
+
+        private static void putString(CachedRowSet result, int index, String value) throws SQLException {
+            if (value == null) result.updateNull(index);
+            else result.updateString(index, value);
         }
     }
 }

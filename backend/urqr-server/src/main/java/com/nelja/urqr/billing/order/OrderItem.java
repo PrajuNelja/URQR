@@ -10,7 +10,10 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinColumns;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.List;
 import java.math.BigDecimal;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "order_item", indexes = @Index(name = "ix_order_item_hotel_order", columnList = "hotel_id,order_id"))
@@ -40,6 +43,11 @@ public class OrderItem {
     private BigDecimal taxVat = BigDecimal.ZERO.setScale(2);
     @Column(name = "line_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal lineTotal;
+    @Column(name = "customer_note", length = 500)
+    private String customerNote;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "addons", nullable = false, columnDefinition = "jsonb")
+    private List<String> addons = List.of();
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumns({
             @JoinColumn(name = "hotel_id", referencedColumnName = "hotel_id", insertable = false, updatable = false),
@@ -57,6 +65,12 @@ public class OrderItem {
 
     public OrderItem(String id, String hotelId, String orderId, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal total) {
+        this(id, hotelId, orderId, menuItemId, name, price, quantity, discount, cgst, sgst, vat, total, null, List.of());
+    }
+
+    public OrderItem(String id, String hotelId, String orderId, String menuItemId, String name, BigDecimal price, int quantity,
+            BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal total,
+            String customerNote, List<String> addons) {
         this.id = id;
         this.hotelId = hotelId;
         this.orderId = orderId;
@@ -69,6 +83,8 @@ public class OrderItem {
         taxSgst = sgst;
         taxVat = vat;
         lineTotal = total;
+        this.customerNote = customerNote;
+        this.addons = addons == null ? List.of() : List.copyOf(addons);
     }
 
     public String getId() { return id; }
@@ -83,6 +99,8 @@ public class OrderItem {
     public BigDecimal getTaxSgst() { return taxSgst; }
     public BigDecimal getTaxVat() { return taxVat; }
     public BigDecimal getLineTotal() { return lineTotal; }
+    public String getCustomerNote() { return customerNote; }
+    public List<String> getAddons() { return addons; }
 
     public void setQuantity(int quantity) {
         if (quantity < 1 || quantity > 999) throw new IllegalArgumentException("Quantity must be between 1 and 999");

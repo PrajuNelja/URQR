@@ -215,7 +215,8 @@ public class CustomerPublicApiService {
                 readAddons(rs.getString("addons"))), hotelId, orderId);
         return new OrderStatusResponse(order.id(), order.orderNumber(), status, status, items,
                 toPaise(order.subtotal()), toPaise(order.taxTotal()), toPaise(order.total()),
-                order.createdAt(), order.updatedAt());
+                order.createdAt(), order.updatedAt(), activeHotel(hotelId).getName(),
+                order.tableCode(), order.tableLabel());
     }
 
     private Hotel activeHotel(String hotelCode) {
@@ -264,15 +265,18 @@ public class CustomerPublicApiService {
 
     private CustomerOrder findCustomerOrder(String hotelId, String orderId) {
         List<CustomerOrder> rows = jdbc.query("""
-                SELECT id, order_number, status, kitchen_status, subtotal, tax_total, grand_total,
-                       tracking_token_hash, created_at, updated_at
-                  FROM pos_order
-                 WHERE id = ? AND hotel_id = ? AND order_source = 'QR_CUSTOMER'
+                SELECT o.id, o.order_number, o.status, o.kitchen_status, o.subtotal, o.tax_total,
+                       o.grand_total, o.tracking_token_hash, o.created_at, o.updated_at,
+                       t.table_code, t.label AS table_label
+                  FROM pos_order o
+                  LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
+                 WHERE o.id = ? AND o.hotel_id = ? AND o.order_source = 'QR_CUSTOMER'
                 """, (rs, row) -> new CustomerOrder(rs.getString("id"), rs.getString("order_number"),
                 rs.getString("status"), rs.getString("kitchen_status"), rs.getBigDecimal("subtotal"),
                 rs.getBigDecimal("tax_total"), rs.getBigDecimal("grand_total"),
                 rs.getString("tracking_token_hash"), rs.getTimestamp("created_at").toInstant(),
-                rs.getTimestamp("updated_at").toInstant()), orderId, hotelId);
+                rs.getTimestamp("updated_at").toInstant(), rs.getString("table_code"),
+                rs.getString("table_label")), orderId, hotelId);
         return rows.stream().findFirst().orElseThrow(CustomerPublicApiService::notFound);
     }
 
@@ -419,7 +423,7 @@ public class CustomerPublicApiService {
             BigDecimal taxTotal, BigDecimal total, String trackingTokenHash, String requestHash) { }
     private record CustomerOrder(String id, String orderNumber, String orderStatus, String kitchenStatus,
             BigDecimal subtotal, BigDecimal taxTotal, BigDecimal total, String trackingTokenHash,
-            Instant createdAt, Instant updatedAt) { }
+            Instant createdAt, Instant updatedAt, String tableCode, String tableLabel) { }
 
     public record MenuResponse(String hotelName, String hotelCode, String tableCode, String tableLabel,
             List<CategoryResponse> categories, List<MenuItemResponse> items) { }
@@ -441,5 +445,12 @@ public class CustomerPublicApiService {
             long unitPricePaise, long lineTotalPaise, String notes, List<String> addons) { }
     public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
             List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
-            Instant createdAt, Instant updatedAt) { }
+            Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
+                Instant createdAt, Instant updatedAt) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise,
+                    totalPaise, createdAt, updatedAt, null, null, null);
+        }
+    }
 }

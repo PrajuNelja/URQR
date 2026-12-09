@@ -1,6 +1,7 @@
 package com.nelja.urqr.kitchen;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nelja.urqr.auth.audit.AuditService;
 import java.sql.ResultSet;
@@ -23,9 +24,12 @@ public class KitchenService {
 
     private static final String TICKET_SELECT = """
             SELECT o.id, o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
-                   NULL::text AS notes, i.id AS item_id, i.name_snapshot, i.quantity
+                   o.order_source, o.customer_name, t.table_code, t.label AS table_label,
+                   NULL::text AS notes, i.id AS item_id, i.name_snapshot, i.quantity,
+                   i.customer_note, i.addons::text AS addons
               FROM pos_order o
               LEFT JOIN order_item i ON i.hotel_id = o.hotel_id AND i.order_id = o.id
+              LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
              WHERE o.hotel_id = ? AND o.status <> 'CANCELLED'
             """;
 
@@ -48,12 +52,13 @@ public class KitchenService {
     public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String orderId,
             KitchenStatus targetStatus) {
         List<LockedOrder> rows = jdbc.query("""
-                SELECT id, order_number, status, kitchen_status
+                SELECT id, order_number, status, kitchen_status, order_source
                   FROM pos_order
                  WHERE id = ? AND hotel_id = ?
                  FOR UPDATE
                 """, (rs, rowNum) -> new LockedOrder(rs.getString("id"), rs.getString("order_number"),
-                rs.getString("status"), rs.getString("kitchen_status")), orderId, hotelId);
+                rs.getString("status"), rs.getString("kitchen_status"), rs.getString("order_source")),
+                orderId, hotelId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found");
 
         LockedOrder order = rows.getFirst();
@@ -86,11 +91,14 @@ public class KitchenService {
                 "previousKitchenStatus", current.name(),
                 "kitchenStatus", targetStatus.name(),
                 "kitchenUpdatedAt", changedAt.toString()));
-        enqueueKitchenEvent(hotelId, orderId, "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
-                "orderId", orderId,
-                "orderNumber", order.orderNumber(),
-                "kitchenStatus", targetStatus.name(),
-                "updatedAt", changedAt.toString()));
+        if ("QR_CUSTOMER".equals(order.orderSource())) {
+            enqueueKitchenEvent(hotelId, orderId, "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
+                    "orderId", orderId,
+                    "orderNumber", order.orderNumber(),
+                    "status", targetStatus.name(),
+                    "kitchenStatus", targetStatus.name(),
+                    "updatedAt", changedAt.toString()));
+        }
 
         return tickets(hotelId, orderId).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found"));
@@ -115,7 +123,9 @@ public class KitchenService {
                 try {
                     return new TicketBuilder(id, rs.getString("order_number"),
                             KitchenStatus.valueOf(rs.getString("kitchen_status")),
-                            instant(rs, "created_at"), instant(rs, "kitchen_updated_at"), rs.getString("notes"));
+                            instant(rs, "created_at"), instant(rs, "kitchen_updated_at"), rs.getString("notes"),
+                            rs.getString("order_source"), rs.getString("table_code"),
+                            rs.getString("table_label"), rs.getString("customer_name"));
                 } catch (SQLException exception) {
                     throw new TicketReadException(exception);
                 }
@@ -123,7 +133,7 @@ public class KitchenService {
             String itemName = rs.getString("name_snapshot");
             if (itemName != null) {
                 ticket.items().add(new KitchenOrderItemDto(rs.getString("item_id"), itemName,
-                        rs.getInt("quantity")));
+                        rs.getInt("quantity"), rs.getString("customer_note"), readAddons(rs.getString("addons"))));
             }
         }
         return tickets.values().stream().map(TicketBuilder::toDto).toList();
@@ -148,7 +158,18 @@ public class KitchenService {
         return timestamp == null ? null : timestamp.toInstant();
     }
 
-    private record LockedOrder(String id, String orderNumber, String orderStatus, String kitchenStatus) { }
+    private List<String> readAddons(String raw) throws SQLException {
+        if (raw == null || raw.isBlank() || "null".equals(raw)) return List.of();
+        try {
+            List<String> addons = objectMapper.readValue(raw, new TypeReference<>() { });
+            return addons == null ? List.of() : List.copyOf(addons);
+        } catch (JsonProcessingException | RuntimeException exception) {
+            throw new SQLException("Stored order add-ons are invalid", exception);
+        }
+    }
+
+    private record LockedOrder(String id, String orderNumber, String orderStatus, String kitchenStatus,
+            String orderSource) { }
 
     private static final class TicketBuilder {
         private final String orderId;
@@ -157,23 +178,32 @@ public class KitchenService {
         private final Instant createdAt;
         private final Instant kitchenUpdatedAt;
         private final String notes;
+        private final String orderSource;
+        private final String tableCode;
+        private final String tableLabel;
+        private final String customerName;
         private final List<KitchenOrderItemDto> items = new ArrayList<>();
 
         private TicketBuilder(String orderId, String orderNumber, KitchenStatus kitchenStatus, Instant createdAt,
-                Instant kitchenUpdatedAt, String notes) {
+                Instant kitchenUpdatedAt, String notes, String orderSource, String tableCode,
+                String tableLabel, String customerName) {
             this.orderId = orderId;
             this.orderNumber = orderNumber;
             this.kitchenStatus = kitchenStatus;
             this.createdAt = createdAt;
             this.kitchenUpdatedAt = kitchenUpdatedAt;
             this.notes = notes;
+            this.orderSource = orderSource;
+            this.tableCode = tableCode;
+            this.tableLabel = tableLabel;
+            this.customerName = customerName;
         }
 
         private List<KitchenOrderItemDto> items() { return items; }
 
         private KitchenOrderTicketDto toDto() {
             return new KitchenOrderTicketDto(orderId, orderNumber, List.copyOf(items), notes, kitchenStatus,
-                    createdAt, kitchenUpdatedAt);
+                    createdAt, kitchenUpdatedAt, orderSource, tableCode, tableLabel, customerName);
         }
     }
 

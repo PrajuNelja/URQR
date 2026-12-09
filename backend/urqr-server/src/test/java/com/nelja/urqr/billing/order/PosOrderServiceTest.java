@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
@@ -40,6 +41,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -128,6 +130,23 @@ class PosOrderServiceTest {
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_CREATED"), eq("Order"), any(), any());
         verify(menu).findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID));
         verify(categories).findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID));
+    }
+
+    @Test
+    void posCreateCanAttachAnActiveDiningTableAndKeepsPosSource() {
+        when(jdbc.query(contains("FROM dining_table"), org.mockito.ArgumentMatchers.<RowMapper<String>>any(),
+                eq(HOTEL_ID), eq("T1"))).thenReturn(List.of("TABLE-1"));
+        when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
+        when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, "GRA202611280001")).thenReturn(List.of());
+
+        PosOrderService.OrderView view = service.create(HOTEL_ID, USER_ID,
+                List.of(new PosOrderService.LineInput(ITEM_ID, 1)), List.of(), " T1 ", "DINE_IN");
+
+        assertEquals("TABLE-1", view.tableId());
+        assertEquals("T1", view.tableCode());
+        assertEquals("POS", view.orderSource());
+        assertEquals("QUEUED", view.kitchenStatus());
     }
 
     @Test
@@ -264,6 +283,25 @@ class PosOrderServiceTest {
         assertEquals(orderId, payloadCaptor.getValue().get("orderId"));
         assertEquals("CANCELLED", payloadCaptor.getValue().get("status"));
         assertEquals("Customer changed mind", payloadCaptor.getValue().get("reason"));
+    }
+
+    @Test
+    void cancellingQrOrderNotifiesTheCustomerTrackingChannel() {
+        String orderId = "GRA202612090001";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        order.setOrderSource("QR_CUSTOMER");
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+
+        service.cancel(HOTEL_ID, USER_ID, orderId, "Guest cancelled", false);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, ?>> payload = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("CUSTOMER_ORDER_STATUS_CHANGED"), eq("Order"),
+                eq(orderId), payload.capture());
+        assertEquals("CANCELLED", payload.getValue().get("status"));
+        assertEquals("CANCELLED", payload.getValue().get("kitchenStatus"));
     }
 
     @Test
@@ -415,6 +453,32 @@ class PosOrderServiceTest {
         verify(receipts).save(any());
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), any());
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("PAYMENT_RECORDED"), eq("Payment"), any(), any(), any());
+    }
+
+    @Test
+    void settlingQrOrderNotifiesTheCustomerTrackingChannel() {
+        String orderId = "GRA202612090002";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        order.setOrderSource("QR_CUSTOMER");
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"),
+                new BigDecimal("105.00"));
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(payments.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(List.of(new Payment("PAY-QR", HOTEL_ID, orderId, PaymentMethod.UPI,
+                        new BigDecimal("105.00"), "UPI-REF")));
+
+        service.recordPayment(HOTEL_ID, USER_ID, orderId, PaymentMethod.UPI,
+                new BigDecimal("105.00"), "UPI-REF");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, ?>> payload = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("CUSTOMER_ORDER_STATUS_CHANGED"), eq("Order"),
+                eq(orderId), payload.capture());
+        assertEquals("QUEUED", payload.getValue().get("status"));
+        assertEquals("QUEUED", payload.getValue().get("kitchenStatus"));
+        assertEquals("PAID", payload.getValue().get("paymentStatus"));
     }
 
     @ParameterizedTest

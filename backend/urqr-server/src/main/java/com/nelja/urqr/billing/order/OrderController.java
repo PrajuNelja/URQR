@@ -18,7 +18,7 @@ public class OrderController {
          @RequestHeader(name = "Idempotency-Key") String idempotencyKey,
          @AuthenticationPrincipal Jwt jwt,@Valid @RequestBody OrderRequest x){
      List<PosOrderService.PaymentInput> payments=x.payments()==null?List.of():x.payments().stream().map(p->new PosOrderService.PaymentInput(p.method(),p.amount(),p.reference())).toList();
-     return service.create(tenant.hotelId(jwt),tenant.userId(jwt),x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),payments);
+     return service.create(tenant.hotelId(jwt),tenant.userId(jwt),x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),payments,x.tableCode(),x.orderType());
  }
  @GetMapping public Page<PosOrderService.OrderView> list(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false)OrderStatus status,@RequestParam(required=false)java.time.Instant from,@RequestParam(required=false)java.time.Instant to,@PageableDefault(size=20,sort="createdAt",direction=Sort.Direction.DESC) Pageable p){if(from!=null&&to!=null&&!from.isBefore(to))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"from must be before to");return service.list(tenant.hotelId(jwt),status,from,to,PageRequest.of(p.getPageNumber(),Math.max(1,Math.min(p.getPageSize(),100)),p.getSort()));}
  @GetMapping("/{id}") public PosOrderService.OrderView get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.get(tenant.hotelId(jwt),id);}
@@ -27,7 +27,11 @@ public class OrderController {
  @PreAuthorize("hasRole('MANAGER')")
  public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){return service.cancel(tenant.hotelId(jwt),tenant.userId(jwt),id,x.reason(),Boolean.TRUE.equals(x.refundConfirmed()));}
  @GetMapping("/{id}/bill") public PosOrderService.OrderView bill(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.bill(tenant.hotelId(jwt),id);}
- public record OrderRequest(@NotEmpty @Size(max=100) List<@Valid LineRequest> items,List<@Valid PaymentRequest> payments){public OrderRequest(List<LineRequest> items){this(items,List.of());}}
+ public record OrderRequest(@NotEmpty @Size(max=100) List<@Valid LineRequest> items,List<@Valid PaymentRequest> payments,
+         @Size(max=32) String tableCode,@Size(max=32) String orderType){
+     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments){this(items,payments,null,null);}
+     public OrderRequest(List<LineRequest> items){this(items,List.of(),null,null);}
+ }
  public record LineRequest(
          @NotBlank
          @Pattern(regexp = "^[A-Za-z0-9_-]+$",

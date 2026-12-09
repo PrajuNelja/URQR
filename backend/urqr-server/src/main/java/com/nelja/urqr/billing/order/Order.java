@@ -13,6 +13,7 @@ import jakarta.persistence.JoinColumns;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,7 +35,7 @@ public class Order {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "hotel_id", referencedColumnName = "id", insertable = false, updatable = false)
     private Hotel hotel;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumns({
             @JoinColumn(name = "hotel_id", referencedColumnName = "hotel_id", insertable = false, updatable = false),
             @JoinColumn(name = "created_by", referencedColumnName = "id", insertable = false, updatable = false)
@@ -56,8 +57,20 @@ public class Order {
     private BigDecimal taxTotal = BigDecimal.ZERO.setScale(2);
     @Column(name = "grand_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal grandTotal = BigDecimal.ZERO.setScale(2);
-    @Column(name = "created_by", nullable = false, length=96)
+    @Column(name = "created_by", nullable = true, length=96)
     private String createdBy;
+    @Column(name = "order_source", nullable = false, length = 24)
+    private String orderSource = "POS";
+    @Column(name = "table_id", length = 96)
+    private String tableId;
+    @Column(name = "customer_name", length = 120)
+    private String customerName;
+    @Column(name = "customer_phone", length = 32)
+    private String customerPhone;
+    @Column(name = "kitchen_status", nullable = false, length = 20)
+    private String kitchenStatus = "QUEUED";
+    @Transient
+    private String tableCode;
     @Column(name = "cancel_reason", length = 500)
     private String cancelReason;
     @Column(name = "cancelled_at")
@@ -95,6 +108,12 @@ public class Order {
     public BigDecimal getTaxTotal() { return taxTotal; }
     public BigDecimal getGrandTotal() { return grandTotal; }
     public String getCreatedBy() { return createdBy; }
+    public String getOrderSource() { return orderSource; }
+    public String getTableId() { return tableId; }
+    public String getTableCode() { return tableCode; }
+    public String getCustomerName() { return customerName; }
+    public String getCustomerPhone() { return customerPhone; }
+    public String getKitchenStatus() { return kitchenStatus; }
     public String getCancelReason() { return cancelReason; }
     public Instant getCancelledAt() { return cancelledAt; }
     public String getRefundConfirmedBy() { return refundConfirmedBy; }
@@ -111,6 +130,13 @@ public class Order {
     }
 
     public void setPaymentStatus(PaymentStatus status) { paymentStatus = status; }
+
+    void setDiningTable(String tableId, String tableCode) {
+        this.tableId = tableId;
+        this.tableCode = tableCode;
+    }
+
+    void setOrderSource(String orderSource) { this.orderSource = orderSource; }
 
     public void complete() {
         if (status != OrderStatus.OPEN) throw new IllegalStateException("Only open orders can be completed");
