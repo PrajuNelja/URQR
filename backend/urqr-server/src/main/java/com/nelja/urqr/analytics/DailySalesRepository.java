@@ -61,11 +61,12 @@ public interface DailySalesRepository extends Repository<com.nelja.urqr.billing.
            coalesce(round(sum(coalesce(tax_components.vat, 0) * p.amount / nullif(o.grand_total, 0)), 2), 0) as vat
          from payment p
          join pos_order o on o.id=p.order_id and o.hotel_id=p.hotel_id
-         left join lateral (
-           select sum(i.tax_cgst) as cgst, sum(i.tax_sgst) as sgst, sum(i.tax_vat) as vat
+         left join (
+           select i.hotel_id, i.order_id, sum(i.tax_cgst) as cgst, sum(i.tax_sgst) as sgst, sum(i.tax_vat) as vat
            from order_item i
-           where i.hotel_id=o.hotel_id and i.order_id=o.id
-         ) tax_components on true
+           where i.hotel_id=:hotel
+           group by i.hotel_id, i.order_id
+         ) tax_components on tax_components.hotel_id=o.hotel_id and tax_components.order_id=o.id
          where p.hotel_id=:hotel and p.created_at>=:startAt and p.created_at<:endAt
            and o.status = 'COMPLETED' and o.payment_status = 'PAID'
          """, nativeQuery=true)
