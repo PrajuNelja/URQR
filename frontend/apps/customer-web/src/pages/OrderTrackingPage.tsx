@@ -337,15 +337,25 @@ export function OrderTrackingPage({
               </div>
             </section>
 
-            {hotelCode && tableCode ? (
+            <div className="flex gap-3">
+              {hotelCode && tableCode ? (
+                <Link
+                  to="/h/$hotelCode/t/$tableCode"
+                  params={{ hotelCode, tableCode }}
+                  className="urqr-focus inline-flex min-h-[48px] flex-1 items-center justify-center rounded-[var(--urqr-radius-md)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-3 text-sm font-semibold text-[var(--urqr-text)]"
+                >
+                  Add Items
+                </Link>
+              ) : null}
               <Link
-                to="/h/$hotelCode/t/$tableCode"
-                params={{ hotelCode, tableCode }}
-                className="urqr-focus inline-flex min-h-[48px] w-full items-center justify-center rounded-[var(--urqr-radius-md)] border border-[var(--urqr-primary)] bg-[var(--urqr-surface)] px-4 py-3 text-sm font-bold text-[var(--urqr-primary-active)]"
+                to="/order/$orderId/payment"
+                params={{ orderId: order.orderId }}
+                search={trackingToken ? { token: trackingToken } : {}}
+                className="urqr-focus inline-flex min-h-[48px] flex-[1.3] items-center justify-center rounded-[var(--urqr-radius-md)] bg-[var(--urqr-primary)] px-4 py-3 text-sm font-bold text-[#141413] shadow-[var(--urqr-shadow-sm)] hover:bg-[var(--urqr-primary-hover)]"
               >
-                Order More Items
+                Proceed to Pay &middot; {formatINR(order.totalPaise)}
               </Link>
-            ) : null}
+            </div>
           </>
         ) : null}
       </div>

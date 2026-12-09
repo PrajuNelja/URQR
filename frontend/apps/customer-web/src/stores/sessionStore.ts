@@ -19,8 +19,15 @@ interface SessionState {
   qrToken: string | null;
   hotelName: string | null;
   tableLabel: string | null;
+  customerName: string | null;
+  selectedPaymentMethod: "CASH" | "UPI" | "CARD";
+  rating: number | null;
+  feedbackTags: string[];
   activeOrder: ActiveCustomerOrder | null;
   orderHistory: ActiveCustomerOrder[];
+  setCustomerName: (name: string) => void;
+  setPaymentSelection: (method: "CASH" | "UPI" | "CARD") => void;
+  setExperienceFeedback: (rating: number | null, tags: string[]) => void;
   setTableSession: (params: {
     hotelCode: string;
     tableCode: string;
@@ -88,8 +95,25 @@ export const useSessionStore = create<SessionState>()(
       qrToken: null,
       hotelName: null,
       tableLabel: null,
+      customerName: null,
+      selectedPaymentMethod: "CASH",
+      rating: null,
+      feedbackTags: [],
       activeOrder: null,
       orderHistory: [],
+
+      setCustomerName: (name) => {
+        const trimmed = name.trim();
+        set({ customerName: trimmed || null });
+      },
+
+      setPaymentSelection: (method) => {
+        set({ selectedPaymentMethod: method });
+      },
+
+      setExperienceFeedback: (rating, tags) => {
+        set({ rating, feedbackTags: [...tags] });
+      },
 
       setTableSession: ({ hotelCode, tableCode, qrToken, hotelName, tableLabel }) => {
         const nextHotel = normalizeQrCode(hotelCode);

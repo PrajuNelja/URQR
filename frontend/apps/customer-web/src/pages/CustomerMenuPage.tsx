@@ -150,9 +150,18 @@ export function CustomerMenuPage({
       }
     >
       <div className="flex min-w-0 flex-col gap-3">
-        <h1 className="font-[var(--urqr-font-display)] text-xl font-bold text-[var(--urqr-text)]">
-          Browse Menu
-        </h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-[var(--urqr-font-display)] text-xl font-bold text-[var(--urqr-text)]">
+            Browse Menu
+          </h1>
+          <Link
+            to="/h/$hotelCode/t/$tableCode/welcome"
+            params={{ hotelCode, tableCode }}
+            className="urqr-focus inline-flex min-h-[36px] items-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 text-xs font-semibold text-[var(--urqr-text-secondary)] hover:text-[var(--urqr-text)]"
+          >
+            Welcome
+          </Link>
+        </div>
 
         {isLoading ? <MenuSkeleton /> : null}
 

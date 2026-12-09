@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Minus, Plus, Trash2 } from "lucide-react";
@@ -24,6 +24,7 @@ export function CartPage() {
   const tableCode = useSessionStore((state) => state.tableCode) ?? "";
   const hotelName = useSessionStore((state) => state.hotelName);
   const tableLabel = useSessionStore((state) => state.tableLabel);
+  const sessionCustomerName = useSessionStore((state) => state.customerName);
   const setActiveOrder = useSessionStore((state) => state.setActiveOrder);
 
   const items = useCartStore((state) => state.items);
@@ -35,6 +36,12 @@ export function CartPage() {
   const setCustomerDetails = useCartStore((state) => state.setCustomerDetails);
   const toOrderPayload = useCartStore((state) => state.toOrderPayload);
   const clearCart = useCartStore((state) => state.clearCart);
+
+  useEffect(() => {
+    if (!customerName && sessionCustomerName) {
+      setCustomerDetails({ customerName: sessionCustomerName });
+    }
+  }, [customerName, sessionCustomerName, setCustomerDetails]);
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
 
