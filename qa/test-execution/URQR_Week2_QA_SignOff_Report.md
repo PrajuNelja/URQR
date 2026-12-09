@@ -163,3 +163,14 @@ Newman workflow verification and branch synchronization are complete. Asynchrono
 
 ### 8.4 Phase 1 Final QA Disposition
 - **Verdict:** **READY FOR PHASE 1 MERGE & GO-LIVE** (pending Prajwal B N's `develop` merge, `4/4` CI green on `develop`, and optional `daily-sales` caching for `<250 ms` p95 under 50 VUs).
+
+## Task 2 - Collection and Test Matrix Maintenance (2026-12-09)
+
+| Area | Maintenance completed | Validation |
+|---|---|---|
+| Phase1 POS collection | Zero-total order uses {{}}; Daily Sales date uses {{todayIst}}. | JSON syntax validated; execution pending. |
+| UPI Newman collection | Dynamic IST dates and business-date assertion; strict UPI/CARD amount and count delta assertions. | JSON syntax validated; execution pending. |
+| Day 8 Payment Templates | CARD assertions updated for the supported payment response. | JSON syntax validated; execution pending. |
+| Excel test matrix | Billing cases reconciled for CASH, UPI, CARD and unsupported CRYPTO. | Workbook saved; execution statuses remain Not Run. |
+
+**Execution note:** These are collection and test-matrix maintenance results, not new Newman execution results. Historical execution evidence dated 2026-12-04 remains unchanged. Rerun the updated collections before reporting their assertions as passed.
