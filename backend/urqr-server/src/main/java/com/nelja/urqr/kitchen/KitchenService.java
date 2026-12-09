@@ -86,6 +86,11 @@ public class KitchenService {
                 "previousKitchenStatus", current.name(),
                 "kitchenStatus", targetStatus.name(),
                 "kitchenUpdatedAt", changedAt.toString()));
+        enqueueKitchenEvent(hotelId, orderId, "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
+                "orderId", orderId,
+                "orderNumber", order.orderNumber(),
+                "kitchenStatus", targetStatus.name(),
+                "updatedAt", changedAt.toString()));
 
         return tickets(hotelId, orderId).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found"));

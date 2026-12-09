@@ -104,7 +104,15 @@ public class CentrifugoTokenService {
         Instant issuedAt = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         Instant expiresAt = issuedAt.plus(tokenTtl);
         String channel = CentrifugoChannels.orderChannel(hotelId, orderId);
-        return new GuestOrderToken(signSubscription("guest:" + orderId, channel, issuedAt, expiresAt, secret),
+        String subject = "guest:" + orderId;
+        Map<String, Object> connectionClaims = new LinkedHashMap<>();
+        connectionClaims.put("sub", subject);
+        connectionClaims.put("hotel_id", hotelId);
+        connectionClaims.put("iat", issuedAt.getEpochSecond());
+        connectionClaims.put("exp", expiresAt.getEpochSecond());
+        return new GuestOrderToken(
+                sign(connectionClaims, secret),
+                signSubscription(subject, channel, issuedAt, expiresAt, secret),
                 channel, expiresAt);
     }
 
@@ -159,5 +167,6 @@ public class CentrifugoTokenService {
             String catalogSubscriptionToken, String catalogChannel, String kitchenSubscriptionToken,
             String kitchenChannel, Instant expiresAt) { }
 
-    public record GuestOrderToken(String subscriptionToken, String channel, Instant expiresAt) { }
+    public record GuestOrderToken(String connectionToken, String subscriptionToken, String channel,
+            Instant expiresAt) { }
 }

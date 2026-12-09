@@ -411,6 +411,7 @@
                 "exec": [
                   "pm.test('Realtime token request returns 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
+                  "pm.test('Returns connectionToken, subscriptionToken, and expiresAt', () => { pm.expect(body.connectionToken).to.be.a('string').and.not.empty; pm.expect(body.subscriptionToken).to.be.a('string').and.not.empty; pm.expect(body.expiresAt).to.be.a('string').and.not.empty; });",
                   "pm.test('Channel is strictly scoped to this hotel and order', () => pm.expect(body.channel).to.eql('hotel:' + pm.collectionVariables.get('hotelId') + ':order:' + pm.collectionVariables.get('orderId')));",
                   "pm.test('No staff or kitchen channel is granted', () => pm.expect(body.channel).to.not.match(/staff|kitchen|orders|catalog/i));"
                 ]

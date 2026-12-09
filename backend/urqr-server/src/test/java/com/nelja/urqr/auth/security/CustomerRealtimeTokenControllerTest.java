@@ -36,8 +36,8 @@ class CustomerRealtimeTokenControllerTest {
         String channel = "hotel:" + HOTEL + ":order:" + ORDER;
         when(publicTokens.verifyOrderTrackingToken(ORDER, TRACKING_TOKEN)).thenReturn(HOTEL);
         when(centrifugoTokens.issueGuestOrderCredentials(HOTEL, ORDER)).thenReturn(
-                new CentrifugoTokenService.GuestOrderToken("guest-subscription-jwt", channel,
-                        Instant.parse("2026-12-08T10:05:00Z")));
+                new CentrifugoTokenService.GuestOrderToken("guest-connection-jwt", "guest-subscription-jwt",
+                        channel, Instant.parse("2026-12-08T10:05:00Z")));
 
         mvc.perform(post("/api/v1/public/realtime/token")
                         .contentType("application/json")
@@ -45,8 +45,10 @@ class CustomerRealtimeTokenControllerTest {
                                 {"orderId":"NELA202612080001","trackingToken":"signed-tracking-token"}
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").value("guest-subscription-jwt"))
-                .andExpect(jsonPath("$.channel").value(channel));
+                .andExpect(jsonPath("$.connectionToken").value("guest-connection-jwt"))
+                .andExpect(jsonPath("$.subscriptionToken").value("guest-subscription-jwt"))
+                .andExpect(jsonPath("$.channel").value(channel))
+                .andExpect(jsonPath("$.expiresAt").value("2026-12-08T10:05:00Z"));
 
         verify(publicTokens).verifyOrderTrackingToken(ORDER, TRACKING_TOKEN);
         verify(centrifugoTokens).issueGuestOrderCredentials(HOTEL, ORDER);

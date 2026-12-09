@@ -55,7 +55,8 @@ public class RealtimeTokenController {
     public PublicRealtimeTokenResponse customerOrderToken(@Valid @RequestBody PublicTokenRequest request) {
         String hotelId = publicTableTokens.verifyOrderTrackingToken(request.orderId(), request.trackingToken());
         CentrifugoTokenService.GuestOrderToken guest = tokens.issueGuestOrderCredentials(hotelId, request.orderId());
-        return new PublicRealtimeTokenResponse(guest.subscriptionToken(), guest.channel(), guest.expiresAt());
+        return new PublicRealtimeTokenResponse(guest.connectionToken(), guest.subscriptionToken(),
+                guest.channel(), guest.expiresAt());
     }
 
     public record RealtimeTokenResponse(String connectionToken, String subscriptionToken,
@@ -64,5 +65,6 @@ public class RealtimeTokenController {
 
     public record PublicTokenRequest(@NotBlank @Size(max = 96) String orderId,
             @NotBlank @Size(max = 2048) String trackingToken) { }
-    public record PublicRealtimeTokenResponse(String token, String channel, Instant expiresAt) { }
+    public record PublicRealtimeTokenResponse(String connectionToken, String subscriptionToken, String channel,
+            Instant expiresAt) { }
 }

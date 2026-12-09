@@ -247,9 +247,10 @@ const server = http.createServer(async (req, res) => {
     }
 
     return send(res, 200, {
-      token: `mock-realtime-${order.orderId}`,
+      connectionToken: `mock-conn-${order.orderId}`,
+      subscriptionToken: `mock-sub-${order.orderId}`,
       channel: `hotel:${order.hotelId}:order:${order.orderId}`,
-      expiresIn: 300
+      expiresAt: new Date(Date.now() + 300_000).toISOString()
     });
   }
 

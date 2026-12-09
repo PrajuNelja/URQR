@@ -43,7 +43,7 @@ export const PublicOrderItemRequestSchema = z
   .object({
     menuItemId: z.string().min(1, "Menu item ID is required"),
     quantity: z.number().int().min(1).max(99),
-    notes: z.string().trim().min(1).max(240).optional(),
+    notes: z.string().trim().min(1).max(500).optional(),
     addons: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
   })
   .strict();
@@ -58,7 +58,7 @@ export const CreatePublicOrderRequestSchema = z
     customerPhone: z
       .string()
       .trim()
-      .regex(/^[0-9+\-\s]{7,16}$/, "Enter a valid phone number")
+      .regex(/^[0-9+().\-\s]{5,32}$/, "Enter a valid phone number")
       .optional(),
   })
   .strict();

@@ -5,11 +5,11 @@
     },
     "item": [
       {
-        "id": "252946d2-b305-4371-bf36-cb2f4b360c4e",
+        "id": "5e0b6f94-f17f-4eca-848c-29d60dfb597b",
         "name": "01 - Public QR Menu",
         "item": [
           {
-            "id": "5b6e4581-08f4-49a1-8ab2-cef3b88032bc",
+            "id": "44c355a5-b639-4a3d-9a35-0b45b2f6244f",
             "name": "01 - Valid QR menu returns available items and integer paise prices",
             "request": {
               "url": {
@@ -42,7 +42,7 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "778c5baa-1c5d-4532-ad50-f5a204c62f86",
+                  "id": "37d01b02-514f-4584-9f5e-4cc88008d6ba",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
@@ -51,13 +51,13 @@
                     "pm.test('Every menu pricePaise is an integer', () => body.items.forEach(item => pm.expect(item.pricePaise).to.be.a('number').and.to.satisfy(Number.isInteger)));",
                     "pm.test('Available menu item is present', () => pm.expect(body.items.some(item => item.id === pm.collectionVariables.get('menuItemId') && item.available === true)).to.eql(true));"
                   ],
-                  "_lastExecutionId": "efdebb44-f12e-4dc3-9ff6-89a74ba40995"
+                  "_lastExecutionId": "1e21fef2-1d54-4e37-bb9e-06f4db57bfe0"
                 }
               }
             ]
           },
           {
-            "id": "e07fd2be-5d48-41cf-8e45-636e013e3d14",
+            "id": "1bf0eb87-8262-4349-b6ef-9d48378d4ab5",
             "name": "02 - Invalid hotel QR returns 404",
             "request": {
               "url": {
@@ -84,18 +84,18 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "06d53230-74be-4341-8239-de41d7a01be0",
+                  "id": "26346e88-b29c-47f0-865b-381b9ef6f938",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Invalid hotel QR returns 404', () => pm.response.to.have.status(404));"
                   ],
-                  "_lastExecutionId": "0a92d3e7-5e4f-4b13-a681-07b9920e12f2"
+                  "_lastExecutionId": "22591575-f452-4ac5-9601-585bfc41f1ee"
                 }
               }
             ]
           },
           {
-            "id": "66d2607b-7879-4737-b30c-cbb0e6e38548",
+            "id": "3cdead5a-039b-4152-b147-be7a1a2c23e5",
             "name": "03 - Invalid table QR returns 404",
             "request": {
               "url": {
@@ -122,18 +122,18 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "0df8984c-8867-42e8-b07a-7d0adccdf35e",
+                  "id": "31066f6c-d903-47f4-94df-1ba5fcde44d8",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Invalid table QR returns 404', () => pm.response.to.have.status(404));"
                   ],
-                  "_lastExecutionId": "068dadbf-df9e-48b6-89e8-d3f8c291f630"
+                  "_lastExecutionId": "c7b1cf0d-f2ca-42a0-88d1-3a6c4eb5a18c"
                 }
               }
             ]
           },
           {
-            "id": "144cc0ca-5209-4da6-9030-849a828cbddc",
+            "id": "35e39115-5598-4382-b202-3f51e0ee3899",
             "name": "04 - Disabled table QR returns 404",
             "request": {
               "url": {
@@ -160,12 +160,12 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "22bd1e6e-21c9-4549-92cf-5068dec00e27",
+                  "id": "567d2e8d-110d-4b70-b59e-07d794b67703",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Disabled table QR returns 404', () => pm.response.to.have.status(404));"
                   ],
-                  "_lastExecutionId": "82207bea-e285-4095-9026-9f9b83c9bc31"
+                  "_lastExecutionId": "36109e79-ad88-4a62-b1a6-be24b75cafdc"
                 }
               }
             ]
@@ -174,11 +174,11 @@
         "event": []
       },
       {
-        "id": "a8ce3faf-706e-40e9-8c66-ac194f6f2afe",
+        "id": "05e3a221-9eb2-4e75-bbf7-6cab8bfac863",
         "name": "02 - Customer Orders",
         "item": [
           {
-            "id": "d4814672-4c68-4802-9982-37a8d7f0dd66",
+            "id": "3a343d3a-c27b-452e-b6d9-33c64a3be205",
             "name": "01 - Create order; server ignores client-supplied price",
             "request": {
               "url": {
@@ -219,7 +219,7 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "170883be-6553-477c-81ea-1f64d1a34391",
+                  "id": "0cb17cb2-c397-4350-893e-e66b052b3aa1",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Order created with HTTP 201', () => pm.response.to.have.status(201));",
@@ -229,13 +229,13 @@
                     "pm.collectionVariables.set('orderId', body.orderId);",
                     "pm.collectionVariables.set('trackingToken', body.trackingToken);"
                   ],
-                  "_lastExecutionId": "b3b97462-ebd5-44f8-854f-4806a34dd931"
+                  "_lastExecutionId": "f96aca01-32ab-4aa7-a75e-1b485e4e5f10"
                 }
               }
             ]
           },
           {
-            "id": "e14e18ff-e5a5-4ad7-a1c6-7cd825328c34",
+            "id": "4495cc76-40e6-47af-b732-ff45660a635b",
             "name": "02 - Replay same Idempotency-Key returns same orderId",
             "request": {
               "url": {
@@ -276,20 +276,20 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "776c4ebe-39f0-4dcb-bef8-231f34974010",
+                  "id": "6d843c4b-e68d-4472-bead-b9a45c7c6e7a",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('First idempotent order request returns 201', () => pm.response.to.have.status(201));",
                     "const body = pm.response.json();",
                     "pm.collectionVariables.set('idempotentOrderId', body.orderId);"
                   ],
-                  "_lastExecutionId": "f34f5203-8846-4dd8-84d9-35fce5a8fc57"
+                  "_lastExecutionId": "f6ad074d-1582-4ae7-8e03-7718e924027b"
                 }
               }
             ]
           },
           {
-            "id": "6499cb49-0e76-4475-9e66-68e30150e718",
+            "id": "f0010397-1738-4626-98b1-f5877b221e84",
             "name": "03 - Replay Idempotency-Key returns original order",
             "request": {
               "url": {
@@ -330,19 +330,19 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "8c951860-d23e-4a31-860e-66da8e20366b",
+                  "id": "40ed9952-3344-4c0f-a714-8a80be7b257e",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Idempotent replay returns HTTP 201', () => pm.response.to.have.status(201));",
                     "pm.test('Replay returns same orderId', () => pm.expect(pm.response.json().orderId).to.eql(pm.collectionVariables.get('idempotentOrderId')));"
                   ],
-                  "_lastExecutionId": "e48e179e-af2f-4298-94c0-ec52582559a4"
+                  "_lastExecutionId": "58f1f352-4887-420f-b5c9-3f5e5ac5537b"
                 }
               }
             ]
           },
           {
-            "id": "a9849fb5-839f-411a-b652-666a1fc6e9ce",
+            "id": "387abd85-89a8-4d08-aeee-b13a0a228fd1",
             "name": "04 - Unavailable item returns 409",
             "request": {
               "url": {
@@ -383,18 +383,18 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "d557a509-5fa5-4db8-8a35-69ccb2b9f84b",
+                  "id": "1af9caa0-1fbc-4090-977b-a5874c77a551",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Unavailable item returns 409', () => pm.response.to.have.status(409));"
                   ],
-                  "_lastExecutionId": "d166a551-8c0a-4201-98f4-ef78506fd638"
+                  "_lastExecutionId": "32a4fd5d-bbda-489e-9b8c-64a27295c635"
                 }
               }
             ]
           },
           {
-            "id": "265b6d0c-1306-4ba4-af70-aa6017b015e1",
+            "id": "7fe9574f-0f25-462c-9da0-68a172a38954",
             "name": "05 - Invalid zero quantity returns 400",
             "request": {
               "url": {
@@ -435,12 +435,12 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "7191d1c4-9b6a-4acb-a203-fd037a2853ab",
+                  "id": "1d381f54-74fb-4357-bb36-34994a04f124",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Invalid quantity returns 400', () => pm.response.to.have.status(400));"
                   ],
-                  "_lastExecutionId": "e673bacf-7363-4a66-b897-050858640437"
+                  "_lastExecutionId": "b09e90a3-2834-4abd-bb94-1035e67e68a6"
                 }
               }
             ]
@@ -449,11 +449,11 @@
         "event": []
       },
       {
-        "id": "6bafb6ce-2f00-4291-979f-fa4cf39faabd",
+        "id": "94b3871d-5977-45d5-9992-f03e8d89f4b2",
         "name": "03 - Customer Order Tracking",
         "item": [
           {
-            "id": "068537da-8a3e-45b6-ae95-801fa3295a98",
+            "id": "ebaca57d-3175-42d7-ad4b-951ea5cb7e7a",
             "name": "01 - Valid tracking token returns order",
             "request": {
               "url": {
@@ -482,19 +482,19 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "86a53298-b317-4704-bc00-89a24ddf0466",
+                  "id": "f39c537a-e732-48ef-ae58-fb8189df19cc",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Valid tracking token returns 200', () => pm.response.to.have.status(200));",
                     "pm.test('Returned orderId matches requested order', () => pm.expect(pm.response.json().orderId).to.eql(pm.collectionVariables.get('orderId')));"
                   ],
-                  "_lastExecutionId": "4b9a8679-0ce9-43a9-99ba-787af37c302e"
+                  "_lastExecutionId": "79adcda8-f847-4b21-b017-5ed86cd8bee5"
                 }
               }
             ]
           },
           {
-            "id": "2cb9b5d6-0481-4f05-bf67-b844a814805b",
+            "id": "d11aef8e-7a4a-4645-a165-7d7e6d1b1776",
             "name": "02 - Invalid tracking token is rejected",
             "request": {
               "url": {
@@ -523,18 +523,18 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "bb9a964b-1c8b-441d-9154-9317d419b114",
+                  "id": "c058f2e9-efb2-40f5-8e08-0d3d4ca34aa4",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Invalid token is rejected with 401, 403, or 404', () => pm.expect([401,403,404]).to.include(pm.response.code));"
                   ],
-                  "_lastExecutionId": "d3fc51e9-bd89-4536-80c5-8756324ae186"
+                  "_lastExecutionId": "d9de9802-d731-4c5f-8f91-72395de08610"
                 }
               }
             ]
           },
           {
-            "id": "3951244f-4ae2-4f54-aea5-d4e943e9a39f",
+            "id": "09d65bdf-8f32-46bd-9085-9c17ffa984ed",
             "name": "03 - Missing tracking token is rejected",
             "request": {
               "url": {
@@ -558,12 +558,12 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "97fa5a79-9cbd-4ab4-8e8a-e047951b44a0",
+                  "id": "da2897e8-da7b-4c1b-94a3-9114af8642d3",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Missing token is rejected with 401, 403, or 404', () => pm.expect([401,403,404]).to.include(pm.response.code));"
                   ],
-                  "_lastExecutionId": "2e080dea-f8e5-443d-ba65-ef8b2285e70d"
+                  "_lastExecutionId": "337f1a04-bffe-4221-bdf4-57b1ec8ebdd2"
                 }
               }
             ]
@@ -572,11 +572,11 @@
         "event": []
       },
       {
-        "id": "e2148bf3-0f56-45d8-a7e0-a2065ec8b524",
+        "id": "8eb26065-2397-4f44-b201-d963dd920ee4",
         "name": "04 - Customer Realtime Token",
         "item": [
           {
-            "id": "f5c6cc75-b1c2-4241-aa80-eaf1bc8cba9c",
+            "id": "7ca2f1bb-f97f-4964-9990-05e736834a6b",
             "name": "01 - Customer receives strictly scoped order channel token",
             "request": {
               "url": {
@@ -610,21 +610,22 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "e4072fa2-aa2a-4d95-b9d5-7dbb14fda451",
+                  "id": "4dd5d828-8f97-4ca6-b741-f8c7fa3ceb03",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Realtime token request returns 200', () => pm.response.to.have.status(200));",
                     "const body = pm.response.json();",
+                    "pm.test('Returns connectionToken, subscriptionToken, and expiresAt', () => { pm.expect(body.connectionToken).to.be.a('string').and.not.empty; pm.expect(body.subscriptionToken).to.be.a('string').and.not.empty; pm.expect(body.expiresAt).to.be.a('string').and.not.empty; });",
                     "pm.test('Channel is strictly scoped to this hotel and order', () => pm.expect(body.channel).to.eql('hotel:' + pm.collectionVariables.get('hotelId') + ':order:' + pm.collectionVariables.get('orderId')));",
                     "pm.test('No staff or kitchen channel is granted', () => pm.expect(body.channel).to.not.match(/staff|kitchen|orders|catalog/i));"
                   ],
-                  "_lastExecutionId": "7165c1d0-e730-47f6-b984-42ff92f78e4a"
+                  "_lastExecutionId": "f093d9c8-4bcf-4083-b924-4a03e29bfa97"
                 }
               }
             ]
           },
           {
-            "id": "5cb097c2-c082-4d67-a34c-574e7c37f9aa",
+            "id": "49dbb67e-eeb8-4047-9915-5035046ef71b",
             "name": "02 - Reject request without valid customer tracking token",
             "request": {
               "url": {
@@ -658,12 +659,12 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "54992a8a-a3a3-420b-ad84-5ab49fc3148a",
+                  "id": "a6465da7-ad2d-4ee6-9e15-f5a22260eeae",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Invalid customer token is rejected', () => pm.expect([401,403,404]).to.include(pm.response.code));"
                   ],
-                  "_lastExecutionId": "4011a3d9-ea48-4a65-a6db-5b66fba30135"
+                  "_lastExecutionId": "38caba11-364e-442d-b3b3-2eeae067e91d"
                 }
               }
             ]
@@ -672,11 +673,11 @@
         "event": []
       },
       {
-        "id": "c3fc76a0-6a23-454e-ae32-71970648bd66",
+        "id": "20bb2b30-b9f3-4547-80a4-dfb8eabb3947",
         "name": "05 - Rate Limit and Tenant Isolation",
         "item": [
           {
-            "id": "25f7cc9b-8178-4eb9-bfa7-54f8ede3dcf6",
+            "id": "b4beabfb-d3a5-4150-b780-a85e950ba8be",
             "name": "01 - Burst menu request triggers HTTP 429",
             "request": {
               "url": {
@@ -714,19 +715,19 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "706d223e-67f6-44fe-ab7c-77517e39b005",
+                  "id": "91f8188b-6612-4bdb-b1dc-b6de0122728e",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Burst request returns HTTP 429', () => pm.response.to.have.status(429));",
                     "pm.test('Rate limit response includes retry guidance', () => pm.expect(pm.response.headers.get('Retry-After')).to.exist);"
                   ],
-                  "_lastExecutionId": "7715f725-9946-4b9f-ad44-e6a857b28201"
+                  "_lastExecutionId": "ad08ce51-2b54-4c89-b39b-06ca7e95def0"
                 }
               }
             ]
           },
           {
-            "id": "d536a8c4-a6b6-4018-91e8-6e069cd67f8a",
+            "id": "218f659b-712b-496b-a279-0eb3ea6e34ce",
             "name": "02 - Create Hotel B order for isolation test",
             "request": {
               "url": {
@@ -767,7 +768,7 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "02e7c8ba-530d-4882-9724-75420b505711",
+                  "id": "84d06ea7-ef85-4475-8eef-7110526c97ed",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Hotel B order created with HTTP 201', () => pm.response.to.have.status(201));",
@@ -775,13 +776,13 @@
                     "pm.test('Hotel B order belongs to Hotel B', () => pm.expect(body.hotelId).to.eql('hotel-blue'));",
                     "pm.collectionVariables.set('hotelBOrderId', body.orderId);"
                   ],
-                  "_lastExecutionId": "ee8ee0c4-54d1-4c98-adbc-382799d9f1c5"
+                  "_lastExecutionId": "e5841f87-722e-4f7e-ab03-d54cdfac090a"
                 }
               }
             ]
           },
           {
-            "id": "c58d1c73-b28c-4774-8ab9-b8686b1480df",
+            "id": "a404e68d-3c61-4cc7-8678-e8526f4b3685",
             "name": "03 - Hotel A token cannot track actual Hotel B order",
             "request": {
               "url": {
@@ -810,18 +811,18 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "91893151-939f-4aa7-91ba-d033e50d2464",
+                  "id": "702149a0-f3f7-41f4-8c88-fdb442ccf1c5",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Hotel A token is rejected for Hotel B order', () => pm.expect([403,404]).to.include(pm.response.code));"
                   ],
-                  "_lastExecutionId": "e6052cf7-2b54-4cdf-8afe-5f28754eaf5b"
+                  "_lastExecutionId": "c31d2e15-0acc-4e54-b63f-c65f3a1c7980"
                 }
               }
             ]
           },
           {
-            "id": "30c0f8d2-ba0b-4036-8b46-d709d8f87c22",
+            "id": "d6861e30-2879-47cf-ade6-5bb63baf9d0b",
             "name": "04 - Hotel B menu returns only Hotel B identity",
             "request": {
               "url": {
@@ -848,14 +849,14 @@
               {
                 "listen": "test",
                 "script": {
-                  "id": "496df9dd-3506-42ff-bf47-efa5a85b8506",
+                  "id": "87d4455f-0248-4632-a1d8-29655eca210a",
                   "type": "text/javascript",
                   "exec": [
                     "pm.test('Hotel B menu returns HTTP 200', () => pm.response.to.have.status(200));",
                     "const body = pm.response.json();",
                     "pm.test('Menu identifies Hotel B, not Hotel A', () => { pm.expect(body.hotelId).to.eql('hotel-blue'); pm.expect(body.hotelCode).to.eql('BLUE'); });"
                   ],
-                  "_lastExecutionId": "1031ae35-04ce-4de0-83c4-808c76546d5b"
+                  "_lastExecutionId": "4337d022-3ae5-45f1-aea0-f02f03ec3cb0"
                 }
               }
             ]
@@ -948,7 +949,7 @@
     }
   },
   "environment": {
-    "id": "e4a71cb9-72cf-4f64-9341-65deb0828842",
+    "id": "0194edf0-3acf-42f6-99ed-3f410294a68b",
     "values": [
       {
         "type": "any",
@@ -958,7 +959,7 @@
     ]
   },
   "globals": {
-    "id": "6d513bbe-e25a-41e4-a839-c15314048707",
+    "id": "f13e13c9-c967-49a7-856b-8c46f83e7c7c",
     "values": []
   },
   "run": {
@@ -994,7 +995,7 @@
         "failed": 0
       },
       "assertions": {
-        "total": 30,
+        "total": 31,
         "pending": 0,
         "failed": 0
       },
@@ -1010,10 +1011,10 @@
       }
     },
     "timings": {
-      "responseAverage": 11.88888888888889,
-      "responseMin": 6,
-      "responseMax": 72,
-      "responseSd": 14.981057998867504,
+      "responseAverage": 9.055555555555555,
+      "responseMin": 2,
+      "responseMax": 65,
+      "responseSd": 14.588702715237577,
       "dnsAverage": 0,
       "dnsMin": 0,
       "dnsMax": 0,
@@ -1022,8 +1023,8 @@
       "firstByteMin": 0,
       "firstByteMax": 0,
       "firstByteSd": 0,
-      "started": 1796724236930,
-      "completed": 1796724238550
+      "started": 1796779655744,
+      "completed": 1796779657487
     },
     "executions": [
       {
@@ -1036,11 +1037,11 @@
           "eof": false,
           "bof": true,
           "cr": false,
-          "ref": "c317c38c-798d-497d-9d43-fe6b84ed9702",
-          "httpRequestId": "bf1b6f11-4f91-4b56-b7e2-bf5b81c8aaaf"
+          "ref": "aa15e43c-2e8c-48ec-b6ef-7c88123f7c75",
+          "httpRequestId": "e4f8ec9c-b44b-42c5-837b-cf0d07ed6eba"
         },
         "item": {
-          "id": "5b6e4581-08f4-49a1-8ab2-cef3b88032bc",
+          "id": "44c355a5-b639-4a3d-9a35-0b45b2f6244f",
           "name": "01 - Valid QR menu returns available items and integer paise prices",
           "request": {
             "url": {
@@ -1073,7 +1074,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "778c5baa-1c5d-4532-ad50-f5a204c62f86",
+                "id": "37d01b02-514f-4584-9f5e-4cc88008d6ba",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
@@ -1082,7 +1083,7 @@
                   "pm.test('Every menu pricePaise is an integer', () => body.items.forEach(item => pm.expect(item.pricePaise).to.be.a('number').and.to.satisfy(Number.isInteger)));",
                   "pm.test('Available menu item is present', () => pm.expect(body.items.some(item => item.id === pm.collectionVariables.get('menuItemId') && item.available === true)).to.eql(true));"
                 ],
-                "_lastExecutionId": "efdebb44-f12e-4dc3-9ff6-89a74ba40995"
+                "_lastExecutionId": "1e21fef2-1d54-4e37-bb9e-06f4db57bfe0"
               }
             }
           ]
@@ -1127,7 +1128,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "87c1ce40-d70b-4414-9089-29aa3231d99b",
+              "value": "f3bbea84-7983-4fad-821f-70705231b0b7",
               "system": true
             },
             {
@@ -1149,7 +1150,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "78f77358-a746-49c1-8f8e-80b7ec2adced",
+          "id": "0e952bb2-60e2-4b89-baaf-585b68f82e04",
           "status": "OK",
           "code": 200,
           "header": [
@@ -1163,7 +1164,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:35 GMT"
             },
             {
               "key": "Connection",
@@ -1422,10 +1423,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 72,
+          "responseTime": 65,
           "responseSize": 238
         },
-        "id": "5b6e4581-08f4-49a1-8ab2-cef3b88032bc",
+        "id": "44c355a5-b639-4a3d-9a35-0b45b2f6244f",
         "assertions": [
           {
             "assertion": "HTTP 200",
@@ -1447,15 +1448,15 @@
       },
       {
         "cursor": {
-          "ref": "c5c06379-8115-432f-850e-983de668723e",
+          "ref": "94c37e0a-1a88-4558-b18a-99c901b5910f",
           "length": 18,
           "cycles": 1,
           "position": 1,
           "iteration": 0,
-          "httpRequestId": "8c652b93-326f-42a0-bbdc-0126fa250034"
+          "httpRequestId": "ee0637d8-072a-47b5-9ac1-c7be486c0307"
         },
         "item": {
-          "id": "e07fd2be-5d48-41cf-8e45-636e013e3d14",
+          "id": "1bf0eb87-8262-4349-b6ef-9d48378d4ab5",
           "name": "02 - Invalid hotel QR returns 404",
           "request": {
             "url": {
@@ -1482,12 +1483,12 @@
             {
               "listen": "test",
               "script": {
-                "id": "06d53230-74be-4341-8239-de41d7a01be0",
+                "id": "26346e88-b29c-47f0-865b-381b9ef6f938",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Invalid hotel QR returns 404', () => pm.response.to.have.status(404));"
                 ],
-                "_lastExecutionId": "0a92d3e7-5e4f-4b13-a681-07b9920e12f2"
+                "_lastExecutionId": "22591575-f452-4ac5-9601-585bfc41f1ee"
               }
             }
           ]
@@ -1533,7 +1534,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "55459d0a-6255-4c7f-90c5-80e31bb9b994",
+              "value": "68c0dda4-adaa-45cc-b203-cda4a994e35e",
               "system": true
             },
             {
@@ -1555,7 +1556,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "92986a5b-f950-4315-b85d-b378bf580c08",
+          "id": "8ed1bfd4-1918-4f38-b812-acfe0faea5cc",
           "status": "Not Found",
           "code": 404,
           "header": [
@@ -1569,367 +1570,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
-            },
-            {
-              "key": "Connection",
-              "value": "keep-alive"
-            },
-            {
-              "key": "Keep-Alive",
-              "value": "timeout=5"
-            },
-            {
-              "key": "Transfer-Encoding",
-              "value": "chunked"
-            }
-          ],
-          "stream": {
-            "type": "Buffer",
-            "data": [
-              123,
-              34,
-              101,
-              114,
-              114,
-              111,
-              114,
-              34,
-              58,
-              34,
-              81,
-              82,
-              95,
-              78,
-              79,
-              84,
-              95,
-              70,
-              79,
-              85,
-              78,
-              68,
-              34,
-              125
-            ]
-          },
-          "cookie": [],
-          "responseTime": 9,
-          "responseSize": 24
-        },
-        "id": "e07fd2be-5d48-41cf-8e45-636e013e3d14",
-        "assertions": [
-          {
-            "assertion": "Invalid hotel QR returns 404",
-            "skipped": false
-          }
-        ]
-      },
-      {
-        "cursor": {
-          "ref": "fe259236-5726-4f7b-9163-8f30679d1122",
-          "length": 18,
-          "cycles": 1,
-          "position": 2,
-          "iteration": 0,
-          "httpRequestId": "59f884d4-5915-48ce-a963-a001921c12e9"
-        },
-        "item": {
-          "id": "66d2607b-7879-4737-b30c-cbb0e6e38548",
-          "name": "03 - Invalid table QR returns 404",
-          "request": {
-            "url": {
-              "path": [
-                "api",
-                "v1",
-                "public",
-                "h",
-                "{{hotelCode}}",
-                "t",
-                "{{invalidTableCode}}",
-                "menu"
-              ],
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "method": "GET"
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "id": "0df8984c-8867-42e8-b07a-7d0adccdf35e",
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Invalid table QR returns 404', () => pm.response.to.have.status(404));"
-                ],
-                "_lastExecutionId": "068dadbf-df9e-48b6-89e8-d3f8c291f630"
-              }
-            }
-          ]
-        },
-        "request": {
-          "url": {
-            "protocol": "http",
-            "port": "8093",
-            "path": [
-              "api",
-              "v1",
-              "public",
-              "h",
-              "GRAND",
-              "t",
-              "INVALID",
-              "menu"
-            ],
-            "host": [
-              "127",
-              "0",
-              "0",
-              "1"
-            ],
-            "query": [],
-            "variable": []
-          },
-          "header": [
-            {
-              "key": "User-Agent",
-              "value": "PostmanRuntime/7.39.1",
-              "system": true
-            },
-            {
-              "key": "Accept",
-              "value": "*/*",
-              "system": true
-            },
-            {
-              "key": "Cache-Control",
-              "value": "no-cache",
-              "system": true
-            },
-            {
-              "key": "Postman-Token",
-              "value": "35c46c87-9ad8-4219-9561-298fa3bc4ebf",
-              "system": true
-            },
-            {
-              "key": "Host",
-              "value": "127.0.0.1:8093",
-              "system": true
-            },
-            {
-              "key": "Accept-Encoding",
-              "value": "gzip, deflate, br",
-              "system": true
-            },
-            {
-              "key": "Connection",
-              "value": "keep-alive",
-              "system": true
-            }
-          ],
-          "method": "GET"
-        },
-        "response": {
-          "id": "61cfc6c6-d674-4b0e-99d3-ebcc48ea000f",
-          "status": "Not Found",
-          "code": 404,
-          "header": [
-            {
-              "key": "Content-Type",
-              "value": "application/json; charset=utf-8"
-            },
-            {
-              "key": "Cache-Control",
-              "value": "no-store"
-            },
-            {
-              "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
-            },
-            {
-              "key": "Connection",
-              "value": "keep-alive"
-            },
-            {
-              "key": "Keep-Alive",
-              "value": "timeout=5"
-            },
-            {
-              "key": "Transfer-Encoding",
-              "value": "chunked"
-            }
-          ],
-          "stream": {
-            "type": "Buffer",
-            "data": [
-              123,
-              34,
-              101,
-              114,
-              114,
-              111,
-              114,
-              34,
-              58,
-              34,
-              81,
-              82,
-              95,
-              78,
-              79,
-              84,
-              95,
-              70,
-              79,
-              85,
-              78,
-              68,
-              34,
-              125
-            ]
-          },
-          "cookie": [],
-          "responseTime": 8,
-          "responseSize": 24
-        },
-        "id": "66d2607b-7879-4737-b30c-cbb0e6e38548",
-        "assertions": [
-          {
-            "assertion": "Invalid table QR returns 404",
-            "skipped": false
-          }
-        ]
-      },
-      {
-        "cursor": {
-          "ref": "874c8293-4481-43ce-941a-78a7acc5f529",
-          "length": 18,
-          "cycles": 1,
-          "position": 3,
-          "iteration": 0,
-          "httpRequestId": "1007099a-33b9-4a77-8bb7-9a37e7cf68c7"
-        },
-        "item": {
-          "id": "144cc0ca-5209-4da6-9030-849a828cbddc",
-          "name": "04 - Disabled table QR returns 404",
-          "request": {
-            "url": {
-              "path": [
-                "api",
-                "v1",
-                "public",
-                "h",
-                "{{hotelCode}}",
-                "t",
-                "{{disabledTableCode}}",
-                "menu"
-              ],
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "method": "GET"
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "id": "22bd1e6e-21c9-4549-92cf-5068dec00e27",
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Disabled table QR returns 404', () => pm.response.to.have.status(404));"
-                ],
-                "_lastExecutionId": "82207bea-e285-4095-9026-9f9b83c9bc31"
-              }
-            }
-          ]
-        },
-        "request": {
-          "url": {
-            "protocol": "http",
-            "port": "8093",
-            "path": [
-              "api",
-              "v1",
-              "public",
-              "h",
-              "GRAND",
-              "t",
-              "DISABLED",
-              "menu"
-            ],
-            "host": [
-              "127",
-              "0",
-              "0",
-              "1"
-            ],
-            "query": [],
-            "variable": []
-          },
-          "header": [
-            {
-              "key": "User-Agent",
-              "value": "PostmanRuntime/7.39.1",
-              "system": true
-            },
-            {
-              "key": "Accept",
-              "value": "*/*",
-              "system": true
-            },
-            {
-              "key": "Cache-Control",
-              "value": "no-cache",
-              "system": true
-            },
-            {
-              "key": "Postman-Token",
-              "value": "bb6750bf-93d6-4e83-958b-ee5305468c0f",
-              "system": true
-            },
-            {
-              "key": "Host",
-              "value": "127.0.0.1:8093",
-              "system": true
-            },
-            {
-              "key": "Accept-Encoding",
-              "value": "gzip, deflate, br",
-              "system": true
-            },
-            {
-              "key": "Connection",
-              "value": "keep-alive",
-              "system": true
-            }
-          ],
-          "method": "GET"
-        },
-        "response": {
-          "id": "946d25ec-9790-4df9-af4c-8494af409b0a",
-          "status": "Not Found",
-          "code": 404,
-          "header": [
-            {
-              "key": "Content-Type",
-              "value": "application/json; charset=utf-8"
-            },
-            {
-              "key": "Cache-Control",
-              "value": "no-store"
-            },
-            {
-              "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:35 GMT"
             },
             {
               "key": "Connection",
@@ -1977,7 +1618,367 @@
           "responseTime": 7,
           "responseSize": 24
         },
-        "id": "144cc0ca-5209-4da6-9030-849a828cbddc",
+        "id": "1bf0eb87-8262-4349-b6ef-9d48378d4ab5",
+        "assertions": [
+          {
+            "assertion": "Invalid hotel QR returns 404",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "67c6d868-5bf8-4291-bff2-66ed7cededcf",
+          "length": 18,
+          "cycles": 1,
+          "position": 2,
+          "iteration": 0,
+          "httpRequestId": "214f86ab-f778-4d06-a29f-59a3e76b9407"
+        },
+        "item": {
+          "id": "3cdead5a-039b-4152-b147-be7a1a2c23e5",
+          "name": "03 - Invalid table QR returns 404",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "h",
+                "{{hotelCode}}",
+                "t",
+                "{{invalidTableCode}}",
+                "menu"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "method": "GET"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "31066f6c-d903-47f4-94df-1ba5fcde44d8",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invalid table QR returns 404', () => pm.response.to.have.status(404));"
+                ],
+                "_lastExecutionId": "c7b1cf0d-f2ca-42a0-88d1-3a6c4eb5a18c"
+              }
+            }
+          ]
+        },
+        "request": {
+          "url": {
+            "protocol": "http",
+            "port": "8093",
+            "path": [
+              "api",
+              "v1",
+              "public",
+              "h",
+              "GRAND",
+              "t",
+              "INVALID",
+              "menu"
+            ],
+            "host": [
+              "127",
+              "0",
+              "0",
+              "1"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "ae388d3b-553c-4ad1-9268-cacb6412edda",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "127.0.0.1:8093",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            }
+          ],
+          "method": "GET"
+        },
+        "response": {
+          "id": "da541a16-d55d-4492-9ff2-6aa7df4d0549",
+          "status": "Not Found",
+          "code": 404,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-store"
+            },
+            {
+              "key": "Date",
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              101,
+              114,
+              114,
+              111,
+              114,
+              34,
+              58,
+              34,
+              81,
+              82,
+              95,
+              78,
+              79,
+              84,
+              95,
+              70,
+              79,
+              85,
+              78,
+              68,
+              34,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 5,
+          "responseSize": 24
+        },
+        "id": "3cdead5a-039b-4152-b147-be7a1a2c23e5",
+        "assertions": [
+          {
+            "assertion": "Invalid table QR returns 404",
+            "skipped": false
+          }
+        ]
+      },
+      {
+        "cursor": {
+          "ref": "197fb4d9-279c-4918-a26d-ea754b633717",
+          "length": 18,
+          "cycles": 1,
+          "position": 3,
+          "iteration": 0,
+          "httpRequestId": "c82e5186-0d90-41c9-9152-ea81330efc3c"
+        },
+        "item": {
+          "id": "35e39115-5598-4382-b202-3f51e0ee3899",
+          "name": "04 - Disabled table QR returns 404",
+          "request": {
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "h",
+                "{{hotelCode}}",
+                "t",
+                "{{disabledTableCode}}",
+                "menu"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "method": "GET"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "id": "567d2e8d-110d-4b70-b59e-07d794b67703",
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Disabled table QR returns 404', () => pm.response.to.have.status(404));"
+                ],
+                "_lastExecutionId": "36109e79-ad88-4a62-b1a6-be24b75cafdc"
+              }
+            }
+          ]
+        },
+        "request": {
+          "url": {
+            "protocol": "http",
+            "port": "8093",
+            "path": [
+              "api",
+              "v1",
+              "public",
+              "h",
+              "GRAND",
+              "t",
+              "DISABLED",
+              "menu"
+            ],
+            "host": [
+              "127",
+              "0",
+              "0",
+              "1"
+            ],
+            "query": [],
+            "variable": []
+          },
+          "header": [
+            {
+              "key": "User-Agent",
+              "value": "PostmanRuntime/7.39.1",
+              "system": true
+            },
+            {
+              "key": "Accept",
+              "value": "*/*",
+              "system": true
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache",
+              "system": true
+            },
+            {
+              "key": "Postman-Token",
+              "value": "719a54e2-9800-4af7-8038-4ae07219b55c",
+              "system": true
+            },
+            {
+              "key": "Host",
+              "value": "127.0.0.1:8093",
+              "system": true
+            },
+            {
+              "key": "Accept-Encoding",
+              "value": "gzip, deflate, br",
+              "system": true
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive",
+              "system": true
+            }
+          ],
+          "method": "GET"
+        },
+        "response": {
+          "id": "19ba0c74-edc9-451a-9cdb-f72df4235a7f",
+          "status": "Not Found",
+          "code": 404,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-store"
+            },
+            {
+              "key": "Date",
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "stream": {
+            "type": "Buffer",
+            "data": [
+              123,
+              34,
+              101,
+              114,
+              114,
+              111,
+              114,
+              34,
+              58,
+              34,
+              81,
+              82,
+              95,
+              78,
+              79,
+              84,
+              95,
+              70,
+              79,
+              85,
+              78,
+              68,
+              34,
+              125
+            ]
+          },
+          "cookie": [],
+          "responseTime": 7,
+          "responseSize": 24
+        },
+        "id": "35e39115-5598-4382-b202-3f51e0ee3899",
         "assertions": [
           {
             "assertion": "Disabled table QR returns 404",
@@ -1987,15 +1988,15 @@
       },
       {
         "cursor": {
-          "ref": "25c279f4-d051-4a86-bc89-6f9a8450925f",
+          "ref": "39d0c17c-57b8-4849-97cf-73f16379dea8",
           "length": 18,
           "cycles": 1,
           "position": 4,
           "iteration": 0,
-          "httpRequestId": "8b4d4cb5-b2ff-4a95-bfc6-ee8e1a7360b3"
+          "httpRequestId": "cc20a107-9e58-4d7f-8488-047c534ec4c8"
         },
         "item": {
-          "id": "d4814672-4c68-4802-9982-37a8d7f0dd66",
+          "id": "3a343d3a-c27b-452e-b6d9-33c64a3be205",
           "name": "01 - Create order; server ignores client-supplied price",
           "request": {
             "url": {
@@ -2036,7 +2037,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "170883be-6553-477c-81ea-1f64d1a34391",
+                "id": "0cb17cb2-c397-4350-893e-e66b052b3aa1",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Order created with HTTP 201', () => pm.response.to.have.status(201));",
@@ -2046,7 +2047,7 @@
                   "pm.collectionVariables.set('orderId', body.orderId);",
                   "pm.collectionVariables.set('trackingToken', body.trackingToken);"
                 ],
-                "_lastExecutionId": "b3b97462-ebd5-44f8-854f-4806a34dd931"
+                "_lastExecutionId": "f96aca01-32ab-4aa7-a75e-1b485e4e5f10"
               }
             }
           ]
@@ -2100,7 +2101,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "7bc6c177-6811-42fc-bed3-8385f9e6b045",
+              "value": "a0595549-b36a-4a8b-b690-82bab7c41b44",
               "system": true
             },
             {
@@ -2131,7 +2132,7 @@
           }
         },
         "response": {
-          "id": "aca1cdeb-43c0-4f91-86d3-d4571e7cd422",
+          "id": "cb4d5590-220f-41f9-aaa8-14f02772589b",
           "status": "Created",
           "code": 201,
           "header": [
@@ -2145,7 +2146,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -2470,10 +2471,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 10,
+          "responseTime": 8,
           "responseSize": 304
         },
-        "id": "d4814672-4c68-4802-9982-37a8d7f0dd66",
+        "id": "3a343d3a-c27b-452e-b6d9-33c64a3be205",
         "assertions": [
           {
             "assertion": "Order created with HTTP 201",
@@ -2491,15 +2492,15 @@
       },
       {
         "cursor": {
-          "ref": "33cfb2c4-c721-4f39-8b78-178aaf999713",
+          "ref": "084043d6-4c05-440f-961d-250349fc5b01",
           "length": 18,
           "cycles": 1,
           "position": 5,
           "iteration": 0,
-          "httpRequestId": "2b1d010b-9782-4daf-97f9-9c65fa87f767"
+          "httpRequestId": "bd25ed44-a7dc-4fbd-a747-4bae9d3396a4"
         },
         "item": {
-          "id": "e14e18ff-e5a5-4ad7-a1c6-7cd825328c34",
+          "id": "4495cc76-40e6-47af-b732-ff45660a635b",
           "name": "02 - Replay same Idempotency-Key returns same orderId",
           "request": {
             "url": {
@@ -2540,14 +2541,14 @@
             {
               "listen": "test",
               "script": {
-                "id": "776c4ebe-39f0-4dcb-bef8-231f34974010",
+                "id": "6d843c4b-e68d-4472-bead-b9a45c7c6e7a",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('First idempotent order request returns 201', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
                   "pm.collectionVariables.set('idempotentOrderId', body.orderId);"
                 ],
-                "_lastExecutionId": "f34f5203-8846-4dd8-84d9-35fce5a8fc57"
+                "_lastExecutionId": "f6ad074d-1582-4ae7-8e03-7718e924027b"
               }
             }
           ]
@@ -2601,7 +2602,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "499355eb-dc82-400d-84f0-f10faf7b079a",
+              "value": "cdf53943-f234-40ae-af8a-327094c98e7a",
               "system": true
             },
             {
@@ -2632,7 +2633,7 @@
           }
         },
         "response": {
-          "id": "945a4171-c191-48e9-a36e-aee33fd5e757",
+          "id": "6fcec134-8836-4543-903d-d16567cf90ef",
           "status": "Created",
           "code": 201,
           "header": [
@@ -2646,7 +2647,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -2971,10 +2972,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 8,
+          "responseTime": 27,
           "responseSize": 304
         },
-        "id": "e14e18ff-e5a5-4ad7-a1c6-7cd825328c34",
+        "id": "4495cc76-40e6-47af-b732-ff45660a635b",
         "assertions": [
           {
             "assertion": "First idempotent order request returns 201",
@@ -2984,15 +2985,15 @@
       },
       {
         "cursor": {
-          "ref": "1bfe9317-4499-40d0-bc16-f0b148e9cd9d",
+          "ref": "0066a85f-561d-4091-8269-59a446f5eb5d",
           "length": 18,
           "cycles": 1,
           "position": 6,
           "iteration": 0,
-          "httpRequestId": "e08d70bc-88ae-48aa-89cc-5e338d28da68"
+          "httpRequestId": "0e1d34b5-a585-4d7e-af7a-ee348b533de1"
         },
         "item": {
-          "id": "6499cb49-0e76-4475-9e66-68e30150e718",
+          "id": "f0010397-1738-4626-98b1-f5877b221e84",
           "name": "03 - Replay Idempotency-Key returns original order",
           "request": {
             "url": {
@@ -3033,13 +3034,13 @@
             {
               "listen": "test",
               "script": {
-                "id": "8c951860-d23e-4a31-860e-66da8e20366b",
+                "id": "40ed9952-3344-4c0f-a714-8a80be7b257e",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Idempotent replay returns HTTP 201', () => pm.response.to.have.status(201));",
                   "pm.test('Replay returns same orderId', () => pm.expect(pm.response.json().orderId).to.eql(pm.collectionVariables.get('idempotentOrderId')));"
                 ],
-                "_lastExecutionId": "e48e179e-af2f-4298-94c0-ec52582559a4"
+                "_lastExecutionId": "58f1f352-4887-420f-b5c9-3f5e5ac5537b"
               }
             }
           ]
@@ -3093,7 +3094,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "33a81d82-4dd1-4bb2-b215-bf8bc0641961",
+              "value": "f2e7b9c8-9c81-4c57-a300-1a21c61b4ace",
               "system": true
             },
             {
@@ -3124,7 +3125,7 @@
           }
         },
         "response": {
-          "id": "8f511df6-2023-4759-b6fc-368b31fd78c2",
+          "id": "63e89cd5-a323-4483-b1ea-833880d3c351",
           "status": "Created",
           "code": 201,
           "header": [
@@ -3138,7 +3139,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -3463,10 +3464,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 8,
+          "responseTime": 4,
           "responseSize": 304
         },
-        "id": "6499cb49-0e76-4475-9e66-68e30150e718",
+        "id": "f0010397-1738-4626-98b1-f5877b221e84",
         "assertions": [
           {
             "assertion": "Idempotent replay returns HTTP 201",
@@ -3480,15 +3481,15 @@
       },
       {
         "cursor": {
-          "ref": "6c920ccf-36d0-4c54-be0b-9abfe419b020",
+          "ref": "39feb947-0be6-4374-a45e-665930bed6ce",
           "length": 18,
           "cycles": 1,
           "position": 7,
           "iteration": 0,
-          "httpRequestId": "429ac989-bfb2-48e7-8b43-ed9f9801c106"
+          "httpRequestId": "d85a7af0-6daa-44ac-be90-d5eef5e8fca2"
         },
         "item": {
-          "id": "a9849fb5-839f-411a-b652-666a1fc6e9ce",
+          "id": "387abd85-89a8-4d08-aeee-b13a0a228fd1",
           "name": "04 - Unavailable item returns 409",
           "request": {
             "url": {
@@ -3529,12 +3530,12 @@
             {
               "listen": "test",
               "script": {
-                "id": "d557a509-5fa5-4db8-8a35-69ccb2b9f84b",
+                "id": "1af9caa0-1fbc-4090-977b-a5874c77a551",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Unavailable item returns 409', () => pm.response.to.have.status(409));"
                 ],
-                "_lastExecutionId": "d166a551-8c0a-4201-98f4-ef78506fd638"
+                "_lastExecutionId": "32a4fd5d-bbda-489e-9b8c-64a27295c635"
               }
             }
           ]
@@ -3588,7 +3589,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "90459c9f-ebc3-4df4-9ffc-a5879df63e9d",
+              "value": "393b8185-18e4-4951-aa18-0120bc9357fe",
               "system": true
             },
             {
@@ -3619,7 +3620,7 @@
           }
         },
         "response": {
-          "id": "dafbcd33-f58b-462d-b8ac-960c9aa90001",
+          "id": "7d6ad1f9-8bf4-4b4f-a60d-5a22745af966",
           "status": "Conflict",
           "code": 409,
           "header": [
@@ -3633,7 +3634,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -3682,10 +3683,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 8,
+          "responseTime": 3,
           "responseSize": 28
         },
-        "id": "a9849fb5-839f-411a-b652-666a1fc6e9ce",
+        "id": "387abd85-89a8-4d08-aeee-b13a0a228fd1",
         "assertions": [
           {
             "assertion": "Unavailable item returns 409",
@@ -3695,15 +3696,15 @@
       },
       {
         "cursor": {
-          "ref": "7cb8c559-abdb-48b1-aff4-bf44912e2b93",
+          "ref": "224fdb6c-430e-4ce7-afeb-b222ece17fec",
           "length": 18,
           "cycles": 1,
           "position": 8,
           "iteration": 0,
-          "httpRequestId": "f949aaa2-cf15-4dcb-8333-0e256cd719ff"
+          "httpRequestId": "743955d6-edf1-4fac-bb54-253c25ce0f9d"
         },
         "item": {
-          "id": "265b6d0c-1306-4ba4-af70-aa6017b015e1",
+          "id": "7fe9574f-0f25-462c-9da0-68a172a38954",
           "name": "05 - Invalid zero quantity returns 400",
           "request": {
             "url": {
@@ -3744,12 +3745,12 @@
             {
               "listen": "test",
               "script": {
-                "id": "7191d1c4-9b6a-4acb-a203-fd037a2853ab",
+                "id": "1d381f54-74fb-4357-bb36-34994a04f124",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Invalid quantity returns 400', () => pm.response.to.have.status(400));"
                 ],
-                "_lastExecutionId": "e673bacf-7363-4a66-b897-050858640437"
+                "_lastExecutionId": "b09e90a3-2834-4abd-bb94-1035e67e68a6"
               }
             }
           ]
@@ -3803,7 +3804,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "d0f8065a-e7bd-4101-8a61-fd7fb8d04c83",
+              "value": "6e0416f2-4bf2-4427-8d9a-a98e9876a658",
               "system": true
             },
             {
@@ -3834,7 +3835,7 @@
           }
         },
         "response": {
-          "id": "dbfb581a-da4d-4e6d-9b97-f8af42f9ac11",
+          "id": "b5bb30e0-c280-4586-9438-1476943f735f",
           "status": "Bad Request",
           "code": 400,
           "header": [
@@ -3848,7 +3849,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -3897,10 +3898,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 4,
           "responseSize": 28
         },
-        "id": "265b6d0c-1306-4ba4-af70-aa6017b015e1",
+        "id": "7fe9574f-0f25-462c-9da0-68a172a38954",
         "assertions": [
           {
             "assertion": "Invalid quantity returns 400",
@@ -3910,15 +3911,15 @@
       },
       {
         "cursor": {
-          "ref": "25da5848-fb46-415e-86fe-bb1a37acd518",
+          "ref": "ff7fc6b9-befe-42fd-8bcc-ab327ab72be9",
           "length": 18,
           "cycles": 1,
           "position": 9,
           "iteration": 0,
-          "httpRequestId": "015baaf5-cf95-4517-84a5-f2fe23fc6312"
+          "httpRequestId": "34c38350-6151-4beb-8470-a6e311f40463"
         },
         "item": {
-          "id": "068537da-8a3e-45b6-ae95-801fa3295a98",
+          "id": "ebaca57d-3175-42d7-ad4b-951ea5cb7e7a",
           "name": "01 - Valid tracking token returns order",
           "request": {
             "url": {
@@ -3947,13 +3948,13 @@
             {
               "listen": "test",
               "script": {
-                "id": "86a53298-b317-4704-bc00-89a24ddf0466",
+                "id": "f39c537a-e732-48ef-ae58-fb8189df19cc",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Valid tracking token returns 200', () => pm.response.to.have.status(200));",
                   "pm.test('Returned orderId matches requested order', () => pm.expect(pm.response.json().orderId).to.eql(pm.collectionVariables.get('orderId')));"
                 ],
-                "_lastExecutionId": "4b9a8679-0ce9-43a9-99ba-787af37c302e"
+                "_lastExecutionId": "79adcda8-f847-4b21-b017-5ed86cd8bee5"
               }
             }
           ]
@@ -4001,7 +4002,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "2baaf8d9-d8ef-45ce-83df-409b6daca8d4",
+              "value": "74694b9d-de16-4397-89a4-18ee14e73845",
               "system": true
             },
             {
@@ -4023,7 +4024,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "d9dce7ca-619b-41a2-b9a4-dbd8caf436b6",
+          "id": "c8d8b61e-7d68-4c26-960e-26a865c342c0",
           "status": "OK",
           "code": 200,
           "header": [
@@ -4037,7 +4038,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -4274,10 +4275,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 22,
+          "responseTime": 4,
           "responseSize": 216
         },
-        "id": "068537da-8a3e-45b6-ae95-801fa3295a98",
+        "id": "ebaca57d-3175-42d7-ad4b-951ea5cb7e7a",
         "assertions": [
           {
             "assertion": "Valid tracking token returns 200",
@@ -4291,15 +4292,15 @@
       },
       {
         "cursor": {
-          "ref": "4c1fe9a2-1a1a-4daf-9eda-3a58a7789023",
+          "ref": "396d5080-0543-4b80-bed7-89e5a864c6ae",
           "length": 18,
           "cycles": 1,
           "position": 10,
           "iteration": 0,
-          "httpRequestId": "5d63c43a-485c-4863-8b19-af05f8950b66"
+          "httpRequestId": "6efb4412-3187-4fab-bedb-2e868f211464"
         },
         "item": {
-          "id": "2cb9b5d6-0481-4f05-bf67-b844a814805b",
+          "id": "d11aef8e-7a4a-4645-a165-7d7e6d1b1776",
           "name": "02 - Invalid tracking token is rejected",
           "request": {
             "url": {
@@ -4328,12 +4329,12 @@
             {
               "listen": "test",
               "script": {
-                "id": "bb9a964b-1c8b-441d-9154-9317d419b114",
+                "id": "c058f2e9-efb2-40f5-8e08-0d3d4ca34aa4",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Invalid token is rejected with 401, 403, or 404', () => pm.expect([401,403,404]).to.include(pm.response.code));"
                 ],
-                "_lastExecutionId": "d3fc51e9-bd89-4536-80c5-8756324ae186"
+                "_lastExecutionId": "d9de9802-d731-4c5f-8f91-72395de08610"
               }
             }
           ]
@@ -4381,7 +4382,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "f29278ba-9911-4d8d-acbc-6a251f032925",
+              "value": "d34a8d38-816c-489e-a98e-e588c22d001c",
               "system": true
             },
             {
@@ -4403,7 +4404,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "b8d592c9-6c7e-41a1-bdfa-47ef3b3b2634",
+          "id": "61aa4545-df06-445a-be27-6af836710b0c",
           "status": "Forbidden",
           "code": 403,
           "header": [
@@ -4417,7 +4418,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:57 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -4472,10 +4473,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 4,
           "responseSize": 34
         },
-        "id": "2cb9b5d6-0481-4f05-bf67-b844a814805b",
+        "id": "d11aef8e-7a4a-4645-a165-7d7e6d1b1776",
         "assertions": [
           {
             "assertion": "Invalid token is rejected with 401, 403, or 404",
@@ -4485,15 +4486,15 @@
       },
       {
         "cursor": {
-          "ref": "ad042b49-4875-4686-be74-0229c7b1d84c",
+          "ref": "48d71574-656f-476d-a2f2-6354a5db42ea",
           "length": 18,
           "cycles": 1,
           "position": 11,
           "iteration": 0,
-          "httpRequestId": "8568f08f-0f1c-4fdd-9aed-16ba5bf6c866"
+          "httpRequestId": "b5abc18b-064d-4746-ab2e-0e2056cdf599"
         },
         "item": {
-          "id": "3951244f-4ae2-4f54-aea5-d4e943e9a39f",
+          "id": "09d65bdf-8f32-46bd-9085-9c17ffa984ed",
           "name": "03 - Missing tracking token is rejected",
           "request": {
             "url": {
@@ -4517,12 +4518,12 @@
             {
               "listen": "test",
               "script": {
-                "id": "97fa5a79-9cbd-4ab4-8e8a-e047951b44a0",
+                "id": "da2897e8-da7b-4c1b-94a3-9114af8642d3",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Missing token is rejected with 401, 403, or 404', () => pm.expect([401,403,404]).to.include(pm.response.code));"
                 ],
-                "_lastExecutionId": "2e080dea-f8e5-443d-ba65-ef8b2285e70d"
+                "_lastExecutionId": "337f1a04-bffe-4221-bdf4-57b1ec8ebdd2"
               }
             }
           ]
@@ -4565,7 +4566,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "c3aea916-a0c6-4673-b365-05b2d0cb6405",
+              "value": "56891f81-1693-4ee6-b347-c70c50726f3b",
               "system": true
             },
             {
@@ -4587,7 +4588,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "577bcf3c-b31a-4789-bea8-de1e536ee5fb",
+          "id": "c5fbfd5d-30c2-4588-93c4-c03d50472e61",
           "status": "Unauthorized",
           "code": 401,
           "header": [
@@ -4601,7 +4602,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:58 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -4657,10 +4658,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 6,
+          "responseTime": 2,
           "responseSize": 35
         },
-        "id": "3951244f-4ae2-4f54-aea5-d4e943e9a39f",
+        "id": "09d65bdf-8f32-46bd-9085-9c17ffa984ed",
         "assertions": [
           {
             "assertion": "Missing token is rejected with 401, 403, or 404",
@@ -4670,15 +4671,15 @@
       },
       {
         "cursor": {
-          "ref": "ff3557b3-6c12-4e84-a3a0-dce1b17cce73",
+          "ref": "33e8a6c1-3f51-4e1c-b11a-a560b8ed8274",
           "length": 18,
           "cycles": 1,
           "position": 12,
           "iteration": 0,
-          "httpRequestId": "d9e5171c-5e05-40d3-bc42-379feacc4818"
+          "httpRequestId": "1f47c911-efeb-4444-a84f-6ff471edeaa1"
         },
         "item": {
-          "id": "f5c6cc75-b1c2-4241-aa80-eaf1bc8cba9c",
+          "id": "7ca2f1bb-f97f-4964-9990-05e736834a6b",
           "name": "01 - Customer receives strictly scoped order channel token",
           "request": {
             "url": {
@@ -4712,15 +4713,16 @@
             {
               "listen": "test",
               "script": {
-                "id": "e4072fa2-aa2a-4d95-b9d5-7dbb14fda451",
+                "id": "4dd5d828-8f97-4ca6-b741-f8c7fa3ceb03",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Realtime token request returns 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
+                  "pm.test('Returns connectionToken, subscriptionToken, and expiresAt', () => { pm.expect(body.connectionToken).to.be.a('string').and.not.empty; pm.expect(body.subscriptionToken).to.be.a('string').and.not.empty; pm.expect(body.expiresAt).to.be.a('string').and.not.empty; });",
                   "pm.test('Channel is strictly scoped to this hotel and order', () => pm.expect(body.channel).to.eql('hotel:' + pm.collectionVariables.get('hotelId') + ':order:' + pm.collectionVariables.get('orderId')));",
                   "pm.test('No staff or kitchen channel is granted', () => pm.expect(body.channel).to.not.match(/staff|kitchen|orders|catalog/i));"
                 ],
-                "_lastExecutionId": "7165c1d0-e730-47f6-b984-42ff92f78e4a"
+                "_lastExecutionId": "f093d9c8-4bcf-4083-b924-4a03e29bfa97"
               }
             }
           ]
@@ -4767,7 +4769,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "ceb330bf-4150-42b4-ac6f-fcffd9ef2519",
+              "value": "80132dce-092d-4d5e-bae0-112d57b2ab32",
               "system": true
             },
             {
@@ -4798,7 +4800,7 @@
           }
         },
         "response": {
-          "id": "0730e4b4-fa1b-48c4-9dbd-afd6fd3601ba",
+          "id": "650acfae-9e8d-41de-a25b-fdbfe8eb6be9",
           "status": "OK",
           "code": 200,
           "header": [
@@ -4812,7 +4814,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:58 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:36 GMT"
             },
             {
               "key": "Connection",
@@ -4832,7 +4834,17 @@
             "data": [
               123,
               34,
+              99,
+              111,
+              110,
+              110,
+              101,
+              99,
               116,
+              105,
+              111,
+              110,
+              84,
               111,
               107,
               101,
@@ -4845,14 +4857,56 @@
               99,
               107,
               45,
+              99,
+              111,
+              110,
+              110,
+              45,
+              77,
+              79,
+              67,
+              75,
+              45,
+              79,
+              82,
+              68,
+              69,
+              82,
+              45,
+              48,
+              48,
+              49,
+              34,
+              44,
+              34,
+              115,
+              117,
+              98,
+              115,
+              99,
               114,
-              101,
-              97,
-              108,
+              105,
+              112,
               116,
               105,
-              109,
+              111,
+              110,
+              84,
+              111,
+              107,
               101,
+              110,
+              34,
+              58,
+              34,
+              109,
+              111,
+              99,
+              107,
+              45,
+              115,
+              117,
+              98,
               45,
               77,
               79,
@@ -4929,24 +4983,51 @@
               114,
               101,
               115,
-              73,
-              110,
+              65,
+              116,
               34,
               58,
+              34,
+              50,
+              48,
+              50,
+              54,
+              45,
+              49,
+              50,
+              45,
+              48,
+              57,
+              84,
+              48,
+              49,
+              58,
               51,
-              48,
-              48,
+              50,
+              58,
+              51,
+              54,
+              46,
+              57,
+              55,
+              56,
+              90,
+              34,
               125
             ]
           },
           "cookie": [],
-          "responseTime": 7,
-          "responseSize": 107
+          "responseTime": 4,
+          "responseSize": 182
         },
-        "id": "f5c6cc75-b1c2-4241-aa80-eaf1bc8cba9c",
+        "id": "7ca2f1bb-f97f-4964-9990-05e736834a6b",
         "assertions": [
           {
             "assertion": "Realtime token request returns 200",
+            "skipped": false
+          },
+          {
+            "assertion": "Returns connectionToken, subscriptionToken, and expiresAt",
             "skipped": false
           },
           {
@@ -4961,15 +5042,15 @@
       },
       {
         "cursor": {
-          "ref": "2ac44609-c051-4724-93ca-8df290b35165",
+          "ref": "9634d122-6df1-4927-ac87-7ec5e6222734",
           "length": 18,
           "cycles": 1,
           "position": 13,
           "iteration": 0,
-          "httpRequestId": "33ecc45f-14e8-4476-a9b4-8423d8ede1b1"
+          "httpRequestId": "4ef9fd14-d745-4478-913c-c5b0e9acf083"
         },
         "item": {
-          "id": "5cb097c2-c082-4d67-a34c-574e7c37f9aa",
+          "id": "49dbb67e-eeb8-4047-9915-5035046ef71b",
           "name": "02 - Reject request without valid customer tracking token",
           "request": {
             "url": {
@@ -5003,12 +5084,12 @@
             {
               "listen": "test",
               "script": {
-                "id": "54992a8a-a3a3-420b-ad84-5ab49fc3148a",
+                "id": "a6465da7-ad2d-4ee6-9e15-f5a22260eeae",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Invalid customer token is rejected', () => pm.expect([401,403,404]).to.include(pm.response.code));"
                 ],
-                "_lastExecutionId": "4011a3d9-ea48-4a65-a6db-5b66fba30135"
+                "_lastExecutionId": "38caba11-364e-442d-b3b3-2eeae067e91d"
               }
             }
           ]
@@ -5055,7 +5136,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "62f44bf8-cb8f-41ae-a2c7-df0ff1ee5ed2",
+              "value": "e222c343-3784-455f-b1f4-207881c71138",
               "system": true
             },
             {
@@ -5086,7 +5167,7 @@
           }
         },
         "response": {
-          "id": "ebec5d2f-5c82-44d4-8df7-fa1008962a44",
+          "id": "a8395cea-6ec0-406e-8ba8-2ac0d222031b",
           "status": "Forbidden",
           "code": 403,
           "header": [
@@ -5100,7 +5181,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:58 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:37 GMT"
             },
             {
               "key": "Connection",
@@ -5161,10 +5242,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 4,
           "responseSize": 40
         },
-        "id": "5cb097c2-c082-4d67-a34c-574e7c37f9aa",
+        "id": "49dbb67e-eeb8-4047-9915-5035046ef71b",
         "assertions": [
           {
             "assertion": "Invalid customer token is rejected",
@@ -5174,15 +5255,15 @@
       },
       {
         "cursor": {
-          "ref": "c15d3221-1758-417f-8a6c-e2f59e33d958",
+          "ref": "625dca09-919a-46ae-badd-bb22bb69121d",
           "length": 18,
           "cycles": 1,
           "position": 14,
           "iteration": 0,
-          "httpRequestId": "53e4cc0d-76a2-4ed3-91ff-ff4d687e6972"
+          "httpRequestId": "42f5d424-9326-4b28-9d3a-476aad0e7871"
         },
         "item": {
-          "id": "25f7cc9b-8178-4eb9-bfa7-54f8ede3dcf6",
+          "id": "b4beabfb-d3a5-4150-b780-a85e950ba8be",
           "name": "01 - Burst menu request triggers HTTP 429",
           "request": {
             "url": {
@@ -5220,13 +5301,13 @@
             {
               "listen": "test",
               "script": {
-                "id": "706d223e-67f6-44fe-ab7c-77517e39b005",
+                "id": "91f8188b-6612-4bdb-b1dc-b6de0122728e",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Burst request returns HTTP 429', () => pm.response.to.have.status(429));",
                   "pm.test('Rate limit response includes retry guidance', () => pm.expect(pm.response.headers.get('Retry-After')).to.exist);"
                 ],
-                "_lastExecutionId": "7715f725-9946-4b9f-ad44-e6a857b28201"
+                "_lastExecutionId": "ad08ce51-2b54-4c89-b39b-06ca7e95def0"
               }
             }
           ]
@@ -5281,7 +5362,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "f05aa2e2-6ade-4735-8643-973ea869c944",
+              "value": "580a3cfb-5355-4d22-b994-fab8f43ce93b",
               "system": true
             },
             {
@@ -5303,7 +5384,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "62380f19-ace3-4dfd-96a6-60c6149a4e18",
+          "id": "c84bd6b8-d9a2-40b2-ac09-5a1260a3a272",
           "status": "Too Many Requests",
           "code": 429,
           "header": [
@@ -5321,7 +5402,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:58 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:37 GMT"
             },
             {
               "key": "Connection",
@@ -5411,10 +5492,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 8,
+          "responseTime": 4,
           "responseSize": 69
         },
-        "id": "25f7cc9b-8178-4eb9-bfa7-54f8ede3dcf6",
+        "id": "b4beabfb-d3a5-4150-b780-a85e950ba8be",
         "assertions": [
           {
             "assertion": "Burst request returns HTTP 429",
@@ -5428,15 +5509,15 @@
       },
       {
         "cursor": {
-          "ref": "5fe1a219-4d45-4697-a81a-43c8ae3eb9ed",
+          "ref": "f6bb22de-3ee5-497c-aa32-0af7e234b9c7",
           "length": 18,
           "cycles": 1,
           "position": 15,
           "iteration": 0,
-          "httpRequestId": "099bd7b2-ab49-4537-a864-4de9f2be3146"
+          "httpRequestId": "18b8f6b2-6379-4353-9373-9c3f509efca2"
         },
         "item": {
-          "id": "d536a8c4-a6b6-4018-91e8-6e069cd67f8a",
+          "id": "218f659b-712b-496b-a279-0eb3ea6e34ce",
           "name": "02 - Create Hotel B order for isolation test",
           "request": {
             "url": {
@@ -5477,7 +5558,7 @@
             {
               "listen": "test",
               "script": {
-                "id": "02e7c8ba-530d-4882-9724-75420b505711",
+                "id": "84d06ea7-ef85-4475-8eef-7110526c97ed",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Hotel B order created with HTTP 201', () => pm.response.to.have.status(201));",
@@ -5485,7 +5566,7 @@
                   "pm.test('Hotel B order belongs to Hotel B', () => pm.expect(body.hotelId).to.eql('hotel-blue'));",
                   "pm.collectionVariables.set('hotelBOrderId', body.orderId);"
                 ],
-                "_lastExecutionId": "ee8ee0c4-54d1-4c98-adbc-382799d9f1c5"
+                "_lastExecutionId": "e5841f87-722e-4f7e-ab03-d54cdfac090a"
               }
             }
           ]
@@ -5539,7 +5620,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "f8643979-e919-43f9-87c3-e9904810831f",
+              "value": "d5e32a9c-cdde-46c1-b7f6-b7c4177054a0",
               "system": true
             },
             {
@@ -5570,7 +5651,7 @@
           }
         },
         "response": {
-          "id": "3a3d5fd0-2bbf-495d-912a-ed8de6f7c14f",
+          "id": "4c4aafac-5667-40bd-87d9-e3110b0f95a9",
           "status": "Created",
           "code": 201,
           "header": [
@@ -5584,7 +5665,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:58 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:37 GMT"
             },
             {
               "key": "Connection",
@@ -5906,10 +5987,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 4,
           "responseSize": 301
         },
-        "id": "d536a8c4-a6b6-4018-91e8-6e069cd67f8a",
+        "id": "218f659b-712b-496b-a279-0eb3ea6e34ce",
         "assertions": [
           {
             "assertion": "Hotel B order created with HTTP 201",
@@ -5923,15 +6004,15 @@
       },
       {
         "cursor": {
-          "ref": "3cd6f02f-4faf-4955-9ca5-bed75e639d04",
+          "ref": "22798df4-8edf-4ea3-bd46-d7eb4ef15fa1",
           "length": 18,
           "cycles": 1,
           "position": 16,
           "iteration": 0,
-          "httpRequestId": "4bb23310-930c-4698-b6c2-66ccb6bdc1b7"
+          "httpRequestId": "e2a3ecc8-0df0-4755-a992-207aa4e1ca1c"
         },
         "item": {
-          "id": "c58d1c73-b28c-4774-8ab9-b8686b1480df",
+          "id": "a404e68d-3c61-4cc7-8678-e8526f4b3685",
           "name": "03 - Hotel A token cannot track actual Hotel B order",
           "request": {
             "url": {
@@ -5960,12 +6041,12 @@
             {
               "listen": "test",
               "script": {
-                "id": "91893151-939f-4aa7-91ba-d033e50d2464",
+                "id": "702149a0-f3f7-41f4-8c88-fdb442ccf1c5",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Hotel A token is rejected for Hotel B order', () => pm.expect([403,404]).to.include(pm.response.code));"
                 ],
-                "_lastExecutionId": "e6052cf7-2b54-4cdf-8afe-5f28754eaf5b"
+                "_lastExecutionId": "c31d2e15-0acc-4e54-b63f-c65f3a1c7980"
               }
             }
           ]
@@ -6013,7 +6094,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "2d1f3248-ec5d-48da-94d7-ceb792942e1c",
+              "value": "fb631019-1c6b-49be-a1ad-81f5df45eedc",
               "system": true
             },
             {
@@ -6035,7 +6116,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "07046a1d-6468-4c99-8951-311176a82709",
+          "id": "78ecf08d-3550-42b0-83b2-24d96a7323e9",
           "status": "Forbidden",
           "code": 403,
           "header": [
@@ -6049,7 +6130,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:58 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:37 GMT"
             },
             {
               "key": "Connection",
@@ -6104,10 +6185,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 6,
+          "responseTime": 4,
           "responseSize": 34
         },
-        "id": "c58d1c73-b28c-4774-8ab9-b8686b1480df",
+        "id": "a404e68d-3c61-4cc7-8678-e8526f4b3685",
         "assertions": [
           {
             "assertion": "Hotel A token is rejected for Hotel B order",
@@ -6117,15 +6198,15 @@
       },
       {
         "cursor": {
-          "ref": "28b48fcc-8e38-4f48-bc3d-25bddc0c79b1",
+          "ref": "32c091b1-3af0-453a-b410-c9076003ae7e",
           "length": 18,
           "cycles": 1,
           "position": 17,
           "iteration": 0,
-          "httpRequestId": "1777f896-b2a5-4942-9fd0-0d1b7b928821"
+          "httpRequestId": "c8b24e52-0489-4e4e-b242-046ac01d60cb"
         },
         "item": {
-          "id": "30c0f8d2-ba0b-4036-8b46-d709d8f87c22",
+          "id": "d6861e30-2879-47cf-ade6-5bb63baf9d0b",
           "name": "04 - Hotel B menu returns only Hotel B identity",
           "request": {
             "url": {
@@ -6152,14 +6233,14 @@
             {
               "listen": "test",
               "script": {
-                "id": "496df9dd-3506-42ff-bf47-efa5a85b8506",
+                "id": "87d4455f-0248-4632-a1d8-29655eca210a",
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Hotel B menu returns HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
                   "pm.test('Menu identifies Hotel B, not Hotel A', () => { pm.expect(body.hotelId).to.eql('hotel-blue'); pm.expect(body.hotelCode).to.eql('BLUE'); });"
                 ],
-                "_lastExecutionId": "1031ae35-04ce-4de0-83c4-808c76546d5b"
+                "_lastExecutionId": "4337d022-3ae5-45f1-aea0-f02f03ec3cb0"
               }
             }
           ]
@@ -6205,7 +6286,7 @@
             },
             {
               "key": "Postman-Token",
-              "value": "9e212b3f-4b97-4390-821a-030abf2c0e38",
+              "value": "77e22923-c55c-4ba1-82b6-64770b761073",
               "system": true
             },
             {
@@ -6227,7 +6308,7 @@
           "method": "GET"
         },
         "response": {
-          "id": "f2756ab9-4ff0-4162-8ec0-5480120e6acc",
+          "id": "0e88fffd-e91b-42e0-9456-c38f02f6d1bd",
           "status": "OK",
           "code": 200,
           "header": [
@@ -6241,7 +6322,7 @@
             },
             {
               "key": "Date",
-              "value": "Tue, 08 Dec 2026 10:03:58 GMT"
+              "value": "Wed, 09 Dec 2026 01:27:37 GMT"
             },
             {
               "key": "Connection",
@@ -6498,10 +6579,10 @@
             ]
           },
           "cookie": [],
-          "responseTime": 7,
+          "responseTime": 3,
           "responseSize": 236
         },
-        "id": "30c0f8d2-ba0b-4036-8b46-d709d8f87c22",
+        "id": "d6861e30-2879-47cf-ade6-5bb63baf9d0b",
         "assertions": [
           {
             "assertion": "Hotel B menu returns HTTP 200",
@@ -6515,7 +6596,7 @@
       }
     ],
     "transfers": {
-      "responseTotal": 2350
+      "responseTotal": 2425
     },
     "failures": [],
     "error": null
