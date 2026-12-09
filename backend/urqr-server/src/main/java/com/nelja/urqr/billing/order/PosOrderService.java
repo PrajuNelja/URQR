@@ -71,9 +71,21 @@ public class PosOrderService {
     /** Order, lines, any initial payments, audit, and outbox row commit as one unit. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderView create(String hotelId, String userId, List<LineInput> inputs, List<PaymentInput> initialPayments) {
+        return create(hotelId, userId, inputs, initialPayments, null, null);
+    }
+
+    /** POS orders may optionally be attached to an active dining table; their source remains POS. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public OrderView create(String hotelId, String userId, List<LineInput> inputs, List<PaymentInput> initialPayments,
+            String tableCode, String orderType) {
         validateLines(inputs);
+        String normalizedTableCode = normalizeTableCode(tableCode);
+        String normalizedOrderType = normalizeOrderType(orderType);
+        String tableId = resolveTableId(hotelId, normalizedTableCode);
         String orderId = ids.nextOrderId(hotelId);
-        Order order = orders.save(new Order(orderId, hotelId, userId, "ORD-" + orderId));
+        Order newOrder = new Order(orderId, hotelId, userId, "ORD-" + orderId);
+        if (normalizedTableCode != null) newOrder.setDiningTable(tableId, normalizedTableCode);
+        Order order = orders.save(newOrder);
         CalculatedTotals totals = replaceLines(order, hotelId, inputs);
         applyInitialPayments(order, hotelId, userId, initialPayments);
         orders.save(order);
@@ -84,9 +96,15 @@ public class PosOrderService {
                         "grandTotal", order.getGrandTotal(), "currency", currencyFor(hotelId),
                         "itemCount", inputs.size(), "subtotal", totals.subtotal(),
                         "discountTotal", totals.discount(), "taxTotal", totals.tax()));
-        outbox.enqueue(hotelId, "KITCHEN_ORDER_CREATED", "Order", order.getId(),
-                Map.of("orderId", order.getId(), "orderNumber", order.getOrderNumber(),
-                        "kitchenStatus", "QUEUED", "createdAt", order.getCreatedAt().toString()));
+        Map<String, Object> kitchenPayload = new LinkedHashMap<>();
+        kitchenPayload.put("orderId", order.getId());
+        kitchenPayload.put("orderNumber", order.getOrderNumber());
+        kitchenPayload.put("kitchenStatus", order.getKitchenStatus());
+        kitchenPayload.put("createdAt", order.getCreatedAt().toString());
+        kitchenPayload.put("orderSource", order.getOrderSource());
+        kitchenPayload.put("tableCode", normalizedTableCode);
+        kitchenPayload.put("orderType", normalizedOrderType);
+        outbox.enqueue(hotelId, "KITCHEN_ORDER_CREATED", "Order", order.getId(), kitchenPayload);
         if (order.getPaymentStatus() == PaymentStatus.PAID && initialPayments != null && !initialPayments.isEmpty()) {
             enqueueOrderPaid(hotelId, order);
         }
@@ -229,6 +247,12 @@ public class PosOrderService {
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
                             "kitchenStatus", kitchenStatus, "reason", reason.trim()));
         }
+        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+            outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", id,
+                    Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
+                            "status", "CANCELLED", "kitchenStatus", "CANCELLED",
+                            "updatedAt", order.getUpdatedAt().toString()));
+        }
         return get(hotelId, id);
     }
 
@@ -254,6 +278,13 @@ public class PosOrderService {
             orders.save(order);
             saveReceipt(hotelId, order);
             enqueueOrderPaid(hotelId, order);
+            if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+                outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", orderId,
+                        Map.of("orderId", orderId, "orderNumber", order.getOrderNumber(),
+                                "status", order.getKitchenStatus(), "kitchenStatus", order.getKitchenStatus(),
+                                "paymentStatus", PaymentStatus.PAID.name(),
+                                "updatedAt", order.getUpdatedAt().toString()));
+            }
         } else {
             order.setPaymentStatus(PaymentStatus.PARTIAL);
         }
@@ -434,6 +465,34 @@ public class PosOrderService {
                 .orElseThrow(() -> missing("Hotel not found"));
     }
 
+    private String resolveTableId(String hotelId, String tableCode) {
+        if (tableCode == null) return null;
+        List<String> tableIds = jdbc.query("""
+                SELECT id FROM dining_table
+                 WHERE hotel_id = ? AND table_code = ? AND active = TRUE
+                """, (rs, rowNum) -> rs.getString("id"), hotelId, tableCode);
+        if (tableIds.isEmpty()) throw bad("Dining table was not found or is inactive");
+        return tableIds.getFirst();
+    }
+
+    private static String normalizeTableCode(String tableCode) {
+        if (tableCode == null) return null;
+        String normalized = tableCode.trim();
+        if (normalized.isEmpty() || normalized.length() > 32) {
+            throw bad("Table code must contain between 1 and 32 characters");
+        }
+        return normalized;
+    }
+
+    private static String normalizeOrderType(String orderType) {
+        if (orderType == null) return null;
+        String normalized = orderType.trim();
+        if (normalized.isEmpty() || normalized.length() > 32) {
+            throw bad("Order type must contain between 1 and 32 characters");
+        }
+        return normalized;
+    }
+
     private Order order(String hotelId, String id) {
         return orders.findByIdAndHotelId(id, hotelId).orElseThrow(() -> missing("Order not found"));
     }
@@ -456,8 +515,16 @@ public class PosOrderService {
         }
     }
 
-    private static OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer,
+    private OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer,
             String paymentMethod) {
+        String tableCode = order.getTableCode();
+        if (tableCode == null && order.getTableId() != null) {
+            List<String> tableCodes = jdbc.query("""
+                    SELECT table_code FROM dining_table
+                     WHERE hotel_id = ? AND id = ?
+                    """, (rs, rowNum) -> rs.getString("table_code"), order.getHotelId(), order.getTableId());
+            if (!tableCodes.isEmpty()) tableCode = tableCodes.getFirst();
+        }
         return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPaymentStatus(),
                 paymentMethod,
                 order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(), order.getGrandTotal(),
@@ -466,7 +533,8 @@ public class PosOrderService {
                 items.stream().map(item -> new LineView(item.getId(), item.getMenuItemId(), item.getNameSnapshot(),
                         item.getPriceSnapshot(), item.getQuantity(), item.getDiscountAmount(), item.getTaxCgst(),
                         item.getTaxSgst(), item.getTaxVat(), item.getLineTotal())).toList(), openCashDrawer,
-                order.getRefundStatus(), order.getRefundedAmount());
+                order.getRefundStatus(), order.getRefundedAmount(), order.getTableId(), tableCode,
+                order.getOrderSource(), order.getKitchenStatus(), order.getCustomerName(), order.getCustomerPhone());
     }
 
     private static ResponseStatusException missing(String message) {
@@ -489,7 +557,19 @@ public class PosOrderService {
             String paymentMethod,
             BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
             String createdBy, String cancelReason, Instant cancelledAt, Instant createdAt, Instant updatedAt, UUID eventId,
-            List<LineView> items, boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount) { }
+            List<LineView> items, boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount,
+            String tableId, String tableCode, String orderSource, String kitchenStatus,
+            String customerName, String customerPhone) {
+        public OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
+                String paymentMethod, BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal,
+                BigDecimal grandTotal, String createdBy, String cancelReason, Instant cancelledAt,
+                Instant createdAt, Instant updatedAt, UUID eventId, List<LineView> items,
+                boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount) {
+            this(id, orderNumber, status, paymentStatus, paymentMethod, subtotal, discountTotal, taxTotal,
+                    grandTotal, createdBy, cancelReason, cancelledAt, createdAt, updatedAt, eventId, items,
+                    openCashDrawer, refundStatus, refundedAmount, null, null, "POS", "QUEUED", null, null);
+        }
+    }
     public record PaymentView(String id, String orderId, PaymentMethod method, BigDecimal amount,
             String referenceNo, Instant createdAt, PaymentStatus paymentStatus, boolean openCashDrawer) { }
     private record CalculatedTotals(BigDecimal subtotal, BigDecimal discount, BigDecimal tax, BigDecimal total) { }

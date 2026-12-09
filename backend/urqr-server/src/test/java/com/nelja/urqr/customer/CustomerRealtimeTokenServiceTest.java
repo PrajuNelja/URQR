@@ -25,6 +25,9 @@ class CustomerRealtimeTokenServiceTest {
                 CustomerPublicApiTestSupport.TRACKING_TOKEN);
 
         assertEquals("QUEUED", response.kitchenStatus());
+        assertEquals("Hotel A", response.hotelName());
+        assertEquals(CustomerPublicApiTestSupport.TABLE_CODE, response.tableCode());
+        assertEquals("Table 1", response.tableLabel());
         assertEquals(2_000, response.subtotalPaise());
         assertEquals(200, response.taxPaise());
         assertEquals(2_200, response.totalPaise());
@@ -38,6 +41,8 @@ class CustomerRealtimeTokenServiceTest {
         Map<?, ?> itemJson = fixture.objectMapper.convertValue(item, Map.class);
         assertTrue(itemJson.containsKey("unitPricePaise"));
         assertTrue(itemJson.containsKey("addons"));
+        assertTrue(fixture.jdbc.queries.stream().anyMatch(sql -> sql.contains("LEFT JOIN dining_table")
+                && sql.contains("t.table_code") && sql.contains("t.label AS table_label")));
     }
 
     @Test

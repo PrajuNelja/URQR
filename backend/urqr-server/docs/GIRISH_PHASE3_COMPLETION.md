@@ -1,25 +1,29 @@
-# Girish Phase 3 Backend Completion
+﻿# Girish Phase 3 Backend Completion
 
-Date: 2026-12-08
-Scope: Girish-owned customer API code and tests, plus this requested completion note.
+**Date:** 2026-12-09
+
+**Scope:** Backend tasks assigned to Girish in `Girish_phase 3.pdf`, plus this completion record.
 
 ## Completed
 
-- Kept the existing customer API implementation from Prajval's merged work; no duplicate controller or DTO stack was added.
-- Changed unavailable or unknown order items to return HTTP 409, as required by the Phase 3 customer API contract.
-- Accepted and validated frontend add-on labels, persisted them in `order_item.addons`, returned them in tracking items, and included notes/add-ons in the kitchen-created outbox payload.
-- Aligned tracking item fields with the customer frontend DTO (`unitPricePaise`, `lineTotalPaise`, `notes`, and `addons`) and limited returned kitchen status values to the customer-visible states.
-- Added customer service coverage for server-side totals, add-on persistence, 409 responses, idempotency replay/conflict, tracking DTO output, invalid tokens, and hotel RLS binding order.
-
-## Prajval integration review
-
-- Prajval's Phase 3 commit `73f484d` is present in the current branch at merge `f328dc5`.
-- His customer controller, security, token, rate-limit, and Modulith tests passed in the backend run.
-- One live contract mismatch remains in the security-owned realtime response: the backend returns `{token, channel, expiresAt}`, while the customer frontend schema expects `{connectionToken, subscriptionToken, channel, expiresAt}`. That controller is outside Girish's allocated customer package and was left unchanged.
-- The clean Docker-backed suite started PostgreSQL 18.7 and Redis 8.2.11, validated and applied all 23 migrations including V23, and passed the available database-backed backend integration tests.
+- Mapped `pos_order` Phase 3 fields in `Order` and `order_item.customer_note` / `order_item.addons` in `OrderItem` to the existing V23 schema. The order creator mapping permits customer-created orders without a staff user; no migration or schema file was changed.
+- Extended POS order creation to accept optional `tableCode` and `orderType`. A supplied table code is resolved only against an active table for the authenticated hotel; the persisted order source remains `POS`. The kitchen-created event carries the table code, source, and supplied order type. V23 has no `order_type` column, so that value is event metadata and is not stored on `pos_order`.
+- Added customer status outbox events for QR-customer order cancellation, payment settlement, and kitchen status transitions. Kitchen status events are emitted to customer tracking only for `QR_CUSTOMER` orders.
+- Extended kitchen tickets with item notes and add-ons plus order source, table code/label, and customer name.
+- Extended customer order tracking responses with hotel name and table code/label.
+- Changed all daily-sales payment aggregates to include only completed, fully paid orders, excluding partial payments and cancelled orders.
+- Added and updated backend tests for these behaviors, including a database-backed daily-sales fixture containing settled, partial, and cancelled orders.
 
 ## Verification
 
-- Focused customer/security tests: **20 passed**, 0 failures, 0 errors.
-- Full backend suite: **199 tests**, 0 failures, 0 errors, 0 skipped.
-- `ModularityTests`: passed.
+- Docker Testcontainers started PostgreSQL 18.7 and Redis 8.2.11. The backend integration run applied all 23 Flyway migrations, including the existing V23 migration, and Hibernate initialized against the updated entity mappings.
+- Focused backend tests passed for POS order creation/events, order controller input, kitchen ticket/events, customer tracking metadata, and daily-sales query filtering.
+- Full backend Maven test suite passed: **205 tests across 40 suites; 0 failures, 0 errors, 0 skipped**.
+- Swagger UI returned HTTP 200 and the source-backed OpenAPI 3.1.0 document exposed the current order, kitchen, and customer routes. The existing service on `:8080` had stale API docs, so the current backend was run locally on `:8081` against Docker-backed PostgreSQL/Redis for this pass.
+- The Swagger/API E2E exercised Manager, Cook, and Cashier login; QR menu/order/idempotent replay/tracking; KDS ticket metadata and status updates; Manager QR cancellation; Cashier QR settlement; POS table attachment and `orderType`; and daily sales. Tracking returned hotel/table metadata and item notes/add-ons. Daily sales reported one fully paid order totaling **100.00**, excluded the **50.00** partial POS payment, and reported one cancelled order.
+- An RLS-scoped query of `outbox_events` confirmed customer status events for QR preparing, cancellation, and settlement, the POS kitchen-created event's `orderType`, and no customer status event for the POS order. The disposable Swagger test hotel was deactivated after the run.
+- The outbox integration benchmark reported a commit-to-ack measurement of **138.114 ms**, below the 500 ms target. A browser-to-Centrifugo three-portal pairing/push-delivery E2E was not part of this Swagger/API pass.
+
+## Files
+
+Production changes and tests are confined to `backend/urqr-server`; this note is in that backend's `docs` directory. The staged `Girish_phase 3.pdf` task brief was left unchanged. No frontend, QA, security configuration, table controller, or migration files were edited.

@@ -1566,16 +1566,17 @@ class UrqrServerApplicationTests {
                     """);
                  PreparedStatement payStmt = owner.prepareStatement("""
                     INSERT INTO payment(id,hotel_id,order_id,method,amount,reference_no,refund_status,created_at)
-                    VALUES (?,?,?,?,105.00,'BENCH','NONE',now())
+                     VALUES (?,?,?,?,?,'BENCH','NONE',now())
                     """)) {
                 for (int i = 1; i <= 1000; i++) {
                     boolean cancelled = i > 950;
+                    boolean partial = i > 900 && !cancelled;
                     String orderId = "SLS" + today + String.format(Locale.ROOT, "%04d", i);
                     orderStmt.setString(1, orderId);
                     orderStmt.setString(2, hotelId);
                     orderStmt.setString(3, "ORD-SLS-" + i);
-                    orderStmt.setString(4, cancelled ? "CANCELLED" : "PAID");
-                    orderStmt.setString(5, cancelled ? "REFUNDED" : "PAID");
+                    orderStmt.setString(4, cancelled ? "CANCELLED" : partial ? "OPEN" : "COMPLETED");
+                    orderStmt.setString(5, cancelled ? "UNPAID" : partial ? "PARTIAL" : "PAID");
                     orderStmt.setString(6, managerUserId);
                     orderStmt.addBatch();
 
@@ -1584,6 +1585,8 @@ class UrqrServerApplicationTests {
                         payStmt.setString(2, hotelId);
                         payStmt.setString(3, orderId);
                         payStmt.setString(4, methods[i % 3]);
+                        payStmt.setBigDecimal(5, partial
+                                ? new java.math.BigDecimal("50.00") : new java.math.BigDecimal("105.00"));
                         payStmt.addBatch();
                     }
                 }
@@ -1596,7 +1599,7 @@ class UrqrServerApplicationTests {
         String isoDate = LocalDate.now(ZoneOffset.UTC).toString();
         mockMvc.perform(get("/api/v1/reports/daily-sales").param("date", isoDate).header("Authorization", auth))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ordersWithPayments").value(950))
+                .andExpect(jsonPath("$.ordersWithPayments").value(900))
                 .andExpect(jsonPath("$.cancelledOrders").value(50));
 
         // Measure steady-state DailySalesService aggregation (5 queries) directly under RLS context.
@@ -1619,7 +1622,7 @@ class UrqrServerApplicationTests {
                 report = dailySales.report(hotelId, reportDate);
                 bestElapsedMs = Math.min(bestElapsedMs, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs));
             }
-            assertEquals(950L, report.ordersWithPayments());
+            assertEquals(900L, report.ordersWithPayments());
             assertEquals(50L, report.cancelledOrders());
             assertTrue(bestElapsedMs < 150,
                     "Expected daily-sales 1,000-order query under 150ms, took " + bestElapsedMs + "ms");

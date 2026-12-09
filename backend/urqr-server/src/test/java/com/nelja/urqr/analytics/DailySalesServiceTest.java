@@ -3,6 +3,7 @@ package com.nelja.urqr.analytics;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -26,6 +27,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,6 +38,16 @@ class DailySalesServiceTest {
     @Mock private DailySalesRepository sales;
     @Mock private HotelRepository hotels;
     @InjectMocks private DailySalesService service;
+
+    @Test
+    void revenueQueriesExcludePartiallyPaidOrders() throws ReflectiveOperationException {
+        for (String method : List.of("paid", "paidOrders", "breakdownByMethod", "taxTotals")) {
+            Query query = DailySalesRepository.class.getMethod(method, String.class, Instant.class, Instant.class)
+                    .getAnnotation(Query.class);
+            assertTrue(query.value().contains("o.status = 'COMPLETED'"), method);
+            assertTrue(query.value().contains("o.payment_status = 'PAID'"), method);
+        }
+    }
 
     @Test
     void reportCalculatesCorrectDayWindowAndAggregatesSales() {

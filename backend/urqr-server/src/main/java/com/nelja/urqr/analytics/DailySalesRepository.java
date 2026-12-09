@@ -11,7 +11,7 @@ public interface DailySalesRepository extends Repository<com.nelja.urqr.billing.
          from payment p
          join pos_order o on o.id=p.order_id and o.hotel_id=p.hotel_id
          where p.hotel_id=:hotel and p.created_at>=:startAt and p.created_at<:endAt
-           and o.status <> 'CANCELLED'
+           and o.status = 'COMPLETED' and o.payment_status = 'PAID'
          """, nativeQuery=true)
  BigDecimal paid(@Param("hotel")String h,@Param("startAt")Instant from,@Param("endAt")Instant to);
 
@@ -20,7 +20,7 @@ public interface DailySalesRepository extends Repository<com.nelja.urqr.billing.
          from payment p
          join pos_order o on o.id=p.order_id and o.hotel_id=p.hotel_id
          where p.hotel_id=:hotel and p.created_at>=:startAt and p.created_at<:endAt
-           and o.status <> 'CANCELLED'
+           and o.status = 'COMPLETED' and o.payment_status = 'PAID'
          """, nativeQuery=true)
  long paidOrders(@Param("hotel")String h,@Param("startAt")Instant from,@Param("endAt")Instant to);
 
@@ -48,7 +48,7 @@ public interface DailySalesRepository extends Repository<com.nelja.urqr.billing.
          from payment p
          join pos_order o on o.id=p.order_id and o.hotel_id=p.hotel_id
          where p.hotel_id=:hotel and p.created_at>=:startAt and p.created_at<:endAt
-           and o.status <> 'CANCELLED'
+           and o.status = 'COMPLETED' and o.payment_status = 'PAID'
          group by p.method
          """, nativeQuery=true)
  List<PaymentMethodRow> breakdownByMethod(@Param("hotel") String h, @Param("startAt") Instant from, @Param("endAt") Instant to);
@@ -67,7 +67,7 @@ public interface DailySalesRepository extends Repository<com.nelja.urqr.billing.
            where i.hotel_id=o.hotel_id and i.order_id=o.id
          ) tax_components on true
          where p.hotel_id=:hotel and p.created_at>=:startAt and p.created_at<:endAt
-           and o.status <> 'CANCELLED'
+           and o.status = 'COMPLETED' and o.payment_status = 'PAID'
          """, nativeQuery=true)
  TaxTotalsRow taxTotals(@Param("hotel") String h, @Param("startAt") Instant from, @Param("endAt") Instant to);
 
