@@ -1,9 +1,9 @@
 {
   "lighthouseVersion": "12.8.2",
-  "requestedUrl": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
-  "mainDocumentUrl": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
-  "finalDisplayedUrl": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
-  "finalUrl": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+  "requestedUrl": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
+  "mainDocumentUrl": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
+  "finalDisplayedUrl": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
+  "finalUrl": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
   "fetchTime": "2026-12-09T07:58:36.038Z",
   "gatherMode": "navigation",
   "runWarnings": [
@@ -283,7 +283,7 @@
         ],
         "items": [
           {
-            "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+            "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
             "responseTime": 64.764
           }
         ],
@@ -349,7 +349,7 @@
         "chains": {
           "C81AD835CBB757823355F5A3830BAF1B": {
             "request": {
-              "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+              "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
               "startTime": 408556.187541,
               "endTime": 408556.261049,
               "responseReceivedTime": 408556.259375,
@@ -660,7 +660,7 @@
         ],
         "items": [
           {
-            "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+            "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
             "total": 1280.4520000000007,
             "scripting": 509.8080000000004,
             "scriptParseCompile": 4.72
@@ -837,7 +837,7 @@
         ],
         "items": [
           {
-            "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+            "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
             "rendererStartTime": 0,
@@ -1045,7 +1045,7 @@
             "entity": "localhost"
           },
           {
-            "url": "http://localhost:4174/api/v1/public/orders/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+            "url": "http://localhost:4174/api/v1/public/orders/GRA202612090020?token=[REDACTED_JWT]",
             "sessionTargetType": "page",
             "protocol": "http/1.1",
             "rendererStartTime": 871.9070000648499,
@@ -1119,43 +1119,43 @@
           "initiators": [
             {
               "type": "parser",
-              "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+              "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
               "lineNumber": 13,
               "columnNumber": 70
             },
             {
               "type": "parser",
-              "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+              "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
               "lineNumber": 14,
               "columnNumber": 86
             },
             {
               "type": "parser",
-              "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+              "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
               "lineNumber": 15,
               "columnNumber": 82
             },
             {
               "type": "parser",
-              "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+              "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
               "lineNumber": 16,
               "columnNumber": 82
             },
             {
               "type": "parser",
-              "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+              "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
               "lineNumber": 17,
               "columnNumber": 85
             },
             {
               "type": "parser",
-              "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+              "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
               "lineNumber": 18,
               "columnNumber": 73
             },
             {
               "type": "parser",
-              "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+              "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
               "lineNumber": 24,
               "columnNumber": 1
             }
@@ -1749,7 +1749,7 @@
             "startTime": 2687.983
           },
           {
-            "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+            "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
             "duration": 263,
             "startTime": 2424.983
           },
@@ -1759,7 +1759,7 @@
             "startTime": 2170.983
           },
           {
-            "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+            "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
             "duration": 152,
             "startTime": 1104.661
           },
@@ -1784,7 +1784,7 @@
             "startTime": 3356.6440000000002
           },
           {
-            "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+            "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
             "duration": 96,
             "startTime": 1308.661
           },
@@ -1824,7 +1824,7 @@
           "type": "debugdata",
           "urls": [
             "http://localhost:4174/assets/vendor-react-mawFxEhr.js",
-            "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+            "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
             "Unattributable",
             "http://localhost:4174/assets/index-BQph7FsI.js"
           ],
@@ -4909,7 +4909,7 @@
               "type": "network-tree",
               "chains": {
                 "C81AD835CBB757823355F5A3830BAF1B": {
-                  "url": "http://localhost:4174/order/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+                  "url": "http://localhost:4174/order/GRA202612090020?token=[REDACTED_JWT]",
                   "navStartToEndTime": 150,
                   "transferSize": 826,
                   "isLongest": true,
@@ -4940,7 +4940,7 @@
                           "children": {}
                         },
                         "28656.19": {
-                          "url": "http://localhost:4174/api/v1/public/orders/GRA202612090020?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJjdXN0b21lcl90cmFja2luZyIsInN1YiI6Imd1ZXN0OkdSQTIwMjYxMjA5MDAyMCIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwib3JkZXJfaWQiOiJHUkEyMDI2MTIwOTAwMjAiLCJqdGkiOiI0ODgxZDk0YjY1NGZjZTQyY2FiZDM3MWEyOWQ5MzU1YjNmNmZhZDE4MDI2OTZmYjE5YjFkMTY1NDY3YjVjMmE3IiwiaWF0IjoxNzk2ODAzMDE1LCJleHAiOjE3OTY4ODk0MTV9.wXbfx-GnpCKbae9q-uBhEFEtFjqc9gaI14mgugMgLvU",
+                          "url": "http://localhost:4174/api/v1/public/orders/GRA202612090020?token=[REDACTED_JWT]",
                           "navStartToEndTime": 1513,
                           "transferSize": 980,
                           "children": {}
