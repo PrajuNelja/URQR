@@ -30,7 +30,7 @@ type Server struct {
 	printer     printer.Printer
 	printerLock sync.Mutex
 
-	clients   map[*websocket.Conn]bool
+	clients   map[*websocket.Conn]*sync.Mutex
 	clientMu  sync.RWMutex
 	lastState string
 	logger    *log.Logger
@@ -64,7 +64,7 @@ func NewServer(addr string, p printer.Printer, logger *log.Logger) *Server {
 	s := &Server{
 		addr:      addr,
 		printer:   p,
-		clients:   make(map[*websocket.Conn]bool),
+		clients:   make(map[*websocket.Conn]*sync.Mutex),
 		lastState: StatusPrinterOffline,
 		logger:    logger,
 		upgrader: websocket.Upgrader{
@@ -119,7 +119,7 @@ func (s *Server) Stop(ctx context.Context) error {
 	for conn := range s.clients {
 		conns = append(conns, conn)
 	}
-	s.clients = make(map[*websocket.Conn]bool)
+	s.clients = make(map[*websocket.Conn]*sync.Mutex)
 	s.clientMu.Unlock()
 
 	for _, conn := range conns {
@@ -156,8 +156,7 @@ func (s *Server) BroadcastStatus(status, message string) {
 
 	var failed []*websocket.Conn
 	for _, conn := range conns {
-		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		if err := conn.WriteMessage(websocket.TextMessage, data); err != nil {
+		if err := s.writeMessage(conn, websocket.TextMessage, data); err != nil {
 			s.logger.Printf("[ws-bridge] Broadcast failed to client: %v", err)
 			_ = conn.Close()
 			failed = append(failed, conn)
@@ -179,6 +178,31 @@ func (s *Server) SetPrinter(p printer.Printer) {
 	s.printer = p
 }
 
+func (s *Server) connWriteMutex(conn *websocket.Conn) *sync.Mutex {
+	s.clientMu.RLock()
+	mu := s.clients[conn]
+	s.clientMu.RUnlock()
+	return mu
+}
+
+func (s *Server) writeMessage(conn *websocket.Conn, messageType int, data []byte) error {
+	if mu := s.connWriteMutex(conn); mu != nil {
+		mu.Lock()
+		defer mu.Unlock()
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	return conn.WriteMessage(messageType, data)
+}
+
+func (s *Server) writeJSON(conn *websocket.Conn, v any) error {
+	if mu := s.connWriteMutex(conn); mu != nil {
+		mu.Lock()
+		defer mu.Unlock()
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	return conn.WriteJSON(v)
+}
+
 // handleWebSocket handles incoming WebSocket connections.
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	conn, err := s.upgrader.Upgrade(w, r, nil)
@@ -187,8 +211,11 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	writeMu := &sync.Mutex{}
+	writeMu.Lock()
+
 	s.clientMu.Lock()
-	s.clients[conn] = true
+	s.clients[conn] = writeMu
 	// Immediately send initial printer status to new connection
 	initialStatus := s.lastState
 	if initialStatus == "" {
@@ -196,8 +223,10 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	s.clientMu.Unlock()
 
-	// Send initial status event
+	// Send initial status event before any BroadcastStatus can write to this conn
+	_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
 	_ = conn.WriteJSON(NewStatusEvent(initialStatus, "Connected to URQR Bridge"))
+	writeMu.Unlock()
 
 	go s.readLoop(conn)
 }
@@ -246,7 +275,7 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 			s.clientMu.Lock()
 			status := s.lastState
 			s.clientMu.Unlock()
-			_ = conn.WriteJSON(map[string]any{
+			_ = s.writeJSON(conn, map[string]any{
 				"event":     "pong",
 				"timestamp": time.Now().UnixMilli(),
 				"status":    status,
@@ -267,7 +296,7 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 			Status:  StatusPrintError,
 			Message: fmt.Sprintf("Invalid print request contract: %v", err),
 		}
-		_ = conn.WriteJSON(resp)
+		_ = s.writeJSON(conn, resp)
 		return
 	}
 
@@ -289,7 +318,7 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 			Message:   fmt.Sprintf("Print dispatch failed: %v", err),
 			LatencyMs: time.Since(start).Milliseconds(),
 		}
-		_ = conn.WriteJSON(resp)
+		_ = s.writeJSON(conn, resp)
 		s.BroadcastStatus(StatusPrinterOffline, err.Error())
 		return
 	}
@@ -312,13 +341,13 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 		Message:   fmt.Sprintf("Receipt printed successfully (%d bytes)", len(rawBytes)),
 		LatencyMs: latency.Milliseconds(),
 	}
-	_ = conn.WriteJSON(resp)
+	_ = s.writeJSON(conn, resp)
 }
 
 func (s *Server) handleTableQRPrint(conn *websocket.Conn, message []byte, start time.Time) {
 	req, err := DeserializeTableQRRequest(message)
 	if err != nil {
-		_ = conn.WriteJSON(PrintResponse{
+		_ = s.writeJSON(conn, PrintResponse{
 			Success: false,
 			Status:  StatusPrintError,
 			Message: fmt.Sprintf("Invalid table_qr request: %v", err),
@@ -327,7 +356,7 @@ func (s *Server) handleTableQRPrint(conn *websocket.Conn, message []byte, start 
 	}
 	rawBytes, err := printer.GenerateTableQRSticker(req.TableQRStickerData)
 	if err != nil {
-		_ = conn.WriteJSON(PrintResponse{
+		_ = s.writeJSON(conn, PrintResponse{
 			Success: false,
 			Status:  StatusPrintError,
 			Message: fmt.Sprintf("Failed to render table QR sticker: %v", err),
@@ -336,7 +365,7 @@ func (s *Server) handleTableQRPrint(conn *websocket.Conn, message []byte, start 
 	}
 	latency, err := s.dispatchPrint(rawBytes)
 	if err != nil {
-		_ = conn.WriteJSON(PrintResponse{
+		_ = s.writeJSON(conn, PrintResponse{
 			Success:   false,
 			OrderID:   req.TableCode,
 			Status:    StatusPrinterOffline,
@@ -347,7 +376,7 @@ func (s *Server) handleTableQRPrint(conn *websocket.Conn, message []byte, start 
 		return
 	}
 	s.logger.Printf("[print-qr] table=%s hotel=%s bytes=%d", req.TableCode, req.HotelCode, len(rawBytes))
-	_ = conn.WriteJSON(PrintResponse{
+	_ = s.writeJSON(conn, PrintResponse{
 		Success:   true,
 		OrderID:   req.TableCode,
 		Status:    StatusPrinterReady,
