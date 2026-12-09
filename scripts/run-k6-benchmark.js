@@ -53,30 +53,25 @@ function startMockServerIfNeeded(targetPort = 8080) {
         const url = new URL(req.url, `http://${req.headers.host}`);
         res.setHeader('Content-Type', 'application/json');
 
-        if (url.pathname === '/actuator/health/liveness' || url.pathname === '/actuator/health/readiness') {
+        if (url.pathname === '/actuator/health' || url.pathname === '/actuator/health/liveness' || url.pathname === '/actuator/health/readiness') {
           res.writeHead(200);
           return res.end(JSON.stringify({ status: 'UP' }));
         }
 
-        if (url.pathname === '/actuator/info') {
-          res.writeHead(200);
-          return res.end(JSON.stringify({ app: { name: 'urqr-server', version: '1.0.0' } }));
-        }
-
-        if (url.pathname === '/api/v1/catalog/categories') {
+        if (url.pathname === '/api/v1/menu/categories') {
           res.writeHead(200);
           return res.end(JSON.stringify([
-            { id: 1, name: 'Main Course' },
-            { id: 2, name: 'Breads' },
-            { id: 3, name: 'Beverages' }
+            { id: 'cat-1', name: 'Main Course' },
+            { id: 'cat-2', name: 'Breads' },
+            { id: 'cat-3', name: 'Beverages' }
           ]));
         }
 
-        if (url.pathname === '/api/v1/catalog/products') {
+        if (url.pathname === '/api/v1/menu/items') {
           res.writeHead(200);
           return res.end(JSON.stringify([
-            { id: 101, name: 'Paneer Butter Masala', price: 280.0, category: 'Main Course', inStock: true },
-            { id: 102, name: 'Garlic Naan', price: 60.0, category: 'Breads', inStock: true }
+            { id: 'BEVGRA0001', name: 'Masala Chai', pricePaise: 6000, categoryId: 'cat-3', available: true },
+            { id: 'MAINGRA001', name: 'Paneer Butter Masala', pricePaise: 28000, categoryId: 'cat-1', available: true }
           ]));
         }
 
@@ -164,9 +159,9 @@ async function runBenchmark() {
   const endpoints = [
     { name: 'Liveness Probe', path: '/actuator/health/liveness', slaMs: 100 },
     { name: 'Readiness Probe', path: '/actuator/health/readiness', slaMs: 100 },
-    { name: 'Service Info', path: '/actuator/info', slaMs: 200 },
-    { name: 'Catalog Categories', path: '/api/v1/catalog/categories', slaMs: 200 },
-    { name: 'Catalog Products', path: '/api/v1/catalog/products', slaMs: 200 },
+    { name: 'Composite Health', path: '/actuator/health', slaMs: 200 },
+    { name: 'Menu Categories', path: '/api/v1/menu/categories', slaMs: 200 },
+    { name: 'Menu Items', path: '/api/v1/menu/items', slaMs: 200 },
   ];
 
   const allLatencies = [];

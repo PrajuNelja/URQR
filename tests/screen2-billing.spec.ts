@@ -1,5 +1,6 @@
 
 import { test, expect } from '@playwright/test';
+import { getManagerPassword, getManagerUsername } from './helpers/e2eCredentials';
 
 /**
  * URQR Platform — Phase 1 Standalone Manager POS
@@ -23,8 +24,8 @@ test.describe('Screen 2: POS Billing & Cart Management', () => {
     const passwordInput = page.locator('input[type="password"]');
     const submitButton = page.locator('button[type="submit"]');
 
-    await usernameInput.fill(process.env.E2E_POS_USERNAME || 'pos_manager_1');
-    await passwordInput.fill(process.env.E2E_POS_PASSWORD || 'Manager@123');
+    await usernameInput.fill(getManagerUsername());
+    await passwordInput.fill(getManagerPassword());
     await submitButton.click();
 
     await page.waitForURL('**/pos/billing', { timeout: 15000 });

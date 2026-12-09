@@ -1,4 +1,5 @@
-﻿import { test, expect, Page } from "@playwright/test";
+import { test, expect, Page } from "@playwright/test";
+import { getManagerPassword, getManagerUsername } from "./helpers/e2eCredentials";
 
 test.describe("Day 9: POS Menu Item CRUD", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
@@ -11,10 +12,10 @@ test.describe("Day 9: POS Menu Item CRUD", () => {
 
     await page.locator(
       'input[type="text"], input[name="username"], input[name="userName"]'
-    ).first().fill(process.env.E2E_POS_USERNAME || "pos_manager_1");
+    ).first().fill(getManagerUsername());
 
     await page.locator('input[type="password"]').fill(
-      process.env.E2E_POS_PASSWORD || "Manager@123"
+      getManagerPassword()
     );
 
     await page.locator('button[type="submit"]').click();

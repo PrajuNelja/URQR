@@ -340,7 +340,7 @@
   "setup_data": {
     "categoryId": "CATGRA004",
     "headers": {
-      "Authorization": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTYyMDk5MjYsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTYyMDYzMjYsImp0aSI6ImMwMTdmMzBjLTdhZjgtNDgxMi04ZDI0LWEwMGE4ZWZhMWNiOCJ9.Tx27KVwODGjjqq9l74buK9QTjS6_C_U-X4fqw9fD0ASgVJYn6x1f9wtV5myVxupjIHhupZ-I9pjW8SG6IJdIkCV1OIsf1uSzT30ugf8lXf2NcsJUJwKq_YMqJCjPD04MTk6Xv4yKoc59WXx-6GUfjtygHaRBr2tocoo3WGWrEAhzXvDmR_VMPTh3-NdYASRXeN827vAKEVkmSAvhue96ctiBX2giNdeZlUC2_DqWmMMsGVp7rA-t-FSqeM_T6kRIaDKeTnfS23LOkp3yCG1lYSCxJsb4v_3lG5ho2aHjLk0nJlaBfHVtZw833EKEUdrhdJqpFu4WU3n4jQVyGgz6HQ",
+      "Authorization": "Bearer [REDACTED_JWT]",
       "Content-Type": "application/json",
       "Accept": "application/json"
     }

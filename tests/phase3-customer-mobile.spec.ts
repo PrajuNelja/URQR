@@ -11,8 +11,8 @@ import { expect, test, type Page } from '@playwright/test';
  * - Invalid QR (/invalid-qr) & offline fallback banner
  */
 
-const HOTEL_CODE = process.env.PHASE3_HOTEL_CODE || 'GRANDHORIZON';
-const TABLE_CODE = process.env.PHASE3_TABLE_CODE || 'T04';
+const HOTEL_CODE = process.env.PHASE3_HOTEL_CODE || 'a0000000-0000-0000-0000-000000000001';
+const TABLE_CODE = process.env.PHASE3_TABLE_CODE || 'T01';
 const MENU_PATH = `/h/${HOTEL_CODE}/t/${TABLE_CODE}`;
 const USE_MOCK_API = process.env.E2E_PHASE3_MOCK_API === 'true';
 
@@ -53,9 +53,10 @@ async function setupOptionalPhase3MockApi(page: Page, options?: { invalidQr?: bo
         hotelCode: HOTEL_CODE,
         hotelName: 'Grand Horizon Hotel & Restaurant',
         tableCode: TABLE_CODE,
+        tableLabel: `Table ${TABLE_CODE}`,
         categories: [
-          { id: 'cat-starters', name: 'Starters' },
-          { id: 'cat-mains', name: 'Mains' },
+          { id: 'cat-starters', name: 'Starters', sortOrder: 1 },
+          { id: 'cat-mains', name: 'Mains', sortOrder: 2 },
         ],
         items: [
           {
@@ -63,18 +64,22 @@ async function setupOptionalPhase3MockApi(page: Page, options?: { invalidQr?: bo
             categoryId: 'cat-starters',
             name: 'Paneer Tikka',
             pricePaise: 24000,
+            cgstRate: 2.5,
+            sgstRate: 2.5,
             available: true,
-            customizations: [
-              { id: 'cust-extra-mint', name: 'Extra Mint Chutney', pricePaise: 2000 },
-            ],
+            veg: true,
+            description: 'Char-grilled cottage cheese skewers',
           },
           {
             id: 'item-dal-makhani',
             categoryId: 'cat-mains',
             name: 'Dal Makhani',
             pricePaise: 28000,
+            cgstRate: 2.5,
+            sgstRate: 2.5,
             available: true,
-            customizations: [],
+            veg: true,
+            description: 'Slow-cooked black lentils',
           },
         ],
       }),
@@ -88,9 +93,13 @@ async function setupOptionalPhase3MockApi(page: Page, options?: { invalidQr?: bo
       contentType: 'application/json',
       body: JSON.stringify({
         orderId: 'ord-phase3-001',
+        orderNumber: 'ORD-P3-001',
         trackingToken: 'trk-phase3-token-001',
-        status: 'QUEUED',
-        totalPaise: 26000,
+        kitchenStatus: 'QUEUED',
+        subtotalPaise: 24000,
+        taxPaise: 1200,
+        totalPaise: 25200,
+        createdAt: '2026-12-09T09:00:00Z',
       }),
     });
   });
@@ -101,8 +110,27 @@ async function setupOptionalPhase3MockApi(page: Page, options?: { invalidQr?: bo
       contentType: 'application/json',
       body: JSON.stringify({
         orderId: 'ord-phase3-001',
-        status: 'QUEUED',
-        steps: ['QUEUED', 'PREPARING', 'READY', 'SERVED'],
+        orderNumber: 'ORD-P3-001',
+        hotelName: 'Grand Horizon Hotel & Restaurant',
+        tableCode: TABLE_CODE,
+        tableLabel: `Table ${TABLE_CODE}`,
+        kitchenStatus: 'QUEUED',
+        items: [
+          {
+            id: 'line-001',
+            menuItemId: 'item-paneer-tikka',
+            name: 'Paneer Tikka',
+            quantity: 1,
+            unitPricePaise: 24000,
+            lineTotalPaise: 24000,
+          },
+        ],
+        subtotalPaise: 24000,
+        cgstPaise: 600,
+        sgstPaise: 600,
+        taxPaise: 1200,
+        totalPaise: 25200,
+        createdAt: '2026-12-09T09:00:00Z',
       }),
     });
   });
@@ -112,8 +140,10 @@ async function setupOptionalPhase3MockApi(page: Page, options?: { invalidQr?: bo
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        token: 'phase3-mock-centrifugo-token',
+        connectionToken: 'phase3-mock-connection-token',
+        subscriptionToken: 'phase3-mock-centrifugo-token',
         channel: `hotel:${HOTEL_CODE}:order:ord-phase3-001`,
+        expiresAt: '2026-12-09T10:00:00Z',
       }),
     });
   });
@@ -138,11 +168,12 @@ test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
     await page.goto(MENU_PATH, { waitUntil: 'domcontentloaded', timeout: 15000 });
     await expect(page.getByRole('main')).toBeVisible({ timeout: 15000 });
 
-    const categoryTab = page.getByRole('tab', { name: /Starters/i }).first();
+    const categoryTab = page.getByRole('tab').first();
     await categoryTab.click();
 
-    await expect(page.getByText('Crispy Paneer 65')).toBeVisible({ timeout: 10000 });
-    await page.getByText('Crispy Paneer 65').click();
+    const firstMenuItem = page.locator('[data-testid^="menu-item-"]').first();
+    await expect(firstMenuItem).toBeVisible({ timeout: 10000 });
+    await firstMenuItem.click();
 
     const customizationSheet = page.getByTestId('item-detail-sheet');
     await expect(customizationSheet).toBeVisible({ timeout: 10000 });
@@ -152,7 +183,7 @@ test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
       await addonOption.check();
     }
 
-    await customizationSheet.getByRole('button', { name: /Add ·/i }).click();
+    await customizationSheet.getByRole('button', { name: /Add/i }).click();
     await expect(page.getByTestId('sticky-cart-bar')).toBeVisible({ timeout: 10000 });
     await assertZeroHorizontalOverflow(page);
   });
@@ -163,10 +194,9 @@ test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
     const tracker = await setupOptionalPhase3MockApi(page);
 
     await page.goto(MENU_PATH, { waitUntil: 'domcontentloaded', timeout: 15000 });
-    await expect(page.getByRole('button', { name: 'Add Ghee Roast Masala Dosa' })).toBeVisible({
-      timeout: 15000,
-    });
-    await page.getByRole('button', { name: 'Add Ghee Roast Masala Dosa' }).click();
+    const addButton = page.locator('button[aria-label^="Add "]').first();
+    await expect(addButton).toBeVisible({ timeout: 15000 });
+    await addButton.click();
 
     const stickyCart = page.getByTestId('sticky-cart-bar');
     await expect(stickyCart).toBeVisible({ timeout: 10000 });

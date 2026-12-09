@@ -2241,12 +2241,12 @@
       },
       {
         "type": "any",
-        "value": "Manager@123",
+        "value": "[REDACTED_PASSWORD]",
         "key": "posPassword"
       },
       {
         "type": "any",
-        "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw",
+        "value": "[REDACTED_JWT]",
         "key": "authToken"
       },
       {
@@ -2266,17 +2266,17 @@
       },
       {
         "type": "any",
-        "value": "QaCookDay13!2026",
+        "value": "[REDACTED_PASSWORD]",
         "key": "cookPassword"
       },
       {
         "type": "any",
-        "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ",
+        "value": "[REDACTED_JWT]",
         "key": "cookToken"
       },
       {
         "type": "any",
-        "value": "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTczMjI0MjcsInRva2VuX3R5cGUiOiJyZWZyZXNoIiwiaWF0IjoxNzk2NzE3NjI3LCJqdGkiOiI2NTVlNWFkNi02ZmFhLTRjMTgtYWQ0MS02Y2YyMDhiOTI4NzIifQ.Vz91ATXKswTenJxqsGokYXvAKH-fETXb3svu4x3XJ90DjllNGhL6V7YOA1rA7g49juH-dGj0n-GB0m6y-YdILR002lrhEhS6lnZLz9RHAFpS9IMbIipAnfVW1EckPMBw3k7Ival7fe34xVS32RaM-P40s5L_vKD7weqW5K9UI8h5e1HpY3MTuI_B0j3q1FAb7x4xtUdO82vJc4XWKCkoVQpGC8wNw94UwhWqfEHlf9ISqnqZt2nlHScgCGkG-mKce_8LLA6FPqs77ze0yaybScCohuZUYWOXfUSBs-zfxgdd_dT_6gZkDdtBbMT4504umOsnG-g59-lkr4SR9UFtQA",
+        "value": "[REDACTED_JWT]",
         "key": "refreshToken"
       },
       {
@@ -2765,7 +2765,7 @@
           "method": "POST",
           "body": {
             "mode": "raw",
-            "raw": "{\n    \"username\": \"pos_manager_1\",\n    \"password\": \"Manager@123\"\n}"
+            "raw": "{\n    \"username\": \"pos_manager_1\",\n    \"password\": \"[REDACTED_PASSWORD]\"\n}"
           }
         },
         "response": {
@@ -5055,7 +5055,7 @@
           "method": "POST",
           "body": {
             "mode": "raw",
-            "raw": "{\n    \"refreshToken\": \"eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTczMjI0MjcsInRva2VuX3R5cGUiOiJyZWZyZXNoIiwiaWF0IjoxNzk2NzE3NjI3LCJqdGkiOiIwODg5NzYwNy03NWE1LTQ1ZjktYTNmNC0xNjVhYjk4YmUwZTUifQ.qaD1bWKQU8i1Lpcbj6OV4PAe31REmsf6TEVOoeMn3oe6o380b7TH4SqGcTAMyKYqWzASM0SGIY8noHfNSEg99EKe64znHhII1XpYliY-lETvB0wO9V3T3cQbD6XX22tFe2NzrCroHiZeaLDXbx0MwISjvCY3ZBtGVzhKc9bnEfxBkqSOjwjs-1970dWseVVRes5Sh8nuiW1LTHaB2YU3t1VUZL_Bb42rUWxtt1f3xbv2-7N_lecWWqHXuF2Q_Q8ojuVoKadTDwPQEk3zTaID49y1k702t0PVq1cKHT8lGfqOiRFyAtScXh6xD1LAdUWYVB92teWicdmpkIPh7Cps9w\"\n}"
+            "raw": "{\n    \"refreshToken\": \"[REDACTED_JWT]\"\n}"
           }
         },
         "response": {
@@ -9488,7 +9488,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -15221,7 +15221,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -17115,7 +17115,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -18049,7 +18049,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -18517,7 +18517,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -18936,7 +18936,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -19359,7 +19359,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -20029,7 +20029,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -20717,7 +20717,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -27345,7 +27345,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -41845,7 +41845,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -56316,7 +56316,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -56781,7 +56781,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -57250,7 +57250,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -57721,7 +57721,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -58174,7 +58174,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -58595,7 +58595,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -59507,7 +59507,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -59965,7 +59965,7 @@
           "method": "POST",
           "body": {
             "mode": "raw",
-            "raw": "{\"username\":\"qa_cook_day13@urqr.test\",\"password\":\"QaCookDay13!2026\"}",
+            "raw": "{\"username\":\"qa_cook_day13@urqr.test\",\"password\":\"[REDACTED_PASSWORD]\"}",
             "options": {
               "raw": {
                 "language": "json"
@@ -62194,7 +62194,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -62597,7 +62597,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -63062,7 +63062,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -63475,7 +63475,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -92716,7 +92716,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -121968,7 +121968,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwb3NfbWFuYWdlcl8xIiwidWlkIjoiTUdSR1JBMDEiLCJob3RlbF9pZCI6ImEwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInJvbGVzIjpbIk1BTkFHRVIiXSwiaXNzIjoidXJxci1zZXJ2ZXIiLCJleHAiOjE3OTY3MTg1MjcsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJpYXQiOjE3OTY3MTc2MjcsImp0aSI6IjZkZDNjOTQ4LTUyMjEtNDEwYi04YzIxLWQzMzRhYjBhMzgxNyJ9.nHW44JOG3ZMoLrdMvFI_m3fYi_Oj5He9J7H_01GrH6bGG5b5PityhOIbHI5OUEhggjelYtX9HC9OPNatQJreYdUKVQ3k7c7LLQEvTQHbi01cfid76CQOgMHIG3xIFylnF8QHVq6rBWft0CJh7qD7eAFWv8uTjWXGcgfCiYPnGOXBGjn6dLxOnIj70flpH-YHCbrVua1D34Ert2gLUCcjspEFLnLWtrcqmoL-I0OYMpuUi7EfCJWcVDRFCLtT3hJdwgBrC6NS6S_P95_or380O5E5QNFNMinOrjxoScKvsbr8DvF9HX-wvoUT2yx3SKp8KbQ50r2FBb8ycp5AxyvAhw"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -122422,7 +122422,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -122903,7 +122903,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -123407,7 +123407,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
@@ -123884,7 +123884,7 @@
           "header": [
             {
               "key": "Authorization",
-              "value": "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJxYV9jb29rX2RheTEzQHVycXIudGVzdCIsInVpZCI6IkNPT0tHUkEwMSIsImhvdGVsX2lkIjoiYTAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwicm9sZXMiOlsiQ09PSyJdLCJpc3MiOiJ1cnFyLXNlcnZlciIsImV4cCI6MTc5NjcxODUzMCwidG9rZW5fdHlwZSI6ImFjY2VzcyIsImlhdCI6MTc5NjcxNzYzMCwianRpIjoiMjg5NTI2YTUtOTkzZS00MGU2LWI1NDYtMTc3OTE2ZDE2Y2QyIn0.gFEYWnqSFoEQhArxWQFOzP2APqVABRcveLobvFmTaMxg13OB7H3L89hZQ8e0Wag2nvnU3m94kZzHLAx9fkyc8bybJgnTlFH9GWyRxzhAuG4HqC46E9GtubiaRNQugiojap90phAEOMfjZA5zYVjj1TgSLsrRPqYz2nBQ_JwyiHgbHeOa_OTWUN1pR7K1CYm9hZ9U15HS6EzsMg7a9oLRcgLmBkD7uTMu3tJpdMoQA-rtQn39gVwlE9wM5lnJxf_ERdVkkC0P7rURM68mL3qYehA2M3OmMpC0wCAe7Wtq6Om5GmDBKzwhh5FU5w2kOSBabWlfKwg_-rWYKIvk2PvDnQ"
+              "value": "Bearer [REDACTED_JWT]"
             },
             {
               "key": "Accept",
