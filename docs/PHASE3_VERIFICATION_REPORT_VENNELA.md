@@ -14,8 +14,8 @@
 | **Task 1** | Fix `COOK` `403`, Centrifugo role-switch & KDS polling fallback | **100% Complete** | Verified by unit tests, ESLint, TypeScript, and Vite build |
 | **Task 2** | Build `tablesApi.ts` & update `Orders.ts` / `orderApi.ts` | **100% Complete** | Ready for Swaroopa (`TablesModal`, Billing table selector, Cashier Settle) |
 | **Task 3** | Switch `customer-web` (`:4174`) to `VITE_ENABLE_MOCKS=false`, `?qr_token=`, `cartStore.ts` | **100% Complete** | Preserves Vitest mock fallbacks while defaulting live builds to real APIs |
-| **Task 4** | FE Quality Gates & 3-Portal Live Smoke | **Gates 100% Pass / Live Smoke Pending** | `lint`/`typecheck`/`test:run`/`build` passed; live 4-flow smoke awaits BE Wave 1 + Swaroopa UI Wave 2 |
-| **Task 5** | QA Triage Support & Final `v1.0.0` Sync | **Pending** | Standby for QA/Vishal UAT and final `v1.0.0` fast-forward |
+| **Task 4** | FE Quality Gates & 3-Portal Live Smoke | **Gates 100% Pass / Host Live Smoke Blocked** | `lint`/`typecheck`/`test:run`/`build` (`84/84`, `552/552` + `7/7`, `29/29`) PASS on `beaddc7`; host `:8080` runs stale 3-day image (`401`/`403`/`500`) + `:4173/:4174/:9101` down; Manjunatha S live E2E `66/66` PASS merged |
+| **Task 5** | QA Triage Support & Final `v1.0.0` Sync | **Triage Clear / `v1.0.0` Sync Pending** | `0` Vennela defects from Playwright/A11y; awaiting Nayana Newman, Vishal sign-off & `v1.0.0` tag (`git tag -l`: `v0.2.0`, `v0.3.0`) |
 
 ---
 
@@ -117,5 +117,63 @@ git push origin phase3/vennela
 ```powershell
 git add docs/PHASE3_VERIFICATION_REPORT_VENNELA.md
 git commit -m "docs(phase3): add Vennela Task 1-3 implementation and verification report"
+git push origin phase3/vennela
+```
+
+---
+
+## 5. Post-Swaroopa Wave 2 & `develop` Integration Verification (`beaddc7`)
+
+Both `phase3/vennela` and `origin/develop` are now aligned at `beaddc7`, which includes **Swaroopa Wave 2** (`4f9bb72` / `91f2d4d`: `TablesModal.tsx`, Dashboard `QR / Table` & `UNPAID` `Collect Payment` calling Vennela's `recordPayment()`, `CartPage.tsx` phone pattern parity, and finalized `tokens.css`), **Bridge WS mutex fix** (`254b703`), **DB/Analytics perf** (`eab1826`, `beaddc7`), and **Manjunatha S live QA evidence** (`045c775` / `8395449`).
+
+All automated frontend quality gates were re-executed on `beaddc7` with **0 errors**:
+
+| Gate | Scope | Command | Result |
+| --- | --- | --- | --- |
+| **ESLint** | `manager-pos` | `pnpm.cmd --config.verify-deps-before-run=false lint` | **PASS** (`0` errors) |
+| **TypeScript** | `manager-pos` | `pnpm.cmd --config.verify-deps-before-run=false typecheck` | **PASS** (`0` errors) |
+| **Production Build** | `manager-pos` | `pnpm.cmd --config.verify-deps-before-run=false build` | **PASS** (`3059` modules, `44` PWA entries, `1952.85 KiB`) |
+| **Vitest Suite** | `manager-pos` | `pnpm.cmd --config.verify-deps-before-run=false test:run --maxWorkers=1` | **PASS** (**`84/84` files, `552/552` tests**) |
+| **ESLint** | `customer-web` | `pnpm.cmd --config.verify-deps-before-run=false --filter customer-web lint` | **PASS** (`0` errors) |
+| **TypeScript** | `customer-web` | `pnpm.cmd --config.verify-deps-before-run=false --filter customer-web typecheck` | **PASS** (`0` errors) |
+| **Production Build** | `customer-web` | `pnpm.cmd --config.verify-deps-before-run=false --filter customer-web build` | **PASS** (`2449` modules, `16` PWA entries, `675.26 KiB`) |
+| **Vitest Suite** | `customer-web` | `pnpm.cmd --config.verify-deps-before-run=false --filter customer-web test:run` | **PASS** (**`7/7` files, `29/29` tests**) |
+
+---
+
+## 6. Vennela Task 4 & Task 5 Final Clarity & Remaining External Blockers
+
+### A. Code & Contract Integration (Complete — Zero Conflicts)
+* **All Vennela code (Tasks 1–3) is merged and frozen** with zero edits to locked/teammate files (`backend/**`, `qa/**`, Swaroopa UI components).
+* **Swaroopa Wave 2 Wiring Confirmed:**
+  * `TablesModal.tsx` imports `getTables`, `createTable`, `toggleTableStatus` from `tablesApi.ts` and dispatches `action: "table_qr"` to `ws://localhost:9101/ws`.
+  * `DashboardOrdersTable.tsx` and `DashboardOrderDrawer.tsx` import and call Vennela's `recordPayment()` (`POST /api/v1/orders/{id}/payments`).
+  * `CartPage.tsx` uses `PHONE_PATTERN = /^[0-9+().\-\s]{5,32}$/`, matching `cartStore.ts` (`CUSTOMER_PHONE_REGEX`) and backend `CreateOrderRequest`.
+* **QA Evidence Merged on `beaddc7`:** `qa/evidence/playwright-summary.json` reports **66/66 PASS** (`POS-Counter-1366x768`: `31/31`, `POS-Desktop-1920x1080`: `31/31`, `Customer-Mobile-360x800`: `4/4`), and all 4 Lighthouse audits (`lh-phase3-*.json`) scored **100 Accessibility**.
+
+### B. Exact Items Outside Vennela Control (Observed Fact Check)
+1. **Host Stack & Stale API Container on This Machine:** Docker runs `postgres` (`:5433`), `redis` (`:6379`), `centrifugo` (`:8000/:9000`), and `urqr-server-api-1` (`:8080`), while `:4173`, `:4174`, `:9090`, and `:9101` are down (`node` runs on `:5173`). However, `urqr-server-api-1` is a **3-day-old Phase 1/2 image**: live probes returned `401 Unauthorized` (or `403` with `Origin: http://localhost:4174`) on `/api/v1/public/h/.../t/T01/menu` and `500` on `/api/v1/kitchen/orders`. Live smoke here requires rebuilding `urqr-server-api-1` (running `V23`–`V25` migrations) and starting `:4173`/`:4174`, which modifies locked `backend/**`/Docker state and therefore awaits explicit approval or `Prajval`/`Prajwal B N`.
+2. **Local `backend/urqr-server/.env` CORS (`Prajval` / `Prajwal B N`):** `backend/urqr-server/.env.example` and `docker-compose.yaml` include `:4174` / `:5174`, whereas local gitignored `backend/urqr-server/.env` line 14 still lists only `CORS_ALLOWED_ORIGINS=http://localhost:5173` — update locally if running against `:4174` from this checkout.
+3. **Preview Origin Default in `TablesModal.tsx` (`Swaroopa` / `Env`):** `VITE_CUSTOMER_WEB_ORIGIN` defaults to `http://localhost:5174`; set `VITE_CUSTOMER_WEB_ORIGIN=http://localhost:4174` when running preview on `:4174`.
+4. **KDS `tableCode` vs `tableNumber` (`Girish` / `Swaroopa`):** `KitchenOrderTicketDto.java` emits `tableCode` / `tableLabel`, whereas `frontend/packages/types/ZodSchema/kitchen.schema.ts` and `KitchenTicketCard.tsx` read `tableNumber` (preserved untouched per lock rules).
+5. **QR Burst k6 Summary (`qa/evidence/k6-phase3-qr-summary.json`):** `Public menu returns 200` passed `515/515`, while the 20-VU order burst recorded `76` `http_req_failed` responses (`p95 = 933.05 ms`); meanwhile Bharath's 50-VU `qa/evidence/k6-summary.json` passed with `0%` errors.
+6. **Task 5 Final `v1.0.0` Sync Pending Release Tag:** `Nayana`'s live Newman / `URQR_Full_Release_QA_SignOff_Report.md`, `Vishal`'s manual UAT sign-off, and the annotated `v1.0.0` tag (`git tag -l` shows only `v0.2.0`, `v0.3.0`; `origin/main` is at `10b9850`) have not been published yet.
+
+### C. Manual Commands (`cmd.exe`)
+
+**1. Push Updated Verification Report to `phase3/vennela`:**
+```bat
+cd /d C:\Users\91994\Desktop\URQR
+git add docs/PHASE3_VERIFICATION_REPORT_VENNELA.md
+git commit -m "docs(phase3): verify beaddc7 post-Swaroopa integration and Task 4/5 status"
+git push origin phase3/vennela
+```
+
+**2. Task 5 Final Sync (Run ONLY After Coordinator Publishes `v1.0.0` Tag):**
+```bat
+cd /d C:\Users\91994\Desktop\URQR
+git fetch --all --prune
+git checkout phase3/vennela
+git merge --ff-only origin/v1.0.0 || git merge --ff-only v1.0.0
 git push origin phase3/vennela
 ```
