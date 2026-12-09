@@ -44,14 +44,14 @@ public class DailySalesService {
         Instant from = start.toInstant();
         Instant to = end.toInstant();
 
-        BigDecimal totalPayments = sales.paid(hotelId, from, to);
-        List<DailySalesRepository.PaymentMethodRow> rows = sales.breakdownByMethod(hotelId, from, to);
+        List<DailySalesRepository.ReportTotalsRow> rows = sales.reportTotals(hotelId, from, to);
+        DailySalesRepository.ReportTotalsRow totals = rows == null || rows.isEmpty() ? null : rows.get(0);
         Map<PaymentMethod, PaymentBreakdownItem> byMethod = new EnumMap<>(PaymentMethod.class);
         for (PaymentMethod method : PaymentMethod.values()) {
             byMethod.put(method, new PaymentBreakdownItem(method.name(), BigDecimal.ZERO, 0L));
         }
         if (rows != null) {
-            for (DailySalesRepository.PaymentMethodRow row : rows) {
+            for (DailySalesRepository.ReportTotalsRow row : rows) {
                 if (row.getMethod() == null) continue;
                 PaymentMethod method;
                 try {
@@ -59,33 +59,28 @@ public class DailySalesService {
                 } catch (IllegalArgumentException ignored) {
                     continue;
                 }
-                BigDecimal amount = row.getAmount() != null ? row.getAmount() : BigDecimal.ZERO;
-                byMethod.put(method, new PaymentBreakdownItem(method.name(), amount, row.getOrderCount()));
+                BigDecimal amount = row.getMethodAmount() != null ? row.getMethodAmount() : BigDecimal.ZERO;
+                byMethod.put(method, new PaymentBreakdownItem(method.name(), amount, row.getMethodOrderCount()));
             }
         }
 
         List<PaymentBreakdownItem> breakdown = Arrays.stream(PaymentMethod.values())
                 .map(byMethod::get)
                 .toList();
-        long paidOrders = sales.paidOrders(hotelId, from, to);
-        long cancelledOrders = sales.cancelledOrders(hotelId, from, to);
-        BigDecimal refundedAmount = sales.refundedAmount(hotelId, from, to);
-        DailySalesRepository.TaxTotalsRow taxes = sales.taxTotals(hotelId, from, to);
-
         return new Report(
                 businessDate,
                 hotel.getCurrencyCode(),
                 from,
                 to,
-                totalPayments,
-                paidOrders,
+                totals == null ? BigDecimal.ZERO : zeroIfNull(totals.getTotalPayments()),
+                totals == null ? 0L : totals.getOrdersWithPayments(),
                 breakdown,
-                cancelledOrders,
-                zeroIfNull(refundedAmount),
-                taxes == null ? BigDecimal.ZERO : zeroIfNull(taxes.getTotalTaxCollected()),
-                taxes == null ? BigDecimal.ZERO : zeroIfNull(taxes.getCgst()),
-                taxes == null ? BigDecimal.ZERO : zeroIfNull(taxes.getSgst()),
-                taxes == null ? BigDecimal.ZERO : zeroIfNull(taxes.getVat()));
+                totals == null ? 0L : totals.getCancelledOrders(),
+                totals == null ? BigDecimal.ZERO : zeroIfNull(totals.getRefundedAmount()),
+                totals == null ? BigDecimal.ZERO : zeroIfNull(totals.getTotalTaxCollected()),
+                totals == null ? BigDecimal.ZERO : zeroIfNull(totals.getCgst()),
+                totals == null ? BigDecimal.ZERO : zeroIfNull(totals.getSgst()),
+                totals == null ? BigDecimal.ZERO : zeroIfNull(totals.getVat()));
     }
 
     private static BigDecimal zeroIfNull(BigDecimal amount) {
