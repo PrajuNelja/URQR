@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>T-01 Table Tent QR Card — Hotel Aurelia</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Spline+Sans+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            surface: '#F5EEE0',
+            ink: '#14110F',
+            'ink-muted': '#6B6259',
+            'tent-edge': '#E9E4DC',
+          },
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['"Instrument Sans"', 'sans-serif'],
+            mono: ['"Spline Sans Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #F5EEE0;
+      font-family: 'Instrument Sans', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+  </style>
+</head>
+<body class="bg-surface">
+  <div class="w-[360px] h-[520px] bg-surface flex items-center justify-center p-4">
+    <!-- 3D A-Frame Tabletop Tent Stand (matching reference silhouette) -->
+    <div class="relative w-[312px] h-[460px] flex items-center justify-center select-none">
+      <!-- Grounded Table Shadow & Shaded Right-Side A-Frame Fold Wing -->
+      <svg viewBox="0 0 312 460" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true">
+        <defs>
+          <linearGradient id="tent-side-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ECE9E3" />
+            <stop offset="55%" stop-color="#DDD9D1" />
+            <stop offset="100%" stop-color="#CBC6BC" />
+          </linearGradient>
+          <linearGradient id="tent-front-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF" />
+            <stop offset="100%" stop-color="#F7F5F1" />
+          </linearGradient>
+          <filter id="tent-shadow" x="-20%" y="-10%" width="140%" height="130%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="10" />
+            <feOffset dx="4" dy="14" result="offsetblur" />
+            <feComponentTransfer>
+              <feFuncA type="linear" slope="0.22" />
+            </feComponentTransfer>
+            <feMerge>
+              <feMergeNode />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <!-- Soft Cast Shadow on Tabletop -->
+        <polygon points="24,418 228,446 286,412 104,394" fill="rgba(32,26,21,0.16)" filter="url(#tent-shadow)" />
+
+        <!-- Right-Side A-Frame Folded Wing (curved back panel) -->
+        <path d="M 244,32 C 266,95 282,250 286,408 L 228,444 L 244,32 Z" fill="url(#tent-side-grad)" stroke="#D4CFC6" stroke-width="0.75" />
+
+        <!-- Front White Tapered Tent Face -->
+        <polygon points="44,18 244,32 228,444 22,414" fill="url(#tent-front-grad)" stroke="#E6E1D8" stroke-width="0.85" />
+      </svg>
+
+      <!-- Perspective-Matched Content Plane on Front Face -->
+      <div class="relative z-10 w-[212px] h-[404px] -ml-9 mt-1 flex flex-col items-center justify-between text-center px-5 py-5"
+           style="transform: perspective(900px) rotateY(-10deg) rotateX(3deg) skewY(2.2deg);">
+        <!-- Circular Brand Crest (Hotel Aurelia) -->
+        <div class="flex flex-col items-center pt-1">
+          <div class="w-[74px] h-[74px] rounded-full border-[1.5px] border-ink flex flex-col items-center justify-center px-1.5 relative">
+            <span class="font-display text-[7.5px] font-bold uppercase tracking-[1.6px] text-ink-muted leading-none">
+              Hotel
+            </span>
+            <span class="font-display text-[11.5px] font-extrabold uppercase tracking-[1.1px] text-ink leading-tight mt-0.5">
+              Aurelia
+            </span>
+            <span class="w-5 h-[1px] bg-ink/25 my-1"></span>
+            <span class="font-sans text-[7px] font-semibold uppercase tracking-[1.5px] text-ink-muted leading-none">
+              Dining
+            </span>
+          </div>
+        </div>
+
+        <!-- Lower Block (separated by open middle space) -->
+        <div class="w-full flex flex-col items-center mt-auto pt-10 pb-1">
+          <!-- Stacked Table Label & Number -->
+          <div class="flex flex-col items-center gap-0.5">
+            <span class="font-display text-[10px] font-bold uppercase tracking-[2.4px] text-ink-muted leading-none">
+              Table
+            </span>
+            <span class="font-mono text-[26px] font-bold tracking-tight text-ink leading-none">
+              T-01
+            </span>
+          </div>
+
+          <!-- High-Contrast QR Code with Dedicated Quiet-Zone Margin -->
+          <div class="bg-white p-2.5 rounded-md flex items-center justify-center mt-2.5">
+            <svg viewBox="0 0 21 21" class="w-[114px] h-[114px]" shape-rendering="crispEdges" role="img" aria-label="High-contrast QR Code for Table T-01 at Hotel Aurelia">
+              <rect width="21" height="21" fill="#FFFFFF"></rect>
+              <!-- Top-Left Finder Pattern -->
+              <path fill="#000000" d="M0,0 h7 v7 h-7 z M1,1 v5 h5 v-5 z M2,2 h3 v3 h-3 z"></path>
+              <!-- Top-Right Finder Pattern -->
+              <path fill="#000000" d="M14,0 h7 v7 h-7 z M15,1 v5 h5 v-5 z M16,2 h3 v3 h-3 z"></path>
+              <!-- Bottom-Left Finder Pattern -->
+              <path fill="#000000" d="M0,14 h7 v7 h-7 z M1,15 v5 h5 v-5 z M2,16 h3 v3 h-3 z"></path>
+              <!-- Data & Timing Modules -->
+              <path fill="#000000" d="
+                M8,0 h1 v1 h-1 z M10,0 h2 v1 h-2 z
+                M8,2 h1 v2 h-1 z M11,1 h2 v2 h-2 z
+                M9,4 h1 v1 h-1 z M11,4 h2 v1 h-2 z
+                M8,6 h1 v1 h-1 z M10,6 h1 v1 h-1 z M12,6 h1 v1 h-1 z
+                M0,8 h2 v1 h-2 z M3,8 h2 v1 h-2 z M6,8 h1 v1 h-1 z
+                M1,10 h1 v2 h-1 z M4,10 h2 v1 h-2 z M7,10 h1 v1 h-1 z
+                M0,12 h1 v1 h-1 z M2,12 h2 v1 h-2 z M5,12 h2 v1 h-2 z
+                M9,8 h2 v2 h-2 z M12,8 h1 v1 h-1 z
+                M8,11 h2 v1 h-2 z M11,10 h2 v2 h-2 z
+                M14,8 h2 v1 h-2 z M17,8 h1 v2 h-1 z M19,8 h2 v1 h-2 z
+                M15,10 h1 v1 h-1 z M18,10 h3 v1 h-3 z
+                M14,12 h1 v2 h-1 z M16,12 h2 v1 h-2 z M19,12 h1 v2 h-1 z
+                M8,14 h1 v2 h-1 z M10,14 h2 v1 h-2 z M13,14 h2 v2 h-2 z M16,14 h1 v1 h-1 z M18,14 h3 v1 h-3 z
+                M9,16 h2 v2 h-2 z M12,16 h1 v1 h-1 z M15,16 h2 v2 h-2 z M19,16 h2 v2 h-2 z
+                M8,18 h1 v3 h-1 z M11,19 h3 v2 h-3 z M16,19 h1 v2 h-1 z M18,19 h2 v2 h-2 z
+              "></path>
+            </svg>
+          </div>
+
+          <!-- Scan to Order & Footer -->
+          <div class="flex flex-col items-center gap-1 mt-2.5">
+            <p class="font-display text-[11.5px] font-bold uppercase tracking-[1.8px] text-ink leading-none">
+              Scan to Order
+            </p>
+            <p class="text-[9px] font-medium text-ink-muted tracking-wide leading-none">
+              Powered by Nelja
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

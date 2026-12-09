@@ -61,3 +61,14 @@
 --urqr-radius-hero: 24px;
 --urqr-radius-pill: 9999px;
 ```
+
+---
+
+## 4. Physical Table QR Sticker Templates (`docs/design/phase3/qr-stickers/`)
+
+Added 3 Stitch templates from `qr_sticker.zip`:
+- `t_01_circular_qr_sticker_hotel_aurelia/code.html` (Circular tabletop sticker)
+- `t_01_square_table_qr_card_hotel_aurelia/code.html` (Square QR card)
+- `t_01_table_tent_qr_card_hotel_aurelia/code.html` (Standing table tent card)
+
+**Alignment Note:** Replace demo `"Hotel Aurelia"` / `"T-01"` copy dynamically with `{hotelName}` and `{tableCode}` (`T01` / `T04`) encoding `/h/{hotelCode}/t/{tableCode}?qr_token=...`.
