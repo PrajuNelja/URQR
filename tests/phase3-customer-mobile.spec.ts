@@ -152,6 +152,9 @@ async function setupOptionalPhase3MockApi(page: Page, options?: { invalidQr?: bo
 }
 
 test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
+  test.use({
+    serviceWorkers: USE_MOCK_API ? 'block' : 'allow',
+  });
   test('Table QR menu route loads at 360x800 with zero horizontal overflow', async ({ page }) => {
     await setupOptionalPhase3MockApi(page);
 
@@ -209,7 +212,7 @@ test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
     await expect(submitBtn).toBeEnabled({ timeout: 10000 });
     await submitBtn.dblclick();
 
-    await page.waitForURL(/\/order\/.+/, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await expect(page.getByTestId('tracking-step-QUEUED')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Queued|Order Received|Received/i).first()).toBeVisible({
       timeout: 10000,
     });

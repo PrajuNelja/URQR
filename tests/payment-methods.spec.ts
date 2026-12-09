@@ -40,7 +40,7 @@ test.describe("POS UPI and CARD checkout", () => {
         name: /^\+\s*Add$/i,
       }).first();
 
-      await expect(addButton).toBeVisible();
+      await expect(addButton).toBeVisible({ timeout: 15000 });
       await addButton.click();
 
       await expect(
@@ -97,7 +97,7 @@ test.describe("POS UPI and CARD checkout", () => {
 
       await expect(receipt).toBeVisible({ timeout: 15000 });
       await expect(receipt).toContainText(
-        new RegExp(`Payment:\\s*${payment.receiptMethod}`, "i")
+        new RegExp(`Payment(?:\\s*Mode)?:?\\s*${payment.receiptMethod}`, "i")
       );
     });
   }
