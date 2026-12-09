@@ -2,6 +2,7 @@ package com.nelja.urqr.billing.payment;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -59,6 +60,7 @@ class PaymentSwaggerHttpEndToEndTest {
         registry.add("APP_DB_PASSWORD", () -> APP_PASSWORD);
         registry.add("JWT_PRIVATE_KEY", () -> encode(JWT_KEYS.getPrivate().getEncoded()));
         registry.add("JWT_PUBLIC_KEY", () -> encode(JWT_KEYS.getPublic().getEncoded()));
+        registry.add("CENTRIFUGO_TOKEN_SECRET", () -> "payment-swagger-test-centri-token-secret-2026-strong");
         registry.add("PLATFORM_ADMIN_USERNAME", () -> PLATFORM_USERNAME);
         registry.add("PLATFORM_ADMIN_PASSWORD", () -> PLATFORM_PASSWORD);
         registry.add("REDIS_URL", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379) + "/0");
@@ -222,6 +224,64 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals(2, dailySales.path("cancelledOrders").asInt());
         assertEquals(145.00, dailySales.path("refundedAmount").asDouble(), 0.001);
         assertEquals(315.00, dailySales.path("totalPayments").asDouble(), 0.001);
+
+        String tableCode = "QR" + suffix.replace("-", "");
+        postJson(base, "/api/v1/tables", managerToken,
+                Map.of("tableCode", tableCode, "label", "Task 4 QR Table"), 201);
+        JsonNode cookRole = postJson(base, "/api/v1/roles", managerToken, Map.of("name", "COOK"), 200);
+        String cookUsername = "payment-e2e-cook-" + suffix + "@example.test";
+        String cookPassword = "CookPassword#2026";
+        postJson(base, "/api/v1/users", managerToken,
+                Map.of("username", cookUsername, "password", cookPassword, "roleId", cookRole.path("id").asText()),
+                201);
+        String cookToken = postJson(base, "/api/v1/auth/login", null,
+                Map.of("username", cookUsername, "password", cookPassword), 200).path("accessToken").asText();
+
+        String qrOrdersPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/orders";
+        JsonNode qrOrder = postJson(base, qrOrdersPath, null, Map.of(
+                "customerName", "Task 4 Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1,
+                        "notes", "No onion", "addons", List.of("Extra cheese")))), 201);
+        String qrOrderId = qrOrder.path("orderId").asText();
+        String trackingToken = qrOrder.path("trackingToken").asText();
+        assertEquals(10500, qrOrder.path("totalPaise").asLong());
+        assertQrCustomerOrderHasNoStaffCreator(hotelId, qrOrderId);
+
+        JsonNode customerOrder = getJson(base,
+                "/api/v1/public/orders/" + qrOrderId + "?token=" + trackingToken, null);
+        assertEquals("QUEUED", customerOrder.path("status").asText());
+        assertEquals("No onion", customerOrder.path("items").get(0).path("notes").asText());
+        assertEquals("Extra cheese", customerOrder.path("items").get(0).path("addons").get(0).asText());
+
+        JsonNode kitchenOrders = getJson(base, "/api/v1/kitchen/orders", cookToken);
+        JsonNode qrTicket = null;
+        for (JsonNode ticket : kitchenOrders) {
+            if (qrOrderId.equals(ticket.path("id").asText())) {
+                qrTicket = ticket;
+                break;
+            }
+        }
+        assertNotNull(qrTicket, "The persisted QR order must appear in the kitchen ticket list");
+        assertEquals("QR_CUSTOMER", qrTicket.path("orderSource").asText());
+        assertEquals("No onion", qrTicket.path("items").get(0).path("notes").asText());
+        assertEquals("Extra cheese", qrTicket.path("items").get(0).path("addons").get(0).asText());
+
+        JsonNode advancedTicket = patchJson(base, "/api/v1/kitchen/orders/" + qrOrderId + "/status", cookToken,
+                Map.of("kitchenStatus", "PREPARING"), 200);
+        assertEquals("PREPARING", advancedTicket.path("kitchenStatus").asText());
+        JsonNode settledQrOrder = postJson(base, "/api/v1/orders/" + qrOrderId + "/payments", cashierToken,
+                Map.of("method", "CASH", "amount", new BigDecimal("105.00"),
+                        "referenceNo", "QR-CASH-" + suffix), 201);
+        assertEquals("PAID", settledQrOrder.path("paymentStatus").asText());
+
+        JsonNode cancelledQrOrder = postJson(base, "/api/v1/orders/" + qrOrderId + "/cancel", managerToken,
+                Map.of("reason", "Task 4 QR regression", "refundConfirmed", true), 200);
+        assertEquals("CANCELLED", cancelledQrOrder.path("status").asText());
+        assertEquals("REFUNDED", cancelledQrOrder.path("refundStatus").asText());
+        assertRefundStatus(hotelId, qrOrderId, "REFUNDED", new BigDecimal("105.00"));
+        assertEquals("CANCELLED", getJson(base,
+                "/api/v1/public/orders/" + qrOrderId + "?token=" + trackingToken, null)
+                .path("status").asText());
     }
 
     private JsonNode getJson(URI base, String path, String token) throws Exception {
@@ -237,12 +297,39 @@ class PaymentSwaggerHttpEndToEndTest {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
         if (token != null) request.header("Authorization", "Bearer " + token);
-        if ("/api/v1/orders".equals(path)) {
+        if ("/api/v1/orders".equals(path)
+                || path.startsWith("/api/v1/public/h/") && path.endsWith("/orders")) {
             request.header("Idempotency-Key", "payment-swagger-e2e-" + UUID.randomUUID());
         }
         HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(expectedStatus, response.statusCode(), path + " response: " + response.body());
         return objectMapper.readTree(response.body());
+    }
+
+    private JsonNode patchJson(URI base, String path, String token, Object body, int expectedStatus) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(base.resolve(path))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+                .build();
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(expectedStatus, response.statusCode(), path + " response: " + response.body());
+        return objectMapper.readTree(response.body());
+    }
+
+    private void assertQrCustomerOrderHasNoStaffCreator(String hotelId, String orderId) throws Exception {
+        try (var connection = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement statement = connection.prepareStatement(
+                        "select created_by, order_source from pos_order where hotel_id = ? and id = ?")) {
+            statement.setString(1, hotelId);
+            statement.setString(2, orderId);
+            try (ResultSet rows = statement.executeQuery()) {
+                assertTrue(rows.next(), "The customer QR order must be persisted");
+                assertEquals(null, rows.getString("created_by"));
+                assertEquals("QR_CUSTOMER", rows.getString("order_source"));
+            }
+        }
     }
 
     private void assertPersistedPayment(String hotelId, String orderId, String expectedMethod) throws Exception {
