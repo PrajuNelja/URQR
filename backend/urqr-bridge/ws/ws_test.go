@@ -384,6 +384,7 @@ func TestIsAllowedWSOrigin(t *testing.T) {
 		{name: "empty origin (native/non-browser)", origin: "", want: true},
 		{name: "localhost vite dev", origin: "http://localhost:5173", want: true},
 		{name: "localhost vite preview", origin: "http://localhost:4173", want: true},
+		{name: "localhost customer preview", origin: "http://localhost:4174", want: true},
 		{name: "127.0.0.1 loopback", origin: "http://127.0.0.1:5173", want: true},
 		{name: "ipv6 loopback", origin: "http://[::1]:5173", want: true},
 		{name: "tauri scheme", origin: "tauri://localhost", want: true},
@@ -404,5 +405,52 @@ func TestIsAllowedWSOrigin(t *testing.T) {
 				t.Errorf("isAllowedWSOrigin(%q) = %t, want %t", tc.origin, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestWebSocketServer_TableQRPrint(t *testing.T) {
+	mock := &MockPrinter{latency: 3 * time.Millisecond}
+	srv := NewServer("127.0.0.1:0", mock, nil)
+	srv.lastState = StatusPrinterReady
+	if err := srv.Start(); err != nil {
+		t.Fatalf("failed to start ws server: %v", err)
+	}
+	defer srv.Stop(context.Background())
+
+	u := url.URL{Scheme: "ws", Host: srv.Addr(), Path: "/ws"}
+	conn, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	if err != nil {
+		t.Fatalf("failed to dial WS server: %v", err)
+	}
+	defer conn.Close()
+
+	// Drain initial status event
+	var initEvt StatusEvent
+	if err := conn.ReadJSON(&initEvt); err != nil {
+		t.Fatalf("failed to read initial status event: %v", err)
+	}
+
+	payload := `{
+		"action": "table_qr",
+		"scheme": "http",
+		"host": "localhost:4174",
+		"hotelCode": "a0000000-0000-0000-0000-000000000001",
+		"tableCode": "T04",
+		"qrToken": "tok-t04",
+		"hotelName": "GRAND HORIZON"
+	}`
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(payload)); err != nil {
+		t.Fatalf("failed to send table_qr payload: %v", err)
+	}
+
+	var resp PrintResponse
+	if err := conn.ReadJSON(&resp); err != nil {
+		t.Fatalf("failed to read table_qr response: %v", err)
+	}
+	if !resp.Success || resp.OrderID != "T04" || resp.Status != StatusPrinterReady {
+		t.Fatalf("unexpected table_qr response: %+v", resp)
+	}
+	if !strings.Contains(string(mock.sentBytes), "http://localhost:4174/h/a0000000-0000-0000-0000-000000000001/t/T04?qr_token=tok-t04") {
+		t.Errorf("printer bytes missing expected Table QR URL")
 	}
 }

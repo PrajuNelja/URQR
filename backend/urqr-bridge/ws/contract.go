@@ -209,3 +209,24 @@ func DeserializePrintRequest(data []byte) (*PrintRequest, error) {
 	}
 	return &req, nil
 }
+
+// TableQRPrintRequest is the WebSocket JSON payload for printing a physical table QR sticker.
+type TableQRPrintRequest struct {
+	Action string `json:"action"` // "table_qr"
+	printer.TableQRStickerData
+}
+
+// DeserializeTableQRRequest parses raw JSON bytes into a validated TableQRPrintRequest.
+func DeserializeTableQRRequest(data []byte) (*TableQRPrintRequest, error) {
+	var req TableQRPrintRequest
+	if err := json.Unmarshal(data, &req); err != nil {
+		return nil, err
+	}
+	if req.HotelName == "" {
+		return nil, errors.New("missing hotelName in table_qr request")
+	}
+	if _, err := printer.BuildTableQRURLWithOptions(req.Scheme, req.Host, req.HotelCode, req.TableCode, req.QRToken); err != nil {
+		return nil, err
+	}
+	return &req, nil
+}

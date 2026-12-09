@@ -16,9 +16,11 @@ import (
 
 // TableQRStickerData holds all fields required to format a physical table QR sticker.
 type TableQRStickerData struct {
+	Scheme          string            `json:"scheme,omitempty"` // "https" (default) or "http"
 	Host            string            `json:"host"`
 	HotelCode       string            `json:"hotelCode"`
 	TableCode       string            `json:"tableCode"`
+	QRToken         string            `json:"qrToken,omitempty"`
 	HotelName       string            `json:"hotelName"`
 	TableLabel      string            `json:"tableLabel,omitempty"` // Default: "Table <tableCode> • Scan to Order"
 	FooterText      string            `json:"footerText,omitempty"` // Default: "Powered by URQR Platform"
@@ -55,6 +57,19 @@ func validateCodeSegment(name, raw string) (string, error) {
 // BuildTableQRURL builds and validates the canonical Phase 3 customer ordering URL:
 // https://<host>/h/{hotelCode}/t/{tableCode}.
 func BuildTableQRURL(host, hotelCode, tableCode string) (string, error) {
+	return BuildTableQRURLWithOptions("https", host, hotelCode, tableCode, "")
+}
+
+// BuildTableQRURLWithOptions builds the Phase 3 customer ordering URL with an explicit
+// scheme ("https" default or "http" for local dev) and optional ?qr_token=... query param.
+func BuildTableQRURLWithOptions(scheme, host, hotelCode, tableCode, qrToken string) (string, error) {
+	cleanScheme := strings.ToLower(strings.TrimSpace(scheme))
+	if cleanScheme == "" {
+		cleanScheme = "https"
+	}
+	if cleanScheme != "http" && cleanScheme != "https" {
+		return "", fmt.Errorf("invalid scheme %q for table QR URL", scheme)
+	}
 	cleanHost, err := normalizeQRHost(host)
 	if err != nil {
 		return "", err
@@ -68,12 +83,17 @@ func BuildTableQRURL(host, hotelCode, tableCode string) (string, error) {
 		return "", err
 	}
 
-	return fmt.Sprintf(
-		"https://%s/h/%s/t/%s",
+	rawURL := fmt.Sprintf(
+		"%s://%s/h/%s/t/%s",
+		cleanScheme,
 		cleanHost,
 		url.PathEscape(cleanHotel),
 		url.PathEscape(cleanTable),
-	), nil
+	)
+	if cleanToken := strings.TrimSpace(qrToken); cleanToken != "" {
+		rawURL += "?qr_token=" + url.QueryEscape(cleanToken)
+	}
+	return rawURL, nil
 }
 
 // DefaultTableQRLabel formats the canonical table label: "Table <tableCode> • Scan to Order".
@@ -89,7 +109,7 @@ func GenerateTableQRSticker(data TableQRStickerData) ([]byte, error) {
 		return nil, errors.New("hotelName is required for table QR sticker")
 	}
 
-	qrURL, err := BuildTableQRURL(data.Host, data.HotelCode, data.TableCode)
+	qrURL, err := BuildTableQRURLWithOptions(data.Scheme, data.Host, data.HotelCode, data.TableCode, data.QRToken)
 	if err != nil {
 		return nil, err
 	}

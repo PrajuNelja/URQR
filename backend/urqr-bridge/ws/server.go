@@ -237,20 +237,26 @@ func (s *Server) readLoop(conn *websocket.Conn) {
 func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 	start := time.Now()
 
-	// 1. Check for ping or status query
+	// 1. Check for ping or table_qr sticker print action
 	var probe struct {
 		Action string `json:"action"`
 	}
-	if err := json.Unmarshal(message, &probe); err == nil && probe.Action == "ping" {
-		s.clientMu.Lock()
-		status := s.lastState
-		s.clientMu.Unlock()
-		_ = conn.WriteJSON(map[string]any{
-			"event":     "pong",
-			"timestamp": time.Now().UnixMilli(),
-			"status":    status,
-		})
-		return
+	if err := json.Unmarshal(message, &probe); err == nil {
+		if probe.Action == "ping" {
+			s.clientMu.Lock()
+			status := s.lastState
+			s.clientMu.Unlock()
+			_ = conn.WriteJSON(map[string]any{
+				"event":     "pong",
+				"timestamp": time.Now().UnixMilli(),
+				"status":    status,
+			})
+			return
+		}
+		if probe.Action == "table_qr" {
+			s.handleTableQRPrint(conn, message, start)
+			return
+		}
 	}
 
 	// 2. Deserialize PrintRequest
@@ -307,6 +313,47 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 		LatencyMs: latency.Milliseconds(),
 	}
 	_ = conn.WriteJSON(resp)
+}
+
+func (s *Server) handleTableQRPrint(conn *websocket.Conn, message []byte, start time.Time) {
+	req, err := DeserializeTableQRRequest(message)
+	if err != nil {
+		_ = conn.WriteJSON(PrintResponse{
+			Success: false,
+			Status:  StatusPrintError,
+			Message: fmt.Sprintf("Invalid table_qr request: %v", err),
+		})
+		return
+	}
+	rawBytes, err := printer.GenerateTableQRSticker(req.TableQRStickerData)
+	if err != nil {
+		_ = conn.WriteJSON(PrintResponse{
+			Success: false,
+			Status:  StatusPrintError,
+			Message: fmt.Sprintf("Failed to render table QR sticker: %v", err),
+		})
+		return
+	}
+	latency, err := s.dispatchPrint(rawBytes)
+	if err != nil {
+		_ = conn.WriteJSON(PrintResponse{
+			Success:   false,
+			OrderID:   req.TableCode,
+			Status:    StatusPrinterOffline,
+			Message:   fmt.Sprintf("Table QR dispatch failed: %v", err),
+			LatencyMs: time.Since(start).Milliseconds(),
+		})
+		s.BroadcastStatus(StatusPrinterOffline, err.Error())
+		return
+	}
+	s.logger.Printf("[print-qr] table=%s hotel=%s bytes=%d", req.TableCode, req.HotelCode, len(rawBytes))
+	_ = conn.WriteJSON(PrintResponse{
+		Success:   true,
+		OrderID:   req.TableCode,
+		Status:    StatusPrinterReady,
+		Message:   fmt.Sprintf("Table QR sticker printed successfully (%d bytes)", len(rawBytes)),
+		LatencyMs: latency.Milliseconds(),
+	})
 }
 
 // dispatchPrint transmits raw bytes to the connected printer.

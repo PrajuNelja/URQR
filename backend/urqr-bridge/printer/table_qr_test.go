@@ -128,3 +128,17 @@ func TestGenerateTableQRSticker_80mmAnd58mm(t *testing.T) {
 		t.Errorf("58mm sticker missing default module size 5")
 	}
 }
+
+func TestBuildTableQRURLWithOptions_HttpAndQRToken(t *testing.T) {
+	got, err := BuildTableQRURLWithOptions("http", "localhost:4174", "a0000000-0000-0000-0000-000000000001", "T04", "tok 123")
+	if err != nil {
+		t.Fatalf("BuildTableQRURLWithOptions unexpected error: %v", err)
+	}
+	want := "http://localhost:4174/h/a0000000-0000-0000-0000-000000000001/t/T04?qr_token=tok+123"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if _, err := BuildTableQRURLWithOptions("ftp", "localhost:4174", "H1", "T01", ""); err == nil {
+		t.Errorf("expected error for invalid scheme ftp")
+	}
+}
