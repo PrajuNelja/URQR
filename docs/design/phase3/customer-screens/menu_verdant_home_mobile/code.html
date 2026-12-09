@@ -104,7 +104,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
   <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
 </head>
 <body class="bg-surface text-on-surface font-body antialiased">
-  <div class="relative w-full min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="relative w-full max-w-[360px] mx-auto min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
     <!-- Mobile Top Bar -->
     <header class="shrink-0 flex items-center justify-between gap-gutter-sm border-b border-outline-variant bg-surface-container-low px-gutter-md py-2.5">
       <div class="flex shrink-0 items-center gap-gutter-sm">
@@ -146,7 +146,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div class="flex items-center justify-between gap-gutter-sm border-b border-outline-variant px-gutter-md py-3">
               <div class="flex items-center gap-gutter-sm">
                 <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">checklist</span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wide text-on-surface">Dietary &amp; Highlights</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wide text-on-surface">Dietary Filters</span>
               </div>
               <div class="flex items-center gap-gutter-sm">
                 <button id="filter-select-all" type="button" class="text-primary hover:underline">
@@ -163,47 +163,57 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <label class="flex cursor-pointer items-center justify-between py-2.5">
                 <span class="flex items-center gap-gutter-sm">
                   <input type="checkbox" value="veg" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
-                  <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">eco</span>
-                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Vegetarian</span>
+                  <span class="material-symbols-outlined text-title-md text-success" aria-hidden="true">eco</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Veg</span>
                 </span>
                 <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">4</span>
                 </span>
               </label>
               <label class="flex cursor-pointer items-center justify-between py-2.5">
                 <span class="flex items-center gap-gutter-sm">
-                  <input type="checkbox" value="chef-special" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
-                  <span class="material-symbols-outlined text-title-md text-secondary" aria-hidden="true">local_fire_department</span>
-                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Chef&#39;s Special</span>
+                  <input type="checkbox" value="nonveg" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span class="material-symbols-outlined text-title-md text-error" aria-hidden="true">restaurant</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Non-Veg</span>
                 </span>
                 <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
                 </span>
               </label>
               <label class="flex cursor-pointer items-center justify-between py-2.5">
                 <span class="flex items-center gap-gutter-sm">
-                  <input type="checkbox" value="gluten-free" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
-                  <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">verified</span>
-                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Gluten-Free</span>
+                  <input type="checkbox" value="vegan" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span class="material-symbols-outlined text-title-md text-success" aria-hidden="true">spa</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Vegan</span>
                 </span>
                 <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
                 </span>
               </label>
               <label class="flex cursor-pointer items-center justify-between py-2.5">
                 <span class="flex items-center gap-gutter-sm">
-                  <input type="checkbox" value="popular" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
-                  <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">star</span>
-                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Popular</span>
+                  <input type="checkbox" value="seafood" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">set_meal</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Seafood</span>
                 </span>
                 <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
-                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1</span>
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
+                </span>
+              </label>
+              <label class="flex cursor-pointer items-center justify-between py-2.5">
+                <span class="flex items-center gap-gutter-sm">
+                  <input type="checkbox" value="jainfriendly" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span class="material-symbols-outlined text-title-md text-secondary" aria-hidden="true">verified</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Jain Friendly</span>
+                </span>
+                <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">2</span>
                 </span>
               </label>
             </div>
             <!-- Panel Footer -->
             <div class="flex items-center justify-between gap-gutter-sm border-t border-outline-variant px-gutter-md py-3">
-              <span id="attr-filter-summary" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">4 of 4 filters active (6 items)</span>
+              <span id="attr-filter-summary" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">5 of 5 filters active (6 items)</span>
               <button id="apply-attr-filter" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center rounded-full bg-primary px-4 py-2 text-on-primary transition-colors duration-state-change hover:bg-primary-container">
                 <span data-design-text-token="label-sm" class="font-label text-label-sm">Apply Filter</span>
               </button>
@@ -230,10 +240,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <section data-category="starters" aria-labelledby="cat-starters-heading" class="category-group flex flex-col gap-gutter-sm">
             
             <div class="grid grid-cols-2 gap-gutter-sm">
-              <article data-category="starters" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+              <article data-category="starters" data-diet="veg" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
                 <div class="flex flex-col gap-2">
                   <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
-                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrBUuJcL8cTTQG7Y6mcWleQDTauL8GXwPD6XXLE83H06Fg4D8h189ybuJtMbxSPB1INs-vEGe1H0JsGWeFrLqZX7CxjeiN5Rhj6u4h5pOAjNFLPDuNOv1daIG-NSuREyFai4skdxG_ONOOGtVWYIpoL-CvAkFiAedFzdAgS6tPEu8U_BWpI17-CjqB_mYpYyLprEl9IK0ZiGnYbyCh7y6UbANytd2y6jCEPzN1l6B0GD-efpa2bKbEF6XBKD5Ag-_-2CTEGp0A" alt="Truffle Burrata Bruschetta" class="h-full w-full object-cover">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrA2rr5PKvxpU3BJTJZigxze5fcKuNxpgapgGvZrlBtvXTxmc4bbwWHk2fN7kGrqyenVeVaWpDhCR0RHBwO0VXMcifefNJAyaQ6Jeehnr4X0TqsmrNkdqjYge6juraLZFgMOopZ9dEFawzF0pgZAxZCMtBUEKtylxmC7_Vz6-j-vCvJ0KZwl-o2UPzKCnNwJ-120pEmn8Jit_9_Zt84ax56ExH9E0u7x2m2Wh9Ulif9oQXtpoAgjK4jQ9oSxfDTvSL8puhaZ0g" alt="Truffle Burrata Bruschetta" class="h-full w-full object-cover">
                   </div>
                   <div class="flex flex-col gap-1">
                     <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Truffle Burrata Bruschetta</h3>
@@ -250,10 +260,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   </button>
                 </footer>
               </article>
-              <article data-category="starters" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+              <article data-category="starters" data-diet="nonveg,seafood" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
                 <div class="flex flex-col gap-2">
                   <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
-                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrBRTIxbpqQCeVzRyJHJQk5Qp2BATVsD_8LquITkr8DNYLmaJy0MXt41DudI5V2XOJzE2cwAhbYNbFvvu8RZYfefhLqS_vAeHtL7T_gXCVKw-wZi5IllvbIZPMxxFccsiXsb8JUgDLUKVbzYAPmKDmbi48osF9dPR4u7pf-Z5vEIWA7ww-xFZgSQxPQbp_mpGYDFM1RlpI1fd0qqv7imemhrWNyHjlMYJ-i4jDVeTmdjEORsOD8iyL9b5JL-QxlaiB8G" alt="Crispy Calamari &amp; Aioli" class="h-full w-full object-cover">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrC3wnaz685vSS51m9JnCDQbN4wUfSXdtS02m22ZRylGl5bUo_OZhtd8Nc09dDtj2IkRYtieXTYqjdWHDfR-pcaompJd_V-2qHG3H5A51hT2470BNIUdoi6MZxqW_ZU8KGtVS7eSrHQcLUOqi4kBwXN6_YGrf16MMG_m65d6lzQrVjPepayKsFFBhF3P5ZLZKFtWMNEdD6UHnLbxBivQ8Mf0e7j3ACSxNT8VRc0yFgcg7_Z-ViHLfRcPixD554YUkkeT" alt="Crispy Calamari &amp; Aioli" class="h-full w-full object-cover">
                   </div>
                   <div class="flex flex-col gap-1">
                     <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Crispy Calamari &amp; Aioli</h3>
@@ -276,10 +286,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <section data-category="mains" aria-labelledby="cat-mains-heading" class="category-group flex flex-col gap-gutter-sm">
             
             <div class="grid grid-cols-2 gap-gutter-sm">
-              <article data-category="mains" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+              <article data-category="mains" data-diet="nonveg,seafood" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
                 <div class="flex flex-col gap-2">
                   <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
-                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrC5IKeJw5lzibbY_sdhFl2fR_k1w4_5AD_EHXNmrRj_ZEDMj34r4iREBzxVFiIq5GUhlkPXk6FsV0jgcJKnPbUvDHocPOO_GGd5TWnmSjp-w6gMAwaQjeqV7DPG0ikzuyddrkhF_Rz2rzT1mAKzqlx66xe2ngOflzdVp3P4tW5HRcc136AhCifxrlgVarLy6lXPEidFmcKLCN9YmavCQivHM7Gk2zWd3Xm6OPssZaDvRMKHdIPNrpVO7Uzu" alt="Herb-Roasted Sea Bass" class="h-full w-full object-cover">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrD0GLyaPJSbfWX6csVXLZ2R7N-xc0tOKg-GwlbAA1By7dUX-momEfx6j42BwpbC1gxuAjCu46kmR1CrSot4NFqNYkP_tcAxjgea0WWSLEbq5eBlxYaoiy1y4uHZ4fosNz9hG3FAoVOTToKw5v0xXISUDAl9ui2vE-R3kYmVnu_TvZlFwmpvNHF-5ozEUAV5q6127PJFvx4kN-GwncajP9rlUhsfBc2c0MmRpNsg_KR4S7xJgmu7pvNUiRKx" alt="Herb-Roasted Sea Bass" class="h-full w-full object-cover">
                   </div>
                   <div class="flex flex-col gap-1">
                     <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Herb-Roasted Sea Bass</h3>
@@ -296,10 +306,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   </button>
                 </footer>
               </article>
-              <article data-category="mains" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+              <article data-category="mains" data-diet="veg,jainfriendly" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
                 <div class="flex flex-col gap-2">
                   <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
-                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrAEx3CuXLcCYe_fM_MqJvSvsf3VxjnqcSTDYCI3JBUuxuK4ClvSbskGthHE4HN_R0v4QMyvpfG4T_wWwOSC1KesIuqtrlZckbiKXBcShpg0v1GkfdNJKIe3jP7ARyjVbF2zK4HKW5oe5734WldQQTnQNv-zniR8bgS9SXERnmF35-zgN41ECtwYQM9B5z8G1VCpLYO6AMEo5T0pzCxSOi4BDayuhcKVPnweaAAM5hq9-VztDSO_u2pJQNXaXa04Sf4LnYo" alt="Wood-Fired Margherita Pizza" class="h-full w-full object-cover">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrA7W5Y5q_PrYey91XAFDdQkRXh31kqkVCvB1y3izsA4ZBUkimbvIPuXLfSWo8sfyPp14qUJqBekQLx2oxNs5KgiIvgeoYhhG-ls4zkfRvYA-KnEVOEhS2zxC0cYHHb85IFmZH1MgoeY_DNW7bINXyo2FcA9yWVfyKJ9Fo65y2fRASZFRoVO0fymg5S-J5KP5kQTXmxYBEI7AhEFlx3jljB4jNZy2aFXpHbTzESPcLvb7zeEObZbm8kcSnSrrzaIROW59fM" alt="Wood-Fired Margherita Pizza" class="h-full w-full object-cover">
                   </div>
                   <div class="flex flex-col gap-1">
                     <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Wood-Fired Margherita Pizza</h3>
@@ -322,10 +332,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <section data-category="drinks" aria-labelledby="cat-drinks-heading" class="category-group flex flex-col gap-gutter-sm">
             
             <div class="grid grid-cols-2 gap-gutter-sm">
-              <article data-category="drinks" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+              <article data-category="drinks" data-diet="veg,vegan,jainfriendly" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
                 <div class="flex flex-col gap-2">
                   <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
-                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrBMhcztkm7sAafux48FCKoWawAze_BbhtTlvOaFhyS5_81dmSwyKsRMlKjSnYThkKo84dQcnUfWrrFe7QEM07GCgzDFdwMaLdDdBdEXm83Vz1RnJy0T67VitpbLZlUSBzbk11g3SpqOBBeym7W-MJaj7TRTDcahgZ1m0qCaLGnT6j0OmdVKwjPYFgS6eW6s_BXl5WQiHU_nz_vznfAJdg_KNt51CYRNH8jyDvATlDIoqEqlyus5mswQNFhH8JxoDGsZxQ" alt="Iced Caramel Espresso" class="h-full w-full object-cover">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrDZkmY1WSxQ6UknGXn90ndV-cYyZ31-0a0rA1bTtokQ82gGtjm0-gTDKA4JpQSn1mqP1jmCJeWHAZFYOCNKITd6Iv4WYRPqxlkv1ffIFqBStSe-9FLaM3AY5pyAhF3uuHGSfe9q7nDsgaQGCmbAO1NbJbqkmOrEF2xIYvav2dAc58tgwSfigezSHMeXrweZ2NlrjLlg7nMBM3OUWRm3xGvUcQIfmvzK3X_0urOyu4wapCn4SgCT4oq_haME_JU5Xg6pSg" alt="Iced Caramel Espresso" class="h-full w-full object-cover">
                   </div>
                   <div class="flex flex-col gap-1">
                     <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Iced Caramel Espresso</h3>
@@ -342,10 +352,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   </button>
                 </footer>
               </article>
-              <article data-category="drinks" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+              <article data-category="drinks" data-diet="veg,vegan" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
                 <div class="flex flex-col gap-2">
                   <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
-                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrC4Pjqu9jzv6c6q-Zow6xWDN-BRh1wjScO1Z-AZABNdbzVX5DPypVrye5CP_gTMCixgYg4-0-6bqoB7YJmi_ewufHhwbdeEv3OcZ_-ybKnHFmF8VoqSMVqK5XybTRTruyUB1BPpiPLXZiUpZ6JFzMwcpK1BVWnIe5he4kr83Tpd5mKBteKCFMWzZSsbrIWN2c0eVbA6YYu6B-n5nF2ypHX6f98ElpdbNFR6e9-88K1rZA9S2JEnl28aPIUQ2b_PbZBC" alt="Warm Dark Chocolate Tart" class="h-full w-full object-cover">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrBSFzQV8xinQF_eaNAWESPCeP1Hj0CwqvpmvENWj_glefQwjwccoOu-CRr7N77-TjKgjrHVyBeCqjM-Hd4hPtz7jQE-5nTxPEKiC1D4eDEripqUgS5b7eVupyqPlS-62M5NA2DzWrfqaNIb4mdXoBxCTxa-wWCk4af0Z8Ps6SRW08YMjLpHqQpwenoMu2JQc8EA4zSihzZQy6pW95g1RGLrYPSgdnu4jDczBsCqrWNImENxioVg7sgxE2j0pCVAdv_N" alt="Warm Dark Chocolate Tart" class="h-full w-full object-cover">
                   </div>
                   <div class="flex flex-col gap-1">
                     <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Warm Dark Chocolate Tart</h3>
@@ -410,7 +420,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <div class="relative z-10 flex max-h-[85%] flex-col rounded-t-xl border-t border-outline-variant bg-surface-container-lowest shadow-lg">
         <div class="flex items-center justify-between gap-3 border-b border-outline-variant px-4 py-3">
           <div class="flex min-w-0 items-center gap-3">
-            <img id="qa-img" src="https://lh3.googleusercontent.com/aida/ALJJyrBUuJcL8cTTQG7Y6mcWleQDTauL8GXwPD6XXLE83H06Fg4D8h189ybuJtMbxSPB1INs-vEGe1H0JsGWeFrLqZX7CxjeiN5Rhj6u4h5pOAjNFLPDuNOv1daIG-NSuREyFai4skdxG_ONOOGtVWYIpoL-CvAkFiAedFzdAgS6tPEu8U_BWpI17-CjqB_mYpYyLprEl9IK0ZiGnYbyCh7y6UbANytd2y6jCEPzN1l6B0GD-efpa2bKbEF6XBKD5Ag-_-2CTEGp0A" alt class="h-12 w-12 shrink-0 rounded-md object-cover border border-outline-variant">
+            <img id="qa-img" src="https://lh3.googleusercontent.com/aida/ALJJyrA2rr5PKvxpU3BJTJZigxze5fcKuNxpgapgGvZrlBtvXTxmc4bbwWHk2fN7kGrqyenVeVaWpDhCR0RHBwO0VXMcifefNJAyaQ6Jeehnr4X0TqsmrNkdqjYge6juraLZFgMOopZ9dEFawzF0pgZAxZCMtBUEKtylxmC7_Vz6-j-vCvJ0KZwl-o2UPzKCnNwJ-120pEmn8Jit_9_Zt84ax56ExH9E0u7x2m2Wh9Ulif9oQXtpoAgjK4jQ9oSxfDTvSL8puhaZ0g" alt class="h-12 w-12 shrink-0 rounded-md object-cover border border-outline-variant">
             <div class="min-w-0">
               <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wide text-primary">Quick Add</span>
               <h2 id="qa-title" data-design-text-token="title-md" class="truncate font-title text-title-md text-on-surface">Truffle Burrata Bruschetta</h2>
@@ -530,18 +540,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         });
         return selected;
       }
-      function getItemAttr(item) {
-        var badge = item.querySelector('[role="status"]');
-        var label = badge ? badge.textContent.trim().toLowerCase() : '';
-        if (label === 'vegetarian') return 'veg';
-        if (label === "chef's special") return 'chef-special';
-        if (label === 'gluten-free') return 'gluten-free';
-        return 'popular';
+      function getItemAttrs(item) {
+        var raw = item.getAttribute('data-diet') || '';
+        return raw ? raw.split(',') : [];
       }
       function updateAttrSummary(visibleTotal) {
         var count = getSelectedAttrs().length;
         if (attrSummary) {
-          attrSummary.textContent = count + ' of 4 filters active (' + visibleTotal + (visibleTotal === 1 ? ' item)' : ' items)');
+          attrSummary.textContent = count + ' of ' + attrCheckboxes.length + ' filters active (' + visibleTotal + (visibleTotal === 1 ? ' item)' : ' items)');
         }
         if (attrTriggerCount) {
           attrTriggerCount.textContent = String(visibleTotal);
@@ -558,7 +564,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           group.querySelectorAll('.menu-item').forEach(function (item) {
             var text = item.textContent.toLowerCase();
             var searchMatch = !query || text.indexOf(query) !== -1;
-            var attrMatch = selectedAttrs.indexOf(getItemAttr(item)) !== -1;
+            var itemAttrs = getItemAttrs(item);
+            var attrMatch = itemAttrs.some(function (a) { return selectedAttrs.indexOf(a) !== -1; });
             var show = catMatch && searchMatch && attrMatch;
             item.classList.toggle('hidden', !show);
             if (show) {

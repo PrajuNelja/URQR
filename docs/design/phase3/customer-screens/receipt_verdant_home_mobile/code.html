@@ -104,11 +104,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
   <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
 </head>
 <body class="bg-surface text-on-surface font-body antialiased">
-  <div class="relative w-full min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="relative w-full max-w-[360px] mx-auto min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
     <!-- Deep Forest Green Header + Printer Slot Backdrop -->
     <div class="bg-gradient-to-b from-primary via-primary-container to-surface pt-3 pb-0 px-gutter-md">
       <!-- Top Bar -->
-      <header class="flex items-center justify-between gap-2 pb-4 text-on-primary">
+      <header class="flex items-center justify-between gap-2 pb-2.5 text-on-primary">
         <a href="../verdant-home-payment-success/VerdantHomePaymentSuccess.html" aria-label="Back to payment confirmation" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-on-primary/15 text-on-primary hover:bg-on-primary/25 transition-colors duration-state-change">
           <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
         </a>
@@ -123,18 +123,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       <!-- Recessed Printer Slot -->
       <div class="relative mx-auto w-full">
-        <div class="h-4 rounded-full bg-on-surface/85 border-2 border-primary-container shadow-inner" aria-hidden="true"></div>
+        <div class="h-3.5 rounded-full bg-on-surface/85 border-2 border-primary-container shadow-inner" aria-hidden="true"></div>
 
         <!-- Emerging Paper Receipt -->
-        <div class="-mt-2 mx-2.5 flex flex-col">
+        <div class="-mt-1.5 mx-2 flex flex-col">
           <!-- Top paper shadow strip inside slot -->
-          <div class="h-2.5 bg-gradient-to-b from-on-surface/20 to-surface-container-lowest"></div>
+          <div class="h-2 bg-gradient-to-b from-on-surface/20 to-surface-container-lowest"></div>
 
-          <section aria-label="Order receipt" class="bg-surface-container-lowest px-gutter-md pt-3 pb-4 flex flex-col gap-3 border-x border-outline-variant/50">
+          <section aria-label="Order receipt" class="bg-surface-container-lowest px-3.5 pt-2.5 pb-3 flex flex-col gap-2 border-x border-outline-variant/50">
             <!-- Restaurant Brand Header -->
-            <div class="flex flex-col items-center text-center gap-1 pb-3 border-b border-dashed border-outline-variant">
-              <span class="inline-flex h-9 w-9 items-center justify-center rounded-md bg-success-container text-primary">
-                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">restaurant</span>
+            <div class="flex flex-col items-center text-center gap-0.5 pb-2 border-b border-dashed border-outline-variant">
+              <span class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-success-container text-primary">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">restaurant</span>
               </span>
               <h1 data-design-text-token="title-md" class="font-headline text-title-md text-on-surface tracking-tight">VERDANT HOME</h1>
               <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant uppercase">Good Food. Great Memories.</p>
@@ -143,7 +143,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <!-- Bill Metadata -->
-            <div class="flex flex-col gap-1 pb-3 border-b border-dashed border-outline-variant font-mono text-mono-sm tabular-nums">
+            <div class="flex flex-col gap-0.5 pb-2 border-b border-dashed border-outline-variant font-mono text-mono-sm tabular-nums">
               <div class="flex items-center justify-between">
                 <span class="text-on-surface-variant">Bill No.</span>
                 <span class="text-on-surface">VH/26-12/0142</span>
@@ -163,14 +163,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <!-- Itemized Table -->
-            <div class="flex flex-col gap-2 pb-3 border-b border-dashed border-outline-variant font-mono text-mono-sm tabular-nums">
+            <div class="flex flex-col gap-1.5 pb-2 border-b border-dashed border-outline-variant font-mono text-mono-sm tabular-nums">
               <div class="grid grid-cols-12 text-on-surface-variant border-b border-outline-variant/60 pb-1">
                 <span class="col-span-7">ITEM</span>
                 <span class="col-span-2 text-center">QTY</span>
                 <span class="col-span-3 text-right">TOTAL</span>
               </div>
 
-              <div class="grid grid-cols-12 items-start gap-y-0.5">
+              <div class="grid grid-cols-12 items-start">
                 <div class="col-span-7">
                   <div class="text-on-surface">1. Truffle Burrata Bruschetta</div>
                   <div class="text-on-surface-variant">(2 × $14.00)</div>
@@ -179,7 +179,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span class="col-span-3 text-right text-on-surface">$28.00</span>
               </div>
 
-              <div class="grid grid-cols-12 items-start gap-y-0.5">
+              <div class="grid grid-cols-12 items-start">
                 <div class="col-span-7">
                   <div class="text-on-surface">2. Iced Caramel Espresso</div>
                   <div class="text-on-surface-variant">(1 × $7.50)</div>
@@ -190,7 +190,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <!-- Totals & GST Breakdown -->
-            <div class="flex flex-col gap-1.5 pb-3 border-b border-dashed border-outline-variant font-mono text-mono-sm tabular-nums">
+            <div class="flex flex-col gap-1 pb-2 border-b border-dashed border-outline-variant font-mono text-mono-sm tabular-nums">
               <div class="flex items-center justify-between">
                 <span class="text-on-surface-variant">SUBTOTAL</span>
                 <span class="text-on-surface">$35.50</span>
@@ -207,14 +207,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <span class="text-on-surface">GST (5%)</span>
                 <span class="text-on-surface">$1.78</span>
               </div>
-              <div class="flex items-center justify-between pt-1.5 border-t border-outline-variant">
+              <div class="flex items-center justify-between pt-1 border-t border-outline-variant">
                 <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">GRAND TOTAL</span>
                 <span data-design-text-token="title-md" class="font-mono text-title-md font-semibold text-primary">$37.28</span>
               </div>
             </div>
 
             <!-- Payment Mode & Barcode -->
-            <div class="flex flex-col gap-1 font-mono text-mono-sm tabular-nums">
+            <div class="flex flex-col gap-0.5 font-mono text-mono-sm tabular-nums">
               <div class="flex items-center justify-between">
                 <span class="text-on-surface-variant">Payment Mode</span>
                 <span class="text-on-surface">Cash</span>
@@ -225,9 +225,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               </div>
             </div>
 
-            <div class="pt-1 flex flex-col items-center gap-2 text-center">
+            <div class="pt-0.5 flex flex-col items-center gap-1.5 text-center">
               <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface tracking-wider">THANK YOU, VISIT AGAIN!</span>
-              <svg class="w-44 h-9 text-on-surface" viewBox="0 0 192 40" fill="currentColor" aria-hidden="true">
+              <svg class="w-40 h-7 text-on-surface" viewBox="0 0 192 40" fill="currentColor" aria-hidden="true">
                 <rect x="4" y="2" width="3" height="36"></rect><rect x="10" y="2" width="1.5" height="36"></rect>
                 <rect x="14" y="2" width="4" height="36"></rect><rect x="21" y="2" width="2" height="36"></rect>
                 <rect x="26" y="2" width="1.5" height="36"></rect><rect x="30" y="2" width="3.5" height="36"></rect>
@@ -250,7 +250,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </section>
 
           <!-- Serrated Zigzag Paper Bottom Edge -->
-          <svg class="w-full h-3 text-surface-container-lowest block" viewBox="0 0 320 12" preserveAspectRatio="none" aria-hidden="true">
+          <svg class="w-full h-2.5 text-surface-container-lowest block" viewBox="0 0 320 12" preserveAspectRatio="none" aria-hidden="true">
             <polygon fill="currentColor" points="0,0 10,12 20,0 30,12 40,0 50,12 60,0 70,12 80,0 90,12 100,0 110,12 120,0 130,12 140,0 150,12 160,0 170,12 180,0 190,12 200,0 210,12 220,0 230,12 240,0 250,12 260,0 270,12 280,0 290,12 300,0 310,12 320,0"></polygon>
           </svg>
         </div>
@@ -258,7 +258,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     </div>
 
     <!-- Main Spacer + Action Toast -->
-    <main class="flex-1 bg-surface px-gutter-md py-3 flex flex-col items-center justify-center">
+    <main class="flex-1 bg-surface px-gutter-md py-1.5 flex flex-col items-center justify-center">
       <div id="receipt-toast" role="status" aria-live="polite" class="hidden items-center justify-center gap-1.5 rounded-full bg-success-container px-3 py-1.5 text-on-success-container font-label text-label-sm">
         <span class="material-symbols-outlined text-body-sm" aria-hidden="true">check_circle</span>
         <span id="receipt-toast-text">Receipt saved</span>
