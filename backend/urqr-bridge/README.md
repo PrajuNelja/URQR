@@ -1,51 +1,38 @@
 # URQR Bridge
-> Real-time WebSocket bridge: Spring Boot → Centrifugo | Go 1.27.4 | Nelja Tech Phase 1
+> Local Thermal Print & Table QR WebSocket Bridge | Go 1.27.4 | Nelja Tech
 
 ## Purpose
-`urqr-bridge` relays internal events (order updates, kitchen tickets, notifications) from the Spring Boot monolith to the correct [Centrifugo](https://centrifugal.dev) channels via its HTTP API.
+`urqr-bridge` receives POS receipt print jobs and Phase 3 Table QR sticker print jobs from the local browser/Tauri frontend over WebSocket and dispatches ESC/POS byte streams (with optional cash drawer kick) to the thermal printer.
 
 ## Architecture constraint
-Single-process, no Kafka, no Kubernetes, no service mesh — consistent with the URQR Phase 1 stack policy enforced by `.github/workflows/stack-compliance.yml`.
+Single-process, no Kafka, no Kubernetes, no service mesh — consistent with the URQR stack policy enforced by `.github/workflows/stack-compliance.yml`.
 
 ## Module structure
 ```
 backend/urqr-bridge/
-├── main.go       ← Entry point, HTTP health/ready endpoints, graceful shutdown
-├── go.mod        ← Go 1.27.4, strict pinned dependencies
-├── go.sum        ← Cryptographic lock file for all transitive deps
-└── Makefile      ← build / test / vet / verify targets
+├── main.go                 ← HTTP health/ready/status (:9090) & WS bridge (:9101)
+├── cmd/table-qr-generator/ ← CLI tool for Phase 3 Table QR stickers
+├── printer/                ← ESC/POS receipt & Table QR sticker builders
+├── ws/                     ← WebSocket contract & loopback server
+├── go.mod / go.sum         ← Go 1.27.4 pinned dependencies
+└── Makefile                ← build / test / vet / verify targets
 ```
 
 ## Running locally
 ```bash
-export BRIDGE_PORT=9100
+# Defaults: BRIDGE_PORT=9090 (HTTP), WS_PORT=9101 (WebSocket), PRINTER_HOST=127.0.0.1, PRINTER_PORT=9100
 go run .
 
 # Health check
-curl http://localhost:9100/health
+curl http://localhost:9090/health
 # → {"status":"UP","service":"urqr-bridge"}
 ```
 
-## Local desktop WebSocket
-The desktop frontend connects to `ws://127.0.0.1:9100/ws`. This endpoint
-accepts loopback connections from local origins only; it is not exposed as a
-remote client API. The bridge sends a `connected` message, then acknowledges
-`hello` messages and answers `ping` messages with `pong`.
-
-```json
-{"type":"hello","id":"hello-1"}
-{"type":"ping","id":"ping-1"}
-```
-
-```json
-{"type":"ack","id":"hello-1","status":"UP"}
-{"type":"pong","id":"ping-1","status":"UP"}
-```
-
-### Print job `openCashDrawer` flag (`v0.2.0`)
-Print requests include `"openCashDrawer": boolean` (`ws/contract.go`):
-- `true` for live `CASH` checkout (opens cash drawer after receipt print).
-- `false` for `UPI`, `CARD`, and `F9` last-receipt reprints (prints receipt only, zero drawer kick).
+## Local desktop WebSocket (`ws://127.0.0.1:9101/ws`)
+The POS frontend connects to `ws://127.0.0.1:9101/ws` (loopback origins only). Supported actions:
+- `{"action":"ping"}` → `{"event":"pong","timestamp":...,"status":"PRINTER_READY"}`
+- `{"action":"print", ...}` / `{"action":"reprint", ...}` → ESC/POS receipt print (`openCashDrawer: true` kicks drawer on `CASH`, `false` for `UPI`/`CARD`/reprints)
+- `{"action":"table_qr","scheme":"http","host":"localhost:4174","hotelCode":"...","tableCode":"T04","qrToken":"...","hotelName":"..."}` → ESC/POS Table QR sticker print
 
 ## Make targets
 ```bash
@@ -57,4 +44,4 @@ make tidy     # go mod tidy (keep go.sum current)
 ```
 
 ## Dependency pinning policy
-All dependencies are pinned to exact versions in `go.mod`. Use `go mod tidy` after any update and commit both `go.mod` and `go.sum`. The CI workflow (`bridge-verify` job) fails if `go mod tidy` produces uncommitted changes.
+All dependencies are pinned in `go.mod`. Run `go mod tidy` after any update and commit both `go.mod` and `go.sum`. The CI workflow (`bridge-verify` job) fails if `go mod tidy` produces uncommitted changes.
