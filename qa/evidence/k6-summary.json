@@ -1,46 +1,266 @@
 {
+  "timestamp": "2026-12-09T07:14:37.189Z",
+  "status": "PASS",
   "metrics": {
-    "http_reqs": {
-      "count": 2903,
-      "rate": 53.53
+    "daily_sales_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 13.8824,
+        "max": 114.2812,
+        "p(90)": 23.10788,
+        "p(95)": 28.354569999999967,
+        "avg": 16.27524547973676,
+        "min": 9.1573
+      },
+      "thresholds": {
+        "p(95)<250": {
+          "ok": true
+        }
+      }
     },
     "http_req_failed": {
-      "rate": 0.0
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "fails": 5775,
+        "rate": 0,
+        "passes": 0
+      },
+      "thresholds": {
+        "rate<0.01": {
+          "ok": true
+        }
+      }
     },
-    "http_req_duration": {
-      "p95": 301.83,
-      "p90": 216.0,
-      "avg": 103.59,
-      "min": 7.93,
-      "max": 1030.0
-    },
-    "daily_sales_duration": {
-      "p95": 373.09,
-      "avg": 141.67
-    },
-    "realtime_token_duration": {
-      "p95": 165.57,
-      "avg": 65.11
+    "data_received": {
+      "values": {
+        "count": 7997281,
+        "rate": 197588.12646438027
+      },
+      "type": "counter",
+      "contains": "data"
     },
     "ws_connecting": {
-      "p95": 68.01,
-      "avg": 48.22
+      "contains": "time",
+      "values": {
+        "max": 31.9268,
+        "p(90)": 4.356660000000001,
+        "p(95)": 5.732539999999996,
+        "avg": 2.696891617596121,
+        "min": 0.5814,
+        "med": 2.1834
+      },
+      "type": "trend"
     },
-    "ws_session_duration": {
-      "p95": 373.97,
-      "avg": 351.93
+    "data_sent": {
+      "type": "counter",
+      "contains": "data",
+      "values": {
+        "count": 6137955,
+        "rate": 151649.92061335288
+      }
+    },
+    "iterations": {
+      "type": "counter",
+      "contains": "default",
+      "values": {
+        "count": 2887,
+        "rate": 71.32885803345735
+      }
+    },
+    "http_req_connecting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0.011806857142857142,
+        "min": 0,
+        "med": 0,
+        "max": 4.212,
+        "p(90)": 0,
+        "p(95)": 0
+      }
+    },
+    "http_req_receiving": {
+      "values": {
+        "avg": 0.08511137662337664,
+        "min": 0,
+        "med": 0,
+        "max": 2.5254,
+        "p(90)": 0.5208,
+        "p(95)": 0.5594200000000003
+      },
+      "type": "trend",
+      "contains": "time"
+    },
+    "checks": {
+      "type": "rate",
+      "contains": "default",
+      "values": {
+        "rate": 1,
+        "passes": 5775,
+        "fails": 0
+      }
     },
     "ws_sessions": {
-      "count": 1451
+      "values": {
+        "count": 2887,
+        "rate": 71.32885803345735
+      },
+      "type": "counter",
+      "contains": "default"
+    },
+    "http_req_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(90)": 18.531320000000008,
+        "p(95)": 23.4239,
+        "avg": 10.540207584415587,
+        "min": 1.6982,
+        "med": 10.4465,
+        "max": 131.8753
+      },
+      "thresholds": {
+        "p(95)<300": {
+          "ok": true
+        }
+      }
+    },
+    "http_req_duration{expected_response:true}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 10.540207584415587,
+        "min": 1.6982,
+        "med": 10.4465,
+        "max": 131.8753,
+        "p(90)": 18.531320000000008,
+        "p(95)": 23.4239
+      }
+    },
+    "iteration_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "max": 662.8143,
+        "p(90)": 535.79756,
+        "p(95)": 543.28722,
+        "avg": 525.9984423276762,
+        "min": 514.663,
+        "med": 523.1309
+      }
+    },
+    "vus_max": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 50,
+        "min": 50,
+        "max": 50
+      }
+    },
+    "http_reqs": {
+      "contains": "default",
+      "values": {
+        "count": 5775,
+        "rate": 142.68242297998484
+      },
+      "type": "counter"
+    },
+    "http_req_blocked": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 0,
+        "med": 0,
+        "max": 4.212,
+        "p(90)": 0,
+        "p(95)": 0,
+        "avg": 0.016405974025974025
+      }
+    },
+    "ws_session_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 8.387989999999997,
+        "avg": 4.056352511257352,
+        "min": 1.1276,
+        "med": 3.2622,
+        "max": 44.4073,
+        "p(90)": 6.47166
+      }
+    },
+    "http_req_waiting": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "p(95)": 23.22197,
+        "avg": 10.441699255411272,
+        "min": 1.6982,
+        "med": 10.1732,
+        "max": 131.8753,
+        "p(90)": 18.404580000000006
+      }
+    },
+    "http_req_tls_handshaking": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 0,
+        "med": 0,
+        "max": 0,
+        "p(90)": 0,
+        "p(95)": 0,
+        "avg": 0
+      }
+    },
+    "realtime_token_duration": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "min": 1.6982,
+        "med": 4.1181,
+        "max": 33.3554,
+        "p(90)": 7.257,
+        "p(95)": 8.833519999999996,
+        "avg": 4.7631416002771
+      },
+      "thresholds": {
+        "p(95)<500": {
+          "ok": true
+        }
+      }
+    },
+    "ws_msgs_sent": {
+      "values": {
+        "count": 2887,
+        "rate": 71.32885803345735
+      },
+      "type": "counter",
+      "contains": "default"
+    },
+    "http_req_sending": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "avg": 0.013396952380952372,
+        "min": 0,
+        "med": 0,
+        "max": 1.8391,
+        "p(90)": 0,
+        "p(95)": 0
+      }
+    },
+    "vus": {
+      "type": "gauge",
+      "contains": "default",
+      "values": {
+        "value": 1,
+        "min": 1,
+        "max": 50
+      }
     }
-  },
-  "thresholds": {
-    "http_req_failed:rate<0.01": true,
-    "realtime_token_duration:p(95)<500": true,
-    "http_req_duration:p(95)<300": false,
-    "daily_sales_duration:p(95)<250": false
-  },
-  "timestamp": "2026-12-07T11:13:43.000Z",
-  "status": "THRESHOLD_CROSSED",
-  "assignee": "Bharath | QA Automation & Hardware Lead (executed on Manjunatha-S)"
+  }
 }
