@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>T-01 Circular QR Sticker — Hotel Aurelia</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Spline+Sans+Mono:wght@600;700&amp;display=swap" rel="stylesheet">
+  <script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            surface: '#F5EEE0',
+            cream: '#FFFDF8',
+            'cream-muted': '#E4D8C3',
+            espresso: '#201A15',
+          },
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['"Instrument Sans"', 'sans-serif'],
+            mono: ['"Spline Sans Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: transparent;
+      font-family: 'Instrument Sans', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+  </style>
+</head>
+<body class="bg-transparent">
+  <!-- Circular Matte Coaster Sticker -->
+  <div class="w-[336px] h-[336px] rounded-full bg-gradient-to-br from-[#2C241E] via-[#201A15] to-[#16110D] ring-1 ring-inset ring-white/10 shadow-[0_14px_28px_rgba(59,42,30,0.28)] flex flex-col items-center justify-center text-center px-6 py-6 select-none">
+      <!-- Hotel Name & Table Number -->
+      <div class="flex flex-col items-center gap-1.5 -mt-2 pb-1">
+        <p class="-mt-2.5 mb-1 font-display text-[10px] font-bold uppercase tracking-[2.2px] text-cream-muted/90 leading-none">
+          Hotel Aurelia
+        </p>
+        <div class="flex items-baseline gap-1.5">
+          <span class="font-sans text-[11px] font-medium uppercase tracking-wider text-cream/80 leading-none">Table</span>
+          <span class="font-mono text-[14px] font-bold leading-none tracking-tight text-cream">T-01</span>
+        </div>
+      </div>
+
+      <!-- High-Contrast QR Code with Dedicated Quiet-Zone Margin -->
+      <div class="my-3.5 bg-white p-3.5 rounded-xl shadow-sm flex items-center justify-center">
+        <svg viewBox="0 0 21 21" class="w-[114px] h-[114px]" shape-rendering="crispEdges" role="img" aria-label="High-contrast QR Code for Table T-01 at Hotel Aurelia">
+          <rect width="21" height="21" fill="#FFFFFF"></rect>
+          <!-- Top-Left Finder Pattern -->
+          <path fill="#000000" d="M0,0 h7 v7 h-7 z M1,1 v5 h5 v-5 z M2,2 h3 v3 h-3 z"></path>
+          <!-- Top-Right Finder Pattern -->
+          <path fill="#000000" d="M14,0 h7 v7 h-7 z M15,1 v5 h5 v-5 z M16,2 h3 v3 h-3 z"></path>
+          <!-- Bottom-Left Finder Pattern -->
+          <path fill="#000000" d="M0,14 h7 v7 h-7 z M1,15 v5 h5 v-5 z M2,16 h3 v3 h-3 z"></path>
+          <!-- Data & Timing Modules -->
+          <path fill="#000000" d="
+            M8,0 h1 v1 h-1 z M10,0 h2 v1 h-2 z
+            M8,2 h1 v2 h-1 z M11,1 h2 v2 h-2 z
+            M9,4 h1 v1 h-1 z M11,4 h2 v1 h-2 z
+            M8,6 h1 v1 h-1 z M10,6 h1 v1 h-1 z M12,6 h1 v1 h-1 z
+            M0,8 h2 v1 h-2 z M3,8 h2 v1 h-2 z M6,8 h1 v1 h-1 z
+            M1,10 h1 v2 h-1 z M4,10 h2 v1 h-2 z M7,10 h1 v1 h-1 z
+            M0,12 h1 v1 h-1 z M2,12 h2 v1 h-2 z M5,12 h2 v1 h-2 z
+            M9,8 h2 v2 h-2 z M12,8 h1 v1 h-1 z
+            M8,11 h2 v1 h-2 z M11,10 h2 v2 h-2 z
+            M14,8 h2 v1 h-2 z M17,8 h1 v2 h-1 z M19,8 h2 v1 h-2 z
+            M15,10 h1 v1 h-1 z M18,10 h3 v1 h-3 z
+            M14,12 h1 v2 h-1 z M16,12 h2 v1 h-2 z M19,12 h1 v2 h-1 z
+            M8,14 h1 v2 h-1 z M10,14 h2 v1 h-2 z M13,14 h2 v2 h-2 z M16,14 h1 v1 h-1 z M18,14 h3 v1 h-3 z
+            M9,16 h2 v2 h-2 z M12,16 h1 v1 h-1 z M15,16 h2 v2 h-2 z M19,16 h2 v2 h-2 z
+            M8,18 h1 v3 h-1 z M11,19 h3 v2 h-3 z M16,19 h1 v2 h-1 z M18,19 h2 v2 h-2 z
+          "></path>
+        </svg>
+      </div>
+
+      <!-- Scan to Order & Footer -->
+      <div class="flex flex-col items-center gap-1">
+        <p class="font-display text-[14px] font-bold tracking-wide text-cream leading-tight">
+          Scan to Order
+        </p>
+        <p class="text-[10px] font-medium text-cream-muted/85 tracking-wide leading-tight">
+          Powered by Nelja
+        </p>
+      </div>
+    </div>
+</body></html>
