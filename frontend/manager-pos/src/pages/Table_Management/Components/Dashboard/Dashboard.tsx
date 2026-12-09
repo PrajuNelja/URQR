@@ -11,6 +11,7 @@ import { DashboardOrdersTable } from "../../../../components/Dashboard/Dashboard
 import { DashboardOrderDrawer } from "../../../../components/Dashboard/DashboardOrderDrawer";
 import { DashboardDateRangeFilter } from "../../../../components/Dashboard/DashboardDateRangeFilter";
 import { downloadDashboardOrdersCsv } from "../../../../components/Dashboard/DashboardOrdersExport";
+import { TablesModal } from "../../../../components/Dashboard/TablesModal";
 import {
   OrderCancelModal,
   type OrderCancelPayload,
@@ -56,9 +57,14 @@ export default function Dashboard() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [tablesModalOpen, setTablesModalOpen] = useState(false);
   const [cancellingOrder, setCancellingOrder] = useState<OrderView | null>(null);
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
+  const userRole = useAuthStore((state) => state.user?.role);
+  const normalizedRole = userRole?.trim().toUpperCase();
+  const isManager =
+    normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
   const notification = useNotification();
   const isOnline = useNetworkStatus();
   const isOfflineSkeleton = !isOnline || showSkeleton;
@@ -317,13 +323,27 @@ export default function Dashboard() {
             </h1>
           </div>
 
-          {/* Right Controls: Date Filter, Heartbeat, Export */}
+          {/* Right Controls: Date Filter, Heartbeat, Tables & QR, Export */}
           <div className="flex items-center flex-wrap gap-space-sm relative">
             <DashboardDateRangeFilter
               from={from}
               to={to}
               onApply={handleApplyDateRange}
             />
+
+            {isManager && (
+              <button
+                type="button"
+                data-testid="open-tables-modal-btn"
+                onClick={() => setTablesModalOpen(true)}
+                className="h-10 px-space-md bg-[#FAF3E6] hover:bg-[#F4EBDA] text-[#5C3D26] border border-[#E4D8C3] font-label-lg text-xs font-bold rounded-lg transition-all flex items-center gap-space-xs shadow-sm cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  qr_code_2
+                </span>
+                <span>Tables &amp; QR</span>
+              </button>
+            )}
 
             {/* Live Heartbeat Status Badge */}
             <div className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-[#FFFDF8] border border-[#E4D8C3] shadow-sm font-label-md text-xs text-[#7A6A5A]">
@@ -414,6 +434,12 @@ export default function Dashboard() {
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onCancelClick={(order) => setCancellingOrder(order)}
+      />
+
+      {/* ================= TABLES & QR MODAL ================= */}
+      <TablesModal
+        isOpen={tablesModalOpen}
+        onClose={() => setTablesModalOpen(false)}
       />
 
       {/* ================= ORDER CANCELLATION MODAL ================= */}

@@ -203,7 +203,7 @@ export function CustomerMenuPage({
                       type="button"
                       aria-label="Clear search"
                       onClick={() => setSearchQuery("")}
-                      className="urqr-focus absolute right-1 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--urqr-text-secondary)]"
+                      className="urqr-focus absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[var(--urqr-text-secondary)]"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -245,10 +245,10 @@ export function CustomerMenuPage({
                     tabIndex={selected ? 0 : -1}
                     onClick={() => setActiveCategoryId(category.id)}
                     onKeyDown={(event) => handleTabKeyDown(event, index)}
-                    className={`urqr-focus inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap rounded-[var(--urqr-radius-pill)] border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`urqr-focus inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[var(--urqr-radius-pill)] border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                       selected
                         ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
-                        : "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text-secondary)]"
+                        : "border-[var(--urqr-border)] bg-[var(--urqr-surface-container)] text-[var(--urqr-text-secondary)]"
                     }`}
                   >
                     {category.name}
@@ -276,7 +276,7 @@ export function CustomerMenuPage({
                     <li
                       key={item.id}
                       data-testid={`menu-item-${item.id}`}
-                      className={`flex items-start justify-between gap-3 rounded-[var(--urqr-radius-lg)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3 shadow-[var(--urqr-shadow-sm)] ${
+                      className={`flex items-start justify-between gap-3 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)] ${
                         !item.available ? "opacity-70" : ""
                       }`}
                     >
@@ -287,12 +287,18 @@ export function CustomerMenuPage({
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`inline-flex items-center rounded-[var(--urqr-radius-sm)] border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                            className={`inline-flex items-center gap-1 rounded-[var(--urqr-radius-sm)] border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
                               item.veg
-                                ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
-                                : "border-[var(--urqr-nonveg)] bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
+                                ? "border-[var(--urqr-veg)]/30 bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
+                                : "border-[var(--urqr-nonveg)]/30 bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
                             }`}
                           >
+                            <span
+                              aria-hidden="true"
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                item.veg ? "bg-[var(--urqr-veg)]" : "bg-[var(--urqr-nonveg)]"
+                              }`}
+                            />
                             {item.veg ? "Veg" : "Non-Veg"}
                           </span>
                           {!item.available ? (
@@ -337,13 +343,13 @@ export function CustomerMenuPage({
                               type="button"
                               aria-label={`Decrease ${item.name}`}
                               onClick={() => decrementItem(item.id)}
-                              className="urqr-focus inline-flex h-11 w-9 items-center justify-center text-[var(--urqr-primary-active)]"
+                              className="urqr-focus inline-flex h-11 w-11 items-center justify-center text-[var(--urqr-primary-active)]"
                             >
                               <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                             <span
                               data-testid={`menu-qty-${item.id}`}
-                              className="min-w-[1.5rem] text-center font-[var(--urqr-font-mono)] text-xs font-bold text-[var(--urqr-text)]"
+                              className="min-w-[1.5rem] text-center font-[var(--urqr-font-mono)] text-xs font-bold tabular-nums text-[var(--urqr-text)]"
                             >
                               {qtyInCart}
                             </span>
@@ -351,7 +357,7 @@ export function CustomerMenuPage({
                               type="button"
                               aria-label={`Increase ${item.name}`}
                               onClick={() => incrementItem(item.id)}
-                              className="urqr-focus inline-flex h-11 w-9 items-center justify-center text-[var(--urqr-primary-active)]"
+                              className="urqr-focus inline-flex h-11 w-11 items-center justify-center text-[var(--urqr-primary-active)]"
                             >
                               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>

@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
+import axios from "axios";
+import { useAuthStore } from "../../lib/authStore";
+import { DASHBOARD_QUERY_KEY } from "../../queryClient";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
+import { recordPayment } from "../../pages/Table_Management/Components/Billing/orderApi";
+import { getOrderDetailQueryKey } from "../../pages/Table_Management/Components/Dashboard/useOrders";
+import { PopupModal } from "../PopupModal/PopupModal";
+import { Button } from "../Buttons/Button";
 import {
   formatInr,
   formatIstDate,
@@ -69,11 +77,23 @@ function getOrderStatusBadge(status: BackendOrderStatus) {
 function getPaymentStatusBadge(paymentStatus: BackendPaymentStatus) {
   switch (paymentStatus) {
     case "PAID":
-      return { label: "Paid", dot: "#3F6B3A" };
+      return {
+        label: "Paid",
+        dot: "#3F6B3A",
+        container: "bg-[#EEF3E8] border-[#3F6B3A]/25 text-[#3F6B3A]",
+      };
     case "PARTIAL":
-      return { label: "Partial", dot: "#8B5E3C" };
+      return {
+        label: "Partial",
+        dot: "#8B5E3C",
+        container: "bg-[#FEF3C7] border-[#F59E0B]/40 text-[#92400E]",
+      };
     case "UNPAID":
-      return { label: "Unpaid", dot: "#B91C1C" };
+      return {
+        label: "Unpaid",
+        dot: "#B91C1C",
+        container: "bg-[#FEE2E2] border-[#FCA5A5] text-[#B91C1C]",
+      };
   }
 }
 
@@ -122,9 +142,60 @@ export function DashboardOrdersTable({
   onSelectOrder,
 }: DashboardOrdersTableProps) {
   const isOnline = useNetworkStatus();
+  const queryClient = useQueryClient();
+  const tenantId = useAuthStore((state) => state.tenantId);
   const showTableSkeleton = isOfflineSkeleton || !isOnline;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("ALL");
+  const [collectOrder, setCollectOrder] = useState<OrderView | null>(null);
+  const [collectMethod, setCollectMethod] = useState<PaymentMethod>("CASH");
+  const [collectReference, setCollectReference] = useState("");
+  const [collectError, setCollectError] = useState<string | null>(null);
+  const [collectSuccessMsg, setCollectSuccessMsg] = useState<string | null>(null);
+
+  const collectPaymentMutation = useMutation({
+    mutationFn: async (order: OrderView) => {
+      const idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `settle-${order.id}-${Date.now()}`;
+      return recordPayment(
+        order.id,
+        collectMethod,
+        idempotencyKey,
+        order.grandTotal,
+        collectReference.trim() || undefined,
+      );
+    },
+    onSuccess: (_res, order) => {
+      const tenantKey = tenantId ?? "anonymous";
+      void queryClient.invalidateQueries({
+        queryKey: [...DASHBOARD_QUERY_KEY, "orders", tenantKey],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [...DASHBOARD_QUERY_KEY, "summary", tenantKey],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: getOrderDetailQueryKey(tenantId, order.id),
+      });
+      setCollectSuccessMsg(`Collected ${formatInr(order.grandTotal)} via ${collectMethod} for ${order.orderNumber}.`);
+      setCollectOrder(null);
+      setCollectReference("");
+      setCollectError(null);
+    },
+    onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg = (err.response?.data as { message?: string } | undefined)?.message;
+        setCollectError(
+          typeof msg === "string" && msg.trim()
+            ? msg
+            : "Payment settlement failed. Verify order state and try again.",
+        );
+        return;
+      }
+      setCollectError(err instanceof Error ? err.message : "Payment settlement failed.");
+    },
+  });
   const rangeKey = `${from ?? ""}:${to ?? ""}`;
   const [pageState, setPageState] = useState({ rangeKey, page: 0 });
   const page = pageState.rangeKey === rangeKey ? pageState.page : 0;
@@ -183,7 +254,7 @@ export function DashboardOrdersTable({
     return rawOrders.filter((order) => {
       const itemsText = order.items.map((item) => item.name).join(" ");
       const haystack =
-        `${order.orderNumber} ${order.id} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
+        `${order.orderNumber} ${order.id} ${order.tableCode ?? ""} ${order.tableLabel ?? ""} ${order.orderSource ?? ""} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
       return haystack.includes(query);
     });
   }, [rawOrders, search]);
@@ -320,6 +391,22 @@ export function DashboardOrdersTable({
       </div>
 
       {/* Orders Table */}
+      {collectSuccessMsg && (
+        <div
+          role="status"
+          data-testid="dashboard-collect-success"
+          className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-lg border border-[#3F6B3A]/30 bg-[#EEF3E8] px-3 py-2 text-xs font-semibold text-[#3F6B3A]"
+        >
+          <span>{collectSuccessMsg}</span>
+          <button
+            type="button"
+            onClick={() => setCollectSuccessMsg(null)}
+            className="underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead className="bg-[#FAF3E6] text-[#7A6A5A] font-label-sm text-[11px] uppercase tracking-wider border-b border-[#E4D8C3]">
@@ -382,10 +469,13 @@ export function DashboardOrdersTable({
               visibleOrders.map((order) => {
                 const isCancelled = order.status === "CANCELLED";
                 const statusBadge = getOrderStatusBadge(order.status);
+                const paymentBadge = getPaymentStatusBadge(order.paymentStatus);
                 const paymentMethod = resolveOrderPaymentMethod(order.paymentMethod);
                 const methodBadge = paymentMethod
                   ? PAYMENT_METHOD_BADGE[paymentMethod]
                   : null;
+                const canCollectPayment =
+                  order.status === "OPEN" && order.paymentStatus !== "PAID";
                 return (
                   <tr
                     key={order.id}
@@ -408,7 +498,25 @@ export function DashboardOrdersTable({
                       }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {order.orderNumber}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{order.orderNumber}</span>
+                        {order.orderSource === "QR_CUSTOMER" && (
+                          <span
+                            data-testid={`order-source-badge-${order.id}`}
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#EEF3E8] border border-[#3F6B3A]/25 font-sans text-[10px] font-bold uppercase tracking-wide text-[#3F6B3A]"
+                          >
+                            QR
+                          </span>
+                        )}
+                        {order.tableCode && (
+                          <span
+                            data-testid={`order-table-badge-${order.id}`}
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] font-sans text-[10px] font-bold text-[#5C3D26]"
+                          >
+                            {order.tableCode}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td
                       className={`py-3 px-space-md font-medium ${
@@ -440,6 +548,16 @@ export function DashboardOrdersTable({
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
+                        <span
+                          data-testid={`order-payment-status-${order.id}`}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold tracking-wide shrink-0 whitespace-nowrap ${paymentBadge.container}`}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: paymentBadge.dot }}
+                          />
+                          {paymentBadge.label}
+                        </span>
                         {methodBadge && (
                           <span
                             className={`inline-flex items-center gap-space-xs px-2 py-0.5 rounded border text-[11px] font-bold tracking-wide shrink-0 whitespace-nowrap ${methodBadge.container}`}
@@ -500,21 +618,40 @@ export function DashboardOrdersTable({
                       })()}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap text-center">
-                      <button
-                        type="button"
-                        data-order-id={order.id}
-                        aria-label={`View order ${order.orderNumber}`}
-                        title="View Order Check"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectOrder?.(order.id);
-                        }}
-                        className="view-order-btn w-7 h-7 rounded hover:bg-[#FAF3E6] text-[#7A6A5A] hover:text-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">
-                          visibility
-                        </span>
-                      </button>
+                      <div className="inline-flex items-center justify-center gap-1.5">
+                        {canCollectPayment && (
+                          <button
+                            type="button"
+                            data-testid={`collect-payment-btn-${order.id}`}
+                            disabled={!isOnline}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCollectMethod("CASH");
+                              setCollectReference("");
+                              setCollectError(null);
+                              setCollectOrder(order);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#3F6B3A] hover:bg-[#284724] text-white text-[11px] font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            Collect Payment
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-order-id={order.id}
+                          aria-label={`View order ${order.orderNumber}`}
+                          title="View Order Check"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectOrder?.(order.id);
+                          }}
+                          className="view-order-btn w-7 h-7 rounded hover:bg-[#FAF3E6] text-[#7A6A5A] hover:text-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">
+                            visibility
+                          </span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -595,6 +732,114 @@ export function DashboardOrdersTable({
           </button>
         </div>
       </div>
+
+      <PopupModal
+        isOpen={Boolean(collectOrder)}
+        onClose={() => {
+          if (!collectPaymentMutation.isPending) {
+            setCollectOrder(null);
+            setCollectError(null);
+          }
+        }}
+        title={
+          collectOrder
+            ? `Collect Payment · ${collectOrder.orderNumber}`
+            : "Collect Payment"
+        }
+        headerMeta={
+          collectOrder ? (
+            <span className="rounded-full border border-[#E4D8C3] bg-[#FAF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#5C3D26]">
+              {formatInr(collectOrder.grandTotal)}
+              {collectOrder.tableCode ? ` · ${collectOrder.tableCode}` : ""}
+            </span>
+          ) : undefined
+        }
+        size="sm"
+      >
+        {collectOrder && (
+          <div data-testid="collect-payment-modal" className="flex flex-col gap-3.5 p-1">
+            <div
+              role="radiogroup"
+              aria-label="Settlement payment method"
+              className="grid grid-cols-3 gap-2"
+            >
+              {(["CASH", "UPI", "CARD"] as const).map((method) => {
+                const active = collectMethod === method;
+                return (
+                  <button
+                    key={method}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`collect-method-${method}`}
+                    onClick={() => setCollectMethod(method)}
+                    className={`min-h-[42px] rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                      active
+                        ? "bg-[#5C3D26] border-[#5C3D26] text-white shadow-sm"
+                        : "bg-[#FAF3E6] border-[#E4D8C3] text-[#3B2A1E] hover:border-[#8B5E3C]"
+                    }`}
+                  >
+                    {method}
+                  </button>
+                );
+              })}
+            </div>
+
+            {collectMethod !== "CASH" && (
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="collect-payment-ref"
+                  className="text-xs font-semibold text-[#5E5042]"
+                >
+                  Reference / Transaction ID (Optional)
+                </label>
+                <input
+                  id="collect-payment-ref"
+                  data-testid="collect-payment-ref"
+                  type="text"
+                  maxLength={120}
+                  value={collectReference}
+                  onChange={(e) => setCollectReference(e.target.value)}
+                  placeholder="UTR / Auth code"
+                  className="h-10 rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] px-3 text-sm text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {collectError && (
+              <p
+                role="alert"
+                data-testid="collect-payment-error"
+                className="text-xs font-semibold text-[#B91C1C]"
+              >
+                {collectError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={collectPaymentMutation.isPending}
+                onClick={() => setCollectOrder(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                data-testid="confirm-collect-payment-btn"
+                isLoading={collectPaymentMutation.isPending}
+                onClick={() => collectPaymentMutation.mutate(collectOrder)}
+              >
+                Confirm {collectMethod} · {formatInr(collectOrder.grandTotal)}
+              </Button>
+            </div>
+          </div>
+        )}
+      </PopupModal>
     </div>
   );
 }

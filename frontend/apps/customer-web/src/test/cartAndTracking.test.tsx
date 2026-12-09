@@ -81,18 +81,18 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     expect(screen.getByTestId("cart-sgst")).toHaveTextContent("7.00");
     expect(screen.getByTestId("cart-total")).toHaveTextContent("294.00");
 
-    // Enter invalid phone and blur -> shows accessible validation error
+    // Enter invalid phone and blur -> shows accessible validation error synced with backend regex
     const phoneInput = screen.getByLabelText("Mobile Number");
     fireEvent.change(phoneInput, { target: { value: "abc" } });
     fireEvent.blur(phoneInput);
     expect(
-      screen.getByText(/Enter 7 to 16 digits/i),
+      screen.getByText(/Enter 5 to 32 characters/i),
     ).toBeInTheDocument();
 
     // Fix phone -> clears error and submits order
-    fireEvent.change(phoneInput, { target: { value: "+91 9876543210" } });
+    fireEvent.change(phoneInput, { target: { value: "+91 (080) 98765-4321" } });
     expect(
-      screen.queryByText(/Enter 7 to 16 digits/i),
+      screen.queryByText(/Enter 5 to 32 characters/i),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Place Order/i }));
