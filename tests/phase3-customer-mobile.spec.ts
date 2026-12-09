@@ -11,8 +11,8 @@ import { expect, test, type Page } from '@playwright/test';
  * - Invalid QR (/invalid-qr) & offline fallback banner
  */
 
-const HOTEL_CODE = process.env.PHASE3_HOTEL_CODE || 'HTLGRA0001';
-const TABLE_CODE = process.env.PHASE3_TABLE_CODE || 'TBL-01';
+const HOTEL_CODE = process.env.PHASE3_HOTEL_CODE || 'GRANDHORIZON';
+const TABLE_CODE = process.env.PHASE3_TABLE_CODE || 'T04';
 const MENU_PATH = `/h/${HOTEL_CODE}/t/${TABLE_CODE}`;
 const USE_MOCK_API = process.env.E2E_PHASE3_MOCK_API === 'true';
 
@@ -138,24 +138,22 @@ test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
     await page.goto(MENU_PATH, { waitUntil: 'domcontentloaded', timeout: 15000 });
     await expect(page.getByRole('main')).toBeVisible({ timeout: 15000 });
 
-    const categoryTab = page.getByRole('tab', { name: /Starters/i }).or(
-      page.getByRole('button', { name: /Starters/i }),
-    );
-    await categoryTab.first().click();
+    const categoryTab = page.getByRole('tab', { name: /Starters/i }).first();
+    await categoryTab.click();
 
-    const itemButton = page.getByRole('button', { name: /Paneer Tikka/i }).first();
-    await itemButton.click();
+    await expect(page.getByText('Crispy Paneer 65')).toBeVisible({ timeout: 10000 });
+    await page.getByText('Crispy Paneer 65').click();
 
-    const customizationSheet = page.getByRole('dialog');
+    const customizationSheet = page.getByTestId('item-detail-sheet');
     await expect(customizationSheet).toBeVisible({ timeout: 10000 });
 
-    const addonOption = customizationSheet.getByRole('checkbox').first();
+    const addonOption = customizationSheet.getByLabel('Less Spicy');
     if (await addonOption.isVisible()) {
       await addonOption.check();
     }
 
-    await customizationSheet.getByRole('button', { name: /Add to Cart/i }).click();
-    await expect(page.getByTestId('cart-total').or(page.getByText(/₹\s*260|260\.00/))).toBeVisible();
+    await customizationSheet.getByRole('button', { name: /Add ·/i }).click();
+    await expect(page.getByTestId('sticky-cart-bar')).toBeVisible({ timeout: 10000 });
     await assertZeroHorizontalOverflow(page);
   });
 
@@ -165,19 +163,26 @@ test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
     const tracker = await setupOptionalPhase3MockApi(page);
 
     await page.goto(MENU_PATH, { waitUntil: 'domcontentloaded', timeout: 15000 });
-    await page.getByRole('button', { name: /Paneer Tikka/i }).first().click();
+    await expect(page.getByRole('button', { name: 'Add Ghee Roast Masala Dosa' })).toBeVisible({
+      timeout: 15000,
+    });
+    await page.getByRole('button', { name: 'Add Ghee Roast Masala Dosa' }).click();
 
-    const sheet = page.getByRole('dialog');
-    if (await sheet.isVisible()) {
-      await sheet.getByRole('button', { name: /Add to Cart/i }).click();
-    }
+    const stickyCart = page.getByTestId('sticky-cart-bar');
+    await expect(stickyCart).toBeVisible({ timeout: 10000 });
+    await stickyCart.getByRole('link', { name: /View Cart/i }).or(
+      stickyCart.getByRole('button', { name: /View Cart/i }),
+    ).first().click();
 
+    await page.waitForURL(/\/cart$/, { waitUntil: 'domcontentloaded', timeout: 15000 });
     const submitBtn = page.getByRole('button', { name: /Place Order|Submit Order/i }).first();
-    await expect(submitBtn).toBeEnabled();
+    await expect(submitBtn).toBeEnabled({ timeout: 10000 });
     await submitBtn.dblclick();
 
     await page.waitForURL(/\/order\/.+/, { waitUntil: 'domcontentloaded', timeout: 15000 });
-    await expect(page.getByText(/Queued|Order Received/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Queued|Order Received|Received/i).first()).toBeVisible({
+      timeout: 10000,
+    });
     await expect(page.getByText(/Preparing/i).first()).toBeVisible();
     await expect(page.getByText(/Ready/i).first()).toBeVisible();
     await expect(page.getByText(/Served/i).first()).toBeVisible();

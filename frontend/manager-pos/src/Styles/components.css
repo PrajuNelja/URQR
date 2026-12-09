@@ -893,7 +893,7 @@
     --bill-soft-border: #EFE8DE;
     --bill-primary: #80583B;
     --bill-dark: #49382E;
-    --bill-muted: #81776E;
+    --bill-muted: #5E5042;
     --bill-success: var(--color-success, #3F6B3A);
     display: flex;
     flex-direction: column;
@@ -2202,7 +2202,7 @@
    (unchanged from your original)
    ───────────────────────────────────────────── */
 @layer components {
-  .urqr-billing-screen { --bill-bg: #F4EFE6; --bill-surface: var(--color-surface, #FFFDF8); --bill-card: #FCFAF7; --bill-alt: var(--color-surface-alt, #FAF3E6); --bill-border: #E3D9CB; --bill-soft-border: #EFE8DE; --bill-primary: #80583B; --bill-dark: #49382E; --bill-muted: #81776E; --bill-success: var(--color-success, #3F6B3A); display: flex; flex-direction: column; width: 100%; min-width: 0; height: 100dvh; overflow: hidden; background: var(--bill-bg); color: var(--bill-dark); font-family: var(--font-sans, Inter, sans-serif); }
+  .urqr-billing-screen { --bill-bg: #F4EFE6; --bill-surface: var(--color-surface, #FFFDF8); --bill-card: #FCFAF7; --bill-alt: var(--color-surface-alt, #FAF3E6); --bill-border: #E3D9CB; --bill-soft-border: #EFE8DE; --bill-primary: #80583B; --bill-dark: #49382E; --bill-muted: #5E5042; --bill-success: var(--color-success, #3F6B3A); display: flex; flex-direction: column; width: 100%; min-width: 0; height: 100dvh; overflow: hidden; background: var(--bill-bg); color: var(--bill-dark); font-family: var(--font-sans, Inter, sans-serif); }
 
   /* Dark Theme Tokens for Billing POS Screen & Dashboard Sidebar */
   .dark .urqr-billing-screen,

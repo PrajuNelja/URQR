@@ -29,7 +29,7 @@ export function RouteErrorFallback({
         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-error-bg text-error">
           <AlertTriangle size={24} aria-hidden="true" />
         </div>
-        <h3 className="mb-1 text-lg font-bold text-text">{title}</h3>
+        <h2 className="mb-1 text-lg font-bold text-text">{title}</h2>
         <p className="mb-4 text-xs text-text-secondary leading-relaxed">
           {errorMessage}
         </p>
