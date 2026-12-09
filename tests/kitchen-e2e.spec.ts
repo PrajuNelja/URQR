@@ -1,4 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  getCookPassword,
+  getCookUsername,
+  getManagerPassword,
+  getManagerUsername,
+} from './helpers/e2eCredentials';
 
 /**
  * URQR Platform — Phase 2 Kitchen Display System (KDS)
@@ -12,10 +18,10 @@ import { expect, test, type Page } from '@playwright/test';
  * - Zero horizontal overflow on 1366x768 & 1920x1080 and zero console/500 errors
  */
 
-const COOK_USERNAME = process.env.E2E_COOK_USERNAME || 'qa_cook_day13@urqr.test';
-const COOK_PASSWORD = process.env.E2E_COOK_PASSWORD || 'QaCookDay13!2026';
-const MANAGER_USERNAME = process.env.E2E_MANAGER_USERNAME || 'pos_manager_1';
-const MANAGER_PASSWORD = process.env.E2E_MANAGER_PASSWORD || 'Manager@123';
+const COOK_USERNAME = getCookUsername();
+const COOK_PASSWORD = getCookPassword();
+const MANAGER_USERNAME = getManagerUsername();
+const MANAGER_PASSWORD = getManagerPassword();
 const USE_MOCK_API = process.env.E2E_MOCK_API === 'true';
 
 function createMockJwt(role: 'COOK' | 'MANAGER', username: string): string {

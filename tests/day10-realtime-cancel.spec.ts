@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { getManagerPassword, getManagerUsername } from './helpers/e2eCredentials';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173';
-const MANAGER_USERNAME = process.env.E2E_MANAGER_USERNAME || 'pos_manager_1';
-const MANAGER_PASSWORD = process.env.E2E_MANAGER_PASSWORD || 'Manager@123';
+const MANAGER_USERNAME = getManagerUsername();
+const MANAGER_PASSWORD = getManagerPassword();
 
 async function loginManager(page: import('@playwright/test').Page) {
   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });

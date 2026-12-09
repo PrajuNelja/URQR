@@ -1,4 +1,5 @@
-﻿import { test, expect } from "@playwright/test";
+import { test, expect } from "@playwright/test";
+import { getManagerPassword, getManagerUsername } from "./helpers/e2eCredentials";
 
 test.describe("POS UPI and CARD checkout", () => {
   test.beforeEach(async ({ page }) => {
@@ -10,11 +11,11 @@ test.describe("POS UPI and CARD checkout", () => {
     await page.locator(
       'input[type="text"], input[name="username"], input[name="userName"]'
     ).first().fill(
-      process.env.E2E_POS_USERNAME || "pos_manager_1"
+      getManagerUsername()
     );
 
     await page.locator('input[type="password"]').fill(
-      process.env.E2E_POS_PASSWORD || "Manager@123"
+      getManagerPassword()
     );
 
     await page.locator('button[type="submit"]').click();

@@ -12,15 +12,15 @@ import { Rate } from 'k6/metrics';
  * - Technical Standard: p95 < 300ms, 0% HTTP 5xx errors
  *
  * Mobile Lighthouse Command Checklist (:4174 Preview, Incognito, Targets: Perf >=90, A11y 100, BP >=95):
- *   1. npx lighthouse http://localhost:4174/h/HTLGRA0001/t/TBL-01 --form-factor=mobile --screenEmulation.mobile=true --screenEmulation.width=360 --screenEmulation.height=800 --chrome-flags="--headless=new --incognito" --output=json --output-path=./qa/evidence/lh-phase3-menu-mobile.json
- *   2. npx lighthouse http://localhost:4174/order/ord-phase3-001 --form-factor=mobile --screenEmulation.mobile=true --screenEmulation.width=360 --screenEmulation.height=800 --chrome-flags="--headless=new --incognito" --output=json --output-path=./qa/evidence/lh-phase3-tracker-mobile.json
+ *   1. npx lighthouse http://localhost:4174/h/a0000000-0000-0000-0000-000000000001/t/T01 --form-factor=mobile --screenEmulation.mobile=true --screenEmulation.width=360 --screenEmulation.height=800 --chrome-flags="--headless=new --incognito" --output=json --output-path=./qa/evidence/lh-phase3-menu-mobile.json
+ *   2. npx lighthouse "http://localhost:4174/order/ord-phase3-001?token=trk-phase3-token-001" --form-factor=mobile --screenEmulation.mobile=true --screenEmulation.width=360 --screenEmulation.height=800 --chrome-flags="--headless=new --incognito" --output=json --output-path=./qa/evidence/lh-phase3-tracker-mobile.json
  *   3. npx lighthouse http://localhost:4174/invalid-qr --form-factor=mobile --screenEmulation.mobile=true --screenEmulation.width=360 --screenEmulation.height=800 --chrome-flags="--headless=new --incognito" --output=json --output-path=./qa/evidence/lh-phase3-invalid-mobile.json
  */
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
-const HOTEL_CODE = __ENV.PHASE3_HOTEL_CODE || 'HTLGRA0001';
-const TABLE_CODE = __ENV.PHASE3_TABLE_CODE || 'TBL-01';
-const MENU_ITEM_ID = __ENV.PHASE3_ITEM_ID || 'item-paneer-tikka';
+const HOTEL_CODE = __ENV.PHASE3_HOTEL_CODE || 'a0000000-0000-0000-0000-000000000001';
+const TABLE_CODE = __ENV.PHASE3_TABLE_CODE || 'T01';
+const MENU_ITEM_ID = __ENV.PHASE3_ITEM_ID || 'BEVGRA0001';
 const ENABLE_ORDER_BURST = __ENV.ENABLE_ORDER_BURST === 'true';
 
 const http5xxRate = new Rate('http_5xx_errors');
