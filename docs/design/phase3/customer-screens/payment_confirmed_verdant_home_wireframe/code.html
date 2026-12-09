@@ -1,0 +1,115 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment Confirmed — Verdant Home (Wireframe)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2F312F',
+        'on-primary': '#FFFFFF',
+        'surface': '#F8FAF5',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F2F4EF',
+        'surface-container': '#ECEFEA',
+        'on-surface': '#191C1A',
+        'on-surface-variant': '#525754',
+        'outline': '#707972',
+        'outline-variant': '#BFC9C0',
+      },
+      borderRadius: { 'sm': '4px', 'DEFAULT': '8px', 'md': '12px', 'lg': '16px', 'full': '9999px' },
+      spacing: { 'gutter-xs': '4px', 'gutter-sm': '8px', 'gutter-md': '16px', 'gutter-lg': '24px' },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+    },
+  },
+};
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="relative w-full min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Mobile Top Bar (Wireframe) -->
+    <header class="shrink-0 flex items-center justify-between gap-gutter-sm border-b border-outline-variant bg-surface-container-low px-gutter-md py-2.5">
+      <div class="flex min-w-0 flex-col">
+        <span data-design-text-token="title-md" class="truncate font-title text-title-md text-on-surface leading-tight">Verdant Home</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant leading-tight">Table 04 · WIREFRAME</span>
+      </div>
+      <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-on-surface">
+        <span class="material-symbols-outlined text-body-sm" aria-hidden="true">verified</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Paid</span>
+      </span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 bg-surface p-gutter-md flex flex-col gap-gutter-md">
+      <!-- Celebration Hero Card (Wireframe) -->
+      <section aria-label="Payment celebration" class="rounded-md border border-outline-variant bg-surface-container-lowest px-gutter-md py-6 flex flex-col items-center text-center gap-3">
+        <div class="inline-flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-outline bg-surface-container">
+          <span class="material-symbols-outlined text-headline-lg text-on-surface" aria-hidden="true">check</span>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Payment Confirmed!</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Thank you for dining with us.</p>
+        </div>
+
+        <div class="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-low px-3.5 py-1.5 text-on-surface">
+          <span class="material-symbols-outlined text-body-md" aria-hidden="true">celebration</span>
+          <span data-design-text-token="label-lg" class="font-mono text-label-lg font-semibold tabular-nums">$37.28 Paid</span>
+        </div>
+      </section>
+
+      <!-- Rate Your Experience Card (Wireframe) -->
+      <section aria-label="Rate your experience" class="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md flex flex-col items-center text-center gap-3">
+        <div class="flex flex-col gap-0.5">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Rate Your Experience</h2>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Tap a star to share how we did today</p>
+        </div>
+
+        <div class="flex items-center justify-center gap-2">
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-outline"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span></span>
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-outline"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span></span>
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-outline"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span></span>
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-outline"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span></span>
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-outline"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">star</span></span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-1.5">
+          <span class="rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 font-label text-label-sm text-on-surface-variant">Great Food</span>
+          <span class="rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 font-label text-label-sm text-on-surface-variant">Quick Service</span>
+          <span class="rounded-full border border-outline-variant bg-surface-container-low px-3 py-1 font-label text-label-sm text-on-surface-variant">Warm Ambiance</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Action Bar -->
+    <footer class="shrink-0 border-t border-outline-variant bg-surface-container-low px-gutter-md py-3">
+      <div class="w-full inline-flex items-center justify-center rounded-full bg-primary px-4 py-3 text-on-primary">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Back to Menu</span>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

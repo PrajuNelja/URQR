@@ -1,0 +1,940 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Menu — Verdant Home (Mobile)</title>
+  <script src="https://app-companion-430619.appspot.com/static/cdn/v1/tailwindcss-play.js" data-stitch-cdn-src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#8B5E3C',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#5C3D26',
+        'on-primary-container': '#FAF3E6',
+        'secondary': '#B45309',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FDF1E1',
+        'on-secondary-container': '#5C3D26',
+        'error': '#B91C1C',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+        'success': '#3F6B3A',
+        'on-success': '#FFFFFF',
+        'success-container': '#EEF3E8',
+        'on-success-container': '#284724',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FDF1E1',
+        'on-warning-container': '#5C3D26',
+        'background': '#F5EEE0',
+        'on-background': '#3B2A1E',
+        'surface': '#F5EEE0',
+        'surface-container-lowest': '#FFFDF8',
+        'surface-container-low': '#FAF3E6',
+        'surface-container': '#F4EBDA',
+        'surface-container-high': '#EDE2CE',
+        'surface-container-highest': '#E4D8C3',
+        'on-surface': '#3B2A1E',
+        'surface-variant': '#EFE5D3',
+        'on-surface-variant': '#7A6A5A',
+        'outline': '#7A6A5A',
+        'outline-variant': '#E4D8C3',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://app-companion-430619.appspot.com/static/cdn/fonts/v1/material-symbols-outlined.css" data-stitch-cdn-href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="relative w-full min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Mobile Top Bar -->
+    <header class="shrink-0 flex items-center justify-between gap-gutter-sm border-b border-outline-variant bg-surface-container-low px-gutter-md py-2.5">
+      <div class="flex shrink-0 items-center gap-gutter-sm">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded bg-primary text-on-primary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">eco</span>
+        </span>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface leading-tight">Verdant Home</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant leading-tight">Customer Portal</span>
+        </div>
+      </div>
+      <button id="cart-toggle-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="View cart items" aria-expanded="false" aria-controls="cart-drawer" class="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors duration-state-change cursor-pointer">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_cart</span>
+        <span id="cart-count-badge" data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="absolute -right-1 -top-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 text-on-primary">3</span>
+      </button>
+    </header>
+    <!-- Main Mobile Content -->
+    <main class="flex-1 bg-surface p-gutter-md">
+      <div class="flex flex-col gap-gutter-md">
+        <!-- Search & Category Filter Bar -->
+        <section aria-label="Filter menu items" class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <div class="relative min-w-0 flex-1">
+              <span class="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-title-md text-on-surface-variant" aria-hidden="true">search</span>
+              <input id="menu-search" type="search" placeholder="Search dishes..." aria-label="Search dishes or drinks" class="w-full rounded-full border border-outline-variant bg-surface-container-lowest py-1.5 pl-9 pr-3 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+            </div>
+            <button id="attr-filter-toggle" type="button" aria-expanded="false" aria-controls="attr-filter-panel" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-on-surface transition-colors duration-state-change hover:bg-surface-container-low">
+              <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">filter_alt</span>
+              <span id="attr-trigger-label" data-design-text-token="label-sm" class="font-label text-label-sm">Filters</span>
+              <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" class="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 text-on-primary">
+                <span id="attr-trigger-count" data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">6</span>
+              </span>
+              <span id="attr-filter-chevron" class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">expand_more</span>
+            </button>
+          </div>
+          <!-- Collapsible Filter Checklist Dropdown (Closed by default) -->
+          <div id="attr-filter-panel" class="flex-col rounded-md border border-outline-variant bg-surface-container-lowest shadow-sm hidden">
+            <!-- Panel Header -->
+            <div class="flex items-center justify-between gap-gutter-sm border-b border-outline-variant px-gutter-md py-3">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">checklist</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wide text-on-surface">Dietary &amp; Highlights</span>
+              </div>
+              <div class="flex items-center gap-gutter-sm">
+                <button id="filter-select-all" type="button" class="text-primary hover:underline">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Select All</span>
+                </button>
+                <span class="text-outline-variant" aria-hidden="true">·</span>
+                <button id="filter-clear-all" type="button" class="text-on-surface-variant hover:text-on-surface hover:underline">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm">Clear All</span>
+                </button>
+              </div>
+            </div>
+            <!-- Checklist Options -->
+            <div class="flex flex-col divide-y divide-outline-variant px-gutter-md">
+              <label class="flex cursor-pointer items-center justify-between py-2.5">
+                <span class="flex items-center gap-gutter-sm">
+                  <input type="checkbox" value="veg" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">eco</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Vegetarian</span>
+                </span>
+                <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">3</span>
+                </span>
+              </label>
+              <label class="flex cursor-pointer items-center justify-between py-2.5">
+                <span class="flex items-center gap-gutter-sm">
+                  <input type="checkbox" value="chef-special" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span class="material-symbols-outlined text-title-md text-secondary" aria-hidden="true">local_fire_department</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Chef&#39;s Special</span>
+                </span>
+                <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1</span>
+                </span>
+              </label>
+              <label class="flex cursor-pointer items-center justify-between py-2.5">
+                <span class="flex items-center gap-gutter-sm">
+                  <input type="checkbox" value="gluten-free" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">verified</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Gluten-Free</span>
+                </span>
+                <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1</span>
+                </span>
+              </label>
+              <label class="flex cursor-pointer items-center justify-between py-2.5">
+                <span class="flex items-center gap-gutter-sm">
+                  <input type="checkbox" value="popular" checked class="attr-checkbox h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">star</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Popular</span>
+                </span>
+                <span class="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-surface-container-low px-2 text-on-surface-variant">
+                  <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">1</span>
+                </span>
+              </label>
+            </div>
+            <!-- Panel Footer -->
+            <div class="flex items-center justify-between gap-gutter-sm border-t border-outline-variant px-gutter-md py-3">
+              <span id="attr-filter-summary" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant tabular-nums">4 of 4 filters active (6 items)</span>
+              <button id="apply-attr-filter" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center rounded-full bg-primary px-4 py-2 text-on-primary transition-colors duration-state-change hover:bg-primary-container">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Apply Filter</span>
+              </button>
+            </div>
+          </div>
+          <div role="tablist" aria-label="Menu categories" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button role="tab" aria-selected="true" data-filter="all" type="button" class="filter-tab shrink-0 rounded-full border border-outline-variant px-3.5 py-1.5 bg-surface-container-lowest text-on-surface">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">All (6)</span>
+            </button>
+            <button role="tab" aria-selected="false" data-filter="starters" type="button" class="filter-tab shrink-0 rounded-full border border-outline-variant px-3.5 py-1.5 bg-surface-container-low text-on-surface-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">Starters (2)</span>
+            </button>
+            <button role="tab" aria-selected="false" data-filter="mains" type="button" class="filter-tab shrink-0 rounded-full border border-outline-variant px-3.5 py-1.5 bg-surface-container-low text-on-surface-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">Mains (2)</span>
+            </button>
+            <button role="tab" aria-selected="false" data-filter="drinks" type="button" class="filter-tab shrink-0 rounded-full border border-outline-variant px-3.5 py-1.5 bg-surface-container-low text-on-surface-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">Drinks &amp; Desserts (2)</span>
+            </button>
+          </div>
+        </section>
+        <!-- Menu Catalog Grouped by Category (Single Column Mobile Stack) -->
+        <div id="menu-grid" class="flex flex-col gap-gutter-lg">
+          <!-- Category 1: Starters -->
+          <section data-category="starters" aria-labelledby="cat-starters-heading" class="category-group flex flex-col gap-gutter-sm">
+            
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <article data-category="starters" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+                <div class="flex flex-col gap-2">
+                  <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrBUuJcL8cTTQG7Y6mcWleQDTauL8GXwPD6XXLE83H06Fg4D8h189ybuJtMbxSPB1INs-vEGe1H0JsGWeFrLqZX7CxjeiN5Rhj6u4h5pOAjNFLPDuNOv1daIG-NSuREyFai4skdxG_ONOOGtVWYIpoL-CvAkFiAedFzdAgS6tPEu8U_BWpI17-CjqB_mYpYyLprEl9IK0ZiGnYbyCh7y6UbANytd2y6jCEPzN1l6B0GD-efpa2bKbEF6XBKD5Ag-_-2CTEGp0A" alt="Truffle Burrata Bruschetta" class="h-full w-full object-cover">
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Truffle Burrata Bruschetta</h3>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">
+                      Creamy burrata on toasted sourdough with roasted cherry tomatoes and basil oil.
+                    </p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$14.00</span>
+                  <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" aria-label="Add Truffle Burrata Bruschetta to order" class="add-to-order inline-flex items-center justify-center gap-0.5 rounded-full bg-primary px-2.5 py-1 text-on-primary">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Add</span>
+                  </button>
+                </footer>
+              </article>
+              <article data-category="starters" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+                <div class="flex flex-col gap-2">
+                  <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrBRTIxbpqQCeVzRyJHJQk5Qp2BATVsD_8LquITkr8DNYLmaJy0MXt41DudI5V2XOJzE2cwAhbYNbFvvu8RZYfefhLqS_vAeHtL7T_gXCVKw-wZi5IllvbIZPMxxFccsiXsb8JUgDLUKVbzYAPmKDmbi48osF9dPR4u7pf-Z5vEIWA7ww-xFZgSQxPQbp_mpGYDFM1RlpI1fd0qqv7imemhrWNyHjlMYJ-i4jDVeTmdjEORsOD8iyL9b5JL-QxlaiB8G" alt="Crispy Calamari &amp; Aioli" class="h-full w-full object-cover">
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Crispy Calamari &amp; Aioli</h3>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">
+                      Lightly dusted squid rings served with charred lemon and roasted garlic aioli.
+                    </p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$16.00</span>
+                  <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" aria-label="Add Crispy Calamari &amp; Aioli to order" class="add-to-order inline-flex items-center justify-center gap-0.5 rounded-full bg-primary px-2.5 py-1 text-on-primary">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Add</span>
+                  </button>
+                </footer>
+              </article>
+            </div>
+          </section>
+          <!-- Category 2: Mains -->
+          <section data-category="mains" aria-labelledby="cat-mains-heading" class="category-group flex flex-col gap-gutter-sm">
+            
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <article data-category="mains" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+                <div class="flex flex-col gap-2">
+                  <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrC5IKeJw5lzibbY_sdhFl2fR_k1w4_5AD_EHXNmrRj_ZEDMj34r4iREBzxVFiIq5GUhlkPXk6FsV0jgcJKnPbUvDHocPOO_GGd5TWnmSjp-w6gMAwaQjeqV7DPG0ikzuyddrkhF_Rz2rzT1mAKzqlx66xe2ngOflzdVp3P4tW5HRcc136AhCifxrlgVarLy6lXPEidFmcKLCN9YmavCQivHM7Gk2zWd3Xm6OPssZaDvRMKHdIPNrpVO7Uzu" alt="Herb-Roasted Sea Bass" class="h-full w-full object-cover">
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Herb-Roasted Sea Bass</h3>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">
+                      Pan-seared sea bass with charred broccolini, heirloom tomatoes, and saffron butter.
+                    </p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$32.00</span>
+                  <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" aria-label="Add Herb-Roasted Sea Bass to order" class="add-to-order inline-flex items-center justify-center gap-0.5 rounded-full bg-primary px-2.5 py-1 text-on-primary">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Add</span>
+                  </button>
+                </footer>
+              </article>
+              <article data-category="mains" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+                <div class="flex flex-col gap-2">
+                  <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrAEx3CuXLcCYe_fM_MqJvSvsf3VxjnqcSTDYCI3JBUuxuK4ClvSbskGthHE4HN_R0v4QMyvpfG4T_wWwOSC1KesIuqtrlZckbiKXBcShpg0v1GkfdNJKIe3jP7ARyjVbF2zK4HKW5oe5734WldQQTnQNv-zniR8bgS9SXERnmF35-zgN41ECtwYQM9B5z8G1VCpLYO6AMEo5T0pzCxSOi4BDayuhcKVPnweaAAM5hq9-VztDSO_u2pJQNXaXa04Sf4LnYo" alt="Wood-Fired Margherita Pizza" class="h-full w-full object-cover">
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Wood-Fired Margherita Pizza</h3>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">
+                      San Marzano tomato sauce, fresh fior di latte mozzarella, and sweet garden basil.
+                    </p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$21.00</span>
+                  <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" aria-label="Add Wood-Fired Margherita Pizza to order" class="add-to-order inline-flex items-center justify-center gap-0.5 rounded-full bg-primary px-2.5 py-1 text-on-primary">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Add</span>
+                  </button>
+                </footer>
+              </article>
+            </div>
+          </section>
+          <!-- Category 3: Drinks & Desserts -->
+          <section data-category="drinks" aria-labelledby="cat-drinks-heading" class="category-group flex flex-col gap-gutter-sm">
+            
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <article data-category="drinks" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+                <div class="flex flex-col gap-2">
+                  <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrBMhcztkm7sAafux48FCKoWawAze_BbhtTlvOaFhyS5_81dmSwyKsRMlKjSnYThkKo84dQcnUfWrrFe7QEM07GCgzDFdwMaLdDdBdEXm83Vz1RnJy0T67VitpbLZlUSBzbk11g3SpqOBBeym7W-MJaj7TRTDcahgZ1m0qCaLGnT6j0OmdVKwjPYFgS6eW6s_BXl5WQiHU_nz_vznfAJdg_KNt51CYRNH8jyDvATlDIoqEqlyus5mswQNFhH8JxoDGsZxQ" alt="Iced Caramel Espresso" class="h-full w-full object-cover">
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Iced Caramel Espresso</h3>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">
+                      Double-shot artisanal espresso shaken over ice with house-made salted caramel.
+                    </p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$7.50</span>
+                  <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" aria-label="Add Iced Caramel Espresso to order" class="add-to-order inline-flex items-center justify-center gap-0.5 rounded-full bg-primary px-2.5 py-1 text-on-primary">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Add</span>
+                  </button>
+                </footer>
+              </article>
+              <article data-category="drinks" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="menu-item flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+                <div class="flex flex-col gap-2">
+                  <div class="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-md bg-surface-container-low">
+                    <img src="https://lh3.googleusercontent.com/aida/ALJJyrC4Pjqu9jzv6c6q-Zow6xWDN-BRh1wjScO1Z-AZABNdbzVX5DPypVrye5CP_gTMCixgYg4-0-6bqoB7YJmi_ewufHhwbdeEv3OcZ_-ybKnHFmF8VoqSMVqK5XybTRTruyUB1BPpiPLXZiUpZ6JFzMwcpK1BVWnIe5he4kr83Tpd5mKBteKCFMWzZSsbrIWN2c0eVbA6YYu6B-n5nF2ypHX6f98ElpdbNFR6e9-88K1rZA9S2JEnl28aPIUQ2b_PbZBC" alt="Warm Dark Chocolate Tart" class="h-full w-full object-cover">
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Warm Dark Chocolate Tart</h3>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">
+                      70% Valrhona ganache tartlet served with vanilla bean crème fraîche.
+                    </p>
+                  </div>
+                </div>
+                <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$12.00</span>
+                  <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" aria-label="Add Warm Dark Chocolate Tart to order" class="add-to-order inline-flex items-center justify-center gap-0.5 rounded-full bg-primary px-2.5 py-1 text-on-primary">
+                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm">Add</span>
+                  </button>
+                </footer>
+              </article>
+            </div>
+          </section>
+        </div>
+        <!-- Empty State (shown when no items match) -->
+        <div id="empty-filter-state" class="flex-col items-center gap-gutter-sm rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-lg text-center hidden">
+          <span class="material-symbols-outlined text-headline-md text-on-surface-variant" aria-hidden="true">filter_alt_off</span>
+          <div class="flex flex-col gap-gutter-xs">
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">No matching dishes or drinks</h3>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">Try adjusting your search or dietary filters.</p>
+          </div>
+          <button id="reset-all-filters" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 text-on-surface hover:bg-surface-container-low">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Reset filters</span>
+          </button>
+        </div>
+      </div>
+    </main>
+    <!-- Bottom Navigation Footer -->
+    
+    <aside id="cart-drawer" class="hidden absolute inset-0 z-50 flex flex-col justify-end" aria-label="Your order cart" aria-hidden="true">
+      <div id="cart-backdrop" class="absolute inset-0 bg-on-surface/40"></div>
+      <div class="relative z-10 flex max-h-[75%] flex-col rounded-t-xl border-t border-outline-variant bg-surface-container-lowest shadow-lg">
+        <div class="flex items-center justify-between border-b border-outline-variant px-4 py-3">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-title-lg text-primary" aria-hidden="true">shopping_cart</span>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Your Order</h2>
+          </div>
+          <button id="cart-close-btn" type="button" aria-label="Close order cart" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div id="cart-items-list" class="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-3"><div class="flex items-center justify-between gap-3 rounded-md border border-outline-variant bg-surface-container-low/50 px-3 py-2.5"><div class="min-w-0 flex-1"><p class="truncate font-title text-body-sm font-semibold text-on-surface">Truffle Burrata Bruschetta</p><p class="font-mono text-label-sm text-on-surface-variant tabular-nums">$14.00 each</p></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low" aria-label="Decrease quantity of Truffle Burrata Bruschetta"><span class="material-symbols-outlined text-body-md" aria-hidden="true">remove</span></button><span class="w-5 text-center font-mono text-label-md text-on-surface tabular-nums">2</span><button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low" aria-label="Increase quantity of Truffle Burrata Bruschetta"><span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span></button><span class="ml-1 w-14 text-right font-mono text-body-sm font-semibold text-on-surface tabular-nums">$28.00</span></div></div><div class="flex items-center justify-between gap-3 rounded-md border border-outline-variant bg-surface-container-low/50 px-3 py-2.5"><div class="min-w-0 flex-1"><p class="truncate font-title text-body-sm font-semibold text-on-surface">Iced Caramel Espresso</p><p class="font-mono text-label-sm text-on-surface-variant tabular-nums">$7.50 each</p></div><div class="flex items-center gap-2 shrink-0"><button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low" aria-label="Decrease quantity of Iced Caramel Espresso"><span class="material-symbols-outlined text-body-md" aria-hidden="true">remove</span></button><span class="w-5 text-center font-mono text-label-md text-on-surface tabular-nums">1</span><button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low" aria-label="Increase quantity of Iced Caramel Espresso"><span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span></button><span class="ml-1 w-14 text-right font-mono text-body-sm font-semibold text-on-surface tabular-nums">$7.50</span></div></div></div>
+        <div class="border-t border-outline-variant bg-surface-container-low px-4 py-3 flex items-center justify-between gap-3">
+          <div class="flex flex-col">
+            <span class="font-label text-label-sm text-on-surface-variant">Subtotal</span>
+            <span id="cart-subtotal" class="font-mono text-title-md font-semibold text-on-surface tabular-nums">$35.50</span>
+          </div>
+          <button id="cart-checkout-btn" type="button" class="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2.5 text-on-primary disabled:opacity-50">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Place order</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+    <!-- Quick Add Bottom Sheet (opens when + Add is clicked) -->
+    <aside id="quick-add-sheet" class="hidden fixed inset-0 z-50 flex flex-col justify-end" aria-label="Quick add options" aria-hidden="true">
+      <div id="quick-add-backdrop" class="absolute inset-0 bg-on-surface/40"></div>
+      <div class="relative z-10 flex max-h-[85%] flex-col rounded-t-xl border-t border-outline-variant bg-surface-container-lowest shadow-lg">
+        <div class="flex items-center justify-between gap-3 border-b border-outline-variant px-4 py-3">
+          <div class="flex min-w-0 items-center gap-3">
+            <img id="qa-img" src="https://lh3.googleusercontent.com/aida/ALJJyrBUuJcL8cTTQG7Y6mcWleQDTauL8GXwPD6XXLE83H06Fg4D8h189ybuJtMbxSPB1INs-vEGe1H0JsGWeFrLqZX7CxjeiN5Rhj6u4h5pOAjNFLPDuNOv1daIG-NSuREyFai4skdxG_ONOOGtVWYIpoL-CvAkFiAedFzdAgS6tPEu8U_BWpI17-CjqB_mYpYyLprEl9IK0ZiGnYbyCh7y6UbANytd2y6jCEPzN1l6B0GD-efpa2bKbEF6XBKD5Ag-_-2CTEGp0A" alt class="h-12 w-12 shrink-0 rounded-md object-cover border border-outline-variant">
+            <div class="min-w-0">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wide text-primary">Quick Add</span>
+              <h2 id="qa-title" data-design-text-token="title-md" class="truncate font-title text-title-md text-on-surface">Truffle Burrata Bruschetta</h2>
+              <p id="qa-unit-price" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">$14.00</p>
+            </div>
+          </div>
+          <button id="qa-close-btn" type="button" aria-label="Close quick add" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface cursor-pointer">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-4">
+          <!-- Portion Size -->
+          <div class="flex flex-col gap-2">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wide text-on-surface-variant">Portion</span>
+            <div class="grid grid-cols-3 gap-2" role="group" aria-label="Portion size">
+              <button type="button" data-qa-portion="Regular" data-qa-extra="0" class="qa-portion-btn flex flex-col items-start gap-0.5 rounded-md border border-primary bg-primary-container/10 px-3 py-2 text-left cursor-pointer">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Regular</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">Included</span>
+              </button>
+              <button type="button" data-qa-portion="Medium" data-qa-extra="2" class="qa-portion-btn flex flex-col items-start gap-0.5 rounded-md border border-outline-variant bg-surface-container-low px-3 py-2 text-left cursor-pointer">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Medium</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">+$2.00</span>
+              </button>
+              <button type="button" data-qa-portion="Large" data-qa-extra="4" class="qa-portion-btn flex flex-col items-start gap-0.5 rounded-md border border-outline-variant bg-surface-container-low px-3 py-2 text-left cursor-pointer">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Large</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">+$4.00</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Add-ons -->
+          <div class="flex flex-col gap-1.5">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wide text-on-surface-variant">Quick Add-ons</span>
+            <div class="flex flex-col divide-y divide-outline-variant rounded-md border border-outline-variant bg-surface-container-low/40 px-3">
+              <label class="flex cursor-pointer items-center justify-between py-2.5">
+                <span class="flex items-center gap-2">
+                  <input type="checkbox" value="Extra Sauce" data-addon-price="1.5" class="qa-addon-cb h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Extra House Dressing</span>
+                </span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">+$1.50</span>
+              </label>
+              <label class="flex cursor-pointer items-center justify-between py-2.5">
+                <span class="flex items-center gap-2">
+                  <input type="checkbox" value="Herb Garnish" data-addon-price="2.0" class="qa-addon-cb h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary">
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Chef&#39;s Herb Garnish</span>
+                </span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">+$2.00</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="border-t border-outline-variant bg-surface-container-low px-4 py-3 flex items-center justify-between gap-3">
+          <button id="qa-confirm-btn" type="button" class="inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-5 py-2.5 text-on-primary hover:bg-primary-container transition-colors duration-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">add_shopping_cart</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Add to Order</span>
+          </button>
+          <div class="flex flex-col items-end text-right">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">Item Total</span>
+            <span id="qa-total-price" class="font-mono text-title-md font-semibold text-on-surface tabular-nums">$14.00</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <!-- Floating Bottom-Right Hamburger Menu Button & Popover -->
+    <div id="floating-menu-popover" role="menu" aria-label="Quick menu navigation" class="absolute bottom-20 right-4 z-30 w-52 flex-col gap-0.5 rounded-md border border-outline-variant bg-surface-container-lowest p-1.5 shadow-lg hidden">
+      <button type="button" data-quick-filter="all" role="menuitem" class="floating-quick-item flex items-center justify-between rounded px-3 py-2 text-left font-body text-body-md text-on-surface hover:bg-surface-container-low cursor-pointer">
+        <span>All Dishes</span>
+        <span class="font-mono text-label-sm text-on-surface-variant">6</span>
+      </button>
+      <button type="button" data-quick-filter="starters" role="menuitem" class="floating-quick-item flex items-center justify-between rounded px-3 py-2 text-left font-body text-body-md text-on-surface hover:bg-surface-container-low cursor-pointer">
+        <span>Starters</span>
+        <span class="font-mono text-label-sm text-on-surface-variant">2</span>
+      </button>
+      <button type="button" data-quick-filter="mains" role="menuitem" class="floating-quick-item flex items-center justify-between rounded px-3 py-2 text-left font-body text-body-md text-on-surface hover:bg-surface-container-low cursor-pointer">
+        <span>Mains</span>
+        <span class="font-mono text-label-sm text-on-surface-variant">2</span>
+      </button>
+      <button type="button" data-quick-filter="drinks" role="menuitem" class="floating-quick-item flex items-center justify-between rounded px-3 py-2 text-left font-body text-body-md text-on-surface hover:bg-surface-container-low cursor-pointer">
+        <span>Drinks &amp; Desserts</span>
+        <span class="font-mono text-label-sm text-on-surface-variant">2</span>
+      </button>
+    </div>
+    
+  </div>
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll('.filter-tab');
+      var groups = document.querySelectorAll('.category-group');
+      var searchInput = document.getElementById('menu-search');
+      var activeFilter = 'all';
+      var attrToggle = document.getElementById('attr-filter-toggle');
+      var attrPanel = document.getElementById('attr-filter-panel');
+      var attrChevron = document.getElementById('attr-filter-chevron');
+      var attrCheckboxes = document.querySelectorAll('.attr-checkbox');
+      var selectAllBtn = document.getElementById('filter-select-all');
+      var clearAllBtn = document.getElementById('filter-clear-all');
+      var applyAttrBtn = document.getElementById('apply-attr-filter');
+      var attrSummary = document.getElementById('attr-filter-summary');
+      var attrTriggerCount = document.getElementById('attr-trigger-count');
+      var emptyState = document.getElementById('empty-filter-state');
+      var resetAllBtn = document.getElementById('reset-all-filters');
+      function setPanelOpen(open) {
+        if (!attrPanel || !attrToggle) return;
+        attrPanel.classList.toggle('hidden', !open);
+        attrPanel.classList.toggle('flex', open);
+        attrToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (attrChevron) {
+          attrChevron.textContent = open ? 'expand_less' : 'expand_more';
+        }
+      }
+      function getSelectedAttrs() {
+        var selected = [];
+        attrCheckboxes.forEach(function (cb) {
+          if (cb.checked) selected.push(cb.value);
+        });
+        return selected;
+      }
+      function getItemAttr(item) {
+        var badge = item.querySelector('[role="status"]');
+        var label = badge ? badge.textContent.trim().toLowerCase() : '';
+        if (label === 'vegetarian') return 'veg';
+        if (label === "chef's special") return 'chef-special';
+        if (label === 'gluten-free') return 'gluten-free';
+        return 'popular';
+      }
+      function updateAttrSummary(visibleTotal) {
+        var count = getSelectedAttrs().length;
+        if (attrSummary) {
+          attrSummary.textContent = count + ' of 4 filters active (' + visibleTotal + (visibleTotal === 1 ? ' item)' : ' items)');
+        }
+        if (attrTriggerCount) {
+          attrTriggerCount.textContent = String(visibleTotal);
+        }
+      }
+      function applyFilters() {
+        var query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        var selectedAttrs = getSelectedAttrs();
+        var totalVisible = 0;
+        groups.forEach(function (group) {
+          var groupCat = group.getAttribute('data-category');
+          var catMatch = activeFilter === 'all' || groupCat === activeFilter;
+          var visibleCount = 0;
+          group.querySelectorAll('.menu-item').forEach(function (item) {
+            var text = item.textContent.toLowerCase();
+            var searchMatch = !query || text.indexOf(query) !== -1;
+            var attrMatch = selectedAttrs.indexOf(getItemAttr(item)) !== -1;
+            var show = catMatch && searchMatch && attrMatch;
+            item.classList.toggle('hidden', !show);
+            if (show) {
+              visibleCount += 1;
+              totalVisible += 1;
+            }
+          });
+          group.classList.toggle('hidden', visibleCount === 0);
+          var countLabel = group.querySelector('h2 + span');
+          if (countLabel) {
+            countLabel.textContent = visibleCount + (visibleCount === 1 ? ' item' : ' items');
+          }
+        });
+        if (emptyState) {
+          emptyState.classList.toggle('hidden', totalVisible > 0);
+          emptyState.classList.toggle('flex', totalVisible === 0);
+        }
+        updateAttrSummary(totalVisible);
+      }
+      if (attrToggle && attrPanel) {
+        attrToggle.addEventListener('click', function () {
+          var isHidden = attrPanel.classList.contains('hidden');
+          setPanelOpen(isHidden);
+        });
+      }
+      if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', function () {
+          attrCheckboxes.forEach(function (cb) { cb.checked = true; });
+          applyFilters();
+        });
+      }
+      if (clearAllBtn) {
+        clearAllBtn.addEventListener('click', function () {
+          attrCheckboxes.forEach(function (cb) { cb.checked = false; });
+          applyFilters();
+        });
+      }
+      attrCheckboxes.forEach(function (cb) {
+        cb.addEventListener('change', applyFilters);
+      });
+      if (applyAttrBtn) {
+        applyAttrBtn.addEventListener('click', function () {
+          applyFilters();
+          setPanelOpen(false);
+        });
+      }
+      if (resetAllBtn) {
+        resetAllBtn.addEventListener('click', function () {
+          if (searchInput) searchInput.value = '';
+          attrCheckboxes.forEach(function (cb) { cb.checked = true; });
+          activeFilter = 'all';
+          tabs.forEach(function (t) {
+            var isAll = t.getAttribute('data-filter') === 'all';
+            t.setAttribute('aria-selected', isAll ? 'true' : 'false');
+            t.classList.toggle('bg-surface-container-lowest', isAll);
+            t.classList.toggle('text-on-surface', isAll);
+            t.classList.toggle('bg-surface-container-low', !isAll);
+            t.classList.toggle('text-on-surface-variant', !isAll);
+          });
+          applyFilters();
+        });
+      }
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          activeFilter = tab.getAttribute('data-filter');
+          tabs.forEach(function (t) {
+            var isActive = t === tab;
+            t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            t.classList.toggle('bg-surface-container-lowest', isActive);
+            t.classList.toggle('text-on-surface', isActive);
+            t.classList.toggle('bg-surface-container-low', !isActive);
+            t.classList.toggle('text-on-surface-variant', !isActive);
+          });
+          applyFilters();
+        });
+      });
+      if (searchInput) {
+        searchInput.addEventListener('input', applyFilters);
+      }
+      var cartItems = [];
+      var cartToggleBtn = document.getElementById('cart-toggle-btn');
+      var cartCountBadge = document.getElementById('cart-count-badge');
+      var cartDrawer = document.getElementById('cart-drawer');
+      var cartBackdrop = document.getElementById('cart-backdrop');
+      var cartCloseBtn = document.getElementById('cart-close-btn');
+      var cartItemsList = document.getElementById('cart-items-list');
+      var cartSubtotal = document.getElementById('cart-subtotal');
+      var cartCheckoutBtn = document.getElementById('cart-checkout-btn');
+      function setCartOpen(open) {
+        if (!cartDrawer) return;
+        cartDrawer.classList.toggle('hidden', !open);
+        cartDrawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+        if (cartToggleBtn) {
+          cartToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+      }
+      function renderCart() {
+        var totalQty = 0;
+        var subtotal = 0;
+        cartItems.forEach(function (item) {
+          totalQty += item.qty;
+          subtotal += item.price * item.qty;
+        });
+        if (cartCountBadge) {
+          cartCountBadge.textContent = String(totalQty);
+        }
+        if (cartSubtotal) {
+          cartSubtotal.textContent = '$' + subtotal.toFixed(2);
+        }
+        if (cartCheckoutBtn) {
+          cartCheckoutBtn.disabled = cartItems.length === 0;
+        }
+        if (!cartItemsList) return;
+        if (cartItems.length === 0) {
+          cartItemsList.innerHTML = '<p id="cart-empty-msg" class="py-8 text-center font-body text-body-sm text-on-surface-variant">Your cart is empty. Add dishes from the menu to get started.</p>';
+          return;
+        }
+        cartItemsList.innerHTML = '';
+        cartItems.forEach(function (item, idx) {
+          var row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-3 rounded-md border border-outline-variant bg-surface-container-low/50 px-3 py-2.5';
+          var info = document.createElement('div');
+          info.className = 'min-w-0 flex-1';
+          var titleEl = document.createElement('p');
+          titleEl.className = 'truncate font-title text-body-sm font-semibold text-on-surface';
+          titleEl.textContent = item.title;
+          var priceEl = document.createElement('p');
+          priceEl.className = 'font-mono text-label-sm text-on-surface-variant tabular-nums';
+          priceEl.textContent = '$' + item.price.toFixed(2) + ' each';
+          info.appendChild(titleEl);
+          info.appendChild(priceEl);
+          var controls = document.createElement('div');
+          controls.className = 'flex items-center gap-2 shrink-0';
+          var minusBtn = document.createElement('button');
+          minusBtn.type = 'button';
+          minusBtn.className = 'inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low';
+          minusBtn.setAttribute('aria-label', 'Decrease quantity of ' + item.title);
+          minusBtn.innerHTML = '<span class="material-symbols-outlined text-body-md" aria-hidden="true">remove</span>';
+          minusBtn.addEventListener('click', function () {
+            if (cartItems[idx].qty > 1) {
+              cartItems[idx].qty -= 1;
+            } else {
+              cartItems.splice(idx, 1);
+            }
+            renderCart();
+          });
+          var qtyEl = document.createElement('span');
+          qtyEl.className = 'w-5 text-center font-mono text-label-md text-on-surface tabular-nums';
+          qtyEl.textContent = String(item.qty);
+          var plusBtn = document.createElement('button');
+          plusBtn.type = 'button';
+          plusBtn.className = 'inline-flex h-7 w-7 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low';
+          plusBtn.setAttribute('aria-label', 'Increase quantity of ' + item.title);
+          plusBtn.innerHTML = '<span class="material-symbols-outlined text-body-md" aria-hidden="true">add</span>';
+          plusBtn.addEventListener('click', function () {
+            cartItems[idx].qty += 1;
+            renderCart();
+          });
+          var lineTotal = document.createElement('span');
+          lineTotal.className = 'ml-1 w-14 text-right font-mono text-body-sm font-semibold text-on-surface tabular-nums';
+          lineTotal.textContent = '$' + (item.price * item.qty).toFixed(2);
+          controls.appendChild(minusBtn);
+          controls.appendChild(qtyEl);
+          controls.appendChild(plusBtn);
+          controls.appendChild(lineTotal);
+          row.appendChild(info);
+          row.appendChild(controls);
+          cartItemsList.appendChild(row);
+        });
+      }
+      if (cartToggleBtn) {
+        cartToggleBtn.addEventListener('click', function () {
+          var isHidden = cartDrawer && cartDrawer.classList.contains('hidden');
+          setCartOpen(Boolean(isHidden));
+        });
+      }
+      if (cartCloseBtn) {
+        cartCloseBtn.addEventListener('click', function () {
+          setCartOpen(false);
+        });
+      }
+      if (cartBackdrop) {
+        cartBackdrop.addEventListener('click', function () {
+          setCartOpen(false);
+        });
+      }
+      var qaSheet = document.getElementById('quick-add-sheet');
+      var qaBackdrop = document.getElementById('quick-add-backdrop');
+      var qaCloseBtn = document.getElementById('qa-close-btn');
+      var qaImg = document.getElementById('qa-img');
+      var qaTitle = document.getElementById('qa-title');
+      var qaUnitPrice = document.getElementById('qa-unit-price');
+      var qaQtyVal = document.getElementById('qa-qty-val');
+      var qaQtyMinus = document.getElementById('qa-qty-minus');
+      var qaQtyPlus = document.getElementById('qa-qty-plus');
+      var qaTotalPrice = document.getElementById('qa-total-price');
+      var qaConfirmBtn = document.getElementById('qa-confirm-btn');
+      var qaPresetBtns = document.querySelectorAll('.qa-preset-btn');
+      var qaPortionBtns = document.querySelectorAll('.qa-portion-btn');
+      var qaAddonCbs = document.querySelectorAll('.qa-addon-cb');
+      var qaState = { title: '', basePrice: 0, qty: 1, portion: 'Regular', portionExtra: 0 };
+
+      function updateQuickAddTotal() {
+        var addonSum = 0;
+        qaAddonCbs.forEach(function (cb) {
+          if (cb.checked) addonSum += parseFloat(cb.getAttribute('data-addon-price') || '0');
+        });
+        var unitTotal = qaState.basePrice + qaState.portionExtra + addonSum;
+        var lineTotal = unitTotal * qaState.qty;
+        if (qaQtyVal) qaQtyVal.textContent = String(qaState.qty);
+        if (qaTotalPrice) qaTotalPrice.textContent = '$' + lineTotal.toFixed(2);
+        qaPresetBtns.forEach(function (btn) {
+          var preset = parseInt(btn.getAttribute('data-qa-preset') || '1', 10);
+          var isSelected = preset === qaState.qty;
+          btn.classList.toggle('bg-primary', isSelected);
+          btn.classList.toggle('text-on-primary', isSelected);
+          btn.classList.toggle('border-primary', isSelected);
+          btn.classList.toggle('bg-surface-container-low', !isSelected);
+          btn.classList.toggle('text-on-surface', !isSelected);
+          btn.classList.toggle('border-outline-variant', !isSelected);
+        });
+      }
+
+      function setQuickAddOpen(open) {
+        if (!qaSheet) return;
+        qaSheet.classList.toggle('hidden', !open);
+        qaSheet.setAttribute('aria-hidden', open ? 'false' : 'true');
+      }
+
+      function openQuickAddForCard(card) {
+        var titleNode = card.querySelector('h3');
+        var priceNode = card.querySelector('footer span.font-mono');
+        var imgNode = card.querySelector('img');
+        qaState.title = titleNode ? titleNode.textContent.trim() : 'Menu Item';
+        var priceText = priceNode ? priceNode.textContent.replace(/[^0-9.]/g, '') : '0';
+        qaState.basePrice = parseFloat(priceText) || 0;
+        qaState.qty = 1;
+        qaState.portion = 'Regular';
+        qaState.portionExtra = 0;
+        if (qaImg && imgNode) {
+          qaImg.src = imgNode.getAttribute('src') || '';
+          qaImg.alt = qaState.title;
+        }
+        if (qaTitle) qaTitle.textContent = qaState.title;
+        if (qaUnitPrice) qaUnitPrice.textContent = '$' + qaState.basePrice.toFixed(2);
+        qaPortionBtns.forEach(function (btn) {
+          var isReg = btn.getAttribute('data-qa-portion') === 'Regular';
+          btn.classList.toggle('border-primary', isReg);
+          btn.classList.toggle('bg-primary-container/10', isReg);
+          btn.classList.toggle('border-outline-variant', !isReg);
+          btn.classList.toggle('bg-surface-container-low', !isReg);
+        });
+        qaAddonCbs.forEach(function (cb) { cb.checked = false; });
+        updateQuickAddTotal();
+        setQuickAddOpen(true);
+      }
+
+      document.querySelectorAll('.add-to-order').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var card = btn.closest('.menu-item');
+          if (card) openQuickAddForCard(card);
+        });
+      });
+
+      if (qaCloseBtn) qaCloseBtn.addEventListener('click', function () { setQuickAddOpen(false); });
+      if (qaBackdrop) qaBackdrop.addEventListener('click', function () { setQuickAddOpen(false); });
+      if (qaQtyMinus) {
+        qaQtyMinus.addEventListener('click', function () {
+          if (qaState.qty > 1) { qaState.qty -= 1; updateQuickAddTotal(); }
+        });
+      }
+      if (qaQtyPlus) {
+        qaQtyPlus.addEventListener('click', function () {
+          qaState.qty += 1; updateQuickAddTotal();
+        });
+      }
+      qaPresetBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          qaState.qty = parseInt(btn.getAttribute('data-qa-preset') || '1', 10);
+          updateQuickAddTotal();
+        });
+      });
+      qaPortionBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          qaState.portion = btn.getAttribute('data-qa-portion') || 'Regular';
+          qaState.portionExtra = parseFloat(btn.getAttribute('data-qa-extra') || '0');
+          qaPortionBtns.forEach(function (b) {
+            var active = b === btn;
+            b.classList.toggle('border-primary', active);
+            b.classList.toggle('bg-primary-container/10', active);
+            b.classList.toggle('border-outline-variant', !active);
+            b.classList.toggle('bg-surface-container-low', !active);
+          });
+          updateQuickAddTotal();
+        });
+      });
+      qaAddonCbs.forEach(function (cb) {
+        cb.addEventListener('change', updateQuickAddTotal);
+      });
+      if (qaConfirmBtn) {
+        qaConfirmBtn.addEventListener('click', function () {
+          var addonNames = [];
+          var addonSum = 0;
+          qaAddonCbs.forEach(function (cb) {
+            if (cb.checked) {
+              addonNames.push(cb.value);
+              addonSum += parseFloat(cb.getAttribute('data-addon-price') || '0');
+            }
+          });
+          var suffixParts = [];
+          if (qaState.portion !== 'Regular') suffixParts.push(qaState.portion);
+          if (addonNames.length) suffixParts.push(addonNames.join(', '));
+          var displayTitle = suffixParts.length ? qaState.title + ' (' + suffixParts.join(' · ') + ')' : qaState.title;
+          var unitPrice = qaState.basePrice + qaState.portionExtra + addonSum;
+          var existing = null;
+          for (var i = 0; i < cartItems.length; i += 1) {
+            if (cartItems[i].title === displayTitle) { existing = cartItems[i]; break; }
+          }
+          if (existing) {
+            existing.qty += qaState.qty;
+          } else {
+            cartItems.push({ title: displayTitle, price: unitPrice, qty: qaState.qty });
+          }
+          renderCart();
+          setQuickAddOpen(false);
+        });
+      }
+      var bottomNavItems = document.querySelectorAll('.bottom-nav-item');
+      bottomNavItems.forEach(function (item) {
+        item.addEventListener('click', function () {
+          bottomNavItems.forEach(function (nav) {
+            var isActive = nav === item;
+            nav.setAttribute('aria-current', isActive ? 'page' : 'false');
+            nav.classList.toggle('text-primary', isActive);
+            nav.classList.toggle('text-on-surface-variant', !isActive);
+            var indicator = nav.querySelector('.nav-indicator');
+            if (indicator) {
+              indicator.classList.toggle('bg-primary', isActive);
+              indicator.classList.toggle('bg-transparent', !isActive);
+            }
+          });
+          if (item.getAttribute('data-nav') === 'search' && searchInput) {
+            searchInput.focus();
+          }
+        });
+      });
+      var floatingMenuBtn = document.getElementById('floating-menu-btn');
+      var floatingMenuPopover = document.getElementById('floating-menu-popover');
+      var floatingMenuIcon = document.getElementById('floating-menu-icon');
+      function setFloatingMenuOpen(open) {
+        if (!floatingMenuPopover || !floatingMenuBtn) return;
+        floatingMenuPopover.classList.toggle('hidden', !open);
+        floatingMenuPopover.classList.toggle('flex', open);
+        floatingMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (floatingMenuIcon) {
+          floatingMenuIcon.textContent = open ? 'close' : 'menu';
+        }
+      }
+      if (floatingMenuBtn) {
+        floatingMenuBtn.addEventListener('click', function () {
+          var isHidden = floatingMenuPopover && floatingMenuPopover.classList.contains('hidden');
+          setFloatingMenuOpen(Boolean(isHidden));
+        });
+      }
+      document.querySelectorAll('.floating-quick-item').forEach(function (item) {
+        item.addEventListener('click', function () {
+          var filterVal = item.getAttribute('data-quick-filter');
+          tabs.forEach(function (t) {
+            if (t.getAttribute('data-filter') === filterVal) {
+              t.click();
+            }
+          });
+          setFloatingMenuOpen(false);
+        });
+      });
+    })();
+  </script>
+
+</body></html>

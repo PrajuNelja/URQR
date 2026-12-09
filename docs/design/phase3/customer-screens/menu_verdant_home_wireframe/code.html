@@ -1,0 +1,198 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Menu — Verdant Home (Wireframe)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2F312F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#414845',
+        'on-primary-container': '#F1F1EE',
+        'secondary': '#525754',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#E6E9E4',
+        'on-secondary-container': '#191C1A',
+        'success': '#2F312F',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6E9E4',
+        'on-success-container': '#191C1A',
+        'background': '#F8FAF5',
+        'surface': '#F8FAF5',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F2F4EF',
+        'surface-container': '#ECEFEA',
+        'surface-container-high': '#E6E9E4',
+        'surface-container-highest': '#E1E3DE',
+        'on-surface': '#191C1A',
+        'on-surface-variant': '#525754',
+        'outline': '#707972',
+        'outline-variant': '#BFC9C0',
+      },
+      borderRadius: { 'sm': '4px', 'DEFAULT': '8px', 'md': '12px', 'lg': '16px', 'full': '9999px' },
+      spacing: { 'gutter-xs': '4px', 'gutter-sm': '8px', 'gutter-md': '16px', 'gutter-lg': '24px' },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'title-md': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+    },
+  },
+};
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="relative w-full min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Mobile Top Bar (Wireframe) -->
+    <header class="shrink-0 flex items-center justify-between gap-gutter-sm border-b border-outline-variant bg-surface-container-low px-gutter-md py-2.5">
+      <div class="flex shrink-0 items-center gap-gutter-sm">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded border border-dashed border-outline bg-surface-container text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">eco</span>
+        </span>
+        <div class="flex flex-col">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface leading-tight">Verdant Home</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant leading-tight">WIREFRAME · MENU</span>
+        </div>
+      </div>
+      <div class="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">shopping_cart</span>
+        <span class="absolute -right-1 -top-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1 font-mono text-mono-sm text-on-primary">3</span>
+      </div>
+    </header>
+
+    <!-- Main Mobile Content -->
+    <main class="flex-1 bg-surface p-gutter-md flex flex-col gap-gutter-md">
+      <!-- Search & Filters -->
+      <section aria-label="Filter menu items" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="relative min-w-0 flex-1 flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-on-surface-variant">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md">Search dishes...</span>
+          </div>
+          <div class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-on-surface">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">filter_alt</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Filters</span>
+            <span class="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 font-mono text-mono-sm text-on-primary">6</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <span class="shrink-0 rounded-full border border-primary bg-primary px-3.5 py-1.5 font-label text-label-sm text-on-primary">All (6)</span>
+          <span class="shrink-0 rounded-full border border-outline-variant bg-surface-container-low px-3.5 py-1.5 font-label text-label-sm text-on-surface-variant">Starters (2)</span>
+          <span class="shrink-0 rounded-full border border-outline-variant bg-surface-container-low px-3.5 py-1.5 font-label text-label-sm text-on-surface-variant">Mains (2)</span>
+          <span class="shrink-0 rounded-full border border-outline-variant bg-surface-container-low px-3.5 py-1.5 font-label text-label-sm text-on-surface-variant">Drinks (2)</span>
+        </div>
+      </section>
+
+      <!-- 2-Column Dish Grid (Wireframe) -->
+      <section aria-label="Menu catalog" class="grid grid-cols-2 gap-gutter-sm">
+        <!-- Card 1 -->
+        <article class="flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+          <div class="flex flex-col gap-2">
+            <div class="h-24 w-full rounded-md border border-dashed border-outline bg-surface-container flex items-center justify-center text-on-surface-variant">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">image</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Truffle Burrata Bruschetta</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">Creamy burrata on toasted sourdough with basil oil.</p>
+            </div>
+          </div>
+          <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$14.00</span>
+            <span class="inline-flex items-center gap-0.5 rounded-full bg-primary px-2.5 py-1 font-label text-label-sm text-on-primary">+ Add</span>
+          </footer>
+        </article>
+
+        <!-- Card 2 -->
+        <article class="flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+          <div class="flex flex-col gap-2">
+            <div class="h-24 w-full rounded-md border border-dashed border-outline bg-surface-container flex items-center justify-center text-on-surface-variant">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">image</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Crispy Calamari &amp; Aioli</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">Lightly dusted squid rings with roasted garlic aioli.</p>
+            </div>
+          </div>
+          <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$16.00</span>
+            <span class="inline-flex items-center gap-0.5 rounded-full bg-primary px-2.5 py-1 font-label text-label-sm text-on-primary">+ Add</span>
+          </footer>
+        </article>
+
+        <!-- Card 3 -->
+        <article class="flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+          <div class="flex flex-col gap-2">
+            <div class="h-24 w-full rounded-md border border-dashed border-outline bg-surface-container flex items-center justify-center text-on-surface-variant">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">image</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Herb-Roasted Sea Bass</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">Pan-seared sea bass with broccolini and saffron butter.</p>
+            </div>
+          </div>
+          <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$32.00</span>
+            <span class="inline-flex items-center gap-0.5 rounded-full bg-primary px-2.5 py-1 font-label text-label-sm text-on-primary">+ Add</span>
+          </footer>
+        </article>
+
+        <!-- Card 4 -->
+        <article class="flex flex-col justify-between gap-2 rounded-md border border-outline-variant bg-surface-container-lowest p-2.5">
+          <div class="flex flex-col gap-2">
+            <div class="h-24 w-full rounded-md border border-dashed border-outline bg-surface-container flex items-center justify-center text-on-surface-variant">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">image</span>
+            </div>
+            <div class="flex flex-col gap-1">
+              <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold leading-tight text-on-surface">Iced Caramel Espresso</h3>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant line-clamp-2">Double espresso over ice with house-made caramel.</p>
+            </div>
+          </div>
+          <footer class="flex items-center justify-between gap-1 border-t border-outline-variant pt-2">
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$7.50</span>
+            <span class="inline-flex items-center gap-0.5 rounded-full bg-primary px-2.5 py-1 font-label text-label-sm text-on-primary">+ Add</span>
+          </footer>
+        </article>
+      </section>
+
+      <!-- Quick Add Sheet Wireframe Preview -->
+      <section aria-label="Quick add sheet wireframe" class="rounded-md border border-dashed border-outline bg-surface-container-lowest p-gutter-md flex flex-col gap-3">
+        <div class="flex items-center justify-between border-b border-outline-variant pb-2">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Quick Add · Dish Option</span>
+          <span class="font-mono text-mono-sm text-on-surface-variant">PORTION &amp; ADD-ONS</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <span class="rounded border border-primary bg-primary px-2 py-1.5 text-center font-label text-label-sm text-on-primary">Regular</span>
+          <span class="rounded border border-outline-variant bg-surface-container-low px-2 py-1.5 text-center font-label text-label-sm text-on-surface-variant">Medium</span>
+          <span class="rounded border border-outline-variant bg-surface-container-low px-2 py-1.5 text-center font-label text-label-sm text-on-surface-variant">Large</span>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface">Item Total: $14.00</span>
+          <span class="rounded-full bg-primary px-4 py-2 font-label text-label-sm text-on-primary">Add to Order</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

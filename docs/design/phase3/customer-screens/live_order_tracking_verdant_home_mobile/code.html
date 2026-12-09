@@ -1,0 +1,346 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Order Tracking — Verdant Home (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#8B5E3C',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#5C3D26',
+        'on-primary-container': '#FAF3E6',
+        'secondary': '#B45309',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FDF1E1',
+        'on-secondary-container': '#5C3D26',
+        'error': '#B91C1C',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+        'success': '#3F6B3A',
+        'on-success': '#FFFFFF',
+        'success-container': '#EEF3E8',
+        'on-success-container': '#284724',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FDF1E1',
+        'on-warning-container': '#5C3D26',
+        'background': '#F5EEE0',
+        'on-background': '#3B2A1E',
+        'surface': '#F5EEE0',
+        'surface-container-lowest': '#FFFDF8',
+        'surface-container-low': '#FAF3E6',
+        'surface-container': '#F4EBDA',
+        'surface-container-high': '#EDE2CE',
+        'surface-container-highest': '#E4D8C3',
+        'on-surface': '#3B2A1E',
+        'surface-variant': '#EFE5D3',
+        'on-surface-variant': '#7A6A5A',
+        'outline': '#7A6A5A',
+        'outline-variant': '#E4D8C3',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="relative w-full min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Mobile Top Bar -->
+    <header class="shrink-0 flex items-center justify-between gap-gutter-sm border-b border-outline-variant bg-surface-container-low px-gutter-md py-2.5">
+      <div class="flex min-w-0 items-center gap-gutter-sm">
+        <a href="../verdant-home-mobile-menu/VerdantHomeMobileMenu.html" aria-label="Back to menu" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        </a>
+        <div class="flex min-w-0 flex-col">
+          <span data-design-text-token="title-md" class="truncate font-title text-title-md text-on-surface leading-tight">Order Tracking</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant leading-tight">Table 04 </span>
+        </div>
+      </div>
+      <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 py-1">
+        <span class="relative flex h-2 w-2" aria-hidden="true">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
+        </span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Live</span>
+      </span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 bg-surface p-gutter-md flex flex-col gap-gutter-md">
+      <!-- Live Status Banner Card -->
+      <section aria-label="Current order status" class="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-variant tabular-nums">ORDER #ORD-4129</span>
+            <h1 id="tracking-stage-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Preparing in Kitchen</h1>
+          </div>
+          
+        </div>
+
+        
+      </section>
+
+      <!-- Live Kitchen Progress Timeline -->
+      
+
+      <!-- Individual Item Live Tracking -->
+      <section aria-label="Live tracking per item" class="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Item Live Tracking</h2>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">3 items</span>
+        </div>
+
+        <div id="item-tracking-list" class="flex flex-col gap-3">
+          <!-- Item 1: Truffle Burrata Bruschetta -->
+          <article data-item-idx="0" class="rounded-md border border-outline-variant bg-surface-container-low/50 p-3 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2.5">
+              <div class="flex min-w-0 items-center gap-2.5">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBUuJcL8cTTQG7Y6mcWleQDTauL8GXwPD6XXLE83H06Fg4D8h189ybuJtMbxSPB1INs-vEGe1H0JsGWeFrLqZX7CxjeiN5Rhj6u4h5pOAjNFLPDuNOv1daIG-NSuREyFai4skdxG_ONOOGtVWYIpoL-CvAkFiAedFzdAgS6tPEu8U_BWpI17-CjqB_mYpYyLprEl9IK0ZiGnYbyCh7y6UbANytd2y6jCEPzN1l6B0GD-efpa2bKbEF6XBKD5Ag-_-2CTEGp0A" alt="Truffle Burrata Bruschetta" class="h-10 w-10 shrink-0 rounded object-cover border border-outline-variant">
+                <h3 data-design-text-token="body-md" class="truncate font-title text-body-md font-semibold text-on-surface">Truffle Burrata Bruschetta</h3>
+              </div>
+              <span class="inline-flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded bg-surface-container-highest px-1.5 font-mono text-[11px] font-medium text-on-surface tabular-nums">2×</span>
+            </div>
+
+            <!-- 4-step item progress -->
+            <div class="flex flex-col gap-1">
+              <div class="grid grid-cols-4 gap-1" aria-hidden="true">
+                <span class="item-bar h-1.5 rounded-full bg-primary"></span>
+                <span class="item-bar h-1.5 rounded-full bg-primary"></span>
+                <span class="item-bar h-1.5 rounded-full bg-primary"></span>
+                <span class="item-bar h-1.5 rounded-full bg-outline-variant/60"></span>
+              </div>
+              <div class="grid grid-cols-4 gap-1 text-[10px] font-label text-on-surface-variant">
+                <span class="inline-flex items-center gap-0.5 text-on-surface">
+                  <span class="material-symbols-outlined text-[12px] text-primary" aria-hidden="true">receipt_long</span>
+                  <span>Placed</span>
+                </span>
+                <span class="inline-flex items-center justify-center gap-0.5 text-on-surface">
+                  <span class="material-symbols-outlined text-[12px] text-primary" aria-hidden="true">schedule</span>
+                  <span>Queued</span>
+                </span>
+                <span class="inline-flex items-center justify-center gap-0.5 font-semibold text-primary">
+                  <span class="material-symbols-outlined text-[12px]" aria-hidden="true">skillet</span>
+                  <span>Preparing</span>
+                </span>
+                <span class="inline-flex items-center justify-end gap-0.5">
+                  <span class="material-symbols-outlined text-[12px]" aria-hidden="true">room_service</span>
+                  <span>Served</span>
+                </span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Item 2: Iced Caramel Espresso -->
+          <article data-item-idx="1" class="rounded-md border border-outline-variant bg-surface-container-low/50 p-3 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2.5">
+              <div class="flex min-w-0 items-center gap-2.5">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrBMhcztkm7sAafux48FCKoWawAze_BbhtTlvOaFhyS5_81dmSwyKsRMlKjSnYThkKo84dQcnUfWrrFe7QEM07GCgzDFdwMaLdDdBdEXm83Vz1RnJy0T67VitpbLZlUSBzbk11g3SpqOBBeym7W-MJaj7TRTDcahgZ1m0qCaLGnT6j0OmdVKwjPYFgS6eW6s_BXl5WQiHU_nz_vznfAJdg_KNt51CYRNH8jyDvATlDIoqEqlyus5mswQNFhH8JxoDGsZxQ" alt="Iced Caramel Espresso" class="h-10 w-10 shrink-0 rounded object-cover border border-outline-variant">
+                <h3 data-design-text-token="body-md" class="truncate font-title text-body-md font-semibold text-on-surface">Iced Caramel Espresso</h3>
+              </div>
+              <span class="inline-flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded bg-surface-container-highest px-1.5 font-mono text-[11px] font-medium text-on-surface tabular-nums">1×</span>
+            </div>
+
+            <!-- 4-step item progress -->
+            <div class="flex flex-col gap-1">
+              <div class="grid grid-cols-4 gap-1" aria-hidden="true">
+                <span class="item-bar h-1.5 rounded-full bg-primary"></span>
+                <span class="item-bar h-1.5 rounded-full bg-primary"></span>
+                <span class="item-bar h-1.5 rounded-full bg-primary"></span>
+                <span class="item-bar h-1.5 rounded-full bg-outline-variant/60"></span>
+              </div>
+              <div class="grid grid-cols-4 gap-1 text-[10px] font-label text-on-surface-variant">
+                <span class="inline-flex items-center gap-0.5 text-on-surface">
+                  <span class="material-symbols-outlined text-[12px] text-primary" aria-hidden="true">receipt_long</span>
+                  <span>Placed</span>
+                </span>
+                <span class="inline-flex items-center justify-center gap-0.5 text-on-surface">
+                  <span class="material-symbols-outlined text-[12px] text-primary" aria-hidden="true">schedule</span>
+                  <span>Queued</span>
+                </span>
+                <span class="inline-flex items-center justify-center gap-0.5 font-semibold text-primary">
+                  <span class="material-symbols-outlined text-[12px]" aria-hidden="true">skillet</span>
+                  <span>Preparing</span>
+                </span>
+                <span class="inline-flex items-center justify-end gap-0.5">
+                  <span class="material-symbols-outlined text-[12px]" aria-hidden="true">room_service</span>
+                  <span>Served</span>
+                </span>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Compact Pre-Payment Totals -->
+        
+      </section>
+    </main>
+
+    <!-- Bottom Pre-Payment Action Bar -->
+    <footer class="shrink-0 border-t border-outline-variant bg-surface-container-low px-gutter-md py-3 flex flex-col gap-2">
+      <a href="../verdant-home-mobile-menu/VerdantHomeMobileMenu.html" class="w-full inline-flex items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2.5 text-on-surface hover:bg-surface-container transition-colors duration-state-change">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Add Items</span>
+      </a>
+      <button id="proceed-pay-btn" type="button" class="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-2.5 text-on-primary hover:bg-primary-container transition-colors duration-state-change cursor-pointer">
+        
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Proceed to Pay - $39.05</span>
+      </button>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var stages = [
+        { title: 'Order Received', eta: '~12 min' },
+        { title: 'Preparing in Kitchen', eta: '~8 min' },
+        { title: 'Plating & Quality Check', eta: '~3 min' },
+        { title: 'Served to Table 04', eta: 'Ready now' }
+      ];
+      var itemStages = [
+        [
+          { step: 1, pill: 'Queued', station: 'Hot Kitchen · ~10 min', active: false },
+          { step: 2, pill: 'Preparing', station: 'Hot Kitchen · ~6 min', active: true },
+          { step: 3, pill: 'Plating', station: 'Hot Kitchen · ~2 min', active: true },
+          { step: 4, pill: 'Served', station: 'Delivered to Table 04', active: false }
+        ],
+        [
+          { step: 2, pill: 'Preparing', station: 'Espresso Bar · ~3 min', active: true },
+          { step: 3, pill: 'Ready', station: 'Espresso Bar · Ready at pass', active: false },
+          { step: 4, pill: 'Served', station: 'Delivered to Table 04', active: false },
+          { step: 4, pill: 'Served', station: 'Delivered to Table 04', active: false }
+        ]
+      ];
+      var currentStage = 1;
+      var stageTitleEl = document.getElementById('tracking-stage-title');
+      var etaEl = document.getElementById('tracking-eta');
+      var advanceBtn = document.getElementById('advance-stage-btn');
+      var stepItems = document.querySelectorAll('#tracking-steps > li');
+      var itemCards = document.querySelectorAll('#item-tracking-list > article');
+
+      function renderStage(idx) {
+        if (stageTitleEl) stageTitleEl.textContent = stages[idx].title;
+        if (etaEl) etaEl.textContent = stages[idx].eta;
+        stepItems.forEach(function (li, i) {
+          var line = li.querySelector('span.w-0\\.5');
+          var badge = li.querySelector('span.h-6.w-6');
+          var heading = li.querySelector('[data-design-text-token="label-lg"]');
+          if (line) {
+            line.classList.toggle('bg-primary', i < idx);
+            line.classList.toggle('bg-outline-variant', i >= idx);
+          }
+          if (badge) {
+            if (i < idx) {
+              badge.className = 'relative z-10 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary';
+              badge.innerHTML = '<span class="material-symbols-outlined text-body-md" aria-hidden="true">check</span>';
+            } else if (i === idx) {
+              badge.className = 'relative z-10 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-surface-container-lowest';
+              badge.innerHTML = '<span class="relative flex h-2.5 w-2.5" aria-hidden="true"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary"></span></span>';
+            } else {
+              var icons = ['receipt_long', 'skillet', 'restaurant', 'room_service'];
+              badge.className = 'relative z-10 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-outline-variant bg-surface-container-low text-on-surface-variant';
+              badge.innerHTML = '<span class="material-symbols-outlined text-body-sm" aria-hidden="true">' + icons[i] + '</span>';
+            }
+          }
+          if (heading) {
+            heading.classList.toggle('text-primary', i === idx);
+            heading.classList.toggle('font-semibold', i === idx);
+            heading.classList.toggle('text-on-surface', i < idx);
+            heading.classList.toggle('text-on-surface-variant', i > idx);
+          }
+        });
+
+        itemCards.forEach(function (card, itemIdx) {
+          var cfg = (itemStages[itemIdx] || [])[idx];
+          if (!cfg) return;
+          var stationEl = card.querySelector('.item-station');
+          var pillEl = card.querySelector('.item-status-pill');
+          var bars = card.querySelectorAll('.item-bar');
+          if (stationEl) stationEl.textContent = cfg.station;
+          if (pillEl) {
+            if (cfg.active) {
+              pillEl.className = 'item-status-pill inline-flex items-center gap-1 rounded-full bg-success-container px-2 py-0.5 text-on-success-container';
+              pillEl.innerHTML = '<span class="relative flex h-1.5 w-1.5" aria-hidden="true"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span><span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-primary"></span></span><span class="font-label text-[11px] font-medium leading-none">' + cfg.pill + '</span>';
+            } else if (cfg.step >= 3) {
+              pillEl.className = 'item-status-pill inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-on-primary';
+              pillEl.innerHTML = '<span class="material-symbols-outlined text-[12px]" aria-hidden="true">check_circle</span><span class="font-label text-[11px] font-medium leading-none">' + cfg.pill + '</span>';
+            } else {
+              pillEl.className = 'item-status-pill inline-flex items-center gap-1 rounded-full bg-surface-container-high px-2 py-0.5 text-on-surface-variant';
+              pillEl.innerHTML = '<span class="font-label text-[11px] font-medium leading-none">' + cfg.pill + '</span>';
+            }
+          }
+          bars.forEach(function (bar, bIdx) {
+            bar.classList.toggle('bg-primary', bIdx < cfg.step);
+            bar.classList.toggle('bg-outline-variant/60', bIdx >= cfg.step);
+          });
+        });
+      }
+
+      if (advanceBtn) {
+        advanceBtn.addEventListener('click', function () {
+          currentStage = (currentStage + 1) % stages.length;
+          renderStage(currentStage);
+        });
+      }
+    })();
+  </script>
+
+</body></html>

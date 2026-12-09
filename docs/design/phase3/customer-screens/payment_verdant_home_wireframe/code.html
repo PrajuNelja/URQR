@@ -1,0 +1,152 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment — Verdant Home (Wireframe)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2F312F',
+        'on-primary': '#FFFFFF',
+        'surface': '#F8FAF5',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F2F4EF',
+        'surface-container': '#ECEFEA',
+        'on-surface': '#191C1A',
+        'on-surface-variant': '#525754',
+        'outline': '#707972',
+        'outline-variant': '#BFC9C0',
+      },
+      borderRadius: { 'sm': '4px', 'DEFAULT': '8px', 'md': '12px', 'lg': '16px', 'full': '9999px' },
+      spacing: { 'gutter-xs': '4px', 'gutter-sm': '8px', 'gutter-md': '16px', 'gutter-lg': '24px' },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', fontWeight: '500' }],
+      },
+    },
+  },
+};
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="relative w-full min-h-[884px] flex flex-col bg-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Mobile Top Bar (Wireframe) -->
+    <header class="shrink-0 flex items-center justify-between gap-gutter-sm border-b border-outline-variant bg-surface-container-low px-gutter-md py-2.5">
+      <div class="flex min-w-0 items-center gap-gutter-sm">
+        <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        </span>
+        <div class="flex min-w-0 flex-col">
+          <span data-design-text-token="title-md" class="truncate font-title text-title-md text-on-surface leading-tight">Payment</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant leading-tight">Table 04 · WIREFRAME</span>
+        </div>
+      </div>
+      <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2.5 py-1">
+        <span class="material-symbols-outlined text-label-sm text-on-surface" aria-hidden="true">lock</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface">Secure</span>
+      </span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 bg-surface p-gutter-md flex flex-col gap-gutter-md">
+      <!-- Tax & Bill Breakdown Card -->
+      <section aria-label="Tax breakdown" class="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md flex flex-col gap-3">
+        <div class="w-full flex items-center justify-between gap-2">
+          <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Bill &amp; Tax Breakdown</h2>
+          <span class="material-symbols-outlined text-title-md text-on-surface-variant rotate-180 shrink-0" aria-hidden="true">expand_more</span>
+        </div>
+
+        <div class="flex flex-col gap-2 text-body-md">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Item Subtotal</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$35.50</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">CGST (2.5%)</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$0.89</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">SGST (2.5%)</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">$0.89</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface font-medium">GST (5%)</span>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface font-medium tabular-nums">$1.78</span>
+          </div>
+        </div>
+
+        <div class="border-t border-outline-variant pt-2.5 flex items-center justify-between">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg font-semibold text-on-surface">Total Payable</span>
+          <span data-design-text-token="title-md" class="font-mono text-title-md font-semibold text-on-surface tabular-nums">$37.28</span>
+        </div>
+      </section>
+
+      <!-- Choose Payment Method -->
+      <section aria-label="Payment methods" class="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-md flex flex-col gap-3">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Choose Payment Method</h2>
+
+        <div class="flex flex-col gap-2.5">
+          <!-- Cash -->
+          <div class="rounded-md p-3 flex items-center justify-between gap-3 border-2 border-primary bg-surface-container-low">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">payments</span>
+              </span>
+              <span data-design-text-token="label-lg" class="font-title text-label-lg font-semibold text-on-surface">Cash</span>
+            </div>
+            <span class="material-symbols-outlined text-headline-md text-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">radio_button_checked</span>
+          </div>
+
+          <!-- UPI -->
+          <div class="rounded-md p-3 flex items-center justify-between gap-3 border border-outline-variant bg-surface-container-low/50">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-dashed border-outline bg-surface-container-lowest text-on-surface-variant">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">qr_code_2</span>
+              </span>
+              <span data-design-text-token="label-lg" class="font-title text-label-lg font-semibold text-on-surface">UPI</span>
+            </div>
+            <span class="material-symbols-outlined text-headline-md text-outline" aria-hidden="true">radio_button_unchecked</span>
+          </div>
+
+          <!-- Card -->
+          <div class="rounded-md p-3 flex items-center justify-between gap-3 border border-outline-variant bg-surface-container-low/50">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-dashed border-outline bg-surface-container-lowest text-on-surface-variant">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">credit_card</span>
+              </span>
+              <span data-design-text-token="label-lg" class="font-title text-label-lg font-semibold text-on-surface">Card</span>
+            </div>
+            <span class="material-symbols-outlined text-headline-md text-outline" aria-hidden="true">radio_button_unchecked</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Payment Action Bar -->
+    <footer class="shrink-0 border-t border-outline-variant bg-surface-container-low px-gutter-md py-3">
+      <div class="w-full inline-flex items-center justify-center rounded-full bg-primary px-4 py-3 text-on-primary">
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Confirm Cash Payment - $37.28</span>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>
