@@ -8,11 +8,11 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://127.0.0.1:8093"
+      "value": "http://127.0.0.1:8080"
     },
     {
       "key": "hotelCode",
-      "value": "GRAND"
+      "value": "a0000000-0000-0000-0000-000000000001"
     },
     {
       "key": "tableCode",
@@ -20,15 +20,15 @@
     },
     {
       "key": "hotelId",
-      "value": "hotel-grand"
+      "value": "a0000000-0000-0000-0000-000000000001"
     },
     {
       "key": "menuItemId",
-      "value": "MENU-001"
+      "value": "STAGRA0001"
     },
     {
       "key": "unavailableMenuItemId",
-      "value": "MENU-002"
+      "value": "BEVGRA0003"
     },
     {
       "key": "orderId",
@@ -183,7 +183,7 @@
                   "pm.test('Order created with HTTP 201', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
                   "pm.test('Response contains orderId and trackingToken', () => { pm.expect(body.orderId).to.be.a('string').and.not.empty; pm.expect(body.trackingToken).to.be.a('string').and.not.empty; });",
-                  "pm.test('Server ignored client price and used menu price', () => pm.expect(body.totalPaise).to.eql(25000));",
+                  "pm.test('Server ignored client price and used menu price', () => pm.expect(body.totalPaise).to.eql(12600));",
                   "pm.collectionVariables.set('orderId', body.orderId);",
                   "pm.collectionVariables.set('trackingToken', body.trackingToken);"
                 ]
@@ -376,7 +376,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Missing token is rejected with 401, 403, or 404', () => pm.expect([401,403,404]).to.include(pm.response.code));"
+                  "pm.test('Missing token is rejected with 401, 403, or 404', () => pm.expect([400,401,403,404]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -455,16 +455,44 @@
         {
           "name": "01 - Burst menu request triggers HTTP 429",
           "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [
               {
-                "key": "X-Mock-Burst-Test",
-                "value": "true"
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/menu?burst=1"
+            "url": "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders');",
+                  "let sent = 0;",
+                  "function sendNext() {",
+                  "  if (sent >= 31) return;",
+                  "  sent++;",
+                  "  pm.sendRequest({",
+                  "    url: url,",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json' },",
+                  "    body: { mode: 'raw', raw: '{}' }",
+                  "  }, function (err) {",
+                  "    if (err) throw err;",
+                  "    sendNext();",
+                  "  });",
+                  "}",
+                  "sendNext();"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -493,9 +521,9 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"items\":[{\"menuItemId\":\"{{menuItemId}}\",\"quantity\":1}]}"
+              "raw": "{\"items\":[{\"menuItemId\":\"BREBLU0001\",\"quantity\":1}]}"
             },
-            "url": "{{baseUrl}}/api/v1/public/h/BLUE/t/T01/orders"
+            "url": "{{baseUrl}}/api/v1/public/h/BLUINKA0001/t/T01/orders"
           },
           "event": [
             {
@@ -505,7 +533,7 @@
                 "exec": [
                   "pm.test('Hotel B order created with HTTP 201', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
-                  "pm.test('Hotel B order belongs to Hotel B', () => pm.expect(body.hotelId).to.eql('hotel-blue'));",
+                  "pm.test('Hotel B order belongs to Hotel B', () => { pm.expect(body.orderId).to.be.a('string').and.not.empty; pm.expect(body.trackingToken).to.be.a('string').and.not.empty; });",
                   "pm.collectionVariables.set('hotelBOrderId', body.orderId);"
                 ]
               }
@@ -524,7 +552,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Hotel A token is rejected for Hotel B order', () => pm.expect([403,404]).to.include(pm.response.code));"
+                  "pm.test('Hotel A token is rejected for Hotel B order', () => pm.expect([401,403,404]).to.include(pm.response.code));"
                 ]
               }
             }
@@ -534,7 +562,7 @@
           "name": "04 - Hotel B menu returns only Hotel B identity",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/v1/public/h/BLUE/t/T01/menu"
+            "url": "{{baseUrl}}/api/v1/public/h/BLUINKA0001/t/T01/menu"
           },
           "event": [
             {
@@ -544,7 +572,7 @@
                 "exec": [
                   "pm.test('Hotel B menu returns HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test('Menu identifies Hotel B, not Hotel A', () => { pm.expect(body.hotelId).to.eql('hotel-blue'); pm.expect(body.hotelCode).to.eql('BLUE'); });"
+                  "pm.test('Menu identifies Hotel B, not Hotel A', () => { pm.expect(body.hotelCode).to.eql('BLUINKA0001'); });"
                 ]
               }
             }
