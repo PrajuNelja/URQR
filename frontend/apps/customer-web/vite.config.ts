@@ -8,6 +8,9 @@ const sharedBackendProxy = {
   "/api/v1": {
     target: "http://localhost:8080",
     changeOrigin: true,
+    headers: {
+      Origin: "http://localhost:4174",
+    },
   },
   "/actuator": {
     target: "http://localhost:8080",
@@ -17,6 +20,9 @@ const sharedBackendProxy = {
     target: "http://localhost:8000",
     ws: true,
     changeOrigin: true,
+    headers: {
+      Origin: "http://localhost:4174",
+    },
   },
 };
 

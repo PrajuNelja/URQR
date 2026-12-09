@@ -121,4 +121,18 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("loads /h/:hotelCode/t/:tableCode/welcome with UUID hotelCode and qr_token", async () => {
+    renderWithQuery([
+      "/h/a0000000-0000-0000-0000-000000000001/t/T01/welcome?qr_token=8f9056fe-ca1c-4b76-9ec3-793bb69bf2cb",
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
+    });
+    expect(useSessionStore.getState().hotelCode).toBe(
+      "a0000000-0000-0000-0000-000000000001",
+    );
+    expect(useSessionStore.getState().tableCode).toBe("T01");
+  });
 });
