@@ -13,13 +13,21 @@ import { CartPage } from "../pages/CartPage";
 import { CustomerMenuPage } from "../pages/CustomerMenuPage";
 import { InvalidQrPage } from "../pages/InvalidQrPage";
 import { OrderTrackingPage } from "../pages/OrderTrackingPage";
+import { PaymentConfirmedPage } from "../pages/PaymentConfirmedPage";
+import { PaymentPage } from "../pages/PaymentPage";
+import { ReceiptPage } from "../pages/ReceiptPage";
+import { WelcomePage } from "../pages/WelcomePage";
 import { useCartStore } from "../stores/cartStore";
 import { isValidQrParam, useSessionStore } from "../stores/sessionStore";
 
 export const CUSTOMER_ROUTES = {
+  WELCOME: "/h/$hotelCode/t/$tableCode/welcome",
   MENU: "/h/$hotelCode/t/$tableCode",
   CART: "/cart",
   ORDER: "/order/$orderId",
+  PAYMENT: "/order/$orderId/payment",
+  CONFIRMED: "/order/$orderId/confirmed",
+  RECEIPT: "/order/$orderId/receipt",
   INVALID_QR: "/invalid-qr",
 } as const;
 
@@ -65,6 +73,49 @@ const indexRoute = createRoute({
   },
 });
 
+function syncTableRouteSession(
+  params: { hotelCode: string; tableCode: string },
+  search: { qr_token?: string },
+) {
+  if (!isValidQrParam(params.hotelCode) || !isValidQrParam(params.tableCode)) {
+    throw redirect({ to: "/invalid-qr" });
+  }
+  useSessionStore.getState().setTableSession({
+    hotelCode: params.hotelCode,
+    tableCode: params.tableCode,
+    qrToken: search.qr_token,
+  });
+  useCartStore
+    .getState()
+    .syncTableContext(params.hotelCode.trim(), params.tableCode.trim());
+}
+
+function validateOrderRouteAccess(
+  params: { orderId: string },
+  search: { token?: string },
+) {
+  if (!isValidQrParam(params.orderId)) {
+    throw redirect({ to: "/invalid-qr" });
+  }
+  const token =
+    search.token ??
+    useSessionStore.getState().getTrackingTokenForOrder(params.orderId);
+  if (!token) {
+    throw redirect({ to: "/invalid-qr" });
+  }
+}
+
+const welcomeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/h/$hotelCode/t/$tableCode/welcome",
+  validateSearch: (search) => sanitizeMenuSearch(search),
+  component: function WelcomeRouteComponent() {
+    const { hotelCode, tableCode } = welcomeRoute.useParams();
+    return <WelcomePage hotelCode={hotelCode} tableCode={tableCode} />;
+  },
+  beforeLoad: ({ params, search }) => syncTableRouteSession(params, search),
+});
+
 const menuRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/h/$hotelCode/t/$tableCode",
@@ -73,19 +124,7 @@ const menuRoute = createRoute({
     const { hotelCode, tableCode } = menuRoute.useParams();
     return <CustomerMenuPage hotelCode={hotelCode} tableCode={tableCode} />;
   },
-  beforeLoad: ({ params, search }) => {
-    if (!isValidQrParam(params.hotelCode) || !isValidQrParam(params.tableCode)) {
-      throw redirect({ to: "/invalid-qr" });
-    }
-    useSessionStore.getState().setTableSession({
-      hotelCode: params.hotelCode,
-      tableCode: params.tableCode,
-      qrToken: search.qr_token,
-    });
-    useCartStore
-      .getState()
-      .syncTableContext(params.hotelCode.trim(), params.tableCode.trim());
-  },
+  beforeLoad: ({ params, search }) => syncTableRouteSession(params, search),
 });
 
 const cartRoute = createRoute({
@@ -111,17 +150,45 @@ const orderRoute = createRoute({
       <OrderTrackingPage orderId={orderId} searchToken={search.token} />
     );
   },
-  beforeLoad: ({ params, search }) => {
-    if (!isValidQrParam(params.orderId)) {
-      throw redirect({ to: "/invalid-qr" });
-    }
-    const token =
-      search.token ??
-      useSessionStore.getState().getTrackingTokenForOrder(params.orderId);
-    if (!token) {
-      throw redirect({ to: "/invalid-qr" });
-    }
+  beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
+});
+
+const paymentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/order/$orderId/payment",
+  validateSearch: (search) => sanitizeOrderSearch(search),
+  component: function PaymentRouteComponent() {
+    const { orderId } = paymentRoute.useParams();
+    const search = paymentRoute.useSearch();
+    return <PaymentPage orderId={orderId} searchToken={search.token} />;
   },
+  beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
+});
+
+const confirmedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/order/$orderId/confirmed",
+  validateSearch: (search) => sanitizeOrderSearch(search),
+  component: function ConfirmedRouteComponent() {
+    const { orderId } = confirmedRoute.useParams();
+    const search = confirmedRoute.useSearch();
+    return (
+      <PaymentConfirmedPage orderId={orderId} searchToken={search.token} />
+    );
+  },
+  beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
+});
+
+const receiptRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/order/$orderId/receipt",
+  validateSearch: (search) => sanitizeOrderSearch(search),
+  component: function ReceiptRouteComponent() {
+    const { orderId } = receiptRoute.useParams();
+    const search = receiptRoute.useSearch();
+    return <ReceiptPage orderId={orderId} searchToken={search.token} />;
+  },
+  beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
 });
 
 const invalidQrRoute = createRoute({
@@ -132,9 +199,13 @@ const invalidQrRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  welcomeRoute,
   menuRoute,
   cartRoute,
   orderRoute,
+  paymentRoute,
+  confirmedRoute,
+  receiptRoute,
   invalidQrRoute,
 ]);
 
