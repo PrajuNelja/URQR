@@ -1606,7 +1606,7 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$.cancelledOrders").value(50))
                 .andExpect(jsonPath("$.totalPayments").value(94500.0));
 
-        // Measure steady-state DailySalesService aggregation (5 queries) directly under RLS context.
+        // Measure steady-state DailySalesService aggregation (one aggregate query plus hotel lookup) under RLS.
         // Keep Docker Desktop's variable 150ms timing gate opt-in; the partial-pay correctness checks always run.
         Jwt jwt = Jwt.withTokenValue("bench-jwt")
                 .header("alg", "none")
@@ -1617,16 +1617,27 @@ class UrqrServerApplicationTests {
                 new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_MANAGER"))));
         try {
             LocalDate reportDate = LocalDate.now(ZoneOffset.UTC);
-            for (int w = 0; w < 3; w++) {
+            // Warm the ORM/JDBC/PostgreSQL path before measuring steady state.
+            double[] warmupMillis = new double[10];
+            for (int w = 0; w < warmupMillis.length; w++) {
+                long startedNs = System.nanoTime();
                 dailySales.report(hotelId, reportDate);
+                warmupMillis[w] = (System.nanoTime() - startedNs) / 1_000_000.0;
             }
-            long bestElapsedMs = Long.MAX_VALUE;
+            long bestElapsedNanos = Long.MAX_VALUE;
             DailySalesService.Report report = null;
-            for (int r = 0; r < 5; r++) {
+            double[] sampleMillis = new double[5];
+            for (int r = 0; r < sampleMillis.length; r++) {
                 long startedNs = System.nanoTime();
                 report = dailySales.report(hotelId, reportDate);
-                bestElapsedMs = Math.min(bestElapsedMs, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNs));
+                long elapsedNs = System.nanoTime() - startedNs;
+                bestElapsedNanos = Math.min(bestElapsedNanos, elapsedNs);
+                sampleMillis[r] = elapsedNs / 1_000_000.0;
             }
+            double bestElapsedMs = bestElapsedNanos / 1_000_000.0;
+            System.out.printf("[DailySales benchmark] warmups=%s ms, samples=%s ms%n",
+                    java.util.Arrays.toString(warmupMillis), java.util.Arrays.toString(sampleMillis));
+            System.out.printf("[DailySales benchmark] 1,000 orders, best of 5: %.3f ms%n", bestElapsedMs);
             assertEquals(900L, report.ordersWithPayments());
             assertEquals(50L, report.cancelledOrders());
             assertEquals(new BigDecimal("94500.00"), report.totalPayments(),

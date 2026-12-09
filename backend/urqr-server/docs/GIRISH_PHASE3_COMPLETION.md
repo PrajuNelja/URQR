@@ -40,8 +40,18 @@ Production changes and tests are confined to `backend/urqr-server`; this note is
 - Full backend Maven suite: **209 tests passed; 0 failures, 0 errors, 0 skipped**. `git diff --check` passed.
 - Outbox Testcontainers measurements: 20-event commit-to-ack **174.396 ms**, burst p95 **131.876 ms**, and steady single-event p95 **98.631 ms**.
 
-The existing 150 ms DailySales timing assertion is opt-in with `-Dperformance.enforce=true`; its best measurement was **885 ms** on Docker Desktop. The daily-sales partial-payment correctness assertions remain enabled in the default test suite.
+Before the latency follow-up, the opt-in 150 ms DailySales timing assertion (`-Dperformance.enforce=true`) measured **885 ms** on Docker Desktop. The daily-sales partial-payment correctness assertions remain enabled in the default test suite.
 
 ### Live portal pairing status
 
 The backend integration test verified Centrifugo acknowledgement and database `DELIVERED` state. A live browser pairing across `:4174 ↔ :8080 ↔ :4173` was **not verified**: `:4173` and `:4174` were not listening during the check, while `:8080` and `:8000` were available. No frontend files were changed.
+
+### DailySales latency follow-up
+
+**Recorded:** 2026-12-09
+
+- Collapsed the six DailySales aggregate repository calls into one PostgreSQL aggregate query. Tax components are now aggregated only for paid orders in the requested hotel and date window.
+- Added V26 indexes for the payment date scan, refunded payments, and cancelled-order time filters.
+- The 1,000-order integration fixture still returned **94,500.00** across 900 fully paid orders and excluded all 50 partial payments.
+- With `-Dperformance.enforce=true`, the warmed best-of-five latency was **11.396 ms** (samples: 12.648, 12.828, 11.779, 12.237, and 11.396 ms), passing the **150 ms** target.
+- Ten warm-up calls are now used before measuring. In this Docker run, the first seven warm-ups took 707-851 ms; the final three took 12-16 ms. The measured steady-state gate passes, while cold connection/query warm-up remains slower than 150 ms in this local Testcontainers environment.
