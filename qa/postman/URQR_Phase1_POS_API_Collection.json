@@ -5,6 +5,18 @@
                  "description":  "Comprehensive Postman test collection for URQR Standalone Manager POS Phase 1 authored by Nayana (QA Lead). Covers Auth endpoints, RS256 JWT structure validation, negative security tests, brute-force throttling, and catalog contracts (category filters, search queries, pagination, out-of-stock and multi-tax matrix).",
                  "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
              },
+    "event":  [
+        {
+            "listen":  "prerequest",
+            "script":  {
+                "type":  "text/javascript",
+                "exec":  [
+                    "const istNow = new Date(Date.now() + 330 * 60 * 1000);",
+                    "pm.environment.set('todayIst', istNow.toISOString().slice(0, 10));"
+                ]
+            }
+        }
+    ],
     "item":  [
                  {
                      "name":  "01 - Health \u0026 Liveness Probe",
@@ -1295,7 +1307,7 @@
                                                     },
                                                     {
                                                         "key":  "Idempotency-Key",
-                                                        "value":  "{{}}"
+                                                        "value":  "{{$guid}}"
                                                     }
                                                 ]
                                  },
@@ -1498,7 +1510,7 @@
                                                   "mode":  "raw"
                                               },
                                      "method":  "GET",
-                                     "url":  "{{baseUrl}}/api/v1/reports/daily-sales?date=2026-12-07",
+                                     "url":  "{{baseUrl}}/api/v1/reports/daily-sales?date={{todayIst}}",
                                      "header":  [
                                                     {
                                                         "key":  "Authorization",

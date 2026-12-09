@@ -377,12 +377,16 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"CARD payment template is blocked pending backend support\", function () {",
-              "    pm.expect(\"CARD\").to.eql(\"CARD\");",
+              "pm.test(\"CARD payment template returns 201 Created\", function () { pm.response.to.have.status(201); });",
+              "pm.test(\"CARD payment response is valid JSON\", function () { pm.response.to.be.json; });",
+              "const card = pm.response.json();",
+              "pm.test(\"CARD method and positive amount are confirmed\", function () {",
+              "    pm.expect(card.method).to.eql(\"CARD\");",
+              "    pm.expect(Number(card.amount)).to.be.above(0);",
               "});",
-              "",
-              "pm.test(\"Backend currently does not support CARD payment method\", function () {",
-              "    pm.expect(\"CARD\").to.not.be.oneOf([\"CASH\", \"UPI\"]);",
+              "pm.test(\"CARD payment is linked to an order\", function () {",
+              "    pm.expect(card.orderId).to.be.a(\"string\").and.not.empty;",
+              "    pm.expect(card.paymentStatus).to.exist;",
               "});"
             ]
           }
