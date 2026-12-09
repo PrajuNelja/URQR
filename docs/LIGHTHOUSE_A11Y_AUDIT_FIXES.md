@@ -69,3 +69,26 @@ This document summarizes the accessibility fixes applied across the 4 Manager PO
   - `node scripts/health-preflight.js` PASS (`liveness: UP`, `readiness: UP`).
   - `/api/v1/realtime/token` for `COOK` (`qa_cook_day13@urqr.test`) returns `kitchenChannel: hotel:a0000000-0000-0000-0000-000000000001:kitchen` only (`subscriptionToken: null`, `catalogSubscriptionToken: null`).
   - Note: `PosLayout` background hooks still trigger an expected RBAC `403` on non-kitchen endpoints when `COOK` is logged in; `/api/v1/kitchen/orders` succeeds with `200`.
+
+---
+
+## Phase 3 Final Gate Verification (`2026-12-09`, `beaddc7` / `12644637`)
+- **Auditor:** Manjunatha S (`@Manjunatha-S`) · **Tool:** `lighthouse 12.8.2` (Incognito headless Chrome)
+
+| App & Viewport | Route | Perf | A11y | BP | SEO | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| Customer Web Mobile (`:4174`, `360x800`) | `/h/a0000000-0000-0000-0000-000000000001/t/T01` | `62` | `100` | `100` | `91` | `qa/evidence/lh-phase3-menu-mobile.json` |
+| Customer Web Mobile (`:4174`, `360x800`) | `/order/GRA202612090020?token=[REDACTED]` | `79` | `100` | `100` | `91` | `qa/evidence/lh-phase3-tracker-mobile.json` |
+| Customer Web Mobile (`:4174`, `360x800`) | `/invalid-qr` | `88` | `100` | `100` | `91` | `qa/evidence/lh-phase3-invalid-mobile.json` |
+| Manager POS Desktop (`:4173`) | `/login` | `89` | `100` | `96` | `91` | `qa/evidence/lh-phase3-login-desktop.json` |
+| Manager POS Desktop (`:4173`, auth) | `/pos/billing` | `82` | `100` | `96` | `91` | CDP Incognito (`FCP 0.1s, LCP 1.8s, CLS 0`) |
+| Manager POS Desktop (`:4173`, auth) | `/pos/dashboard` | `48` | `100` | `96` | `91` | CDP Incognito (`FCP 0.3s, LCP 3.8s, CLS 0.409`) |
+| Manager POS Desktop (`:4173`, auth) | `/pos/menu` | `97` | `100` | `96` | `91` | CDP Incognito (`FCP 0.1s, LCP 0.5s, CLS 0.003`) |
+| Manager POS Desktop (`:4173`, auth) | `/kitchen` | `86` | `100` | `96` | `91` | CDP Incognito (`FCP 0.1s, LCP 1.2s, CLS 0.04`) |
+
+### Additional Phase 3 Gate Results (`12644637`)
+- **Live 3-Viewport Playwright E2E (`--workers=1`, 0 mocks):** **66 / 66 PASSED** (`POS-Counter-1366x768`: 31/31, `POS-Desktop-1920x1080`: 31/31, `Customer-Mobile-360x800`: 4/4) — `qa/evidence/playwright-results.json` & `qa/evidence/playwright-summary.json`.
+- **k6 Phase 3 QR Load (`phase3-customer-qr-load.js`, `ENABLE_ORDER_BURST=true`, 621 reqs):** **0.00% 5xx**, **100% public menu pass**; `PublicApiRateLimitFilter` triggered `429` under 5-VU order burst (`12.23%` non-2xx, `p(95)=933.05ms` local) — `qa/evidence/k6-phase3-qr-summary.json`.
+- **Prod Dry-Run (`SPRING_PROFILES_ACTIVE=prod`, `OUTBOX_ENABLED=true`, Flyway V25):** `node scripts/health-preflight.js` **PASS** (`liveness`/`readiness` `UP`), `/v3/api-docs` & `/swagger-ui/index.html` blocked (`500`), Redis `PONG`, Centrifugo `/health` `200`, `:4173` & `:4174` PWA `manifest.webmanifest` + `sw.js` `200`.
+- **CI Status (`12644637`):** **4 / 4 workflows green** (`URQR CI Pipeline`, `URQR QA Performance Pipeline`, `Stack Compliance`, `URQR QA API Newman Pipeline`).
+

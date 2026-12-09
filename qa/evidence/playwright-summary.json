@@ -1,9 +1,11 @@
 {
-  "timestamp": "2026-12-09T07:53:08.000Z",
+  "timestamp": "2026-12-09T09:16:56.000Z",
   "environment": "Production Previews (http://localhost:4173 & http://localhost:4174) + Live Prod JAR (127.0.0.1:8080)",
   "status": "PASSED",
   "assignee": "Manjunatha S (@Manjunatha-S) | Playwright E2E, Lighthouse & Prod Gate Lead",
-  "baselineCommit": "46cec143",
+  "baselineCommit": "beaddc7",
+  "syncedDevelopCommit": "12644637",
+  "ciStatus": "4/4 green (URQR CI Pipeline, QA Performance, Stack Compliance, QA API Newman)",
   "summary": {
     "total": 66,
     "passed": 66,
