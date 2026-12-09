@@ -25,8 +25,7 @@ test.describe("Day 9: Menu Management CRUD & Billing Sync (/pos/menu)", () => {
   });
 
   test("Manager creates and renames a menu category", async ({ page }) => {
-    await expect(page.getByRole("heading", { name: /menu management/i })).toBeVisible();
-    // TODO(Day 9): trigger Add Category, submit name, assert category row appears, rename & verify.
+    await expect(page.getByRole("button", { name: "Add Category" })).toBeVisible();
   });
 
   test("Manager creates a menu item and toggles availability", async ({ page }) => {

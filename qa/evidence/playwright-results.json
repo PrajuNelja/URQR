@@ -2,14 +2,15 @@
   "config": {
     "argv": [
       "C:\\Program Files\\nodejs\\node.exe",
-      "P:\\URQR\\node_modules\\@playwright\\test\\cli.js",
+      "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\node_modules\\@playwright\\test\\cli.js",
       "test",
-      "tests/phase3-customer-mobile.spec.ts",
+      "--project=POS-Counter-1366x768",
+      "--project=POS-Desktop-1920x1080",
       "--project=Customer-Mobile-360x800",
       "--workers=1"
     ],
-    "configFile": "P:\\URQR\\playwright.config.ts",
-    "rootDir": "P:/URQR/tests",
+    "configFile": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\playwright.config.ts",
+    "rootDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
     "failOnFlakyTests": false,
     "forbidOnly": false,
     "fullyParallel": true,
@@ -25,7 +26,7 @@
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "P:/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -33,15 +34,17 @@
         },
         "id": "chromium",
         "name": "chromium",
-        "testDir": "P:/URQR/tests",
-        "testIgnore": [],
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testIgnore": [
+          "/phase3-customer-mobile\\.spec\\.ts/"
+        ],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
         "timeout": 30000
       },
       {
-        "outputDir": "P:/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -49,15 +52,17 @@
         },
         "id": "firefox",
         "name": "firefox",
-        "testDir": "P:/URQR/tests",
-        "testIgnore": [],
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testIgnore": [
+          "/phase3-customer-mobile\\.spec\\.ts/"
+        ],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
         "timeout": 30000
       },
       {
-        "outputDir": "P:/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -65,15 +70,17 @@
         },
         "id": "webkit",
         "name": "webkit",
-        "testDir": "P:/URQR/tests",
-        "testIgnore": [],
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testIgnore": [
+          "/phase3-customer-mobile\\.spec\\.ts/"
+        ],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
         "timeout": 30000
       },
       {
-        "outputDir": "P:/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -81,15 +88,17 @@
         },
         "id": "POS-Counter-1366x768",
         "name": "POS-Counter-1366x768",
-        "testDir": "P:/URQR/tests",
-        "testIgnore": [],
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testIgnore": [
+          "/phase3-customer-mobile\\.spec\\.ts/"
+        ],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
         "timeout": 30000
       },
       {
-        "outputDir": "P:/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -97,15 +106,17 @@
         },
         "id": "POS-Standard-1600x900",
         "name": "POS-Standard-1600x900",
-        "testDir": "P:/URQR/tests",
-        "testIgnore": [],
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testIgnore": [
+          "/phase3-customer-mobile\\.spec\\.ts/"
+        ],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
         "timeout": 30000
       },
       {
-        "outputDir": "P:/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -113,15 +124,17 @@
         },
         "id": "POS-Desktop-1920x1080",
         "name": "POS-Desktop-1920x1080",
-        "testDir": "P:/URQR/tests",
-        "testIgnore": [],
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testIgnore": [
+          "/phase3-customer-mobile\\.spec\\.ts/"
+        ],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
         "timeout": 30000
       },
       {
-        "outputDir": "P:/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -129,10 +142,10 @@
         },
         "id": "Customer-Mobile-360x800",
         "name": "Customer-Mobile-360x800",
-        "testDir": "P:/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [],
         "testMatch": [
-          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+          "/phase3-customer-mobile\\.spec\\.ts/"
         ],
         "timeout": 30000
       }
@@ -141,17 +154,93 @@
       {
         "grep": {},
         "grepInvert": null,
-        "outputDir": "P:\\URQR\\test-results",
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "POS-Counter-1366x768",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 1366,
+            "height": 768
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "POS-Counter-1366x768"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "POS-Desktop-1920x1080",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:4173",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "POS-Desktop-1920x1080"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
           "actualWorkers": 1
         },
         "name": "Customer-Mobile-360x800",
-        "testDir": "P:\\URQR\\tests",
-        "snapshotDir": "P:\\URQR\\tests",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
         "testIgnore": [],
-        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "testMatch": {},
         "timeout": 30000,
         "use": {
           "baseURL": "http://localhost:4174",
@@ -210,6 +299,2135 @@
   },
   "suites": [
     {
+      "title": "backend-health.spec.ts",
+      "file": "backend-health.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "URQR backend liveness health check (/actuator/health/liveness)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Counter-1366x768",
+              "projectName": "POS-Counter-1366x768",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 572,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T07:46:35.107Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Desktop-1920x1080",
+              "projectName": "POS-Desktop-1920x1080",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 241,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T07:50:02.653Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "8c73e4d0008e0557f2e3-1ae65f85b54b24e53303",
+          "file": "backend-health.spec.ts",
+          "line": 14,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "dashboard.spec.ts",
+      "file": "dashboard.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 10: POS Dashboard",
+          "file": "dashboard.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Manager can open dashboard and see its main controls",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 24622,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:46:36.045Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8229,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:50:03.248Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "90cda532ab82d274b30b-e4dff12f666e3540d134",
+              "file": "dashboard.spec.ts",
+              "line": 25,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "day10-offline-mode.spec.ts",
+      "file": "day10-offline-mode.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 10: Offline Mode Queue & Auto-Drain E2E",
+          "file": "day10-offline-mode.spec.ts",
+          "line": 8,
+          "column": 6,
+          "specs": [
+            {
+              "title": "queues offline Cash order in IndexedDB and drains cleanly when online",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9557,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:47:02.299Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7687,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:50:12.023Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "7b252cd6a4288d9e5252-8cd510090d22acb25b6d",
+              "file": "day10-offline-mode.spec.ts",
+              "line": 9,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "day10-realtime-cancel.spec.ts",
+      "file": "day10-realtime-cancel.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 10: Two-Context Realtime Sync & Order Cancellation",
+          "file": "day10-realtime-cancel.spec.ts",
+          "line": 16,
+          "column": 6,
+          "specs": [
+            {
+              "title": "syncs Billing -> Dashboard (<2s), Menu -> Billing catalog.updated, and Order Cancel strikethrough",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 22782,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:47:12.124Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 16315,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:50:19.841Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2e1b268f741edbb0a201-b37fb1ccc81b8af55e0a",
+              "file": "day10-realtime-cancel.spec.ts",
+              "line": 17,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "frontend-smoke.spec.ts",
+      "file": "frontend-smoke.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "URQR frontend server and asset bundles are available without network drop",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Counter-1366x768",
+              "projectName": "POS-Counter-1366x768",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2831,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T07:47:35.263Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Desktop-1920x1080",
+              "projectName": "POS-Desktop-1920x1080",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2216,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T07:50:36.277Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "16704e7cfce4863981bc-e73cfc66c952cb79e6da",
+          "file": "frontend-smoke.spec.ts",
+          "line": 5,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "kitchen-e2e.spec.ts",
+      "file": "kitchen-e2e.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Phase 2: Kitchen KDS E2E, COOK Route Isolation & Viewport Overflow",
+          "file": "kitchen-e2e.spec.ts",
+          "line": 164,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Unauthenticated /kitchen redirects to /login with redirect query",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3831,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:47:38.493Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1836,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:50:38.668Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "672b16b05aee7e82d757-25d046a1b4e97a35fe54",
+              "file": "kitchen-e2e.spec.ts",
+              "line": 165,
+              "column": 3
+            },
+            {
+              "title": "COOK login redirects to /kitchen and renders 3-column KDS board with zero horizontal overflow",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6512,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:47:42.473Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7027,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:50:40.587Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "672b16b05aee7e82d757-93b219fdc955361c98b8",
+              "file": "kitchen-e2e.spec.ts",
+              "line": 178,
+              "column": 3
+            },
+            {
+              "title": "COOK route isolation redirects /pos/billing, /pos/dashboard, and /pos/menu back to /kitchen",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 12975,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:47:49.068Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 10108,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:50:47.683Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "672b16b05aee7e82d757-ec16e8154f0769a89753",
+              "file": "kitchen-e2e.spec.ts",
+              "line": 192,
+              "column": 3
+            },
+            {
+              "title": "MANAGER can access /kitchen with zero horizontal overflow and zero console/500 errors",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7486,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:48:02.106Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7028,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:50:57.910Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "672b16b05aee7e82d757-b4263cf6411951fc5b27",
+              "file": "kitchen-e2e.spec.ts",
+              "line": 212,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "menu-crud.spec.ts",
+      "file": "menu-crud.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 9: POS Menu Category CRUD",
+          "file": "menu-crud.spec.ts",
+          "line": 5,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Manager can create a category and see it in the category list",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7752,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:48:09.721Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5956,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:51:05.049Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "493d3e6791a7de0e9752-4022d6e8727d76c1f785",
+              "file": "menu-crud.spec.ts",
+              "line": 26,
+              "column": 3
+            },
+            {
+              "title": "Manager can rename an existing category",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7931,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:48:17.552Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11160,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:51:11.082Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "493d3e6791a7de0e9752-1dbb92d287c70273c304",
+              "file": "menu-crud.spec.ts",
+              "line": 55,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "menu-item-crud.spec.ts",
+      "file": "menu-item-crud.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 9: POS Menu Item CRUD",
+          "file": "menu-item-crud.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Manager can create a menu item and toggle its availability",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9965,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:48:25.573Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 9383,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:51:22.321Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "53482862b36548100628-c5953ac186eacc19d7d1",
+              "file": "menu-item-crud.spec.ts",
+              "line": 25,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "menu-management.spec.ts",
+      "file": "menu-management.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 9: Menu Management CRUD & Billing Sync (/pos/menu)",
+          "file": "menu-management.spec.ts",
+          "line": 7,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Manager creates and renames a menu category",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6315,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:48:35.610Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6851,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:51:31.830Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "03ee49a96d0e087825a3-ea220009afbd45037f66",
+              "file": "menu-management.spec.ts",
+              "line": 27,
+              "column": 3
+            },
+            {
+              "title": "Manager creates a menu item and toggles availability",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5514,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:48:42.005Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6897,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:51:38.762Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "03ee49a96d0e087825a3-d1efc283f9583d9b3790",
+              "file": "menu-management.spec.ts",
+              "line": 31,
+              "column": 3
+            },
+            {
+              "title": "New or toggled item reflects immediately on /pos/billing",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5556,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:48:47.588Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8203,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:51:45.726Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "03ee49a96d0e087825a3-b7d15d757ffedd90b724",
+              "file": "menu-management.spec.ts",
+              "line": 36,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "payment-methods.spec.ts",
+      "file": "payment-methods.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "POS UPI and CARD checkout",
+          "file": "payment-methods.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "UPI payment completes and displays receipt",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 11930,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [IndexedDB] Saved 18 products\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 18 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        },
+                        {
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'Confirming UPI Payment\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Waiting for UPI confirmation on this order. Please wait.'\u001b[39m\n]\n"
+                        },
+                        {
+                          "text": "CHECKOUT ALERT: []\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Response status: 201\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612090014\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261209012\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:48:53.261Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 10658,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [IndexedDB] Saved 19 products\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 19 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Response status: 201\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612090017\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261209015\n"
+                        },
+                        {
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612090017 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612090017 Paid (UPI) • ₹63.00'\u001b[39m,\n  \u001b[32m'UPI Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'UPI transaction confirmation has been verified for this order.'\u001b[39m\n]\n"
+                        },
+                        {
+                          "text": "CHECKOUT ALERT: []\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:51:54.059Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "0189b5f48252861b5a29-79006bd1b1c7c489dc2a",
+              "file": "payment-methods.spec.ts",
+              "line": 32,
+              "column": 5
+            },
+            {
+              "title": "Card payment completes and displays receipt",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 10221,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [IndexedDB] Saved 18 products\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 18 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Response status: 201\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612090015\n"
+                        },
+                        {
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612090015 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612090015 Paid (CARD) • ₹63.00'\u001b[39m,\n  \u001b[32m'Authorizing Card Payment\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Authorizing card payment for this order. Please wait.'\u001b[39m\n]\n"
+                        },
+                        {
+                          "text": "CHECKOUT ALERT: []\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261209013\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:05.289Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 8611,
+                      "errors": [],
+                      "stdout": [
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [IndexedDB] Saved 19 products\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 19 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Response status: 201\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612090018\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261209016\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                        },
+                        {
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612090018 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612090018 Paid (CARD) • ₹63.00'\u001b[39m,\n  \u001b[32m'Card Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Card transaction has been authorized and confirmed for this order.'\u001b[39m\n]\n"
+                        },
+                        {
+                          "text": "CHECKOUT ALERT: []\n"
+                        }
+                      ],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:04.787Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "0189b5f48252861b5a29-f99333d2b56985f85e32",
+              "file": "payment-methods.spec.ts",
+              "line": 32,
+              "column": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "pos-viewport.spec.ts",
+      "file": "pos-viewport.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "POS viewport dimensions and touch capabilities are configured correctly",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Counter-1366x768",
+              "projectName": "POS-Counter-1366x768",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 354,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T07:49:15.625Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Desktop-1920x1080",
+              "projectName": "POS-Desktop-1920x1080",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 542,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-09T07:52:13.473Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "29427c0c1228b1d15cac-78f3ec22795850b45d36",
+          "file": "pos-viewport.spec.ts",
+          "line": 11,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "screen1-login.spec.ts",
+      "file": "screen1-login.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Screen 1: POS Manager Login & Authentication (Zero-Tenant)",
+          "file": "screen1-login.spec.ts",
+          "line": 13,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Login form renders strictly username and password without tenant slug field",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2655,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:16.075Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2080,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:14.130Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "10162e83f6d4198524a2-05e8daf2184a4bbcf766",
+              "file": "screen1-login.spec.ts",
+              "line": 16,
+              "column": 3
+            },
+            {
+              "title": "Submitting empty form triggers client validation feedback",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3495,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:18.809Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1855,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:16.294Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "10162e83f6d4198524a2-29a481bc62f94dd45ff1",
+              "file": "screen1-login.spec.ts",
+              "line": 38,
+              "column": 3
+            },
+            {
+              "title": "Submitting short password displays client-side validation error",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 7267,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:22.392Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3035,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:18.209Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "10162e83f6d4198524a2-70a45d0db1402ec67483",
+              "file": "screen1-login.spec.ts",
+              "line": 54,
+              "column": 3
+            },
+            {
+              "title": "Happy path login transitions to /pos/billing",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5257,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:29.802Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4032,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:21.312Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "10162e83f6d4198524a2-4fb04feff73811bcdd4b",
+              "file": "screen1-login.spec.ts",
+              "line": 80,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "screen2-billing.spec.ts",
+      "file": "screen2-billing.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Screen 2: POS Billing & Cart Management",
+          "file": "screen2-billing.spec.ts",
+          "line": 12,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Catalog browsing renders categories and products accurately",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5975,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:35.155Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6815,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:25.445Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "da931fa3b35c43f40b50-dd7360db386d9c1c7966",
+              "file": "screen2-billing.spec.ts",
+              "line": 34,
+              "column": 3
+            },
+            {
+              "title": "Catalog search filters items dynamically",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5897,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:41.204Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 6222,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:32.325Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "da931fa3b35c43f40b50-141454b395070512eb9a",
+              "file": "screen2-billing.spec.ts",
+              "line": 64,
+              "column": 3
+            },
+            {
+              "title": "Cart line item quantity stepper increments and decrements correctly",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4184,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:47.192Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3734,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:38.646Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "da931fa3b35c43f40b50-89b7f25a5802f4b4a4bb",
+              "file": "screen2-billing.spec.ts",
+              "line": 82,
+              "column": 3
+            },
+            {
+              "title": "Cart clear confirmation dialog preserves cart on Cancel and clears on Confirm",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3963,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:51.475Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3480,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:42.452Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "da931fa3b35c43f40b50-d472a1566ed95bf93473",
+              "file": "screen2-billing.spec.ts",
+              "line": 108,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "ui-primitives.spec.ts",
+      "file": "ui-primitives.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Task 1: Form, Input, Button, and Alert Primitives",
+          "file": "ui-primitives.spec.ts",
+          "line": 294,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Renders shadcn/ui primitives with minimum 48px touch targets",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 626,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:55.573Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 719,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:46.087Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-54f9541d95d5f309241f",
+              "file": "ui-primitives.spec.ts",
+              "line": 295,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Task 2: Touch-Screen Virtual Keypad Accessibility Bounds",
+          "file": "ui-primitives.spec.ts",
+          "line": 315,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Assert input fields remain strictly visible above virtual keypad without overlap",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 398,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:56.261Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1082,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:46.883Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-00a48871037fb440e061",
+              "file": "ui-primitives.spec.ts",
+              "line": 316,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Task 3: Form Validation States on Blur",
+          "file": "ui-primitives.spec.ts",
+          "line": 344,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Assert instant field-level error messages render when invalid inputs are blurred",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 860,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:56.710Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 914,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:48.061Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-9310416e380d1595ff95",
+              "file": "ui-primitives.spec.ts",
+              "line": 345,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Task 4: Button Loading & Disabled States",
+          "file": "ui-primitives.spec.ts",
+          "line": 371,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Assert button is disabled and shows animated loading spinner during async events",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 683,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:57.650Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 910,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:49.063Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-fbec372549ad6c26e6f1",
+              "file": "ui-primitives.spec.ts",
+              "line": 372,
+              "column": 3
+            },
+            {
+              "title": "Alert banner displays error message and supports dismissal",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 477,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:49:58.429Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 786,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-09T07:52:50.040Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-3649477ea0e9275cbc16",
+              "file": "ui-primitives.spec.ts",
+              "line": 394,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
       "title": "phase3-customer-mobile.spec.ts",
       "file": "phase3-customer-mobile.spec.ts",
       "column": 0,
@@ -219,7 +2437,7 @@
         {
           "title": "Phase 3: Customer Mobile QR Ordering (360x800)",
           "file": "phase3-customer-mobile.spec.ts",
-          "line": 124,
+          "line": 154,
           "column": 6,
           "specs": [
             {
@@ -235,15 +2453,15 @@
                   "projectName": "Customer-Mobile-360x800",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1954,
+                      "duration": 1558,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T01:43:13.767Z",
+                      "startTime": "2026-12-09T07:52:55.072Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -253,7 +2471,7 @@
               ],
               "id": "85e0060afdc704dd21c9-5749ce19fa09b65788cc",
               "file": "phase3-customer-mobile.spec.ts",
-              "line": 125,
+              "line": 158,
               "column": 3
             },
             {
@@ -269,15 +2487,15 @@
                   "projectName": "Customer-Mobile-360x800",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 892,
+                      "duration": 2536,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T01:43:15.936Z",
+                      "startTime": "2026-12-09T07:52:57.285Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -287,7 +2505,7 @@
               ],
               "id": "85e0060afdc704dd21c9-514181614d7083053341",
               "file": "phase3-customer-mobile.spec.ts",
-              "line": 133,
+              "line": 166,
               "column": 3
             },
             {
@@ -303,15 +2521,15 @@
                   "projectName": "Customer-Mobile-360x800",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 825,
+                      "duration": 4073,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T01:43:16.855Z",
+                      "startTime": "2026-12-09T07:52:59.913Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -321,7 +2539,7 @@
               ],
               "id": "85e0060afdc704dd21c9-3697b9a382447d1feb77",
               "file": "phase3-customer-mobile.spec.ts",
-              "line": 160,
+              "line": 194,
               "column": 3
             },
             {
@@ -337,15 +2555,15 @@
                   "projectName": "Customer-Mobile-360x800",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 487,
+                      "duration": 1312,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-09T01:43:17.701Z",
+                      "startTime": "2026-12-09T07:53:04.088Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -355,7 +2573,7 @@
               ],
               "id": "85e0060afdc704dd21c9-21372381d2193040a5be",
               "file": "phase3-customer-mobile.spec.ts",
-              "line": 196,
+              "line": 229,
               "column": 3
             }
           ]
@@ -365,9 +2583,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-09T01:43:12.687Z",
-    "duration": 6318.748,
-    "expected": 4,
+    "startTime": "2026-12-09T07:46:29.127Z",
+    "duration": 396759.515,
+    "expected": 66,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

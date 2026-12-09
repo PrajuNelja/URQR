@@ -24,10 +24,10 @@ test.describe('Day 10: Offline Mode Queue & Auto-Drain E2E', () => {
     await page.locator('.pos-product-card').first().click();
     await expect(page.getByLabel('Order Summary')).toContainText(/1 items?\s*·\s*1 units?/, { timeout: 10000 });
 
-    // Switch offline and verify offline banner & Stage 1 offline skeleton guard
+    // Switch offline and verify offline banner while cached IndexedDB catalog stays visible
     await context.setOffline(true);
     await expect(page.getByTestId('network-banner')).toContainText(/offline/i, { timeout: 5000 });
-    await expect(page.getByLabel('Loading catalog')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.pos-product-card').first()).toBeVisible({ timeout: 5000 });
 
     // Restore connectivity and verify billing recovers cleanly
     await context.setOffline(false);

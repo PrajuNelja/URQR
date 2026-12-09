@@ -1,90 +1,19 @@
 {
-  "timestamp": "2026-12-08T07:15:00.000Z",
-  "environment": "Production Preview (http://localhost:4173) + Live Backend (127.0.0.1:8080)",
+  "timestamp": "2026-12-09T07:53:08.000Z",
+  "environment": "Production Previews (http://localhost:4173 & http://localhost:4174) + Live Prod JAR (127.0.0.1:8080)",
   "status": "PASSED",
   "assignee": "Manjunatha S (@Manjunatha-S) | Playwright E2E, Lighthouse & Prod Gate Lead",
-  "baselineCommit": "e315660",
-  "phase2KitchenVerification": {
-    "spec": "tests/kitchen-e2e.spec.ts",
-    "workers": 1,
-    "cases": 4,
-    "executions": 8,
-    "passed": 8,
-    "failed": 0,
-    "projects": ["POS-Counter-1366x768", "POS-Desktop-1920x1080"],
-    "cookUser": "qa_cook_day13@urqr.test"
-  },
+  "baselineCommit": "46cec143",
   "summary": {
-    "total": 46,
-    "passed": 46,
+    "total": 66,
+    "passed": 66,
     "failed": 0,
     "skipped": 0,
+    "workers": 1,
     "projects": {
-      "POS-Counter-1366x768": { "passed": 23, "failed": 0 },
-      "POS-Desktop-1920x1080": { "passed": 23, "failed": 0 }
-    },
-    "bridgeGoTests": "passed (github.com/nelja/urqr-bridge, printer, ws)"
-  },
-  "suites": [
-    {
-      "spec": "tests/frontend-smoke.spec.ts",
-      "cases": 1,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/pos-viewport.spec.ts",
-      "cases": 1,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/screen1-login.spec.ts",
-      "cases": 4,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/screen2-billing.spec.ts",
-      "cases": 4,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/dashboard.spec.ts",
-      "cases": 1,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/menu-item-crud.spec.ts",
-      "cases": 1,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/ui-primitives.spec.ts",
-      "cases": 5,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/day10-realtime-cancel.spec.ts",
-      "cases": 1,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/day10-offline-mode.spec.ts",
-      "cases": 1,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
-    },
-    {
-      "spec": "tests/kitchen-e2e.spec.ts",
-      "cases": 4,
-      "POS-Counter-1366x768": "PASS",
-      "POS-Desktop-1920x1080": "PASS"
+      "POS-Counter-1366x768": { "passed": 31, "failed": 0 },
+      "POS-Desktop-1920x1080": { "passed": 31, "failed": 0 },
+      "Customer-Mobile-360x800": { "passed": 4, "failed": 0 }
     }
-  ]
+  }
 }
