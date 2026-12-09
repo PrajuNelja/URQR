@@ -63,12 +63,18 @@ function ItemDetailForm({
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-2">
             <span
-              className={`inline-flex items-center rounded-[var(--urqr-radius-sm)] border px-1.5 py-0.5 text-[11px] font-semibold ${
+              className={`inline-flex items-center gap-1 rounded-[var(--urqr-radius-sm)] border px-1.5 py-0.5 text-[11px] font-semibold ${
                 item.veg
-                  ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
-                  : "border-[var(--urqr-nonveg)] bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
+                  ? "border-[var(--urqr-veg)]/30 bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
+                  : "border-[var(--urqr-nonveg)]/30 bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
               }`}
             >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${
+                  item.veg ? "bg-[var(--urqr-veg)]" : "bg-[var(--urqr-nonveg)]"
+                }`}
+              />
               {item.veg ? "Veg" : "Non-Veg"}
             </span>
             <span className="text-xs text-[var(--urqr-text-secondary)]">
@@ -158,32 +164,32 @@ function ItemDetailForm({
           aria-label="Select item quantity"
           className="flex items-center gap-1 rounded-[var(--urqr-radius-md)] border border-[var(--urqr-border-strong)] bg-[var(--urqr-surface)] p-1"
         >
-          <button
-            type="button"
-            aria-label="Decrease sheet quantity"
-            disabled={quantity <= 1}
-            onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-            className="urqr-focus inline-flex h-10 w-10 items-center justify-center rounded-[var(--urqr-radius-sm)] text-[var(--urqr-text)] disabled:opacity-40"
-          >
-            <Minus className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <span
-            data-testid="sheet-quantity-value"
-            className="min-w-[2rem] text-center font-[var(--urqr-font-mono)] text-sm font-bold"
-          >
-            {quantity}
-          </span>
-          <button
-            type="button"
-            aria-label="Increase sheet quantity"
-            disabled={quantity >= MAX_CART_ITEM_QUANTITY}
-            onClick={() =>
-              setQuantity((q) => Math.min(MAX_CART_ITEM_QUANTITY, q + 1))
-            }
-            className="urqr-focus inline-flex h-10 w-10 items-center justify-center rounded-[var(--urqr-radius-sm)] text-[var(--urqr-text)] disabled:opacity-40"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-          </button>
+            <button
+              type="button"
+              aria-label="Decrease sheet quantity"
+              disabled={quantity <= 1}
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              className="urqr-focus inline-flex h-11 w-11 items-center justify-center rounded-[var(--urqr-radius-sm)] text-[var(--urqr-text)] disabled:opacity-40"
+            >
+              <Minus className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <span
+              data-testid="sheet-quantity-value"
+              className="min-w-[2rem] text-center font-[var(--urqr-font-mono)] text-sm font-bold tabular-nums"
+            >
+              {quantity}
+            </span>
+            <button
+              type="button"
+              aria-label="Increase sheet quantity"
+              disabled={quantity >= MAX_CART_ITEM_QUANTITY}
+              onClick={() =>
+                setQuantity((q) => Math.min(MAX_CART_ITEM_QUANTITY, q + 1))
+              }
+              className="urqr-focus inline-flex h-11 w-11 items-center justify-center rounded-[var(--urqr-radius-sm)] text-[var(--urqr-text)] disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
         </div>
 
         <button

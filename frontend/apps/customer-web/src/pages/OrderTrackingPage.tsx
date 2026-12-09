@@ -205,8 +205,29 @@ export function OrderTrackingPage({
             ) : (
               <section
                 aria-label="Kitchen progress"
-                className="rounded-[var(--urqr-radius-lg)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)]"
+                className="flex flex-col gap-3.5 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 shadow-[var(--urqr-shadow-sm)]"
               >
+                {/* 4-Step Progress Bar */}
+                <div
+                  aria-hidden="true"
+                  className="grid grid-cols-4 gap-1.5"
+                  data-testid="tracking-progress-bars"
+                >
+                  {TRACKING_STEPS.map((step, index) => {
+                    const isFilled = index <= activeStepIndex;
+                    return (
+                      <span
+                        key={step.status}
+                        className={`h-1.5 rounded-full transition-colors ${
+                          isFilled
+                            ? "bg-[var(--urqr-primary)]"
+                            : "bg-[var(--urqr-surface-container)]"
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
                 <ol className="flex flex-col gap-3">
                   {TRACKING_STEPS.map((step, index) => {
                     const Icon = getStepIcon(step.status);
@@ -217,15 +238,21 @@ export function OrderTrackingPage({
                         key={step.status}
                         aria-current={isCurrent ? "step" : undefined}
                         data-testid={`tracking-step-${step.status}`}
-                        className="flex items-start gap-3"
+                        className={`flex items-start gap-3 rounded-[var(--urqr-radius-md)] p-2 transition-colors ${
+                          isCurrent
+                            ? "bg-[var(--urqr-accent-soft)]/70"
+                            : isCompleted
+                              ? "bg-[var(--urqr-success-bg)]/50"
+                              : ""
+                        }`}
                       >
                         <span
                           className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${
                             isCurrent
                               ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
                               : isCompleted
-                                ? "border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
-                                : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-text-muted)]"
+                                ? "border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] text-[var(--urqr-on-success-container)]"
+                                : "border-[var(--urqr-border)] bg-[var(--urqr-surface-container)] text-[var(--urqr-text-muted)]"
                           }`}
                         >
                           <Icon className="h-4 w-4" aria-hidden="true" />
@@ -233,9 +260,11 @@ export function OrderTrackingPage({
                         <div className="min-w-0 flex-1 pt-0.5">
                           <p
                             className={`text-sm font-bold ${
-                              isCurrent || isCompleted
-                                ? "text-[var(--urqr-text)]"
-                                : "text-[var(--urqr-text-muted)]"
+                              isCurrent
+                                ? "text-[var(--urqr-primary-active)]"
+                                : isCompleted
+                                  ? "text-[var(--urqr-on-success-container)]"
+                                  : "text-[var(--urqr-text-secondary)]"
                             }`}
                           >
                             {step.label}
@@ -253,7 +282,7 @@ export function OrderTrackingPage({
 
             <section
               aria-label="Ordered items and totals"
-              className="flex flex-col gap-2.5 rounded-[var(--urqr-radius-lg)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)]"
+              className="flex flex-col gap-2.5 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 shadow-[var(--urqr-shadow-sm)]"
             >
               <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--urqr-text-secondary)]">
                 Items Ordered

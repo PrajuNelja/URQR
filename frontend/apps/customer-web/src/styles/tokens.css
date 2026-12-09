@@ -1,7 +1,6 @@
 /* ==========================================================================
-   URQR Customer Mobile Web (360x800) — Semantic Design Tokens
-   All components reference these CSS custom properties so final Figma tokens
-   can drop in during Wave 2 with zero component rewrites.
+   URQR Customer Mobile Web (360x800) — Finalized Phase 3 Design Tokens
+   Verdant Home / Warm Cream & Sepia token system (WCAG AA/AAA contrast).
    ========================================================================== */
 
 :root {
@@ -15,6 +14,8 @@
   --urqr-bg: #f5eee0;
   --urqr-surface: #fffdf8;
   --urqr-surface-alt: #faf3e6;
+  --urqr-surface-container: #f4ebda;
+  --urqr-surface-high: #ede2ce;
   --urqr-surface-elevated: #ffffff;
   --urqr-border: #e4d8c3;
   --urqr-border-strong: #c9b89c;
@@ -25,26 +26,30 @@
   --urqr-primary-active: #5c3d26;
   --urqr-on-primary: #ffffff;
   --urqr-accent-soft: #f2e5d2;
+  --urqr-secondary: #b45309;
+  --urqr-secondary-bg: #fdf1e1;
 
-  /* Typography & Ink */
+  /* Typography & Ink (High Contrast 100 A11y) */
   --urqr-text: #3b2a1e;
-  --urqr-text-secondary: #6b5a4d;
+  --urqr-text-secondary: #5e4f42;
   --urqr-text-muted: #7a6a5a;
-  --urqr-font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
-  --urqr-font-display: "Newsreader", Georgia, serif;
-  --urqr-font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --urqr-font-welcome: "Playfair Display", Georgia, serif;
+  --urqr-font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --urqr-font-sans: "Instrument Sans", "Plus Jakarta Sans", system-ui, sans-serif;
+  --urqr-font-mono: "Spline Sans Mono", ui-monospace, monospace;
 
   /* Dietary Indicators */
-  --urqr-veg: #2e6b34;
-  --urqr-veg-bg: #edf5ec;
+  --urqr-veg: #3f6b3a;
+  --urqr-veg-bg: #eef3e8;
   --urqr-nonveg: #b91c1c;
-  --urqr-nonveg-bg: #fef2f2;
+  --urqr-nonveg-bg: #fee2e2;
 
   /* Semantic Statuses */
-  --urqr-success: #2f6b3a;
-  --urqr-success-bg: #eef5ea;
+  --urqr-success: #3f6b3a;
+  --urqr-success-bg: #eef3e8;
+  --urqr-on-success-container: #284724;
   --urqr-success-border: #a7d7a2;
-  --urqr-warning: #9a4706;
+  --urqr-warning: #b45309;
   --urqr-warning-bg: #fdf1e1;
   --urqr-warning-border: #f3c68f;
   --urqr-error: #b91c1c;
@@ -53,13 +58,15 @@
   --urqr-info: #1e40af;
   --urqr-info-bg: #e8f0fe;
   --urqr-disabled-bg: #ebe3d3;
-  --urqr-disabled-text: #7d6e5d;
+  --urqr-disabled-text: #6b5a4d;
 
   /* Radii & Shadows */
-  --urqr-radius-sm: 6px;
-  --urqr-radius-md: 10px;
-  --urqr-radius-lg: 14px;
+  --urqr-radius-sm: 4px;
+  --urqr-radius-md: 8px;
+  --urqr-radius-lg: 12px;
+  --urqr-radius-xl: 16px;
   --urqr-radius-sheet: 20px;
+  --urqr-radius-hero: 24px;
   --urqr-radius-pill: 9999px;
   --urqr-shadow-sm: 0 1px 3px rgb(59 42 30 / 8%);
   --urqr-shadow-bar: 0 -4px 16px rgb(59 42 30 / 12%);

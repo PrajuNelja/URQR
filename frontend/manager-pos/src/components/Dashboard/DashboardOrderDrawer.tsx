@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { XCircle } from "lucide-react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
+import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
+import { DASHBOARD_QUERY_KEY } from "../../queryClient";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
+import { recordPayment } from "../../pages/Table_Management/Components/Billing/orderApi";
 import {
   formatInr,
   formatIstDateTime,
@@ -12,6 +16,7 @@ import {
   type OrderView,
 } from "../../pages/Table_Management/Types/Orders";
 import {
+  getOrderDetailQueryKey,
   getOrdersErrorMessage,
   useOrderDetail,
 } from "../../pages/Table_Management/Components/Dashboard/useOrders";
@@ -99,12 +104,54 @@ export function DashboardOrderDrawer({
   const isManager =
     normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
   const isOnline = useNetworkStatus();
+  const queryClient = useQueryClient();
+  const tenantId = useAuthStore((state) => state.tenantId);
 
   const detailQuery = useOrderDetail(orderId, isOpen);
   const order = detailQuery.data;
   const shouldRender = isOpen || rendered;
   const canShowCancelOrder =
     Boolean(order) && isManager && order?.status !== "CANCELLED";
+  const canCollectPayment =
+    Boolean(order) && order?.status === "OPEN" && order?.paymentStatus !== "PAID";
+
+  const [settleMethod, setSettleMethod] = useState<PaymentMethod>("CASH");
+  const [settleError, setSettleError] = useState<string | null>(null);
+
+  const settleMutation = useMutation({
+    mutationFn: async (target: OrderView) => {
+      const idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `drawer-settle-${target.id}-${Date.now()}`;
+      return recordPayment(target.id, settleMethod, idempotencyKey, target.grandTotal);
+    },
+    onSuccess: (_res, target) => {
+      setSettleError(null);
+      const tenantKey = tenantId ?? "anonymous";
+      void queryClient.invalidateQueries({
+        queryKey: [...DASHBOARD_QUERY_KEY, "orders", tenantKey],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [...DASHBOARD_QUERY_KEY, "summary", tenantKey],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: getOrderDetailQueryKey(tenantId, target.id),
+      });
+    },
+    onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg = (err.response?.data as { message?: string } | undefined)?.message;
+        setSettleError(
+          typeof msg === "string" && msg.trim()
+            ? msg
+            : "Payment settlement failed.",
+        );
+        return;
+      }
+      setSettleError(err instanceof Error ? err.message : "Payment settlement failed.");
+    },
+  });
 
   const handleCancelClick = () => {
     if (!order || !isManager || !isOnline || order.status === "CANCELLED") {
@@ -207,18 +254,34 @@ export function DashboardOrderDrawer({
                   >
                     {order?.orderNumber ?? orderId ?? "Order"}
                   </span>
-                  {statusStyle && (
-                    <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${statusStyle.badge}`}
-                      id="drawerStatusBadge"
-                    >
+                    {statusStyle && (
                       <span
-                        id="drawerStatusDot"
-                        className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`}
-                      />
-                      <span id="drawerStatusText">{statusStyle.label}</span>
-                    </span>
-                  )}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${statusStyle.badge}`}
+                        id="drawerStatusBadge"
+                      >
+                        <span
+                          id="drawerStatusDot"
+                          className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`}
+                        />
+                        <span id="drawerStatusText">{statusStyle.label}</span>
+                      </span>
+                    )}
+                    {order?.orderSource === "QR_CUSTOMER" && (
+                      <span
+                        data-testid="drawer-order-source-badge"
+                        className="inline-flex items-center px-2 py-0.5 rounded bg-[#EEF3E8] border border-[#3F6B3A]/25 text-[11px] font-bold uppercase text-[#3F6B3A]"
+                      >
+                        QR
+                      </span>
+                    )}
+                    {order?.tableCode && (
+                      <span
+                        data-testid="drawer-table-badge"
+                        className="inline-flex items-center px-2 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[11px] font-bold text-[#5C3D26]"
+                      >
+                        {order.tableLabel ? `${order.tableCode} · ${order.tableLabel}` : order.tableCode}
+                      </span>
+                    )}
                 </div>
                 {order && (
                   <div className="flex items-center gap-2 text-xs text-[#7A6A5A] font-label-md">
@@ -595,6 +658,53 @@ export function DashboardOrderDrawer({
 
           {/* Action Footer */}
           <div className="p-5 border-t border-[#E4D8C3] bg-[#FFFDF8] flex flex-col gap-2.5 sticky bottom-0 z-20">
+            {canCollectPayment && order && (
+              <div
+                data-testid="drawer-collect-payment"
+                className="flex flex-col gap-2 rounded-xl border border-[#3F6B3A]/25 bg-[#EEF3E8]/55 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#284724]">
+                    Collect Payment ({formatInr(order.grandTotal)})
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {(["CASH", "UPI", "CARD"] as const).map((method) => (
+                      <button
+                        key={method}
+                        type="button"
+                        data-testid={`drawer-collect-method-${method}`}
+                        aria-pressed={settleMethod === method}
+                        onClick={() => setSettleMethod(method)}
+                        className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer border transition-colors ${
+                          settleMethod === method
+                            ? "bg-[#3F6B3A] border-[#3F6B3A] text-white"
+                            : "bg-white border-[#D9CDB8] text-[#3B2A1E]"
+                        }`}
+                      >
+                        {method}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {settleError && (
+                  <p role="alert" className="text-[11px] font-semibold text-[#B91C1C]">
+                    {settleError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  data-testid="drawer-confirm-collect-btn"
+                  disabled={!isOnline}
+                  isLoading={settleMutation.isPending}
+                  onClick={() => settleMutation.mutate(order)}
+                  className="!bg-[#3F6B3A] hover:!bg-[#284724]"
+                >
+                  Mark Paid via {settleMethod}
+                </Button>
+              </div>
+            )}
             {canShowCancelOrder && !isOnline && (
               <p
                 data-testid="drawer-cancel-offline-hint"

@@ -8,6 +8,7 @@ import { apiClient } from "../../lib/apiClient";
 import { useAuthStore } from "../../lib/authStore";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import * as ordersApi from "../../pages/Table_Management/Components/Dashboard/ordersApi";
+import * as billingOrderApi from "../../pages/Table_Management/Components/Billing/orderApi";
 import * as networkHooks from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import {
   formatIstDate,
@@ -743,5 +744,72 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Filter order statuses" }));
     expect(screen.getByText("All Statuses")).toBeTruthy();
+  });
+
+  it("renders QR, Table, and UNPAID badges and collects payment via recordPayment in table and drawer", async () => {
+    const qrOrder: OrderView = {
+      ...sampleOrders[1],
+      id: "ORD-QR-101",
+      orderNumber: "ORD-QR-101",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "QR_CUSTOMER",
+      tableCode: "T04",
+      tableLabel: "Patio 4",
+      grandTotal: 320,
+    };
+
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: [qrOrder],
+      number: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(qrOrder);
+    const recordSpy = vi.spyOn(billingOrderApi, "recordPayment").mockResolvedValue({
+      id: "pay-1",
+      orderId: "ORD-QR-101",
+      method: "UPI",
+      amount: 320,
+      createdAt: "2026-11-26T11:10:00Z",
+      paymentStatus: "PAID",
+      openCashDrawer: false,
+    });
+
+    render(
+      <>
+        <DashboardOrdersTable />
+        <DashboardOrderDrawer orderId="ORD-QR-101" isOpen={true} onClose={vi.fn()} />
+      </>,
+      { wrapper: createWrapper(client) },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("order-source-badge-ORD-QR-101").textContent).toBe("QR");
+    });
+    expect(screen.getByTestId("order-table-badge-ORD-QR-101").textContent).toBe("T04");
+    expect(screen.getByTestId("order-payment-status-ORD-QR-101").textContent).toBe("Unpaid");
+    expect(screen.getByTestId("drawer-order-source-badge").textContent).toBe("QR");
+    expect(screen.getByTestId("drawer-table-badge").textContent).toContain("T04");
+
+    // Collect Payment via UPI from table action
+    fireEvent.click(screen.getByTestId("collect-payment-btn-ORD-QR-101"));
+    fireEvent.click(screen.getByTestId("collect-method-UPI"));
+    fireEvent.click(screen.getByTestId("confirm-collect-payment-btn"));
+
+    await waitFor(() => {
+      expect(recordSpy).toHaveBeenCalledWith(
+        "ORD-QR-101",
+        "UPI",
+        expect.any(String),
+        320,
+        undefined,
+      );
+    });
   });
 });

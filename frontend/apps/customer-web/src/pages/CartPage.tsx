@@ -14,7 +14,7 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
 import { useSessionStore } from "../stores/sessionStore";
 
-const PHONE_PATTERN = /^[0-9+\-\s]{7,16}$/;
+const PHONE_PATTERN = /^[0-9+().\-\s]{5,32}$/;
 
 export function CartPage() {
   const navigate = useNavigate();
@@ -101,7 +101,7 @@ export function CartPage() {
     const trimmed = rawValue.trim();
     if (!trimmed) return null;
     if (!PHONE_PATTERN.test(trimmed)) {
-      return "Enter 7 to 16 digits (numbers, +, -, or spaces only).";
+      return "Enter 5 to 32 characters (digits, +, -, (), or spaces only).";
     }
     return null;
   };
@@ -166,18 +166,24 @@ export function CartPage() {
                 <li
                   key={item.lineKey}
                   data-testid={`cart-item-${item.menuItemId}`}
-                  className="flex flex-col gap-2 rounded-[var(--urqr-radius-lg)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3 shadow-[var(--urqr-shadow-sm)]"
+                  className="flex flex-col gap-2 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)]"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`inline-flex items-center rounded-[var(--urqr-radius-sm)] border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                          className={`inline-flex items-center gap-1 rounded-[var(--urqr-radius-sm)] border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
                             item.veg
-                              ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
-                              : "border-[var(--urqr-nonveg)] bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
+                              ? "border-[var(--urqr-veg)]/30 bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
+                              : "border-[var(--urqr-nonveg)]/30 bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
                           }`}
                         >
+                          <span
+                            aria-hidden="true"
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              item.veg ? "bg-[var(--urqr-veg)]" : "bg-[var(--urqr-nonveg)]"
+                            }`}
+                          />
                           {item.veg ? "Veg" : "Non-Veg"}
                         </span>
                         <h2 className="truncate text-sm font-bold text-[var(--urqr-text)]">
@@ -201,7 +207,7 @@ export function CartPage() {
                       type="button"
                       aria-label={`Remove ${item.name}`}
                       onClick={() => removeItem(item.lineKey)}
-                      className="urqr-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--urqr-radius-md)] text-[var(--urqr-error)]"
+                      className="urqr-focus inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--urqr-radius-md)] text-[var(--urqr-error)]"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -211,19 +217,19 @@ export function CartPage() {
                     <div
                       role="group"
                       aria-label={`${item.name} cart quantity`}
-                      className="flex items-center rounded-[var(--urqr-radius-md)] border border-[var(--urqr-border-strong)] bg-[var(--urqr-surface-alt)]"
+                      className="flex items-center rounded-[var(--urqr-radius-md)] border border-[var(--urqr-border-strong)] bg-[var(--urqr-surface-container)]"
                     >
                       <button
                         type="button"
                         aria-label={`Decrease ${item.name}`}
                         onClick={() => decrementItem(item.lineKey)}
-                        className="urqr-focus inline-flex h-10 w-10 items-center justify-center text-[var(--urqr-text)]"
+                        className="urqr-focus inline-flex h-11 w-11 items-center justify-center text-[var(--urqr-text)]"
                       >
                         <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       <span
                         data-testid={`cart-qty-${item.menuItemId}`}
-                        className="min-w-[1.75rem] text-center font-[var(--urqr-font-mono)] text-xs font-bold"
+                        className="min-w-[1.75rem] text-center font-[var(--urqr-font-mono)] text-xs font-bold tabular-nums"
                       >
                         {item.quantity}
                       </span>
@@ -231,7 +237,7 @@ export function CartPage() {
                         type="button"
                         aria-label={`Increase ${item.name}`}
                         onClick={() => incrementItem(item.lineKey)}
-                        className="urqr-focus inline-flex h-10 w-10 items-center justify-center text-[var(--urqr-text)]"
+                        className="urqr-focus inline-flex h-11 w-11 items-center justify-center text-[var(--urqr-text)]"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -247,7 +253,7 @@ export function CartPage() {
 
             <section
               aria-label="Bill summary"
-              className="flex flex-col gap-2 rounded-[var(--urqr-radius-lg)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 text-sm shadow-[var(--urqr-shadow-sm)]"
+              className="flex flex-col gap-2 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 text-sm shadow-[var(--urqr-shadow-sm)]"
             >
               <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--urqr-text-secondary)]">
                 Bill Breakdown
@@ -296,7 +302,7 @@ export function CartPage() {
               onSubmit={handlePlaceOrder}
               noValidate
               aria-label="Guest details and place order"
-              className="flex flex-col gap-3 rounded-[var(--urqr-radius-lg)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)]"
+              className="flex flex-col gap-3 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)]"
             >
               <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--urqr-text-secondary)]">
                 Guest Details (Optional)
@@ -333,9 +339,9 @@ export function CartPage() {
                 </label>
                 <span
                   id={phoneHintId}
-                  className="text-[11px] text-[var(--urqr-text-secondary)]"
+                  className="text-xs text-[var(--urqr-text-secondary)]"
                 >
-                  Optional — e.g. +91 9876543210
+                  Optional — 5–32 chars (digits, +, (), -, or spaces)
                 </span>
                 <input
                   ref={phoneInputRef}
