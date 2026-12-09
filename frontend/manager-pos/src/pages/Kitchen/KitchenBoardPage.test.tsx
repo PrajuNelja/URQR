@@ -68,7 +68,8 @@ describe("KitchenBoardPage", () => {
     expect(screen.queryByTestId("kitchen-status-pill")).toBeNull();
     expect(screen.queryByTestId("kitchen-stage-tabs")).toBeNull();
     expect(screen.queryByTestId("kitchen-total-orders")).toBeNull();
-    expect(screen.queryByTestId("toggle-served-drawer-btn")).toBeNull();
+    const drawerToggleBtn = screen.getByTestId("toggle-served-drawer-btn");
+    expect(drawerToggleBtn.className).toContain("min-h-[48px]");
     expect(screen.getByRole("heading", { name: "Queued" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Preparing" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Served" })).toBeTruthy();
@@ -126,8 +127,8 @@ describe("KitchenBoardPage", () => {
     const pastaBtn = screen.getByRole("button", {
       name: "Preparing — Red Pasta",
     });
-    expect(saladBtn.className).toContain("h-[32px]");
-    expect(pastaBtn.className).toContain("h-[32px]");
+    expect(saladBtn.className).toContain("min-h-[48px]");
+    expect(pastaBtn.className).toContain("min-h-[48px]");
 
     // Advance ONLY Red Pasta first -> splits into Preparing while Caesar stays in Queued
     await act(async () => {
@@ -186,10 +187,19 @@ describe("KitchenBoardPage", () => {
         id: "t-red",
         orderNumber: "ORD-3003",
         tableNumber: "Table 5",
-        kitchenStatus: "READY",
+        kitchenStatus: "PREPARING",
         createdAt: new Date(now - 14 * 60_000).toISOString(),
         kitchenUpdatedAt: new Date(now - 14 * 60_000).toISOString(),
         items: [{ id: "i-4", name: "Lobster Linguine", quantity: 1 }],
+      },
+      {
+        id: "t-ready-old",
+        orderNumber: "ORD-3004",
+        tableNumber: "Table 6",
+        kitchenStatus: "READY",
+        createdAt: new Date(now - 18 * 60_000).toISOString(),
+        kitchenUpdatedAt: new Date(now - 18 * 60_000).toISOString(),
+        items: [{ id: "i-5", name: "Truffle Fries", quantity: 1 }],
       },
     ];
 
@@ -211,15 +221,22 @@ describe("KitchenBoardPage", () => {
     expect(
       screen.getByTestId("kitchen-timer-t-amber").getAttribute("data-severity"),
     ).toBe("amber");
+    const redTimer = screen.getByTestId("kitchen-timer-t-red");
+    expect(redTimer.getAttribute("data-severity")).toBe("red");
+    expect(redTimer.className).toContain("text-[13px]");
+
+    // READY / SERVED orders must not show overdue red alerting even when >12m old
     expect(
-      screen.getByTestId("kitchen-timer-t-red").getAttribute("data-severity"),
-    ).toBe("red");
+      screen
+        .getByTestId("kitchen-timer-t-ready-old")
+        .getAttribute("data-severity"),
+    ).toBe("green");
 
     const prepButtons = screen.getAllByRole("button", {
       name: /^Preparing/i,
     });
     expect(prepButtons.length).toBeGreaterThanOrEqual(2);
-    expect(prepButtons[0].className).toContain("h-[32px]");
+    expect(prepButtons[0].className).toContain("min-h-[48px]");
   });
 
   it("renders offline connection banner and locked mid-prep cancel alert card with Acknowledge & Discard", () => {
@@ -257,13 +274,13 @@ describe("KitchenBoardPage", () => {
     const discardBtn = screen.getByRole("button", {
       name: /Acknowledge & Discard/i,
     });
-    expect(discardBtn.className).toContain("min-h-[44px]");
+    expect(discardBtn.className).toContain("min-h-[48px]");
 
     fireEvent.click(discardBtn);
     expect(screen.queryByTestId("kitchen-ticket-ord-1668")).toBeNull();
   });
 
-  it("advances a ticket across Queued (Preparing) -> Preparing (Served) -> Served (Completed) with Undo toast", async () => {
+  it("advances a ticket across Queued (Preparing) -> Preparing (Mark Ready) -> Ready (Serve) with Undo toast and ServedDrawer", async () => {
     const nowIso = new Date().toISOString();
     const ticket: KitchenDisplayTicket = {
       id: "t-1",
@@ -281,7 +298,7 @@ describe("KitchenBoardPage", () => {
 
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
     const prepBtn = screen.getByRole("button", { name: /^Preparing/i });
-    expect(prepBtn.className).toContain("h-[32px]");
+    expect(prepBtn.className).toContain("min-h-[48px]");
 
     await act(async () => {
       fireEvent.click(prepBtn);
@@ -289,35 +306,75 @@ describe("KitchenBoardPage", () => {
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("0");
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
 
-    const servedBtn = screen.getByRole("button", { name: /^Served/i });
-    expect(servedBtn.className).toContain("h-[32px]");
+    const readyBtn = screen.getByRole("button", { name: /^Mark Ready/i });
+    expect(readyBtn.className).toContain("min-h-[48px]");
     await act(async () => {
-      fireEvent.click(servedBtn);
+      fireEvent.click(readyBtn);
     });
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("0");
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
 
-    const completedBtn = screen.getByRole("button", {
-      name: "Completed — Wagyu Ribeye",
+    const serveBtn = screen.getByRole("button", {
+      name: "Serve — Wagyu Ribeye",
     });
-    expect(completedBtn.className).toContain("h-[32px]");
+    expect(serveBtn.className).toContain("min-h-[48px]");
     await act(async () => {
-      fireEvent.click(completedBtn);
+      fireEvent.click(serveBtn);
     });
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
+    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("1");
+
+    // ServedDrawer shows completed/served orders cleanly when toggled
+    fireEvent.click(screen.getByTestId("toggle-served-drawer-btn"));
+    const servedDrawer = screen.getByTestId("kitchen-served-drawer");
+    expect(servedDrawer.textContent).toContain("ORD-2001");
+    expect(servedDrawer.textContent).toContain("2x Wagyu Ribeye");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("kitchen-served-drawer")).toBeNull();
 
     // Undo toast restores ticket back to Served (READY) column
     const undoBtn = screen.getByRole("button", { name: "Undo" });
     fireEvent.click(undoBtn);
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
+    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("0");
 
-    // Complete again to clear back out of Served column
+    // Serve again to clear back out of Ready column into ServedDrawer
     await act(async () => {
       fireEvent.click(
-        screen.getByRole("button", { name: "Completed — Wagyu Ribeye" }),
+        screen.getByRole("button", { name: "Serve — Wagyu Ribeye" }),
       );
     });
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
+    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("1");
+  });
+
+  it("wires offline and Centrifugo reconnecting banners automatically", () => {
+    const originalOnLine = navigator.onLine;
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => false,
+    });
+
+    const { unmount } = render(<KitchenBoardPage enableRealtime={false} />);
+    expect(
+      screen.getByTestId("kitchen-connection-banner").textContent,
+    ).toContain("Offline mode");
+    unmount();
+
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => originalOnLine,
+    });
+
+    useCentrifugoStore.setState({ status: "connecting" });
+    const { rerender: rerenderRealtime } = render(
+      <KitchenBoardPage enableRealtime />,
+    );
+    expect(
+      screen.getByTestId("kitchen-connection-banner").textContent,
+    ).toContain("Reconnecting to live kitchen feed");
+
+    rerenderRealtime(<KitchenBoardPage enableRealtime={false} />);
   });
 
   it("rolls back optimistic transition and shows error banner on 409 conflict", async () => {
@@ -790,10 +847,10 @@ describe("KitchenBoardPage", () => {
       screen.getByRole("button", { name: "Preparing — Artisanal Espresso" }),
     );
     await expectBlockedBanner(
-      screen.getByRole("button", { name: "Served — Fresh Lime Soda" }),
+      screen.getByRole("button", { name: "Mark Ready — Fresh Lime Soda" }),
     );
     await expectBlockedBanner(
-      screen.getByRole("button", { name: "Completed — Wagyu Ribeye" }),
+      screen.getByRole("button", { name: "Serve — Wagyu Ribeye" }),
     );
 
     const discardButtons = screen.getAllByRole("button", {

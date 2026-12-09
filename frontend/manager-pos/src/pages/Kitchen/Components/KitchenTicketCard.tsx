@@ -48,13 +48,13 @@ const ACTION_CONFIG: Partial<
       "bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-[var(--color-on-primary)] border border-[var(--color-primary-dark)]",
   },
   PREPARING: {
-    label: "Served",
+    label: "Mark Ready",
     kind: "served",
     buttonClass:
       "bg-[var(--color-warning)] hover:bg-[var(--color-primary-dark)] text-[var(--color-on-primary)] border border-[var(--color-warning-text)]",
   },
   READY: {
-    label: "Completed",
+    label: "Serve",
     kind: "completed",
     buttonClass:
       "bg-[var(--color-success)] hover:opacity-90 text-[var(--color-on-primary)] border border-[var(--color-success)]",
@@ -63,19 +63,19 @@ const ACTION_CONFIG: Partial<
 
 function ActionIcon({ kind }: { kind: "preparing" | "served" | "completed" }) {
   if (kind === "preparing") {
-    return <SkilletIcon className="w-[14px] h-[14px]" />;
+    return <SkilletIcon className="w-[15px] h-[15px]" />;
   }
   if (kind === "served") {
-    return <CheckCircleIcon className="w-[14px] h-[14px]" />;
+    return <CheckCircleIcon className="w-[15px] h-[15px]" />;
   }
-  return <CompletedCheckIcon className="w-[14px] h-[14px]" />;
+  return <CompletedCheckIcon className="w-[15px] h-[15px]" />;
 }
 
 /**
- * KDS Ticket Card styled with `theme.css` semantic tokens & compact wireframe buttons:
+ * KDS Ticket Card styled with `theme.css` semantic tokens & 48px touch-spec buttons:
  * - Explicit px spacing/padding (`p-[16px]`, `gap-[12px]`) bypassing Tailwind `--spacing-4..32` override
- * - One item = one compact, clean `h-[32px]` action button (`Preparing`, `Served`, `Completed`) aligned with item text
- * - Crisp `13px` SVG icons & `44px` urgent `Acknowledge & Discard` for mid-prep cancel
+ * - One item = one accessible `min-h-[48px]` action button (`Preparing`, `Mark Ready`, `Serve`)
+ * - Enlarged `13px` timer badge with overdue red alerting suppressed once `READY` or `SERVED`
  */
 export function KitchenTicketCard({
   ticket,
@@ -90,6 +90,19 @@ export function KitchenTicketCard({
   const actionMeta = ACTION_CONFIG[ticket.kitchenStatus];
   const isCancelledMidPrep = Boolean(ticket.cancelledMidPrep);
   const isReadyCard = ticket.kitchenStatus === "READY" && !isCancelledMidPrep;
+  const isReadyOrServed =
+    (ticket.kitchenStatus === "READY" || ticket.kitchenStatus === "SERVED") &&
+    !isCancelledMidPrep;
+  const effectiveTimerSeverity: KitchenTimerSeverity = isCancelledMidPrep
+    ? "red"
+    : isReadyOrServed
+      ? "green"
+      : timer.severity;
+  const effectiveTimerLabel = isCancelledMidPrep
+    ? "Cancelled"
+    : isReadyOrServed
+      ? "Completed"
+      : timer.statusLabel;
 
   const cardBorderClass = isCancelledMidPrep
     ? "border-2 border-[var(--color-error)]"
@@ -107,9 +120,9 @@ export function KitchenTicketCard({
         <button
           type="button"
           onClick={() => onDiscardCancelled?.(ticket.id)}
-          className="min-h-[44px] px-[14px] py-[8px] rounded-[var(--radius-btn,8px)] bg-[var(--color-error)] text-[var(--color-on-primary)] border border-[var(--color-error)] hover:opacity-90 inline-flex items-center justify-center gap-[6px] text-[12px] font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer"
+          className="min-h-[48px] px-[14px] py-[8px] rounded-[var(--radius-btn,8px)] bg-[var(--color-error)] text-[var(--color-on-primary)] border border-[var(--color-error)] hover:opacity-90 inline-flex items-center justify-center gap-[6px] text-[13px] font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer"
         >
-          <CheckIcon className="w-[14px] h-[14px]" />
+          <CheckIcon className="w-[15px] h-[15px]" />
           <span>Acknowledge &amp; Discard</span>
         </button>
       );
@@ -131,7 +144,7 @@ export function KitchenTicketCard({
           }
           onTransition?.(ticket.id, nextStatus);
         }}
-        className={`h-[32px] px-[10px] py-0 rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[5px] text-[12px] leading-none font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-dark)] focus-visible:ring-offset-1 disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed ${actionMeta.buttonClass}`}
+        className={`min-h-[48px] px-[14px] py-[8px] rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[6px] text-[13px] leading-tight font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-dark)] focus-visible:ring-offset-1 disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed ${actionMeta.buttonClass}`}
       >
         <ActionIcon kind={actionMeta.kind} />
         <span>{isUpdating ? "Updating..." : actionMeta.label}</span>
@@ -166,15 +179,11 @@ export function KitchenTicketCard({
 
         <span
           data-testid={`kitchen-timer-${ticket.id}`}
-          data-severity={isCancelledMidPrep ? "red" : timer.severity}
-          aria-label={`Elapsed time ${timer.formatted}, ${timer.statusLabel}`}
-          className={`inline-flex items-center gap-[4px] px-[10px] py-[2px] rounded-full border font-mono text-[11px] font-medium tabular-nums shrink-0 ${
-            isCancelledMidPrep
-              ? TIMER_BADGE_CLASSES.red
-              : TIMER_BADGE_CLASSES[timer.severity]
-          }`}
+          data-severity={effectiveTimerSeverity}
+          aria-label={`Elapsed time ${timer.formatted}, ${effectiveTimerLabel}`}
+          className={`inline-flex items-center gap-[5px] px-[10px] py-[4px] rounded-full border font-mono text-[13px] font-semibold tabular-nums shrink-0 ${TIMER_BADGE_CLASSES[effectiveTimerSeverity]}`}
         >
-          <ClockIcon className="w-[14px] h-[14px]" />
+          <ClockIcon className="w-[15px] h-[15px]" />
           <span>{timer.formatted}</span>
         </span>
       </header>
