@@ -133,6 +133,7 @@ export interface UseKitchenBoardOptions {
   initialTickets?: KitchenDisplayTicket[];
   initialCancelledAlert?: KitchenCancelledAlert | null;
   tickIntervalMs?: number;
+  pollingIntervalMs?: number;
   enableApi?: boolean;
   onFetchOrders?: (signal?: AbortSignal) => Promise<KitchenDisplayTicket[]>;
   onUpdateStatus?: (
@@ -203,6 +204,7 @@ export function useKitchenBoard({
   initialTickets,
   initialCancelledAlert = null,
   tickIntervalMs = 1000,
+  pollingIntervalMs = 10000,
   enableApi,
   onFetchOrders,
   onUpdateStatus,
@@ -210,6 +212,7 @@ export function useKitchenBoard({
   const accessToken = useAuthStore((state) => state.accessToken);
   const tenantId = useAuthStore((state) => state.tenantId);
   const userRole = useAuthStore((state) => state.user?.role);
+  const centrifugoStatus = useCentrifugoStore((state) => state.status);
   const shouldUseLiveApi =
     enableApi ?? (Boolean(accessToken) && initialTickets === undefined);
 
@@ -466,6 +469,25 @@ export function useKitchenBoard({
       unsubscribe();
     };
   }, [shouldUseLiveApi, onFetchOrders, syncTickets]);
+
+  // Fallback HTTP polling whenever Centrifugo WebSocket is disconnected
+  useEffect(() => {
+    if (!shouldUseLiveApi || centrifugoStatus !== "disconnected") {
+      return;
+    }
+
+    const safeIntervalMs = Math.max(1000, pollingIntervalMs);
+    const pollTimerId = window.setInterval(() => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        return;
+      }
+      void syncTickets();
+    }, safeIntervalMs);
+
+    return () => {
+      window.clearInterval(pollTimerId);
+    };
+  }, [centrifugoStatus, pollingIntervalMs, shouldUseLiveApi, syncTickets]);
 
   const filteredTickets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();

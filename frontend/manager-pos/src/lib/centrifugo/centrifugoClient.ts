@@ -17,6 +17,7 @@ import {
 import {
   clearRealtimeTokenCache,
   fetchCatalogSubscriptionToken,
+  fetchKitchenSubscriptionToken,
   fetchOrdersSubscriptionToken,
   fetchRealtimeConnectionToken,
   fetchRealtimeToken,
@@ -332,6 +333,12 @@ export class CentrifugoClientManager {
     return tenantId ? `hotel:${tenantId}:catalog` : "catalog";
   }
 
+  public getKitchenChannelName(channelOverride?: string): string {
+    if (channelOverride) return channelOverride;
+    const tenantId = useAuthStore.getState().tenantId;
+    return tenantId ? `hotel:${tenantId}:kitchen` : "kitchen";
+  }
+
   private getOrCreateSubscription(
     channel: string,
     getToken: (forceRefresh?: boolean) => Promise<string>,
@@ -401,6 +408,16 @@ export class CentrifugoClientManager {
     const channel = this.getCatalogChannelName(channelOverride);
     return this.getOrCreateSubscription(channel, fetchCatalogSubscriptionToken, (ctx) => {
       this.handleCatalogPublication(ctx.data, onCatalogUpdated);
+    });
+  }
+
+  public subscribeToKitchen(
+    channelOverride?: string,
+    onKitchenPublication?: (data: unknown) => void,
+  ): Subscription {
+    const channel = this.getKitchenChannelName(channelOverride);
+    return this.getOrCreateSubscription(channel, fetchKitchenSubscriptionToken, (ctx) => {
+      onKitchenPublication?.(ctx.data);
     });
   }
 

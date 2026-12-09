@@ -12,8 +12,15 @@ import {
   type CentrifugoStatus,
   type OrderCreatedEvent,
 } from "../../../lib/centrifugo/centrifugoStore";
+import { clearRealtimeTokenCache } from "../../../lib/centrifugo/realtimeTokenApi";
 import { queryClient as appQueryClient } from "../../../queryClient";
 import { invalidateCatalogSync } from "./useCatalogSync";
+
+function isCookRole(role?: string | null): boolean {
+  if (!role) return false;
+  const normalized = role.trim().toUpperCase();
+  return normalized === "COOK" || normalized === "ROLE_COOK";
+}
 
 export interface UseCentrifugoOptions {
   enabled?: boolean;
@@ -28,6 +35,7 @@ export interface UseCentrifugoResult {
   isConnected: boolean;
   ordersChannel: string | null;
   catalogChannel: string | null;
+  kitchenChannel: string | null;
   lastOrder: OrderCreatedEvent | null;
   lastOrderPaid: OrderCreatedEvent | null;
   lastOrderStatusChange: OrderCreatedEvent | null;
@@ -45,18 +53,29 @@ interface ConsumerCallbacks {
 // Shared connection registry so multiple consumers (PosLayout, Billing, Dashboard)
 // share one Centrifuge client instance without duplicate connections or premature teardown.
 const activeConsumers = new Map<symbol, ConsumerCallbacks>();
-let connectedTenantId: string | null = null;
+let connectedSessionKey: string | null = null;
 
-function ensureSharedConnection(tenantId: string): void {
-  if (connectedTenantId === tenantId) {
+function buildSessionKey(tenantId: string, accessToken: string, cookOnly: boolean): string {
+  return `${tenantId}:${accessToken}:${cookOnly ? "COOK" : "STAFF"}`;
+}
+
+function ensureSharedConnection(tenantId: string, accessToken: string, cookOnly: boolean): void {
+  const nextSessionKey = buildSessionKey(tenantId, accessToken, cookOnly);
+  if (connectedSessionKey === nextSessionKey) {
     return;
   }
 
-  if (connectedTenantId !== null) {
-    centrifugoClient.disconnect();
+  if (connectedSessionKey !== null) {
+    teardownCentrifugoSession();
   }
 
-  connectedTenantId = tenantId;
+  connectedSessionKey = nextSessionKey;
+
+  if (cookOnly) {
+    centrifugoClient.subscribeToKitchen();
+    centrifugoClient.connect();
+    return;
+  }
 
   centrifugoClient.subscribeToOrders(undefined, (event) => {
     activeConsumers.forEach((consumer) => {
@@ -84,11 +103,12 @@ function ensureSharedConnection(tenantId: string): void {
 }
 
 function releaseSharedConnection(): void {
-  if (connectedTenantId === null) {
+  if (connectedSessionKey === null) {
     return;
   }
-  connectedTenantId = null;
+  connectedSessionKey = null;
   centrifugoClient.disconnect();
+  clearRealtimeTokenCache();
 }
 
 /**
@@ -109,6 +129,8 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
   const queryClient = contextQueryClient ?? appQueryClient;
   const accessToken = useAuthStore((state) => state.accessToken);
   const tenantId = useAuthStore((state) => state.tenantId);
+  const userRole = useAuthStore((state) => state.user?.role);
+  const cookOnly = isCookRole(userRole);
   const status = useCentrifugoStore((state) => state.status);
   const lastOrder = useCentrifugoStore((state) => state.lastOrder);
   const lastOrderPaid = useCentrifugoStore((state) => state.lastOrderPaid);
@@ -142,17 +164,18 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
   }, [notification]);
 
   const isAuthenticated = Boolean(enabled && accessToken && tenantId);
-  const ordersChannel = tenantId ? centrifugoClient.getChannelName() : null;
-  const catalogChannel = tenantId ? centrifugoClient.getCatalogChannelName() : null;
+  const ordersChannel = tenantId && !cookOnly ? centrifugoClient.getChannelName() : null;
+  const catalogChannel = tenantId && !cookOnly ? centrifugoClient.getCatalogChannelName() : null;
+  const kitchenChannel = tenantId && cookOnly ? centrifugoClient.getKitchenChannelName() : null;
 
   useEffect(() => {
     const consumerId = Symbol("useCentrifugoConsumer");
 
-    if (!isAuthenticated || !tenantId) {
+    if (!isAuthenticated || !tenantId || !accessToken) {
       activeConsumers.delete(consumerId);
       const hasSession = Boolean(useAuthStore.getState().accessToken && tenantId);
       if (!hasSession) {
-        connectedTenantId = null;
+        connectedSessionKey = null;
         teardownCentrifugoSession();
       } else if (activeConsumers.size === 0) {
         releaseSharedConnection();
@@ -174,7 +197,7 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
       notificationRef.current.notify(message, type);
     });
 
-    ensureSharedConnection(tenantId);
+    ensureSharedConnection(tenantId, accessToken, cookOnly);
 
     return () => {
       activeConsumers.delete(consumerId);
@@ -182,13 +205,14 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
         releaseSharedConnection();
       }
     };
-  }, [isAuthenticated, queryClient, tenantId]);
+  }, [accessToken, cookOnly, isAuthenticated, queryClient, tenantId]);
 
   return {
     status,
     isConnected: status === "connected",
     ordersChannel,
     catalogChannel,
+    kitchenChannel,
     lastOrder,
     lastOrderPaid,
     lastOrderStatusChange,
