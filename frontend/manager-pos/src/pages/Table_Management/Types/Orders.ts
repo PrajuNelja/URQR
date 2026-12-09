@@ -10,6 +10,17 @@ export type BackendPaymentStatus = z.infer<typeof paymentStatusSchema>;
 export const refundStatusSchema = z.enum(["NONE", "REFUNDED"]);
 export type BackendRefundStatus = z.infer<typeof refundStatusSchema>;
 
+export const orderSourceSchema = z.enum(["POS", "QR_CUSTOMER"]);
+export type BackendOrderSource = z.infer<typeof orderSourceSchema>;
+
+export const kitchenStatusSchema = z.enum([
+  "QUEUED",
+  "PREPARING",
+  "READY",
+  "SERVED",
+]);
+export type BackendKitchenStatus = z.infer<typeof kitchenStatusSchema>;
+
 /**
  * Matches Spring Boot `PosOrderService.LineView`.
  */
@@ -51,6 +62,13 @@ export const orderViewSchema = z.object({
   createdAt: z.string().datetime({ offset: true }),
   updatedAt: z.string().datetime({ offset: true }),
   eventId: z.string().nullable().optional(),
+  orderSource: orderSourceSchema.optional(),
+  tableId: z.string().nullable().optional(),
+  tableCode: z.string().nullable().optional(),
+  tableLabel: z.string().nullable().optional(),
+  customerName: z.string().nullable().optional(),
+  customerPhone: z.string().nullable().optional(),
+  kitchenStatus: kitchenStatusSchema.nullable().optional(),
   items: z.array(orderLineViewSchema),
   openCashDrawer: z.boolean().optional(),
 });

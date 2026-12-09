@@ -16,6 +16,9 @@ export interface OrderPayload {
     amount: number;
     reference?: string;
   }[];
+
+  tableCode?: string;
+  orderType?: "DINE_IN" | "TAKEAWAY";
 }
 
 // ==========================================
@@ -53,17 +56,36 @@ export interface OrderView {
   taxTotal: number;
   grandTotal: number;
 
-  createdBy: string;
+  createdBy: string | null;
   cancelReason?: string | null;
   cancelledAt?: string | null;
   createdAt: string;
   updatedAt: string;
   eventId?: string | null;
 
+  orderSource?: "POS" | "QR_CUSTOMER";
+  tableId?: string | null;
+  tableCode?: string | null;
+  tableLabel?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  kitchenStatus?: "QUEUED" | "PREPARING" | "READY" | "SERVED" | null;
+
   items: OrderLineView[];
   openCashDrawer?: boolean;
   refundStatus?: "NONE" | "REFUNDED";
   refundedAmount?: number;
+}
+
+export interface PaymentView {
+  id: string;
+  orderId: string;
+  method: "CASH" | "UPI" | "CARD";
+  amount: number;
+  referenceNo?: string | null;
+  createdAt: string;
+  paymentStatus: "UNPAID" | "PARTIAL" | "PAID";
+  openCashDrawer: boolean;
 }
 
 // ==========================================
@@ -267,6 +289,21 @@ function validateLivePayload(
       );
     }
   }
+
+  if (
+    payload.tableCode !== undefined &&
+    !isNonEmptyString(payload.tableCode)
+  ) {
+    throw new Error("Table code must be a non-empty string.");
+  }
+
+  if (
+    payload.orderType !== undefined &&
+    payload.orderType !== "DINE_IN" &&
+    payload.orderType !== "TAKEAWAY"
+  ) {
+    throw new Error("Order type must be DINE_IN or TAKEAWAY.");
+  }
 }
 
 // ==========================================
@@ -331,7 +368,11 @@ function isOrderView(
     isValidMoney(value.taxTotal) &&
     isValidMoney(value.grandTotal) &&
 
-    isValidBackendId(value.createdBy) &&
+    (
+      value.createdBy === undefined ||
+      value.createdBy === null ||
+      isValidBackendId(value.createdBy)
+    ) &&
     isValidTimestamp(value.createdAt) &&
     isValidTimestamp(value.updatedAt) &&
 
@@ -680,4 +721,135 @@ export async function cancelOrder(
     refundStatus: data.refundStatus,
     refundedAmount: data.refundedAmount,
   };
+}
+
+// ==========================================
+// RECORD PAYMENT / SETTLE OPEN QR ORDER (PHASE 3)
+// ==========================================
+
+function isPaymentView(value: unknown): value is PaymentView {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    isValidBackendId(value.id) &&
+    isValidBackendId(value.orderId) &&
+    (value.method === "CASH" || value.method === "UPI" || value.method === "CARD") &&
+    isValidMoney(value.amount) &&
+    value.amount > 0 &&
+    isValidTimestamp(value.createdAt) &&
+    (
+      value.paymentStatus === "UNPAID" ||
+      value.paymentStatus === "PARTIAL" ||
+      value.paymentStatus === "PAID"
+    ) &&
+    typeof value.openCashDrawer === "boolean"
+  );
+}
+
+/**
+ * Records a payment against an OPEN order (`POST /api/v1/orders/{orderId}/payments`)
+ * to settle QR_CUSTOMER or partial POS orders from OPEN -> COMPLETED/PAID.
+ */
+export async function recordPayment(
+  orderId: string,
+  method: "CASH" | "UPI" | "CARD",
+  idempotencyKey: string,
+): Promise<PaymentView>;
+export async function recordPayment(
+  orderId: string,
+  method: "CASH" | "UPI" | "CARD",
+  idempotencyKey: string,
+  amount: number,
+  referenceNo?: string,
+): Promise<PaymentView>;
+export async function recordPayment(
+  orderId: string,
+  method: "CASH" | "UPI" | "CARD",
+  amount: number,
+  idempotencyKey: string,
+  referenceNo?: string,
+): Promise<PaymentView>;
+export async function recordPayment(
+  orderId: string,
+  method: "CASH" | "UPI" | "CARD",
+  idempotencyKeyOrAmount: string | number,
+  amountOrIdempotencyKey?: number | string,
+  referenceNo?: string,
+): Promise<PaymentView> {
+  if (!isValidBackendId(orderId)) {
+    throw new Error("Invalid backend order ID.");
+  }
+
+  if (method !== "CASH" && method !== "UPI" && method !== "CARD") {
+    throw new Error("Invalid payment method. Use CASH, UPI or CARD.");
+  }
+
+  const idempotencyKey =
+    typeof idempotencyKeyOrAmount === "string"
+      ? idempotencyKeyOrAmount
+      : String(amountOrIdempotencyKey ?? "");
+
+  if (!isNonEmptyString(idempotencyKey)) {
+    throw new Error("Idempotency key is required.");
+  }
+
+  let amount =
+    typeof idempotencyKeyOrAmount === "number"
+      ? idempotencyKeyOrAmount
+      : typeof amountOrIdempotencyKey === "number"
+        ? amountOrIdempotencyKey
+        : undefined;
+
+  if (amount === undefined) {
+    const orderResponse = await apiClient.get<unknown>(
+      `/orders/${encodeURIComponent(orderId)}`,
+    );
+    if (!isOrderView(orderResponse.data)) {
+      throw new Error("Unable to resolve order total for payment settlement.");
+    }
+    if (orderResponse.data.status !== "OPEN" || orderResponse.data.paymentStatus === "PAID") {
+      throw new Error("Order is already settled or not open for payment.");
+    }
+    amount = orderResponse.data.grandTotal;
+  }
+
+  const amountPaise = Math.round(amount * 100);
+  if (
+    !Number.isFinite(amount) ||
+    !Number.isSafeInteger(amountPaise) ||
+    amountPaise <= 0 ||
+    amountPaise > 999999999999 ||
+    Math.abs(amount - amountPaise / 100) > 0.0000001
+  ) {
+    throw new Error(
+      "Payment amount must be positive with at most two decimal places.",
+    );
+  }
+
+  const trimmedReference =
+    typeof referenceNo === "string" && referenceNo.trim()
+      ? referenceNo.trim()
+      : undefined;
+
+  const response = await apiClient.post<unknown>(
+    `/orders/${encodeURIComponent(orderId)}/payments`,
+    {
+      method,
+      amount,
+      ...(trimmedReference ? { referenceNo: trimmedReference } : {}),
+    },
+    {
+      headers: {
+        "Idempotency-Key": idempotencyKey.trim(),
+      },
+    },
+  );
+
+  if (!isPaymentView(response.data) || response.data.orderId !== orderId) {
+    throw new Error("Unexpected payment confirmation response.");
+  }
+
+  return response.data;
 }
