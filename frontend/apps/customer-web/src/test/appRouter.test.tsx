@@ -44,7 +44,7 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
   });
 
   it("loads /h/:hotelCode/t/:tableCode CustomerMenuPage and syncs session + cart", async () => {
-    renderWithQuery(["/h/GRANDHORIZON/t/T04"]);
+    renderWithQuery(["/h/GRANDHORIZON/t/T04?qr_token=tok-t04"]);
 
     await waitFor(() => {
       expect(screen.getByTestId("customer-menu-page")).toBeInTheDocument();
@@ -56,6 +56,7 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
 
     expect(useSessionStore.getState().hotelCode).toBe("GRANDHORIZON");
     expect(useSessionStore.getState().tableCode).toBe("T04");
+    expect(useSessionStore.getState().qrToken).toBe("tok-t04");
     expect(useCartStore.getState().tableKey).toBe("GRANDHORIZON:T04");
   });
 

@@ -23,6 +23,17 @@ export const CUSTOMER_ROUTES = {
   INVALID_QR: "/invalid-qr",
 } as const;
 
+const menuSearchSchema = z.object({
+  qr_token: z.string().trim().min(1).max(128).optional(),
+});
+
+function sanitizeMenuSearch(
+  search: Record<string, unknown>,
+): z.infer<typeof menuSearchSchema> {
+  const parsed = menuSearchSchema.safeParse(search);
+  return parsed.success ? parsed.data : {};
+}
+
 const orderSearchSchema = z.object({
   token: z.string().min(1).optional(),
 });
@@ -57,17 +68,19 @@ const indexRoute = createRoute({
 const menuRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/h/$hotelCode/t/$tableCode",
+  validateSearch: (search) => sanitizeMenuSearch(search),
   component: function MenuRouteComponent() {
     const { hotelCode, tableCode } = menuRoute.useParams();
     return <CustomerMenuPage hotelCode={hotelCode} tableCode={tableCode} />;
   },
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, search }) => {
     if (!isValidQrParam(params.hotelCode) || !isValidQrParam(params.tableCode)) {
       throw redirect({ to: "/invalid-qr" });
     }
     useSessionStore.getState().setTableSession({
       hotelCode: params.hotelCode,
       tableCode: params.tableCode,
+      qrToken: search.qr_token,
     });
     useCartStore
       .getState()

@@ -4,6 +4,7 @@ import type { PublicMenuItem } from "@urqr/types";
 import { computeRatePaise, formatINR } from "../lib/money";
 import {
   computeCartTotals,
+  CUSTOMER_PHONE_REGEX,
   MAX_CART_ITEM_QUANTITY,
   useCartStore,
 } from "../stores/cartStore";
@@ -141,5 +142,27 @@ describe("customer cartStore and money math", () => {
       customerName: "Vennela",
       customerPhone: "9876543210",
     });
+  });
+
+  it("aligns max quantity (99), 500-char notes, and backend phone regex [0-9+(). -]{5,32}", () => {
+    expect(MAX_CART_ITEM_QUANTITY).toBe(99);
+    expect(CUSTOMER_PHONE_REGEX.test("(987) 654-3210")).toBe(true);
+    expect(CUSTOMER_PHONE_REGEX.test("+91 9876543210")).toBe(true);
+    expect(CUSTOMER_PHONE_REGEX.test("1234")).toBe(false);
+    expect(CUSTOMER_PHONE_REGEX.test("abcde")).toBe(false);
+
+    const store = useCartStore.getState();
+    store.addItem(dosa, { quantity: 105, notes: "a".repeat(550) });
+    const item = useCartStore.getState().items[0];
+    expect(item.quantity).toBe(99);
+    expect(item.notes).toHaveLength(500);
+
+    store.setCustomerDetails({
+      customerName: "Guest",
+      customerPhone: "(987) 654-3210",
+    });
+    expect(useCartStore.getState().toOrderPayload().customerPhone).toBe(
+      "(987) 654-3210",
+    );
   });
 });

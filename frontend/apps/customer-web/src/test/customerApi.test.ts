@@ -14,6 +14,7 @@ import {
   parsePublicOrderPublication,
   subscribeToPublicOrder,
 } from "../lib/publicRealtimeClient";
+import { useSessionStore } from "../stores/sessionStore";
 
 describe("customerApi (standalone mock + live axios contract)", () => {
   beforeEach(() => {
@@ -24,6 +25,7 @@ describe("customerApi (standalone mock + live axios contract)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     setMockApiModeForTests(null);
+    useSessionStore.getState().clearSession();
   });
 
   it("fetches standalone mock menu and rejects invalid QR codes with 404", async () => {
@@ -200,5 +202,59 @@ describe("customerApi (standalone mock + live axios contract)", () => {
     });
 
     unsubscribe();
+  });
+
+  it("forwards session qr_token to live menu and order endpoints when present", async () => {
+    setMockApiModeForTests(false);
+    useSessionStore.getState().setTableSession({
+      hotelCode: "a0000000-0000-0000-0000-000000000001",
+      tableCode: "T01",
+      qrToken: "qr-secret-t01",
+    });
+
+    const getSpy = vi.spyOn(publicApiClient, "get").mockResolvedValueOnce({
+      data: {
+        hotelName: "Grand Horizon",
+        hotelCode: "a0000000-0000-0000-0000-000000000001",
+        tableCode: "T01",
+        tableLabel: "Table 1",
+        categories: [{ id: "cat-1", name: "Mains" }],
+        items: [],
+      },
+    });
+
+    await fetchPublicMenu("a0000000-0000-0000-0000-000000000001", "T01");
+    expect(getSpy).toHaveBeenCalledWith(
+      "/public/h/a0000000-0000-0000-0000-000000000001/t/T01/menu",
+      { params: { qr_token: "qr-secret-t01" }, signal: undefined },
+    );
+
+    const postSpy = vi.spyOn(publicApiClient, "post").mockResolvedValueOnce({
+      data: {
+        orderId: "ORD-LIVE-2",
+        orderNumber: "QR-0100",
+        trackingToken: "trk_live_2",
+        kitchenStatus: "QUEUED",
+        subtotalPaise: 12000,
+        taxPaise: 600,
+        totalPaise: 12600,
+        createdAt: "2026-12-09T10:00:00Z",
+      },
+    });
+
+    await createPublicOrder(
+      "a0000000-0000-0000-0000-000000000001",
+      "T01",
+      { items: [{ menuItemId: "MENU-1", quantity: 1 }] },
+      "idem-qr-token-1",
+    );
+    expect(postSpy).toHaveBeenCalledWith(
+      "/public/h/a0000000-0000-0000-0000-000000000001/t/T01/orders",
+      { items: [{ menuItemId: "MENU-1", quantity: 1 }] },
+      expect.objectContaining({
+        params: { qr_token: "qr-secret-t01" },
+        headers: { "Idempotency-Key": "idem-qr-token-1" },
+      }),
+    );
   });
 });

@@ -16,6 +16,7 @@ export interface ActiveCustomerOrder {
 interface SessionState {
   hotelCode: string | null;
   tableCode: string | null;
+  qrToken: string | null;
   hotelName: string | null;
   tableLabel: string | null;
   activeOrder: ActiveCustomerOrder | null;
@@ -23,6 +24,7 @@ interface SessionState {
   setTableSession: (params: {
     hotelCode: string;
     tableCode: string;
+    qrToken?: string | null;
     hotelName?: string;
     tableLabel?: string;
   }) => boolean;
@@ -83,12 +85,13 @@ export const useSessionStore = create<SessionState>()(
     (set, get) => ({
       hotelCode: null,
       tableCode: null,
+      qrToken: null,
       hotelName: null,
       tableLabel: null,
       activeOrder: null,
       orderHistory: [],
 
-      setTableSession: ({ hotelCode, tableCode, hotelName, tableLabel }) => {
+      setTableSession: ({ hotelCode, tableCode, qrToken, hotelName, tableLabel }) => {
         const nextHotel = normalizeQrCode(hotelCode);
         const nextTable = normalizeQrCode(tableCode);
         if (!isValidQrParam(nextHotel) || !isValidQrParam(nextTable)) {
@@ -100,10 +103,16 @@ export const useSessionStore = create<SessionState>()(
           prev.hotelCode !== null &&
           prev.tableCode !== null &&
           (prev.hotelCode !== nextHotel || prev.tableCode !== nextTable);
+        const normalizedToken =
+          typeof qrToken === "string" && qrToken.trim().length > 0
+            ? qrToken.trim()
+            : undefined;
 
         set({
           hotelCode: nextHotel,
           tableCode: nextTable,
+          qrToken:
+            normalizedToken ?? (hasContextChanged ? null : prev.qrToken),
           hotelName:
             hotelName?.trim() || (hasContextChanged ? null : prev.hotelName),
           tableLabel:
@@ -153,6 +162,7 @@ export const useSessionStore = create<SessionState>()(
         set({
           hotelCode: null,
           tableCode: null,
+          qrToken: null,
           hotelName: null,
           tableLabel: null,
           activeOrder: null,
@@ -165,6 +175,7 @@ export const useSessionStore = create<SessionState>()(
       partialize: (state) => ({
         hotelCode: state.hotelCode,
         tableCode: state.tableCode,
+        qrToken: state.qrToken,
         hotelName: state.hotelName,
         tableLabel: state.tableLabel,
         activeOrder: state.activeOrder,
