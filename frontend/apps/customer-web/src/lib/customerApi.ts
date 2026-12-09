@@ -15,6 +15,7 @@ import {
   type PublicRealtimeTokenResponse,
 } from "@urqr/types";
 import { computeRatePaise } from "./money";
+import { useSessionStore } from "../stores/sessionStore";
 
 export const publicApiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
@@ -71,13 +72,60 @@ export function isMockApiEnabled(): boolean {
     return mockModeOverride;
   }
   const envFlag = import.meta.env.VITE_ENABLE_MOCKS;
-  if (envFlag === "false") {
-    return false;
-  }
   if (envFlag === "true") {
     return true;
   }
-  return true;
+  if (envFlag === "false") {
+    return false;
+  }
+  return Boolean(import.meta.env.VITEST);
+}
+
+export interface PublicTableRequestOptions {
+  signal?: AbortSignal;
+  qrToken?: string;
+}
+
+function normalizeRequestOptions(
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
+): PublicTableRequestOptions {
+  if (!signalOrOptions) {
+    return {};
+  }
+  if (
+    typeof AbortSignal !== "undefined" &&
+    signalOrOptions instanceof AbortSignal
+  ) {
+    return { signal: signalOrOptions };
+  }
+  if (
+    "aborted" in signalOrOptions &&
+    !("signal" in signalOrOptions) &&
+    !("qrToken" in signalOrOptions)
+  ) {
+    return { signal: signalOrOptions as AbortSignal };
+  }
+  return signalOrOptions as PublicTableRequestOptions;
+}
+
+function resolveActiveQrToken(
+  hotelCode: string,
+  tableCode: string,
+  explicitQrToken?: string,
+): string | undefined {
+  const direct = explicitQrToken?.trim();
+  if (direct) {
+    return direct;
+  }
+  const session = useSessionStore.getState();
+  if (
+    session.hotelCode === hotelCode &&
+    session.tableCode === tableCode &&
+    session.qrToken?.trim()
+  ) {
+    return session.qrToken.trim();
+  }
+  return undefined;
 }
 
 export function createIdempotencyKey(): string {
@@ -424,10 +472,13 @@ export function advanceMockOrderStatus(
 export async function fetchPublicMenu(
   hotelCode: string,
   tableCode: string,
-  signal?: AbortSignal,
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
 ): Promise<PublicMenuResponse> {
   const cleanHotel = hotelCode.trim();
   const cleanTable = tableCode.trim();
+  const { signal, qrToken: explicitQrToken } =
+    normalizeRequestOptions(signalOrOptions);
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable, explicitQrToken);
 
   if (!cleanHotel || !cleanTable) {
     throw new CustomerApiError({
@@ -453,7 +504,10 @@ export async function fetchPublicMenu(
 
     const response = await publicApiClient.get<unknown>(
       `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/menu`,
-      { signal },
+      {
+        ...(qrToken ? { params: { qr_token: qrToken } } : {}),
+        signal,
+      },
     );
     return PublicMenuResponseSchema.parse(response.data);
   } catch (error) {
@@ -470,11 +524,14 @@ export async function createPublicOrder(
   tableCode: string,
   payload: CreatePublicOrderRequest,
   idempotencyKey = createIdempotencyKey(),
-  signal?: AbortSignal,
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
 ): Promise<CreatePublicOrderResponse> {
   const cleanHotel = hotelCode.trim();
   const cleanTable = tableCode.trim();
   const cleanKey = idempotencyKey.trim() || createIdempotencyKey();
+  const { signal, qrToken: explicitQrToken } =
+    normalizeRequestOptions(signalOrOptions);
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable, explicitQrToken);
 
   try {
     const validatedBody = CreatePublicOrderRequestSchema.parse(payload);
@@ -586,6 +643,7 @@ export async function createPublicOrder(
       `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/orders`,
       validatedBody,
       {
+        ...(qrToken ? { params: { qr_token: qrToken } } : {}),
         signal,
         headers: {
           "Idempotency-Key": cleanKey,

@@ -6,10 +6,12 @@ import { useAuthStore } from "../authStore";
 /** Matches backend `RealtimeTokenController.RealtimeTokenResponse`. */
 export interface RealtimeTokenResponse {
   connectionToken: string;
-  subscriptionToken: string;
-  channel: string;
-  catalogSubscriptionToken: string;
-  catalogChannel: string;
+  subscriptionToken: string | null;
+  channel: string | null;
+  catalogSubscriptionToken: string | null;
+  catalogChannel: string | null;
+  kitchenSubscriptionToken?: string | null;
+  kitchenChannel?: string | null;
   expiresAt: string;
 }
 
@@ -109,10 +111,15 @@ export async function fetchRealtimeConnectionToken(forceRefresh = false): Promis
 
 export async function fetchOrdersSubscriptionToken(forceRefresh = false): Promise<string> {
   const pair = await fetchRealtimeToken(forceRefresh);
-  return pair.subscriptionToken;
+  return pair.subscriptionToken ?? "";
 }
 
 export async function fetchCatalogSubscriptionToken(forceRefresh = false): Promise<string> {
   const pair = await fetchRealtimeToken(forceRefresh);
-  return pair.catalogSubscriptionToken;
+  return pair.catalogSubscriptionToken ?? "";
+}
+
+export async function fetchKitchenSubscriptionToken(forceRefresh = false): Promise<string> {
+  const pair = await fetchRealtimeToken(forceRefresh);
+  return pair.kitchenSubscriptionToken ?? "";
 }

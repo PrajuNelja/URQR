@@ -4,6 +4,7 @@ import { useAuthStore } from "../authStore";
 import {
   clearRealtimeTokenCache,
   fetchCatalogSubscriptionToken,
+  fetchKitchenSubscriptionToken,
   fetchOrdersSubscriptionToken,
   fetchRealtimeConnectionToken,
   fetchRealtimeToken,
@@ -77,5 +78,25 @@ describe("realtimeTokenApi", () => {
     expect(first.connectionToken).toBe("conn-old");
     expect(second.connectionToken).toBe("conn-new");
     expect(getSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("extracts kitchenSubscriptionToken for COOK sessions where orders/catalog tokens are null", async () => {
+    const expiresAt = new Date(Date.now() + 300_000).toISOString();
+    vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: {
+        connectionToken: "conn-cook",
+        subscriptionToken: null,
+        channel: null,
+        catalogSubscriptionToken: null,
+        catalogChannel: null,
+        kitchenSubscriptionToken: "kitchen-sub-1",
+        kitchenChannel: "hotel:HTLGRA0001:kitchen",
+        expiresAt,
+      },
+    });
+
+    expect(await fetchKitchenSubscriptionToken()).toBe("kitchen-sub-1");
+    expect(await fetchOrdersSubscriptionToken()).toBe("");
+    expect(await fetchCatalogSubscriptionToken()).toBe("");
   });
 });

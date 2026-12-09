@@ -20,11 +20,14 @@ function createWrapper() {
 describe("useHotelProfile", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    useAuthStore.setState({ tenantId: null });
+    useAuthStore.setState({ tenantId: null, user: null });
   });
 
   it("returns hotelName and hotelUpiId from /hotel response", async () => {
-    useAuthStore.setState({ tenantId: "HTLGRA0001" });
+    useAuthStore.setState({
+      tenantId: "HTLGRA0001",
+      user: { id: "mgr-1", name: "Manager", role: "MANAGER" },
+    });
     vi.spyOn(apiClient, "get").mockResolvedValue({
       data: { id: "HTLGRA0001", name: "Grand Horizon", upiId: "grand@okaxis" },
     });
@@ -50,5 +53,21 @@ describe("useHotelProfile", () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.hotelUpiId).toBe("");
+  });
+
+  it("disables GET /hotel query for COOK accounts to prevent 403 errors", async () => {
+    useAuthStore.setState({
+      tenantId: "HTLGRA0001",
+      user: { id: "cook-1", name: "Chef", role: "COOK" },
+    });
+    const getSpy = vi.spyOn(apiClient, "get");
+
+    const { result } = renderHook(() => useHotelProfile(), {
+      wrapper: createWrapper(),
+    });
+
+    expect(result.current.fetchStatus).toBe("idle");
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(result.current.hotelName).toBe("Grand Horizon Hotel & Restaurant");
   });
 });

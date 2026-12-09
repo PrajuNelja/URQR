@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "../../../lib/authStore";
+import { useCentrifugoStore } from "../../../lib/centrifugo/centrifugoStore";
 import * as ordersApi from "../../Table_Management/Components/Dashboard/ordersApi";
 import * as kitchenApi from "../kitchenApi";
 import type { KitchenDisplayTicket } from "./kitchenTypes";
@@ -311,5 +312,45 @@ describe("useKitchenBoard orders fallback when /kitchen/orders is unmounted", ()
     });
     expect(result.current.cancelledAlert).not.toBeNull();
     expect(result.current.errorMessage).toContain("You are not allowed to perform this action");
+  });
+
+  it("polls kitchen tickets via HTTP when Centrifugo is disconnected and stops polling once connected", async () => {
+    vi.useFakeTimers();
+    try {
+      useCentrifugoStore.getState().setStatus("disconnected");
+      const onFetchOrders = vi.fn().mockResolvedValue([makeTicket()]);
+
+      renderHook(() =>
+        useKitchenBoard({
+          enableApi: true,
+          pollingIntervalMs: 5000,
+          onFetchOrders,
+        }),
+      );
+
+      // Flush initial mount fetch
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(onFetchOrders).toHaveBeenCalledTimes(1);
+
+      // Advance 5s while disconnected -> triggers fallback HTTP poll
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(onFetchOrders).toHaveBeenCalledTimes(2);
+
+      // Switch to connected -> polling stops
+      act(() => {
+        useCentrifugoStore.getState().setStatus("connected");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      expect(onFetchOrders).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      useCentrifugoStore.getState().setStatus("disconnected");
+    }
   });
 });

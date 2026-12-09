@@ -724,4 +724,45 @@ describe("Day 10 Morning Task 5: useCentrifugo, token refresh, and catalog.updat
     });
     expect(onCatalogUpdated).toHaveBeenCalledTimes(1);
   });
+
+  it("subscribes COOK only to kitchen channel and resets subscriptions when switching MANAGER to COOK on the same hotel", () => {
+    useAuthStore.setState({
+      accessToken: "mgr-jwt-1",
+      tenantId: "HTLGRA0001",
+      user: { id: "mgr-1", name: "Manager", role: "MANAGER" },
+    });
+
+    const { Wrapper } = createTestContext();
+    const { result, rerender, unmount } = renderHook(() => useCentrifugo(), {
+      wrapper: Wrapper,
+    });
+
+    expect(result.current.ordersChannel).toBe("hotel:HTLGRA0001:orders");
+    expect(result.current.catalogChannel).toBe("hotel:HTLGRA0001:catalog");
+    expect(result.current.kitchenChannel).toBeNull();
+    const firstClient = centrifugoClient.getClient() as unknown as MockCentrifugeInstance;
+    expect(firstClient.subs.has("hotel:HTLGRA0001:orders")).toBe(true);
+    expect(firstClient.subs.has("hotel:HTLGRA0001:catalog")).toBe(true);
+    expect(firstClient.subs.has("hotel:HTLGRA0001:kitchen")).toBe(false);
+
+    // Switch to COOK in the same hotel -> must tear down orders/catalog and subscribe only to kitchen
+    act(() => {
+      useAuthStore.setState({
+        accessToken: "cook-jwt-2",
+        tenantId: "HTLGRA0001",
+        user: { id: "cook-1", name: "Chef", role: "COOK" },
+      });
+    });
+    rerender();
+
+    expect(firstClient.disconnectCalls).toBeGreaterThanOrEqual(1);
+    expect(result.current.ordersChannel).toBeNull();
+    expect(result.current.catalogChannel).toBeNull();
+    expect(result.current.kitchenChannel).toBe("hotel:HTLGRA0001:kitchen");
+    expect(firstClient.subs.has("hotel:HTLGRA0001:kitchen")).toBe(true);
+    expect(firstClient.subs.has("hotel:HTLGRA0001:orders")).toBe(false);
+    expect(firstClient.subs.has("hotel:HTLGRA0001:catalog")).toBe(false);
+
+    unmount();
+  });
 });

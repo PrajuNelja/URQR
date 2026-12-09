@@ -7,7 +7,8 @@ import {
 } from "@urqr/types";
 import { computeRatePaise } from "../lib/money";
 
-export const MAX_CART_ITEM_QUANTITY = 20;
+export const MAX_CART_ITEM_QUANTITY = 99;
+export const CUSTOMER_PHONE_REGEX = /^[0-9+().\-\s]{5,32}$/;
 
 export interface CustomerCartItem {
   lineKey: string;
@@ -100,7 +101,7 @@ const safeStorage: StateStorage = {
 
 function normalizeNotes(notes?: string): string | undefined {
   const trimmed = notes?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed.slice(0, 240) : undefined;
+  return trimmed && trimmed.length > 0 ? trimmed.slice(0, 500) : undefined;
 }
 
 function normalizeAddons(addons?: string[]): string[] | undefined {
