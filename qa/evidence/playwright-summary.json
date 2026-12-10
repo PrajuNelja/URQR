@@ -1,32 +1,36 @@
 {
-  "timestamp": "2026-12-10T08:12:48.000Z",
-  "environment": "Local Production Previews (http://localhost:4173 & http://localhost:4174) + Live Prod JAR V28 (127.0.0.1:8080)",
-  "status": "FAILED",
+  "timestamp": "2026-12-10T09:37:40.000Z",
+  "environment": "Local Production Previews (http://localhost:4173, :4174, :4175) + Live Prod JAR V28 (127.0.0.1:8080)",
+  "status": "PASSED",
   "assignee": "Manjunatha S (@Manjunatha-S) | QA Automation Lead",
-  "baselineCommit": "1cfa3e1",
-  "qaCommit": "7c65a8a",
-  "ciStatus": "4/4 green on develop (1cfa3e1), 2/2 green on phase3/manjunatha-s (7c65a8a)",
+  "baselineCommit": "da93157 (rebased onto 62ecbeef)",
+  "ciStatus": "develop 62ecbeef: ALL 4/4 GREEN (URQR CI Pipeline 48513510345, Stack Compliance 48513510332, URQR QA API Newman Pipeline 48513510748, URQR QA Performance Pipeline 48513510438)",
   "multiPortalE2E": {
     "spec": "qa/playwright/multi-portal-e2e.spec.ts",
     "passed": 2,
     "failed": 0,
     "status": "PASSED"
   },
+  "adminWebLighthouse": {
+    "url": "http://localhost:4175/login",
+    "perf": 98,
+    "a11y": 100,
+    "bp": 96,
+    "seo": 91,
+    "evidence": "qa/evidence/lh-phase3-admin-desktop.json"
+  },
   "summary": {
     "total": 66,
-    "passed": 60,
-    "failed": 6,
+    "passed": 66,
+    "failed": 0,
     "skipped": 0,
     "workers": 1,
     "projects": {
-      "POS-Counter-1366x768": { "passed": 28, "failed": 3 },
-      "POS-Desktop-1920x1080": { "passed": 28, "failed": 3 },
+      "POS-Counter-1366x768": { "passed": 31, "failed": 0 },
+      "POS-Desktop-1920x1080": { "passed": 31, "failed": 0 },
       "Customer-Mobile-360x800": { "passed": 4, "failed": 0 }
     }
   },
-  "failureNotes": [
-    "All 6 failures are in tests/kitchen-e2e.spec.ts (lines 178, 192, 212 across POS-Counter-1366x768 and POS-Desktop-1920x1080) due to console error 'Failed to load resource: the server responded with a status of 400 ()' from POST /api/v1/devices/heartbeat (introduced in 3f7a14c/80ebbc2; frontend/* and backend/* are locked for QA)."
-  ],
   "blockers": [
     "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in return ENOTFOUND (not live yet).",
     "v1.0.0 release tag not created yet on origin."
