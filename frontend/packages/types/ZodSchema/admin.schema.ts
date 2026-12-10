@@ -197,3 +197,16 @@ export const AuditRecordSchema = z.object({
   createdAt: z.string().min(1),
 });
 export type AuditRecord = z.infer<typeof AuditRecordSchema>;
+
+/**
+ * Matches Spring Boot `DailySalesController.FeedbackReport` (`GET /api/v1/reports/feedback`).
+ */
+export const FeedbackReportSchema = z.object({
+  totalFeedback: z.number().int().nonnegative(),
+  averageRating: z.number().min(0).max(5),
+  ratingCounts: z.record(z.string(), z.number().int().nonnegative()),
+  tagCounts: z.record(z.string(), z.number().int().nonnegative()),
+  hotelId: z.string().nullable().optional(),
+  allHotels: z.boolean().optional().default(false),
+});
+export type FeedbackReport = z.infer<typeof FeedbackReportSchema>;

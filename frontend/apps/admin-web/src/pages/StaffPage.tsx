@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { KeyRound, UserPlus, X } from "lucide-react";
 import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
+import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
+import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 import {
   createStaffUser,
   formatAdminApiError,
@@ -18,8 +20,19 @@ import { useAdminAuthStore } from "../stores/adminAuthStore";
 const STATIONS = KitchenStationSchema.options;
 
 export function StaffPage() {
+  const hotelId = useAdminAuthStore((s) => s.hotelId);
+  if (!hotelId) {
+    return (
+      <div data-testid="layer3-staff-page" className="flex flex-col gap-6">
+        <UnselectedHotelPrompt layerLabel="Layer 3 · Multi-Staff & Stations" />
+      </div>
+    );
+  }
+  return <StaffPageContent key={hotelId} hotelId={hotelId} />;
+}
+
+function StaffPageContent({ hotelId }: { hotelId: string }) {
   const queryClient = useQueryClient();
-  const hotelId = useAdminAuthStore((s) => s.hotelId) || "HTLGRA0001";
 
   const rolesQuery = useQuery({
     queryKey: adminQueryKeys.roles(hotelId),
@@ -40,6 +53,9 @@ export function StaffPage() {
   const [newPassword, setNewPassword] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const resetModalRef = useRef<HTMLDivElement>(null);
+
+  useModalFocusTrap(Boolean(resetTarget), resetModalRef, () => setResetTarget(null));
 
   const roles = rolesQuery.data ?? [];
   const users = usersQuery.data ?? [];
@@ -389,6 +405,7 @@ export function StaffPage() {
 
       {resetTarget && (
         <div
+          ref={resetModalRef}
           role="dialog"
           aria-modal="true"
           aria-label="Reset Staff Password"

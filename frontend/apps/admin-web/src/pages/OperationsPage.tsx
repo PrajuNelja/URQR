@@ -1,12 +1,16 @@
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Printer, QrCode, RefreshCw, Upload, X } from "lucide-react";
+import { AlertTriangle, Download, Printer, QrCode, RefreshCw, Upload, X } from "lucide-react";
 import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
+import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
+import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 import {
   createMenuItem,
   createTable,
   fetchQrBatchStickers,
   formatAdminApiError,
+  formatDeviceLastSeenAge,
+  isDeviceStale,
   listAllMenuItems,
   listDevices,
   listMenuCategories,
@@ -16,22 +20,39 @@ import {
   toggleTableStatus,
   updateMenuItem,
 } from "../lib/adminApi";
+import { validateMenuCsv, type ParsedMenuCsvRow } from "../lib/menuCsv";
 import { adminQueryKeys } from "../lib/queryClient";
 import {
   buildBatchQrSvgSheet,
   buildQrMatrix,
   triggerFileDownload,
-  type QrBatchSticker,
 } from "../lib/qrSvg";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 
 const STATIONS = KitchenStationSchema.options;
 
 export function OperationsPage() {
-  const queryClient = useQueryClient();
-  const hotelId = useAdminAuthStore((s) => s.hotelId) || "HTLGRA0001";
+  const hotelId = useAdminAuthStore((s) => s.hotelId);
   const hotelName =
     useAdminAuthStore((s) => s.activeHotelName) || "Grand Horizon Hotel";
+  if (!hotelId) {
+    return (
+      <div data-testid="layer4-operations-page" className="flex flex-col gap-6">
+        <UnselectedHotelPrompt layerLabel="Layer 4 · Operations, Tables & Devices" />
+      </div>
+    );
+  }
+  return <OperationsPageContent key={hotelId} hotelId={hotelId} hotelName={hotelName} />;
+}
+
+function OperationsPageContent({
+  hotelId,
+  hotelName,
+}: {
+  hotelId: string;
+  hotelName: string;
+}) {
+  const queryClient = useQueryClient();
 
   const categoriesQuery = useQuery({
     queryKey: adminQueryKeys.categories(hotelId),
@@ -59,10 +80,35 @@ export function OperationsPage() {
   const [csvNotice, setCsvNotice] = useState<string | null>(null);
   const [tableCode, setTableCode] = useState("");
   const [tableLabel, setTableLabel] = useState("");
-  const [batchStickers, setBatchStickers] = useState<QrBatchSticker[] | null>(
-    null,
-  );
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchExportNotice, setBatchExportNotice] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const batchModalRef = useRef<HTMLDivElement>(null);
+
+  useModalFocusTrap(batchModalOpen, batchModalRef, () => setBatchModalOpen(false));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const qrBatchQuery = useQuery({
+    queryKey: adminQueryKeys.qrBatch(hotelId),
+    enabled: batchModalOpen,
+    queryFn: () => fetchQrBatchStickers(),
+  });
+
+  const batchStickers = batchModalOpen ? (qrBatchQuery.data ?? null) : null;
+
+  const knownCategoryIds = useMemo(
+    () => new Set((categoriesQuery.data ?? []).map((cat) => cat.id)),
+    [categoriesQuery.data],
+  );
+
+  const csvValidation = useMemo(
+    () => validateMenuCsv(csvText, knownCategoryIds),
+    [csvText, knownCategoryIds],
+  );
 
   const toggle86Mutation = useMutation({
     mutationFn: ({ id, available }: { id: string; available: boolean }) =>
@@ -100,33 +146,17 @@ export function OperationsPage() {
   });
 
   const bulkCsvMutation = useMutation({
-    mutationFn: async (rawCsv: string) => {
-      const lines = rawCsv
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0 && !line.toLowerCase().startsWith("categoryid,"));
-
+    mutationFn: async (rows: ParsedMenuCsvRow[]) => {
       let imported = 0;
-      const defaultCategoryId = categoriesQuery.data?.[0]?.id || "CAT-1";
-      for (const line of lines) {
-        const [catCol, nameCol, priceCol, cgstCol, sgstCol, stationCol] = line
-          .split(",")
-          .map((part) => part.trim());
-        const price = Number(priceCol);
-        if (!nameCol || !Number.isFinite(price) || price <= 0) {
-          continue;
-        }
-        const parsedStation = KitchenStationSchema.safeParse(
-          (stationCol || "ALL").toUpperCase(),
-        );
+      for (const row of rows) {
         await createMenuItem({
-          categoryId: catCol || defaultCategoryId,
-          name: nameCol,
-          price,
-          cgstRate: Number.isFinite(Number(cgstCol)) ? Number(cgstCol) : 2.5,
-          sgstRate: Number.isFinite(Number(sgstCol)) ? Number(sgstCol) : 2.5,
+          categoryId: row.categoryId,
+          name: row.name,
+          price: row.price,
+          cgstRate: row.cgstRate,
+          sgstRate: row.sgstRate,
           vatRate: 0,
-          kitchenStation: parsedStation.success ? parsedStation.data : "ALL",
+          kitchenStation: row.kitchenStation,
         });
         imported += 1;
       }
@@ -151,6 +181,9 @@ export function OperationsPage() {
       void queryClient.invalidateQueries({
         queryKey: adminQueryKeys.tables(hotelId),
       });
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.qrBatch(hotelId),
+      });
     },
   });
 
@@ -159,6 +192,9 @@ export function OperationsPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: adminQueryKeys.tables(hotelId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.qrBatch(hotelId),
       });
     },
   });
@@ -170,16 +206,19 @@ export function OperationsPage() {
       void queryClient.invalidateQueries({
         queryKey: adminQueryKeys.tables(hotelId),
       });
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.qrBatch(hotelId),
+      });
     },
   });
 
-  const batchMutation = useMutation({
-    mutationFn: () => fetchQrBatchStickers(),
-    onSuccess: (stickers) => {
-      setBatchStickers(stickers);
-      setBatchExportNotice(null);
-    },
-  });
+  const openBatchStickerSheet = () => {
+    setBatchExportNotice(null);
+    setBatchModalOpen(true);
+    void queryClient.invalidateQueries({
+      queryKey: adminQueryKeys.qrBatch(hotelId),
+    });
+  };
 
   const handleCsvFileUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -265,7 +304,8 @@ export function OperationsPage() {
 
         <div className="flex flex-col sm:flex-row gap-3">
           <textarea
-            rows={2}
+            rows={3}
+            aria-label="Bulk menu CSV input"
             data-testid="menu-csv-textarea"
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
@@ -275,12 +315,79 @@ export function OperationsPage() {
           <button
             type="button"
             data-testid="import-menu-csv-btn"
-            disabled={bulkCsvMutation.isPending}
-            onClick={() => bulkCsvMutation.mutate(csvText)}
-            className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold shrink-0 cursor-pointer"
+            disabled={
+              bulkCsvMutation.isPending ||
+              csvValidation.errors.length > 0 ||
+              csvValidation.validRows.length === 0
+            }
+            onClick={() => bulkCsvMutation.mutate(csvValidation.validRows)}
+            className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer"
           >
-            {bulkCsvMutation.isPending ? "Importing..." : "Import Menu CSV"}
+            {bulkCsvMutation.isPending
+              ? "Importing..."
+              : `Import Menu CSV (${csvValidation.validRows.length})`}
           </button>
+        </div>
+
+        {/* Client-side row-by-row CSV validation preview */}
+        <div
+          data-testid="csv-validation-preview"
+          className="rounded-lg border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-3 text-xs flex flex-col gap-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-[var(--urqr-text)]">
+              CSV Pre-Upload Validation: {csvValidation.validRows.length} valid row(s),{" "}
+              {csvValidation.errors.length} error(s)
+            </span>
+            <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
+              Format: categoryId,name,price,cgstRate,sgstRate,kitchenStation
+            </span>
+          </div>
+
+          {csvValidation.errors.length > 0 && (
+            <ul
+              role="alert"
+              data-testid="csv-validation-errors"
+              className="rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-3 py-2 text-[var(--urqr-error)] flex flex-col gap-1"
+            >
+              {csvValidation.errors.map((err) => (
+                <li key={err.lineNumber} className="font-mono font-semibold">
+                  Line {err.lineNumber}: {err.messages.join("; ")}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {csvValidation.validRows.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[11px]">
+                <thead className="text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
+                  <tr>
+                    <th className="py-1 pr-2">Line</th>
+                    <th className="py-1 pr-2">Category</th>
+                    <th className="py-1 pr-2">Name</th>
+                    <th className="py-1 pr-2">Price</th>
+                    <th className="py-1 pr-2">GST</th>
+                    <th className="py-1">Station</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {csvValidation.validRows.slice(0, 5).map((row) => (
+                    <tr key={row.lineNumber}>
+                      <td className="py-1 pr-2 font-mono">{row.lineNumber}</td>
+                      <td className="py-1 pr-2 font-mono">{row.categoryId}</td>
+                      <td className="py-1 pr-2 font-semibold">{row.name}</td>
+                      <td className="py-1 pr-2 font-mono">₹{row.price.toFixed(2)}</td>
+                      <td className="py-1 pr-2 font-mono">
+                        {row.cgstRate}%+{row.sgstRate}%
+                      </td>
+                      <td className="py-1 font-mono">{row.kitchenStation}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {csvNotice && (
@@ -370,7 +477,7 @@ export function OperationsPage() {
           <button
             type="button"
             data-testid="open-batch-qr-sheet-btn"
-            onClick={() => batchMutation.mutate()}
+            onClick={openBatchStickerSheet}
             className="h-9 px-3.5 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <QrCode className="w-4 h-4" aria-hidden="true" />
@@ -472,28 +579,48 @@ export function OperationsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
-              {devices.map((device) => (
-                <tr key={device.id} data-testid={`device-row-${device.id}`}>
-                  <td className="px-3 py-2.5 font-semibold">{device.label}</td>
-                  <td className="px-3 py-2.5 font-mono text-xs">
-                    {device.deviceType}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <span
-                      className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                        device.bridgeOnline
-                          ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
-                          : "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
-                      }`}
-                    >
-                      {device.bridgeOnline ? "ONLINE" : "OFFLINE"}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 font-mono text-xs text-[var(--urqr-text-muted)]">
-                    {device.lastSeenAt || "—"}
-                  </td>
-                </tr>
-              ))}
+              {devices.map((device) => {
+                const stale = isDeviceStale(device.lastSeenAt, nowMs);
+                return (
+                  <tr
+                    key={device.id}
+                    data-testid={`device-row-${device.id}`}
+                    className={stale ? "bg-[var(--urqr-error-bg)]/45" : ""}
+                  >
+                    <td className="px-3 py-2.5 font-semibold">{device.label}</td>
+                    <td className="px-3 py-2.5 font-mono text-xs">
+                      {device.deviceType}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          device.bridgeOnline && !stale
+                            ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
+                            : "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
+                        }`}
+                      >
+                        {device.bridgeOnline ? "ONLINE" : "OFFLINE"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 font-mono text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[var(--urqr-text-muted)]">
+                          {formatDeviceLastSeenAge(device.lastSeenAt, nowMs)}
+                        </span>
+                        {stale && (
+                          <span
+                            data-testid={`device-stale-badge-${device.id}`}
+                            className="inline-flex items-center gap-1 rounded-full bg-[var(--urqr-error-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--urqr-error)]"
+                          >
+                            <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                            STALE (&gt; 2m)
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -502,6 +629,7 @@ export function OperationsPage() {
       {/* Batch Printable QR Sticker PDF/SVG Sheet Modal */}
       {batchStickers && (
         <div
+          ref={batchModalRef}
           role="dialog"
           aria-modal="true"
           aria-label="Batch QR Sticker Sheet"
@@ -540,7 +668,7 @@ export function OperationsPage() {
                 <button
                   type="button"
                   aria-label="Close batch QR modal"
-                  onClick={() => setBatchStickers(null)}
+                  onClick={() => setBatchModalOpen(false)}
                   className="p-1.5 rounded-lg hover:bg-[var(--urqr-surface-alt)] cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
@@ -558,14 +686,14 @@ export function OperationsPage() {
               </p>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="urqr-qr-print-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {batchStickers.map((sticker) => {
                 const matrix = buildQrMatrix(sticker.fullUrl);
                 return (
                   <div
                     key={sticker.tableCode}
                     data-testid={`batch-qr-card-${sticker.tableCode}`}
-                    className="rounded-xl border border-[var(--urqr-border)] bg-white p-4 flex flex-col items-center text-center gap-2"
+                    className="urqr-qr-print-card rounded-xl border border-[var(--urqr-border)] bg-white p-4 flex flex-col items-center text-center gap-2"
                   >
                     <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--urqr-primary)]">
                       {hotelName}

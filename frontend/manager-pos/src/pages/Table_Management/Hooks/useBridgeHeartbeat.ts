@@ -19,6 +19,7 @@ export function useBridgeHeartbeat(autoConnect = true) {
       setBridgeState(state);
     });
 
+    let heartbeatPoll: number | undefined;
     if (autoConnect) {
       const isLocalBrowser =
         import.meta.env.MODE !== "test" &&
@@ -32,10 +33,17 @@ export function useBridgeHeartbeat(autoConnect = true) {
             console.error("Could not connect to the local URQR Bridge", error);
           }
         });
+        heartbeatPoll = window.setInterval(() => {
+          bridgeClient.sendPing();
+          setBridgeState(bridgeClient.getState());
+        }, 15_000);
       }
     }
 
     return () => {
+      if (heartbeatPoll !== undefined) {
+        window.clearInterval(heartbeatPoll);
+      }
       unsubscribe();
     };
   }, [autoConnect]);

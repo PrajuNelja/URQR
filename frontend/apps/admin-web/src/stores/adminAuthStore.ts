@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { clearTenantScopedQueries } from "../lib/queryClient";
 
 export const ADMIN_AUTH_STORAGE_KEY = "urqr:admin:auth";
 
@@ -158,6 +159,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
 
   setActiveHotel: (hotelId, name) => {
     const current = get();
+    const switched = hotelId !== current.hotelId;
     const nextSession: AdminAuthSession = {
       accessToken: current.accessToken,
       refreshToken: current.refreshToken,
@@ -168,6 +170,9 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
       activeHotelName: name !== undefined ? name : current.activeHotelName,
     };
     persistSession(nextSession);
+    if (switched) {
+      clearTenantScopedQueries();
+    }
     set({ hotelId, activeHotelName: nextSession.activeHotelName });
   },
 

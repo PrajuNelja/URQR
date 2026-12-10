@@ -1,15 +1,22 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   Building2,
   FileBarChart2,
+  Lock,
   LogOut,
   Settings2,
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { adminQueryClient } from "../lib/queryClient";
+import { listPlatformHotels } from "../lib/adminApi";
+import {
+  adminQueryClient,
+  adminQueryKeys,
+  clearTenantScopedQueries,
+} from "../lib/queryClient";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 
 export interface AdminShellProps {
@@ -18,15 +25,34 @@ export interface AdminShellProps {
 
 export function AdminShell({ children }: AdminShellProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const username = useAdminAuthStore((s) => s.username);
   const role = useAdminAuthStore((s) => s.role);
   const hotelId = useAdminAuthStore((s) => s.hotelId);
   const activeHotelName = useAdminAuthStore((s) => s.activeHotelName);
   const isPlatformAdmin = useAdminAuthStore((s) => s.isPlatformAdmin());
+  const setActiveHotel = useAdminAuthStore((s) => s.setActiveHotel);
   const clearAuth = useAdminAuthStore((s) => s.clearAuth);
+
+  const hotelsDirectoryQuery = useQuery({
+    queryKey: adminQueryKeys.hotels("", "ALL", 0),
+    enabled: isPlatformAdmin,
+    queryFn: () => listPlatformHotels({ page: 0, size: 100 }),
+  });
+
+  const directoryHotels = hotelsDirectoryQuery.data?.content ?? [];
+
+  const handleSwitchHotel = (nextHotelId: string) => {
+    if (!nextHotelId) return;
+    const matched = directoryHotels.find((h) => h.hotelId === nextHotelId);
+    setActiveHotel(nextHotelId, matched?.name ?? null);
+    clearTenantScopedQueries(queryClient);
+    clearTenantScopedQueries(adminQueryClient);
+  };
 
   const handleLogout = () => {
     clearAuth();
+    queryClient.clear();
     adminQueryClient.clear();
     void navigate({ to: "/login", replace: true });
   };
@@ -174,6 +200,69 @@ export function AdminShell({ children }: AdminShellProps) {
       </aside>
 
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <div
+          data-testid="active-hotel-context-bar"
+          className="no-print mb-6 rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Building2
+              className="w-4 h-4 shrink-0 text-[var(--urqr-primary)]"
+              aria-hidden="true"
+            />
+            {hotelId ? (
+              <p className="text-xs sm:text-sm font-semibold text-[var(--urqr-text)] truncate">
+                Active Property:{" "}
+                <span className="font-mono font-bold text-[var(--urqr-primary)]">
+                  {hotelId}
+                </span>
+                {activeHotelName ? ` · ${activeHotelName}` : ""}
+              </p>
+            ) : (
+              <p
+                data-testid="active-hotel-unselected-msg"
+                className="text-xs sm:text-sm font-semibold text-[var(--urqr-warning)]"
+              >
+                No active hotel selected — choose a property to manage Layers 2–5
+              </p>
+            )}
+          </div>
+
+          {isPlatformAdmin ? (
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="active-hotel-selector"
+                className="text-xs font-semibold text-[var(--urqr-text-secondary)]"
+              >
+                Tenant Context
+              </label>
+              <select
+                id="active-hotel-selector"
+                aria-label="Active hotel context"
+                data-testid="active-hotel-selector"
+                value={hotelId ?? ""}
+                onChange={(e) => handleSwitchHotel(e.target.value)}
+                className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono font-semibold"
+              >
+                <option value="" disabled>
+                  Select hotel...
+                </option>
+                {directoryHotels.map((hotel) => (
+                  <option key={hotel.hotelId} value={hotel.hotelId}>
+                    {hotel.hotelId} · {hotel.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <span
+              data-testid="manager-tenant-lock-badge"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-text-secondary)]"
+            >
+              <Lock className="w-3 h-3" aria-hidden="true" />
+              <span>Own Hotel Scope</span>
+            </span>
+          )}
+        </div>
         {children}
       </main>
     </div>

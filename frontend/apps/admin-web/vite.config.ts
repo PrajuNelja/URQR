@@ -39,59 +39,71 @@ const sharedBackendProxy: Record<string, ProxyOptions> = {
   },
 };
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ command, mode }) => {
+  const isProdBuild = command === "build" && mode !== "test";
 
-  build: {
-    chunkSizeWarningLimit: 3000,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes("node_modules/lucide-react")) {
-            return "vendor-icons";
-          }
-          if (id.includes("node_modules/@tanstack")) {
-            return "vendor-tanstack";
-          }
-          if (
-            id.includes("node_modules/react-dom") ||
-            id.includes("node_modules/react/")
-          ) {
-            return "vendor-react";
-          }
+  return {
+    plugins: [react(), tailwindcss()],
+
+    build: {
+      chunkSizeWarningLimit: 3000,
+      rollupOptions: {
+        external: isProdBuild ? [/^msw(\/.*)?$/] : [],
+        output: {
+          manualChunks(id) {
+            if (id.includes("node_modules/lucide-react")) {
+              return "vendor-icons";
+            }
+            if (id.includes("node_modules/@tanstack")) {
+              return "vendor-tanstack";
+            }
+            if (
+              id.includes("node_modules/react-dom") ||
+              id.includes("node_modules/react/")
+            ) {
+              return "vendor-react";
+            }
+          },
         },
       },
     },
-  },
 
-  resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "@urqr/types": fileURLToPath(
-        new URL("../../packages/types/ZodSchema/index.ts", import.meta.url),
-      ),
+    resolve: {
+      alias: {
+        "@": fileURLToPath(new URL("./src", import.meta.url)),
+        "@urqr/types": fileURLToPath(
+          new URL("../../packages/types/ZodSchema/index.ts", import.meta.url),
+        ),
+        ...(isProdBuild
+          ? {
+              "msw/browser": fileURLToPath(
+                new URL("./src/lib/emptyMswStub.ts", import.meta.url),
+              ),
+            }
+          : {}),
+      },
     },
-  },
 
-  server: {
-    host: "0.0.0.0",
-    port: 5175,
-    strictPort: true,
-    allowedHosts: ["admin.neljatech.in", "localhost", "127.0.0.1"],
-    proxy: sharedBackendProxy,
-  },
+    server: {
+      host: "0.0.0.0",
+      port: 5175,
+      strictPort: true,
+      allowedHosts: ["admin.neljatech.in", "localhost", "127.0.0.1"],
+      proxy: sharedBackendProxy,
+    },
 
-  preview: {
-    host: "0.0.0.0",
-    port: 4175,
-    strictPort: true,
-    allowedHosts: ["admin.neljatech.in", "localhost", "127.0.0.1"],
-    proxy: sharedBackendProxy,
-  },
+    preview: {
+      host: "0.0.0.0",
+      port: 4175,
+      strictPort: true,
+      allowedHosts: ["admin.neljatech.in", "localhost", "127.0.0.1"],
+      proxy: sharedBackendProxy,
+    },
 
-  test: {
-    environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts"],
-    globals: false,
-  },
+    test: {
+      environment: "jsdom",
+      setupFiles: ["./src/test/setup.ts"],
+      globals: false,
+    },
+  };
 });

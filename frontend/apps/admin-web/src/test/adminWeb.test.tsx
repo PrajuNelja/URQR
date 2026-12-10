@@ -309,8 +309,19 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     expect(screen.getByTestId("live-order-sla-panel").textContent).toContain(
       "SLA BREACH",
     );
-    expect(screen.getByTestId("ratings-inbox-panel").textContent).toContain(
-      "Crispy masala dosa",
+    await waitFor(() => {
+      expect(screen.getByTestId("ratings-inbox-panel").textContent).toContain(
+        "Food Quality",
+      );
+    });
+    expect(screen.getByTestId("feedback-summary-line").textContent).toContain(
+      "4.00/5",
+    );
+    expect(screen.getByTestId("finance-outbox-status").textContent).toContain(
+      "UP",
+    );
+    expect(screen.getByTestId("finance-centrifugo-status").textContent).toContain(
+      "CONNECTED",
     );
 
     // Filter audit viewer by action
@@ -394,5 +405,212 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     expect(settings.hotelId).toBe("HTLGRA0001");
     expect(attempts).toBe(2);
     expect(useAdminAuthStore.getState().refreshToken).toBe("mgr-refresh-2");
+  });
+
+  it("V7: surfaces real API errors from /api/v1/reports/feedback without silent mock fallback", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "mgr-jwt",
+      role: "MANAGER",
+      username: "manager@grandhorizon.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    server.use(
+      http.get("*/api/v1/reports/feedback", () => {
+        return HttpResponse.json(
+          { message: "Feedback service unavailable" },
+          { status: 500 },
+        );
+      }),
+    );
+
+    renderAtRoute("/finance", queryClient);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("feedback-error-banner").textContent).toContain(
+        "Feedback service unavailable",
+      );
+    });
+  });
+
+  it("V9: isolates cached tenant menus/staff/orders when switching Hotel A -> Hotel B and handles unselected hotel / 403 cleanly", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "plat-jwt",
+      role: "PLATFORM_ADMIN",
+      username: "platform-admin@neljatech.in",
+      hotelId: null,
+    });
+
+    renderAtRoute("/operations", queryClient);
+
+    // Unselected hotel renders clear prompt with zero silent defaults
+    await waitFor(() => {
+      expect(screen.getByTestId("unselected-hotel-state")).toBeTruthy();
+    });
+    expect(screen.getByTestId("active-hotel-unselected-msg")).toBeTruthy();
+
+    // Wait for directory selector to populate from /platform/hotels and switch to Hotel A
+    await waitFor(() => {
+      const selector = screen.getByTestId(
+        "active-hotel-selector",
+      ) as HTMLSelectElement;
+      expect(selector.options.length).toBeGreaterThan(1);
+    });
+
+    fireEvent.change(screen.getByTestId("active-hotel-selector"), {
+      target: { value: "HTLGRA0001" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("menu-item-row-MENU-1").textContent).toContain(
+        "Masala Dosa",
+      );
+    });
+
+    // Switch Hotel A -> Hotel B; cached Hotel A menu items purge immediately
+    fireEvent.change(screen.getByTestId("active-hotel-selector"), {
+      target: { value: "HTLORA0002" },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("menu-item-row-MENU-BISTRO-1").textContent,
+      ).toContain("Orchid Truffle Pasta");
+    });
+    expect(screen.queryByTestId("menu-item-row-MENU-1")).toBeNull();
+  });
+
+  it("V10: shows line-numbered CSV validation errors before upload, renders welcome QR URLs synced with rotation, and highlights stale devices > 2m", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "mgr-jwt",
+      role: "MANAGER",
+      username: "manager@grandhorizon.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    renderAtRoute("/operations", queryClient);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("menu-item-row-MENU-1")).toBeTruthy();
+    });
+
+    // Invalid CSV lines show line numbers and block submit
+    fireEvent.change(screen.getByTestId("menu-csv-textarea"), {
+      target: {
+        value:
+          "categoryId,name,price,cgstRate,sgstRate,kitchenStation\nCAT-1,Valid Dosa,120,2.5,2.5,HOT_KITCHEN\nCAT-1,,0,35,2.5,INVALID_STATION",
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("csv-validation-errors").textContent).toContain(
+        "Line 3:",
+      );
+    });
+    expect(
+      (screen.getByTestId("import-menu-csv-btn") as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    // Fix CSV and confirm valid preview
+    fireEvent.change(screen.getByTestId("menu-csv-textarea"), {
+      target: { value: "CAT-1,Appam Stew,150,2.5,2.5,HOT_KITCHEN" },
+    });
+    expect(screen.queryByTestId("csv-validation-errors")).toBeNull();
+    expect(
+      (screen.getByTestId("import-menu-csv-btn") as HTMLButtonElement).disabled,
+    ).toBe(false);
+
+    // Stale > 2m device highlighted cleanly
+    expect(screen.queryByTestId("device-stale-badge-DEV-1")).toBeNull();
+    expect(screen.getByTestId("device-stale-badge-DEV-2").textContent).toContain(
+      "STALE (> 2m)",
+    );
+
+    // Batch QR stickers open https://order.neljatech.in/h/.../t/T01/welcome?qr_token=...
+    fireEvent.click(screen.getByTestId("open-batch-qr-sheet-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("batch-qr-card-T01").textContent).toContain(
+        "https://order.neljatech.in/h/HTLGRA0001/t/T01/welcome?qr_token=tok-t01-initial",
+      );
+    });
+
+    // Close modal, rotate QR on T01, reopen modal -> updated token displayed automatically
+    fireEvent.click(screen.getByLabelText("Close batch QR modal"));
+    fireEvent.click(screen.getByTestId("rotate-qr-btn-T01"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ops-table-row-T01").textContent).toContain(
+        "tok-rot-",
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("open-batch-qr-sheet-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("batch-qr-card-T01").textContent).toContain(
+        "/h/HTLGRA0001/t/T01/welcome?qr_token=tok-rot-",
+      );
+    });
+  });
+
+  it("V11: scrubs auth tokens and PII in Sentry telemetry events and skips init when VITE_SENTRY_DSN is unset", async () => {
+    const { initOptionalSentry, scrubSentryEvent } = await import("../lib/sentry");
+    expect(initOptionalSentry("admin-web", "")).toBe(false);
+
+    const scrubbed = scrubSentryEvent({
+      type: undefined,
+      message:
+        "Failed request with Bearer header.payload.sig for manager@grandhorizon.in?qr_token=secret123",
+      user: {
+        id: "USR-1",
+        email: "manager@grandhorizon.in",
+        ip_address: "10.0.0.5",
+      },
+      request: {
+        url: "https://admin.neljatech.in/api/v1/tables?qr_token=abc999",
+        headers: {
+          Authorization: "Bearer super.jwt.token",
+          Cookie: "session=xyz",
+          "X-Tenant-ID": "HTLGRA0001",
+        },
+      },
+      breadcrumbs: [
+        {
+          message: "Auth header Bearer abc.def.ghi",
+        },
+      ],
+    });
+
+    expect(scrubbed.message).not.toContain("header.payload.sig");
+    expect(scrubbed.message).not.toContain("manager@grandhorizon.in");
+    expect(scrubbed.message).not.toContain("secret123");
+    expect(scrubbed.user?.email).toBeUndefined();
+    expect(scrubbed.user?.ip_address).toBeUndefined();
+    expect(scrubbed.request?.headers?.Authorization).toBe("[REDACTED]");
+    expect(scrubbed.request?.headers?.Cookie).toBe("[REDACTED]");
+    expect(scrubbed.request?.headers?.["X-Tenant-ID"]).toBe("HTLGRA0001");
+    expect(scrubbed.request?.url).toContain("qr_token=[REDACTED]");
+    expect(scrubbed.breadcrumbs?.[0]?.message).not.toContain("abc.def.ghi");
+  });
+
+  it("V12: closes modal dialogs on Escape and traps focus inside active dialog", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "plat-jwt",
+      role: "PLATFORM_ADMIN",
+      username: "platform-admin@neljatech.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    renderAtRoute("/platform", queryClient);
+    await waitFor(() => {
+      expect(screen.getByTestId("open-create-hotel-wizard-btn")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("open-create-hotel-wizard-btn"));
+    expect(screen.getByTestId("create-hotel-wizard-modal")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByTestId("create-hotel-wizard-modal")).toBeNull();
+    });
   });
 });

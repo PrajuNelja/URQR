@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Printer, Star } from "lucide-react";
+import { Activity, Download, Printer, Radio, Star } from "lucide-react";
+import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
 import {
+  fetchActuatorHealth,
+  fetchCentrifugoTelemetry,
   fetchDailySales,
   fetchHotelSettings,
   formatAdminApiError,
@@ -22,9 +25,27 @@ function getTodayDateString(): string {
   }).format(new Date());
 }
 
+function toIstBoundaryIso(dateStr: string, endOfDay: boolean): string {
+  const time = endOfDay ? "23:59:59.999" : "00:00:00.000";
+  const parsed = new Date(`${dateStr}T${time}+05:30`);
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
+}
+
 export function FinanceAuditPage() {
-  const hotelId = useAdminAuthStore((s) => s.hotelId) || "HTLGRA0001";
+  const hotelId = useAdminAuthStore((s) => s.hotelId);
+  if (!hotelId) {
+    return (
+      <div data-testid="layer5-finance-page" className="flex flex-col gap-6">
+        <UnselectedHotelPrompt layerLabel="Layer 5 · Finance, SLA & Audit" />
+      </div>
+    );
+  }
+  return <FinanceAuditContent key={hotelId} hotelId={hotelId} />;
+}
+
+function FinanceAuditContent({ hotelId }: { hotelId: string }) {
   const [date, setDate] = useState(getTodayDateString);
+  const [toDate, setToDate] = useState(getTodayDateString);
   const [ratingFilter, setRatingFilter] = useState("ALL");
   const [auditActionFilter, setAuditActionFilter] = useState("ALL");
   const [auditEntityFilter, setAuditEntityFilter] = useState("ALL");
@@ -37,6 +58,10 @@ export function FinanceAuditPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const rangeFromIso = toIstBoundaryIso(date, false);
+  const effectiveEndDate = toDate >= date ? toDate : date;
+  const rangeToIso = toIstBoundaryIso(effectiveEndDate, true);
+
   const salesQuery = useQuery({
     queryKey: adminQueryKeys.dailySales(hotelId, date),
     queryFn: () => fetchDailySales(date),
@@ -48,13 +73,35 @@ export function FinanceAuditPage() {
   });
 
   const ordersQuery = useQuery({
-    queryKey: adminQueryKeys.orders(hotelId),
-    queryFn: () => listOrders(0, 50),
+    queryKey: adminQueryKeys.orders(hotelId, rangeFromIso, rangeToIso),
+    queryFn: () =>
+      listOrders({
+        page: 0,
+        size: 100,
+        ...(rangeFromIso ? { from: rangeFromIso } : {}),
+        ...(rangeToIso ? { to: rangeToIso } : {}),
+      }),
   });
 
+  const role = useAdminAuthStore((s) => s.role);
   const feedbackQuery = useQuery({
     queryKey: adminQueryKeys.feedback(hotelId),
-    queryFn: listOrderFeedback,
+    queryFn: () => listOrderFeedback(hotelId),
+  });
+
+  const healthQuery = useQuery({
+    queryKey: adminQueryKeys.health(),
+    queryFn: fetchActuatorHealth,
+  });
+
+  const centrifugoQuery = useQuery({
+    queryKey: adminQueryKeys.centrifugo(role || "MANAGER", hotelId),
+    queryFn: () =>
+      fetchCentrifugoTelemetry({
+        role,
+        hotelId,
+        health: healthQuery.data ?? null,
+      }),
   });
 
   const auditQuery = useQuery({
@@ -92,49 +139,93 @@ export function FinanceAuditPage() {
     });
   }, [auditRecords, auditActionFilter, auditEntityFilter, auditSearch]);
 
-  const feedbackList = useMemo(() => {
-    const items = feedbackQuery.data ?? [];
-    if (ratingFilter === "ALL") return items;
-    if (ratingFilter === "LOW") return items.filter((f) => f.rating <= 3);
-    const exact = Number(ratingFilter);
-    return items.filter((f) => f.rating === exact);
+  const feedbackRows = useMemo(() => {
+    const report = feedbackQuery.data;
+    if (!report) return [];
+    const levels = [5, 4, 3, 2, 1];
+    const filteredLevels =
+      ratingFilter === "ALL"
+        ? levels
+        : ratingFilter === "LOW"
+          ? [3, 2, 1]
+          : levels.filter((lvl) => lvl === Number(ratingFilter));
+    return filteredLevels.map((stars) => ({
+      stars,
+      count: report.ratingCounts[String(stars)] ?? 0,
+    }));
   }, [feedbackQuery.data, ratingFilter]);
+
+  const feedbackTags = useMemo(() => {
+    const counts = feedbackQuery.data?.tagCounts ?? {};
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [feedbackQuery.data]);
 
   const orders = ordersQuery.data ?? [];
   const cgstRate = settingsQuery.data?.cgstRate ?? 2.5;
   const sgstRate = settingsQuery.data?.sgstRate ?? 2.5;
   const totalSales = salesQuery.data?.totalPayments ?? 0;
+  const reportCgst = salesQuery.data?.cgst ?? 0;
+  const reportSgst = salesQuery.data?.sgst ?? 0;
+  const reportVat = salesQuery.data?.vat ?? 0;
+  const reportedTax = salesQuery.data?.totalTaxCollected ?? 0;
   const estimatedTax =
-    (totalSales * (cgstRate + sgstRate)) / (100 + cgstRate + sgstRate);
+    reportedTax > 0
+      ? reportedTax
+      : (totalSales * (cgstRate + sgstRate)) / (100 + cgstRate + sgstRate);
+  const paymentBreakdown = salesQuery.data?.paymentBreakdown ?? [];
+  const paymentAmountByMethod = (method: string) =>
+    paymentBreakdown.find((p) => p.method.toUpperCase() === method)?.amount ?? 0;
+  const cancelledOrders = salesQuery.data?.cancelledOrders ?? 0;
+  const refundedAmount = salesQuery.data?.refundedAmount ?? 0;
 
   const handleExportGstCsv = () => {
     const headers = [
       "hotelId",
+      "fromDate",
+      "toDate",
       "businessDate",
       "currency",
       "ordersWithPayments",
       "grossSales",
       "cgstRate",
       "sgstRate",
-      "estimatedGstTotal",
+      "cgstCollected",
+      "sgstCollected",
+      "vatCollected",
+      "totalGstCollected",
+      "cashPayments",
+      "upiPayments",
+      "cardPayments",
+      "cancelledOrders",
+      "refundedAmount",
     ];
     const row = [
       hotelId,
+      date,
+      effectiveEndDate,
       date,
       salesQuery.data?.currency ?? "INR",
       salesQuery.data?.ordersWithPayments ?? 0,
       totalSales.toFixed(2),
       cgstRate,
       sgstRate,
+      reportCgst.toFixed(2),
+      reportSgst.toFixed(2),
+      reportVat.toFixed(2),
       estimatedTax.toFixed(2),
+      paymentAmountByMethod("CASH").toFixed(2),
+      paymentAmountByMethod("UPI").toFixed(2),
+      paymentAmountByMethod("CARD").toFixed(2),
+      cancelledOrders,
+      refundedAmount.toFixed(2),
     ];
     const csv = [headers.join(","), row.map(formatCsvCell).join(",")].join("\n");
     triggerFileDownload(
-      `urqr-gst-daily-sales-${hotelId}-${date}.csv`,
+      `urqr-gst-daily-sales-${hotelId}-${date}-to-${effectiveEndDate}.csv`,
       csv,
       "text/csv;charset=utf-8",
     );
-    setExportNotice(`Exported GST CSV for ${date}.`);
+    setExportNotice(`Exported GST CSV for ${date} (${hotelId}).`);
   };
 
   const handleExportGstPdf = () => {
@@ -162,10 +253,19 @@ export function FinanceAuditPage() {
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="date"
-            aria-label="Business date"
+            aria-label="Business date from"
             data-testid="finance-date-input"
             value={date}
             onChange={(e) => setDate(e.target.value)}
+            className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
+          />
+          <input
+            type="date"
+            aria-label="Order log date to"
+            data-testid="finance-to-date-input"
+            value={effectiveEndDate}
+            min={date}
+            onChange={(e) => setToDate(e.target.value)}
             className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
           />
           <button
@@ -228,13 +328,17 @@ export function FinanceAuditPage() {
 
         <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
           <p className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
-            Estimated GST ({cgstRate}% CGST + {sgstRate}% SGST)
+            GST Collected ({cgstRate}% CGST + {sgstRate}% SGST)
           </p>
-          <p className="mt-1.5 text-2xl font-bold font-mono">
+          <p
+            data-testid="finance-gst-total"
+            className="mt-1.5 text-2xl font-bold font-mono"
+          >
             ₹{estimatedTax.toFixed(2)}
           </p>
           <p className="text-[11px] text-[var(--urqr-text-muted)]">
-            Property: {hotelId}
+            CGST ₹{reportCgst.toFixed(2)} · SGST ₹{reportSgst.toFixed(2)} · VAT ₹
+            {reportVat.toFixed(2)}
           </p>
         </div>
 
@@ -246,8 +350,98 @@ export function FinanceAuditPage() {
             {orders.filter((o) => o.status === "OPEN").length} open
           </p>
           <p className="text-[11px] text-[var(--urqr-text-muted)]">
-            20m threshold breach monitoring
+            Cancelled: {cancelledOrders} · Refunded: ₹{refundedAmount.toFixed(2)}
           </p>
+        </div>
+      </section>
+
+      {paymentBreakdown.length > 0 && (
+        <section
+          data-testid="finance-payment-breakdown"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+        >
+          {paymentBreakdown.map((item) => (
+            <div
+              key={item.method}
+              className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 flex items-center justify-between text-xs"
+            >
+              <div>
+                <p className="font-mono font-bold text-[var(--urqr-text)]">
+                  {item.method}
+                </p>
+                <p className="text-[11px] text-[var(--urqr-text-muted)]">
+                  {item.orderCount} order(s)
+                </p>
+              </div>
+              <span className="font-mono text-sm font-bold text-[var(--urqr-primary)]">
+                ₹{item.amount.toFixed(2)}
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Backend Outbox & Centrifugo Live Health */}
+      <section
+        data-testid="finance-telemetry-strip"
+        className="no-print grid grid-cols-1 sm:grid-cols-2 gap-4"
+      >
+        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
+              Backend Outbox &amp; API Health
+            </p>
+            <p
+              data-testid="finance-outbox-status"
+              className="mt-1 text-sm font-bold text-[var(--urqr-text)]"
+            >
+              {healthQuery.data?.status ?? "CHECKING"}
+              {healthQuery.data?.outboxPendingCount !== null &&
+              healthQuery.data?.outboxPendingCount !== undefined
+                ? ` · ${healthQuery.data.outboxPendingCount} pending · ${healthQuery.data.outboxFailedCount ?? 0} failed`
+                : ""}
+            </p>
+            {healthQuery.data?.errorMessage && (
+              <p className="text-[11px] font-semibold text-[var(--urqr-error)]">
+                {healthQuery.data.errorMessage}
+              </p>
+            )}
+          </div>
+          <Activity
+            className={`w-5 h-5 shrink-0 ${
+              healthQuery.data?.status === "DOWN" ||
+              (healthQuery.data?.outboxFailedCount ?? 0) > 0
+                ? "text-[var(--urqr-error)]"
+                : "text-[var(--urqr-success)]"
+            }`}
+            aria-hidden="true"
+          />
+        </div>
+
+        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
+              Centrifugo Realtime Connection
+            </p>
+            <p
+              data-testid="finance-centrifugo-status"
+              className="mt-1 text-sm font-bold text-[var(--urqr-text)]"
+            >
+              {centrifugoQuery.data?.status ?? "CHECKING"}
+            </p>
+            <p className="text-[11px] text-[var(--urqr-text-muted)]">
+              {centrifugoQuery.data?.detail ?? "Checking realtime token..."}
+            </p>
+          </div>
+          <Radio
+            className={`w-5 h-5 shrink-0 ${
+              centrifugoQuery.data?.status === "CONNECTED" ||
+              centrifugoQuery.data?.status === "READY"
+                ? "text-[var(--urqr-success)]"
+                : "text-[var(--urqr-error)]"
+            }`}
+            aria-hidden="true"
+          />
         </div>
       </section>
 
@@ -304,10 +498,24 @@ export function FinanceAuditPage() {
           data-testid="ratings-inbox-panel"
           className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3"
         >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold">Customer Ratings Inbox</h2>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold">Customer Ratings &amp; Feedback Report</h2>
+              {feedbackQuery.data && (
+                <p
+                  data-testid="feedback-summary-line"
+                  className="text-xs text-[var(--urqr-text-secondary)] mt-0.5"
+                >
+                  <span className="font-mono font-bold text-[var(--urqr-warning)]">
+                    ★ {feedbackQuery.data.averageRating.toFixed(2)}/5
+                  </span>{" "}
+                  across {feedbackQuery.data.totalFeedback} guest review(s)
+                </p>
+              )}
+            </div>
             <select
               aria-label="Filter ratings"
+              data-testid="feedback-rating-filter"
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value)}
               className="h-8 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2 text-xs"
@@ -318,32 +526,71 @@ export function FinanceAuditPage() {
               <option value="LOW">3 Stars &amp; Below</option>
             </select>
           </div>
-          <div className="divide-y divide-[var(--urqr-border)]">
-            {feedbackList.map((fb, idx) => (
-              <div
-                key={fb.id ?? `${fb.orderId}-${idx}`}
-                className="py-2.5 flex flex-col gap-1 text-xs"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold">
-                    {fb.customerName || "Guest"} · {fb.tableLabel || fb.tableCode || fb.orderId}
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-mono font-bold text-[var(--urqr-warning)]">
-                    <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                    {fb.rating}/5
-                  </span>
-                </div>
-                {fb.comment && (
-                  <p className="text-[var(--urqr-text-secondary)]">{fb.comment}</p>
-                )}
+
+          {feedbackQuery.isError ? (
+            <div
+              role="alert"
+              data-testid="feedback-error-banner"
+              className="rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-3 py-2 text-xs font-semibold text-[var(--urqr-error)]"
+            >
+              {formatAdminApiError(
+                feedbackQuery.error,
+                "Failed to load live feedback report.",
+              )}
+            </div>
+          ) : feedbackQuery.data && feedbackQuery.data.totalFeedback > 0 ? (
+            <div className="flex flex-col gap-3">
+              <div className="divide-y divide-[var(--urqr-border)]">
+                {feedbackRows.map((row) => {
+                  const pct = feedbackQuery.data.totalFeedback
+                    ? Math.round((row.count / feedbackQuery.data.totalFeedback) * 100)
+                    : 0;
+                  return (
+                    <div
+                      key={row.stars}
+                      data-testid={`feedback-rating-row-${row.stars}`}
+                      className="py-2 flex items-center gap-3 text-xs"
+                    >
+                      <span className="w-12 inline-flex items-center gap-1 font-mono font-bold text-[var(--urqr-warning)]">
+                        <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        {row.stars}★
+                      </span>
+                      <div className="flex-1 h-2 rounded-full bg-[var(--urqr-surface-alt)] overflow-hidden">
+                        <div
+                          className="h-full bg-[var(--urqr-primary)]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="w-16 text-right font-mono text-[var(--urqr-text-secondary)]">
+                        {row.count} ({pct}%)
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-            {feedbackList.length === 0 && (
-              <p className="py-4 text-xs text-[var(--urqr-text-muted)]">
-                No customer feedback entries yet.
-              </p>
-            )}
-          </div>
+
+              {feedbackTags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {feedbackTags.map(([tag, count]) => (
+                    <span
+                      key={tag}
+                      data-testid={`feedback-tag-${tag}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-2.5 py-0.5 text-[11px] font-semibold"
+                    >
+                      <span>{tag}</span>
+                      <span className="font-mono text-[var(--urqr-primary)]">
+                        {count}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="py-4 text-xs text-[var(--urqr-text-muted)]">
+              No customer feedback entries yet.
+            </p>
+          )}
         </section>
       </div>
 

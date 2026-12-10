@@ -3,15 +3,15 @@ import { z } from "zod";
 import {
   AuditRecordSchema,
   AuthResponseSchema,
+  FeedbackReportSchema,
   KitchenStationSchema,
   LoginRequestSchema,
-  OrderFeedbackSchema,
   PlatformHotelSchema,
   type AuditRecord,
   type AuthResponse,
+  type FeedbackReport,
   type KitchenStation,
   type LoginRequest,
-  type OrderFeedback,
   type PlatformHotel,
 } from "@urqr/types";
 import { apiClient } from "./apiClient";
@@ -177,6 +177,13 @@ export const BackendDeviceStatusSchema = z.object({
 });
 export type BackendDeviceStatus = z.infer<typeof BackendDeviceStatusSchema>;
 
+export const PaymentBreakdownItemSchema = z.object({
+  method: z.string().min(1),
+  amount: z.number().nonnegative(),
+  orderCount: z.number().int().nonnegative(),
+});
+export type PaymentBreakdownItem = z.infer<typeof PaymentBreakdownItemSchema>;
+
 export const DailySalesReportSchema = z.object({
   businessDate: z.string().min(1),
   currency: z.string().min(1),
@@ -184,6 +191,13 @@ export const DailySalesReportSchema = z.object({
   endsAt: z.string().min(1),
   totalPayments: z.number().nonnegative(),
   ordersWithPayments: z.number().int().nonnegative(),
+  paymentBreakdown: z.array(PaymentBreakdownItemSchema).optional().default([]),
+  cancelledOrders: z.number().int().nonnegative().optional().default(0),
+  refundedAmount: z.number().nonnegative().optional().default(0),
+  totalTaxCollected: z.number().nonnegative().optional().default(0),
+  cgst: z.number().nonnegative().optional().default(0),
+  sgst: z.number().nonnegative().optional().default(0),
+  vat: z.number().nonnegative().optional().default(0),
 });
 export type DailySalesReport = z.infer<typeof DailySalesReportSchema>;
 
@@ -267,22 +281,159 @@ export async function togglePlatformHotelStatus(
   return PlatformHotelSchema.parse(res.data);
 }
 
-export async function fetchActuatorHealth(): Promise<{
+export interface ActuatorHealthTelemetry {
   status: string;
   checkedAt: string;
-}> {
+  outboxPendingCount: number | null;
+  outboxFailedCount: number | null;
+  centrifugoHealth: string | null;
+  errorMessage?: string;
+}
+
+export interface AdminCentrifugoTelemetry {
+  status: "CONNECTED" | "READY" | "DEGRADED" | "DISCONNECTED";
+  detail: string;
+  channel: string | null;
+  expiresAt: string | null;
+  checkedAt: string;
+}
+
+interface RawActuatorHealth {
+  status?: string;
+  outbox?: {
+    pending?: number;
+    pendingCount?: number;
+    failed?: number;
+    failedCount?: number;
+    deadLetterCount?: number;
+  };
+  components?: {
+    outbox?: {
+      status?: string;
+      details?: {
+        pending?: number;
+        pendingCount?: number;
+        failed?: number;
+        failedCount?: number;
+        deadLetterCount?: number;
+      };
+    };
+    centrifugo?: {
+      status?: string;
+    };
+  };
+}
+
+export async function fetchActuatorHealth(): Promise<ActuatorHealthTelemetry> {
+  const checkedAt = new Date().toISOString();
   try {
-    const res = await apiClient.get<{ status?: string }>("/actuator/health", {
+    const res = await apiClient.get<RawActuatorHealth>("/actuator/health", {
       baseURL: "",
     });
+    const outboxDetails = res.data?.components?.outbox?.details ?? res.data?.outbox;
+    const rawPending =
+      outboxDetails?.pendingCount ?? outboxDetails?.pending ?? null;
+    const rawFailed =
+      outboxDetails?.failedCount ??
+      outboxDetails?.deadLetterCount ??
+      outboxDetails?.failed ??
+      null;
+    const rawStatus = res.data?.status || "UP";
+    const centrifugoHealth =
+      res.data?.components?.centrifugo?.status ??
+      (rawStatus.toUpperCase() === "UP" ? "UP" : "UNKNOWN");
     return {
-      status: res.data?.status || "UP",
-      checkedAt: new Date().toISOString(),
+      status: rawStatus,
+      checkedAt,
+      outboxPendingCount:
+        typeof rawPending === "number" && Number.isFinite(rawPending)
+          ? rawPending
+          : null,
+      outboxFailedCount:
+        typeof rawFailed === "number" && Number.isFinite(rawFailed)
+          ? rawFailed
+          : null,
+      centrifugoHealth,
     };
-  } catch {
+  } catch (error) {
     return {
-      status: "DEGRADED",
-      checkedAt: new Date().toISOString(),
+      status: "DOWN",
+      checkedAt,
+      outboxPendingCount: null,
+      outboxFailedCount: null,
+      centrifugoHealth: "DISCONNECTED",
+      errorMessage: formatAdminApiError(
+        error,
+        "Backend /actuator/health check failed.",
+      ),
+    };
+  }
+}
+
+export async function fetchCentrifugoTelemetry(options: {
+  role?: string | null;
+  hotelId?: string | null;
+  health?: ActuatorHealthTelemetry | null;
+}): Promise<AdminCentrifugoTelemetry> {
+  const checkedAt = new Date().toISOString();
+  const normalizedRole = options.role?.trim().toUpperCase().replace(/^ROLE_/, "");
+
+  if (normalizedRole === "PLATFORM_ADMIN") {
+    const actuator = options.health ?? (await fetchActuatorHealth());
+    if (actuator.status === "DOWN") {
+      return {
+        status: "DISCONNECTED",
+        detail: actuator.errorMessage || "Broker unreachable via health probe",
+        channel: options.hotelId ? `orders:hotel-${options.hotelId}` : null,
+        expiresAt: null,
+        checkedAt,
+      };
+    }
+    const brokerStatus = actuator.centrifugoHealth?.toUpperCase();
+    return {
+      status: brokerStatus === "DOWN" ? "DEGRADED" : "CONNECTED",
+      detail:
+        brokerStatus === "DOWN"
+          ? "Centrifugo broker reported DOWN"
+          : "Centrifugo broker healthy · multi-tenant stream ready",
+      channel: options.hotelId ? `orders:hotel-${options.hotelId}` : "platform:stream",
+      expiresAt: null,
+      checkedAt,
+    };
+  }
+
+  try {
+    const res = await apiClient.get<{
+      connectionToken?: string;
+      channel?: string;
+      expiresAt?: string;
+    }>("/realtime/token");
+    if (!res.data?.connectionToken) {
+      return {
+        status: "DEGRADED",
+        detail: "Realtime token endpoint omitted connection token",
+        channel: res.data?.channel ?? null,
+        expiresAt: res.data?.expiresAt ?? null,
+        checkedAt,
+      };
+    }
+    return {
+      status: "CONNECTED",
+      detail: `Subscribed to ${res.data.channel || "orders stream"}`,
+      channel: res.data.channel ?? null,
+      expiresAt: res.data.expiresAt ?? null,
+      checkedAt,
+    };
+  } catch (error) {
+    return {
+      status: "DISCONNECTED",
+      detail: formatAdminApiError(
+        error,
+        "Unable to acquire Centrifugo realtime token.",
+      ),
+      channel: null,
+      expiresAt: null,
+      checkedAt,
     };
   }
 }
@@ -467,19 +618,57 @@ export async function rotateTableQr(
   return AdminDiningTableSchema.parse(res.data);
 }
 
+export const STALE_DEVICE_THRESHOLD_MS = 2 * 60 * 1000;
+
+export function isDeviceStale(
+  lastSeenAt?: string | null,
+  nowMs = Date.now(),
+  thresholdMs = STALE_DEVICE_THRESHOLD_MS,
+): boolean {
+  if (!lastSeenAt) return true;
+  const parsed = Date.parse(lastSeenAt);
+  if (!Number.isFinite(parsed)) return true;
+  return nowMs - parsed > thresholdMs;
+}
+
+export function formatDeviceLastSeenAge(
+  lastSeenAt?: string | null,
+  nowMs = Date.now(),
+): string {
+  if (!lastSeenAt) return "Never seen";
+  const parsed = Date.parse(lastSeenAt);
+  if (!Number.isFinite(parsed)) return "Unknown";
+  const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  return `${diffHr}h ago`;
+}
+
+function normalizeCustomerWelcomePath(customerPath: string): string {
+  const [pathnamePart, queryPart] = customerPath.split("?");
+  const cleanedPath = pathnamePart.replace(/\/+$/, "");
+  const welcomePath = cleanedPath.endsWith("/welcome")
+    ? cleanedPath
+    : `${cleanedPath}/welcome`;
+  return queryPart ? `${welcomePath}?${queryPart}` : welcomePath;
+}
+
 export async function fetchQrBatchStickers(
   customerWebOrigin = import.meta.env.VITE_CUSTOMER_WEB_ORIGIN ||
-    "http://localhost:5174",
+    "https://order.neljatech.in",
 ): Promise<QrBatchSticker[]> {
   const res = await apiClient.get<unknown>("/tables/qr-batch");
   const rows = z.array(BackendQrBatchItemSchema).parse(res.data);
   const baseOrigin = customerWebOrigin.replace(/\/+$/, "");
   return rows.map((row) => {
-    const hasTokenInPath = /[?&]qr_token=/.test(row.customerPath);
+    const normalizedPath = normalizeCustomerWelcomePath(row.customerPath);
+    const hasTokenInPath = /[?&]qr_token=/.test(normalizedPath);
     const pathWithToken =
       !hasTokenInPath && row.qrToken
-        ? `${row.customerPath}${row.customerPath.includes("?") ? "&" : "?"}qr_token=${encodeURIComponent(row.qrToken)}`
-        : row.customerPath;
+        ? `${normalizedPath}${normalizedPath.includes("?") ? "&" : "?"}qr_token=${encodeURIComponent(row.qrToken)}`
+        : normalizedPath;
     const fullUrl = /^https?:\/\//i.test(pathWithToken)
       ? pathWithToken
       : `${baseOrigin}${pathWithToken.startsWith("/") ? "" : "/"}${pathWithToken}`;
@@ -505,9 +694,30 @@ export async function fetchDailySales(date: string): Promise<DailySalesReport> {
   return DailySalesReportSchema.parse(res.data);
 }
 
-export async function listOrders(page = 0, size = 50): Promise<AdminOrderSummary[]> {
+export async function listOrders(
+  pageOrOptions:
+    | number
+    | {
+        page?: number;
+        size?: number;
+        from?: string;
+        to?: string;
+        status?: string;
+      } = 0,
+  sizeArg = 50,
+): Promise<AdminOrderSummary[]> {
+  const options =
+    typeof pageOrOptions === "number"
+      ? { page: pageOrOptions, size: sizeArg }
+      : pageOrOptions;
   const res = await apiClient.get<{ content?: unknown[] } | unknown[]>("/orders", {
-    params: { page, size },
+    params: {
+      page: options.page ?? 0,
+      size: options.size ?? 50,
+      ...(options.from ? { from: options.from } : {}),
+      ...(options.to ? { to: options.to } : {}),
+      ...(options.status && options.status !== "ALL" ? { status: options.status } : {}),
+    },
   });
   const rawList = Array.isArray(res.data)
     ? res.data
@@ -517,13 +727,13 @@ export async function listOrders(page = 0, size = 50): Promise<AdminOrderSummary
   return z.array(AdminOrderSummarySchema).parse(rawList);
 }
 
-export async function listOrderFeedback(): Promise<OrderFeedback[]> {
-  try {
-    const res = await apiClient.get<unknown>("/feedback");
-    return z.array(OrderFeedbackSchema).parse(res.data);
-  } catch {
-    return [];
-  }
+export async function listOrderFeedback(
+  hotelId?: string | null,
+): Promise<FeedbackReport> {
+  const res = await apiClient.get<unknown>("/reports/feedback", {
+    params: hotelId ? { hotelId } : undefined,
+  });
+  return FeedbackReportSchema.parse(res.data);
 }
 
 export async function listAuditRecords(

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Save } from "lucide-react";
+import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
 import {
   fetchHotelProfile,
   fetchHotelSettings,
@@ -33,8 +34,19 @@ interface ConfigDraft {
 }
 
 export function PropertyConfigPage() {
+  const hotelId = useAdminAuthStore((s) => s.hotelId);
+  if (!hotelId) {
+    return (
+      <div data-testid="layer2-config-page" className="flex flex-col gap-6 max-w-4xl">
+        <UnselectedHotelPrompt layerLabel="Layer 2 · Property & Tax Config" />
+      </div>
+    );
+  }
+  return <PropertyConfigContent key={hotelId} hotelId={hotelId} />;
+}
+
+function PropertyConfigContent({ hotelId }: { hotelId: string }) {
   const queryClient = useQueryClient();
-  const hotelId = useAdminAuthStore((s) => s.hotelId) || "HTLGRA0001";
 
   const profileQuery = useQuery({
     queryKey: adminQueryKeys.hotelProfile(hotelId),

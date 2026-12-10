@@ -139,6 +139,8 @@ async function enableMocking() {
 }
 
 async function bootstrapApplication() {
+  const { initOptionalSentry } = await import("./lib/sentry");
+  initOptionalSentry("manager-pos");
   const { registerSW } = await import("virtual:pwa-register");
   registerSW({ immediate: true });
 
