@@ -1,3 +1,4 @@
+import axios from "axios";
 import { z } from "zod";
 import {
   AuditRecordSchema,
@@ -15,6 +16,26 @@ import {
 } from "@urqr/types";
 import { apiClient } from "./apiClient";
 import type { QrBatchSticker } from "./qrSvg";
+
+export function formatAdminApiError(
+  error: unknown,
+  fallback = "Request failed.",
+): string {
+  if (axios.isAxiosError(error)) {
+    if (error.response?.status === 403) {
+      return "Manager role is required for this property-scoped action. Sign in as Property Manager or select an authorized tenant.";
+    }
+    const msg = (error.response?.data as { message?: string } | undefined)
+      ?.message;
+    if (typeof msg === "string" && msg.trim()) {
+      return msg;
+    }
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+  return fallback;
+}
 
 export const PlatformHotelSummarySchema = z.object({
   hotelId: z.string().min(1),
