@@ -21,6 +21,7 @@ const TABLE_CODE = __ENV.PHASE3_TABLE_CODE || 'T01';
 const MENU_ITEM_ID = __ENV.PHASE3_ITEM_ID || 'BEVGRA0001';
 const MANAGER_USERNAME = __ENV.MANAGER_USERNAME || 'pos_manager_1';
 const MANAGER_PASSWORD = __ENV.MANAGER_PASSWORD || __ENV.TEST_PASSWORD || '';
+const REPORT_DATE = __ENV.REPORT_DATE || new Date().toISOString().slice(0, 10);
 const ENABLE_ORDER_POSTS = __ENV.ENABLE_ORDER_POSTS !== 'false';
 
 const http5xxRate = new Rate('http_5xx_errors');
@@ -138,7 +139,7 @@ export function posKitchenAndDailySales(data) {
       'Kitchen orders 200': (r) => r.status === 200,
     });
 
-    const salesRes = http.get(`${BASE_URL}/api/v1/reports/daily-sales`, {
+    const salesRes = http.get(`${BASE_URL}/api/v1/reports/daily-sales?date=${REPORT_DATE}`, {
       tags: { endpoint: 'daily_sales' },
       headers: authHeaders,
     });
