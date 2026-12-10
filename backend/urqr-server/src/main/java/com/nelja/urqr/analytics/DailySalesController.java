@@ -7,7 +7,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,13 +26,15 @@ public class DailySalesController {
 
     private final DailySalesService service;
     private final CurrentHotel tenant;
+    private final JdbcTemplate jdbc;
+    private final HotelRlsContext rls;
 
-    @Autowired private JdbcTemplate jdbc;
-    @Autowired private HotelRlsContext rls;
-
-    public DailySalesController(DailySalesService service, CurrentHotel tenant) {
+    public DailySalesController(DailySalesService service, CurrentHotel tenant,
+            JdbcTemplate jdbc, HotelRlsContext rls) {
         this.service = service;
         this.tenant = tenant;
+        this.jdbc = jdbc;
+        this.rls = rls;
     }
 
     @GetMapping("/daily-sales")

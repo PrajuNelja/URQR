@@ -6,8 +6,7 @@ import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
-import com.nelja.urqr.billing.order.PosOrderService;
-import com.nelja.urqr.billing.payment.PaymentMethod;
+import com.nelja.urqr.common.payment.GuestPaymentSettlement;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -45,12 +44,12 @@ public class CustomerPaymentService {
     private final JdbcTemplate jdbc;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
-    private final PosOrderService posOrders;
+    private final GuestPaymentSettlement paymentSettlement;
     private final HotelRepository hotels;
     private final Duration intentTtl;
 
     public CustomerPaymentService(PublicTableTokenService tokens, HotelRlsContext rls, JdbcTemplate jdbc,
-            StringRedisTemplate redis, ObjectMapper objectMapper, PosOrderService posOrders,
+            StringRedisTemplate redis, ObjectMapper objectMapper, GuestPaymentSettlement paymentSettlement,
             HotelRepository hotels,
             @Value("${app.payment.intent-ttl-seconds:604800}") long intentTtlSeconds) {
         if (intentTtlSeconds < 60 || intentTtlSeconds > 2_592_000) {
@@ -61,16 +60,16 @@ public class CustomerPaymentService {
         this.jdbc = jdbc;
         this.redis = redis;
         this.objectMapper = objectMapper;
-        this.posOrders = posOrders;
+        this.paymentSettlement = paymentSettlement;
         this.hotels = hotels;
         this.intentTtl = Duration.ofSeconds(intentTtlSeconds);
     }
 
     @Transactional
     public PaymentIntentResponse createPaymentIntent(String orderId, String trackingToken,
-            String idempotencyKey, PaymentMethod method) {
+            String idempotencyKey, String method) {
         validateIdempotencyKey(idempotencyKey);
-        if (method != PaymentMethod.UPI && method != PaymentMethod.CARD) {
+        if (!"UPI".equals(method) && !"CARD".equals(method)) {
             throw badRequest("Payment method must be UPI or CARD");
         }
 
@@ -101,7 +100,7 @@ public class CustomerPaymentService {
         }
 
         PaymentIntentRecord candidate = new PaymentIntentRecord("pi_" + UUID.randomUUID(), hotelId, orderId,
-                amountPaise, hotel.getCurrencyCode(), method.name(), "PENDING", digest);
+                amountPaise, hotel.getCurrencyCode(), method, "PENDING", digest);
         String stored = storeIntent(idempotencyRedisKey, candidate);
         PaymentIntentRecord selected = decodeIntent(stored);
         return existingIntent(selected, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
@@ -157,13 +156,8 @@ public class CustomerPaymentService {
                 || intent.amountPaise() != event.amountPaise()) {
             throw conflict("Captured payment does not match the payment intent");
         }
-        PaymentMethod method;
-        try {
-            method = PaymentMethod.valueOf(intent.method());
-        } catch (IllegalArgumentException exception) {
-            throw conflict("Payment intent method is invalid");
-        }
-        if (method != PaymentMethod.UPI && method != PaymentMethod.CARD) {
+        String method = intent.method();
+        if (!"UPI".equals(method) && !"CARD".equals(method)) {
             throw conflict("Only UPI and card intents can be captured");
         }
 
@@ -178,17 +172,17 @@ public class CustomerPaymentService {
             throw conflict("Captured amount does not match the open order balance");
         }
 
-        posOrders.recordPayment(intent.hotelId(), null, intent.orderId(), method,
+        paymentSettlement.settle(intent.hotelId(), intent.orderId(), method,
                 BigDecimal.valueOf(event.amountPaise(), 2), event.providerPaymentId());
         scheduleCapturedIntentUpdate(intent);
         return new WebhookResult("CAPTURED", false);
     }
 
     private PaymentIntentResponse existingIntent(PaymentIntentRecord intent, String hotelId, String orderId,
-            long amountPaise, String currency, PaymentMethod method) {
+            long amountPaise, String currency, String method) {
         if (!intent.hotelId().equals(hotelId) || !intent.orderId().equals(orderId)
                 || intent.amountPaise() != amountPaise || !intent.currency().equals(currency)
-                || !intent.method().equals(method.name())) {
+                || !intent.method().equals(method)) {
             throw conflict("Idempotency-Key was already used with a different payment request");
         }
         return new PaymentIntentResponse(intent.intentId(), intent.orderId(), intent.amountPaise(),

@@ -5,7 +5,6 @@ import com.nelja.urqr.customer.CustomerPublicApiService.MenuResponse;
 import com.nelja.urqr.customer.CustomerPublicApiService.OrderCreatedResponse;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
-import com.nelja.urqr.billing.payment.PaymentMethod;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,7 +12,8 @@ import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -155,7 +155,7 @@ public class CustomerPublicApiController {
         return List.copyOf(normalized);
     }
 
-    public record PaymentIntentRequest(@NotNull PaymentMethod method) { }
+    public record PaymentIntentRequest(@NotBlank @Pattern(regexp = "UPI|CARD") String method) { }
     public record FeedbackRequest(@Min(1) @Max(5) int rating,
             @Size(max = 20) List<@Size(max = 40) String> tags) { }
     public record FeedbackSavedResponse(boolean saved) { }

@@ -1,7 +1,6 @@
-package com.nelja.urqr.billing.payment;
+package com.nelja.urqr.customer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nelja.urqr.customer.CustomerPaymentService;
 import io.swagger.v3.oas.annotations.Operation;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
