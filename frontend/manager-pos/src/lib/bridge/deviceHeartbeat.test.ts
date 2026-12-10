@@ -99,6 +99,8 @@ describe("V2: 30s device heartbeat reporter (POST /api/v1/devices/heartbeat)", (
     });
     expect(received).toHaveLength(1);
     expect(DeviceHeartbeatSchema.parse(received[0]).bridgeOnline).toBe(false);
+    expect((received[0] as Record<string, unknown>).label).toBe("Counter POS");
+    expect((received[0] as Record<string, unknown>).appVersion).toBe("1.0.0");
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(DEVICE_HEARTBEAT_INTERVAL_MS);

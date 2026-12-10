@@ -1,0 +1,827 @@
+import { http, HttpResponse } from "msw";
+import type { AuditRecord, KitchenStation, OrderFeedback } from "@urqr/types";
+import type {
+  AdminDiningTable,
+  AdminMenuCategory,
+  AdminMenuItem,
+  AdminOrderSummary,
+  BackendDeviceStatus,
+  BackendHotelSettings,
+  PlatformHotelSummary,
+  RoleItem,
+  StaffUserItem,
+} from "../lib/adminApi";
+
+function encodeFakeJwt(claims: Record<string, unknown>): string {
+  const header = btoa(JSON.stringify({ alg: "none", typ: "JWT" }));
+  const payload = btoa(
+    JSON.stringify({
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      ...claims,
+    }),
+  );
+  return `${header}.${payload}.mock-sig`;
+}
+
+interface MockState {
+  hotels: Array<
+    PlatformHotelSummary & {
+      dayCutoff: string;
+      settings: BackendHotelSettings;
+    }
+  >;
+  roles: RoleItem[];
+  users: StaffUserItem[];
+  categories: AdminMenuCategory[];
+  menuItems: AdminMenuItem[];
+  tables: AdminDiningTable[];
+  devices: BackendDeviceStatus[];
+  orders: AdminOrderSummary[];
+  feedback: OrderFeedback[];
+  audit: AuditRecord[];
+}
+
+function createInitialMockState(): MockState {
+  const nowIso = "2026-12-10T06:00:00Z";
+  return {
+    hotels: [
+      {
+        hotelId: "HTLGRA0001",
+        name: "Grand Horizon Hotel & Restaurant",
+        currencyCode: "INR",
+        timezone: "Asia/Kolkata",
+        status: "ACTIVE",
+        createdAt: "2026-11-20T05:00:00Z",
+        activeTableCount: 12,
+        todayOrderCount: 48,
+        dayCutoff: "04:00:00",
+        settings: {
+          hotelId: "HTLGRA0001",
+          cgstRate: 2.5,
+          sgstRate: 2.5,
+          vatRate: 0,
+          receiptHeader: "Grand Horizon Hotel · GSTIN 29AABCU9603R1ZM",
+          receiptFooter: "Thank you for dining with us!",
+          selfCheckoutEnabled: true,
+          payAtCounterEnabled: true,
+        },
+      },
+      {
+        hotelId: "HTLORA0002",
+        name: "Royal Orchid Bistro",
+        currencyCode: "INR",
+        timezone: "Asia/Kolkata",
+        status: "ACTIVE",
+        createdAt: "2026-11-28T09:15:00Z",
+        activeTableCount: 8,
+        todayOrderCount: 21,
+        dayCutoff: "03:00:00",
+        settings: {
+          hotelId: "HTLORA0002",
+          cgstRate: 6,
+          sgstRate: 6,
+          vatRate: 0,
+          receiptHeader: "Royal Orchid Bistro · Jubilee Hills",
+          receiptFooter: "Visit again soon.",
+          selfCheckoutEnabled: false,
+          payAtCounterEnabled: true,
+        },
+      },
+    ],
+    roles: [
+      { id: "ROLE-MGR-1", name: "MANAGER" },
+      { id: "ROLE-CSH-1", name: "CASHIER" },
+      { id: "ROLE-COK-1", name: "COOK" },
+      { id: "ROLE-WTR-1", name: "WAITER" },
+    ],
+    users: [
+      {
+        id: "USR-MGR-1",
+        username: "manager@grandhorizon.in",
+        status: "ACTIVE",
+        roleId: "ROLE-MGR-1",
+        role: "MANAGER",
+        kitchenStation: "ALL",
+        createdAt: nowIso,
+      },
+      {
+        id: "USR-COK-1",
+        username: "chef.grill@grandhorizon.in",
+        status: "ACTIVE",
+        roleId: "ROLE-COK-1",
+        role: "COOK",
+        kitchenStation: "GRILL",
+        createdAt: nowIso,
+      },
+      {
+        id: "USR-CSH-1",
+        username: "cashier@grandhorizon.in",
+        status: "ACTIVE",
+        roleId: "ROLE-CSH-1",
+        role: "CASHIER",
+        kitchenStation: "ALL",
+        createdAt: nowIso,
+      },
+    ],
+    categories: [
+      { id: "CAT-1", name: "South Indian", active: true },
+      { id: "CAT-2", name: "Grill & Tandoor", active: true },
+      { id: "CAT-3", name: "Beverages", active: true },
+    ],
+    menuItems: [
+      {
+        id: "MENU-1",
+        categoryId: "CAT-1",
+        categoryName: "South Indian",
+        name: "Masala Dosa",
+        price: 140,
+        available: true,
+        discountPercent: 0,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        vatRate: 0,
+        kitchenStation: "HOT_KITCHEN",
+      },
+      {
+        id: "MENU-2",
+        categoryId: "CAT-2",
+        categoryName: "Grill & Tandoor",
+        name: "Paneer Tikka",
+        price: 260,
+        available: true,
+        discountPercent: 0,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        vatRate: 0,
+        kitchenStation: "GRILL",
+      },
+      {
+        id: "MENU-3",
+        categoryId: "CAT-3",
+        categoryName: "Beverages",
+        name: "Filter Coffee",
+        price: 80,
+        available: false,
+        discountPercent: 0,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        vatRate: 0,
+        kitchenStation: "BEVERAGES",
+      },
+    ],
+    tables: [
+      {
+        id: "TBL-1",
+        hotelCode: "HTLGRA0001",
+        tableCode: "T01",
+        label: "Window 1",
+        active: true,
+        qrToken: "tok-t01-initial",
+        qrUrl: "/h/HTLGRA0001/t/T01?qr_token=tok-t01-initial",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+      {
+        id: "TBL-2",
+        hotelCode: "HTLGRA0001",
+        tableCode: "T02",
+        label: "Courtyard 2",
+        active: true,
+        qrToken: "tok-t02-initial",
+        qrUrl: "/h/HTLGRA0001/t/T02?qr_token=tok-t02-initial",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+    ],
+    devices: [
+      {
+        id: "DEV-1",
+        hotelId: "HTLGRA0001",
+        deviceType: "POS_TERMINAL",
+        label: "Counter POS 1",
+        bridgeOnline: true,
+        appVersion: "1.0.0",
+        lastSeenAt: "2026-12-10T06:40:00Z",
+      },
+      {
+        id: "DEV-2",
+        hotelId: "HTLGRA0001",
+        deviceType: "KITCHEN_DISPLAY",
+        label: "Grill KDS Screen",
+        bridgeOnline: false,
+        appVersion: "1.0.0",
+        lastSeenAt: "2026-12-10T06:35:00Z",
+      },
+    ],
+    orders: [
+      {
+        id: "ORD-SLA-1",
+        orderNumber: "ORD-3011",
+        status: "OPEN",
+        paymentStatus: "UNPAID",
+        kitchenStatus: "PREPARING",
+        tableCode: "T01",
+        subtotal: 400,
+        taxTotal: 20,
+        grandTotal: 420,
+        createdAt: new Date(Date.now() - 24 * 60_000).toISOString(),
+      },
+      {
+        id: "ORD-SLA-2",
+        orderNumber: "ORD-3012",
+        status: "OPEN",
+        paymentStatus: "PAID",
+        kitchenStatus: "QUEUED",
+        tableCode: "T02",
+        subtotal: 140,
+        taxTotal: 7,
+        grandTotal: 147,
+        createdAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+      },
+    ],
+    feedback: [
+      {
+        id: "FB-1",
+        hotelId: "HTLGRA0001",
+        orderId: "ORD-3008",
+        orderNumber: "ORD-3008",
+        tableCode: "T01",
+        tableLabel: "Window 1",
+        rating: 5,
+        comment: "Crispy masala dosa and hot filter coffee!",
+        tags: ["Food Quality", "Fast Service"],
+        customerName: "Ananya",
+        createdAt: "2026-12-10T05:45:00Z",
+      },
+      {
+        id: "FB-2",
+        hotelId: "HTLGRA0001",
+        orderId: "ORD-3005",
+        orderNumber: "ORD-3005",
+        tableCode: "T02",
+        tableLabel: "Courtyard 2",
+        rating: 3,
+        comment: "Grill starter took slightly longer during rush.",
+        tags: ["Wait Time"],
+        customerName: "Vikram",
+        createdAt: "2026-12-10T04:55:00Z",
+      },
+    ],
+    audit: [
+      {
+        id: "AUD-1",
+        hotelId: "HTLGRA0001",
+        userId: null,
+        action: "PLATFORM_HOTEL_ONBOARDED",
+        entity: "Hotel",
+        entityId: "HTLGRA0001",
+        oldValue: null,
+        newValue: "Grand Horizon Hotel & Restaurant",
+        createdAt: "2026-12-10T04:30:00Z",
+      },
+      {
+        id: "AUD-2",
+        hotelId: "HTLGRA0001",
+        userId: "USR-MGR-1",
+        action: "HOTEL_SETTINGS_CHANGED",
+        entity: "Hotel",
+        entityId: "HTLGRA0001",
+        oldValue: "selfCheckout=false",
+        newValue: "selfCheckout=true",
+        createdAt: "2026-12-10T05:10:00Z",
+      },
+      {
+        id: "AUD-3",
+        hotelId: "HTLGRA0001",
+        userId: "USR-MGR-1",
+        action: "USER_CREATED",
+        entity: "User",
+        entityId: "USR-COK-1",
+        oldValue: null,
+        newValue: "chef.grill@grandhorizon.in",
+        createdAt: "2026-12-10T05:25:00Z",
+      },
+    ],
+  };
+}
+
+let db: MockState = createInitialMockState();
+
+export function resetAdminMockDb(): void {
+  db = createInitialMockState();
+}
+
+export const adminMockHandlers = [
+  http.post("*/api/v1/platform/auth/login", async ({ request }) => {
+    const body = (await request.json()) as {
+      username?: string;
+      password?: string;
+    };
+    if (!body.username || body.password === "wrong") {
+      return HttpResponse.json(
+        { message: "Invalid platform administrator credentials" },
+        { status: 401 },
+      );
+    }
+    return HttpResponse.json({
+      accessToken: encodeFakeJwt({
+        sub: body.username,
+        principal_type: "PLATFORM_ADMIN",
+        role: "PLATFORM_ADMIN",
+      }),
+      tokenType: "Bearer",
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      refreshToken: "plat-refresh-1",
+      refreshExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
+      username: body.username,
+      role: "PLATFORM_ADMIN",
+    });
+  }),
+
+  http.post("*/api/v1/platform/auth/refresh", () => {
+    return HttpResponse.json({
+      accessToken: encodeFakeJwt({
+        sub: "platform-admin@neljatech.in",
+        principal_type: "PLATFORM_ADMIN",
+        role: "PLATFORM_ADMIN",
+      }),
+      tokenType: "Bearer",
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      refreshToken: "plat-refresh-2",
+      refreshExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
+      username: "platform-admin@neljatech.in",
+      role: "PLATFORM_ADMIN",
+    });
+  }),
+
+  http.post("*/api/v1/auth/login", async ({ request }) => {
+    const body = (await request.json()) as {
+      username?: string;
+      password?: string;
+    };
+    if (!body.username || body.password === "wrong") {
+      return HttpResponse.json(
+        { message: "Invalid credentials" },
+        { status: 401 },
+      );
+    }
+    return HttpResponse.json({
+      accessToken: encodeFakeJwt({
+        sub: body.username,
+        uid: "USR-MGR-1",
+        hotel_id: "HTLGRA0001",
+        role: "MANAGER",
+      }),
+      tokenType: "Bearer",
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      refreshToken: "mgr-refresh-1",
+      refreshExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
+      userId: "USR-MGR-1",
+      hotelId: "HTLGRA0001",
+      username: body.username,
+      role: "MANAGER",
+    });
+  }),
+
+  http.post("*/api/v1/auth/refresh", () => {
+    return HttpResponse.json({
+      accessToken: encodeFakeJwt({
+        sub: "manager@grandhorizon.in",
+        uid: "USR-MGR-1",
+        hotel_id: "HTLGRA0001",
+        role: "MANAGER",
+      }),
+      tokenType: "Bearer",
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      refreshToken: "mgr-refresh-2",
+      refreshExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
+      userId: "USR-MGR-1",
+      hotelId: "HTLGRA0001",
+      username: "manager@grandhorizon.in",
+      role: "MANAGER",
+    });
+  }),
+
+  http.get("*/actuator/health", () => {
+    return HttpResponse.json({ status: "UP" });
+  }),
+
+  http.get("*/api/v1/platform/hotels", ({ request }) => {
+    const url = new URL(request.url);
+    const search = (url.searchParams.get("search") || "").trim().toLowerCase();
+    const status = (url.searchParams.get("status") || "").trim().toUpperCase();
+
+    const filtered = db.hotels.filter((hotel) => {
+      if (status && status !== "ALL" && hotel.status !== status) {
+        return false;
+      }
+      if (!search) return true;
+      return (
+        hotel.hotelId.toLowerCase().includes(search) ||
+        hotel.name.toLowerCase().includes(search)
+      );
+    });
+
+    return HttpResponse.json({
+      content: filtered.map((hotel) => ({
+        hotelId: hotel.hotelId,
+        name: hotel.name,
+        currencyCode: hotel.currencyCode,
+        timezone: hotel.timezone,
+        status: hotel.status,
+        createdAt: hotel.createdAt,
+        activeTableCount: hotel.activeTableCount,
+        todayOrderCount: hotel.todayOrderCount,
+      })),
+      totalPages: 1,
+      totalElements: filtered.length,
+      number: 0,
+      size: 20,
+    });
+  }),
+
+  http.post("*/api/v1/platform/hotels", async ({ request }) => {
+    const body = (await request.json()) as {
+      name: string;
+      code: string;
+      currency: string;
+      timezone: string;
+      managerUsername: string;
+    };
+    const hotelId = body.code.trim().toUpperCase();
+    if (db.hotels.some((h) => h.hotelId === hotelId)) {
+      return HttpResponse.json(
+        { message: "A hotel with this code already exists" },
+        { status: 409 },
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    db.hotels.unshift({
+      hotelId,
+      name: body.name.trim(),
+      currencyCode: body.currency.trim().toUpperCase(),
+      timezone: body.timezone.trim(),
+      status: "ACTIVE",
+      createdAt: nowIso,
+      activeTableCount: 0,
+      todayOrderCount: 0,
+      dayCutoff: "04:00:00",
+      settings: {
+        hotelId,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        vatRate: 0,
+        receiptHeader: body.name.trim(),
+        receiptFooter: "Thank you for visiting!",
+        selfCheckoutEnabled: false,
+        payAtCounterEnabled: true,
+      },
+    });
+    db.audit.unshift({
+      id: `AUD-${Date.now()}`,
+      hotelId,
+      userId: null,
+      action: "PLATFORM_HOTEL_ONBOARDED",
+      entity: "Hotel",
+      entityId: hotelId,
+      oldValue: null,
+      newValue: body.name.trim(),
+      createdAt: nowIso,
+    });
+
+    return HttpResponse.json(
+      {
+        hotelId,
+        managerUserId: `USR-MGR-${hotelId}`,
+        roleIds: {
+          MANAGER: `ROLE-MGR-${hotelId}`,
+          CASHIER: `ROLE-CSH-${hotelId}`,
+          COOK: `ROLE-COK-${hotelId}`,
+        },
+      },
+      { status: 201 },
+    );
+  }),
+
+  http.patch("*/api/v1/platform/hotels/:hotelId/status", async ({ params, request }) => {
+    const hotelId = String(params.hotelId);
+    const body = (await request.json()) as { active: boolean };
+    const found = db.hotels.find((h) => h.hotelId === hotelId);
+    if (!found) {
+      return HttpResponse.json({ message: "Hotel not found" }, { status: 404 });
+    }
+    const prev = found.status;
+    found.status = body.active ? "ACTIVE" : "INACTIVE";
+    db.audit.unshift({
+      id: `AUD-${Date.now()}`,
+      hotelId,
+      userId: null,
+      action: "HOTEL_STATUS_CHANGED",
+      entity: "Hotel",
+      entityId: hotelId,
+      oldValue: prev,
+      newValue: found.status,
+      createdAt: new Date().toISOString(),
+    });
+    return HttpResponse.json({
+      id: found.hotelId,
+      name: found.name,
+      currencyCode: found.currencyCode,
+      timezone: found.timezone,
+      dayCutoff: found.dayCutoff,
+      receiptDetails: found.settings,
+      status: found.status,
+      createdAt: found.createdAt,
+      upiId: "hotel@upi",
+    });
+  }),
+
+  http.get("*/api/v1/hotel", ({ request }) => {
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
+    const hotel = db.hotels.find((h) => h.hotelId === tenantId) ?? db.hotels[0];
+    return HttpResponse.json({
+      id: hotel.hotelId,
+      name: hotel.name,
+      currencyCode: hotel.currencyCode,
+      timezone: hotel.timezone,
+      dayCutoff: hotel.dayCutoff,
+      receiptDetails: hotel.settings,
+      status: hotel.status,
+      createdAt: hotel.createdAt,
+      upiId: "hotel@upi",
+    });
+  }),
+
+  http.patch("*/api/v1/hotel", async ({ request }) => {
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
+    const hotel = db.hotels.find((h) => h.hotelId === tenantId) ?? db.hotels[0];
+    const body = (await request.json()) as {
+      name: string;
+      currency: string;
+      timezone: string;
+      dayCutoff: string;
+    };
+    hotel.name = body.name;
+    hotel.currencyCode = body.currency;
+    hotel.timezone = body.timezone;
+    hotel.dayCutoff = body.dayCutoff;
+    return HttpResponse.json({
+      id: hotel.hotelId,
+      name: hotel.name,
+      currencyCode: hotel.currencyCode,
+      timezone: hotel.timezone,
+      dayCutoff: hotel.dayCutoff,
+      receiptDetails: hotel.settings,
+      status: hotel.status,
+      createdAt: hotel.createdAt,
+    });
+  }),
+
+  http.get("*/api/v1/hotel/:id", ({ params }) => {
+    const hotel = db.hotels.find((h) => h.hotelId === params.id) ?? db.hotels[0];
+    return HttpResponse.json(hotel.settings);
+  }),
+
+  http.patch("*/api/v1/hotel/:id", async ({ params, request }) => {
+    const hotel = db.hotels.find((h) => h.hotelId === params.id) ?? db.hotels[0];
+    const body = (await request.json()) as Partial<BackendHotelSettings>;
+    hotel.settings = { ...hotel.settings, ...body };
+    db.audit.unshift({
+      id: `AUD-${Date.now()}`,
+      hotelId: hotel.hotelId,
+      userId: "USR-MGR-1",
+      action: "HOTEL_SETTINGS_CHANGED",
+      entity: "Hotel",
+      entityId: hotel.hotelId,
+      oldValue: null,
+      newValue: "tax, receipt, and checkout settings updated",
+      createdAt: new Date().toISOString(),
+    });
+    return HttpResponse.json(hotel.settings);
+  }),
+
+  http.get("*/api/v1/roles", () => HttpResponse.json(db.roles)),
+
+  http.get("*/api/v1/users", () => HttpResponse.json(db.users)),
+
+  http.post("*/api/v1/users", async ({ request }) => {
+    const body = (await request.json()) as {
+      username: string;
+      password: string;
+      roleId: string;
+      kitchenStation?: KitchenStation;
+    };
+    const role = db.roles.find((r) => r.id === body.roleId) ?? db.roles[2];
+    const created: StaffUserItem = {
+      id: `USR-${Date.now()}`,
+      username: body.username.trim().toLowerCase(),
+      status: "ACTIVE",
+      roleId: role.id,
+      role: role.name,
+      kitchenStation: body.kitchenStation ?? "ALL",
+      createdAt: new Date().toISOString(),
+    };
+    db.users.push(created);
+    db.audit.unshift({
+      id: `AUD-${Date.now()}`,
+      hotelId: "HTLGRA0001",
+      userId: "USR-MGR-1",
+      action: "USER_CREATED",
+      entity: "User",
+      entityId: created.id,
+      oldValue: null,
+      newValue: created.username,
+      createdAt: new Date().toISOString(),
+    });
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.patch("*/api/v1/users/:id", async ({ params, request }) => {
+    const found = db.users.find((u) => u.id === params.id);
+    if (!found) {
+      return HttpResponse.json({ message: "User not found" }, { status: 404 });
+    }
+    const body = (await request.json()) as {
+      roleId?: string;
+      password?: string;
+      kitchenStation?: KitchenStation;
+    };
+    if (body.roleId) {
+      const nextRole = db.roles.find((r) => r.id === body.roleId);
+      if (nextRole) {
+        found.roleId = nextRole.id;
+        found.role = nextRole.name;
+      }
+    }
+    if (body.kitchenStation) {
+      found.kitchenStation = body.kitchenStation;
+    }
+    db.audit.unshift({
+      id: `AUD-${Date.now()}`,
+      hotelId: "HTLGRA0001",
+      userId: "USR-MGR-1",
+      action: "USER_UPDATED",
+      entity: "User",
+      entityId: found.id,
+      oldValue: null,
+      newValue: `station=${found.kitchenStation ?? "ALL"}`,
+      createdAt: new Date().toISOString(),
+    });
+    return HttpResponse.json(found);
+  }),
+
+  http.patch("*/api/v1/users/:id/status", async ({ params, request }) => {
+    const found = db.users.find((u) => u.id === params.id);
+    if (!found) {
+      return HttpResponse.json({ message: "User not found" }, { status: 404 });
+    }
+    const body = (await request.json()) as { active: boolean };
+    found.status = body.active ? "ACTIVE" : "SUSPENDED";
+    return HttpResponse.json(found);
+  }),
+
+  http.get("*/api/v1/menu/categories", () => HttpResponse.json(db.categories)),
+
+  http.get("*/api/v1/menu/items/all", () => HttpResponse.json(db.menuItems)),
+
+  http.post("*/api/v1/menu/items", async ({ request }) => {
+    const body = (await request.json()) as {
+      categoryId: string;
+      name: string;
+      price: number;
+      cgstRate?: number;
+      sgstRate?: number;
+      vatRate?: number;
+      kitchenStation?: KitchenStation;
+    };
+    const cat = db.categories.find((c) => c.id === body.categoryId);
+    const created: AdminMenuItem = {
+      id: `MENU-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+      categoryId: body.categoryId,
+      categoryName: cat?.name ?? "General",
+      name: body.name,
+      price: body.price,
+      available: true,
+      discountPercent: 0,
+      cgstRate: body.cgstRate ?? 2.5,
+      sgstRate: body.sgstRate ?? 2.5,
+      vatRate: body.vatRate ?? 0,
+      kitchenStation: body.kitchenStation ?? "ALL",
+    };
+    db.menuItems.push(created);
+    return HttpResponse.json(created);
+  }),
+
+  http.patch("*/api/v1/menu/items/:id", async ({ params, request }) => {
+    const item = db.menuItems.find((i) => i.id === params.id);
+    if (!item) {
+      return HttpResponse.json({ message: "Item not found" }, { status: 404 });
+    }
+    const body = (await request.json()) as Partial<AdminMenuItem>;
+    Object.assign(item, body);
+    return HttpResponse.json(item);
+  }),
+
+  http.patch("*/api/v1/menu/items/:id/availability", async ({ params, request }) => {
+    const item = db.menuItems.find((i) => i.id === params.id);
+    if (!item) {
+      return HttpResponse.json({ message: "Item not found" }, { status: 404 });
+    }
+    const body = (await request.json()) as { available: boolean };
+    item.available = body.available;
+    return HttpResponse.json(item);
+  }),
+
+  http.get("*/api/v1/tables", () => HttpResponse.json(db.tables)),
+
+  http.get("*/api/v1/tables/qr-batch", () => {
+    return HttpResponse.json(
+      db.tables.map((t) => ({
+        tableCode: t.tableCode,
+        label: t.label,
+        qrToken: t.qrToken ?? "tok",
+        customerPath:
+          t.qrUrl ||
+          `/h/${t.hotelCode ?? "HTLGRA0001"}/t/${t.tableCode}?qr_token=${t.qrToken ?? "tok"}`,
+      })),
+    );
+  }),
+
+  http.post("*/api/v1/tables", async ({ request }) => {
+    const body = (await request.json()) as { tableCode: string; label: string };
+    const token = `tok-${body.tableCode.toLowerCase()}-${Date.now()}`;
+    const created: AdminDiningTable = {
+      id: `TBL-${Date.now()}`,
+      hotelCode: "HTLGRA0001",
+      tableCode: body.tableCode.toUpperCase(),
+      label: body.label,
+      active: true,
+      qrToken: token,
+      qrUrl: `/h/HTLGRA0001/t/${body.tableCode.toUpperCase()}?qr_token=${token}`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    db.tables.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.patch("*/api/v1/tables/:id/status", async ({ params, request }) => {
+    const table = db.tables.find((t) => t.id === params.id);
+    if (!table) {
+      return HttpResponse.json({ message: "Table not found" }, { status: 404 });
+    }
+    const body = (await request.json()) as { active: boolean };
+    table.active = body.active;
+    return HttpResponse.json(table);
+  }),
+
+  http.post("*/api/v1/tables/:id/rotate-qr", ({ params }) => {
+    const table = db.tables.find((t) => t.id === params.id);
+    if (!table) {
+      return HttpResponse.json({ message: "Table not found" }, { status: 404 });
+    }
+    const nextToken = `tok-rot-${Date.now()}`;
+    table.qrToken = nextToken;
+    table.qrUrl = `/h/${table.hotelCode ?? "HTLGRA0001"}/t/${table.tableCode}?qr_token=${nextToken}`;
+    table.updatedAt = new Date().toISOString();
+    return HttpResponse.json(table);
+  }),
+
+  http.get("*/api/v1/devices", () => HttpResponse.json(db.devices)),
+
+  http.get("*/api/v1/reports/daily-sales", ({ request }) => {
+    const url = new URL(request.url);
+    const date = url.searchParams.get("date") || "2026-12-10";
+    return HttpResponse.json({
+      businessDate: date,
+      currency: "INR",
+      startsAt: `${date}T00:00:00Z`,
+      endsAt: `${date}T23:59:59Z`,
+      totalPayments: 42850,
+      ordersWithPayments: 34,
+    });
+  }),
+
+  http.get("*/api/v1/orders", () => {
+    return HttpResponse.json({
+      content: db.orders,
+      number: 0,
+      size: 50,
+      totalElements: db.orders.length,
+      totalPages: 1,
+    });
+  }),
+
+  http.get("*/api/v1/feedback", () => HttpResponse.json(db.feedback)),
+
+  http.get("*/api/v1/audit", () => {
+    return HttpResponse.json({
+      content: db.audit,
+      number: 0,
+      size: 50,
+      totalElements: db.audit.length,
+      totalPages: 1,
+    });
+  }),
+];
