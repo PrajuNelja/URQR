@@ -53,9 +53,11 @@ export function StitchCartItemCard({
             type="button"
             aria-label={`Remove ${item.name}`}
             onClick={() => onRemove(item.lineKey)}
-            className="urqr-focus inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--urqr-error-border)]/70 bg-[var(--urqr-error-bg)]/60 text-[var(--urqr-error)] transition-colors hover:bg-[var(--urqr-error-bg)]"
+            className="urqr-focus -mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px]"
           >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] border border-[var(--urqr-error-border)]/70 bg-[var(--urqr-error-bg)]/60 text-[var(--urqr-error)] transition-colors hover:bg-[var(--urqr-error-bg)]">
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
           </button>
         </div>
 

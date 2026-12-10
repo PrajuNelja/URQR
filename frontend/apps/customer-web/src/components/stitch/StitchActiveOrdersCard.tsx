@@ -111,7 +111,7 @@ export function StitchActiveOrdersCard({
             className="urqr-focus inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-2 text-[12px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
           >
             <Clock className="h-3.5 w-3.5 text-[var(--urqr-primary)]" aria-hidden="true" />
-            <span>Track Order</span>
+            <span>Track</span>
           </Link>
           <Link
             to="/order/$orderId/payment"
@@ -120,7 +120,7 @@ export function StitchActiveOrdersCard({
             className="urqr-focus inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-3 py-2 text-[12px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
           >
             <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Proceed to Payment</span>
+            <span>Pay</span>
           </Link>
         </div>
       ) : null}

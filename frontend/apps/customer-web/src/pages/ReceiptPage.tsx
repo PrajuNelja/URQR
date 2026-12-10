@@ -8,8 +8,62 @@ import {
 } from "../components/CustomerStates";
 import { ThermalReceiptSheet } from "../components/ThermalReceiptSheet";
 import { fetchPublicOrder, isCustomerApiError } from "../lib/customerApi";
+import { formatINR } from "../lib/money";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useSessionStore } from "../stores/sessionStore";
+
+function buildReceiptText(params: {
+  hotelName: string;
+  hotelAddress: string | null;
+  hotelPhone: string | null;
+  hotelGstin: string | null;
+  receiptNumber: string;
+  billNumber: string;
+  orderNumber: string;
+  displayTable: string;
+  formattedTimestamp: string;
+  paymentMode: string;
+  items: Array<{
+    name: string;
+    quantity: number;
+    unitPricePaise: number;
+    lineTotalPaise: number;
+  }>;
+  subtotalPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  taxPaise: number;
+  totalPaise: number;
+}): string {
+  const lines = [
+    params.hotelName.toUpperCase(),
+    ...(params.hotelAddress ? [params.hotelAddress] : []),
+    ...(params.hotelPhone ? [`Tel: ${params.hotelPhone}`] : []),
+    ...(params.hotelGstin ? [`GSTIN: ${params.hotelGstin}`] : []),
+    "----------------------------------------",
+    `Status     : PAID`,
+    `Receipt Ref: ${params.receiptNumber}`,
+    `Bill No.   : ${params.billNumber}`,
+    `Order No.  : #${params.orderNumber}`,
+    `Order Type : Dine In (${params.displayTable})`,
+    `Date/Time  : ${params.formattedTimestamp}`,
+    `Pay Mode   : ${params.paymentMode}`,
+    "----------------------------------------",
+    ...params.items.map(
+      (item, idx) =>
+        `${idx + 1}. ${item.name} (${item.quantity} x ${formatINR(item.unitPricePaise)}) = ${formatINR(item.lineTotalPaise)}`,
+    ),
+    "----------------------------------------",
+    `Subtotal   : ${formatINR(params.subtotalPaise)}`,
+    `CGST (2.5%): ${formatINR(params.cgstPaise)}`,
+    `SGST (2.5%): ${formatINR(params.sgstPaise)}`,
+    `GST (5%)   : ${formatINR(params.taxPaise)}`,
+    `GRAND TOTAL: ${formatINR(params.totalPaise)}`,
+    "----------------------------------------",
+    "THANK YOU, VISIT AGAIN!",
+  ];
+  return lines.join("\n");
+}
 
 export interface ReceiptPageProps {
   orderId: string;
@@ -51,7 +105,13 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
   const billNumber =
     order?.billNumber?.trim() || order?.receiptNumber?.trim() || orderNumber;
   const receiptNumber = order?.receiptNumber?.trim() || orderNumber;
-  const resolvedMode = order?.paymentMode?.trim() || paymentMethod;
+  const rawMode = order?.paymentMode?.trim() || paymentMethod;
+  const resolvedMode =
+    rawMode.toUpperCase() === "CASH"
+      ? "Cash"
+      : rawMode.toUpperCase() === "CARD"
+        ? "Card"
+        : rawMode;
   const isPaidBadgeVisible =
     !order?.paymentStatus ||
     order.paymentStatus.toUpperCase() === "PAID" ||
@@ -77,12 +137,86 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
     ? (order.sgstPaise ?? order.taxPaise - cgstPaise)
     : 0;
 
+  const handleDownloadReceipt = () => {
+    const content = buildReceiptText({
+      hotelName,
+      hotelAddress,
+      hotelPhone,
+      hotelGstin,
+      receiptNumber,
+      billNumber,
+      orderNumber,
+      displayTable,
+      formattedTimestamp,
+      paymentMode: resolvedMode,
+      items: order?.items ?? [],
+      subtotalPaise: order?.subtotalPaise ?? 0,
+      cgstPaise,
+      sgstPaise,
+      taxPaise: order?.taxPaise ?? 0,
+      totalPaise: order?.totalPaise ?? 0,
+    });
+
+    if (
+      typeof Blob !== "undefined" &&
+      typeof URL !== "undefined" &&
+      typeof URL.createObjectURL === "function"
+    ) {
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const safeRef = receiptNumber.replace(/[^A-Za-z0-9_-]+/g, "-");
+      anchor.href = objectUrl;
+      anchor.download = `URQR-Receipt-${safeRef}.txt`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      if (typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      try {
+        window.print();
+      } catch {
+        // Ignore browsers/WebViews where print dialog is unavailable; Blob download already succeeded.
+      }
+    }
+
+    setToast("Receipt saved to device");
+  };
+
+  const handleShareReceipt = async () => {
+    const shareUrl = typeof window !== "undefined" ? window.location.href : "";
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${hotelName} Receipt #${receiptNumber}`,
+          text: `Receipt #${receiptNumber} · ${formatINR(order?.totalPaise ?? 0)} (PAID)`,
+          url: shareUrl,
+        });
+        setToast("Receipt shared");
+        return;
+      } catch (shareErr) {
+        if (shareErr instanceof Error && shareErr.name === "AbortError") {
+          return;
+        }
+      }
+    }
+
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      await navigator.clipboard.writeText(shareUrl).catch(() => {});
+    }
+    setToast("Share link copied");
+  };
+
   return (
-    <div className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
-      <div className="relative mx-auto flex min-h-dvh w-full max-w-[360px] flex-col overflow-x-hidden bg-[var(--urqr-bg)]">
+    <div className="urqr-print-root min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-x-hidden bg-[var(--urqr-bg)]">
         {/* Brown Gradient Header + Printer Slot Backdrop */}
-        <div className="bg-gradient-to-b from-[#8B5E3C] via-[#5C3D26] to-[#F5EEE0] px-4 pb-0 pt-3">
-          <header className="flex items-center justify-between gap-2 pb-2.5 text-white">
+        <div className="urqr-print-backdrop bg-gradient-to-b from-[#8B5E3C] via-[#5C3D26] to-[#F5EEE0] px-3.5 pb-0 pt-3">
+          <header className="urqr-print-hide flex items-center justify-between gap-2 pb-2.5 text-white">
             <Link
               to="/order/$orderId/confirmed"
               params={{ orderId }}
@@ -93,10 +227,10 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Link>
             <div className="flex min-w-0 flex-1 flex-col items-center text-center">
-              <span className="max-w-full truncate font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[20px] text-white">
+              <span className="max-w-full truncate font-display text-[16px] font-semibold leading-tight text-white">
                 {hotelName}
               </span>
-              <span className="max-w-full truncate text-[12px] font-medium leading-[16px] text-[#FAF3E6]">
+              <span className="max-w-full truncate font-sans text-[12px] font-medium leading-tight text-[#FAF3E6]">
                 {displayTable} · #{orderNumber}
               </span>
             </div>
@@ -171,7 +305,7 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
         </div>
 
         {/* Main Spacer + Action Toast */}
-        <main className="flex flex-1 flex-col items-center justify-center bg-[var(--urqr-bg)] px-4 py-1.5">
+        <main className="urqr-print-hide flex flex-1 flex-col items-center justify-center bg-[var(--urqr-bg)] px-4 py-1.5">
           {toast ? (
             <div
               role="status"
@@ -185,29 +319,24 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
         </main>
 
         {/* Bottom Download & Share Action Bar */}
-        <footer className="sticky bottom-0 z-20 flex shrink-0 items-center gap-2 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-3">
+        <footer className="urqr-print-hide sticky bottom-0 z-20 flex shrink-0 items-center gap-2 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3.5 py-2.5">
           <button
             type="button"
-            onClick={() => setToast("Receipt saved to device")}
-            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+            onClick={handleDownloadReceipt}
+            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
           >
             <Download className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
-            <span>Download Receipt</span>
+            <span>Download</span>
           </button>
           <button
             type="button"
             onClick={() => {
-              if (typeof navigator !== "undefined" && navigator.clipboard) {
-                void navigator.clipboard
-                  .writeText(window.location.href)
-                  .catch(() => {});
-              }
-              setToast("Share link copied");
+              void handleShareReceipt();
             }}
-            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
           >
             <Share2 className="h-4 w-4" aria-hidden="true" />
-            <span>Share Receipt</span>
+            <span>Share</span>
           </button>
         </footer>
       </div>

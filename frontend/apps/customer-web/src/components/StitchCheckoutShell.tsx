@@ -31,7 +31,7 @@ export function StitchCheckoutShell({
       data-testid={testId}
       className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased"
     >
-      <div className="relative mx-auto flex min-h-dvh w-full max-w-[360px] flex-col overflow-x-hidden bg-[var(--urqr-bg)]">
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-x-hidden bg-[var(--urqr-bg)]">
         <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
             {onBack ? (
@@ -39,9 +39,11 @@ export function StitchCheckoutShell({
                 type="button"
                 aria-label={backLabel}
                 onClick={onBack}
-                className="urqr-focus inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors duration-100 hover:bg-[var(--urqr-surface-container)]"
+                className="urqr-focus -ml-1.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--urqr-text)]"
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] transition-colors duration-100 hover:bg-[var(--urqr-surface-container)]">
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                </span>
               </button>
             ) : null}
 
@@ -58,7 +60,7 @@ export function StitchCheckoutShell({
           {headerRight ? <div className="shrink-0">{headerRight}</div> : null}
         </header>
 
-        <main className="flex min-w-0 flex-1 flex-col gap-4 bg-[var(--urqr-bg)] p-4">
+        <main className="flex min-w-0 flex-1 flex-col gap-3 bg-[var(--urqr-bg)] px-3.5 py-3">
           {children}
         </main>
 

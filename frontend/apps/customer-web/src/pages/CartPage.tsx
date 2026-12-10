@@ -190,7 +190,7 @@ export function CartPage() {
           <main
             id="main-content"
             tabIndex={-1}
-            className="flex flex-1 flex-col gap-3 px-4 py-5"
+            className="flex flex-1 flex-col gap-2.5 px-3.5 py-4"
           >
             {activeTableOrders.length > 0 ? (
               <>
@@ -208,7 +208,7 @@ export function CartPage() {
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
                   >
                     <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
-                    <span>Add More Items</span>
+                    <span>Add More</span>
                   </button>
                 </section>
               </>
@@ -249,7 +249,7 @@ export function CartPage() {
             <main
               id="main-content"
               tabIndex={-1}
-              className="flex min-w-0 flex-1 flex-col gap-3 px-4 pb-6 pt-3"
+              className="flex min-w-0 flex-1 flex-col gap-2.5 px-3.5 pb-5 pt-3"
             >
               {activeTableOrders.length > 0 ? (
                 <StitchActiveOrdersCard entries={activeTableOrders} showActions />
@@ -267,7 +267,7 @@ export function CartPage() {
                     className="inline-flex items-center gap-1 rounded-full bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-on-success-container)] transition-colors hover:bg-[var(--urqr-success-border)]/40"
                   >
                     <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Add More Items</span>
+                    <span>Add More</span>
                   </Link>
                 ) : null}
               </div>

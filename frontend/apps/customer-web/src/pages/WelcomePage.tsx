@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { StitchDishThumb } from "../components/stitch/StitchDishThumb";
-import { fetchPublicMenu } from "../lib/customerApi";
+import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
 import { customerQueryKeys } from "../lib/queryClient";
+import { useCartStore } from "../stores/cartStore";
 import { useSessionStore } from "../stores/sessionStore";
 
 export interface WelcomePageProps {
@@ -18,13 +19,35 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   const storedHotelName = useSessionStore((state) => state.hotelName);
   const storedGuestName = useSessionStore((state) => state.customerName);
   const setCustomerName = useSessionStore((state) => state.setCustomerName);
+  const clearSession = useSessionStore((state) => state.clearSession);
+  const clearCart = useCartStore((state) => state.clearCart);
 
   const [guestName, setGuestName] = useState(storedGuestName ?? "");
 
-  const { data: menu } = useQuery({
+  const {
+    data: menu,
+    isError,
+    error,
+  } = useQuery({
     queryKey: customerQueryKeys.menu(hotelCode, tableCode),
     queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
   });
+
+  const isExpiredOrInvalidQr =
+    isError &&
+    isCustomerApiError(error) &&
+    (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
+
+  useEffect(() => {
+    if (isExpiredOrInvalidQr) {
+      clearCart();
+      clearSession();
+    }
+  }, [clearCart, clearSession, isExpiredOrInvalidQr]);
+
+  if (isExpiredOrInvalidQr) {
+    return <Navigate to="/invalid-qr" replace />;
+  }
 
   const displayHotelName =
     menu?.hotelName || storedHotelName || "Grand Horizon";
@@ -46,7 +69,7 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
   return (
     <div className="flex min-h-dvh w-full justify-center bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
-      <main className="flex min-h-dvh w-full max-w-[360px] flex-col justify-start gap-5 overflow-x-hidden bg-[var(--urqr-bg)] px-5 py-5">
+      <main className="flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col justify-between gap-4 overflow-x-hidden bg-[var(--urqr-bg)] px-4 py-4">
         <div className="flex flex-col gap-3">
           {/* 1. Header */}
           <header className="flex flex-col items-center gap-1.5 text-center">
@@ -76,7 +99,7 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
           {/* 2. Featured Dish Hero */}
           <section aria-label="Featured culinary presentation" className="w-full">
-            <div className="relative h-[232px] w-full overflow-hidden rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]">
+            <div className="relative aspect-[16/10] max-h-[240px] w-full overflow-hidden rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]">
               <StitchDishThumb name={displayHotelName} size="hero" />
               <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-[#3B2A1E]/75 via-[#3B2A1E]/35 to-transparent px-4 pb-3.5 pt-8 text-white">
                 <span className="inline-flex items-center rounded-full bg-white/20 px-3 py-1 text-[11px] font-medium backdrop-blur-sm">
@@ -138,7 +161,7 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
               type="button"
               data-testid="welcome-skip-btn"
               onClick={() => goToMenu(false)}
-              className="inline-flex cursor-pointer items-center gap-1 px-4 py-2 text-[13px] font-medium leading-[19px] text-[var(--urqr-text-muted)] transition-colors hover:text-[var(--urqr-text)]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 px-4 py-2 text-[13px] font-medium leading-[19px] text-[var(--urqr-text-muted)] transition-colors hover:text-[var(--urqr-text)]"
             >
               <span>Skip for Now</span>
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -30,10 +30,12 @@ import {
   createPublicPaymentIntent,
   fetchPublicOrder,
   isCustomerApiError,
+  type PublicOrderTrackingExtended,
   type PublicPaymentIntentMethod,
   type PublicPaymentIntentResponse,
 } from "../lib/customerApi";
 import { formatINR } from "../lib/money";
+import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useSessionStore } from "../stores/sessionStore";
 
@@ -44,6 +46,7 @@ export interface PaymentPageProps {
 
 export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const storedToken = useSessionStore((state) =>
     state.getTrackingTokenForOrder(orderId),
   );
@@ -70,6 +73,32 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     enabled: Boolean(orderId && trackingToken),
     refetchInterval: paymentIntent?.status === "PENDING" ? 4000 : false,
   });
+
+  useEffect(() => {
+    if (!orderId || !trackingToken) return;
+    const unsubscribe = subscribeToPublicOrder({
+      orderId,
+      trackingToken,
+      onStatusChange: (event) => {
+        queryClient.setQueryData<PublicOrderTrackingExtended>(
+          customerQueryKeys.order(orderId, trackingToken),
+          (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
+                  ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
+                  ...(event.paymentMode ? { paymentMode: event.paymentMode } : {}),
+                  updatedAt: event.updatedAt ?? prev.updatedAt,
+                }
+              : prev,
+        );
+      },
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [orderId, queryClient, trackingToken]);
 
   const intentMutation = useMutation({
     mutationFn: async (selectedMethod: PublicPaymentIntentMethod) => {
@@ -132,14 +161,14 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const ctaLabel = intentMutation.isPending
     ? "Starting Payment..."
     : method === "CASH"
-      ? "Confirm Cash Payment"
+      ? "Pay with Cash"
       : method === "UPI"
         ? paymentIntent?.method === "UPI"
-          ? "Refresh UPI Link"
-          : "Continue with UPI"
+          ? "Refresh UPI"
+          : "Pay via UPI"
         : paymentIntent?.method === "CARD"
-          ? "Retry Card Payment"
-          : "Continue with Card";
+          ? "Retry Card"
+          : "Pay via Card";
 
   const CtaIcon =
     method === "CASH"
@@ -376,7 +405,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 text-[var(--urqr-primary)]" aria-hidden="true" />
-                  <span>Confirm Payment Done</span>
+                  <span>Confirm Payment</span>
                 </button>
               </div>
             ) : null}

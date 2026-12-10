@@ -4,8 +4,8 @@
    ========================================================================== */
 
 :root {
-  /* Viewport & Shell */
-  --urqr-shell-max-width: 360px;
+  /* Viewport & Shell (full-width edge-to-edge on all mobile phones; centered frame on tablet/desktop) */
+  --urqr-shell-max-width: 100%;
   --urqr-header-height: 60px;
   --urqr-sticky-bar-height: 76px;
   --urqr-tap-min: 44px;
@@ -260,5 +260,28 @@ dialog.urqr-sheet::backdrop {
   }
   .urqr-burst-spark {
     opacity: 0;
+  }
+}
+
+/* Thermal Receipt Print Layout (Screen 7 Download / Save PDF) */
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm;
+  }
+
+  body,
+  .urqr-print-root {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .urqr-print-hide {
+    display: none !important;
+  }
+
+  .urqr-print-backdrop {
+    background: #ffffff !important;
+    padding: 0 !important;
   }
 }
