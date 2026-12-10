@@ -1,15 +1,25 @@
 {
-  "timestamp": "2026-12-10T09:37:40.000Z",
-  "environment": "Local Production Previews (http://localhost:4173, :4174, :4175) + Live Prod JAR V28 (127.0.0.1:8080)",
-  "status": "PASSED",
+  "timestamp": "2026-12-10T12:26:00.000Z",
+  "environment": "Local Production Previews (http://localhost:4173, :4174, :4175) + Live Server V29 default+redis+pool45 (127.0.0.1:8080)",
+  "status": "PARTIAL",
   "assignee": "Manjunatha S (@Manjunatha-S) | QA Automation Lead",
-  "baselineCommit": "da93157 (rebased onto 62ecbeef)",
-  "ciStatus": "develop 62ecbeef: ALL 4/4 GREEN (URQR CI Pipeline 48513510345, Stack Compliance 48513510332, URQR QA API Newman Pipeline 48513510748, URQR QA Performance Pipeline 48513510438)",
+  "baselineCommit": "fa388206",
+  "ciStatus": "develop 48537718xxx: 3/4 green (URQR CI Pipeline, Stack Compliance, URQR QA Performance); URQR QA API Newman Pipeline failed (48537718187) on '02 - Manager Login' returning 400 Bad Request against mock-server",
   "multiPortalE2E": {
     "spec": "qa/playwright/multi-portal-e2e.spec.ts",
-    "passed": 2,
-    "failed": 0,
-    "status": "PASSED"
+    "passed": 0,
+    "failed": 2,
+    "status": "FAILED",
+    "note": "Double-tap on customer-web CartPage Place Order issued 2 POST /orders requests (1st succeeded, 2nd returned 409 Conflict)."
+  },
+  "trackerMobileLighthouse": {
+    "url": "http://localhost:4174/order/[REDACTED]",
+    "perf": 33,
+    "a11y": 100,
+    "bp": 100,
+    "seo": 92,
+    "colorContrastScore": 1,
+    "evidence": "qa/evidence/lh-phase3-tracker-mobile.json"
   },
   "adminWebLighthouse": {
     "url": "http://localhost:4175/login",
@@ -21,18 +31,27 @@
   },
   "summary": {
     "total": 66,
-    "passed": 66,
-    "failed": 0,
+    "passed": 61,
+    "failed": 5,
     "skipped": 0,
     "workers": 1,
-    "projects": {
-      "POS-Counter-1366x768": { "passed": 31, "failed": 0 },
-      "POS-Desktop-1920x1080": { "passed": 31, "failed": 0 },
-      "Customer-Mobile-360x800": { "passed": 4, "failed": 0 }
-    }
+    "note": "Initial 66-test run passed 61/66 (4 COOK tests failed without E2E_COOK_PASSWORD + 1 dashboard flake); targeted rerun of dashboard.spec.ts + kitchen-e2e.spec.ts with E2E_COOK_PASSWORD passed 10/10."
+  },
+  "k6PeakLoad": {
+    "script": "qa/load/peak-order-burst.js",
+    "requests": 7253,
+    "rps": 203.41,
+    "http5xxRate": 0,
+    "dailySalesP50Ms": 435.7,
+    "dailySalesP95Ms": 2640,
+    "dailySalesP99Ms": 2810,
+    "note": "Threshold daily_sales_duration p(95)<200ms crossed locally (2.64s); 40/5582 menu requests 200 due to PUBLIC_API_RATE_LIMIT_PER_MINUTE=60 per-IP limit."
   },
   "blockers": [
-    "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in return ENOTFOUND (not live yet).",
+    "Backend prod profile fails startup on fa388206: RazorpayPaymentGatewayClient has 2 constructors without @Autowired (BeanInstantiationException: No default constructor found).",
+    "customer-web CartPage double-tap Place Order fires 2 POST /orders requests (fails multi-portal-e2e double-tap & HTTP 409 guard).",
+    "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in return HTTP 530 (Cloudflare DNS live, origin/tunnel offline).",
+    "URQR QA API Newman Pipeline on develop (48537718187) failed on '02 - Manager Login' returning 400 against mock-server.",
     "v1.0.0 release tag not created yet on origin."
   ]
 }
