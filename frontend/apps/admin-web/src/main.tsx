@@ -2,10 +2,12 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { isMockApiEnabled } from "./lib/apiClient";
+import { initOptionalSentry } from "./lib/sentry";
 import "./index.css";
 
 async function bootstrap() {
-  if (isMockApiEnabled()) {
+  initOptionalSentry("admin-web");
+  if (import.meta.env.DEV && isMockApiEnabled()) {
     try {
       const { worker } = await import("./mocks/browser");
       await worker.start({

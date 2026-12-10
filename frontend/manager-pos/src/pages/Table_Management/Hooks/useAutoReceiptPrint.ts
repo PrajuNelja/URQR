@@ -23,6 +23,12 @@ import { shouldOpenCashDrawer } from "../Components/Billing/paymentPolicy";
 // AUTOMATIC THERMAL RECEIPT PRINTING
 // ==========================================
 
+const printedOrderRegistry = new Set<string>();
+
+export function resetAutoReceiptPrintRegistry(): void {
+  printedOrderRegistry.clear();
+}
+
 export function useAutoReceiptPrint() {
   const { printReceipt } =
     useBridgeHeartbeat(false);
@@ -75,15 +81,6 @@ export function useAutoReceiptPrint() {
         return;
       }
 
-      // ======================================
-      // CHECK TAURI ENVIRONMENT
-      // ======================================
-
-      // Live receipts remain gated until the bridge's backend snapshot serializer
-      // and drawer contract are verified. Never fall back to fabricated tax data.
-      if (receipt.backendReceipt) {
-        return;
-      }
       const isLocalBrowser =
         import.meta.env.MODE !== "test" &&
         typeof window !== "undefined" &&
@@ -102,10 +99,12 @@ export function useAutoReceiptPrint() {
       // PREVENT DUPLICATE PRINTING
       // ======================================
 
+      const dedupeKey =
+        receipt.backendReceipt?.receiptNumber?.trim() || receipt.orderId;
+
       if (
-        attemptedOrders.current.has(
-          receipt.orderId
-        )
+        attemptedOrders.current.has(dedupeKey) ||
+        printedOrderRegistry.has(dedupeKey)
       ) {
         if (import.meta.env.DEV) {
           console.warn(
@@ -116,9 +115,8 @@ export function useAutoReceiptPrint() {
         return;
       }
 
-      attemptedOrders.current.add(
-        receipt.orderId
-      );
+      attemptedOrders.current.add(dedupeKey);
+      printedOrderRegistry.add(dedupeKey);
 
       try {
         // ====================================
@@ -148,11 +146,15 @@ export function useAutoReceiptPrint() {
         // SEND PRINT REQUEST
         // ====================================
 
+        const openCashDrawer =
+          paymentMethod === receipt.paymentMethod &&
+          shouldOpenCashDrawer(paymentMethod);
+
         const printRequest = {
           ...request,
           action: "print" as const,
           paymentMode: paymentMethod,
-          openCashDrawer: paymentMethod === receipt.paymentMethod && shouldOpenCashDrawer(paymentMethod),
+          openCashDrawer,
         };
         const response = await printReceipt(printRequest, checkoutStartedAt);
 
