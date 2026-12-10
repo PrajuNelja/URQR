@@ -1,0 +1,35 @@
+:root {
+  --urqr-bg: #f5eee0;
+  --urqr-surface: #fffdf8;
+  --urqr-surface-alt: #faf3e6;
+  --urqr-surface-high: #ede2ce;
+  --urqr-border: #e4d8c3;
+  --urqr-border-strong: #c9b89c;
+
+  --urqr-primary: #8b5e3c;
+  --urqr-primary-hover: #70492c;
+  --urqr-primary-active: #5c3d26;
+  --urqr-on-primary: #ffffff;
+
+  --urqr-text: #3b2a1e;
+  --urqr-text-secondary: #5e4f42;
+  --urqr-text-muted: #7a6a5a;
+
+  --urqr-success: #3f6b3a;
+  --urqr-success-bg: #eef3e8;
+  --urqr-warning: #b45309;
+  --urqr-warning-bg: #fdf1e1;
+  --urqr-error: #b91c1c;
+  --urqr-error-bg: #fee2e2;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
