@@ -212,19 +212,54 @@ jobs:
         run: go build ./...
 
   # ===========================================================================
-  # Job 4 — Final gate: all jobs must succeed
+  # Job 4 — Docker Compose syntax & config validation
+  # ===========================================================================
+  docker-compose-verify:
+    name: "Infra — Docker Compose Config Check"
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_DB: urqr
+      POSTGRES_USER: urqr
+      POSTGRES_PASSWORD: ci-dummy-db-password
+      DB_PASSWORD: ci-dummy-db-password
+      REDIS_PASSWORD: ci-dummy-redis-password
+      CENTRIFUGO_TOKEN_SECRET: ci-dummy-centrifugo-token-secret
+      CENTRIFUGO_API_KEY: ci-dummy-centrifugo-api-key
+      CENTRIFUGO_ADMIN_PASSWORD: ci-dummy-centrifugo-admin-password
+      CENTRIFUGO_ADMIN_SECRET: ci-dummy-centrifugo-admin-secret
+      JWT_PRIVATE_KEY: ci-dummy-private-key
+      JWT_PUBLIC_KEY: ci-dummy-public-key
+      PLATFORM_ADMIN_USERNAME: platform-admin
+      PLATFORM_ADMIN_PASSWORD: ci-dummy-admin-password
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configurations
+        run: |
+          docker compose -f backend/urqr-server/docker-compose.yaml config -q
+          docker compose -f infrastructure/docker/docker-compose.yml config -q
+          if [ -f docker-compose.prod.yaml ]; then
+            docker compose -f docker-compose.prod.yaml --env-file .env.prod.example config -q
+          else
+            echo "::notice::docker-compose.prod.yaml not present yet; validated existing compose files."
+          fi
+
+  # ===========================================================================
+  # Job 5 — Final gate: all jobs must succeed
   # ===========================================================================
   ci-gate:
     name: "CI Gate — All Checks Passed"
     runs-on: ubuntu-latest
-    needs: [frontend-lint, backend-test, bridge-verify]
+    needs: [frontend-lint, backend-test, bridge-verify, docker-compose-verify]
     if: always()
     steps:
       - name: Check all jobs passed
         run: |
-          if [[ "${{ needs['frontend-lint'].result }}"  == "failure" ||
-                "${{ needs['backend-test'].result }}"   == "failure" ||
-                "${{ needs['bridge-verify'].result }}"  == "failure" ]]; then
+          if [[ "${{ needs['frontend-lint'].result }}"         == "failure" ||
+                "${{ needs['backend-test'].result }}"          == "failure" ||
+                "${{ needs['bridge-verify'].result }}"         == "failure" ||
+                "${{ needs['docker-compose-verify'].result }}" == "failure" ]]; then
             echo "One or more CI jobs failed. Blocking merge."
             exit 1
           fi
