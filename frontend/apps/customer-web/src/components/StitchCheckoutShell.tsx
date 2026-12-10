@@ -1,0 +1,73 @@
+import { type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+
+export interface StitchCheckoutShellProps {
+  title: string;
+  subtitle: string;
+  backLabel?: string;
+  onBack?: () => void;
+  headerRight?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+  testId?: string;
+}
+
+/**
+ * Reusable 360px Verdant Home Stitch layout shell with non-overlapping sticky header
+ * and bottom action bar for checkout, confirmation, and post-order customer screens.
+ */
+export function StitchCheckoutShell({
+  title,
+  subtitle,
+  backLabel = "Back",
+  onBack,
+  headerRight,
+  footer,
+  children,
+  testId,
+}: StitchCheckoutShellProps) {
+  return (
+    <div
+      data-testid={testId}
+      className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased"
+    >
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-[360px] flex-col overflow-x-hidden bg-[var(--urqr-bg)]">
+        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+            {onBack ? (
+              <button
+                type="button"
+                aria-label={backLabel}
+                onClick={onBack}
+                className="urqr-focus inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors duration-100 hover:bg-[var(--urqr-surface-container)]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[20px] text-[var(--urqr-text)]">
+                {title}
+              </span>
+              <span className="truncate text-[12px] font-medium leading-[16px] text-[var(--urqr-text-muted)]">
+                {subtitle}
+              </span>
+            </div>
+          </div>
+
+          {headerRight ? <div className="shrink-0">{headerRight}</div> : null}
+        </header>
+
+        <main className="flex min-w-0 flex-1 flex-col gap-4 bg-[var(--urqr-bg)] p-4">
+          {children}
+        </main>
+
+        {footer ? (
+          <footer className="sticky bottom-0 z-20 shrink-0 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-3">
+            {footer}
+          </footer>
+        ) : null}
+      </div>
+    </div>
+  );
+}

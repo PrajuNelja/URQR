@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   advanceMockOrderStatus,
   createPublicOrder,
+  createPublicPaymentIntent,
   CustomerApiError,
   fetchPublicMenu,
   fetchPublicOrder,
@@ -9,6 +10,7 @@ import {
   publicApiClient,
   resetMockCustomerStore,
   setMockApiModeForTests,
+  submitOrderFeedback,
 } from "../lib/customerApi";
 import {
   parsePublicOrderPublication,
@@ -254,6 +256,95 @@ describe("customerApi (standalone mock + live axios contract)", () => {
       expect.objectContaining({
         params: { qr_token: "qr-secret-t01" },
         headers: { "Idempotency-Key": "idem-qr-token-1" },
+      }),
+    );
+  });
+
+  it("creates idempotent UPI payment intents and persists guest feedback in mock and live modes", async () => {
+    const created = await createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+
+    const intentA = await createPublicPaymentIntent(
+      created.orderId,
+      created.trackingToken,
+      { method: "UPI" },
+      "idem-pay-1",
+    );
+    const intentB = await createPublicPaymentIntent(
+      created.orderId,
+      created.trackingToken,
+      { method: "UPI" },
+      "idem-pay-1",
+    );
+    expect(intentA.intentId).toBe(intentB.intentId);
+    expect(intentA.upiUri).toContain("upi://pay?");
+    expect(intentA.currency).toBe("INR");
+
+    const fbMock = await submitOrderFeedback(
+      created.orderId,
+      created.trackingToken,
+      { rating: 5, tags: ["Great Food"] },
+    );
+    expect(fbMock.saved).toBe(true);
+
+    // Cancelled order rejects payment-intent in mock mode with 409 CONFLICT
+    advanceMockOrderStatus(created.orderId, "CANCELLED");
+    await expect(
+      createPublicPaymentIntent(
+        created.orderId,
+        created.trackingToken,
+        { method: "UPI" },
+        "idem-pay-2",
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT", status: 409 });
+
+    // Live axios calls include ?token= and Idempotency-Key header
+    setMockApiModeForTests(false);
+    const postSpy = vi
+      .spyOn(publicApiClient, "post")
+      .mockResolvedValueOnce({
+        data: {
+          intentId: "PAY-LIVE-1",
+          orderId: "ORD-LIVE-9",
+          amountPaise: 14700,
+          currency: "INR",
+          method: "UPI",
+          upiUri: "upi://pay?pa=hotel@upi&am=147.00",
+          status: "PENDING",
+        },
+      })
+      .mockResolvedValueOnce({ data: { saved: true } });
+
+    const liveIntent = await createPublicPaymentIntent(
+      "ORD-LIVE-9",
+      "trk-live-9",
+      { method: "UPI" },
+      "idem-pay-live-1",
+    );
+    expect(liveIntent.intentId).toBe("PAY-LIVE-1");
+    expect(postSpy).toHaveBeenNthCalledWith(
+      1,
+      "/public/orders/ORD-LIVE-9/payment-intent",
+      { method: "UPI" },
+      expect.objectContaining({
+        params: { token: "trk-live-9" },
+        headers: { "Idempotency-Key": "idem-pay-live-1" },
+      }),
+    );
+
+    const liveFeedback = await submitOrderFeedback(
+      "ORD-LIVE-9",
+      "trk-live-9",
+      { rating: 4, tags: ["Quick Service"] },
+    );
+    expect(liveFeedback.saved).toBe(true);
+    expect(postSpy).toHaveBeenNthCalledWith(
+      2,
+      "/public/orders/ORD-LIVE-9/feedback",
+      { rating: 4, tags: ["Quick Service"] },
+      expect.objectContaining({
+        params: { token: "trk-live-9" },
       }),
     );
   });

@@ -168,3 +168,97 @@ dialog.urqr-sheet::backdrop {
   border-color: var(--urqr-error);
   background-color: var(--urqr-error-bg);
 }
+
+/* Stitch Celebrate Hero Entrance */
+@keyframes urqrCelebratePop {
+  0% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.urqr-celebrate-pop {
+  animation: urqrCelebratePop 450ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+@keyframes urqrCelebrateRing {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.urqr-celebrate-ring {
+  animation: urqrCelebrateRing 850ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes urqrBurstPiece {
+  0% {
+    transform: translate(var(--urqr-from-x, 0px), var(--urqr-from-y, 0px)) scale(0.15) rotate(0deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  65% {
+    transform: translate(var(--urqr-mid-x, 0px), var(--urqr-mid-y, 0px)) scale(1.18) rotate(var(--urqr-rot, 45deg));
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.urqr-burst-piece {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: urqrBurstPiece 820ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes urqrFloatSparkle {
+  0% {
+    transform: translate(var(--urqr-from-x, 0px), var(--urqr-from-y, 0px)) scale(0.2) rotate(0deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(var(--urqr-to-x, 0px), var(--urqr-to-y, 0px)) scale(1.1) rotate(var(--urqr-rot, 120deg));
+    opacity: 0;
+  }
+}
+
+.urqr-burst-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: urqrFloatSparkle 950ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .urqr-celebrate-pop,
+  .urqr-celebrate-ring,
+  .urqr-burst-piece,
+  .urqr-burst-spark {
+    animation: none;
+  }
+  .urqr-burst-spark {
+    opacity: 0;
+  }
+}

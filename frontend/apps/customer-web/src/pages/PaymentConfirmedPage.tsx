@@ -1,9 +1,14 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, CheckCircle2, Sparkles, Star } from "lucide-react";
-import { MobileShell } from "../components/MobileShell";
-import { fetchPublicOrder } from "../lib/customerApi";
+import { BadgeCheck, Star } from "lucide-react";
+import { PaymentCelebrationHero } from "../components/PaymentCelebrationHero";
+import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
+import {
+  fetchPublicOrder,
+  isCustomerApiError,
+  submitOrderFeedback,
+} from "../lib/customerApi";
 import { formatINR } from "../lib/money";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useSessionStore } from "../stores/sessionStore";
@@ -14,6 +19,14 @@ export interface PaymentConfirmedPageProps {
 }
 
 const FEEDBACK_CHIPS = ["Great Food", "Quick Service", "Warm Ambiance"] as const;
+
+const RATING_CAPTIONS: Record<number, string> = {
+  1: "Rated 1/5 · Sorry it fell short",
+  2: "Rated 2/5 · Room to improve",
+  3: "Rated 3/5 · Good overall",
+  4: "Rated 4/5 · Really enjoyed it",
+  5: "Rated 5/5 · Loved the experience!",
+};
 
 export function PaymentConfirmedPage({
   orderId,
@@ -35,6 +48,8 @@ export function PaymentConfirmedPage({
   const trackingToken = searchToken ?? storedToken ?? "";
   const [stars, setStars] = useState<number>(storedRating ?? 0);
   const [selectedTags, setSelectedTags] = useState<string[]>(storedTags);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackSaved, setFeedbackSaved] = useState(false);
 
   const { data: order } = useQuery({
     queryKey: customerQueryKeys.order(orderId, trackingToken),
@@ -42,14 +57,40 @@ export function PaymentConfirmedPage({
     enabled: Boolean(orderId && trackingToken),
   });
 
+  const feedbackMutation = useMutation({
+    mutationFn: (payload: { rating: number; tags: string[] }) =>
+      submitOrderFeedback(orderId, trackingToken, payload),
+    onSuccess: () => {
+      setFeedbackError(null);
+      setFeedbackSaved(true);
+    },
+    onError: (err) => {
+      setFeedbackSaved(false);
+      setFeedbackError(
+        isCustomerApiError(err)
+          ? err.message
+          : "Could not save rating right now. You can still view your receipt.",
+      );
+    },
+  });
+
   const displayHotelName = order?.hotelName || storedHotelName || "Grand Horizon";
   const displayTable =
     order?.tableLabel || (tableCode ? `Table ${tableCode}` : "Table");
   const totalFormatted = order ? formatINR(order.totalPaise) : "₹0.00";
 
+  const persistFeedback = (ratingValue: number | null, tags: string[]) => {
+    if (!ratingValue || ratingValue < 1 || !orderId || !trackingToken) {
+      return;
+    }
+    setFeedbackError(null);
+    feedbackMutation.mutate({ rating: ratingValue, tags });
+  };
+
   const handleStarSelect = (val: number) => {
     setStars(val);
     setExperienceFeedback(val, selectedTags);
+    persistFeedback(val, selectedTags);
   };
 
   const toggleChip = (chip: string) => {
@@ -58,26 +99,29 @@ export function PaymentConfirmedPage({
       : [...selectedTags, chip];
     setSelectedTags(next);
     setExperienceFeedback(stars || null, next);
+    if (stars > 0) {
+      persistFeedback(stars, next);
+    }
   };
 
   return (
-    <MobileShell
-      hotelName={displayHotelName}
-      tableLabel={`${displayTable} · #${order?.orderNumber ?? orderId}`}
+    <StitchCheckoutShell
+      title={displayHotelName}
+      subtitle={`${displayTable} · #${order?.orderNumber ?? orderId}`}
       headerRight={
-        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-on-success-container)]">
-          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-          Paid
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[var(--urqr-on-success-container)]">
+          <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="text-[12px] font-medium leading-none">Paid</span>
         </span>
       }
-      stickyFooter={
-        <div className="flex gap-2 px-4 py-3">
+      footer={
+        <div className="flex items-center gap-2">
           <Link
             to="/order/$orderId/receipt"
             params={{ orderId }}
             search={trackingToken ? { token: trackingToken } : {}}
             data-testid="view-receipt-btn"
-            className="flex min-h-[46px] flex-1 items-center justify-center rounded-[var(--urqr-radius-pill)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 text-xs font-semibold text-[var(--urqr-text)]"
+            className="inline-flex flex-1 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[14px] font-medium leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
           >
             View Receipt
           </Link>
@@ -91,99 +135,112 @@ export function PaymentConfirmedPage({
                 });
               }
             }}
-            className="flex min-h-[46px] flex-1 items-center justify-center rounded-[var(--urqr-radius-pill)] bg-[var(--urqr-primary)] px-4 text-xs font-semibold text-[var(--urqr-on-primary)]"
+            className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[14px] font-medium leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
           >
             Back to Menu
           </button>
         </div>
       }
     >
-      <div className="flex flex-col gap-4 py-4">
-        <section className="flex flex-col items-center rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 text-center shadow-[var(--urqr-shadow-sm)]">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--urqr-success-bg)]">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--urqr-primary)] text-white">
-              <Check className="h-6 w-6" aria-hidden="true" />
-            </div>
-          </div>
+      <PaymentCelebrationHero totalFormatted={totalFormatted} />
 
-          <h2 className="mt-4 font-[var(--urqr-font-display)] text-xl font-semibold text-[var(--urqr-text)]">
-            Payment Confirmed!
-          </h2>
-          <p className="mt-1 text-xs text-[var(--urqr-text-secondary)]">
-            Thank you for dining with us.
-          </p>
-
-          <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[var(--urqr-success-bg)] px-4 py-1.5 text-xs font-semibold text-[var(--urqr-on-success-container)]">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="font-[var(--urqr-font-mono)]">
-              {totalFormatted} Paid
-            </span>
-          </div>
-        </section>
-
-        <section className="rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 text-center shadow-[var(--urqr-shadow-sm)]">
-          <h3 className="text-sm font-semibold text-[var(--urqr-text)]">
+      <section
+        aria-label="Rate your experience"
+        className="flex flex-col items-center gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 text-center"
+      >
+        <div className="flex flex-col gap-0.5">
+          <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
             Rate Your Experience
-          </h3>
-          <p className="mt-0.5 text-xs text-[var(--urqr-text-muted)]">
+          </h2>
+          <p
+            className={`text-[12px] leading-[16px] ${
+              stars > 0
+                ? "font-medium text-[var(--urqr-primary)]"
+                : "text-[var(--urqr-text-muted)]"
+            }`}
+          >
             {stars > 0
-              ? `Rated ${stars}/5 — Thank you for your feedback!`
+              ? RATING_CAPTIONS[stars]
               : "Tap a star to share how we did today"}
           </p>
+        </div>
 
+        <div
+          role="radiogroup"
+          aria-label="Star rating"
+          className="flex items-center justify-center gap-2"
+        >
+          {[1, 2, 3, 4, 5].map((val) => {
+            const active = val <= stars;
+            return (
+              <button
+                key={val}
+                type="button"
+                role="radio"
+                aria-checked={stars === val}
+                aria-label={`${val} star`}
+                onClick={() => handleStarSelect(val)}
+                className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border transition-colors duration-100 ${
+                  active
+                    ? "border-[var(--urqr-secondary)] bg-[var(--urqr-secondary-bg)] text-[var(--urqr-secondary)]"
+                    : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]/60 text-[var(--urqr-text-muted)] hover:border-[var(--urqr-secondary)]"
+                }`}
+              >
+                <Star
+                  className="h-5 w-5"
+                  fill={active ? "currentColor" : "none"}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          {FEEDBACK_CHIPS.map((chip) => {
+            const pressed = selectedTags.includes(chip);
+            return (
+              <button
+                key={chip}
+                type="button"
+                aria-pressed={pressed}
+                onClick={() => toggleChip(chip)}
+                className={`cursor-pointer rounded-full border px-3 py-1 text-[12px] font-medium leading-[16px] transition-colors duration-100 ${
+                  pressed
+                    ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
+                    : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-text-muted)] hover:bg-[var(--urqr-surface-container)]"
+                }`}
+              >
+                {chip}
+              </button>
+            );
+          })}
+        </div>
+
+        {feedbackError ? (
           <div
-            role="radiogroup"
-            aria-label="Star rating"
-            className="mt-3 flex justify-center gap-2"
+            role="status"
+            data-testid="feedback-retry-toast"
+            className="flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-3 py-2 text-left text-[11px] text-[var(--urqr-warning)]"
           >
-            {[1, 2, 3, 4, 5].map((val) => {
-              const active = val <= stars;
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  role="radio"
-                  aria-checked={stars === val}
-                  aria-label={`${val} star`}
-                  onClick={() => handleStarSelect(val)}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full border transition ${
-                    active
-                      ? "border-[var(--urqr-warning)] bg-[var(--urqr-warning-bg)] text-[var(--urqr-warning)]"
-                      : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-text-muted)]"
-                  }`}
-                >
-                  <Star
-                    className="h-4 w-4"
-                    fill={active ? "currentColor" : "none"}
-                    aria-hidden="true"
-                  />
-                </button>
-              );
-            })}
+            <span>{feedbackError}</span>
+            <button
+              type="button"
+              onClick={() => persistFeedback(stars, selectedTags)}
+              className="shrink-0 font-semibold underline"
+            >
+              Retry
+            </button>
           </div>
-
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {FEEDBACK_CHIPS.map((chip) => {
-              const pressed = selectedTags.includes(chip);
-              return (
-                <button
-                  key={chip}
-                  type="button"
-                  aria-pressed={pressed}
-                  onClick={() => toggleChip(chip)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                    pressed
-                      ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
-                      : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-text-secondary)]"
-                  }`}
-                >
-                  {chip}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      </div>
-    </MobileShell>
+        ) : feedbackSaved ? (
+          <p
+            data-testid="feedback-saved-note"
+            className="text-[11px] font-medium text-[var(--urqr-on-success-container)]"
+          >
+            Feedback saved
+          </p>
+        ) : null}
+      </section>
+    </StitchCheckoutShell>
   );
 }

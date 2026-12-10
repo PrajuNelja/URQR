@@ -351,7 +351,7 @@ export function OrderTrackingPage({
                 to="/order/$orderId/payment"
                 params={{ orderId: order.orderId }}
                 search={trackingToken ? { token: trackingToken } : {}}
-                className="urqr-focus inline-flex min-h-[48px] flex-[1.3] items-center justify-center rounded-[var(--urqr-radius-md)] bg-[var(--urqr-primary)] px-4 py-3 text-sm font-bold text-[#141413] shadow-[var(--urqr-shadow-sm)] hover:bg-[var(--urqr-primary-hover)]"
+                className="urqr-focus inline-flex min-h-[48px] flex-[1.3] items-center justify-center rounded-[var(--urqr-radius-md)] bg-[var(--urqr-primary)] px-4 py-3 text-sm font-bold text-[var(--urqr-on-primary)] shadow-[var(--urqr-shadow-sm)] hover:bg-[var(--urqr-primary-hover)]"
               >
                 Proceed to Pay &middot; {formatINR(order.totalPaise)}
               </Link>
