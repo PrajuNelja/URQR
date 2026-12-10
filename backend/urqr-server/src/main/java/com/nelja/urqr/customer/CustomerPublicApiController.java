@@ -105,16 +105,6 @@ public class CustomerPublicApiController {
         return customerPayments.createPaymentIntent(orderId, trackingToken, idempotencyKey, request.method());
     }
 
-    @PostMapping("/orders/{orderId}/confirm-payment")
-    @Operation(summary = "Complete customer self-payment (CASH, UPI, or CARD) and update POS order & receipt")
-    public CustomerPaymentService.ConfirmPaymentResponse confirmPayment(@PathVariable String orderId,
-            @RequestParam("token") String trackingToken,
-            @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @Valid @RequestBody ConfirmPaymentRequest request) {
-        return customerPayments.confirmCustomerPayment(orderId, trackingToken, idempotencyKey,
-                request.method(), request.intentId());
-    }
-
     @PostMapping("/orders/{orderId}/feedback")
     @Operation(summary = "Save or update guest feedback for a tracked QR order")
     @Transactional
@@ -166,9 +156,6 @@ public class CustomerPublicApiController {
     }
 
     public record PaymentIntentRequest(@NotBlank @Pattern(regexp = "UPI|CARD") String method) { }
-    public record ConfirmPaymentRequest(
-            @NotBlank @Pattern(regexp = "CASH|UPI|CARD") String method,
-            @Size(max = 96) String intentId) { }
     public record FeedbackRequest(@Min(1) @Max(5) int rating,
             @Size(max = 20) List<@Size(max = 40) String> tags) { }
     public record FeedbackSavedResponse(boolean saved) { }

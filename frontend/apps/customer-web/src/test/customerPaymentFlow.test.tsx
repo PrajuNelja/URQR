@@ -12,6 +12,7 @@ import {
   publicApiClient,
   resetMockCustomerStore,
   setMockApiModeForTests,
+  setMockOrderPaymentStatus,
 } from "../lib/customerApi";
 import { createCustomerQueryClient } from "../lib/queryClient";
 import { createCustomerMemoryRouter } from "../lib/router";
@@ -104,8 +105,11 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       "href",
       expect.stringContaining("upi://pay?"),
     );
+    expect(screen.queryByTestId("proceed-confirmed-btn")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId("proceed-confirmed-btn"));
+    // Order settles only after payment webhook updates backend paymentStatus -> PAID
+    setMockOrderPaymentStatus(created.orderId, "PAID", "UPI");
+    fireEvent.click(screen.getByTestId("check-payment-status-btn"));
 
     await waitFor(() => {
       expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
@@ -158,12 +162,11 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(screen.getByText("Receipt shared")).toBeInTheDocument();
   });
 
-  it("CASH settles directly on backend without payment-intent and shows Payment Confirmed + PAID", async () => {
+  it("CASH routes to Pay at Counter without self-confirm bypass until cashier collects", async () => {
     const created = await createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
     const intentSpy = vi.spyOn(customerApi, "createPublicPaymentIntent");
-    const confirmSpy = vi.spyOn(customerApi, "confirmPublicPayment");
 
     renderWithQuery([
       `/order/${created.orderId}/payment?token=${created.trackingToken}`,
@@ -177,16 +180,14 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
-      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+      expect(screen.getByText("Pay at Counter")).toBeInTheDocument();
     });
     expect(intentSpy).not.toHaveBeenCalled();
-    expect(confirmSpy).toHaveBeenCalledWith(
-      created.orderId,
-      created.trackingToken,
-      { method: "CASH" },
-      expect.any(String),
-    );
+    expect(screen.getByText("Counter")).toBeInTheDocument();
     expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
+    expect(useSessionStore.getState().settledOrderIds).not.toContain(
+      created.orderId,
+    );
   });
 
   it("disables double-click while pending, clears error on method switch, and keeps feedback retry non-blocking", async () => {
@@ -255,7 +256,8 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     });
 
     // Offline feedback failure shows retry toast but never blocks View Receipt
-    fireEvent.click(screen.getByTestId("proceed-confirmed-btn"));
+    setMockOrderPaymentStatus(created.orderId, "PAID", "UPI");
+    fireEvent.click(screen.getByTestId("check-payment-status-btn"));
     await waitFor(() => {
       expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
     });

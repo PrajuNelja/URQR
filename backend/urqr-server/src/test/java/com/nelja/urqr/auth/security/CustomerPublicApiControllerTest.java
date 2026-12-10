@@ -100,4 +100,14 @@ class CustomerPublicApiControllerTest {
         verify(service).orderStatus(ORDER, "tracking.jwt");
     }
 
+    @Test
+    void postConfirmPaymentBypassEndpointIsDisabled() throws Exception {
+        mvc.perform(post("/api/v1/public/orders/{orderId}/confirm-payment", ORDER)
+                        .param("token", "tracking.jwt")
+                        .header("Idempotency-Key", "bypass-check-1")
+                        .contentType("application/json")
+                        .content("{\"method\":\"UPI\"}"))
+                .andExpect(status().isNotFound());
+    }
+
 }
