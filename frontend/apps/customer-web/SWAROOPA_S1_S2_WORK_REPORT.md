@@ -47,31 +47,62 @@
 3. **Receipt Screen (`frontend/apps/customer-web/src/pages/ReceiptPage.tsx`)**
    - Composes `ThermalReceiptSheet` with `PAID` header badge (`receipt-paid-badge`), live/mock GSTIN, contact, receipt reference, payment mode, `Download` / `Share` action bar, loading skeleton, and `ErrorRecoveryState` on fetch failure.
 
-4. **Shared Shell & Contrast Fixes**
-   - **`MobileShell.tsx`:** Fixed header right pill overflow (`max-w-[55%]`, `truncate`, `overflow-hidden`) so long order numbers (e.g., `Table 01 · #ORD-GRA202612100004`) never overlap back buttons on Menu, Cart, or Order Tracking.
-   - **`OrderTrackingPage.tsx`:** Updated `Proceed to Pay` CTA text contrast to `text-[var(--urqr-on-primary)]` while preserving `data-testid="tracking-step-*"` and `/h/$hotelCode/t/$tableCode` routing.
+4. **Full 7-Screen Stitch Alignment & Separate Reusables (`frontend/apps/customer-web/src/components/stitch/`)**
+   - Added 6 offline-ready Stitch culinary photos inside `frontend/apps/customer-web/public/images/dishes/` (`starter.jpg`, `seafood.jpg`, `main.jpg`, `flatbread.jpg`, `beverage.jpg`, `dessert.jpg`).
+   - Created dedicated customer Stitch reusable components without modifying existing `StickyCartBar.tsx`, `ItemDetailSheet.tsx`, or `CustomerStates.tsx`:
+     - **`components/stitch/StitchTopHeader.tsx`:** Sticky non-overlapping Stitch header with circular back button and safe title/subtitle truncation.
+     - **`components/stitch/StitchCartHeader.tsx`:** Exact Cart (`Your Order`) Stitch header with circular back button, table/count subtitle, and `Clear` control.
+     - **`components/stitch/StitchCartSummaryCard.tsx`:** Stitch `Bill Summary` breakdown (`Item Subtotal`, `CGST`, `SGST`, `GST 5%`, `Total Payable`).
+     - **`components/stitch/StitchDishThumb.tsx`:** Renders local Stitch dish photos from `/images/dishes/*.jpg` with SVG fallback if offline/error.
+     - **`components/stitch/StitchMenuCard.tsx`:** 2-column Stitch dish cards (`h-24` food photo, `Veg`/`Non-Veg` badge, 2-line description, left price + right `+ Add` or stepper).
+     - **`components/stitch/StitchQuantityStepper.tsx`:** Compact `menu-pill` and `cart-box` quantity steppers aligned to `360px` card widths.
+     - **`components/stitch/StitchCartItemCard.tsx`:** Cart rows with `48×48` dish photo, line price, subtitle, delete control, and `StitchQuantityStepper`.
+     - **`components/stitch/StitchOrderItemCard.tsx`:** Dedicated per-item live tracking cards with dish photo, `qty×` pill, live status pill (`Queued`/`Preparing`/`Ready`/`Served`), and individual 4-stage `Placed · Queued · Preparing · Served` stepper.
+     - **`components/stitch/StitchStickyCartFooter.tsx`:** Pill-shaped sticky bottom cart summary bar.
+   - Aligned **`WelcomePage.tsx`**, **`CustomerMenuPage.tsx`**, **`CartPage.tsx`**, and **`OrderTrackingPage.tsx`**:
+     - Removed the redundant whole-order progress strip on `OrderTrackingPage` so each ordered item renders cleanly with its dedicated single-item tracker & stepper (`StitchOrderItemCard`).
+     - Added **`useActiveTableOrders.ts`** + **`StitchActiveOrdersCard.tsx`** and table settlement tracking (`settledOrderIds` in `sessionStore.ts`) so navigating from `OrderTracking` -> `Add More Items` -> `Your Order` (`CartPage`) or placing a 2nd round retains already-ordered dishes across both `Your Order` and `Order Tracking`.
+     - Repositioned the Cart delete button cleanly to the aligned top-right corner of `StitchCartItemCard`, highlighted prices/totals consistently across all screens, replaced text glyphs with SVG icons across all action buttons, and removed currency amounts from all CTA button labels (`Continue`, `View Order`, `Add More Items`, `Place Order`, `Proceed to Payment`, `Confirm Cash Payment`, `Continue with UPI`, `Continue with Card`, `Download Receipt`, `Share Receipt`).
+   - **`MobileShell.tsx`:** Fixed header right pill overflow (`max-w-[55%]`, `truncate`, `overflow-hidden`) for shared shells (`InvalidQrPage`).
 
 ---
 
-## 2. Modified & Added Files (`16` Files Inside `frontend/apps/customer-web/`)
+## 2. Modified & Added Files (`38` Files Inside `frontend/apps/customer-web/`)
 
-- **Modified (`10`):**
+- **Modified (`15`):**
   - `frontend/apps/customer-web/vite.config.ts`
   - `frontend/apps/customer-web/src/lib/customerApi.ts`
+  - `frontend/apps/customer-web/src/stores/sessionStore.ts`
   - `frontend/apps/customer-web/src/styles/tokens.css`
   - `frontend/apps/customer-web/src/components/MobileShell.tsx`
+  - `frontend/apps/customer-web/src/pages/WelcomePage.tsx`
+  - `frontend/apps/customer-web/src/pages/CustomerMenuPage.tsx`
+  - `frontend/apps/customer-web/src/pages/CartPage.tsx`
   - `frontend/apps/customer-web/src/pages/OrderTrackingPage.tsx`
   - `frontend/apps/customer-web/src/pages/PaymentPage.tsx`
   - `frontend/apps/customer-web/src/pages/PaymentConfirmedPage.tsx`
   - `frontend/apps/customer-web/src/pages/ReceiptPage.tsx`
   - `frontend/apps/customer-web/src/test/customerApi.test.ts`
+  - `frontend/apps/customer-web/src/test/cartAndTracking.test.tsx`
   - `frontend/apps/customer-web/src/test/customerPaymentFlow.test.tsx`
-- **Created (`6`):**
+- **Created (`23`):**
+  - `frontend/apps/customer-web/src/lib/useActiveTableOrders.ts`
   - `frontend/apps/customer-web/src/components/StitchCheckoutShell.tsx`
   - `frontend/apps/customer-web/src/components/BillTaxBreakdownCard.tsx`
   - `frontend/apps/customer-web/src/components/PaymentMethodSelector.tsx`
   - `frontend/apps/customer-web/src/components/PaymentCelebrationHero.tsx`
   - `frontend/apps/customer-web/src/components/ThermalReceiptSheet.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchActiveOrdersCard.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchTopHeader.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchCartHeader.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchCartSummaryCard.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchDishThumb.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchQuantityStepper.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchMenuCard.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchCartItemCard.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchOrderItemCard.tsx`
+  - `frontend/apps/customer-web/src/components/stitch/StitchStickyCartFooter.tsx`
+  - `frontend/apps/customer-web/public/images/dishes/` (`starter.jpg`, `seafood.jpg`, `main.jpg`, `flatbread.jpg`, `beverage.jpg`, `dessert.jpg`)
   - `frontend/apps/customer-web/SWAROOPA_S1_S2_WORK_REPORT.md`
 
 ---
@@ -80,9 +111,9 @@
 
 - **TypeScript (`tsc -b tsconfig.json --noEmit`):** Passed (`exit 0`)
 - **ESLint (`eslint .`):** Passed (`exit 0`)
-- **Vitest (`vitest run --maxWorkers=1`):** **8 test files passed, 36 tests passed (`36/36`)**
-  - Covers idempotent UPI `payment-intent`, `409` cancelled order guard, `CASH` 1-tap Pay-at-Counter, double-click lock while pending, error clear on method switch, optimistic feedback + offline non-blocking retry toast, `ReceiptPage` GSTIN / `PAID` / mode / receipt ref, `/invalid-qr` missing-token guard, and `ErrorRecoveryState`.
-- **Production PWA Build (`$env:RAYON_NUM_THREADS='1'`, `vite build`):** Built in `2.22s`, generated `16` precache entries (`739.09 KiB`) and `dist/sw.js` with `NetworkOnly` for `/api/v1/*` mutations.
+- **Vitest (`vitest run --maxWorkers=1 --no-file-parallelism`):** **8 test files passed, 37 tests passed (`37/37`)**
+  - Covers idempotent UPI `payment-intent`, `409` cancelled order guard, `CASH` 1-tap Pay-at-Counter, double-click lock while pending, error clear on method switch, optimistic feedback + offline non-blocking retry toast, `ReceiptPage` GSTIN / `PAID` / mode / receipt ref, `/invalid-qr` missing-token guard, `ErrorRecoveryState`, multi-round Cart/Tracking item retention, clean SVG CTA buttons without prices, and all Menu/Cart/Tracking flows.
+- **Production PWA Build (`$env:RAYON_NUM_THREADS='1'`, `vite build`):** Built in `2.35s`, generated `16` precache entries (`780.66 KiB`) and `dist/sw.js` with `NetworkOnly` for `/api/v1/*` mutations.
 
 ---
 

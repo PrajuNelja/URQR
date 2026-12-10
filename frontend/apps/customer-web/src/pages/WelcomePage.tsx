@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Utensils } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
+import { StitchDishThumb } from "../components/stitch/StitchDishThumb";
 import { fetchPublicMenu } from "../lib/customerApi";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useSessionStore } from "../stores/sessionStore";
@@ -44,79 +45,107 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   };
 
   return (
-    <div className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)]">
-      <div className="mx-auto flex min-h-dvh w-full max-w-[360px] flex-col justify-between gap-4 px-4 py-6">
-        <header className="flex flex-col items-center gap-2 pt-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] shadow-[var(--urqr-shadow-sm)]">
-            <Utensils
-              className="h-4 w-4 text-[var(--urqr-primary-active)]"
+    <div className="flex min-h-dvh w-full justify-center bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
+      <main className="flex min-h-dvh w-full max-w-[360px] flex-col justify-start gap-5 overflow-x-hidden bg-[var(--urqr-bg)] px-5 py-5">
+        <div className="flex flex-col gap-3">
+          {/* 1. Header */}
+          <header className="flex flex-col items-center gap-1.5 text-center">
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)]"
               aria-hidden="true"
-            />
-          </div>
-          <p className="text-[11px] font-semibold uppercase tracking-[1.8px] text-[var(--urqr-text-muted)]">
-            {displayHotelName}
-          </p>
-        </header>
-
-        <main className="flex flex-1 flex-col justify-center gap-5">
-          <div className="relative h-[232px] w-full overflow-hidden rounded-[24px] border border-[var(--urqr-border)] bg-gradient-to-br from-[#5C3D26] via-[#8B5E3C] to-[#C99B6B] shadow-[var(--urqr-shadow-sm)]">
-            <div className="flex h-full flex-col justify-end p-5 text-white">
-              <span className="inline-flex w-fit items-center rounded-full bg-white/15 px-3 py-1 text-[11px] font-medium backdrop-blur-sm">
-                {displayTable}
-              </span>
-              <p className="mt-2 text-xs text-white/90">
-                Scan • Browse • Order Fresh from Kitchen
-              </p>
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#5C3D26"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 3v18" />
+                <path d="M5 7c0 3.5 3 5.5 7 5.5S19 10.5 19 7" />
+                <circle cx="12" cy="4.5" r="1.5" fill="#5C3D26" stroke="none" />
+              </svg>
             </div>
-          </div>
+            <span className="text-[11px] font-semibold uppercase leading-[16px] tracking-[1.8px] text-[var(--urqr-primary-active)]">
+              {displayHotelName}
+            </span>
+          </header>
 
-          <div className="text-center">
-            <h1 className="font-[var(--urqr-font-welcome)] text-[28px] font-semibold leading-[34px] tracking-[-0.3px] text-[var(--urqr-text)]">
+          {/* 2. Featured Dish Hero */}
+          <section aria-label="Featured culinary presentation" className="w-full">
+            <div className="relative h-[232px] w-full overflow-hidden rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]">
+              <StitchDishThumb name={displayHotelName} size="hero" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-[#3B2A1E]/75 via-[#3B2A1E]/35 to-transparent px-4 pb-3.5 pt-8 text-white">
+                <span className="inline-flex items-center rounded-full bg-white/20 px-3 py-1 text-[11px] font-medium backdrop-blur-sm">
+                  {displayTable}
+                </span>
+                <span className="text-[11px] font-medium text-white/90">
+                  Scan · Browse · Order
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Welcome Title */}
+          <section
+            aria-labelledby="welcome-heading"
+            className="flex flex-col items-center px-1 pt-1 text-center"
+          >
+            <h1
+              id="welcome-heading"
+              className="font-[var(--urqr-font-welcome)] text-[28px] font-semibold leading-[34px] tracking-[-0.3px] text-[var(--urqr-text)] text-balance"
+            >
               Welcome to {displayHotelName}
             </h1>
-            <p className="mt-1.5 text-sm text-[var(--urqr-text-secondary)]">
-              Order directly from your table with live kitchen updates.
-            </p>
+          </section>
+        </div>
+
+        {/* 4. Customer Name Input & 5. Action Buttons */}
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3 pb-1" noValidate>
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="welcome-customer-name"
+              className="text-left text-[15px] font-medium leading-[22px] text-[var(--urqr-text)]"
+            >
+              What should we call you ?
+            </label>
+            <input
+              id="welcome-customer-name"
+              name="customerName"
+              type="text"
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              autoComplete="given-name"
+              maxLength={120}
+              placeholder="Enter your name (optional)"
+              className="h-[52px] w-full rounded-[12px] border border-[var(--urqr-border)] bg-white px-4 text-[15px] leading-[22px] text-[var(--urqr-text)] placeholder:text-[var(--urqr-text-muted)] transition-colors focus:border-[var(--urqr-primary)] focus:outline-none focus:ring-0"
+            />
           </div>
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
-                What should we call you ?
-              </span>
-              <input
-                type="text"
-                value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-                autoComplete="given-name"
-                maxLength={120}
-                placeholder="Enter your name (optional)"
-                className="h-[52px] w-full rounded-[var(--urqr-radius-lg)] border border-[var(--urqr-border)] bg-white px-4 text-sm text-[var(--urqr-text)] placeholder:text-[var(--urqr-text-muted)] focus:border-[var(--urqr-primary)] focus:outline-none"
-              />
-            </label>
-
+          <div className="flex flex-col items-center gap-1.5">
             <button
               type="submit"
               data-testid="welcome-continue-btn"
-              className="flex h-[50px] w-full items-center justify-center gap-2 rounded-[var(--urqr-radius-pill)] bg-[var(--urqr-primary)] px-5 text-sm font-semibold text-[var(--urqr-on-primary)] transition hover:bg-[var(--urqr-primary-hover)] active:bg-[var(--urqr-primary-active)]"
+              className="flex h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] text-[15px] font-semibold leading-[20px] tracking-[0.2px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
             >
               <span>Continue</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
-          </form>
-        </main>
-
-        <footer className="pb-2 text-center">
-          <button
-            type="button"
-            data-testid="welcome-skip-btn"
-            onClick={() => goToMenu(false)}
-            className="min-h-[44px] px-4 text-xs font-semibold text-[var(--urqr-text-secondary)] underline underline-offset-4 hover:text-[var(--urqr-primary)]"
-          >
-            Skip for now
-          </button>
-        </footer>
-      </div>
+            <button
+              type="button"
+              data-testid="welcome-skip-btn"
+              onClick={() => goToMenu(false)}
+              className="inline-flex cursor-pointer items-center gap-1 px-4 py-2 text-[13px] font-medium leading-[19px] text-[var(--urqr-text-muted)] transition-colors hover:text-[var(--urqr-text)]"
+            >
+              <span>Skip for Now</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </form>
+      </main>
     </div>
   );
 }

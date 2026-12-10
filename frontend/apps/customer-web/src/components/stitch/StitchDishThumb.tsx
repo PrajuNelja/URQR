@@ -1,0 +1,107 @@
+import { useState } from "react";
+import { Coffee, Cookie, Flame, Pizza, Salad, Soup, UtensilsCrossed } from "lucide-react";
+
+export interface StitchDishThumbProps {
+  name: string;
+  veg?: boolean;
+  className?: string;
+  size?: "sm" | "md" | "hero";
+  imageUrl?: string | null;
+}
+
+function resolveLocalDishPhoto(name: string, size: "sm" | "md" | "hero"): string {
+  if (size === "hero") {
+    return "/images/dishes/main.jpg";
+  }
+  const lower = name.toLowerCase();
+  if (/(coffee|espresso|tea|chai|latte|cooler|juice|drink|beverage|mojito)/.test(lower)) {
+    return "/images/dishes/beverage.jpg";
+  }
+  if (/(tart|cake|dessert|gulab|sweet|brownie|ice cream)/.test(lower)) {
+    return "/images/dishes/dessert.jpg";
+  }
+  if (/(pizza|flatbread|dosa|bruschetta|toast|naan|roti)/.test(lower)) {
+    return "/images/dishes/flatbread.jpg";
+  }
+  if (/(fish|sea bass|calamari|prawn|seafood|crab)/.test(lower)) {
+    return "/images/dishes/seafood.jpg";
+  }
+  if (/(paneer|starter|soup|tikka|kebab|salad|idli|65)/.test(lower)) {
+    return "/images/dishes/starter.jpg";
+  }
+  return "/images/dishes/main.jpg";
+}
+
+function resolveFallbackMotif(name: string) {
+  const lower = name.toLowerCase();
+  if (/(coffee|espresso|tea|chai|latte|cooler|juice|drink|beverage|mojito)/.test(lower)) {
+    return { Icon: Coffee, accent: "#6F4E37", bg: "#EFE5D3" };
+  }
+  if (/(soup|broth|rasam)/.test(lower)) {
+    return { Icon: Soup, accent: "#B45309", bg: "#FDF1E1" };
+  }
+  if (/(pizza|flatbread|bruschetta|toast|naan)/.test(lower)) {
+    return { Icon: Pizza, accent: "#9A3412", bg: "#FCECE3" };
+  }
+  if (/(tart|cake|dessert|gulab|sweet|brownie|ice cream)/.test(lower)) {
+    return { Icon: Cookie, accent: "#7C2D12", bg: "#FAF0E6" };
+  }
+  if (/(biryani|curry|tandoor|paneer|chicken|masala|grill|roast)/.test(lower)) {
+    return { Icon: Flame, accent: "#8B5E3C", bg: "#F4EBDA" };
+  }
+  if (/(salad|dosa|idli|veg|herb|garden)/.test(lower)) {
+    return { Icon: Salad, accent: "#3F6B3A", bg: "#EEF3E8" };
+  }
+  return { Icon: UtensilsCrossed, accent: "#8B5E3C", bg: "#F4EBDA" };
+}
+
+/**
+ * Displays Stitch culinary photography from local /public/images/dishes assets
+ * matching menu/cart/tracking/welcome HTML designs with zero-dependency SVG fallback.
+ */
+export function StitchDishThumb({
+  name,
+  veg = true,
+  className = "",
+  size = "md",
+  imageUrl,
+}: StitchDishThumbProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const src = imageUrl?.trim() || resolveLocalDishPhoto(name, size);
+  const { Icon, accent, bg } = resolveFallbackMotif(name);
+
+  if (!imgFailed) {
+    return (
+      <img
+        src={src}
+        alt={name}
+        loading={size === "hero" ? "eager" : "lazy"}
+        decoding="async"
+        onError={() => setImgFailed(true)}
+        className={`block object-cover object-center ${className}`}
+      />
+    );
+  }
+
+  return (
+    <div
+      style={{ backgroundColor: bg }}
+      className={`relative flex items-center justify-center overflow-hidden ${className}`}
+    >
+      <Icon
+        style={{ color: accent }}
+        className={size === "sm" ? "h-5 w-5" : size === "hero" ? "h-12 w-12" : "h-8 w-8"}
+        strokeWidth={1.8}
+        aria-hidden="true"
+      />
+      {size !== "hero" ? (
+        <span
+          aria-hidden="true"
+          className={`absolute bottom-1 right-1 h-2 w-2 rounded-full border border-white ${
+            veg ? "bg-[var(--urqr-veg)]" : "bg-[var(--urqr-nonveg)]"
+          }`}
+        />
+      ) : null}
+    </div>
+  );
+}

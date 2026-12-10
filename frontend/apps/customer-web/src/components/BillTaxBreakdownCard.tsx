@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ReceiptText } from "lucide-react";
 import { formatINR } from "../lib/money";
 
 export interface BillTaxBreakdownCardProps {
@@ -34,9 +34,12 @@ export function BillTaxBreakdownCard({
         className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
         aria-expanded={expanded}
       >
-        <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
-          Bill &amp; Tax Breakdown
-        </h2>
+        <div className="flex items-center gap-1.5">
+          <ReceiptText className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+          <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
+            Bill &amp; Tax Breakdown
+          </h2>
+        </div>
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-[var(--urqr-text-muted)] transition-transform duration-100 ${
             expanded ? "rotate-180" : ""
@@ -74,11 +77,11 @@ export function BillTaxBreakdownCard({
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between border-t border-[var(--urqr-border)] pt-2.5">
-        <span className="text-[14px] font-semibold leading-[20px] text-[var(--urqr-text)]">
+      <div className="flex items-center justify-between rounded-[10px] border border-[var(--urqr-success-border)]/80 bg-[var(--urqr-success-bg)]/65 px-3 py-2.5">
+        <span className="text-[14px] font-bold leading-[20px] text-[var(--urqr-text)]">
           Total Payable
         </span>
-        <span className="font-[var(--urqr-font-mono)] text-[16px] font-semibold leading-[24px] tabular-nums text-[var(--urqr-primary)]">
+        <span className="font-[var(--urqr-font-mono)] text-[17px] font-bold leading-[24px] tabular-nums text-[var(--urqr-primary-active)]">
           {formatINR(totalPaise)}
         </span>
       </div>

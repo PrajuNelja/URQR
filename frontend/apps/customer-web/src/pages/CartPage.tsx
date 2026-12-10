@@ -1,15 +1,26 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { Minus, Plus, Trash2 } from "lucide-react";
-import { EmptyState, ErrorRecoveryState } from "../components/CustomerStates";
-import { MobileShell } from "../components/MobileShell";
+import { Link, useNavigate } from "@tanstack/react-router";
+import {
+  ArrowRight,
+  CheckCircle2,
+  PlusCircle,
+  ShoppingBag,
+  UserRound,
+  UtensilsCrossed,
+  WifiOff,
+} from "lucide-react";
+import { ErrorRecoveryState } from "../components/CustomerStates";
+import { StitchActiveOrdersCard } from "../components/stitch/StitchActiveOrdersCard";
+import { StitchCartHeader } from "../components/stitch/StitchCartHeader";
+import { StitchCartItemCard } from "../components/stitch/StitchCartItemCard";
+import { StitchCartSummaryCard } from "../components/stitch/StitchCartSummaryCard";
 import {
   createIdempotencyKey,
   createPublicOrder,
   isCustomerApiError,
 } from "../lib/customerApi";
-import { formatINR } from "../lib/money";
+import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
 import { useSessionStore } from "../stores/sessionStore";
@@ -22,7 +33,6 @@ export function CartPage() {
 
   const hotelCode = useSessionStore((state) => state.hotelCode) ?? "";
   const tableCode = useSessionStore((state) => state.tableCode) ?? "";
-  const hotelName = useSessionStore((state) => state.hotelName);
   const tableLabel = useSessionStore((state) => state.tableLabel);
   const sessionCustomerName = useSessionStore((state) => state.customerName);
   const setActiveOrder = useSessionStore((state) => state.setActiveOrder);
@@ -44,22 +54,21 @@ export function CartPage() {
   }, [customerName, sessionCustomerName, setCustomerDetails]);
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
+  const { activeOrders: activeTableOrders } = useActiveTableOrders(
+    hotelCode,
+    tableCode,
+  );
 
   const nameId = useId();
   const phoneId = useId();
-  const phoneHintId = useId();
   const phoneErrorId = useId();
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
 
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [phoneTouched, setPhoneTouched] = useState(false);
 
-  // Keep idempotency key stable across retries for the same cart submission
   const cartSignature = useMemo(
-    () =>
-      items
-        .map((item) => `${item.lineKey}:${item.quantity}`)
-        .join("|"),
+    () => items.map((item) => `${item.lineKey}:${item.quantity}`).join("|"),
     [items],
   );
   const idempotencyStateRef = useRef<{ signature: string; key: string } | null>(
@@ -139,269 +148,264 @@ export function CartPage() {
     placeOrderMutation.mutate();
   };
 
-  const phoneDescribedBy = phoneError
-    ? `${phoneHintId} ${phoneErrorId}`
-    : phoneHintId;
+  const displayTable = tableLabel ?? (tableCode ? `Table ${tableCode}` : "Table");
+  const itemCountLabel =
+    totals.itemCount === 1 ? "1 item" : `${totals.itemCount} items`;
 
   return (
-    <MobileShell
-      testId="customer-cart-page"
-      hotelName={hotelName ?? hotelCode}
-      tableLabel={tableLabel ?? tableCode}
-      title="Review Cart"
-      backLabel="Back to menu"
-      onBack={handleBackToMenu}
-    >
-      <div className="flex min-w-0 flex-col gap-4">
-        <h1 className="font-[var(--urqr-font-display)] text-xl font-bold text-[var(--urqr-text)]">
-          Your Table Order
-        </h1>
+    <div className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
+      <div
+        data-testid="customer-cart-page"
+        className="relative mx-auto flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-x-hidden bg-[var(--urqr-bg)]"
+      >
+        <a
+          href="#main-content"
+          className="urqr-visually-hidden rounded bg-[var(--urqr-primary)] px-3 py-2 text-sm font-medium text-[var(--urqr-on-primary)]"
+        >
+          Skip to content
+        </a>
+
+        {/* Dedicated Stitch Cart Header */}
+        <StitchCartHeader
+          subtitle={`${displayTable} · ${itemCountLabel}`}
+          showClear={items.length > 0}
+          onBack={handleBackToMenu}
+          onClear={clearCart}
+        />
+
+        {!isOnline ? (
+          <div
+            role="status"
+            data-testid="offline-banner"
+            className="flex items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-4 py-2 text-xs font-medium text-[var(--urqr-warning)]"
+          >
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              You are offline. Reconnect to submit your table order.
+            </span>
+          </div>
+        ) : null}
 
         {items.length === 0 ? (
-          <EmptyState
-            testId="empty-cart-state"
-            icon="cart"
-            title="Your cart is empty"
-            description="Add dishes from the menu to place an order for your table."
-            actionLabel="Browse Menu"
-            onAction={handleBackToMenu}
-          />
-        ) : (
-          <>
-            <ul className="flex flex-col gap-2.5" aria-label="Cart items">
-              {items.map((item) => (
-                <li
-                  key={item.lineKey}
-                  data-testid={`cart-item-${item.menuItemId}`}
-                  className="flex flex-col gap-2 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)]"
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="flex flex-1 flex-col gap-3 px-4 py-5"
+          >
+            {activeTableOrders.length > 0 ? (
+              <>
+                <StitchActiveOrdersCard entries={activeTableOrders} showActions />
+                <section
+                  data-testid="empty-cart-state"
+                  className="flex flex-col items-center justify-center gap-2 rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 text-center"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-[var(--urqr-radius-sm)] border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                            item.veg
-                              ? "border-[var(--urqr-veg)]/30 bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
-                              : "border-[var(--urqr-nonveg)]/30 bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
-                          }`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              item.veg ? "bg-[var(--urqr-veg)]" : "bg-[var(--urqr-nonveg)]"
-                            }`}
-                          />
-                          {item.veg ? "Veg" : "Non-Veg"}
-                        </span>
-                        <h2 className="truncate text-sm font-bold text-[var(--urqr-text)]">
-                          {item.name}
-                        </h2>
-                      </div>
-
-                      {item.addons && item.addons.length > 0 ? (
-                        <p className="mt-1 text-xs text-[var(--urqr-text-secondary)]">
-                          Add-ons: {item.addons.join(", ")}
-                        </p>
-                      ) : null}
-                      {item.notes ? (
-                        <p className="mt-0.5 text-xs italic text-[var(--urqr-text-secondary)]">
-                          Note: {item.notes}
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <button
-                      type="button"
-                      aria-label={`Remove ${item.name}`}
-                      onClick={() => removeItem(item.lineKey)}
-                      className="urqr-focus inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--urqr-radius-md)] text-[var(--urqr-error)]"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-[var(--urqr-border)] pt-2">
-                    <div
-                      role="group"
-                      aria-label={`${item.name} cart quantity`}
-                      className="flex items-center rounded-[var(--urqr-radius-md)] border border-[var(--urqr-border-strong)] bg-[var(--urqr-surface-container)]"
-                    >
-                      <button
-                        type="button"
-                        aria-label={`Decrease ${item.name}`}
-                        onClick={() => decrementItem(item.lineKey)}
-                        className="urqr-focus inline-flex h-11 w-11 items-center justify-center text-[var(--urqr-text)]"
-                      >
-                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <span
-                        data-testid={`cart-qty-${item.menuItemId}`}
-                        className="min-w-[1.75rem] text-center font-[var(--urqr-font-mono)] text-xs font-bold tabular-nums"
-                      >
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Increase ${item.name}`}
-                        onClick={() => incrementItem(item.lineKey)}
-                        className="urqr-focus inline-flex h-11 w-11 items-center justify-center text-[var(--urqr-text)]"
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-
-                    <p className="font-[var(--urqr-font-mono)] text-sm font-bold text-[var(--urqr-text)]">
-                      {formatINR(item.unitPricePaise * item.quantity)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-
-            <section
-              aria-label="Bill summary"
-              className="flex flex-col gap-2 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 text-sm shadow-[var(--urqr-shadow-sm)]"
-            >
-              <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--urqr-text-secondary)]">
-                Bill Breakdown
-              </h2>
-              <div className="flex justify-between text-xs text-[var(--urqr-text-secondary)]">
-                <span>Subtotal</span>
-                <span data-testid="cart-subtotal" className="font-[var(--urqr-font-mono)]">
-                  {formatINR(totals.subtotalPaise)}
-                </span>
-              </div>
-              <div className="flex justify-between text-xs text-[var(--urqr-text-secondary)]">
-                <span>CGST</span>
-                <span data-testid="cart-cgst" className="font-[var(--urqr-font-mono)]">
-                  {formatINR(totals.cgstPaise)}
-                </span>
-              </div>
-              <div className="flex justify-between text-xs text-[var(--urqr-text-secondary)]">
-                <span>SGST</span>
-                <span data-testid="cart-sgst" className="font-[var(--urqr-font-mono)]">
-                  {formatINR(totals.sgstPaise)}
-                </span>
-              </div>
-              <div className="mt-1 flex justify-between border-t border-[var(--urqr-border)] pt-2 text-base font-bold text-[var(--urqr-text)]">
-                <span>Total</span>
-                <span data-testid="cart-total" className="font-[var(--urqr-font-mono)]">
-                  {formatINR(totals.totalPaise)}
-                </span>
-              </div>
-            </section>
-
-            {placeOrderMutation.isError ? (
-              <ErrorRecoveryState
-                testId="place-order-error"
-                title="Order could not be placed"
-                message={
-                  isCustomerApiError(placeOrderMutation.error)
-                    ? placeOrderMutation.error.message
-                    : "Something went wrong while submitting your order."
-                }
-                isOffline={!isOnline}
-                onRetry={() => placeOrderMutation.mutate()}
-              />
-            ) : null}
-
-            <form
-              onSubmit={handlePlaceOrder}
-              noValidate
-              aria-label="Guest details and place order"
-              className="flex flex-col gap-3 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)]"
-            >
-              <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--urqr-text-secondary)]">
-                Guest Details (Optional)
-              </h2>
-
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor={nameId}
-                  className="text-xs font-semibold text-[var(--urqr-text)]"
-                >
-                  Your Name
-                </label>
-                <input
-                  id={nameId}
-                  name="customerName"
-                  type="text"
-                  autoComplete="name"
-                  maxLength={100}
-                  value={customerName}
-                  onChange={(event) =>
-                    setCustomerDetails({ customerName: event.target.value })
-                  }
-                  placeholder="Optional"
-                  className="urqr-input"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor={phoneId}
-                  className="text-xs font-semibold text-[var(--urqr-text)]"
-                >
-                  Mobile Number
-                </label>
-                <span
-                  id={phoneHintId}
-                  className="text-xs text-[var(--urqr-text-secondary)]"
-                >
-                  Optional — 5–32 chars (digits, +, (), -, or spaces)
-                </span>
-                <input
-                  ref={phoneInputRef}
-                  id={phoneId}
-                  name="customerPhone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  enterKeyHint="done"
-                  value={customerPhone}
-                  aria-invalid={phoneError ? "true" : "false"}
-                  aria-describedby={phoneDescribedBy}
-                  onChange={(event) => {
-                    const nextVal = event.target.value;
-                    setCustomerDetails({ customerPhone: nextVal });
-                    if (phoneError) {
-                      setPhoneError(validatePhoneValue(nextVal));
-                    }
-                  }}
-                  onBlur={() => {
-                    if (customerPhone.trim().length > 0 || phoneTouched) {
-                      setPhoneTouched(true);
-                      setPhoneError(validatePhoneValue(customerPhone));
-                    }
-                  }}
-                  className="urqr-input"
-                />
-                {phoneError ? (
-                  <p
-                    id={phoneErrorId}
-                    role="alert"
-                    className="text-xs font-medium text-[var(--urqr-error)]"
-                  >
-                    {phoneError}
+                  <p className="text-[12px] text-[var(--urqr-text-muted)]">
+                    Want to add more dishes alongside your active table order?
                   </p>
+                  <button
+                    type="button"
+                    onClick={handleBackToMenu}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+                  >
+                    <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+                    <span>Add More Items</span>
+                  </button>
+                </section>
+              </>
+            ) : (
+              <section
+                data-testid="empty-cart-state"
+                className="my-4 flex flex-col items-center justify-center gap-2.5 rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 text-center"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-primary)]">
+                  <ShoppingBag className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="font-[var(--urqr-font-display)] text-[15px] font-bold text-[var(--urqr-text)]">
+                    Your order is empty
+                  </h2>
+                  <p className="mt-1 text-[12px] text-[var(--urqr-text-muted)]">
+                    Add dishes from the menu to start your order.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleBackToMenu}
+                  className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+                >
+                  <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
+                  <span>Browse Menu</span>
+                </button>
+              </section>
+            )}
+          </main>
+        ) : (
+          <form
+            onSubmit={handlePlaceOrder}
+            noValidate
+            aria-label="Guest details and place order"
+            className="flex flex-1 flex-col"
+          >
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex min-w-0 flex-1 flex-col gap-3 px-4 pb-6 pt-3"
+            >
+              {activeTableOrders.length > 0 ? (
+                <StitchActiveOrdersCard entries={activeTableOrders} showActions />
+              ) : null}
+
+              {/* Table & "Add More Items" Strip */}
+              <div className="flex items-center justify-between rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-2">
+                <span className="text-[12px] font-semibold text-[var(--urqr-text)]">
+                  {activeTableOrders.length > 0 ? "New Items to Add" : "Order Items"}
+                </span>
+                {hotelCode && tableCode ? (
+                  <Link
+                    to="/h/$hotelCode/t/$tableCode"
+                    params={{ hotelCode, tableCode }}
+                    className="inline-flex items-center gap-1 rounded-full bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-on-success-container)] transition-colors hover:bg-[var(--urqr-success-border)]/40"
+                  >
+                    <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Add More Items</span>
+                  </Link>
                 ) : null}
               </div>
 
+              {/* Cart Items Section */}
+              <ul className="flex flex-col gap-2.5" aria-label="Cart items">
+                {items.map((item) => (
+                  <StitchCartItemCard
+                    key={item.lineKey}
+                    item={item}
+                    onIncrement={incrementItem}
+                    onDecrement={decrementItem}
+                    onRemove={removeItem}
+                  />
+                ))}
+              </ul>
+
+              {/* Compact Guest Details Card matching Stitch card radius */}
+              <section className="flex flex-col gap-2 rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3">
+                <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--urqr-text)]">
+                  <UserRound
+                    className="h-4 w-4 text-[var(--urqr-primary)]"
+                    aria-hidden="true"
+                  />
+                  <span>Guest Details (Optional)</span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  <div>
+                    <label htmlFor={nameId} className="urqr-visually-hidden">
+                      Your Name
+                    </label>
+                    <input
+                      id={nameId}
+                      name="customerName"
+                      type="text"
+                      autoComplete="name"
+                      maxLength={100}
+                      value={customerName}
+                      onChange={(event) =>
+                        setCustomerDetails({ customerName: event.target.value })
+                      }
+                      placeholder="Your name (optional)"
+                      className="w-full rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-2 text-[12px] text-[var(--urqr-text)] placeholder:text-[var(--urqr-text-muted)] focus:border-[var(--urqr-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--urqr-primary)]"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor={phoneId} className="urqr-visually-hidden">
+                      Mobile Number
+                    </label>
+                    <input
+                      ref={phoneInputRef}
+                      id={phoneId}
+                      name="customerPhone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      enterKeyHint="done"
+                      value={customerPhone}
+                      aria-invalid={phoneError ? "true" : "false"}
+                      aria-describedby={phoneError ? phoneErrorId : undefined}
+                      onChange={(event) => {
+                        const nextVal = event.target.value;
+                        setCustomerDetails({ customerPhone: nextVal });
+                        if (phoneError) {
+                          setPhoneError(validatePhoneValue(nextVal));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (customerPhone.trim().length > 0 || phoneTouched) {
+                          setPhoneTouched(true);
+                          setPhoneError(validatePhoneValue(customerPhone));
+                        }
+                      }}
+                      placeholder="Mobile number (optional)"
+                      className="w-full rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-2 text-[12px] text-[var(--urqr-text)] placeholder:text-[var(--urqr-text-muted)] focus:border-[var(--urqr-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--urqr-primary)]"
+                    />
+                    {phoneError ? (
+                      <p
+                        id={phoneErrorId}
+                        role="alert"
+                        className="mt-1 text-[11px] font-medium text-[var(--urqr-error)]"
+                      >
+                        {phoneError}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </section>
+
+              {/* Dedicated Stitch Bill Summary Card */}
+              <StitchCartSummaryCard
+                subtotalPaise={totals.subtotalPaise}
+                cgstPaise={totals.cgstPaise}
+                sgstPaise={totals.sgstPaise}
+                taxPaise={totals.taxPaise}
+                totalPaise={totals.totalPaise}
+              />
+
+              {placeOrderMutation.isError ? (
+                <ErrorRecoveryState
+                  testId="place-order-error"
+                  title="Order could not be placed"
+                  message={
+                    isCustomerApiError(placeOrderMutation.error)
+                      ? placeOrderMutation.error.message
+                      : "Something went wrong while submitting your order."
+                  }
+                  isOffline={!isOnline}
+                  onRetry={() => placeOrderMutation.mutate()}
+                />
+              ) : null}
+            </main>
+
+            {/* Sticky Place Order Footer */}
+            <footer className="sticky bottom-0 z-20 flex shrink-0 items-center gap-2.5 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface)]/95 px-4 py-3 backdrop-blur-sm">
               <button
                 type="submit"
                 disabled={placeOrderMutation.isPending || !isOnline}
-                className="urqr-focus mt-1 inline-flex min-h-[48px] w-full items-center justify-center rounded-[var(--urqr-radius-md)] bg-[var(--urqr-primary)] px-4 py-3 text-sm font-bold text-[var(--urqr-on-primary)] disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)]"
+                className="urqr-focus flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] shadow-sm transition-colors hover:bg-[var(--urqr-primary-active)] disabled:cursor-not-allowed disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)]"
               >
-                {placeOrderMutation.isPending
-                  ? "Sending Order to Kitchen..."
-                  : !isOnline
-                    ? "Reconnect to Place Order"
-                    : `Place Order · ${formatINR(totals.totalPaise)}`}
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {placeOrderMutation.isPending
+                    ? "Sending Order to Kitchen..."
+                    : !isOnline
+                      ? "Reconnect to Place Order"
+                      : "Place Order"}
+                </span>
+                {!placeOrderMutation.isPending && isOnline ? (
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : null}
               </button>
-            </form>
-          </>
+            </footer>
+          </form>
         )}
       </div>
-    </MobileShell>
+    </div>
   );
 }

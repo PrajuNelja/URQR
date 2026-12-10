@@ -25,6 +25,7 @@ interface SessionState {
   feedbackTags: string[];
   activeOrder: ActiveCustomerOrder | null;
   orderHistory: ActiveCustomerOrder[];
+  settledOrderIds: string[];
   setCustomerName: (name: string) => void;
   setPaymentSelection: (method: "CASH" | "UPI" | "CARD") => void;
   setExperienceFeedback: (rating: number | null, tags: string[]) => void;
@@ -37,6 +38,7 @@ interface SessionState {
   }) => boolean;
   setTableMetadata: (hotelName: string, tableLabel: string) => void;
   setActiveOrder: (order: ActiveCustomerOrder) => void;
+  markOrderSettled: (orderId: string) => void;
   getTrackingTokenForOrder: (orderId: string) => string | null;
   clearActiveOrder: () => void;
   clearSession: () => void;
@@ -101,6 +103,7 @@ export const useSessionStore = create<SessionState>()(
       feedbackTags: [],
       activeOrder: null,
       orderHistory: [],
+      settledOrderIds: [],
 
       setCustomerName: (name) => {
         const trimmed = name.trim();
@@ -167,6 +170,20 @@ export const useSessionStore = create<SessionState>()(
           };
         }),
 
+      markOrderSettled: (orderId) =>
+        set((state) => {
+          const cleanId = orderId.trim();
+          if (!cleanId) return state;
+          const nextSettled = state.settledOrderIds.includes(cleanId)
+            ? state.settledOrderIds
+            : [cleanId, ...state.settledOrderIds].slice(0, MAX_ORDER_HISTORY);
+          return {
+            settledOrderIds: nextSettled,
+            activeOrder:
+              state.activeOrder?.orderId === cleanId ? null : state.activeOrder,
+          };
+        }),
+
       getTrackingTokenForOrder: (orderId) => {
         const normalizedId = orderId.trim();
         if (!normalizedId) return null;
@@ -191,6 +208,7 @@ export const useSessionStore = create<SessionState>()(
           tableLabel: null,
           activeOrder: null,
           orderHistory: [],
+          settledOrderIds: [],
         }),
     }),
     {
@@ -204,6 +222,7 @@ export const useSessionStore = create<SessionState>()(
         tableLabel: state.tableLabel,
         activeOrder: state.activeOrder,
         orderHistory: state.orderHistory,
+        settledOrderIds: state.settledOrderIds,
       }),
     },
   ),
