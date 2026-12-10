@@ -409,7 +409,42 @@ export const handlers = [
       );
     }
 
-    return HttpResponse.json(mockKitchenOrdersStore);
+    const url = new URL(request.url);
+    const stationParam = url.searchParams.get("station")?.trim().toUpperCase();
+    if (!stationParam || stationParam === "ALL") {
+      return HttpResponse.json(mockKitchenOrdersStore);
+    }
+
+    const filtered = mockKitchenOrdersStore.filter((ticket) => {
+      const taggedItems = ticket.items.filter(
+        (item) =>
+          "station" in item &&
+          typeof (item as { station?: unknown }).station === "string",
+      );
+      if (taggedItems.length === 0) {
+        return true;
+      }
+      return taggedItems.some(
+        (item) =>
+          String((item as { station?: string }).station ?? "")
+            .trim()
+            .toUpperCase() === stationParam,
+      );
+    });
+
+    return HttpResponse.json(filtered);
+  }),
+
+  http.post("*/api/v1/devices/heartbeat", async ({ request }) => {
+    const body = (await request.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+    return HttpResponse.json({
+      ok: true,
+      receivedAt: new Date().toISOString(),
+      ...body,
+    });
   }),
 
   http.patch("*/api/v1/kitchen/orders/:id/status", async ({ params, request }) => {

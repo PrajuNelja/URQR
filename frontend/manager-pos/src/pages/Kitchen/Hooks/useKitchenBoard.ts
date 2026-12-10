@@ -10,16 +10,40 @@ import {
   updateKitchenStatus,
 } from "../kitchenApi";
 import {
+  KitchenStationSchema,
   NEXT_KITCHEN_STATUS,
   type KitchenCancelledAlert,
   type KitchenDisplayTicket,
   type KitchenRealtimeTicketEvent,
+  type KitchenStation,
   type KitchenStatus,
   type KitchenToastState,
 } from "./kitchenTypes";
 
 const MAX_SEEN_EVENT_IDS = 500;
 const FALLBACK_STAGE_STORAGE_PREFIX = "urqr:kds:fallback-stage:";
+export const KITCHEN_STATION_STORAGE_KEY = "urqr:kds:station";
+
+export function readPersistedKitchenStation(): KitchenStation {
+  if (typeof window === "undefined") return "ALL";
+  try {
+    const raw = window.localStorage.getItem(KITCHEN_STATION_STORAGE_KEY);
+    if (!raw) return "ALL";
+    const parsed = KitchenStationSchema.safeParse(raw.trim().toUpperCase());
+    return parsed.success ? parsed.data : "ALL";
+  } catch {
+    return "ALL";
+  }
+}
+
+function persistKitchenStation(station: KitchenStation): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(KITCHEN_STATION_STORAGE_KEY, station);
+  } catch {
+    // Ignore storage quota / privacy mode failures
+  }
+}
 
 export const KITCHEN_ACTION_FORBIDDEN_MESSAGE =
   "You are not allowed to perform this action. Only COOK accounts can update kitchen orders.";
@@ -132,10 +156,14 @@ function mapOrderViewToKitchenTicket(
 export interface UseKitchenBoardOptions {
   initialTickets?: KitchenDisplayTicket[];
   initialCancelledAlert?: KitchenCancelledAlert | null;
+  initialStation?: KitchenStation;
   tickIntervalMs?: number;
   pollingIntervalMs?: number;
   enableApi?: boolean;
-  onFetchOrders?: (signal?: AbortSignal) => Promise<KitchenDisplayTicket[]>;
+  onFetchOrders?: (
+    signal?: AbortSignal,
+    station?: KitchenStation,
+  ) => Promise<KitchenDisplayTicket[]>;
   onUpdateStatus?: (
     ticketId: string,
     nextStatus: KitchenStatus,
@@ -203,6 +231,7 @@ function recordBoardEventId(seenSet: Set<string>, eventId?: string): boolean {
 export function useKitchenBoard({
   initialTickets,
   initialCancelledAlert = null,
+  initialStation,
   tickIntervalMs = 1000,
   pollingIntervalMs = 10000,
   enableApi,
@@ -216,11 +245,27 @@ export function useKitchenBoard({
   const shouldUseLiveApi =
     enableApi ?? (Boolean(accessToken) && initialTickets === undefined);
 
+  const [selectedStation, setSelectedStationState] = useState<KitchenStation>(
+    () => initialStation ?? readPersistedKitchenStation(),
+  );
+
+  const setSelectedStation = useCallback((nextStation: string) => {
+    const parsed = KitchenStationSchema.safeParse(
+      nextStation.trim().toUpperCase(),
+    );
+    const resolved: KitchenStation = parsed.success ? parsed.data : "ALL";
+    persistKitchenStation(resolved);
+    setSelectedStationState(resolved);
+  }, []);
+
   const liveFetchWithFallback = useCallback(
-    async (signal?: AbortSignal): Promise<KitchenDisplayTicket[]> => {
+    async (
+      signal?: AbortSignal,
+      station: KitchenStation = selectedStation,
+    ): Promise<KitchenDisplayTicket[]> => {
       const tenantKey = getFallbackKey(tenantId);
       try {
-        const liveTickets = await fetchKitchenOrders(signal);
+        const liveTickets = await fetchKitchenOrders(signal, station);
         fallbackActiveTenants.delete(tenantKey);
         return liveTickets;
       } catch (primaryError) {
@@ -242,7 +287,7 @@ export function useKitchenBoard({
         }
       }
     },
-    [tenantId],
+    [selectedStation, tenantId],
   );
 
   const liveUpdateWithFallback = useCallback(
@@ -388,7 +433,7 @@ export function useKitchenBoard({
     async (signal?: AbortSignal): Promise<boolean> => {
       if (!resolvedFetchOrders) return false;
       try {
-        const fetched = await resolvedFetchOrders(signal);
+        const fetched = await resolvedFetchOrders(signal, selectedStation);
         if (signal?.aborted) return false;
         const merged = mergeFetchedWithLockedCancelled(
           fetched,
@@ -407,7 +452,7 @@ export function useKitchenBoard({
         return false;
       }
     },
-    [mergeFetchedWithLockedCancelled, resolvedFetchOrders],
+    [mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation],
   );
 
   useEffect(() => {
@@ -416,7 +461,7 @@ export function useKitchenBoard({
     }
 
     const controller = new AbortController();
-    resolvedFetchOrders(controller.signal)
+    resolvedFetchOrders(controller.signal, selectedStation)
       .then((fetched) => {
         if (controller.signal.aborted) return;
         const merged = mergeFetchedWithLockedCancelled(
@@ -437,7 +482,7 @@ export function useKitchenBoard({
     return () => {
       controller.abort();
     };
-  }, [mergeFetchedWithLockedCancelled, resolvedFetchOrders]);
+  }, [mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation]);
 
   useEffect(() => {
     const timerId = window.setInterval(() => {
@@ -492,22 +537,53 @@ export function useKitchenBoard({
   const filteredTickets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return tickets.filter((ticket) => {
+    return tickets.reduce<KitchenDisplayTicket[]>((acc, ticket) => {
       // Keep locked mid-prep / after-prep cancelled tickets visible until acknowledged
       if (ticket.status === "CANCELLED" && !ticket.cancelledMidPrep) {
-        return false;
+        return acc;
       }
-      if (!query) return true;
-      if (ticket.orderNumber.toLowerCase().includes(query)) return true;
-      if (ticket.tableNumber?.toLowerCase().includes(query)) return true;
-      return ticket.items.some(
-        (item) =>
-          item.name.toLowerCase().includes(query) ||
-          item.station?.toLowerCase().includes(query) ||
-          item.addons?.some((addon) => addon.toLowerCase().includes(query)),
-      );
-    });
-  }, [tickets, searchQuery]);
+
+      let stationTicket = ticket;
+      if (selectedStation !== "ALL") {
+        const hasStationTaggedItems = ticket.items.some(
+          (item) =>
+            typeof item.station === "string" && item.station.trim().length > 0,
+        );
+        if (hasStationTaggedItems) {
+          const matchingItems = ticket.items.filter(
+            (item) => item.station?.trim().toUpperCase() === selectedStation,
+          );
+          if (matchingItems.length === 0) {
+            return acc;
+          }
+          stationTicket = {
+            ...ticket,
+            items: matchingItems,
+          };
+        }
+      }
+
+      if (!query) {
+        acc.push(stationTicket);
+        return acc;
+      }
+
+      const matchesTicket =
+        stationTicket.orderNumber.toLowerCase().includes(query) ||
+        Boolean(stationTicket.tableNumber?.toLowerCase().includes(query)) ||
+        stationTicket.items.some(
+          (item) =>
+            item.name.toLowerCase().includes(query) ||
+            item.station?.toLowerCase().includes(query) ||
+            item.addons?.some((addon) => addon.toLowerCase().includes(query)),
+        );
+
+      if (matchesTicket) {
+        acc.push(stationTicket);
+      }
+      return acc;
+    }, []);
+  }, [tickets, searchQuery, selectedStation]);
 
   const groupedTickets = useMemo<KitchenBoardGroups>(() => {
     const groups: KitchenBoardGroups = {
@@ -1052,6 +1128,8 @@ export function useKitchenBoard({
     totalOrdersCount: activeCount + groupedTickets.SERVED.length,
     isLoading: Boolean(onFetchOrders || shouldUseLiveApi) && !hasInitialLoaded,
     nowMs,
+    selectedStation,
+    setSelectedStation,
     searchQuery,
     setSearchQuery,
     clearSearch,

@@ -156,5 +156,16 @@ describe("TablesModal (Task 3)", () => {
     expect(frame.action).toBe("table_qr");
     expect(frame.hotelCode).toBe("HTLGRA0001");
     expect(frame.tableCode).toBe("T05");
+    expect(frame.qrToken).toBe("tok-05");
+
+    // Open printable sticker preview and verify ?qr_token= and window.print()
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+    fireEvent.click(screen.getByTestId("print-sticker-preview-btn"));
+    expect(screen.getByTestId("qr-printable-sticker-modal")).toBeTruthy();
+    expect(screen.getByTestId("qr-printable-sticker-url").textContent).toContain(
+      "?qr_token=tok-05",
+    );
+    fireEvent.click(screen.getByTestId("trigger-browser-print-btn"));
+    expect(printSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -18,10 +18,12 @@ import { KitchenToast } from "./Components/KitchenToast";
 import { ServedDrawer } from "./Components/ServedDrawer";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
-import type {
-  KitchenCancelledAlert,
-  KitchenDisplayTicket,
-  KitchenStatus,
+import {
+  KITCHEN_STATION_OPTIONS,
+  type KitchenCancelledAlert,
+  type KitchenDisplayTicket,
+  type KitchenStation,
+  type KitchenStatus,
 } from "./Hooks/kitchenTypes";
 import { useKitchenBoard } from "./Hooks/useKitchenBoard";
 import { useKitchenRealtime } from "./Hooks/useKitchenRealtime";
@@ -32,7 +34,10 @@ export interface KitchenBoardPageProps {
   isOffline?: boolean;
   isReconnecting?: boolean;
   errorMessage?: string | null;
-  onFetchOrders?: (signal?: AbortSignal) => Promise<KitchenDisplayTicket[]>;
+  onFetchOrders?: (
+    signal?: AbortSignal,
+    station?: KitchenStation,
+  ) => Promise<KitchenDisplayTicket[]>;
   onUpdateStatus?: (
     ticketId: string,
     nextStatus: KitchenStatus,
@@ -71,6 +76,8 @@ export function KitchenBoardPage({
     activeCount,
     isLoading,
     nowMs,
+    selectedStation,
+    setSelectedStation,
     searchQuery,
     setSearchQuery,
     clearSearch,
@@ -189,8 +196,31 @@ export function KitchenBoardPage({
           onDismissCancelledAlert={dismissCancelledAlert}
         />
 
-        {/* Completed / Served Orders Drawer Bar + Drawer */}
-        <div className="flex items-center justify-end gap-[12px] shrink-0">
+        {/* Station Filter & Completed / Served Orders Drawer Bar + Drawer */}
+        <div className="flex flex-wrap items-center justify-between gap-[12px] shrink-0">
+          <div className="flex items-center gap-[8px]">
+            <label
+              htmlFor="kitchen-station-select"
+              className="text-[12px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)]"
+            >
+              Station
+            </label>
+            <select
+              id="kitchen-station-select"
+              data-testid="kitchen-station-select"
+              aria-label="Filter kitchen tickets by station"
+              value={selectedStation}
+              onChange={(event) => setSelectedStation(event.target.value)}
+              className="min-h-[48px] px-[12px] py-[8px] rounded-[var(--radius-btn,8px)] bg-[var(--color-surface)] border border-[var(--color-border)] hover:border-[var(--color-primary-dark)] text-[var(--color-text)] text-[13px] font-bold shadow-[var(--shadow-sm)] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+            >
+              {KITCHEN_STATION_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <button
             type="button"
             data-testid="toggle-served-drawer-btn"

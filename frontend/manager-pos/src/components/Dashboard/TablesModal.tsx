@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { Check, Copy, ExternalLink, Plus, Printer, QrCode, RefreshCw } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 
 import { PopupModal } from "../PopupModal/PopupModal";
 import { Button } from "../Buttons/Button";
@@ -47,19 +48,23 @@ function buildCustomerTableQrUrl(
   table: DiningTable,
   hotelCode: string,
 ): string {
-  if (table.qrUrl && /^https?:\/\//i.test(table.qrUrl)) {
-    return table.qrUrl;
-  }
   const baseOrigin = DEFAULT_CUSTOMER_WEB_ORIGIN.replace(/\/+$/, "");
-  if (table.qrUrl && table.qrUrl.startsWith("/")) {
-    return `${baseOrigin}${table.qrUrl}`;
+  let candidateUrl: string;
+  if (table.qrUrl && /^https?:\/\//i.test(table.qrUrl)) {
+    candidateUrl = table.qrUrl;
+  } else if (table.qrUrl && table.qrUrl.startsWith("/")) {
+    candidateUrl = `${baseOrigin}${table.qrUrl}`;
+  } else {
+    const cleanHotel = encodeURIComponent(hotelCode || "GRANDHORIZON");
+    const cleanTable = encodeURIComponent(table.tableCode);
+    candidateUrl = `${baseOrigin}/h/${cleanHotel}/t/${cleanTable}`;
   }
-  const cleanHotel = encodeURIComponent(hotelCode || "GRANDHORIZON");
-  const cleanTable = encodeURIComponent(table.tableCode);
-  const query = table.qrToken
-    ? `?qr_token=${encodeURIComponent(table.qrToken)}`
-    : "";
-  return `${baseOrigin}/h/${cleanHotel}/t/${cleanTable}${query}`;
+
+  if (table.qrToken && !/[?&]qr_token=/.test(candidateUrl)) {
+    const separator = candidateUrl.includes("?") ? "&" : "?";
+    return `${candidateUrl}${separator}qr_token=${encodeURIComponent(table.qrToken)}`;
+  }
+  return candidateUrl;
 }
 
 async function sendTableQrToBridge(payload: {
@@ -156,48 +161,6 @@ async function sendTableQrToBridge(payload: {
   });
 }
 
-function buildDeterministicQrMatrix(seedText: string): boolean[][] {
-  const size = 21;
-  const grid: boolean[][] = Array.from({ length: size }, () =>
-    Array<boolean>(size).fill(false),
-  );
-
-  const drawFinder = (top: number, left: number) => {
-    for (let r = 0; r < 7; r += 1) {
-      for (let c = 0; c < 7; c += 1) {
-        const isBorder = r === 0 || r === 6 || c === 0 || c === 6;
-        const isCore = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        grid[top + r][left + c] = isBorder || isCore;
-      }
-    }
-  };
-
-  drawFinder(0, 0);
-  drawFinder(0, size - 7);
-  drawFinder(size - 7, 0);
-
-  let hash = 2166136261;
-  for (let i = 0; i < seedText.length; i += 1) {
-    hash ^= seedText.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  for (let r = 0; r < size; r += 1) {
-    for (let c = 0; c < size; c += 1) {
-      const inTopLeft = r < 8 && c < 8;
-      const inTopRight = r < 8 && c >= size - 8;
-      const inBottomLeft = r >= size - 8 && c < 8;
-      if (inTopLeft || inTopRight || inBottomLeft) continue;
-
-      hash ^= (r * 31 + c * 17) & 0xff;
-      hash = Math.imul(hash, 16777619);
-      grid[r][c] = (hash & 1) === 1;
-    }
-  }
-
-  return grid;
-}
-
 export function TablesModal({ isOpen, onClose }: TablesModalProps) {
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId) ?? "GRANDHORIZON";
@@ -213,6 +176,7 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
     text: string;
   } | null>(null);
   const [printingTableId, setPrintingTableId] = useState<string | null>(null);
+  const [stickerPreviewOpen, setStickerPreviewOpen] = useState(false);
 
   const tablesQuery = useQuery({
     queryKey: ["pos", "tables", tenantId],
@@ -229,11 +193,6 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
   const selectedQrUrl = useMemo(
     () => (selectedTable ? buildCustomerTableQrUrl(selectedTable, tenantId) : ""),
     [selectedTable, tenantId],
-  );
-
-  const qrMatrix = useMemo(
-    () => (selectedQrUrl ? buildDeterministicQrMatrix(selectedQrUrl) : []),
-    [selectedQrUrl],
   );
 
   const createMutation = useMutation({
@@ -295,10 +254,13 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
 
     let scheme = "http";
     let host = "localhost:5174";
+    let extractedToken = table.qrToken ?? undefined;
     try {
       const parsed = new URL(fullUrl);
       scheme = parsed.protocol.replace(":", "") || "http";
       host = parsed.host || host;
+      extractedToken =
+        extractedToken ?? (parsed.searchParams.get("qr_token") || undefined);
     } catch {
       // Fallback to default local customer-web host
     }
@@ -308,7 +270,7 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
       host,
       hotelCode: tenantId,
       tableCode: table.tableCode,
-      qrToken: table.qrToken ?? undefined,
+      qrToken: extractedToken,
       hotelName,
       tableLabel: `Table ${table.tableCode} • Scan to Order`,
     });
@@ -549,30 +511,15 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
                 aria-label={`QR preview matrix for ${selectedTable.tableCode}`}
                 className="p-3 rounded-xl border border-[#E4D8C3] bg-white"
               >
-                <svg
-                  width="147"
-                  height="147"
-                  viewBox="0 0 21 21"
-                  shapeRendering="crispEdges"
+                <QRCodeSVG
+                  value={selectedQrUrl}
+                  size={147}
+                  level="M"
+                  fgColor="#3B2A1E"
+                  bgColor="#FFFFFF"
                   role="img"
                   aria-label={`QR code for table ${selectedTable.tableCode}`}
-                >
-                  <rect width="21" height="21" fill="#FFFFFF" />
-                  {qrMatrix.map((row, r) =>
-                    row.map((filled, c) =>
-                      filled ? (
-                        <rect
-                          key={`${r}-${c}`}
-                          x={c}
-                          y={r}
-                          width="1"
-                          height="1"
-                          fill="#3B2A1E"
-                        />
-                      ) : null,
-                    ),
-                  )}
-                </svg>
+                />
               </div>
 
               <a
@@ -615,6 +562,66 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
                   Print QR
                 </Button>
               </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                fullWidth
+                data-testid="print-sticker-preview-btn"
+                onClick={() => setStickerPreviewOpen((prev) => !prev)}
+                leftIcon={<QrCode className="w-3.5 h-3.5" aria-hidden="true" />}
+              >
+                {stickerPreviewOpen
+                  ? "Hide Printable Sticker"
+                  : "Printable Sticker Preview"}
+              </Button>
+
+              {stickerPreviewOpen && (
+                <div
+                  data-testid="qr-printable-sticker-modal"
+                  className="w-full rounded-xl border-2 border-dashed border-[#8B5E3C]/50 bg-white p-4 flex flex-col items-center gap-2 text-center"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8B5E3C]">
+                    {hotelName}
+                  </p>
+                  <p className="text-sm font-bold text-[#3B2A1E]">
+                    {selectedTable.label} · {selectedTable.tableCode}
+                  </p>
+                  <QRCodeSVG
+                    value={selectedQrUrl}
+                    size={168}
+                    level="M"
+                    fgColor="#3B2A1E"
+                    bgColor="#FFFFFF"
+                    role="img"
+                    aria-label={`Printable QR sticker for ${selectedTable.tableCode}`}
+                  />
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#5E5042]">
+                    Scan to view menu &amp; order
+                  </p>
+                  <p
+                    data-testid="qr-printable-sticker-url"
+                    className="text-[10px] font-mono text-[#7A6A5A] break-all"
+                  >
+                    {selectedQrUrl}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    data-testid="trigger-browser-print-btn"
+                    onClick={() => {
+                      if (typeof window !== "undefined" && typeof window.print === "function") {
+                        window.print();
+                      }
+                    }}
+                    leftIcon={<Printer className="w-3.5 h-3.5" aria-hidden="true" />}
+                  >
+                    Print Sticker Sheet
+                  </Button>
+                </div>
+              )}
 
               {printFeedback && (
                 <p

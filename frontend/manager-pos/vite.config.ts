@@ -1,14 +1,22 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
+import { defineConfig, type ProxyOptions } from 'vite';
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from "node:url";
 
-const sharedBackendProxy = {
+const sharedBackendProxy: Record<string, ProxyOptions> = {
   '/api/v1': {
     target: 'http://localhost:8080',
     changeOrigin: true,
+    headers: {
+      Origin: 'http://localhost:5173',
+    },
+    configure: (proxy) => {
+      proxy.on('proxyReq', (proxyReq) => {
+        proxyReq.setHeader('origin', 'http://localhost:5173');
+      });
+    },
   },
   '/actuator': {
     target: 'http://localhost:8080',
@@ -18,6 +26,17 @@ const sharedBackendProxy = {
     target: 'http://localhost:8000',
     ws: true,
     changeOrigin: true,
+    headers: {
+      Origin: 'http://localhost:5173',
+    },
+    configure: (proxy) => {
+      proxy.on('proxyReq', (proxyReq) => {
+        proxyReq.setHeader('origin', 'http://localhost:5173');
+      });
+      proxy.on('proxyReqWs', (proxyReq) => {
+        proxyReq.setHeader('origin', 'http://localhost:5173');
+      });
+    },
   },
 };
 
@@ -185,6 +204,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5173,
     strictPort: true,
+    allowedHosts: ["pos.neljatech.in", "localhost", "127.0.0.1"],
     proxy: sharedBackendProxy,
   },
 
@@ -192,6 +212,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 4173,
     strictPort: true,
+    allowedHosts: ["pos.neljatech.in", "localhost", "127.0.0.1"],
     proxy: sharedBackendProxy,
   },
 
