@@ -1,0 +1,928 @@
+﻿{
+    "item":  [
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{platformAdminUsername}}\",\"password\":\"{{platformAdminPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/platform/auth/login",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "01 Platform admin login",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"01 Platform admin login - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "const j=pm.response.json(); pm.test(\"Admin role\",()=\u003epm.expect(j.role).to.eql(\"PLATFORM_ADMIN\")); pm.environment.set(\"platformAdminToken\",j.accessToken);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"hotelName\":\"N2 QA Hotel\",\"code\":\"{{hotelCode}}\",\"stateCode\":\"KA\",\"countryCode\":\"IN\",\"timezone\":\"Asia/Kolkata\",\"currency\":\"INR\",\"dayCutoff\":\"04:00\",\"managerUsername\":\"{{managerUsername}}\",\"managerPassword\":\"{{managerPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "02 Create hotel and initial Manager",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"02 Create hotel and initial Manager - expected HTTP 201\", function () { pm.response.to.have.status(201); });",
+                                                                   "const j = pm.response.json();",
+                                                                   "pm.test(\"Hotel ID returned\", () =\u003e pm.expect(j.hotelId).to.be.a(\"string\"));",
+                                                                   "pm.test(\"Manager user ID returned\", () =\u003e pm.expect(j.managerUserId).to.be.a(\"string\"));",
+                                                                   "pm.environment.set(\"hotelId\", j.hotelId);",
+                                                                   "pm.environment.set(\"managerUserId\", j.managerUserId);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels?page=0\u0026size=20",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "03 List hotels",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"03 List hotels - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "pm.test(\"Hotel page content is an array\",()=\u003epm.expect(pm.response.json().content).to.be.an(\"array\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"active\":false}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels/{{hotelId}}/status",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "04 Suspend hotel",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"04 Suspend hotel - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"active\":true}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels/{{hotelId}}/status",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "05 Activate hotel",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"05 Activate hotel - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"hotelName\":\"Duplicate Hotel\",\"code\":\"{{hotelCode}}\",\"stateCode\":\"KA\",\"countryCode\":\"IN\",\"timezone\":\"Asia/Kolkata\",\"currency\":\"INR\",\"dayCutoff\":\"04:00\",\"managerUsername\":\"n2.duplicate@example.test\",\"managerPassword\":\"{{managerPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "06 Duplicate hotel code",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"06 Duplicate hotel code - expected HTTP 409\", function () {",
+                                                                   "    pm.response.to.have.status(409);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"\",\"code\":\"bad code\",\"timezone\":\"\",\"currency\":\"INR\",\"managerUsername\":\"bad-email\",\"managerPassword\":\"x\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "07 Invalid hotel payload",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"07 Invalid hotel payload - expected HTTP 400\", function () {",
+                                                                   "    pm.response.to.have.status(400);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"active\":false}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels/N2_NO_SUCH_HOTEL/status",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "08 Missing hotel status target",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"08 Missing hotel status target - expected HTTP 404\", function () {",
+                                                                   "    pm.response.to.have.status(404);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels?status=UNKNOWN",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "09 Invalid hotel status filter",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Unknown status filter returns HTTP 200\",()=\u003epm.response.to.have.status(200));",
+                                                                   "const j=pm.response.json();",
+                                                                   "pm.test(\"Hotel list content is an array\",()=\u003epm.expect(j.content).to.be.an(\"array\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{secondManagerUsername}}\",\"password\":\"{{secondManagerPassword}}\",\"role\":\"MANAGER\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels/{{hotelId}}/users",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "10 Platform creates additional Manager",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"10 Platform creates additional Manager - expected HTTP 201\", function () {",
+                                                                   "    pm.response.to.have.status(201);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{secondManagerUsername}}\",\"password\":\"{{secondManagerPassword}}\",\"role\":\"MANAGER\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels/{{hotelId}}/users",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{platformAdminToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "11 Duplicate platform staff username",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"11 Duplicate platform staff username - expected HTTP 409\", function () {",
+                                                                   "    pm.response.to.have.status(409);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{managerUsername}}\",\"password\":\"{{managerPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/auth/login",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "12 Manager login",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"12 Manager login - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "const j=pm.response.json(); pm.test(\"Manager role\",()=\u003epm.expect(j.role).to.eql(\"MANAGER\")); pm.environment.set(\"managerToken\",j.accessToken);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "13 Manager forbidden from platform hotel list",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"13 Manager forbidden from platform hotel list - expected HTTP 403\", function () {",
+                                                                   "    pm.response.to.have.status(403);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"forbidden@example.invalid\",\"password\":\"{{secondManagerPassword}}\",\"role\":\"CASHIER\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/platform/hotels/{{hotelId}}/users",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "14 Manager forbidden from platform staff provisioning",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"14 Manager forbidden from platform staff provisioning - expected HTTP 403\", function () {",
+                                                                   "    pm.response.to.have.status(403);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/users",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "15 Manager lists own staff",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"15 Manager lists own staff - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "pm.test(\"Staff response is an array\",()=\u003epm.expect(pm.response.json()).to.be.an(\"array\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/roles",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}"
+                                                    }
+                                                ],
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"COOK\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "15A Create COOK role",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"COOK role created\",()=\u003epm.expect([200,201]).to.include(pm.response.code));",
+                                                                   "const j=pm.response.json();",
+                                                                   "pm.test(\"COOK role ID returned\",()=\u003epm.expect(j.id).to.be.a(\"string\"));",
+                                                                   "if(j.id) pm.environment.set(\"cookRoleId\",j.id);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{cookUsername}}\",\"password\":\"{{cookPassword}}\",\"roleId\":\"{{cookRoleId}}\",\"kitchenStation\":\"HOT_KITCHEN\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/users",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "16 Manager creates Cook",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Cook created with HTTP 201\",()=\u003epm.response.to.have.status(201));",
+                                                                   "const j=pm.response.json();",
+                                                                   "pm.test(\"Cook has COOK role\",()=\u003epm.expect(j.role).to.eql(\"COOK\"));",
+                                                                   "pm.test(\"Cook has role ID\",()=\u003epm.expect(j.roleId).to.be.a(\"string\").and.not.empty);",
+                                                                   "pm.test(\"Cook is active\",()=\u003epm.expect(j.status).to.eql(\"ACTIVE\"));",
+                                                                   "pm.environment.set(\"cookUserId\",j.id);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{cookUsername}}\",\"password\":\"{{cookPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/auth/login",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "17 Cook login",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"17 Cook login - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "const j=pm.response.json(); pm.test(\"Cook role\",()=\u003epm.expect(j.role).to.eql(\"COOK\")); pm.environment.set(\"cookToken\",j.accessToken);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/hotel",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "18 Cook forbidden from hotel endpoint",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"18 Cook forbidden from hotel endpoint - expected HTTP 403\", function () {",
+                                                                   "    pm.response.to.have.status(403);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/users",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "19 Cook forbidden from users endpoint",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"19 Cook forbidden from users endpoint - expected HTTP 403\", function () {",
+                                                                   "    pm.response.to.have.status(403);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/reports/daily-sales",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "20 Cook forbidden from daily sales",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"20 Cook forbidden from daily sales - expected HTTP 403\", function () {",
+                                                                   "    pm.response.to.have.status(403);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders?station=HOT_KITCHEN",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "21 Cook reads HOT_KITCHEN orders",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"21 Cook reads HOT_KITCHEN orders - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "pm.test(\"Kitchen response is an array\",()=\u003epm.expect(pm.response.json()).to.be.an(\"array\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders?station=GRILL",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "22 Cook reads GRILL filtered orders",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"22 Cook reads GRILL filtered orders - expected HTTP 200\", function () {",
+                                                                   "    pm.response.to.have.status(200);",
+                                                                   "});",
+                                                                   "pm.test(\"Kitchen response is an array\",()=\u003epm.expect(pm.response.json()).to.be.an(\"array\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/public/h/{{publicHotelCode}}/t/{{publicTableCode}}/menu?qr_token={{expiredQrToken}}",
+                                     "header":  [
+
+                                                ]
+                                 },
+                     "name":  "23 Rotated QR token rejected",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Rotated QR token is rejected with HTTP 404\",()=\u003epm.response.to.have.status(404));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/users/{{crossHotelUserId}}",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "24 Cross hotel user access denied",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"24 Cross hotel user access denied - expected HTTP 404\", function () {",
+                                                                   "    pm.response.to.have.status(404);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/hotel/{{tenantB_Id}}",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "25 Cross hotel settings access denied",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"25 Cross hotel settings access denied - expected HTTP 404\", function () {",
+                                                                   "    pm.response.to.have.status(404);",
+                                                                   "});",
+                                                                   ""
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "url":  "{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders",
+                                     "method":  "POST",
+                                     "body":  {
+                                                  "raw":  "{\"items\":[{\"menuItemId\":\"{{menuItemId}}\",\"quantity\":1}]}",
+                                                  "mode":  "raw"
+                                              },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Idempotency-Key",
+                                                        "value":  "n2-burst-{{}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "26 Public order burst triggers HTTP 429",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "const url = pm.variables.replaceIn(\u0027{{baseUrl}}/api/v1/public/h/{{hotelCode}}/t/{{tableCode}}/orders\u0027);",
+                                                                   "const item = pm.variables.replaceIn(\u0027{{menuItemId}}\u0027);",
+                                                                   "let i = 0;",
+                                                                   "function sendNext() {",
+                                                                   " if (i \u003e= 31) return;",
+                                                                   " const key = \u0027n2-burst-\u0027 + Date.now() + \u0027-\u0027 + i++;",
+                                                                   " pm.sendRequest({url:url,method:\u0027POST\u0027,header:{\u0027Content-Type\u0027:\u0027application/json\u0027,\u0027Idempotency-Key\u0027:key},body:{mode:\u0027raw\u0027,raw:JSON.stringify({items:[{menuItemId:item,quantity:1}]})}},function(err){if(err) throw err; sendNext();});",
+                                                                   "}",
+                                                                   "sendNext();"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "prerequest"
+                                   },
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Public order burst returns HTTP 429\u0027, function () { pm.response.to.have.status(429); });",
+                                                                   "pm.test(\u0027Rate limit response includes Retry-After\u0027, function () { pm.expect(pm.response.headers.get(\u0027Retry-After\u0027)).to.exist; });"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 }
+             ],
+    "info":  {
+                 "description":  "25 request-level status assertions. Payment webhook HMAC/replay tests are blocked: no webhook controller or HMAC handler was found in the reviewed backend source. Public burst 429 test still requires a valid table/token and controlled rate-limit run.",
+                 "name":  "URQR Phase 4 - N2 Admin and Multi-Cook Security",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             }
+}
