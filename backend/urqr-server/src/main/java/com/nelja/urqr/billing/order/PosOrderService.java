@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -70,12 +71,14 @@ public class PosOrderService {
 
     /** Order, lines, any initial payments, audit, and outbox row commit as one unit. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView create(String hotelId, String userId, List<LineInput> inputs, List<PaymentInput> initialPayments) {
         return create(hotelId, userId, inputs, initialPayments, null, null);
     }
 
     /** POS orders may optionally be attached to an active dining table; their source remains POS. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView create(String hotelId, String userId, List<LineInput> inputs, List<PaymentInput> initialPayments,
             String tableCode, String orderType) {
         validateLines(inputs);
@@ -181,6 +184,7 @@ public class PosOrderService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView cancel(String hotelId, String userId, String id, String reason, boolean refundConfirmed) {
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
         String kitchenStatus = jdbc.queryForObject(
@@ -260,6 +264,7 @@ public class PosOrderService {
     public OrderView bill(String hotelId, String id) { return get(hotelId, id); }
 
     @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public PaymentView recordPayment(String hotelId, String userId, String orderId,
             PaymentMethod method, BigDecimal amount, String reference) {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));

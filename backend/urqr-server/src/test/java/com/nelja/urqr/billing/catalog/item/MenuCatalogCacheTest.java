@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
@@ -26,6 +28,8 @@ class MenuCatalogCacheTest {
     private StringRedisTemplate redis;
     private ValueOperations<String, String> values;
     private MenuItemRepository items;
+    private CacheManager cacheManager;
+    private Cache publicMenu;
     private MenuCatalogCache catalog;
 
     @BeforeEach
@@ -34,8 +38,11 @@ class MenuCatalogCacheTest {
         redis = mock(StringRedisTemplate.class);
         values = mock(ValueOperations.class);
         items = mock(MenuItemRepository.class);
+        cacheManager = mock(CacheManager.class);
+        publicMenu = mock(Cache.class);
         when(redis.opsForValue()).thenReturn(values);
-        catalog = new MenuCatalogCache(redis, new ObjectMapper(), items);
+        when(cacheManager.getCache("publicMenu")).thenReturn(publicMenu);
+        catalog = new MenuCatalogCache(redis, new ObjectMapper(), items, cacheManager);
     }
 
     @Test
@@ -66,6 +73,14 @@ class MenuCatalogCacheTest {
 
         assertEquals("Coffee", result.getFirst().name());
         verify(items, never()).findPosMenu(HOTEL_ID, null);
+    }
+
+    @Test
+    void evictsPublicMenuForTheHotelAfterCatalogChanges() {
+        catalog.evictAfterCommit(HOTEL_ID);
+
+        verify(redis).delete(cacheKey());
+        verify(publicMenu).evict(HOTEL_ID);
     }
 
     private static String cacheKey() {
