@@ -1,0 +1,32 @@
+﻿{
+    "date":  "2026-12-10",
+    "baseline":  "fa38820",
+    "status":  "BLOCKED_NOT_RUN",
+    "reason":  "Approved production test tenant, test credentials, customer QR details and UPI test authorization were not available.",
+    "liveNewmanExecuted":  false,
+    "portals":  [
+                    {
+                        "url":  "https://order.neljatech.in",
+                        "portalHttp":  200,
+                        "readinessHttp":  401
+                    },
+                    {
+                        "url":  "https://pos.neljatech.in",
+                        "portalHttp":  200,
+                        "readinessHttp":  401
+                    },
+                    {
+                        "url":  "https://admin.neljatech.in",
+                        "portalHttp":  200,
+                        "readinessHttp":  401
+                    }
+                ],
+    "secretCheck":  "PASS - no populated sensitive variables found in scanned environment JSON files",
+    "environmentFilesScanned":  [
+                                    "Local Docker.postman_environment.json",
+                                    "Local_Docker.postman_environment.json",
+                                    "Local_Mock.postman_environment.json",
+                                    "Multi_Tenant.postman_environment.json",
+                                    "Staging.postman_environment.json"
+                                ]
+}
