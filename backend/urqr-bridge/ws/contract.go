@@ -178,6 +178,8 @@ type PrintResponse struct {
 	Status    string `json:"status"` // e.g. "PRINTER_READY", "PRINTED", "ERROR"
 	Message   string `json:"message,omitempty"`
 	LatencyMs int64  `json:"latencyMs,omitempty"`
+	Queued    bool   `json:"queued,omitempty"`
+	QueueID   string `json:"queueId,omitempty"`
 }
 
 // StatusEvent is broadcast to all connected WebSocket clients when printer state changes.
@@ -186,6 +188,7 @@ type StatusEvent struct {
 	Status    string `json:"status"` // "PRINTER_READY", "PAPER_OUT", "PRINTER_OFFLINE"
 	Message   string `json:"message,omitempty"`
 	Timestamp int64  `json:"timestamp"`
+	PendingJobs int  `json:"pendingJobs,omitempty"`
 }
 
 // NewStatusEvent constructs a StatusEvent with current unix timestamp.

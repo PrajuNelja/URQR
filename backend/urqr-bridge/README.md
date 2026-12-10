@@ -28,6 +28,14 @@ curl http://localhost:9090/health
 # → {"status":"UP","service":"urqr-bridge"}
 ```
 
+## Offline printer recovery
+
+The bridge keeps `/health` as a process liveness check. `/ready` returns `503` while the printer is disconnected, and `/status` reports `printerConnected` and `pendingJobs` so the manager POS can show the degraded state. WebSocket clients also receive `PRINTER_OFFLINE` / `PRINTER_READY` status events with the pending queue count.
+
+If a print cannot reach the printer, the bridge stores the ESC/POS job in its local durable spool and replies with `success: false`, `queued: true`, and a `queueId`. It retries queued jobs after reconnect and after a restart. A pending job is deduplicated by order ID until it is delivered. Do not send a manual reprint while `pendingJobs` is nonzero; ESC/POS over raw TCP has no printer acknowledgement, so an interrupted write can leave an uncertain partial receipt.
+
+On Windows, the installer stores jobs under `%ProgramData%\URQR Bridge\spool`, limits access to SYSTEM and Administrators, and registers a startup task with automatic restart. For recovery, check `http://127.0.0.1:9090/status`, confirm the printer is powered and reachable on its configured TCP address, then wait for `pendingJobs` to reach zero and verify the last receipt before reprinting. `BRIDGE_SPOOL_DIR` can override the default location for local or managed deployments.
+
 ## Local desktop WebSocket (`ws://127.0.0.1:9101/ws`)
 The POS frontend connects to `ws://127.0.0.1:9101/ws` (loopback origins only). Supported actions:
 - `{"action":"ping"}` → `{"event":"pong","timestamp":...,"status":"PRINTER_READY"}`
