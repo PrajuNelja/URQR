@@ -13,6 +13,7 @@ import { PosHeader } from "../Header/PosHeader";
 import { PosSidebar } from "../SideBar/PosSidebar";
 import { ErrorBoundary } from "../ErrorBoundary/ErrorBoundary";
 import { useAuthStore } from "../../lib/authStore";
+import { useDeviceHeartbeat } from "../../lib/bridge/useDeviceHeartbeat";
 import { useCentrifugo } from "../../pages/Table_Management/Hooks/useCentrifugo";
 import {
   getOfflineQueueStoreId,
@@ -33,6 +34,7 @@ const noop = () => {};
 
 export default function PosLayout() {
   useCentrifugo();
+  useDeviceHeartbeat();
   const tenantId = useAuthStore((state) => state.tenantId);
   const token = useAuthStore((state) => state.accessToken);
   const offlineStoreId = getOfflineQueueStoreId(tenantId, token);

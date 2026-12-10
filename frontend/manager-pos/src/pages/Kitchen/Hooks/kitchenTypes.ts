@@ -1,12 +1,14 @@
 import type {
   KitchenOrderItem,
   KitchenOrderTicket,
+  KitchenStation,
   KitchenStatus,
 } from "@urqr/types";
 
 export {
   KitchenOrderItemSchema,
   KitchenOrderTicketSchema,
+  KitchenStationSchema,
   KitchenStatusSchema,
   UpdateKitchenStatusSchema,
 } from "@urqr/types";
@@ -14,9 +16,21 @@ export {
 export type {
   KitchenOrderItem,
   KitchenOrderTicket,
+  KitchenStation,
   KitchenStatus,
   UpdateKitchenStatus,
 } from "@urqr/types";
+
+export const KITCHEN_STATION_OPTIONS: ReadonlyArray<{
+  value: KitchenStation;
+  label: string;
+}> = [
+  { value: "ALL", label: "All Stations" },
+  { value: "HOT_KITCHEN", label: "Hot Kitchen" },
+  { value: "GRILL", label: "Grill" },
+  { value: "BEVERAGES", label: "Beverages" },
+  { value: "DESSERTS", label: "Desserts" },
+];
 
 // UI-only types (not duplicated from @urqr/types)
 export type KitchenTimerSeverity = "green" | "amber" | "red";

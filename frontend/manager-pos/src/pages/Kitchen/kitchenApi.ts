@@ -2,8 +2,10 @@ import axios from "axios";
 import { z } from "zod";
 import {
   KitchenOrderTicketSchema,
+  KitchenStationSchema,
   UpdateKitchenStatusSchema,
   type KitchenOrderTicket,
+  type KitchenStation,
   type KitchenStatus,
 } from "@urqr/types";
 
@@ -198,14 +200,52 @@ export function mapKitchenApiError(error: unknown): KitchenApiError {
   });
 }
 
+export interface FetchKitchenOrdersOptions {
+  signal?: AbortSignal;
+  station?: KitchenStation | null;
+}
+
+export function normalizeKitchenStation(
+  station?: string | null,
+): KitchenStation {
+  if (!station) return "ALL";
+  const parsed = KitchenStationSchema.safeParse(station.trim().toUpperCase());
+  return parsed.success ? parsed.data : "ALL";
+}
+
 /**
  * Fetches active kitchen order tickets from `GET /api/v1/kitchen/orders`.
+ * Passes `?station=` when a specific station other than `ALL` is selected.
  */
 export async function fetchKitchenOrders(
-  signal?: AbortSignal,
+  signalOrOptions?: AbortSignal | FetchKitchenOrdersOptions,
+  station?: KitchenStation | null,
 ): Promise<KitchenOrderTicket[]> {
+  let resolvedSignal: AbortSignal | undefined;
+  let resolvedStation: KitchenStation;
+
+  if (
+    signalOrOptions &&
+    typeof signalOrOptions === "object" &&
+    ("signal" in signalOrOptions || "station" in signalOrOptions) &&
+    !(typeof AbortSignal !== "undefined" && signalOrOptions instanceof AbortSignal)
+  ) {
+    resolvedSignal = signalOrOptions.signal;
+    resolvedStation = normalizeKitchenStation(signalOrOptions.station ?? station);
+  } else {
+    resolvedSignal = signalOrOptions as AbortSignal | undefined;
+    resolvedStation = normalizeKitchenStation(station);
+  }
+
   try {
-    const response = await apiClient.get<unknown>("/kitchen/orders", { signal });
+    const config: {
+      signal?: AbortSignal;
+      params?: { station: KitchenStation };
+    } = { signal: resolvedSignal };
+    if (resolvedStation !== "ALL") {
+      config.params = { station: resolvedStation };
+    }
+    const response = await apiClient.get<unknown>("/kitchen/orders", config);
     return KitchenOrdersResponseSchema.parse(response.data);
   } catch (error) {
     throw mapKitchenApiError(error);
