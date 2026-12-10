@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { listPlatformHotels } from "../lib/adminApi";
+import { fetchHotelSettings, listPlatformHotels } from "../lib/adminApi";
 import { createAdminMemoryRouter } from "../lib/router";
 import { adminMockHandlers, resetAdminMockDb } from "../mocks/handlers";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
@@ -359,5 +359,40 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     expect(res.content).toEqual([]);
     expect(attempts).toBe(2);
     expect(useAdminAuthStore.getState().refreshToken).toBe("plat-refresh-2");
+  });
+
+  it("silently refreshes expired access tokens on 401 for MANAGER via /auth/refresh", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "expired-manager-jwt",
+      refreshToken: "mgr-refresh-1",
+      role: "MANAGER",
+      username: "manager@grandhorizon.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    let attempts = 0;
+    server.use(
+      http.get("*/api/v1/hotel/HTLGRA0001", () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return HttpResponse.json({ message: "Expired" }, { status: 401 });
+        }
+        return HttpResponse.json({
+          hotelId: "HTLGRA0001",
+          cgstRate: 2.5,
+          sgstRate: 2.5,
+          vatRate: 0,
+          receiptHeader: "Grand Horizon",
+          receiptFooter: "Thank you",
+          selfCheckoutEnabled: true,
+          payAtCounterEnabled: true,
+        });
+      }),
+    );
+
+    const settings = await fetchHotelSettings("HTLGRA0001");
+    expect(settings.hotelId).toBe("HTLGRA0001");
+    expect(attempts).toBe(2);
+    expect(useAdminAuthStore.getState().refreshToken).toBe("mgr-refresh-2");
   });
 });
