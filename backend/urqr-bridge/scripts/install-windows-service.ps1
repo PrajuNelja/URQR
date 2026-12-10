@@ -14,12 +14,18 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 $projectDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $binaryPath = Join-Path $InstallDirectory 'urqr-bridge.exe'
+$spoolDirectory = Join-Path $env:ProgramData 'URQR Bridge\spool'
 $go = Get-Command go -ErrorAction SilentlyContinue
 if (-not $go) {
     throw 'Go is required to build the URQR Bridge Windows executable.'
 }
 
 New-Item -ItemType Directory -Path $InstallDirectory -Force | Out-Null
+New-Item -ItemType Directory -Path $spoolDirectory -Force | Out-Null
+& icacls.exe $spoolDirectory /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not restrict print spool permissions at $spoolDirectory."
+}
 Push-Location $projectDirectory
 try {
     $previousGoos = $env:GOOS
@@ -49,11 +55,11 @@ finally {
 $action = New-ScheduledTaskAction -Execute $binaryPath -WorkingDirectory $InstallDirectory
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $taskPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 3 `
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 10 `
     -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 
 Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
     -Principal $taskPrincipal -Settings $settings -Description 'URQR Bridge startup task' | Out-Null
 Start-ScheduledTask -TaskName $TaskName
-Write-Output "Built $binaryPath and registered startup task '$TaskName'."
+Write-Output "Built $binaryPath, secured spool $spoolDirectory, and registered startup task '$TaskName'."

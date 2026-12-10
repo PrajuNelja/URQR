@@ -29,6 +29,11 @@ type Server struct {
 	upgrader    websocket.Upgrader
 	printer     printer.Printer
 	printerLock sync.Mutex
+	dispatchMu  sync.Mutex
+	spool       *DurablePrintSpool
+	spoolWake   chan struct{}
+	spoolCancel context.CancelFunc
+	spoolDone   chan struct{}
 
 	clients   map[*websocket.Conn]*sync.Mutex
 	clientMu  sync.RWMutex
@@ -58,6 +63,12 @@ func isAllowedWSOrigin(r *http.Request) bool {
 
 // NewServer initializes a WebSocket server for the specified address (e.g. ":9101").
 func NewServer(addr string, p printer.Printer, logger *log.Logger) *Server {
+	return NewServerWithSpool(addr, p, logger, nil)
+}
+
+// NewServerWithSpool enables durable offline print recovery when spool is non-nil.
+func NewServerWithSpool(addr string, p printer.Printer, logger *log.Logger,
+	spool *DurablePrintSpool) *Server {
 	if logger == nil {
 		logger = log.Default()
 	}
@@ -67,6 +78,8 @@ func NewServer(addr string, p printer.Printer, logger *log.Logger) *Server {
 		clients:   make(map[*websocket.Conn]*sync.Mutex),
 		lastState: StatusPrinterOffline,
 		logger:    logger,
+		spool:     spool,
+		spoolWake: make(chan struct{}, 1),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
 			WriteBufferSize: 4096,
@@ -100,6 +113,12 @@ func (s *Server) Start() error {
 			s.logger.Printf("[ws-bridge] Serve error: %v", err)
 		}
 	}()
+	if s.spool != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.spoolCancel = cancel
+		s.spoolDone = make(chan struct{})
+		go s.runSpool(ctx)
+	}
 
 	return nil
 }
@@ -114,6 +133,14 @@ func (s *Server) Addr() string {
 
 // Stop gracefully terminates the WebSocket server and disconnects clients.
 func (s *Server) Stop(ctx context.Context) error {
+	if s.spoolCancel != nil {
+		s.spoolCancel()
+		select {
+		case <-s.spoolDone:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	s.clientMu.Lock()
 	conns := make([]*websocket.Conn, 0, len(s.clients))
 	for conn := range s.clients {
@@ -140,6 +167,11 @@ func (s *Server) Stop(ctx context.Context) error {
 // BroadcastStatus publishes a printer status event to all connected WebSocket clients.
 func (s *Server) BroadcastStatus(status, message string) {
 	event := NewStatusEvent(status, message)
+	if s.spool != nil {
+		if count, err := s.spool.Count(); err == nil {
+			event.PendingJobs = count
+		}
+	}
 	data, err := json.Marshal(event)
 
 	s.clientMu.Lock()
@@ -174,8 +206,98 @@ func (s *Server) BroadcastStatus(status, message string) {
 // SetPrinter dynamically updates the printer handle.
 func (s *Server) SetPrinter(p printer.Printer) {
 	s.printerLock.Lock()
-	defer s.printerLock.Unlock()
 	s.printer = p
+	s.printerLock.Unlock()
+	if p != nil {
+		s.wakeSpool()
+	}
+}
+
+// Snapshot provides the local health/status endpoints with printer and spool state.
+func (s *Server) Snapshot() BridgeSnapshot {
+	s.clientMu.RLock()
+	state, activeClients := s.lastState, len(s.clients)
+	s.clientMu.RUnlock()
+	s.printerLock.Lock()
+	connected := s.printer != nil
+	s.printerLock.Unlock()
+	pending := 0
+	if s.spool != nil {
+		if count, err := s.spool.Count(); err == nil {
+			pending = count
+		}
+	}
+	return BridgeSnapshot{Status: state, PrinterConnected: connected, PendingJobs: pending,
+		ActiveClients: activeClients}
+}
+
+type BridgeSnapshot struct {
+	Status           string `json:"status"`
+	PrinterConnected bool   `json:"printerConnected"`
+	PendingJobs      int    `json:"pendingJobs"`
+	ActiveClients    int    `json:"activeClients"`
+}
+
+func (s *Server) Ready() bool {
+	s.printerLock.Lock()
+	connected := s.printer != nil
+	s.printerLock.Unlock()
+	return connected
+}
+
+func (s *Server) wakeSpool() {
+	if s.spool == nil {
+		return
+	}
+	select {
+	case s.spoolWake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Server) runSpool(ctx context.Context) {
+	defer close(s.spoolDone)
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.spoolWake:
+		case <-ticker.C:
+		}
+		for ctx.Err() == nil && s.Ready() {
+			job, err := s.spool.Next()
+			if err != nil {
+				s.logger.Printf("[print-spool] read failed: %v", err)
+				break
+			}
+			if job == nil {
+				break
+			}
+			if _, err := s.dispatchPrint(job.Data); err != nil {
+				s.logger.Printf("[print-spool] delivery failed for job %s; retrying in 5s: %v", job.ID, err)
+				break
+			}
+			if err := s.spool.Remove(job.ID); err != nil {
+				s.logger.Printf("[print-spool] delivered job %s but could not remove spool entry: %v", job.ID, err)
+				break
+			}
+			pending, _ := s.spool.Count()
+			s.BroadcastStatus(StatusPrinterReady, fmt.Sprintf("Queued print delivered; %d job(s) remain", pending))
+		}
+	}
+}
+
+func (s *Server) queueOfflinePrint(orderID string, data []byte) (SpoolJob, error) {
+	if s.spool == nil {
+		return SpoolJob{}, fmt.Errorf("offline print spool is not configured")
+	}
+	job, err := s.spool.Enqueue(orderID, data)
+	if err != nil {
+		return SpoolJob{}, err
+	}
+	return job, nil
 }
 
 func (s *Server) connWriteMutex(conn *websocket.Conn) *sync.Mutex {
@@ -311,6 +433,20 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 	// 4. Dispatch to Printer
 	latency, err := s.dispatchPrint(rawBytes)
 	if err != nil {
+		if job, queueErr := s.queueOfflinePrint(req.OrderID, rawBytes); queueErr == nil {
+			_ = s.writeJSON(conn, PrintResponse{
+				Success:   false,
+				OrderID:   req.OrderID,
+				Status:    StatusPrinterOffline,
+				Message:   "Printer unavailable; receipt saved locally and will retry automatically",
+				LatencyMs: time.Since(start).Milliseconds(),
+				Queued:    true,
+				QueueID:   job.ID,
+			})
+			s.BroadcastStatus(StatusPrinterOffline, "Printer offline; receipt queued for automatic retry")
+			s.wakeSpool()
+			return
+		}
 		resp := PrintResponse{
 			Success:   false,
 			OrderID:   req.OrderID,
@@ -365,6 +501,20 @@ func (s *Server) handleTableQRPrint(conn *websocket.Conn, message []byte, start 
 	}
 	latency, err := s.dispatchPrint(rawBytes)
 	if err != nil {
+		if job, queueErr := s.queueOfflinePrint(req.TableCode, rawBytes); queueErr == nil {
+			_ = s.writeJSON(conn, PrintResponse{
+				Success:   false,
+				OrderID:   req.TableCode,
+				Status:    StatusPrinterOffline,
+				Message:   "Printer unavailable; table QR saved locally and will retry automatically",
+				LatencyMs: time.Since(start).Milliseconds(),
+				Queued:    true,
+				QueueID:   job.ID,
+			})
+			s.BroadcastStatus(StatusPrinterOffline, "Printer offline; table QR queued for automatic retry")
+			s.wakeSpool()
+			return
+		}
 		_ = s.writeJSON(conn, PrintResponse{
 			Success:   false,
 			OrderID:   req.TableCode,
@@ -387,6 +537,8 @@ func (s *Server) handleTableQRPrint(conn *websocket.Conn, message []byte, start 
 
 // dispatchPrint transmits raw bytes to the connected printer.
 func (s *Server) dispatchPrint(data []byte) (time.Duration, error) {
+	s.dispatchMu.Lock()
+	defer s.dispatchMu.Unlock()
 	if s.PrintDispatcher != nil {
 		return s.PrintDispatcher(data)
 	}
@@ -402,6 +554,12 @@ func (s *Server) dispatchPrint(data []byte) (time.Duration, error) {
 	return p.Send(data)
 }
 
+// PingPrinter serializes the heartbeat write with receipt and recovery jobs.
+func (s *Server) PingPrinter() error {
+	_, err := s.dispatchPrint(printer.ESCInit())
+	return err
+}
+
 func shouldPulseCashDrawer(req *PrintRequest) bool {
 	return strings.EqualFold(strings.TrimSpace(req.Action), "print") &&
 		req.OpenCashDrawer
@@ -409,16 +567,8 @@ func shouldPulseCashDrawer(req *PrintRequest) bool {
 
 // handleHTTPStatus returns an immediate JSON health status.
 func (s *Server) handleHTTPStatus(w http.ResponseWriter, _ *http.Request) {
-	s.clientMu.Lock()
-	status := s.lastState
-	activeClients := len(s.clients)
-	s.clientMu.Unlock()
-
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"service":       "urqr-bridge-ws",
-		"status":        status,
-		"activeClients": activeClients,
-	})
+	snapshot := s.Snapshot()
+	_ = json.NewEncoder(w).Encode(map[string]any{"service": "urqr-bridge-ws", "bridge": snapshot})
 }
