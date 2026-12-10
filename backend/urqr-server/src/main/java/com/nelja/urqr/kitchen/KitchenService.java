@@ -9,7 +9,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +20,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class KitchenService {
+
+    private static final int DEFAULT_PAGE_SIZE = 200;
+    private static final int MAX_PAGE_SIZE = 1000;
 
     private static final String TICKET_SELECT = """
             SELECT o.id, o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
@@ -53,6 +55,19 @@ public class KitchenService {
     public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation) {
         String station = normalizeStation(requestedStation);
         return tickets(hotelId, null, station);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation, int page, int size) {
+        String station = normalizeStation(requestedStation);
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Page size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        return pagedTickets(hotelId, station, page, size);
     }
 
     @Transactional
@@ -127,6 +142,62 @@ public class KitchenService {
         }, this::collectTickets);
     }
 
+    private List<KitchenOrderTicketDto> pagedTickets(String hotelId, String station, int page, int size) {
+        boolean filterStation = station != null && !"ALL".equals(station);
+        String stationOrderFilter = filterStation ? """
+                 AND EXISTS (
+                     SELECT 1
+                       FROM order_item station_item
+                       JOIN menu_item station_menu
+                         ON station_menu.hotel_id = station_item.hotel_id
+                        AND station_menu.id = station_item.menu_item_id
+                      WHERE station_item.hotel_id = o.hotel_id
+                        AND station_item.order_id = o.id
+                        AND (station_menu.kitchen_station = ? OR station_menu.kitchen_station = 'ALL')
+                 )
+                """ : "";
+        String stationItemFilter = filterStation ? """
+                 AND EXISTS (
+                     SELECT 1
+                       FROM menu_item station_menu
+                      WHERE station_menu.hotel_id = i.hotel_id
+                        AND station_menu.id = i.menu_item_id
+                        AND (station_menu.kitchen_station = ? OR station_menu.kitchen_station = 'ALL')
+                 )
+                """ : "";
+        String sql = """
+                WITH selected_orders AS MATERIALIZED (
+                    SELECT o.*
+                      FROM pos_order o
+                     WHERE o.hotel_id = ?
+                       AND o.status <> 'CANCELLED'
+                       AND o.kitchen_status <> 'SERVED'
+                %s
+                     ORDER BY o.created_at, o.id
+                     LIMIT ? OFFSET ?
+                )
+                SELECT o.id, o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
+                       o.order_source, o.customer_name, t.table_code, t.label AS table_label,
+                       NULL::text AS notes, i.id AS item_id, i.name_snapshot, i.quantity,
+                       i.customer_note, i.addons::text AS addons, m.kitchen_station
+                  FROM selected_orders o
+                  LEFT JOIN order_item i ON i.hotel_id = o.hotel_id AND i.order_id = o.id
+                %s
+                  LEFT JOIN menu_item m ON m.hotel_id = i.hotel_id AND m.id = i.menu_item_id
+                  LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
+                 ORDER BY o.created_at, o.id, i.id
+                """.formatted(stationOrderFilter, stationItemFilter);
+        long offset = (long) page * size;
+        return jdbc.query(sql, statement -> {
+            int parameter = 1;
+            statement.setString(parameter++, hotelId);
+            if (filterStation) statement.setString(parameter++, station);
+            statement.setInt(parameter++, size);
+            statement.setLong(parameter++, offset);
+            if (filterStation) statement.setString(parameter, station);
+        }, this::collectTickets);
+    }
+
     private static String normalizeStation(String requestedStation) {
         if (requestedStation == null || requestedStation.isBlank()) return null;
         String station = requestedStation.trim().toUpperCase(java.util.Locale.ROOT);
@@ -137,27 +208,30 @@ public class KitchenService {
     }
 
     private List<KitchenOrderTicketDto> collectTickets(ResultSet rs) throws SQLException {
-        Map<String, TicketBuilder> tickets = new LinkedHashMap<>();
+        // The query sorts by order ID and item ID, so every ticket's item rows are contiguous.
+        // Build sequentially to avoid a hash lookup and map entry for every row in a large queue.
+        List<KitchenOrderTicketDto> tickets = new ArrayList<>();
+        String currentTicketId = null;
+        TicketBuilder currentTicket = null;
         while (rs.next()) {
             String id = rs.getString("id");
-            TicketBuilder ticket = tickets.computeIfAbsent(id, ignored -> {
-                try {
-                    return new TicketBuilder(id, rs.getString("order_number"),
-                            KitchenStatus.valueOf(rs.getString("kitchen_status")),
-                            instant(rs, "created_at"), instant(rs, "kitchen_updated_at"), rs.getString("notes"),
-                            rs.getString("order_source"), rs.getString("table_code"),
-                            rs.getString("table_label"), rs.getString("customer_name"));
-                } catch (SQLException exception) {
-                    throw new TicketReadException(exception);
-                }
-            });
+            if (!id.equals(currentTicketId)) {
+                if (currentTicket != null) tickets.add(currentTicket.toDto());
+                currentTicketId = id;
+                currentTicket = new TicketBuilder(id, rs.getString("order_number"),
+                        KitchenStatus.valueOf(rs.getString("kitchen_status")),
+                        instant(rs, "created_at"), instant(rs, "kitchen_updated_at"), rs.getString("notes"),
+                        rs.getString("order_source"), rs.getString("table_code"),
+                        rs.getString("table_label"), rs.getString("customer_name"));
+            }
             String itemName = rs.getString("name_snapshot");
             if (itemName != null) {
-                ticket.items().add(new KitchenOrderItemDto(rs.getString("item_id"), itemName,
+                currentTicket.items().add(new KitchenOrderItemDto(rs.getString("item_id"), itemName,
                         rs.getInt("quantity"), rs.getString("customer_note"), readAddons(rs.getString("addons"))));
             }
         }
-        return tickets.values().stream().map(TicketBuilder::toDto).toList();
+        if (currentTicket != null) tickets.add(currentTicket.toDto());
+        return tickets;
     }
 
     private void enqueueKitchenEvent(String hotelId, String orderId, String eventType, Map<String, ?> payload) {
@@ -228,7 +302,4 @@ public class KitchenService {
         }
     }
 
-    private static final class TicketReadException extends RuntimeException {
-        private TicketReadException(SQLException cause) { super(cause); }
-    }
 }
