@@ -240,7 +240,9 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     expect(screen.getByText("Ghee Roast Masala Dosa")).toBeInTheDocument();
     expect(screen.getByText("Crispy Paneer 65")).toBeInTheDocument();
 
-    const placeOrderBtn = screen.getByRole("button", { name: /^Place Order$/i });
+    const placeOrderBtn = await screen.findByRole("button", {
+      name: /^Place Order$/i,
+    });
     expect(placeOrderBtn).not.toHaveTextContent(/₹/);
 
     fireEvent.click(placeOrderBtn);
@@ -297,5 +299,39 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     });
     expect(useCartStore.getState().items).toHaveLength(0);
     expect(useSessionStore.getState().hotelCode).toBeNull();
+  });
+
+  it("ignores rapid double-tap on Place Order and submits only one POST /orders request", async () => {
+    useSessionStore.getState().setTableSession({
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      hotelName: "Grand Horizon Hotel & Restaurant",
+      tableLabel: "Table 4",
+    });
+    useCartStore.getState().syncTableContext("GRANDHORIZON", "T04");
+    useCartStore.getState().addItem({
+      id: "MENUGRA0001",
+      categoryId: "cat-mains",
+      name: "Ghee Roast Masala Dosa",
+      pricePaise: 14000,
+      cgstRate: 2.5,
+      sgstRate: 2.5,
+      available: true,
+      veg: true,
+    });
+
+    const createOrderSpy = vi.spyOn(customerApi, "createPublicOrder");
+    renderAt(["/cart"]);
+
+    const placeOrderBtn = await screen.findByRole("button", {
+      name: /^Place Order$/i,
+    });
+    fireEvent.click(placeOrderBtn);
+    fireEvent.click(placeOrderBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-order-page")).toBeInTheDocument();
+    });
+    expect(createOrderSpy).toHaveBeenCalledTimes(1);
   });
 });

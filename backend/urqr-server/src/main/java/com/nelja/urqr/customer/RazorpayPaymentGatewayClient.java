@@ -2,6 +2,7 @@ package com.nelja.urqr.customer;
 
 import java.net.URI;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -19,6 +20,7 @@ public class RazorpayPaymentGatewayClient implements PaymentGatewayClient {
     private static final String API_URL = "https://api.razorpay.com/v1";
     private final RestClient client;
 
+    @Autowired
     public RazorpayPaymentGatewayClient(@Value("${app.payment.razorpay.key-id}") String keyId,
             @Value("${app.payment.razorpay.key-secret}") String keySecret, RestClient.Builder builder) {
         this(keyId, keySecret, builder, API_URL);

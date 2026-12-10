@@ -66,6 +66,7 @@ export function CartPage() {
   const idempotencyStateRef = useRef<{ signature: string; key: string } | null>(
     null,
   );
+  const isSubmittingRef = useRef(false);
 
   const placeOrderMutation = useMutation({
     mutationFn: async () => {
@@ -103,6 +104,9 @@ export function CartPage() {
         search: { token: created.trackingToken },
       });
     },
+    onSettled: () => {
+      isSubmittingRef.current = false;
+    },
   });
 
   const handleBackToMenu = () => {
@@ -116,10 +120,22 @@ export function CartPage() {
     }
   };
 
+  const triggerPlaceOrder = () => {
+    if (
+      items.length === 0 ||
+      !isOnline ||
+      isSubmittingRef.current ||
+      placeOrderMutation.isPending
+    ) {
+      return;
+    }
+    isSubmittingRef.current = true;
+    placeOrderMutation.mutate();
+  };
+
   const handlePlaceOrder = (event: React.FormEvent) => {
     event.preventDefault();
-    if (items.length === 0 || !isOnline) return;
-    placeOrderMutation.mutate();
+    triggerPlaceOrder();
   };
 
   const displayTable = tableLabel ?? (tableCode ? `Table ${tableCode}` : "Table");
@@ -267,7 +283,7 @@ export function CartPage() {
                       : "Something went wrong while submitting your order."
                   }
                   isOffline={!isOnline}
-                  onRetry={() => placeOrderMutation.mutate()}
+                  onRetry={triggerPlaceOrder}
                 />
               ) : null}
             </main>
