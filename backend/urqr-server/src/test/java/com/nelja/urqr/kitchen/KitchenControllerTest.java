@@ -52,7 +52,7 @@ class KitchenControllerTest {
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
         when(kitchen.list(HOTEL_ID, null)).thenReturn(List.of(ticket));
 
-        List<KitchenOrderTicketDto> result = controller.list(jwt, null);
+        List<KitchenOrderTicketDto> result = controller.list(jwt, null, null, null);
 
         assertEquals(List.of(ticket), result);
         verify(kitchen).list(HOTEL_ID, null);
@@ -62,7 +62,7 @@ class KitchenControllerTest {
     void listPassesTheRequestedStation() {
         when(kitchen.list(HOTEL_ID, "BEVERAGES")).thenReturn(List.of());
 
-        assertEquals(List.of(), controller.list(jwt, "BEVERAGES"));
+        assertEquals(List.of(), controller.list(jwt, "BEVERAGES", null, null));
         verify(kitchen).list(HOTEL_ID, "BEVERAGES");
     }
 
@@ -94,19 +94,22 @@ class KitchenControllerTest {
 
     @Test
     void endpointsRetainSwaggerPathsAndRoleRequirements() throws ReflectiveOperationException {
+        var listMethod = KitchenController.class.getMethod("list", Jwt.class, String.class,
+                Integer.class, Integer.class);
         assertEquals("/api/v1/kitchen/orders", KitchenController.class
                 .getAnnotation(RequestMapping.class).value()[0]);
         assertEquals("bearerAuth", KitchenController.class
                 .getAnnotation(SecurityRequirement.class).name());
         assertEquals("hasAnyRole('MANAGER','COOK')", KitchenController.class
-                .getMethod("list", Jwt.class, String.class).getAnnotation(PreAuthorize.class).value());
+                .getMethod("list", Jwt.class, String.class, Integer.class, Integer.class)
+                .getAnnotation(PreAuthorize.class).value());
         assertEquals("hasRole('COOK')", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
                 .getAnnotation(PreAuthorize.class).value());
-        assertEquals(0, KitchenController.class.getMethod("list", Jwt.class, String.class)
-                .getAnnotation(GetMapping.class).value().length);
-        assertEquals("station", KitchenController.class.getMethod("list", Jwt.class, String.class)
-                .getParameters()[1].getAnnotation(RequestParam.class).value());
+        assertEquals(0, listMethod.getAnnotation(GetMapping.class).value().length);
+        assertEquals("station", listMethod.getParameters()[1].getAnnotation(RequestParam.class).value());
+        assertEquals("page", listMethod.getParameters()[2].getAnnotation(RequestParam.class).value());
+        assertEquals("size", listMethod.getParameters()[3].getAnnotation(RequestParam.class).value());
         assertEquals("/{orderId}/status", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
                 .getAnnotation(PatchMapping.class).value()[0]);

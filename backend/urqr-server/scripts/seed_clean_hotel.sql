@@ -15,6 +15,16 @@ VALUES (
 )
 ON CONFLICT DO NOTHING;
 
+INSERT INTO hotel_group (id, name, status)
+VALUES ('GROUP_PRACLEAN001', 'Prajval Clean Group', 'ACTIVE')
+ON CONFLICT (id) DO UPDATE
+    SET name = EXCLUDED.name, status = EXCLUDED.status;
+
+UPDATE hotel
+   SET hotel_group_id = 'GROUP_PRACLEAN001'
+ WHERE id = 'PRACLEAN001'
+   AND hotel_group_id IS DISTINCT FROM 'GROUP_PRACLEAN001';
+
 SET LOCAL app.hotel_id = 'PRACLEAN001';
 SET LOCAL app.platform_admin = 'false';
 

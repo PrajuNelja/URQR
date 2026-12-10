@@ -2,12 +2,17 @@ package com.nelja.urqr.analytics;
 
 import com.nelja.urqr.auth.security.CurrentHotel;
 import com.nelja.urqr.auth.security.HotelRlsContext;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/reports")
@@ -44,6 +50,29 @@ public class DailySalesController {
         return service.report(tenant.hotelId(jwt), date);
     }
 
+    @GetMapping(value = "/daily-sales/export", produces = "text/csv")
+    @Operation(summary = "Export a daily sales report as a tax-ready CSV")
+    @PreAuthorize("hasRole('MANAGER')")
+    public ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(defaultValue = "csv") String format) {
+        if (!"csv".equalsIgnoreCase(format.trim())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only CSV export is supported");
+        }
+        DailySalesService.Report report = service.report(tenant.hotelId(jwt), date);
+        String csv = "business_date,currency,total_payments,orders_with_payments,total_tax_collected,cgst,sgst,vat,"
+                + "cancelled_orders,refunded_amount\r\n"
+                + report.businessDate() + "," + report.currency() + ","
+                + amount(report.totalPayments()) + "," + report.ordersWithPayments() + ","
+                + amount(report.totalTaxCollected()) + "," + amount(report.cgst()) + ","
+                + amount(report.sgst()) + "," + amount(report.vat()) + ","
+                + report.cancelledOrders() + "," + amount(report.refundedAmount()) + "\r\n";
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"daily-sales-" + date + ".csv\"")
+                .body(csv);
+    }
+
     @GetMapping("/feedback")
     @PreAuthorize("hasAnyRole('MANAGER', 'PLATFORM_ADMIN')")
     @Transactional(readOnly = true)
@@ -57,8 +86,7 @@ public class DailySalesController {
         } else {
             String managerHotelId = tenant.hotelId(jwt);
             if (hotelId != null && !hotelId.equals(managerHotelId)) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.FORBIDDEN,
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Managers can only view feedback for their hotel");
             }
             scopeHotelId = managerHotelId;
@@ -103,12 +131,15 @@ public class DailySalesController {
                 scopeHotelId, platformAdmin && scopeHotelId == null);
     }
 
+    private static String amount(BigDecimal value) {
+        return (value == null ? BigDecimal.ZERO : value).toPlainString();
+    }
+
     private static String normalizeOptionalHotelId(String hotelId) {
         if (hotelId == null) return null;
         if (hotelId.isBlank() || hotelId.length() > 64
                 || hotelId.chars().anyMatch(Character::isISOControl)) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid hotelId");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid hotelId");
         }
         return hotelId;
     }

@@ -132,9 +132,9 @@ public class PlatformHotelController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         rlsContext.allowPlatformAdministration();
-        String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
-        String normalizedStatus = status == null || status.isBlank() ? null : status.trim().toUpperCase(Locale.ROOT);
-        if (normalizedStatus != null && !List.of("ACTIVE", "INACTIVE").contains(normalizedStatus)) {
+        String normalizedSearch = search == null || search.isBlank() ? "" : search.trim();
+        String normalizedStatus = status == null || status.isBlank() ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if (!normalizedStatus.isEmpty() && !List.of("ACTIVE", "INACTIVE").contains(normalizedStatus)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported hotel status filter");
         }
         int boundedPage = Math.max(page, 0);
@@ -147,16 +147,31 @@ public class PlatformHotelController {
         String placeholders = String.join(",", java.util.Collections.nCopies(records.size(), "?"));
         Object[] hotelIds = records.stream().map(Hotel::getId).toArray();
         String countsSql = """
-                SELECT h.id,
-                       (SELECT count(*) FROM dining_table t
-                         WHERE t.hotel_id = h.id AND t.active) AS active_table_count,
-                       (SELECT count(*) FROM pos_order o
-                         WHERE o.hotel_id = h.id
-                           AND o.created_at >= (date_trunc('day', now() AT TIME ZONE h.timezone) AT TIME ZONE h.timezone)
-                           AND o.created_at < ((date_trunc('day', now() AT TIME ZONE h.timezone) + interval '1 day') AT TIME ZONE h.timezone))
-                           AS today_order_count
-                  FROM hotel h
-                 WHERE h.id IN (%s)
+                WITH page_hotels AS MATERIALIZED (
+                    SELECT id, timezone FROM hotel WHERE id IN (%s)
+                ), active_table_counts AS (
+                    SELECT t.hotel_id, count(*) AS active_table_count
+                      FROM dining_table t
+                      JOIN page_hotels page ON page.id = t.hotel_id
+                     WHERE t.active
+                     GROUP BY t.hotel_id
+                ), today_order_counts AS (
+                    SELECT page.id AS hotel_id, count(o.id) AS today_order_count
+                      FROM page_hotels page
+                      LEFT JOIN pos_order o
+                        ON o.hotel_id = page.id
+                       AND o.created_at >= (date_trunc('day', now() AT TIME ZONE page.timezone)
+                                            AT TIME ZONE page.timezone)
+                       AND o.created_at < ((date_trunc('day', now() AT TIME ZONE page.timezone)
+                                            + interval '1 day') AT TIME ZONE page.timezone)
+                     GROUP BY page.id
+                )
+                SELECT page.id,
+                       COALESCE(tables.active_table_count, 0) AS active_table_count,
+                       COALESCE(orders.today_order_count, 0) AS today_order_count
+                  FROM page_hotels page
+                  LEFT JOIN active_table_counts tables ON tables.hotel_id = page.id
+                  LEFT JOIN today_order_counts orders ON orders.hotel_id = page.id
                 """.formatted(placeholders);
         Map<String, Counts> counts = new LinkedHashMap<>();
         jdbc.query(countsSql, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {

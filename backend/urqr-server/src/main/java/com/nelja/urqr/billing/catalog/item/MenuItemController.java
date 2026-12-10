@@ -20,6 +20,9 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -36,9 +39,10 @@ public class MenuItemController {
     private final AuditService audit;
     private final BusinessIdGenerator ids;
     private final OutboxWriter outbox;
+    private final MenuCatalogBulkService bulk;
 
-    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories, CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox) {
-        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit; this.ids=ids; this.outbox=outbox;
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories, CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox, MenuCatalogBulkService bulk) {
+        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit; this.ids=ids; this.outbox=outbox; this.bulk=bulk;
     }
 
     @PostMapping @PreAuthorize("hasRole('MANAGER')")
@@ -139,6 +143,44 @@ public class MenuItemController {
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
+    @PostMapping(value = "/import-csv", consumes = { "text/csv", "text/plain" })
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Validate and atomically import menu items from CSV")
+    public ResponseEntity<MenuCatalogBulkService.ImportResponse> importCsv(
+            @AuthenticationPrincipal Jwt jwt, @RequestBody String csv) {
+        MenuCatalogBulkService.ImportResponse result =
+                bulk.importCsv(tenant.hotelId(jwt), tenant.userId(jwt), csv);
+        return result.errors().isEmpty()
+                ? ResponseEntity.ok(result)
+                : ResponseEntity.badRequest().body(result);
+    }
+
+    @GetMapping(value = "/export-csv", produces = "text/csv")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Export the authenticated hotel's active menu catalog")
+    public ResponseEntity<String> exportCsv(@AuthenticationPrincipal Jwt jwt) {
+        String csv = bulk.exportCsv(tenant.hotelId(jwt));
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"menu-items.csv\"")
+                .body(csv);
+    }
+
+    @PatchMapping("/availability")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Change availability for multiple menu items atomically")
+    public MenuCatalogBulkService.AvailabilityResponse availabilityBatch(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BatchAvailabilityRequest request) {
+        try {
+            return bulk.setAvailability(tenant.hotelId(jwt), tenant.userId(jwt),
+                    request.itemIds(), request.available());
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage(), invalid);
+        } catch (MenuCatalogBulkService.MenuItemNotFoundException missing) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, missing.getMessage(), missing);
+        }
+    }
+
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasRole('MANAGER')")
     public void deactivate(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);item.deactivate();items.save(item);audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_DEACTIVATED","MenuItem",id,null,item.getName());enqueueCatalogUpdated(item, "MENU_ITEM_DEACTIVATED");catalog.evictAfterCommit(hotel);}
 
@@ -188,6 +230,11 @@ public class MenuItemController {
         }
     }
     public record AvailabilityRequest(@NotNull Boolean available){}
+    public record BatchAvailabilityRequest(
+            @jakarta.validation.constraints.NotEmpty
+            @jakarta.validation.constraints.Size(max = 1000)
+            List<@NotBlank String> itemIds,
+            @NotNull Boolean available) { }
     public record ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation){
         public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,"ALL");}
     }

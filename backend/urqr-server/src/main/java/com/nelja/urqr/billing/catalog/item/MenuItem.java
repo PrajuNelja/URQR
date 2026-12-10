@@ -18,11 +18,14 @@ public class MenuItem {
  @Column(name="vat_rate",nullable=false,precision=5,scale=2) private BigDecimal vatRate=BigDecimal.ZERO;
  @Column(name="discount_percent",nullable=false,precision=5,scale=2) private BigDecimal discountPercent=BigDecimal.ZERO;
  @Column(name="kitchen_station",nullable=false,length=32) private String kitchenStation="ALL";
+ @Column(name="is_vegetarian",nullable=false) private boolean vegetarian;
  @ManyToOne(fetch=FetchType.LAZY) @JoinColumns({@JoinColumn(name="hotel_id",referencedColumnName="hotel_id",insertable=false,updatable=false),@JoinColumn(name="category_id",referencedColumnName="id",insertable=false,updatable=false)}) private MenuCategory category;
  protected MenuItem(){} public MenuItem(String id,String h,String c,String n,BigDecimal p){this.id=id;hotelId=h;categoryId=c;update(c,n,p);}
  public String getId(){return id;} public String getHotelId(){return hotelId;} public String getCategoryId(){return categoryId;} public String getCategoryName(){return category==null?null:category.getName();} public String getName(){return name;} public BigDecimal getPrice(){return price;} public boolean isAvailable(){return available&&active;}
  public BigDecimal getCgstRate(){return cgstRate;} public BigDecimal getSgstRate(){return sgstRate;} public BigDecimal getVatRate(){return vatRate;} public BigDecimal getDiscountPercent(){return discountPercent;}
  public String getKitchenStation(){return kitchenStation;}
+ public boolean isVegetarian(){return vegetarian;}
+ public void setVegetarian(boolean vegetarian){this.vegetarian=vegetarian;}
  public void setKitchenStation(String station){
   String normalized=station==null||station.isBlank()?"ALL":station.trim().toUpperCase(java.util.Locale.ROOT);
   if(!java.util.Set.of("ALL","HOT_KITCHEN","GRILL","BEVERAGES","DESSERTS").contains(normalized))throw new IllegalArgumentException("Unsupported kitchen station");
