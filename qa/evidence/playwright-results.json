@@ -320,12 +320,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 688,
+                  "duration": 383,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:05:57.819Z",
+                  "startTime": "2026-12-10T09:32:33.957Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -340,15 +340,15 @@
               "projectName": "POS-Desktop-1920x1080",
               "results": [
                 {
-                  "workerIndex": 4,
+                  "workerIndex": 1,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 191,
+                  "duration": 94,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:09:05.992Z",
+                  "startTime": "2026-12-10T09:34:48.860Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -392,12 +392,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 21685,
+                      "duration": 11563,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:05:58.680Z",
+                      "startTime": "2026-12-10T09:32:34.558Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -412,15 +412,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 10714,
+                      "duration": 7333,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:06.408Z",
+                      "startTime": "2026-12-10T09:34:49.079Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -466,12 +466,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 6711,
+                      "duration": 5247,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:06:21.340Z",
+                      "startTime": "2026-12-10T09:32:47.029Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -486,15 +486,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 7160,
+                      "duration": 5476,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:17.594Z",
+                      "startTime": "2026-12-10T09:34:56.766Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -540,12 +540,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 15469,
+                      "duration": 11988,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:06:28.171Z",
+                      "startTime": "2026-12-10T09:32:52.359Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -560,15 +560,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 18715,
+                      "duration": 14806,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:24.886Z",
+                      "startTime": "2026-12-10T09:35:02.333Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -607,12 +607,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2442,
+                  "duration": 2002,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:06:43.784Z",
+                  "startTime": "2026-12-10T09:33:04.410Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -627,15 +627,15 @@
               "projectName": "POS-Desktop-1920x1080",
               "results": [
                 {
-                  "workerIndex": 4,
+                  "workerIndex": 1,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1881,
+                  "duration": 2013,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:09:43.788Z",
+                  "startTime": "2026-12-10T09:35:17.225Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -679,12 +679,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2031,
+                      "duration": 1808,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:06:46.401Z",
+                      "startTime": "2026-12-10T09:33:06.559Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -699,15 +699,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2570,
+                      "duration": 1688,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:45.762Z",
+                      "startTime": "2026-12-10T09:35:19.342Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -722,7 +722,7 @@
             },
             {
               "title": "COOK login redirects to /kitchen and renders 3-column KDS board with zero horizontal overflow",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -735,53 +735,18 @@
                     {
                       "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 7443,
-                      "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12",
-                        "location": {
-                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                          "column": 88,
-                          "line": 115
-                        },
-                        "snippet": " \u001b[90m 113 |\u001b[39m   \u001b[36mreturn\u001b[39m {\n \u001b[90m 114 |\u001b[39m     assertZeroErrors() {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 115 |\u001b[39m       expect(consoleErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected console errors: ${consoleErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                                        \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 116 |\u001b[39m       expect(pageErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected page errors: ${pageErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 117 |\u001b[39m       expect(server500s\u001b[33m,\u001b[39m \u001b[32m`Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 118 |\u001b[39m     }\u001b[33m,\u001b[39m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                            "column": 88,
-                            "line": 115
-                          },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 5523,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:06:48.512Z",
+                      "startTime": "2026-12-10T09:33:08.457Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-d1559-th-zero-horizontal-overflow-POS-Counter-1366x768\\test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-d1559-th-zero-horizontal-overflow-POS-Counter-1366x768\\error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                        "column": 88,
-                        "line": 115
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 },
                 {
                   "timeout": 30000,
@@ -791,55 +756,20 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 6305,
-                      "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12",
-                        "location": {
-                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                          "column": 88,
-                          "line": 115
-                        },
-                        "snippet": " \u001b[90m 113 |\u001b[39m   \u001b[36mreturn\u001b[39m {\n \u001b[90m 114 |\u001b[39m     assertZeroErrors() {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 115 |\u001b[39m       expect(consoleErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected console errors: ${consoleErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                                        \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 116 |\u001b[39m       expect(pageErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected page errors: ${pageErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 117 |\u001b[39m       expect(server500s\u001b[33m,\u001b[39m \u001b[32m`Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 118 |\u001b[39m     }\u001b[33m,\u001b[39m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                            "column": 88,
-                            "line": 115
-                          },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 5237,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:48.396Z",
+                      "startTime": "2026-12-10T09:35:21.095Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-d1559-th-zero-horizontal-overflow-POS-Desktop-1920x1080\\test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-d1559-th-zero-horizontal-overflow-POS-Desktop-1920x1080\\error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                        "column": 88,
-                        "line": 115
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "672b16b05aee7e82d757-93b219fdc955361c98b8",
@@ -849,7 +779,7 @@
             },
             {
               "title": "COOK route isolation redirects /pos/billing, /pos/dashboard, and /pos/menu back to /kitchen",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -860,55 +790,20 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 1,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 15612,
-                      "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12",
-                        "location": {
-                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                          "column": 88,
-                          "line": 115
-                        },
-                        "snippet": " \u001b[90m 113 |\u001b[39m   \u001b[36mreturn\u001b[39m {\n \u001b[90m 114 |\u001b[39m     assertZeroErrors() {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 115 |\u001b[39m       expect(consoleErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected console errors: ${consoleErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                                        \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 116 |\u001b[39m       expect(pageErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected page errors: ${pageErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 117 |\u001b[39m       expect(server500s\u001b[33m,\u001b[39m \u001b[32m`Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 118 |\u001b[39m     }\u001b[33m,\u001b[39m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                            "column": 88,
-                            "line": 115
-                          },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 9348,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:00.078Z",
+                      "startTime": "2026-12-10T09:33:14.035Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-be831-nd-pos-menu-back-to-kitchen-POS-Counter-1366x768\\test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-be831-nd-pos-menu-back-to-kitchen-POS-Counter-1366x768\\error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                        "column": 88,
-                        "line": 115
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 },
                 {
                   "timeout": 30000,
@@ -918,55 +813,20 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 5,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 26408,
-                      "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12",
-                        "location": {
-                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                          "column": 88,
-                          "line": 115
-                        },
-                        "snippet": " \u001b[90m 113 |\u001b[39m   \u001b[36mreturn\u001b[39m {\n \u001b[90m 114 |\u001b[39m     assertZeroErrors() {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 115 |\u001b[39m       expect(consoleErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected console errors: ${consoleErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                                        \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 116 |\u001b[39m       expect(pageErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected page errors: ${pageErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 117 |\u001b[39m       expect(server500s\u001b[33m,\u001b[39m \u001b[32m`Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 118 |\u001b[39m     }\u001b[33m,\u001b[39m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                            "column": 88,
-                            "line": 115
-                          },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 11177,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:10:02.573Z",
+                      "startTime": "2026-12-10T09:35:26.390Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-be831-nd-pos-menu-back-to-kitchen-POS-Desktop-1920x1080\\test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-be831-nd-pos-menu-back-to-kitchen-POS-Desktop-1920x1080\\error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                        "column": 88,
-                        "line": 115
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "672b16b05aee7e82d757-ec16e8154f0769a89753",
@@ -976,7 +836,7 @@
             },
             {
               "title": "MANAGER can access /kitchen with zero horizontal overflow and zero console/500 errors",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -987,55 +847,20 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 2,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 7745,
-                      "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12",
-                        "location": {
-                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                          "column": 88,
-                          "line": 115
-                        },
-                        "snippet": " \u001b[90m 113 |\u001b[39m   \u001b[36mreturn\u001b[39m {\n \u001b[90m 114 |\u001b[39m     assertZeroErrors() {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 115 |\u001b[39m       expect(consoleErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected console errors: ${consoleErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                                        \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 116 |\u001b[39m       expect(pageErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected page errors: ${pageErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 117 |\u001b[39m       expect(server500s\u001b[33m,\u001b[39m \u001b[32m`Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 118 |\u001b[39m     }\u001b[33m,\u001b[39m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                            "column": 88,
-                            "line": 115
-                          },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 4704,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:19.202Z",
+                      "startTime": "2026-12-10T09:33:23.444Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-bafcf-and-zero-console-500-errors-POS-Counter-1366x768\\test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-bafcf-and-zero-console-500-errors-POS-Counter-1366x768\\error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                        "column": 88,
-                        "line": 115
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 },
                 {
                   "timeout": 30000,
@@ -1045,55 +870,20 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 6,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 10449,
-                      "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12",
-                        "location": {
-                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                          "column": 88,
-                          "line": 115
-                        },
-                        "snippet": " \u001b[90m 113 |\u001b[39m   \u001b[36mreturn\u001b[39m {\n \u001b[90m 114 |\u001b[39m     assertZeroErrors() {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 115 |\u001b[39m       expect(consoleErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected console errors: ${consoleErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m     |\u001b[39m                                                                                        \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 116 |\u001b[39m       expect(pageErrors\u001b[33m,\u001b[39m \u001b[32m`Unexpected page errors: ${pageErrors.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 117 |\u001b[39m       expect(server500s\u001b[33m,\u001b[39m \u001b[32m`Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`\u001b[39m)\u001b[33m.\u001b[39mtoEqual([])\u001b[33m;\u001b[39m\n \u001b[90m 118 |\u001b[39m     }\u001b[33m,\u001b[39m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                            "column": 88,
-                            "line": 115
-                          },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 8030,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:10:34.399Z",
+                      "startTime": "2026-12-10T09:35:37.635Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-bafcf-and-zero-console-500-errors-POS-Desktop-1920x1080\\test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\kitchen-e2e-Phase-2-Kitche-bafcf-and-zero-console-500-errors-POS-Desktop-1920x1080\\error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
-                        "column": 88,
-                        "line": 115
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "672b16b05aee7e82d757-b4263cf6411951fc5b27",
@@ -1131,15 +921,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 7789,
+                      "duration": 6219,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:30.841Z",
+                      "startTime": "2026-12-10T09:33:28.202Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1154,15 +944,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 13703,
+                      "duration": 7737,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:10:47.785Z",
+                      "startTime": "2026-12-10T09:35:45.784Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1188,15 +978,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8259,
+                      "duration": 6433,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:39.079Z",
+                      "startTime": "2026-12-10T09:33:34.478Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1211,15 +1001,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 9602,
+                      "duration": 6572,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:01.985Z",
+                      "startTime": "2026-12-10T09:35:53.600Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1262,15 +1052,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8216,
+                      "duration": 6295,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:47.445Z",
+                      "startTime": "2026-12-10T09:33:40.996Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1285,15 +1075,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 9158,
+                      "duration": 8244,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:11.682Z",
+                      "startTime": "2026-12-10T09:36:00.246Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1336,15 +1126,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5672,
+                      "duration": 5102,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:55.817Z",
+                      "startTime": "2026-12-10T09:33:47.393Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1359,15 +1149,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 6483,
+                      "duration": 6251,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:20.956Z",
+                      "startTime": "2026-12-10T09:36:08.580Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1393,15 +1183,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4557,
+                      "duration": 4666,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:01.565Z",
+                      "startTime": "2026-12-10T09:33:52.562Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1416,15 +1206,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 6006,
+                      "duration": 7245,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:27.516Z",
+                      "startTime": "2026-12-10T09:36:14.911Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1450,15 +1240,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5385,
+                      "duration": 4739,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:06.178Z",
+                      "startTime": "2026-12-10T09:33:57.296Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1473,15 +1263,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5204,
+                      "duration": 8456,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:33.616Z",
+                      "startTime": "2026-12-10T09:36:22.223Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1524,20 +1314,17 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8474,
+                      "duration": 8165,
                       "errors": [],
                       "stdout": [
                         {
-                          "text": "[BROWSER] error Failed to load resource: the server responded with a status of 400 ()\n"
+                          "text": "[BROWSER] info [IndexedDB] Saved 26 products\n"
                         },
                         {
-                          "text": "[BROWSER] info [IndexedDB] Saved 24 products\n"
-                        },
-                        {
-                          "text": "[BROWSER] info [CATALOG SYNC] Saved 24 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 26 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
                           "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
@@ -1549,24 +1336,24 @@
                           "text": "[BROWSER] info [ORDER API] Response status: 201\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100069\n"
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100078\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210007\n"
                         },
                         {
-                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210001\n"
-                        },
-                        {
-                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100069 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100069 Paid (UPI) • ₹63.00'\u001b[39m,\n  \u001b[32m'UPI Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'UPI transaction confirmation has been verified for this order.'\u001b[39m\n]\n"
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100078 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100078 Paid (UPI) • ₹63.00'\u001b[39m,\n  \u001b[32m'UPI Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'UPI transaction confirmation has been verified for this order.'\u001b[39m\n]\n"
                         },
                         {
                           "text": "CHECKOUT ALERT: []\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:11.654Z",
+                      "startTime": "2026-12-10T09:34:02.126Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1581,49 +1368,46 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 10269,
+                      "duration": 12076,
                       "errors": [],
                       "stdout": [
                         {
-                          "text": "[BROWSER] error Failed to load resource: the server responded with a status of 400 ()\n"
+                          "text": "[BROWSER] info [IndexedDB] Saved 27 products\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 27 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
                           "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
-                        },
-                        {
-                          "text": "[BROWSER] info [IndexedDB] Saved 25 products\n"
-                        },
-                        {
-                          "text": "[BROWSER] info [CATALOG SYNC] Saved 25 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
                           "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
-                        },
-                        {
                           "text": "[BROWSER] info [ORDER API] Response status: 201\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100072\n"
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100081\n"
                         },
                         {
-                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210004\n"
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210010\n"
                         },
                         {
-                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100072 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100072 Paid (UPI) • ₹63.00'\u001b[39m,\n  \u001b[32m'UPI Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'UPI transaction confirmation has been verified for this order.'\u001b[39m\n]\n"
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100081 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100081 Paid (UPI) • ₹63.00'\u001b[39m,\n  \u001b[32m'UPI Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'UPI transaction confirmation has been verified for this order.'\u001b[39m\n]\n"
                         },
                         {
                           "text": "CHECKOUT ALERT: []\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:38.950Z",
+                      "startTime": "2026-12-10T09:36:30.791Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1649,23 +1433,20 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8774,
+                      "duration": 7343,
                       "errors": [],
                       "stdout": [
                         {
-                          "text": "[BROWSER] error Failed to load resource: the server responded with a status of 400 ()\n"
+                          "text": "[BROWSER] info [IndexedDB] Saved 26 products\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 26 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
                           "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
-                        },
-                        {
-                          "text": "[BROWSER] info [IndexedDB] Saved 24 products\n"
-                        },
-                        {
-                          "text": "[BROWSER] info [CATALOG SYNC] Saved 24 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
                           "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
@@ -1674,24 +1455,24 @@
                           "text": "[BROWSER] info [ORDER API] Response status: 201\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100070\n"
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100079\n"
                         },
                         {
-                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210002\n"
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210008\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
-                        },
-                        {
-                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100070 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100070 Paid (CARD) • ₹63.00'\u001b[39m,\n  \u001b[32m'Card Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Card transaction has been authorized and confirmed for this order.'\u001b[39m\n]\n"
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100079 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100079 Paid (CARD) • ₹63.00'\u001b[39m,\n  \u001b[32m'Card Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Card transaction has been authorized and confirmed for this order.'\u001b[39m\n]\n"
                         },
                         {
                           "text": "CHECKOUT ALERT: []\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:20.196Z",
+                      "startTime": "2026-12-10T09:34:10.411Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1706,23 +1487,23 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8747,
+                      "duration": 11308,
                       "errors": [],
                       "stdout": [
-                        {
-                          "text": "[BROWSER] error Failed to load resource: the server responded with a status of 400 ()\n"
-                        },
                         {
                           "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
                         },
                         {
-                          "text": "[BROWSER] info [IndexedDB] Saved 25 products\n"
+                          "text": "[BROWSER] info [IndexedDB] Saved 27 products\n"
                         },
                         {
-                          "text": "[BROWSER] info [CATALOG SYNC] Saved 25 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 27 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
                         },
                         {
                           "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
@@ -1731,24 +1512,24 @@
                           "text": "[BROWSER] info [ORDER API] Response status: 201\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100073\n"
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100082\n"
                         },
                         {
-                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210005\n"
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210011\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
-                        },
-                        {
-                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100073 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100073 Paid (CARD) • ₹63.00'\u001b[39m,\n  \u001b[32m'Card Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Card transaction has been authorized and confirmed for this order.'\u001b[39m\n]\n"
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100082 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100082 Paid (CARD) • ₹63.00'\u001b[39m,\n  \u001b[32m'Card Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Card transaction has been authorized and confirmed for this order.'\u001b[39m\n]\n"
                         },
                         {
                           "text": "CHECKOUT ALERT: []\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:49.293Z",
+                      "startTime": "2026-12-10T09:36:42.976Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1784,15 +1565,15 @@
               "projectName": "POS-Counter-1366x768",
               "results": [
                 {
-                  "workerIndex": 3,
+                  "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 360,
+                  "duration": 313,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:08:29.072Z",
+                  "startTime": "2026-12-10T09:34:17.836Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1807,15 +1588,15 @@
               "projectName": "POS-Desktop-1920x1080",
               "results": [
                 {
-                  "workerIndex": 7,
+                  "workerIndex": 1,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 360,
+                  "duration": 413,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:11:58.155Z",
+                  "startTime": "2026-12-10T09:36:54.396Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1856,15 +1637,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1750,
+                      "duration": 1640,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:29.514Z",
+                      "startTime": "2026-12-10T09:34:18.198Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1879,15 +1660,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1791,
+                      "duration": 1933,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:58.595Z",
+                      "startTime": "2026-12-10T09:36:54.887Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1913,15 +1694,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1523,
+                      "duration": 1985,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:31.336Z",
+                      "startTime": "2026-12-10T09:34:19.905Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1936,15 +1717,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1840,
+                      "duration": 1897,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:00.461Z",
+                      "startTime": "2026-12-10T09:36:56.894Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1970,15 +1751,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1992,
+                      "duration": 1869,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:32.924Z",
+                      "startTime": "2026-12-10T09:34:22.114Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1993,15 +1774,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1601,
+                      "duration": 1829,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:02.372Z",
+                      "startTime": "2026-12-10T09:36:58.854Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2027,15 +1808,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3509,
+                      "duration": 3368,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:34.974Z",
+                      "startTime": "2026-12-10T09:34:24.169Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2050,15 +1831,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3768,
+                      "duration": 3561,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:04.039Z",
+                      "startTime": "2026-12-10T09:37:00.741Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2101,15 +1882,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5600,
+                      "duration": 4961,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:38.590Z",
+                      "startTime": "2026-12-10T09:34:27.586Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2124,15 +1905,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5119,
+                      "duration": 5019,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:07.899Z",
+                      "startTime": "2026-12-10T09:37:04.398Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2158,15 +1939,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5043,
+                      "duration": 4685,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:44.266Z",
+                      "startTime": "2026-12-10T09:34:32.585Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2181,15 +1962,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4669,
+                      "duration": 4461,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:13.087Z",
+                      "startTime": "2026-12-10T09:37:09.512Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2215,15 +1996,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3755,
+                      "duration": 3515,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:49.366Z",
+                      "startTime": "2026-12-10T09:34:37.329Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2238,15 +2019,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4098,
+                      "duration": 3300,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:17.823Z",
+                      "startTime": "2026-12-10T09:37:14.050Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2272,15 +2053,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4200,
+                      "duration": 3149,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:53.184Z",
+                      "startTime": "2026-12-10T09:34:40.920Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2295,15 +2076,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3710,
+                      "duration": 2853,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:22.010Z",
+                      "startTime": "2026-12-10T09:37:17.412Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2346,15 +2127,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 918,
+                      "duration": 519,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:57.470Z",
+                      "startTime": "2026-12-10T09:34:44.168Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2369,15 +2150,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 683,
+                      "duration": 571,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:25.869Z",
+                      "startTime": "2026-12-10T09:37:20.356Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2411,15 +2192,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1093,
+                      "duration": 660,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:58.485Z",
+                      "startTime": "2026-12-10T09:34:44.752Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2434,15 +2215,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 780,
+                      "duration": 567,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:26.649Z",
+                      "startTime": "2026-12-10T09:37:20.978Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2476,15 +2257,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1281,
+                      "duration": 564,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:59.655Z",
+                      "startTime": "2026-12-10T09:34:45.468Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2499,15 +2280,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 475,
+                      "duration": 782,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:27.492Z",
+                      "startTime": "2026-12-10T09:37:21.582Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2541,15 +2322,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 723,
+                      "duration": 363,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:01.016Z",
+                      "startTime": "2026-12-10T09:34:46.084Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2564,15 +2345,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 940,
+                      "duration": 945,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:28.009Z",
+                      "startTime": "2026-12-10T09:37:22.419Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2598,15 +2379,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 712,
+                      "duration": 409,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:01.838Z",
+                      "startTime": "2026-12-10T09:34:46.480Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2621,15 +2402,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 594,
+                      "duration": 811,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:29.001Z",
+                      "startTime": "2026-12-10T09:37:23.419Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2672,15 +2453,15 @@
                   "projectName": "Customer-Mobile-360x800",
                   "results": [
                     {
-                      "workerIndex": 8,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4716,
+                      "duration": 1899,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:33.490Z",
+                      "startTime": "2026-12-10T09:37:28.310Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2706,15 +2487,15 @@
                   "projectName": "Customer-Mobile-360x800",
                   "results": [
                     {
-                      "workerIndex": 8,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2276,
+                      "duration": 2747,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:38.792Z",
+                      "startTime": "2026-12-10T09:37:30.786Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2740,15 +2521,15 @@
                   "projectName": "Customer-Mobile-360x800",
                   "results": [
                     {
-                      "workerIndex": 8,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2776,
+                      "duration": 3225,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:41.165Z",
+                      "startTime": "2026-12-10T09:37:33.645Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2774,15 +2555,15 @@
                   "projectName": "Customer-Mobile-360x800",
                   "results": [
                     {
-                      "workerIndex": 8,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1293,
+                      "duration": 1588,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:44.006Z",
+                      "startTime": "2026-12-10T09:37:36.999Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2802,11 +2583,11 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-10T08:05:54.561Z",
-    "duration": 411040.886,
-    "expected": 60,
+    "startTime": "2026-12-10T09:32:31.578Z",
+    "duration": 307382.19600000005,
+    "expected": 66,
     "skipped": 0,
-    "unexpected": 6,
+    "unexpected": 0,
     "flaky": 0
   }
 }
