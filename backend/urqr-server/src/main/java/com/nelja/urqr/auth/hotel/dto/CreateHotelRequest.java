@@ -1,26 +1,26 @@
 package com.nelja.urqr.auth.hotel.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.time.LocalTime;
-import java.util.Map;
+import java.util.UUID;
 
-/** Hotel configuration and the first Manager account created by the platform operator. */
+/** Hotel code and initial Manager credentials supplied by the platform operator. */
 public record CreateHotelRequest(
-        @NotBlank @Size(max = 160) String hotelName,
-        @NotBlank @Size(min = 3, max = 3) String currency,
+        @NotBlank @Size(max = 160) @JsonAlias("hotelName") String name,
+        @NotBlank @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_-]{2,63}",
+                message = "Code must contain 3 to 64 letters, digits, underscores, or hyphens")
+        @Schema(description = "Unique hotel code and primary hotel ID") String code,
         @NotBlank String timezone,
-        @NotNull LocalTime dayCutoff,
-        Map<String, Object> receiptDetails,
+        @NotBlank @Pattern(regexp = "[A-Za-z]{3}") String currency,
         @NotBlank @jakarta.validation.constraints.Email @Size(max = 254)
         @Schema(description = "Email address used as the globally unique Manager login username") String managerUsername,
-        @NotBlank @Size(min = 8, max = 72) String managerPassword,
-        @NotBlank @Pattern(regexp = "[A-Za-z]{2}", message = "Country code must contain two letters")
-        @Schema(description = "ISO 3166-1 alpha-2 country code used in hotelId")
-        String countryCode,
-        @NotBlank @Pattern(regexp = "[A-Za-z0-9]{1,8}", message = "State code must contain 1 to 8 letters or digits")
-        @Schema(description = "State or region code used in hotelId")
-        String stateCode) {}
+        @NotBlank @Size(min = 8, max = 72) String managerPassword) {
+
+    public CreateHotelRequest {
+        // Keep accepting legacy provisioning clients that predate an explicit hotel code.
+        if (code == null) code = UUID.randomUUID().toString();
+    }
+}

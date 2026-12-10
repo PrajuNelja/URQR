@@ -65,6 +65,10 @@ public class DiningTable {
     }
 
     public void setActive(boolean active) { this.active = active; }
+    public void rotateQrToken(String qrToken) {
+        if (qrToken == null || qrToken.isBlank()) throw new IllegalArgumentException("QR token is required");
+        this.qrToken = qrToken;
+    }
 
     public String getId() { return id; }
     public String getHotelId() { return hotelId; }

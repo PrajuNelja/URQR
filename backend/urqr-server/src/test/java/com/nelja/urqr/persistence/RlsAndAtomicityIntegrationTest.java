@@ -8,6 +8,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.support.EncodedResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.BeforeAll;
@@ -95,6 +99,74 @@ class RlsAndAtomicityIntegrationTest {
             result.next();
             assertFalse(result.getBoolean(1));
             assertFalse(result.getBoolean(2));
+        }
+    }
+
+    @Test
+    void v28DeviceHeartbeatEnforcesHotelRlsForRuntimeRole() throws Exception {
+        String hotelA = UUID.randomUUID().toString();
+        String hotelB = UUID.randomUUID().toString();
+        try (Connection owner = ownerConnection(); Statement statement = owner.createStatement()) {
+            assertEquals(1, count(statement, "SELECT count(*) FROM pg_policies "
+                    + "WHERE schemaname = current_schema() AND tablename = 'device_heartbeat'"));
+            try (ResultSet policy = statement.executeQuery("""
+                    SELECT c.relrowsecurity, c.relforcerowsecurity
+                      FROM pg_class c
+                     WHERE c.oid = 'device_heartbeat'::regclass
+                    """)) {
+                policy.next();
+                assertEquals(true, policy.getBoolean(1));
+                assertEquals(true, policy.getBoolean(2));
+            }
+        }
+
+        try (Connection owner = ownerConnection();
+                PreparedStatement insertHotel = owner.prepareStatement("""
+                        INSERT INTO hotel (id, name, currency_code, timezone, day_cutoff, status, created_at)
+                        VALUES (?, ?, 'INR', 'Asia/Kolkata', '04:00', 'ACTIVE', now())
+                        """);
+                PreparedStatement insertDevice = owner.prepareStatement("""
+                        INSERT INTO device_heartbeat
+                            (id, hotel_id, device_type, label, bridge_online, app_version, last_seen_at)
+                        VALUES (?, ?, 'POS', 'Terminal 1', TRUE, '1.0.0', now())
+                        """)) {
+            insertHotel.setString(1, hotelA); insertHotel.setString(2, "Device Hotel A"); insertHotel.executeUpdate();
+            insertHotel.setString(1, hotelB); insertHotel.setString(2, "Device Hotel B"); insertHotel.executeUpdate();
+            insertDevice.setString(1, "DEVICE-A"); insertDevice.setString(2, hotelA); insertDevice.executeUpdate();
+            insertDevice.setString(1, "DEVICE-B"); insertDevice.setString(2, hotelB); insertDevice.executeUpdate();
+        }
+
+        try (Connection app = appConnection()) {
+            app.setAutoCommit(false);
+            try (Statement statement = app.createStatement()) {
+                statement.execute("SELECT set_config('app.hotel_id', '" + hotelA + "', true)");
+                assertEquals(1, count(statement, "SELECT count(*) FROM device_heartbeat"));
+                assertEquals(0, count(statement,
+                        "SELECT count(*) FROM device_heartbeat WHERE hotel_id = '" + hotelB + "'"));
+                app.commit();
+            }
+        }
+    }
+
+    @Test
+    void cleanHotelSeedCanRunTwiceWithoutCreatingDuplicatesOrOrders() throws Exception {
+        EncodedResource seed = new EncodedResource(
+                new FileSystemResource("scripts/seed_clean_hotel.sql"), StandardCharsets.UTF_8);
+        try (Connection owner = ownerConnection()) {
+            ScriptUtils.executeSqlScript(owner, seed);
+            ScriptUtils.executeSqlScript(owner, seed);
+            try (Statement statement = owner.createStatement()) {
+                assertEquals(3, count(statement,
+                        "SELECT count(*) FROM staff_user WHERE hotel_id = 'PRACLEAN001'"));
+                assertEquals(10, count(statement,
+                        "SELECT count(*) FROM dining_table WHERE hotel_id = 'PRACLEAN001'"));
+                assertEquals(2, count(statement,
+                        "SELECT count(*) FROM menu_item WHERE hotel_id = 'PRACLEAN001'"));
+                assertEquals(2, count(statement,
+                        "SELECT count(*) FROM menu_category WHERE hotel_id = 'PRACLEAN001'"));
+                assertEquals(0, count(statement,
+                        "SELECT count(*) FROM pos_order WHERE hotel_id = 'PRACLEAN001'"));
+            }
         }
     }
 

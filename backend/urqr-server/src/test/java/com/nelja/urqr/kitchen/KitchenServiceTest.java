@@ -94,6 +94,24 @@ class KitchenServiceTest {
     }
 
     @Test
+    void stationListIncludesOnlyRequestedStationAndAllStationItems() {
+        jdbc.ticketRows.add(row(HOTEL_A, "order-1", "ORD-1", KitchenStatus.QUEUED, "Soup", 1));
+
+        service.list(HOTEL_A, "hot_kitchen");
+
+        assertTrue(jdbc.lastTicketSql.contains("m.kitchen_station = ? OR m.kitchen_station = 'ALL'"));
+        assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
+        assertEquals("HOT_KITCHEN", jdbc.ticketBindings.get(2));
+    }
+
+    @Test
+    void stationListRejectsUnknownStation() {
+        ResponseStatusException invalid = assertThrows(ResponseStatusException.class,
+                () -> service.list(HOTEL_A, "PIZZA"));
+        assertEquals(HttpStatus.BAD_REQUEST, invalid.getStatusCode());
+    }
+
+    @Test
     void itemDtoSupportsStableIdNotesAndAddons() throws IOException {
         ObjectMapper mapper = new ObjectMapper();
 
@@ -346,7 +364,7 @@ class KitchenServiceTest {
                 setter.setValues(statement);
                 ticketBindings = Map.copyOf(params);
                 String hotelId = params.get(1);
-                String orderId = params.get(2);
+                String orderId = sql.contains("AND o.id = ?") ? params.get(2) : null;
                 List<TicketRow> rows = ticketRows.stream()
                         .filter(row -> row.hotelId().equals(hotelId))
                         .filter(row -> orderId == null || row.id().equals(orderId))
@@ -366,22 +384,23 @@ class KitchenServiceTest {
         private static CachedRowSet resultSet(List<TicketRow> rows) throws SQLException {
             CachedRowSet result = RowSetProvider.newFactory().createCachedRowSet();
             RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
-            metadata.setColumnCount(15);
+            metadata.setColumnCount(16);
             setColumn(metadata, 1, "id", Types.VARCHAR);
             setColumn(metadata, 2, "order_number", Types.VARCHAR);
             setColumn(metadata, 3, "kitchen_status", Types.VARCHAR);
             setColumn(metadata, 4, "created_at", Types.TIMESTAMP);
             setColumn(metadata, 5, "kitchen_updated_at", Types.TIMESTAMP);
-            setColumn(metadata, 6, "notes", Types.VARCHAR);
-            setColumn(metadata, 7, "item_id", Types.VARCHAR);
-            setColumn(metadata, 8, "name_snapshot", Types.VARCHAR);
-            setColumn(metadata, 9, "quantity", Types.INTEGER);
-            setColumn(metadata, 10, "order_source", Types.VARCHAR);
-            setColumn(metadata, 11, "customer_name", Types.VARCHAR);
-            setColumn(metadata, 12, "table_code", Types.VARCHAR);
-            setColumn(metadata, 13, "table_label", Types.VARCHAR);
+            setColumn(metadata, 6, "order_source", Types.VARCHAR);
+            setColumn(metadata, 7, "customer_name", Types.VARCHAR);
+            setColumn(metadata, 8, "table_code", Types.VARCHAR);
+            setColumn(metadata, 9, "table_label", Types.VARCHAR);
+            setColumn(metadata, 10, "notes", Types.VARCHAR);
+            setColumn(metadata, 11, "item_id", Types.VARCHAR);
+            setColumn(metadata, 12, "name_snapshot", Types.VARCHAR);
+            setColumn(metadata, 13, "quantity", Types.INTEGER);
             setColumn(metadata, 14, "customer_note", Types.VARCHAR);
             setColumn(metadata, 15, "addons", Types.VARCHAR);
+            setColumn(metadata, 16, "kitchen_station", Types.VARCHAR);
             result.setMetaData(metadata);
             for (TicketRow row : rows) {
                 result.moveToInsertRow();
@@ -391,19 +410,17 @@ class KitchenServiceTest {
                 result.updateTimestamp(4, Timestamp.from(row.createdAt()));
                 if (row.kitchenUpdatedAt() == null) result.updateNull(5);
                 else result.updateTimestamp(5, Timestamp.from(row.kitchenUpdatedAt()));
-                if (row.notes() == null) result.updateNull(6);
-                else result.updateString(6, row.notes());
-                if (row.itemId() == null) result.updateNull(7);
-                else result.updateString(7, row.itemId());
-                if (row.itemName() == null) result.updateNull(8);
-                else result.updateString(8, row.itemName());
-                result.updateInt(9, row.quantity());
-                putString(result, 10, row.orderSource());
-                putString(result, 11, row.customerName());
-                putString(result, 12, row.tableCode());
-                putString(result, 13, row.tableLabel());
+                putString(result, 6, row.orderSource());
+                putString(result, 7, row.customerName());
+                putString(result, 8, row.tableCode());
+                putString(result, 9, row.tableLabel());
+                putString(result, 10, row.notes());
+                putString(result, 11, row.itemId());
+                putString(result, 12, row.itemName());
+                result.updateInt(13, row.quantity());
                 putString(result, 14, row.customerNote());
                 putString(result, 15, row.addons());
+                putString(result, 16, "ALL");
                 result.insertRow();
             }
             result.moveToCurrentRow();

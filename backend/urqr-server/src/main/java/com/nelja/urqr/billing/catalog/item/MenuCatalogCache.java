@@ -42,7 +42,7 @@ public class MenuCatalogCache {
         List<CatalogProductDto> catalog = items.findPosMenu(hotelId, null).stream()
                 .map(item -> new CatalogProductDto(item.getId(), item.getCategoryId(), item.getName(),
                         item.getPrice(), item.isAvailable(), item.getDiscountPercent(), item.getCgstRate(),
-                        item.getSgstRate(), item.getVatRate()))
+                        item.getSgstRate(), item.getVatRate(), item.getKitchenStation()))
                 .toList();
         try {
             redis.opsForValue().set(key, objectMapper.writeValueAsString(catalog), TTL);

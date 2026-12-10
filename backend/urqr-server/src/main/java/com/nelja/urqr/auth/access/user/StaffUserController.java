@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,6 +40,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional
 @SecurityRequirement(name = "bearerAuth")
 public class StaffUserController {
+    private static final Set<String> KITCHEN_STATIONS = Set.of("ALL", "HOT_KITCHEN", "GRILL", "BEVERAGES", "DESSERTS");
     private final StaffUserRepository users;
     private final RoleRepository roles;
     private final CurrentHotel tenant;
@@ -73,8 +75,10 @@ public class StaffUserController {
 
         StaffUser user;
         try {
-            user = users.saveAndFlush(new StaffUser(ids.nextStaffId(hotelId, role.getName()), hotelId, role.getId(), username,
-                    encoder.encode(request.password())));
+            user = new StaffUser(ids.nextStaffId(hotelId, role.getName()), hotelId, role.getId(), username,
+                    encoder.encode(request.password()));
+            user.setKitchenStation(station(request.kitchenStation(), role.getName()));
+            user = users.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Email is already used by a hotel staff account", exception);
@@ -119,6 +123,11 @@ public class StaffUserController {
         if (request.roleId() != null) {
             user.setRoleId(nextRole.getId());
         }
+        if (request.kitchenStation() != null) {
+            user.setKitchenStation(station(request.kitchenStation(), nextRole.getName()));
+        } else if (!HotelStaffRole.COOK.name().equals(nextRole.getName())) {
+            user.setKitchenStation("ALL");
+        }
         boolean passwordChanged = request.password() != null && !request.password().isBlank();
         if (request.password() != null && !request.password().isBlank()) {
             if (request.password().length() < 12) {
@@ -146,10 +155,11 @@ public class StaffUserController {
         }
 
         String oldStatus = user.getStatus();
-        user.setStatus(request.active() ? "ACTIVE" : "INACTIVE");
+        boolean active = request.isActive();
+        user.setStatus(active ? "ACTIVE" : "SUSPENDED");
         users.save(user);
         authState.invalidateStaffAuthorization(hotelId, user.getId());
-        if (!request.active()) authState.revokeStaffTokens(hotelId, user.getId());
+        if (!active) authState.revokeStaffTokens(hotelId, user.getId());
         audit.record(hotelId, tenant.userId(jwt), "USER_STATUS_CHANGED", "User", id.toString(), oldStatus,
                 user.getStatus());
         return dto(user, role);
@@ -174,15 +184,43 @@ public class StaffUserController {
                         "Role not found in this hotel"));
     }
 
+    private static String station(String requested, String roleName) {
+        String station = requested == null || requested.isBlank()
+                ? "ALL" : requested.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!KITCHEN_STATIONS.contains(station)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station");
+        }
+        if (!HotelStaffRole.COOK.name().equals(roleName) && !"ALL".equals(station)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only cooks can be assigned to a kitchen station");
+        }
+        return station;
+    }
+
     private static UserDto dto(StaffUser user, Role role) {
         return new UserDto(user.getId(), user.getUsername(), user.getStatus(), role.getId(), role.getName(),
-                user.getCreatedAt());
+                user.getKitchenStation(), user.getCreatedAt());
     }
 
     public record CreateUser(@NotBlank @jakarta.validation.constraints.Email @Size(max = 254) String username,
             @NotBlank String password,
-            @NotNull String roleId) { }
-    public record UpdateUser(String roleId, String password) { }
-    public record Status(boolean active) { }
-    public record UserDto(String id, String username, String status, String roleId, String role, Instant createdAt) { }
+            @NotNull String roleId, String kitchenStation) {
+        public CreateUser(String username, String password, String roleId) {
+            this(username, password, roleId, "ALL");
+        }
+    }
+    public record UpdateUser(String roleId, String password, String kitchenStation) {
+        public UpdateUser(String roleId, String password) { this(roleId, password, null); }
+    }
+    public record Status(Boolean active, String status) {
+        public Status(Boolean active) { this(active, null); }
+        public boolean isActive() {
+            if (active != null) return active;
+            if (status != null && "ACTIVE".equalsIgnoreCase(status.trim())) return true;
+            if (status != null && "SUSPENDED".equalsIgnoreCase(status.trim())) return false;
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Provide active or a status of ACTIVE or SUSPENDED");
+        }
+    }
+    public record UserDto(String id, String username, String status, String roleId, String role,
+            String kitchenStation, Instant createdAt) { }
 }

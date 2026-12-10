@@ -59,19 +59,46 @@ public class TableService {
         return response(tables.save(table));
     }
 
+    @Transactional
+    public TableResponse rotateQr(String hotelId, String id) {
+        rls.bindHotel(hotelId);
+        DiningTable table = tables.findByIdAndHotelId(id, hotelId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Table not found"));
+        table.rotateQrToken(UUID.randomUUID().toString());
+        try {
+            return response(tables.saveAndFlush(table));
+        } catch (DataIntegrityViolationException duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Could not rotate table QR token", duplicate);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<QrBatchItem> qrBatch(String hotelId) {
+        rls.bindHotel(hotelId);
+        return tables.findAllByHotelIdOrderByTableCodeAsc(hotelId).stream()
+                .map(table -> new QrBatchItem(table.getTableCode(), table.getLabel(), table.getQrToken(),
+                        customerPath(table)))
+                .toList();
+    }
+
     private static TableResponse response(DiningTable table) {
-        String qrUrl = UriComponentsBuilder.fromPath("/h")
+        String qrUrl = customerPath(table);
+        return new TableResponse(table.getId(), table.getHotelId(), table.getTableCode(), table.getLabel(),
+                table.isActive(), qrUrl, table.getCreatedAt(), table.getUpdatedAt());
+    }
+
+    private static String customerPath(DiningTable table) {
+        return UriComponentsBuilder.fromPath("/h")
                 .pathSegment(table.getHotelId(), "t", table.getTableCode())
                 .queryParam("qr_token", table.getQrToken())
                 .build()
                 .encode(StandardCharsets.UTF_8)
                 .toUriString();
-        return new TableResponse(table.getId(), table.getHotelId(), table.getTableCode(), table.getLabel(),
-                table.isActive(), qrUrl, table.getCreatedAt(), table.getUpdatedAt());
     }
 
     public record CreateTableRequest(String tableCode, String label) { }
 
     public record TableResponse(String id, String hotelCode, String tableCode, String label, boolean active,
             String qrUrl, Instant createdAt, Instant updatedAt) { }
+    public record QrBatchItem(String tableCode, String label, String qrToken, String customerPath) { }
 }

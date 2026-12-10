@@ -60,6 +60,20 @@ public class TableController {
         return service.setActive(currentHotel.hotelId(jwt), id, request.active());
     }
 
+    @PostMapping("/{id}/rotate-qr")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Rotate a dining table QR token")
+    public TableService.TableResponse rotateQr(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+        return service.rotateQr(currentHotel.hotelId(jwt), id);
+    }
+
+    @GetMapping("/qr-batch")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Return printable customer QR paths for all hotel tables")
+    public List<TableService.QrBatchItem> qrBatch(@AuthenticationPrincipal Jwt jwt) {
+        return service.qrBatch(currentHotel.hotelId(jwt));
+    }
+
     public record CreateTableRequest(
             @NotBlank @Size(max = 32) @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_-]*") String tableCode,
             @NotBlank @Size(max = 64) String label) { }

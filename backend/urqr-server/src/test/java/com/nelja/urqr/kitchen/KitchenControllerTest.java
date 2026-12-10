@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 class KitchenControllerTest {
@@ -49,12 +50,20 @@ class KitchenControllerTest {
     @Test
     void listUsesAuthenticatedHotelAndReturnsKitchenTickets() {
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
-        when(kitchen.list(HOTEL_ID)).thenReturn(List.of(ticket));
+        when(kitchen.list(HOTEL_ID, null)).thenReturn(List.of(ticket));
 
-        List<KitchenOrderTicketDto> result = controller.list(jwt);
+        List<KitchenOrderTicketDto> result = controller.list(jwt, null);
 
         assertEquals(List.of(ticket), result);
-        verify(kitchen).list(HOTEL_ID);
+        verify(kitchen).list(HOTEL_ID, null);
+    }
+
+    @Test
+    void listPassesTheRequestedStation() {
+        when(kitchen.list(HOTEL_ID, "BEVERAGES")).thenReturn(List.of());
+
+        assertEquals(List.of(), controller.list(jwt, "BEVERAGES"));
+        verify(kitchen).list(HOTEL_ID, "BEVERAGES");
     }
 
     @Test
@@ -90,11 +99,14 @@ class KitchenControllerTest {
         assertEquals("bearerAuth", KitchenController.class
                 .getAnnotation(SecurityRequirement.class).name());
         assertEquals("hasAnyRole('MANAGER','COOK')", KitchenController.class
-                .getMethod("list", Jwt.class).getAnnotation(PreAuthorize.class).value());
+                .getMethod("list", Jwt.class, String.class).getAnnotation(PreAuthorize.class).value());
         assertEquals("hasRole('COOK')", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
                 .getAnnotation(PreAuthorize.class).value());
-        assertEquals(0, KitchenController.class.getMethod("list", Jwt.class).getAnnotation(GetMapping.class).value().length);
+        assertEquals(0, KitchenController.class.getMethod("list", Jwt.class, String.class)
+                .getAnnotation(GetMapping.class).value().length);
+        assertEquals("station", KitchenController.class.getMethod("list", Jwt.class, String.class)
+                .getParameters()[1].getAnnotation(RequestParam.class).value());
         assertEquals("/{orderId}/status", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
                 .getAnnotation(PatchMapping.class).value()[0]);

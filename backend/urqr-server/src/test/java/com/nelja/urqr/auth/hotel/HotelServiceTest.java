@@ -1,10 +1,14 @@
 package com.nelja.urqr.auth.hotel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
+import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
+import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.Map;
@@ -51,5 +55,24 @@ class HotelServiceTest {
         HotelResponse response = service.getCurrentHotel("HTLGRA0001");
 
         assertEquals("custom@upi", response.upiId());
+    }
+
+    @Test
+    void managerSettingsAreStoredInHotelReceiptDetails() {
+        HotelRepository repo = mock(HotelRepository.class);
+        Hotel hotel = Hotel.create("HTLGRA0002", "Grand Horizon Two", "INR", "Asia/Kolkata",
+                LocalTime.of(4, 0), Map.of());
+        when(repo.findByIdAndStatus("HTLGRA0002", "ACTIVE")).thenReturn(Optional.of(hotel));
+
+        HotelService service = new HotelService(repo);
+        HotelSettings updated = service.updateSettings("HTLGRA0002", new HotelSettingsPatch(
+                new BigDecimal("2.50"), new BigDecimal("2.50"), BigDecimal.ZERO,
+                "Grand Horizon", "Visit again", true, false));
+
+        assertEquals(new BigDecimal("2.50"), updated.cgstRate());
+        assertEquals("Grand Horizon", updated.receiptHeader());
+        assertTrue(updated.selfCheckoutEnabled());
+        assertEquals(false, updated.payAtCounterEnabled());
+        assertEquals(updated, service.getSettings("HTLGRA0002"));
     }
 }

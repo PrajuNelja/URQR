@@ -80,6 +80,33 @@ class TableServiceTest {
         assertFalse(result.active());
     }
 
+    @Test
+    void rotatesTheQrTokenForTheCurrentHotelsTable() {
+        DiningTable table = table("T01", "Table 01", true);
+        when(tables.findByIdAndHotelId("table-id", HOTEL_ID)).thenReturn(Optional.of(table));
+        when(tables.saveAndFlush(table)).thenReturn(table);
+
+        TableService.TableResponse result = service.rotateQr(HOTEL_ID, "table-id");
+
+        verify(rls).bindHotel(HOTEL_ID);
+        assertFalse(result.qrUrl().endsWith("qr_token=qr-token"));
+        assertTrue(result.qrUrl().contains("qr_token=" + table.getQrToken()));
+    }
+
+    @Test
+    void qrBatchReturnsCustomerPathsAndTokensForTheCurrentHotel() {
+        DiningTable table = table("T01", "Table 01", true);
+        when(tables.findAllByHotelIdOrderByTableCodeAsc(HOTEL_ID)).thenReturn(List.of(table));
+
+        List<TableService.QrBatchItem> result = service.qrBatch(HOTEL_ID);
+
+        verify(rls).bindHotel(HOTEL_ID);
+        assertEquals(1, result.size());
+        assertEquals("T01", result.getFirst().tableCode());
+        assertEquals("qr-token", result.getFirst().qrToken());
+        assertEquals("/h/" + HOTEL_ID + "/t/T01?qr_token=qr-token", result.getFirst().customerPath());
+    }
+
     private static DiningTable table(String code, String label, boolean active) {
         DiningTable table = new DiningTable("table-id", HOTEL_ID, code, label, "qr-token");
         table.setActive(active);

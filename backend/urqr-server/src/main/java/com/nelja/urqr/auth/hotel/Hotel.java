@@ -75,6 +75,10 @@ public class Hotel {
     }
     public void setStatus(String status) { this.status = status; }
 
+    public void updateReceiptSettings(Map<String, Object> receiptSettings) {
+        this.receiptDetails = receiptSettings == null ? new HashMap<>() : new HashMap<>(receiptSettings);
+    }
+
     private static String requireText(String value, String field) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(field + " is required");
         return value.trim();

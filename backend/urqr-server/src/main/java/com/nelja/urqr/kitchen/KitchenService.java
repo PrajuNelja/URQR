@@ -26,9 +26,10 @@ public class KitchenService {
             SELECT o.id, o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
                    o.order_source, o.customer_name, t.table_code, t.label AS table_label,
                    NULL::text AS notes, i.id AS item_id, i.name_snapshot, i.quantity,
-                   i.customer_note, i.addons::text AS addons
+                   i.customer_note, i.addons::text AS addons, m.kitchen_station
               FROM pos_order o
               LEFT JOIN order_item i ON i.hotel_id = o.hotel_id AND i.order_id = o.id
+              LEFT JOIN menu_item m ON m.hotel_id = i.hotel_id AND m.id = i.menu_item_id
               LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
              WHERE o.hotel_id = ? AND o.status <> 'CANCELLED'
             """;
@@ -45,7 +46,13 @@ public class KitchenService {
 
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> list(String hotelId) {
-        return tickets(hotelId, null);
+        return list(hotelId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation) {
+        String station = normalizeStation(requestedStation);
+        return tickets(hotelId, null, station);
     }
 
     @Transactional
@@ -100,19 +107,33 @@ public class KitchenService {
                     "updatedAt", changedAt.toString()));
         }
 
-        return tickets(hotelId, orderId).stream().findFirst()
+        return tickets(hotelId, orderId, null).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found"));
     }
 
-    private List<KitchenOrderTicketDto> tickets(String hotelId, String orderId) {
+    private List<KitchenOrderTicketDto> tickets(String hotelId, String orderId, String station) {
         String filter = orderId == null
                 ? " AND o.kitchen_status <> 'SERVED'"
                 : " AND o.id = ?";
-        String sql = TICKET_SELECT + filter + " ORDER BY o.created_at, o.id, i.id";
+        String stationFilter = station == null || "ALL".equals(station)
+                ? ""
+                : " AND (m.kitchen_station = ? OR m.kitchen_station = 'ALL')";
+        String sql = TICKET_SELECT + filter + stationFilter + " ORDER BY o.created_at, o.id, i.id";
         return jdbc.query(sql, statement -> {
             statement.setString(1, hotelId);
-            if (orderId != null) statement.setString(2, orderId);
+            int parameter = 2;
+            if (orderId != null) statement.setString(parameter++, orderId);
+            if (!stationFilter.isEmpty()) statement.setString(parameter, station);
         }, this::collectTickets);
+    }
+
+    private static String normalizeStation(String requestedStation) {
+        if (requestedStation == null || requestedStation.isBlank()) return null;
+        String station = requestedStation.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!List.of("ALL", "HOT_KITCHEN", "GRILL", "BEVERAGES", "DESSERTS").contains(station)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station");
+        }
+        return station;
     }
 
     private List<KitchenOrderTicketDto> collectTickets(ResultSet rs) throws SQLException {

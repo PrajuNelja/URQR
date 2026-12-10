@@ -52,9 +52,8 @@ public class RoleController {
                     "Managers can create CASHIER, COOK or WAITER roles; MANAGER is provisioned with the hotel");
         }
         String hotelId = tenant.hotelId(jwt);
-        if (roles.existsByHotelIdAndName(hotelId, name)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Role already exists in this hotel");
-        }
+        Role existing = roles.findByHotelIdAndName(hotelId, name).orElse(null);
+        if (existing != null) return dto(existing);
         Role role;
         try {
             role = roles.save(new Role(ids.nextRoleId(hotelId, name), hotelId, name));

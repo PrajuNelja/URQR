@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +12,7 @@ import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.auth.security.CurrentHotel;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,6 +81,22 @@ class RoleControllerTest {
         assertEquals(roleId, result.id());
         assertEquals("COOK", result.name());
         verify(audit).record(HOTEL_ID, USER_ID, "ROLE_CREATED", "Role", roleId, null, "COOK");
+    }
+
+    @Test
+    void createReturnsAnAlreadyProvisionedRoleWithoutDuplicatingIt() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        Role existing = mock(Role.class);
+        when(existing.getId()).thenReturn("CKRTES01");
+        when(existing.getName()).thenReturn("COOK");
+        when(roles.findByHotelIdAndName(HOTEL_ID, "COOK")).thenReturn(Optional.of(existing));
+
+        RoleController.RoleDto result = controller.create(jwt, new RoleController.RoleRequest(" cook "));
+
+        assertEquals("CKRTES01", result.id());
+        assertEquals("COOK", result.name());
+        verify(roles, never()).save(any(Role.class));
+        verify(audit, never()).record(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

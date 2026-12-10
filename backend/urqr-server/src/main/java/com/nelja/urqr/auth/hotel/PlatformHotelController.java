@@ -9,19 +9,26 @@ import com.nelja.urqr.auth.hotel.dto.CreateHotelRequest;
 import com.nelja.urqr.auth.hotel.dto.CreateHotelResponse;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.HotelStatusRequest;
+import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSummary;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.RedisAuthStateService;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,18 +36,22 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Hotel provisioning is restricted to the separately authenticated platform administrator. */
+/** Hotel provisioning and overview are restricted to the platform administrator. */
 @RestController
 @RequestMapping("/api/v1/platform/hotels")
 @PreAuthorize("hasRole('PLATFORM_ADMIN')")
 @SecurityRequirement(name = "bearerAuth")
 public class PlatformHotelController {
+
+    private static final List<String> DEFAULT_ROLES = List.of("MANAGER", "CASHIER", "COOK");
+
     private final HotelRepository hotels;
     private final RoleRepository roles;
     private final StaffUserRepository users;
@@ -48,12 +59,12 @@ public class PlatformHotelController {
     private final AuditService audit;
     private final RedisAuthStateService authState;
     private final HotelRlsContext rlsContext;
-    private final HotelIdGenerator hotelIdGenerator;
     private final BusinessIdGenerator businessIds;
+    private final JdbcTemplate jdbc;
 
     public PlatformHotelController(HotelRepository hotels, RoleRepository roles, StaffUserRepository users,
             PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState,
-            HotelRlsContext rlsContext, HotelIdGenerator hotelIdGenerator, BusinessIdGenerator businessIds) {
+            HotelRlsContext rlsContext, BusinessIdGenerator businessIds, JdbcTemplate jdbc) {
         this.hotels = hotels;
         this.roles = roles;
         this.users = users;
@@ -61,58 +72,111 @@ public class PlatformHotelController {
         this.audit = audit;
         this.authState = authState;
         this.rlsContext = rlsContext;
-        this.hotelIdGenerator = hotelIdGenerator;
         this.businessIds = businessIds;
+        this.jdbc = jdbc;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
-    @Operation(summary = "Create a hotel and its first Manager account")
+    @Operation(summary = "Atomically onboard a hotel and its default staff roles")
     public CreateHotelResponse create(@Valid @RequestBody CreateHotelRequest request) {
         rlsContext.allowPlatformAdministration();
-        String managerUsername = request.managerUsername().trim().toLowerCase(java.util.Locale.ROOT);
-        if (users.existsByUsernameIgnoreCase(managerUsername)) {
+        String hotelId = request.code().trim().toUpperCase(Locale.ROOT);
+        String username = request.managerUsername().trim().toLowerCase(Locale.ROOT);
+        if (hotels.existsById(hotelId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A hotel with this code already exists");
+        }
+        if (users.existsByUsernameIgnoreCase(username)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This email is already assigned to a staff login");
         }
-
-        String hotelId;
-        try {
-            hotelId = hotelIdGenerator.nextId(request.hotelName(), request.countryCode(), request.stateCode());
-        } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
+        if (request.managerPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Password must be at most 72 UTF-8 bytes for BCrypt");
         }
-        Hotel hotel = hotels.save(Hotel.create(hotelId, request.hotelName(), request.currency(), request.timezone(),
-                request.dayCutoff(), request.receiptDetails()));
-        Role manager = roles.save(new Role(businessIds.nextRoleId(hotel.getId(), "MANAGER"), hotel.getId(), "MANAGER"));
-        roles.save(new Role(businessIds.nextRoleId(hotel.getId(), "CASHIER"), hotel.getId(), "CASHIER"));
-        StaffUser managerUser;
+
         try {
-            managerUser = users.saveAndFlush(new StaffUser(businessIds.nextStaffId(hotel.getId(), "MANAGER"), hotel.getId(), manager.getId(),
-                    managerUsername, encoder.encode(request.managerPassword())));
+            Hotel hotel = hotels.saveAndFlush(Hotel.create(hotelId, request.name(), request.currency(),
+                    request.timezone(), LocalTime.of(4, 0), Map.of()));
+
+            Map<String, Role> roleByName = new LinkedHashMap<>();
+            for (String roleName : DEFAULT_ROLES) {
+                Role role = new Role(businessIds.nextRoleId(hotelId, roleName), hotelId, roleName);
+                roleByName.put(roleName, role);
+            }
+            roles.saveAllAndFlush(roleByName.values());
+
+            StaffUser manager = users.saveAndFlush(new StaffUser(
+                    businessIds.nextStaffId(hotelId, "MANAGER"), hotelId, roleByName.get("MANAGER").getId(),
+                    username, encoder.encode(request.managerPassword())));
+            Map<String, String> roleIds = new LinkedHashMap<>();
+            roleByName.forEach((name, role) -> roleIds.put(name, role.getId()));
+
+            audit.recordSystem(hotelId, "PLATFORM_HOTEL_ONBOARDED", "Hotel", hotelId,
+                    "name=" + hotel.getName() + ";manager=" + username);
+            return new CreateHotelResponse(hotelId, manager.getId(), Map.copyOf(roleIds));
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "This email is already assigned to a staff login", exception);
+                    "Hotel code or manager username already exists", exception);
+        } catch (IllegalArgumentException | java.time.DateTimeException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid hotel configuration", exception);
         }
-        audit.recordSystem(hotel.getId(), "HOTEL_PROVISIONED", "Hotel", hotel.getId(),
-                "Platform administrator provisioned hotel and initial Manager");
-        return new CreateHotelResponse(hotel.getId(), managerUser.getId(), managerUser.getUsername());
     }
 
     @GetMapping
-    @Operation(summary = "List provisioned hotels")
-    public Page<HotelResponse> list(@PageableDefault(size = 20) Pageable pageable) {
-        int page = Math.max(0, pageable.getPageNumber());
-        int size = Math.max(1, Math.min(pageable.getPageSize(), 100));
-        Pageable bounded = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        return hotels.findAll(bounded).map(HotelResponse::from);
+    @Transactional(readOnly = true)
+    @Operation(summary = "Search hotels with table and today's order counts")
+    public Page<HotelSummary> list(@RequestParam(required = false) String search,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        rlsContext.allowPlatformAdministration();
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
+        String normalizedStatus = status == null || status.isBlank() ? null : status.trim().toUpperCase(Locale.ROOT);
+        if (normalizedStatus != null && !List.of("ACTIVE", "INACTIVE").contains(normalizedStatus)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported hotel status filter");
+        }
+        int boundedPage = Math.max(page, 0);
+        int boundedSize = Math.max(1, Math.min(size, 100));
+        PageRequest pageable = PageRequest.of(boundedPage, boundedSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<Hotel> result = hotels.searchHotels(normalizedSearch, normalizedStatus, pageable);
+        List<Hotel> records = result.getContent();
+        if (records.isEmpty()) return new PageImpl<>(List.of(), pageable, result.getTotalElements());
+
+        String placeholders = String.join(",", java.util.Collections.nCopies(records.size(), "?"));
+        Object[] hotelIds = records.stream().map(Hotel::getId).toArray();
+        String countsSql = """
+                SELECT h.id,
+                       (SELECT count(*) FROM dining_table t
+                         WHERE t.hotel_id = h.id AND t.active) AS active_table_count,
+                       (SELECT count(*) FROM pos_order o
+                         WHERE o.hotel_id = h.id
+                           AND o.created_at >= (date_trunc('day', now() AT TIME ZONE h.timezone) AT TIME ZONE h.timezone)
+                           AND o.created_at < ((date_trunc('day', now() AT TIME ZONE h.timezone) + interval '1 day') AT TIME ZONE h.timezone))
+                           AS today_order_count
+                  FROM hotel h
+                 WHERE h.id IN (%s)
+                """.formatted(placeholders);
+        Map<String, Counts> counts = new LinkedHashMap<>();
+        jdbc.query(countsSql, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+            counts.put(rs.getString("id"),
+                    new Counts(rs.getLong("active_table_count"), rs.getLong("today_order_count")));
+        }, hotelIds);
+
+        List<HotelSummary> content = records.stream().map(hotel -> {
+            Counts hotelCounts = counts.getOrDefault(hotel.getId(), new Counts(0, 0));
+            return new HotelSummary(hotel.getId(), hotel.getName(), hotel.getCurrencyCode(), hotel.getTimezone(),
+                    hotel.getStatus(), hotel.getCreatedAt(), hotelCounts.activeTables(), hotelCounts.todayOrders());
+        }).toList();
+        return new PageImpl<>(content, pageable, result.getTotalElements());
     }
 
     @PatchMapping("/{hotelId}/status")
     @Transactional
     @Operation(summary = "Activate or deactivate a hotel")
     public HotelResponse status(@PathVariable String hotelId, @Valid @RequestBody HotelStatusRequest request) {
+        rlsContext.allowPlatformAdministration();
         Hotel hotel = hotels.findById(hotelId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found"));
         String previousStatus = hotel.getStatus();
@@ -124,4 +188,6 @@ public class PlatformHotelController {
                 previousStatus + " -> " + hotel.getStatus());
         return HotelResponse.from(hotel);
     }
+
+    private record Counts(long activeTables, long todayOrders) { }
 }

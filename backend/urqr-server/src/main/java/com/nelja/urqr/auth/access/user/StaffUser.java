@@ -41,6 +41,9 @@ public class StaffUser {
     @Column(nullable=false, length=20)
     private String status = "ACTIVE";
 
+    @Column(name = "kitchen_station", nullable = false, length = 32)
+    private String kitchenStation = "ALL";
+
     @Column(name="created_at", nullable=false, updatable=false)
     private Instant createdAt;
 
@@ -58,8 +61,10 @@ public class StaffUser {
     public String getRoleId() { return roleId; }
     public boolean isActive() { return "ACTIVE".equals(status); }
     public String getStatus() { return status; }
+    public String getKitchenStation() { return kitchenStation; }
     public Instant getCreatedAt(){return createdAt;}
     public void setStatus(String status){this.status=status;}
+    public void setKitchenStation(String kitchenStation){this.kitchenStation=kitchenStation;}
     public void setRoleId(String roleId){this.roleId=roleId;}
     public void setPasswordHash(String passwordHash){this.passwordHash=passwordHash;}
 }
