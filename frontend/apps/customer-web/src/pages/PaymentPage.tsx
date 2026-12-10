@@ -4,7 +4,6 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
   ExternalLink,
   Loader2,
   Lock,
@@ -28,7 +27,6 @@ import {
 } from "../components/PaymentMethodSelector";
 import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
-  confirmPublicPayment,
   createIdempotencyKey,
   createPublicPaymentIntent,
   fetchPublicOrder,
@@ -144,45 +142,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     },
   });
 
-  const confirmIdempotencyKeysRef = useRef<
-    Partial<Record<CustomerPaymentMethod, string>>
-  >({});
-
-  const confirmMutation = useMutation({
-    mutationFn: async (params: {
-      method: CustomerPaymentMethod;
-      intentId?: string;
-    }) => {
-      const existingKey = confirmIdempotencyKeysRef.current[params.method];
-      const idemKey = existingKey ?? createIdempotencyKey();
-      confirmIdempotencyKeysRef.current[params.method] = idemKey;
-      return confirmPublicPayment(
-        orderId,
-        trackingToken,
-        {
-          method: params.method,
-          ...(params.intentId ? { intentId: params.intentId } : {}),
-        },
-        idemKey,
-      );
-    },
-    onSuccess: (settled) => {
-      setPaymentSelection(
-        (settled.paymentMethod?.toUpperCase() as CustomerPaymentMethod) ||
-          method,
-      );
-      markOrderSettled(orderId);
-      void queryClient.invalidateQueries({
-        queryKey: customerQueryKeys.order(orderId, trackingToken),
-      });
-      void navigate({
-        to: "/order/$orderId/confirmed",
-        params: { orderId },
-        ...(trackingToken ? { search: { token: trackingToken } } : {}),
-      });
-    },
-  });
-
   useEffect(() => {
     if (isOrderSettledPaid(order)) {
       const serverMode = order?.paymentMethod ?? order?.paymentMode;
@@ -220,19 +179,22 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     method !== "CASH" &&
     paymentIntent?.method === method;
 
-  const isPaymentBusy = intentMutation.isPending || confirmMutation.isPending;
+  const isPaymentBusy = intentMutation.isPending;
+  const checkoutLinkHref =
+    paymentIntent?.upiUri ??
+    paymentIntent?.upiUrl ??
+    paymentIntent?.paymentUrl ??
+    null;
 
-  const ctaLabel = confirmMutation.isPending
-    ? "Completing Payment..."
-    : intentMutation.isPending
-      ? "Starting Payment..."
-      : method === "CASH"
-        ? "Pay with Cash"
-        : isIntentOpenForMethod
-          ? "Check Payment Status"
-          : method === "UPI"
-            ? "Pay via UPI"
-            : "Pay via Card";
+  const ctaLabel = intentMutation.isPending
+    ? "Starting Payment..."
+    : method === "CASH"
+      ? "Pay at Counter (Cash)"
+      : isIntentOpenForMethod
+        ? "Check Payment Status"
+        : method === "UPI"
+          ? "Pay via UPI"
+          : "Pay via Card";
 
   const CtaIcon =
     method === "CASH"
@@ -246,7 +208,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const handleSelectMethod = (nextMethod: CustomerPaymentMethod) => {
     setMethod(nextMethod);
     intentMutation.reset();
-    confirmMutation.reset();
     if (
       nextMethod === "CASH" ||
       (paymentIntent && paymentIntent.method !== nextMethod)
@@ -258,7 +219,12 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const handleConfirm = () => {
     if (isPaymentBusy) return;
     if (method === "CASH") {
-      confirmMutation.mutate({ method: "CASH" });
+      setPaymentSelection("CASH");
+      void navigate({
+        to: "/order/$orderId/confirmed",
+        params: { orderId },
+        ...(trackingToken ? { search: { token: trackingToken } } : {}),
+      });
       return;
     }
     if (isIntentOpenForMethod) {
@@ -470,40 +436,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               </div>
             ) : null}
 
-            {confirmMutation.isError ? (
-              <div
-                role="alert"
-                data-testid="payment-confirm-error"
-                className="flex items-start justify-between gap-2 rounded-[12px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-3 py-2.5 text-xs text-[var(--urqr-error)]"
-              >
-                <div className="flex items-start gap-2">
-                  <AlertCircle
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {isCustomerApiError(confirmMutation.error)
-                      ? confirmMutation.error.message
-                      : "Could not complete payment. Please try again."}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    confirmMutation.mutate({
-                      method,
-                      ...(paymentIntent?.method === method
-                        ? { intentId: paymentIntent.intentId }
-                        : {}),
-                    });
-                  }}
-                  className="shrink-0 cursor-pointer font-semibold underline"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : null}
-
             {paymentIntent ? (
               <div
                 data-testid="payment-intent-panel"
@@ -524,42 +456,32 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   <strong className="inline-flex items-center rounded-[6px] border border-[var(--urqr-success-border)] bg-[var(--urqr-surface)] px-2 py-0.5 font-[var(--urqr-font-mono)] font-bold text-[var(--urqr-primary-active)]">
                     {formatINR(paymentIntent.amountPaise)}
                   </strong>
-                  <span>· Tap below to complete payment.</span>
+                  <span>· Complete payment via gateway; this screen updates once confirmed.</span>
                 </div>
-                {paymentIntent.upiUri ? (
+                {checkoutLinkHref ? (
                   <a
-                    href={paymentIntent.upiUri}
+                    href={checkoutLinkHref}
+                    target={checkoutLinkHref.startsWith("http") ? "_blank" : undefined}
+                    rel={checkoutLinkHref.startsWith("http") ? "noopener noreferrer" : undefined}
                     data-testid="upi-deeplink-anchor"
                     className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2 text-xs font-semibold text-[var(--urqr-on-primary)] transition hover:bg-[var(--urqr-primary-active)]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Open UPI App</span>
+                    <span>
+                      {paymentIntent.method === "UPI"
+                        ? "Open UPI App"
+                        : "Open Payment Checkout"}
+                    </span>
                   </a>
                 ) : null}
                 <button
                   type="button"
-                  data-testid="proceed-confirmed-btn"
-                  disabled={confirmMutation.isPending}
-                  onClick={() => {
-                    confirmMutation.mutate({
-                      method: paymentIntent.method,
-                      intentId: paymentIntent.intentId,
-                    });
-                  }}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)] disabled:cursor-not-allowed disabled:opacity-70"
+                  data-testid="check-payment-status-btn"
+                  onClick={() => void refetch()}
+                  className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
                 >
-                  {confirmMutation.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--urqr-primary)]" aria-hidden="true" />
-                  ) : (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[var(--urqr-primary)]" aria-hidden="true" />
-                  )}
-                  <span>
-                    {confirmMutation.isPending
-                      ? "Completing Payment..."
-                      : paymentIntent.method === "UPI"
-                        ? "Complete UPI Payment"
-                        : "Complete Card Payment"}
-                  </span>
+                  <RefreshCw className="h-3.5 w-3.5 text-[var(--urqr-primary)]" aria-hidden="true" />
+                  <span>Check Payment Status</span>
                 </button>
               </div>
             ) : null}
