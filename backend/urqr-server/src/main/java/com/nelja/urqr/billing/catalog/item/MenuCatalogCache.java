@@ -6,6 +6,9 @@ import com.nelja.urqr.billing.catalog.dto.CatalogProductDto;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -21,11 +24,20 @@ public class MenuCatalogCache {
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
     private final MenuItemRepository items;
+    private final CacheManager springCacheManager;
 
-    public MenuCatalogCache(StringRedisTemplate redis, ObjectMapper objectMapper, MenuItemRepository items) {
+    @Autowired
+    public MenuCatalogCache(StringRedisTemplate redis, ObjectMapper objectMapper, MenuItemRepository items,
+            CacheManager springCacheManager) {
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.items = items;
+        this.springCacheManager = springCacheManager;
+    }
+
+    /** Constructor retained for focused cache unit tests. */
+    public MenuCatalogCache(StringRedisTemplate redis, ObjectMapper objectMapper, MenuItemRepository items) {
+        this(redis, objectMapper, items, null);
     }
 
     public List<CatalogProductDto> get(String hotelId) {
@@ -56,11 +68,18 @@ public class MenuCatalogCache {
         String key = key(hotelId);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() { redis.delete(key); }
+                @Override public void afterCommit() { evict(key, hotelId); }
             });
         } else {
-            redis.delete(key);
+            evict(key, hotelId);
+        }
+    }
+
+    private void evict(String catalogKey, String hotelId) {
+        redis.delete(catalogKey);
+        if (springCacheManager != null) {
+            Cache publicMenu = springCacheManager.getCache("publicMenu");
+            if (publicMenu != null) publicMenu.evict(hotelId);
         }
     }
 

@@ -347,15 +347,20 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals("INR", upiIntent.path("currency").asText());
         assertEquals("UPI", upiIntent.path("method").asText());
         assertEquals(10500, upiIntent.path("amountPaise").asLong());
+        assertTrue(upiIntent.path("upiUrl").asText().startsWith("https://"));
+        assertTrue(upiIntent.path("providerTransactionId").asText().startsWith("test_"));
         createPaymentIntent(base, upiOrderId, upiTrackingToken, "CARD", idempotencyKey, 409);
 
         String upiProviderPaymentId = "upi-provider-" + UUID.randomUUID();
         String upiCaptureBody = objectMapper.writeValueAsString(Map.of(
-                "event", "CAPTURED",
-                "intentId", upiIntent.path("intentId").asText(),
-                "orderId", upiOrderId,
-                "providerPaymentId", upiProviderPaymentId,
-                "amountPaise", upiIntent.path("amountPaise").asLong()));
+                "event", "payment.captured",
+                "payload", Map.of("payment", Map.of("entity", Map.of(
+                        "id", upiProviderPaymentId,
+                        "amount", upiIntent.path("amountPaise").asLong(),
+                        "method", "upi",
+                        "payment_link_id", upiIntent.path("providerTransactionId").asText(),
+                        "notes", Map.of("urqr_intent_id", upiIntent.path("intentId").asText(),
+                                "urqr_order_id", upiOrderId))))));
         assertEquals(401, postPaymentWebhook(base, upiCaptureBody, null).statusCode());
         assertEquals(403, postPaymentWebhook(base, upiCaptureBody, "0".repeat(64)).statusCode());
         String upiSignature = "sha256=" + signWebhook(upiCaptureBody);
@@ -395,6 +400,48 @@ class PaymentSwaggerHttpEndToEndTest {
         JsonNode platformFeedback = getJson(base, "/api/v1/reports/feedback", platformToken);
         assertTrue(platformFeedback.path("allHotels").asBoolean());
         assertEquals(1, platformFeedback.path("totalFeedback").asInt());
+
+        String refundBody = objectMapper.writeValueAsString(Map.of(
+                "event", "refund.processed",
+                "payload", Map.of("refund", Map.of("entity", Map.of(
+                        "id", "rfnd-" + UUID.randomUUID(),
+                        "payment_id", upiProviderPaymentId,
+                        "amount", upiIntent.path("amountPaise").asLong())))));
+        String refundSignature = signWebhook(refundBody);
+        HttpResponse<String> refund = postPaymentWebhook(base, refundBody, refundSignature);
+        assertEquals(200, refund.statusCode(), refund.body());
+        assertEquals("REFUNDED", objectMapper.readTree(refund.body()).path("status").asText());
+        HttpResponse<String> duplicateRefund = postPaymentWebhook(base, refundBody, refundSignature);
+        assertEquals(200, duplicateRefund.statusCode(), duplicateRefund.body());
+        assertTrue(objectMapper.readTree(duplicateRefund.body()).path("duplicate").asBoolean());
+
+        JsonNode failedQrOrder = postJson(base, qrOrdersPath, null, Map.of(
+                "customerName", "Failed Payment Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String failedOrderId = failedQrOrder.path("orderId").asText();
+        JsonNode failedIntent = createPaymentIntent(base, failedOrderId,
+                failedQrOrder.path("trackingToken").asText(), "UPI",
+                "failed-intent-" + UUID.randomUUID(), 200);
+        String failedPaymentBody = objectMapper.writeValueAsString(Map.of(
+                "event", "payment.failed",
+                "payload", Map.of("payment", Map.of("entity", Map.of(
+                        "id", "pay-failed-" + UUID.randomUUID(),
+                        "amount", failedIntent.path("amountPaise").asLong(),
+                        "method", "upi",
+                        "payment_link_id", failedIntent.path("providerTransactionId").asText(),
+                        "notes", Map.of("urqr_intent_id", failedIntent.path("intentId").asText(),
+                                "urqr_order_id", failedOrderId))))));
+        String failedSignature = signWebhook(failedPaymentBody);
+        HttpResponse<String> failedPayment = postPaymentWebhook(base, failedPaymentBody, failedSignature);
+        assertEquals(200, failedPayment.statusCode(), failedPayment.body());
+        assertEquals("PAYMENT_FAILED", objectMapper.readTree(failedPayment.body()).path("status").asText());
+        HttpResponse<String> duplicateFailedPayment = postPaymentWebhook(base, failedPaymentBody, failedSignature);
+        assertEquals(200, duplicateFailedPayment.statusCode(), duplicateFailedPayment.body());
+        assertTrue(objectMapper.readTree(duplicateFailedPayment.body()).path("duplicate").asBoolean());
+        JsonNode unpaidGuestOrder = getJson(base,
+                "/api/v1/public/orders/" + failedOrderId + "?token="
+                        + failedQrOrder.path("trackingToken").asText(), null);
+        assertEquals("UNPAID", unpaidGuestOrder.path("paymentStatus").asText());
 
         JsonNode cardQrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "Card Guest",
@@ -449,7 +496,7 @@ class PaymentSwaggerHttpEndToEndTest {
     private HttpResponse<String> postPaymentWebhook(URI base, String body, String signature) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve("/api/v1/webhooks/payments"))
                 .header("Content-Type", "application/json");
-        if (signature != null) request.header("X-Webhook-Signature", signature);
+        if (signature != null) request.header("X-Razorpay-Signature", signature);
         return http.send(request.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build(),
                 HttpResponse.BodyHandlers.ofString());
     }

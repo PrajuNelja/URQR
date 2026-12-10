@@ -31,6 +31,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,43 +51,34 @@ public class CustomerPublicApiService {
     private final BusinessIdGenerator ids;
     private final PublicTableTokenService tokens;
     private final ObjectMapper objectMapper;
+    private final PublicMenuCacheService publicMenus;
 
+    @Autowired
     public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
-            BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper) {
+            BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper,
+            PublicMenuCacheService publicMenus) {
         this.jdbc = jdbc;
         this.hotels = hotels;
         this.rls = rls;
         this.ids = ids;
         this.tokens = tokens;
         this.objectMapper = objectMapper;
+        this.publicMenus = publicMenus;
+    }
+
+    /** Constructor retained for focused service tests that do not start Spring caching. */
+    public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
+            BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper) {
+        this(jdbc, hotels, rls, ids, tokens, objectMapper,
+                new PublicMenuCacheService(jdbc, hotels, rls));
     }
 
     @Transactional(readOnly = true)
     public MenuResponse menu(String hotelCode, String tableCode, String qrToken) {
         PublicTableTokenService.ResolvedTable table = tokens.resolveTable(hotelCode, tableCode, qrToken);
-        Hotel hotel = activeHotel(table.hotelId());
-        rls.bindHotel(hotel.getId());
-        List<MenuCategory> categories = jdbc.query("""
-                SELECT id, name FROM menu_category
-                 WHERE hotel_id = ? AND active = TRUE
-                 ORDER BY name, id
-                """, (rs, row) -> new MenuCategory(rs.getString("id"), rs.getString("name")), hotel.getId());
-        List<MenuItem> items = jdbc.query("""
-                SELECT i.id, i.category_id, i.name, i.price, i.available, i.is_vegetarian, i.description,
-                       i.cgst_rate, i.sgst_rate
-                  FROM menu_item i
-                  JOIN menu_category c ON c.hotel_id = i.hotel_id AND c.id = i.category_id
-                 WHERE i.hotel_id = ? AND i.active = TRUE AND c.active = TRUE
-                 ORDER BY c.name, i.name, i.id
-                """, (rs, row) -> new MenuItem(rs.getString("id"), rs.getString("category_id"),
-                rs.getString("name"), rs.getBigDecimal("price"), rs.getBoolean("available"),
-                rs.getBoolean("is_vegetarian"), rs.getString("description"),
-                rs.getBigDecimal("cgst_rate"), rs.getBigDecimal("sgst_rate")), hotel.getId());
-        return new MenuResponse(hotel.getName(), hotel.getId(), table.tableCode(), table.tableLabel(),
-                categories.stream().map(row -> new CategoryResponse(row.id(), row.name())).toList(),
-                items.stream().map(row -> new MenuItemResponse(row.id(), row.categoryId(), row.name(),
-                        toPaise(row.price()), row.cgstRate(), row.sgstRate(), row.available(), row.vegetarian(),
-                        row.description())).toList());
+        PublicMenuCacheService.MenuSnapshot menu = publicMenus.forHotel(table.hotelId());
+        return new MenuResponse(menu.hotelName(), table.hotelId(), table.tableCode(), table.tableLabel(),
+                menu.categories(), menu.items());
     }
 
     @Transactional
@@ -426,10 +418,11 @@ public class CustomerPublicApiService {
             Instant createdAt, Instant updatedAt, String tableCode, String tableLabel) { }
 
     public record MenuResponse(String hotelName, String hotelCode, String tableCode, String tableLabel,
-            List<CategoryResponse> categories, List<MenuItemResponse> items) { }
-    public record CategoryResponse(String id, String name) { }
+            List<CategoryResponse> categories, List<MenuItemResponse> items) implements java.io.Serializable { }
+    public record CategoryResponse(String id, String name) implements java.io.Serializable { }
     public record MenuItemResponse(String id, String categoryId, String name, long pricePaise,
-            BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description) { }
+            BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description)
+            implements java.io.Serializable { }
     public record CreateOrderRequest(
             @NotEmpty @Size(max = 100) List<@NotNull @Valid OrderLineRequest> items,
             @Size(max = 120) String customerName,

@@ -15,10 +15,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -35,8 +35,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class CustomerPaymentService {
 
     private static final Logger LOG = LoggerFactory.getLogger(CustomerPaymentService.class);
-    private static final String INTENT_KEY_PREFIX = "urqr:customer-payment:intent:v1:";
-    private static final String IDEMPOTENCY_KEY_PREFIX = "urqr:customer-payment:idempotency:v1:";
+    private static final String INTENT_KEY_PREFIX = "urqr:customer-payment:intent:v2:";
+    private static final String IDEMPOTENCY_KEY_PREFIX = "urqr:customer-payment:idempotency:v2:";
+    private static final String PROVIDER_KEY_PREFIX = "urqr:customer-payment:provider:v2:";
     private static final DefaultRedisScript<String> STORE_INTENT_SCRIPT = storeIntentScript();
 
     private final PublicTableTokenService tokens;
@@ -46,11 +47,12 @@ public class CustomerPaymentService {
     private final ObjectMapper objectMapper;
     private final GuestPaymentSettlement paymentSettlement;
     private final HotelRepository hotels;
+    private final PaymentGatewayClient paymentGateway;
     private final Duration intentTtl;
 
     public CustomerPaymentService(PublicTableTokenService tokens, HotelRlsContext rls, JdbcTemplate jdbc,
             StringRedisTemplate redis, ObjectMapper objectMapper, GuestPaymentSettlement paymentSettlement,
-            HotelRepository hotels,
+            HotelRepository hotels, PaymentGatewayClient paymentGateway,
             @Value("${app.payment.intent-ttl-seconds:604800}") long intentTtlSeconds) {
         if (intentTtlSeconds < 60 || intentTtlSeconds > 2_592_000) {
             throw new IllegalArgumentException("Payment intent TTL must be from 60 to 2592000 seconds");
@@ -62,6 +64,7 @@ public class CustomerPaymentService {
         this.objectMapper = objectMapper;
         this.paymentSettlement = paymentSettlement;
         this.hotels = hotels;
+        this.paymentGateway = paymentGateway;
         this.intentTtl = Duration.ofSeconds(intentTtlSeconds);
     }
 
@@ -99,8 +102,13 @@ public class CustomerPaymentService {
             throw conflict("An order with recorded payments cannot start a customer payment intent");
         }
 
-        PaymentIntentRecord candidate = new PaymentIntentRecord("pi_" + UUID.randomUUID(), hotelId, orderId,
-                amountPaise, hotel.getCurrencyCode(), method, "PENDING", digest);
+        String intentId = "pi_" + digest.substring(0, 36);
+        PaymentGatewayClient.PaymentLink providerLink = paymentGateway.createPaymentLink(
+                new PaymentGatewayClient.PaymentRequest(intentId, hotelId, orderId, amountPaise,
+                        hotel.getCurrencyCode(), method));
+        PaymentIntentRecord candidate = new PaymentIntentRecord(intentId, hotelId, orderId,
+                amountPaise, hotel.getCurrencyCode(), method, "PENDING", digest,
+                providerLink.providerTransactionId(), providerLink.paymentUrl());
         String stored = storeIntent(idempotencyRedisKey, candidate);
         PaymentIntentRecord selected = decodeIntent(stored);
         return existingIntent(selected, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
@@ -134,29 +142,27 @@ public class CustomerPaymentService {
     @Transactional
     public WebhookResult capture(PaymentEvent event) {
         validateCapturedEvent(event);
+        PaymentIntentRecord intent = resolveEventIntent(event);
+        if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
+        validateIntentEvent(event, intent);
         lockProviderPaymentId(event.providerPaymentId());
         rls.allowPlatformAdministration();
         List<ExistingPayment> previous = jdbc.query("""
-                SELECT hotel_id, order_id, method, amount
+                SELECT hotel_id, order_id, method, amount, refund_status
                   FROM payment
                  WHERE reference_no = ?
                 """, (rs, row) -> new ExistingPayment(rs.getString("hotel_id"), rs.getString("order_id"),
-                rs.getString("method"), rs.getBigDecimal("amount")), event.providerPaymentId());
+                rs.getString("method"), rs.getBigDecimal("amount"), rs.getString("refund_status")),
+                event.providerPaymentId());
         if (!previous.isEmpty()) {
             boolean samePayment = previous.size() == 1
-                    && previous.getFirst().orderId().equals(event.orderId())
+                    && previous.getFirst().orderId().equals(intent.orderId())
                     && previous.getFirst().amount().compareTo(BigDecimal.valueOf(event.amountPaise(), 2)) == 0;
             if (!samePayment) throw conflict("Provider payment id was already used for another settlement");
             return new WebhookResult("CAPTURED", true);
         }
 
-        PaymentIntentRecord intent = readIntent(INTENT_KEY_PREFIX + event.intentId());
-        if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
-        if (!intent.intentId().equals(event.intentId()) || !intent.orderId().equals(event.orderId())
-                || intent.amountPaise() != event.amountPaise()) {
-            throw conflict("Captured payment does not match the payment intent");
-        }
-        String method = intent.method();
+        String method = paymentMethod(event.method(), intent.method());
         if (!"UPI".equals(method) && !"CARD".equals(method)) {
             throw conflict("Only UPI and card intents can be captured");
         }
@@ -174,8 +180,67 @@ public class CustomerPaymentService {
 
         paymentSettlement.settle(intent.hotelId(), intent.orderId(), method,
                 BigDecimal.valueOf(event.amountPaise(), 2), event.providerPaymentId());
-        scheduleCapturedIntentUpdate(intent);
+        scheduleIntentUpdate(withStatus(intent, "CAPTURED"), event.providerPaymentId());
         return new WebhookResult("CAPTURED", false);
+    }
+
+    @Transactional
+    public WebhookResult paymentFailed(PaymentEvent event) {
+        validateProviderEvent(event, "PAYMENT_FAILED");
+        PaymentIntentRecord intent = resolveEventIntent(event);
+        if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
+        validateIntentEvent(event, intent);
+        if ("CAPTURED".equals(intent.status())) return new WebhookResult("CAPTURED", true);
+        if ("FAILED".equals(intent.status())) return new WebhookResult("PAYMENT_FAILED", true);
+        PaymentIntentRecord failed = withStatus(intent, "FAILED");
+        scheduleIntentUpdate(failed, event.providerPaymentId());
+        return new WebhookResult("PAYMENT_FAILED", false);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public WebhookResult refund(PaymentEvent event) {
+        validateProviderEvent(event, "REFUNDED");
+        PaymentIntentRecord intent = resolveEventIntent(event);
+        if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
+        validateIntentEvent(event, intent);
+        lockProviderPaymentId(event.providerPaymentId());
+        rls.allowPlatformAdministration();
+        List<ExistingPayment> payments = jdbc.query("""
+                SELECT hotel_id, order_id, method, amount, refund_status
+                  FROM payment
+                 WHERE reference_no = ?
+                """, (rs, row) -> new ExistingPayment(rs.getString("hotel_id"), rs.getString("order_id"),
+                rs.getString("method"), rs.getBigDecimal("amount"), rs.getString("refund_status")),
+                event.providerPaymentId());
+        if (payments.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Captured payment for refund was not found");
+        }
+        ExistingPayment payment = payments.getFirst();
+        if (!payment.orderId().equals(intent.orderId())) throw conflict("Refund does not match the payment intent");
+        if ("REFUNDED".equals(payment.refundStatus())) return new WebhookResult("REFUNDED", true);
+        if (payments.size() != 1 || payment.amount().compareTo(BigDecimal.valueOf(event.amountPaise(), 2)) != 0) {
+            throw conflict("Only a full refund matching the captured payment can be recorded");
+        }
+        rls.bindHotel(payment.hotelId());
+        jdbc.update("""
+                UPDATE payment
+                   SET refund_status = 'REFUNDED', refunded_at = CURRENT_TIMESTAMP
+                 WHERE hotel_id = ? AND order_id = ? AND reference_no = ? AND refund_status = 'NONE'
+                """, payment.hotelId(), payment.orderId(), event.providerPaymentId());
+        jdbc.update("""
+                UPDATE pos_order o
+                   SET refund_status = 'REFUNDED',
+                       refunded_amount = COALESCE((SELECT SUM(p.amount) FROM payment p
+                           WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id
+                             AND p.refund_status = 'REFUNDED'), 0),
+                       refund_confirmed_by = COALESCE(refund_confirmed_by, 'RAZORPAY'),
+                       refund_confirmed_at = COALESCE(refund_confirmed_at, CURRENT_TIMESTAMP),
+                       updated_at = CURRENT_TIMESTAMP
+                 WHERE o.hotel_id = ? AND o.id = ?
+                """, payment.hotelId(), payment.orderId());
+        scheduleIntentUpdate(withStatus(intent, "REFUNDED"), event.providerPaymentId());
+        return new WebhookResult("REFUNDED", false);
     }
 
     private PaymentIntentResponse existingIntent(PaymentIntentRecord intent, String hotelId, String orderId,
@@ -186,15 +251,18 @@ public class CustomerPaymentService {
             throw conflict("Idempotency-Key was already used with a different payment request");
         }
         return new PaymentIntentResponse(intent.intentId(), intent.orderId(), intent.amountPaise(),
-                intent.currency(), intent.method(), intent.status());
+                intent.currency(), intent.method(), intent.status(),
+                "UPI".equals(method) ? intent.paymentUrl() : null, intent.paymentUrl(),
+                intent.providerTransactionId());
     }
 
     private String storeIntent(String idempotencyRedisKey, PaymentIntentRecord candidate) {
         String json = encodeIntent(candidate);
         try {
             String stored = redis.execute(STORE_INTENT_SCRIPT,
-                    List.of(idempotencyRedisKey, INTENT_KEY_PREFIX + candidate.intentId()), json,
-                    Long.toString(intentTtl.toMillis()));
+                    List.of(idempotencyRedisKey, INTENT_KEY_PREFIX + candidate.intentId(),
+                            PROVIDER_KEY_PREFIX + candidate.providerTransactionId()), json,
+                    Long.toString(intentTtl.toMillis()), candidate.intentId());
             if (stored == null) throw new IllegalStateException("Redis did not return the payment intent");
             return stored;
         } catch (DataAccessException exception) {
@@ -213,22 +281,66 @@ public class CustomerPaymentService {
         }
     }
 
-    private void scheduleCapturedIntentUpdate(PaymentIntentRecord intent) {
-        PaymentIntentRecord captured = new PaymentIntentRecord(intent.intentId(), intent.hotelId(), intent.orderId(),
-                intent.amountPaise(), intent.currency(), intent.method(), "CAPTURED", intent.idempotencyDigest());
-        String json = encodeIntent(captured);
+    private PaymentIntentRecord resolveWebhookIntent(String identifier) {
+        PaymentIntentRecord intent = readIntent(INTENT_KEY_PREFIX + identifier);
+        if (intent != null) return intent;
+        try {
+            String intentId = redis.opsForValue().get(PROVIDER_KEY_PREFIX + identifier);
+            return intentId == null ? null : readIntent(INTENT_KEY_PREFIX + intentId);
+        } catch (DataAccessException exception) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Payment intent storage is temporarily unavailable", exception);
+        }
+    }
+
+    private PaymentIntentRecord resolveEventIntent(PaymentEvent event) {
+        PaymentIntentRecord intent = resolveWebhookIntent(event.intentId());
+        if (intent != null || event.providerPaymentId() == null) return intent;
+        return resolveWebhookIntent(event.providerPaymentId());
+    }
+
+    private void scheduleIntentUpdate(PaymentIntentRecord updated, String providerPaymentId) {
+        String json = encodeIntent(updated);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
                 try {
-                    redis.opsForValue().set(INTENT_KEY_PREFIX + captured.intentId(), json, intentTtl);
-                    redis.opsForValue().set(IDEMPOTENCY_KEY_PREFIX + captured.idempotencyDigest(), json, intentTtl);
+                    redis.opsForValue().set(INTENT_KEY_PREFIX + updated.intentId(), json, intentTtl);
+                    redis.opsForValue().set(IDEMPOTENCY_KEY_PREFIX + updated.idempotencyDigest(), json, intentTtl);
+                    if (validIdentifier(providerPaymentId, 120)) {
+                        redis.opsForValue().set(PROVIDER_KEY_PREFIX + providerPaymentId,
+                                updated.intentId(), intentTtl);
+                    }
                 } catch (DataAccessException exception) {
-                    LOG.warn("Payment settled but cached intent status could not be updated for {}",
-                            captured.intentId(), exception);
+                    LOG.warn("Payment event committed but cached intent status could not be updated for {}",
+                            updated.intentId(), exception);
                 }
             }
         });
+    }
+
+    private static PaymentIntentRecord withStatus(PaymentIntentRecord intent, String status) {
+        return new PaymentIntentRecord(intent.intentId(), intent.hotelId(), intent.orderId(), intent.amountPaise(),
+                intent.currency(), intent.method(), status, intent.idempotencyDigest(),
+                intent.providerTransactionId(), intent.paymentUrl());
+    }
+
+    private static void validateIntentEvent(PaymentEvent event, PaymentIntentRecord intent) {
+        if (event.orderId() != null && !event.orderId().isBlank() && !intent.orderId().equals(event.orderId())) {
+            throw conflict("Payment event order does not match the payment intent");
+        }
+        if (event.amountPaise() > 0 && intent.amountPaise() != event.amountPaise()) {
+            throw conflict("Payment event amount does not match the payment intent");
+        }
+    }
+
+    private static String paymentMethod(String providerMethod, String requestedMethod) {
+        if (providerMethod == null || providerMethod.isBlank()) return requestedMethod;
+        return switch (providerMethod.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "UPI" -> "UPI";
+            case "CARD" -> "CARD";
+            default -> requestedMethod;
+        };
     }
 
     private String encodeIntent(PaymentIntentRecord intent) {
@@ -269,10 +381,14 @@ public class CustomerPaymentService {
     }
 
     private void validateCapturedEvent(PaymentEvent event) {
-        if (event == null || !"CAPTURED".equals(event.event()) || !validIdentifier(event.intentId(), 96)
-                || !validIdentifier(event.orderId(), 96) || !validIdentifier(event.providerPaymentId(), 120)
-                || event.amountPaise() <= 0) {
-            throw badRequest("Invalid CAPTURED payment event");
+        validateProviderEvent(event, "CAPTURED");
+    }
+
+    private void validateProviderEvent(PaymentEvent event, String expectedEvent) {
+        if (event == null || !expectedEvent.equals(event.event()) || !validIdentifier(event.intentId(), 96)
+                || (event.orderId() != null && !validIdentifier(event.orderId(), 96))
+                || !validIdentifier(event.providerPaymentId(), 120) || event.amountPaise() <= 0) {
+            throw badRequest("Invalid " + expectedEvent + " payment event");
         }
     }
 
@@ -309,6 +425,7 @@ public class CustomerPaymentService {
                 if existing then return existing end
                 redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
                 redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[2])
+                redis.call('SET', KEYS[3], ARGV[3], 'PX', ARGV[2])
                 return ARGV[1]
                 """);
         script.setResultType(String.class);
@@ -328,15 +445,18 @@ public class CustomerPaymentService {
     }
 
     private record OrderPaymentState(String status, String paymentStatus, String orderSource, BigDecimal grandTotal) { }
-    private record ExistingPayment(String hotelId, String orderId, String method, BigDecimal amount) { }
+    private record ExistingPayment(String hotelId, String orderId, String method, BigDecimal amount,
+            String refundStatus) { }
     private record PaymentIntentRecord(String intentId, String hotelId, String orderId, long amountPaise,
-            String currency, String method, String status, String idempotencyDigest) { }
+            String currency, String method, String status, String idempotencyDigest,
+            String providerTransactionId, String paymentUrl) { }
 
     public record PaymentIntentResponse(String intentId, String orderId, long amountPaise,
-            String currency, String method, String status) { }
+            String currency, String method, String status, String upiUrl, String paymentUrl,
+            String providerTransactionId) { }
     public record OrderPaymentDetails(String paymentStatus, String paymentMethod,
             String receiptNumber, Instant receiptCreatedAt) { }
     public record WebhookResult(String status, boolean duplicate) { }
     public record PaymentEvent(String event, String intentId, String orderId,
-            String providerPaymentId, long amountPaise) { }
+            String providerPaymentId, long amountPaise, String method) { }
 }
