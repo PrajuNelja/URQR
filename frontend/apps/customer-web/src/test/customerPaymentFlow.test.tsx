@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AppRouter } from "../AppRouter";
 import * as customerApi from "../lib/customerApi";
+import * as realtimeClient from "../lib/publicRealtimeClient";
 import {
   advanceMockOrderStatus,
   createPublicOrder,
@@ -53,6 +54,11 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     await waitFor(() => {
       expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
     });
+
+    const heroImg = screen.getByRole("img");
+    expect(heroImg).toHaveAttribute("src", "/images/dishes/main.webp");
+    expect(heroImg).toHaveAttribute("width", "720");
+    expect(heroImg).toHaveAttribute("height", "480");
 
     const input = screen.getByPlaceholderText("Enter your name (optional)");
     fireEvent.change(input, { target: { value: "Nayana" } });
@@ -130,8 +136,26 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       `REC-${created.orderNumber}`,
     );
 
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
     fireEvent.click(screen.getByRole("button", { name: /Download/i }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Receipt saved to device")).toBeInTheDocument();
+
+    const shareSpy = vi.fn().mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: shareSpy,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Share/i }));
+    await waitFor(() => {
+      expect(shareSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: expect.stringContaining("Receipt"),
+          text: expect.stringContaining("PAID"),
+        }),
+      );
+    });
+    expect(screen.getByText("Receipt shared")).toBeInTheDocument();
   });
 
   it("CASH stays 1-tap Pay-at-Counter without payment-intent", async () => {
@@ -295,6 +319,42 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Could not load receipt")).toBeInTheDocument();
+    });
+  });
+
+  it("auto-redirects PaymentPage to PaymentConfirmed when PAID arrives via Centrifugo", async () => {
+    const created = await createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+
+    let triggerPaymentEvent:
+      | ((event: realtimeClient.PublicOrderStatusEvent) => void)
+      | undefined;
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation(
+      (opts) => {
+        triggerPaymentEvent = opts.onStatusChange;
+        opts.onConnectionStateChange?.("connected");
+        return () => {};
+      },
+    );
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("confirm-payment-btn")).toBeInTheDocument();
+    });
+
+    triggerPaymentEvent?.({
+      eventId: "evt-paid-99",
+      orderId: created.orderId,
+      paymentStatus: "PAID",
+      paymentMode: "UPI",
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
     });
   });
 });

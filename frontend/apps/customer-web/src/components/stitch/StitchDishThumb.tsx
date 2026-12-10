@@ -11,25 +11,25 @@ export interface StitchDishThumbProps {
 
 function resolveLocalDishPhoto(name: string, size: "sm" | "md" | "hero"): string {
   if (size === "hero") {
-    return "/images/dishes/main.jpg";
+    return "/images/dishes/main.webp";
   }
   const lower = name.toLowerCase();
-  if (/(coffee|espresso|tea|chai|latte|cooler|juice|drink|beverage|mojito)/.test(lower)) {
-    return "/images/dishes/beverage.jpg";
+  if (/(coffee|espresso|tea|chai|latte|cooler|juice|drink|beverage|mojito|soda|lemonade|mocktail)/.test(lower)) {
+    return "/images/dishes/beverage.webp";
   }
-  if (/(tart|cake|dessert|gulab|sweet|brownie|ice cream)/.test(lower)) {
-    return "/images/dishes/dessert.jpg";
+  if (/(tart|cake|dessert|gulab|sweet|brownie|ice cream|lava|tiramisu)/.test(lower)) {
+    return "/images/dishes/dessert.webp";
   }
   if (/(pizza|flatbread|dosa|bruschetta|toast|naan|roti)/.test(lower)) {
-    return "/images/dishes/flatbread.jpg";
+    return "/images/dishes/flatbread.webp";
   }
-  if (/(fish|sea bass|calamari|prawn|seafood|crab)/.test(lower)) {
-    return "/images/dishes/seafood.jpg";
+  if (/(fish|sea bass|calamari|prawn|seafood|crab|salmon|lobster|shrimp|tuna)/.test(lower)) {
+    return "/images/dishes/seafood.webp";
   }
   if (/(paneer|starter|soup|tikka|kebab|salad|idli|65)/.test(lower)) {
-    return "/images/dishes/starter.jpg";
+    return "/images/dishes/starter.webp";
   }
-  return "/images/dishes/main.jpg";
+  return "/images/dishes/main.webp";
 }
 
 function resolveFallbackMotif(name: string) {
@@ -70,11 +70,16 @@ export function StitchDishThumb({
   const src = imageUrl?.trim() || resolveLocalDishPhoto(name, size);
   const { Icon, accent, bg } = resolveFallbackMotif(name);
 
+  const intrinsicWidth = size === "sm" ? 48 : 720;
+  const intrinsicHeight = size === "sm" ? 48 : 480;
+
   if (!imgFailed) {
     return (
       <img
         src={src}
         alt={name}
+        width={intrinsicWidth}
+        height={intrinsicHeight}
         loading={size === "hero" ? "eager" : "lazy"}
         decoding="async"
         onError={() => setImgFailed(true)}

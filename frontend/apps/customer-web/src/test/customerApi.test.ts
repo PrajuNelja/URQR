@@ -348,4 +348,27 @@ describe("customerApi (standalone mock + live axios contract)", () => {
       }),
     );
   });
+
+  it("parses Centrifugo payment confirmation events cleanly", () => {
+    const parsedPayment = parsePublicOrderPublication(
+      {
+        eventId: "evt-paid-1",
+        payload: {
+          orderId: "ORD-PUB-0009",
+          paymentStatus: "PAID",
+          paymentMode: "UPI",
+          paidAt: "2026-12-10T10:15:00Z",
+        },
+      },
+      "ORD-PUB-0009",
+    );
+
+    expect(parsedPayment).toEqual({
+      eventId: "evt-paid-1",
+      orderId: "ORD-PUB-0009",
+      paymentStatus: "PAID",
+      paymentMode: "UPI",
+      updatedAt: "2026-12-10T10:15:00Z",
+    });
+  });
 });

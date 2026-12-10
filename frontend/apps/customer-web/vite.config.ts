@@ -74,6 +74,11 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//, /^\/actuator\//, /^\/connection\//],
         runtimeCaching: [
           {
+            urlPattern: /\/api\/v1\/public\/orders\/.*/i,
+            handler: "NetworkOnly",
+            method: "GET",
+          },
+          {
             urlPattern: /\/api\/v1\/public\/h\/[^/]+\/t\/[^/]+\/menu(?:\?.*)?$/i,
             handler: "NetworkFirst",
             method: "GET",

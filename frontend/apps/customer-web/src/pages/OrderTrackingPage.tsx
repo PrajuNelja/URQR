@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import type { PublicOrderStatus, PublicOrderTrackingResponse } from "@urqr/types";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import type { PublicOrderStatus } from "@urqr/types";
 import {
   ArrowRight,
   CreditCard,
@@ -16,7 +16,7 @@ import {
 } from "../components/CustomerStates";
 import { StitchOrderItemCard } from "../components/stitch/StitchOrderItemCard";
 import { StitchTopHeader } from "../components/stitch/StitchTopHeader";
-import { fetchPublicOrder, isCustomerApiError } from "../lib/customerApi";
+import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
 import { formatINR } from "../lib/money";
 import {
   subscribeToPublicOrder,
@@ -55,10 +55,12 @@ export function OrderTrackingPage({
   const hotelCode = useSessionStore((state) => state.hotelCode);
   const tableCode = useSessionStore((state) => state.tableCode);
   const tableLabel = useSessionStore((state) => state.tableLabel);
+  const clearSession = useSessionStore((state) => state.clearSession);
   const storedToken = useSessionStore((state) =>
     state.getTrackingTokenForOrder(orderId),
   );
   const draftCartItems = useCartStore((state) => state.items);
+  const clearCart = useCartStore((state) => state.clearCart);
   const draftCartTotals = useMemo(
     () => computeCartTotals(draftCartItems),
     [draftCartItems],
@@ -97,19 +99,25 @@ export function OrderTrackingPage({
       trackingToken,
       onConnectionStateChange: (nextState) => setRealtimeState(nextState),
       onStatusChange: (event) => {
-        queryClient.setQueryData<PublicOrderTrackingResponse>(
+        queryClient.setQueryData<PublicOrderTrackingExtended>(
           customerQueryKeys.order(orderId, trackingToken),
           (prev) =>
             prev
               ? {
                   ...prev,
-                  kitchenStatus: event.kitchenStatus,
+                  ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
+                  ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
+                  ...(event.paymentMode ? { paymentMode: event.paymentMode } : {}),
                   kitchenUpdatedAt: event.updatedAt ?? prev.kitchenUpdatedAt,
                   updatedAt: event.updatedAt ?? prev.updatedAt,
                 }
               : prev,
         );
-        setStatusAnnouncement(`Order status updated to ${event.kitchenStatus}.`);
+        if (event.kitchenStatus) {
+          setStatusAnnouncement(`Order status updated to ${event.kitchenStatus}.`);
+        } else if (event.paymentStatus) {
+          setStatusAnnouncement(`Payment status updated to ${event.paymentStatus}.`);
+        }
       },
     });
 
@@ -184,6 +192,22 @@ export function OrderTrackingPage({
     </span>
   );
 
+  const isExpiredTracking =
+    isError &&
+    isCustomerApiError(error) &&
+    (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
+
+  useEffect(() => {
+    if (isExpiredTracking) {
+      clearCart();
+      clearSession();
+    }
+  }, [clearCart, clearSession, isExpiredTracking]);
+
+  if (isExpiredTracking) {
+    return <Navigate to="/invalid-qr" replace />;
+  }
+
   return (
     <div className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
       <div
@@ -226,7 +250,7 @@ export function OrderTrackingPage({
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex min-w-0 flex-1 flex-col gap-4 bg-[var(--urqr-bg)] p-4"
+          className="flex min-w-0 flex-1 flex-col gap-3 bg-[var(--urqr-bg)] px-3.5 py-3"
         >
           {isLoading ? <OrderTrackingSkeleton /> : null}
 
@@ -346,7 +370,7 @@ export function OrderTrackingPage({
                       to="/cart"
                       className="urqr-focus inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--urqr-primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
                     >
-                      <span>Review Cart</span>
+                      <span>View Cart</span>
                       <ArrowRight className="h-3 w-3" aria-hidden="true" />
                     </Link>
                   </div>
@@ -399,7 +423,7 @@ export function OrderTrackingPage({
                 className="urqr-focus inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
               >
                 <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
-                <span>Add More Items</span>
+                <span>Add Items</span>
               </Link>
             ) : null}
             <Link
@@ -409,7 +433,7 @@ export function OrderTrackingPage({
               className="urqr-focus inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
             >
               <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Proceed to Payment</span>
+              <span>Proceed to Pay</span>
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             </Link>
           </footer>

@@ -67,16 +67,16 @@ export function ThermalReceiptSheet({
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-[12px] bg-[var(--urqr-success-bg)] text-[var(--urqr-primary)]">
               <Utensils className="h-4 w-4" aria-hidden="true" />
             </span>
-            <h1 className="font-[var(--urqr-font-display)] text-[16px] font-semibold uppercase leading-[24px] tracking-tight text-[var(--urqr-text)]">
+            <h1 className="font-display text-[16px] font-semibold uppercase leading-[24px] tracking-tight text-[var(--urqr-text)]">
               {hotelName}
             </h1>
-            <p className="font-[var(--urqr-font-mono)] text-[12px] uppercase leading-[16px] text-[var(--urqr-text-muted)]">
-              GOOD FOOD. GREAT MEMORIES.
+            <p className="font-mono text-[12px] font-normal uppercase leading-[16px] text-[var(--urqr-text-muted)]">
+              Good Food. Great Memories.
             </p>
             {hotelAddress || hotelPhone ? (
               <p
                 data-testid="receipt-hotel-contact"
-                className="text-[12px] leading-[16px] text-[var(--urqr-text-muted)]"
+                className="font-sans text-[12px] font-normal leading-[16px] text-[var(--urqr-text-muted)]"
               >
                 {[hotelAddress, hotelPhone].filter(Boolean).join(" · ")}
               </p>
@@ -84,7 +84,7 @@ export function ThermalReceiptSheet({
             {hotelGstin ? (
               <span
                 data-testid="receipt-hotel-gstin"
-                className="font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums text-[var(--urqr-text)]"
+                className="font-mono text-[12px] font-normal leading-[16px] tabular-nums text-[var(--urqr-text)]"
               >
                 GSTIN: {hotelGstin}
               </span>
@@ -92,7 +92,7 @@ export function ThermalReceiptSheet({
           </div>
 
           {/* Bill Metadata */}
-          <div className="flex flex-col gap-0.5 border-b border-dashed border-[var(--urqr-border)] pb-2 font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums">
+          <div className="flex flex-col gap-0.5 border-b border-dashed border-[var(--urqr-border)] pb-2 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[var(--urqr-text-muted)]">Bill No.</span>
               <span className="text-[var(--urqr-text)]">{billNumber}</span>
@@ -112,7 +112,7 @@ export function ThermalReceiptSheet({
           </div>
 
           {/* Itemized Table */}
-          <div className="flex flex-col gap-1.5 border-b border-dashed border-[var(--urqr-border)] pb-2 font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums">
+          <div className="flex flex-col gap-1.5 border-b border-dashed border-[var(--urqr-border)] pb-2 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
             <div className="grid grid-cols-12 border-b border-[var(--urqr-border)]/60 pb-1 text-[var(--urqr-text-muted)]">
               <span className="col-span-7">ITEM</span>
               <span className="col-span-2 text-center">QTY</span>
@@ -143,7 +143,7 @@ export function ThermalReceiptSheet({
           </div>
 
           {/* Totals & GST Breakdown */}
-          <div className="flex flex-col gap-1 border-b border-dashed border-[var(--urqr-border)] pb-2 font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums">
+          <div className="flex flex-col gap-1 border-b border-dashed border-[var(--urqr-border)] pb-2 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
             <div className="flex items-center justify-between">
               <span className="text-[var(--urqr-text-muted)]">SUBTOTAL</span>
               <span className="text-[var(--urqr-text)]">
@@ -164,18 +164,18 @@ export function ThermalReceiptSheet({
                 {hasOrder ? formatINR(taxPaise) : "₹0.00"}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-[6px] border border-[var(--urqr-success-border)]/75 bg-[var(--urqr-success-bg)]/55 px-2.5 py-1.5">
-              <span className="font-[var(--urqr-font-display)] text-[15px] font-bold leading-[22px] text-[var(--urqr-text)]">
+            <div className="flex items-center justify-between border-t border-[var(--urqr-border)] pt-1">
+              <span className="font-display text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
                 GRAND TOTAL
               </span>
-              <span className="font-[var(--urqr-font-mono)] text-[16px] font-bold leading-[22px] text-[var(--urqr-primary-active)]">
+              <span className="font-mono text-[16px] font-semibold leading-[24px] text-[var(--urqr-primary)]">
                 {hasOrder ? formatINR(totalPaise) : "₹0.00"}
               </span>
             </div>
           </div>
 
           {/* Payment Mode & Receipt Ref */}
-          <div className="flex flex-col gap-0.5 font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums">
+          <div className="flex flex-col gap-0.5 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
             <div className="flex items-center justify-between">
               <span className="text-[var(--urqr-text-muted)]">Payment Mode</span>
               <span
@@ -198,7 +198,7 @@ export function ThermalReceiptSheet({
 
           {/* Thank You & Barcode */}
           <div className="flex flex-col items-center gap-1.5 pt-0.5 text-center">
-            <span className="font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tracking-wider text-[var(--urqr-text)]">
+            <span className="font-mono text-[12px] font-normal leading-[16px] tracking-wider text-[var(--urqr-text)]">
               THANK YOU, VISIT AGAIN!
             </span>
             <svg

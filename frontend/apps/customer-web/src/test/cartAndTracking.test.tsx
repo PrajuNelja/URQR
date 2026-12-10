@@ -268,8 +268,43 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     });
 
     const proceedPayLink = screen.getByRole("link", {
-      name: /Proceed to Payment/i,
+      name: /Proceed to Pay/i,
     });
     expect(proceedPayLink).not.toHaveTextContent(/₹/);
+  });
+
+  it("clears stale session/cart and routes to InvalidQrPage on 403 expired order tracking", async () => {
+    useSessionStore.getState().setTableSession({
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      qrToken: "expired-qr-tok",
+    });
+    useCartStore.getState().syncTableContext("GRANDHORIZON", "T04");
+    useCartStore.getState().addItem({
+      id: "MENUGRA0001",
+      categoryId: "cat-mains",
+      name: "Ghee Roast Masala Dosa",
+      pricePaise: 14000,
+      cgstRate: 2.5,
+      sgstRate: 2.5,
+      available: true,
+      veg: true,
+    });
+
+    vi.spyOn(customerApi, "fetchPublicOrder").mockRejectedValueOnce(
+      new customerApi.CustomerApiError({
+        code: "FORBIDDEN",
+        status: 403,
+        message: "Tracking token expired",
+      }),
+    );
+
+    renderAt(["/order/ORD-EXPIRED-1?token=expired-tok"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("invalid-qr-page")).toBeInTheDocument();
+    });
+    expect(useCartStore.getState().items).toHaveLength(0);
+    expect(useSessionStore.getState().hotelCode).toBeNull();
   });
 });

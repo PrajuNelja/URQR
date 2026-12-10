@@ -28,9 +28,11 @@ export function StitchTopHeader({
             type="button"
             aria-label={backLabel}
             onClick={onBack}
-            className="urqr-focus inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+            className="urqr-focus -ml-1.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--urqr-text)]"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] transition-colors hover:bg-[var(--urqr-surface-container)]">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </span>
           </button>
         ) : null}
 
