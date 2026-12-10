@@ -203,8 +203,8 @@ test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
 
     const stickyCart = page.getByTestId('sticky-cart-bar');
     await expect(stickyCart).toBeVisible({ timeout: 10000 });
-    await stickyCart.getByRole('link', { name: /View Cart/i }).or(
-      stickyCart.getByRole('button', { name: /View Cart/i }),
+    await stickyCart.getByRole('link', { name: /View Cart|View Order/i }).or(
+      stickyCart.getByRole('button', { name: /View Cart|View Order/i }),
     ).first().click();
 
     await page.waitForURL(/\/cart$/, { waitUntil: 'domcontentloaded', timeout: 15000 });
