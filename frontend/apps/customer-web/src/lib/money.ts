@@ -31,3 +31,31 @@ export function computeRatePaise(basePaise: number, ratePercent: number): number
   const rateBps = Math.round(ratePercent * 100);
   return Math.floor((safeBase * rateBps + 5000) / 10000);
 }
+
+/**
+ * Returns the pre-tax item line subtotal (unit price x quantity) when available
+ * so Menu, Cart, Order Tracking, and Receipt item rows always match Item Subtotal.
+ */
+export function getOrderLineBasePaise(item: {
+  unitPricePaise: number;
+  quantity: number;
+  lineTotalPaise: number;
+}): number {
+  if (item.unitPricePaise > 0 && item.quantity > 0) {
+    return item.unitPricePaise * item.quantity;
+  }
+  return item.lineTotalPaise;
+}
+
+/**
+ * Returns true strictly when the backend has recorded settlement (`PAID` / `CLOSED`).
+ */
+export function isOrderSettledPaid(
+  order?: { paymentStatus?: string | null; status?: string | null } | null,
+): boolean {
+  if (!order) return false;
+  if (order.paymentStatus) {
+    return order.paymentStatus.toUpperCase() === "PAID";
+  }
+  return order.status?.toUpperCase() === "CLOSED";
+}

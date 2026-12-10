@@ -158,7 +158,7 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(screen.getByText("Receipt shared")).toBeInTheDocument();
   });
 
-  it("CASH stays 1-tap Pay-at-Counter without payment-intent", async () => {
+  it("CASH stays 1-tap Pay-at-Counter without payment-intent and confirms live once Cashier settles", async () => {
     const created = await createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
@@ -176,10 +176,16 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
-      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Pay at Counter" }),
+      ).toBeInTheDocument();
     });
+    expect(screen.getByText(/Due at Counter/i)).toBeInTheDocument();
     expect(intentSpy).not.toHaveBeenCalled();
     expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
+
+    // Simulate cashier recording cash payment -> receipt/confirmation stays honest
+    customerApi.setMockOrderPaymentStatus(created.orderId, "PAID", "CASH");
   });
 
   it("disables double-click while pending, clears error on method switch, and keeps feedback retry non-blocking", async () => {

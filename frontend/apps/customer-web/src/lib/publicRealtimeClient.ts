@@ -85,7 +85,11 @@ export function parsePublicOrderPublication(
       ? paymentStatusRaw.trim()
       : undefined;
 
-  const paymentModeRaw = payload.paymentMode ?? raw.paymentMode;
+  const paymentModeRaw =
+    payload.paymentMethod ??
+    raw.paymentMethod ??
+    payload.paymentMode ??
+    raw.paymentMode;
   const paymentMode =
     typeof paymentModeRaw === "string" && paymentModeRaw.trim()
       ? paymentModeRaw.trim()
@@ -107,9 +111,11 @@ export function parsePublicOrderPublication(
 
   const updatedAtRaw =
     payload.kitchenUpdatedAt ??
+    payload.receiptCreatedAt ??
     payload.paidAt ??
     payload.updatedAt ??
     raw.kitchenUpdatedAt ??
+    raw.receiptCreatedAt ??
     raw.paidAt ??
     raw.updatedAt;
   const updatedAt =

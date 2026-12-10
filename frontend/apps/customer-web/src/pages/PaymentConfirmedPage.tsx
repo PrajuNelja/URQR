@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { BadgeCheck, ReceiptText, Star, UtensilsCrossed } from "lucide-react";
+import { BadgeCheck, Clock, ReceiptText, Star, UtensilsCrossed } from "lucide-react";
 import { PaymentCelebrationHero } from "../components/PaymentCelebrationHero";
 import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
   fetchPublicOrder,
   isCustomerApiError,
   submitOrderFeedback,
+  type PublicOrderTrackingExtended,
 } from "../lib/customerApi";
-import { formatINR } from "../lib/money";
+import { formatINR, isOrderSettledPaid } from "../lib/money";
+import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useSessionStore } from "../stores/sessionStore";
 
@@ -33,9 +35,12 @@ export function PaymentConfirmedPage({
   searchToken,
 }: PaymentConfirmedPageProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const hotelCode = useSessionStore((state) => state.hotelCode);
   const tableCode = useSessionStore((state) => state.tableCode);
   const storedHotelName = useSessionStore((state) => state.hotelName);
+  const selectedPaymentMethod = useSessionStore((state) => state.selectedPaymentMethod);
+  const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
   const storedToken = useSessionStore((state) =>
     state.getTrackingTokenForOrder(orderId),
   );
@@ -45,12 +50,6 @@ export function PaymentConfirmedPage({
     (state) => state.setExperienceFeedback,
   );
   const markOrderSettled = useSessionStore((state) => state.markOrderSettled);
-
-  useEffect(() => {
-    if (orderId) {
-      markOrderSettled(orderId);
-    }
-  }, [markOrderSettled, orderId]);
 
   const trackingToken = searchToken ?? storedToken ?? "";
   const [stars, setStars] = useState<number>(storedRating ?? 0);
@@ -62,7 +61,52 @@ export function PaymentConfirmedPage({
     queryKey: customerQueryKeys.order(orderId, trackingToken),
     queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
     enabled: Boolean(orderId && trackingToken),
+    refetchInterval: (query) =>
+      isOrderSettledPaid(query.state.data) ? false : 4000,
   });
+
+  useEffect(() => {
+    if (!orderId || !trackingToken) return;
+    const unsubscribe = subscribeToPublicOrder({
+      orderId,
+      trackingToken,
+      onStatusChange: (event) => {
+        queryClient.setQueryData<PublicOrderTrackingExtended>(
+          customerQueryKeys.order(orderId, trackingToken),
+          (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
+                  ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
+                  ...(event.paymentMode ? { paymentMode: event.paymentMode, paymentMethod: event.paymentMode } : {}),
+                  updatedAt: event.updatedAt ?? prev.updatedAt,
+                }
+              : prev,
+        );
+      },
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [orderId, queryClient, trackingToken]);
+
+  const resolvedMode = (
+    order?.paymentMethod ||
+    order?.paymentMode ||
+    selectedPaymentMethod
+  ).toUpperCase();
+  const isCashPendingCounter =
+    resolvedMode === "CASH" &&
+    !isOrderSettledPaid(order) &&
+    !settledOrderIds.includes(orderId);
+  const isPaid = !isCashPendingCounter;
+
+  useEffect(() => {
+    if (orderId && isOrderSettledPaid(order)) {
+      markOrderSettled(orderId);
+    }
+  }, [markOrderSettled, order, orderId]);
 
   const feedbackMutation = useMutation({
     mutationFn: (payload: { rating: number; tags: string[] }) =>
@@ -116,10 +160,17 @@ export function PaymentConfirmedPage({
       title={displayHotelName}
       subtitle={`${displayTable} · #${order?.orderNumber ?? orderId}`}
       headerRight={
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[var(--urqr-on-success-container)]">
-          <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="text-[12px] font-medium leading-none">Paid</span>
-        </span>
+        isPaid ? (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[var(--urqr-on-success-container)]">
+            <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="text-[12px] font-medium leading-none">Paid</span>
+          </span>
+        ) : (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-2.5 py-1 text-[#92400E]">
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="text-[12px] font-medium leading-none">Counter</span>
+          </span>
+        )
       }
       footer={
         <div className="flex items-center gap-2">
@@ -151,7 +202,10 @@ export function PaymentConfirmedPage({
         </div>
       }
     >
-      <PaymentCelebrationHero totalFormatted={totalFormatted} />
+      <PaymentCelebrationHero
+        totalFormatted={totalFormatted}
+        isPendingCounter={!isPaid}
+      />
 
       <section
         aria-label="Rate your experience"

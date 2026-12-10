@@ -24,6 +24,15 @@
   font-weight: 600;
 }
 
+.urqr-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.urqr-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 *,
 *::before,
 *::after {
