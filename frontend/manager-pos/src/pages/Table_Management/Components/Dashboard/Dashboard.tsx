@@ -70,6 +70,20 @@ export default function Dashboard() {
   const isOfflineSkeleton = !isOnline || showSkeleton;
 
   useCentrifugo({
+    onOrderPaid: (event) => {
+      const tenantKey = tenantId ?? "anonymous";
+      void queryClient.invalidateQueries({
+        queryKey: [...DASHBOARD_QUERY_KEY, "orders", tenantKey],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [...DASHBOARD_QUERY_KEY, "summary", tenantKey],
+      });
+      if (event.orderId) {
+        void queryClient.invalidateQueries({
+          queryKey: getOrderDetailQueryKey(tenantId, event.orderId),
+        });
+      }
+    },
     onOrderStatusChanged: (event) => {
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, event.orderId),

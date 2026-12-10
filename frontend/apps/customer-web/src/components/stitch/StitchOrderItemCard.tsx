@@ -89,7 +89,7 @@ export function StitchOrderItemCard({
                   ? "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
                   : meta.pulsing
                     ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-on-success-container)]"
-                    : "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-muted)]"
+                    : "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-secondary)]"
             }`}
           >
             {meta.done ? (

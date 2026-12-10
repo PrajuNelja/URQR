@@ -50,6 +50,32 @@ export type PublicPaymentIntentResponse = z.infer<
   typeof PublicPaymentIntentResponseSchema
 >;
 
+export const ConfirmPublicPaymentMethodSchema = z.enum(["CASH", "UPI", "CARD"]);
+export type ConfirmPublicPaymentMethod = z.infer<
+  typeof ConfirmPublicPaymentMethodSchema
+>;
+
+export const ConfirmPublicPaymentRequestSchema = z
+  .object({
+    method: ConfirmPublicPaymentMethodSchema,
+    intentId: z.string().min(1).max(96).optional(),
+  })
+  .strict();
+export type ConfirmPublicPaymentRequest = z.infer<
+  typeof ConfirmPublicPaymentRequestSchema
+>;
+
+export const ConfirmPublicPaymentResponseSchema = z.object({
+  orderId: z.string().min(1),
+  paymentStatus: z.string().min(1),
+  paymentMethod: z.string().nullable().optional(),
+  receiptNumber: z.string().nullable().optional(),
+  receiptCreatedAt: z.string().nullable().optional(),
+});
+export type ConfirmPublicPaymentResponse = z.infer<
+  typeof ConfirmPublicPaymentResponseSchema
+>;
+
 export const SubmitOrderFeedbackRequestSchema = z
   .object({
     rating: z.number().int().min(1).max(5),
@@ -928,6 +954,88 @@ export async function createPublicPaymentIntent(
       },
     );
     return PublicPaymentIntentResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+/**
+ * `POST /api/v1/public/orders/{orderId}/confirm-payment?token={trackingToken}`
+ * Completes customer self-payment (CASH, UPI, or CARD) and settles the POS order & receipt.
+ */
+export async function confirmPublicPayment(
+  orderId: string,
+  trackingToken: string,
+  payload: ConfirmPublicPaymentRequest,
+  idempotencyKey = createIdempotencyKey(),
+  signal?: AbortSignal,
+): Promise<ConfirmPublicPaymentResponse> {
+  const cleanOrderId = orderId.trim();
+  const cleanToken = trackingToken.trim();
+  const cleanKey = idempotencyKey.trim() || createIdempotencyKey();
+
+  if (!cleanOrderId || !cleanToken) {
+    throw new CustomerApiError({
+      code: "FORBIDDEN",
+      status: 403,
+      message: "Order tracking token is required to confirm payment.",
+    });
+  }
+
+  try {
+    const validatedBody = ConfirmPublicPaymentRequestSchema.parse(payload);
+
+    if (isMockApiEnabled()) {
+      const record = mockOrdersById.get(cleanOrderId);
+      if (!record) {
+        throw new CustomerApiError({
+          code: "NOT_FOUND",
+          status: 404,
+          message: `Order "${cleanOrderId}" was not found.`,
+        });
+      }
+      if (record.trackingToken !== cleanToken) {
+        throw new CustomerApiError({
+          code: "FORBIDDEN",
+          status: 403,
+          message: "Invalid tracking token for this payment.",
+        });
+      }
+      if (record.data.kitchenStatus === "CANCELLED") {
+        throw new CustomerApiError({
+          code: "CONFLICT",
+          status: 409,
+          serverCode: "ORDER_CANCELLED",
+          message: "Cancelled orders cannot be paid.",
+        });
+      }
+
+      const settled = setMockOrderPaymentStatus(
+        cleanOrderId,
+        "PAID",
+        validatedBody.method,
+      );
+      return ConfirmPublicPaymentResponseSchema.parse({
+        orderId: cleanOrderId,
+        paymentStatus: "PAID",
+        paymentMethod: validatedBody.method,
+        receiptNumber: settled?.receiptNumber ?? record.data.receiptNumber ?? null,
+        receiptCreatedAt: settled?.paidAt ?? new Date().toISOString(),
+      });
+    }
+
+    const response = await publicApiClient.post<unknown>(
+      `/public/orders/${encodeURIComponent(cleanOrderId)}/confirm-payment`,
+      validatedBody,
+      {
+        params: { token: cleanToken },
+        signal,
+        headers: {
+          "Idempotency-Key": cleanKey,
+        },
+      },
+    );
+    return ConfirmPublicPaymentResponseSchema.parse(response.data);
   } catch (error) {
     throw mapCustomerApiError(error);
   }

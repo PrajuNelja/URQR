@@ -28,12 +28,11 @@ import {
 } from "../components/PaymentMethodSelector";
 import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
+  confirmPublicPayment,
   createIdempotencyKey,
   createPublicPaymentIntent,
   fetchPublicOrder,
   isCustomerApiError,
-  isMockApiEnabled,
-  setMockOrderPaymentStatus,
   type PublicOrderTrackingExtended,
   type PublicPaymentIntentMethod,
   type PublicPaymentIntentResponse,
@@ -145,6 +144,45 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     },
   });
 
+  const confirmIdempotencyKeysRef = useRef<
+    Partial<Record<CustomerPaymentMethod, string>>
+  >({});
+
+  const confirmMutation = useMutation({
+    mutationFn: async (params: {
+      method: CustomerPaymentMethod;
+      intentId?: string;
+    }) => {
+      const existingKey = confirmIdempotencyKeysRef.current[params.method];
+      const idemKey = existingKey ?? createIdempotencyKey();
+      confirmIdempotencyKeysRef.current[params.method] = idemKey;
+      return confirmPublicPayment(
+        orderId,
+        trackingToken,
+        {
+          method: params.method,
+          ...(params.intentId ? { intentId: params.intentId } : {}),
+        },
+        idemKey,
+      );
+    },
+    onSuccess: (settled) => {
+      setPaymentSelection(
+        (settled.paymentMethod?.toUpperCase() as CustomerPaymentMethod) ||
+          method,
+      );
+      markOrderSettled(orderId);
+      void queryClient.invalidateQueries({
+        queryKey: customerQueryKeys.order(orderId, trackingToken),
+      });
+      void navigate({
+        to: "/order/$orderId/confirmed",
+        params: { orderId },
+        ...(trackingToken ? { search: { token: trackingToken } } : {}),
+      });
+    },
+  });
+
   useEffect(() => {
     if (isOrderSettledPaid(order)) {
       const serverMode = order?.paymentMethod ?? order?.paymentMode;
@@ -182,15 +220,19 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     method !== "CASH" &&
     paymentIntent?.method === method;
 
-  const ctaLabel = intentMutation.isPending
-    ? "Starting Payment..."
-    : method === "CASH"
-      ? "Pay with Cash"
-      : isIntentOpenForMethod
-        ? "Check Payment Status"
-        : method === "UPI"
-          ? "Pay via UPI"
-          : "Pay via Card";
+  const isPaymentBusy = intentMutation.isPending || confirmMutation.isPending;
+
+  const ctaLabel = confirmMutation.isPending
+    ? "Completing Payment..."
+    : intentMutation.isPending
+      ? "Starting Payment..."
+      : method === "CASH"
+        ? "Pay with Cash"
+        : isIntentOpenForMethod
+          ? "Check Payment Status"
+          : method === "UPI"
+            ? "Pay via UPI"
+            : "Pay via Card";
 
   const CtaIcon =
     method === "CASH"
@@ -204,6 +246,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const handleSelectMethod = (nextMethod: CustomerPaymentMethod) => {
     setMethod(nextMethod);
     intentMutation.reset();
+    confirmMutation.reset();
     if (
       nextMethod === "CASH" ||
       (paymentIntent && paymentIntent.method !== nextMethod)
@@ -213,14 +256,9 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   };
 
   const handleConfirm = () => {
-    if (intentMutation.isPending) return;
+    if (isPaymentBusy) return;
     if (method === "CASH") {
-      setPaymentSelection("CASH");
-      void navigate({
-        to: "/order/$orderId/confirmed",
-        params: { orderId },
-        ...(trackingToken ? { search: { token: trackingToken } } : {}),
-      });
+      confirmMutation.mutate({ method: "CASH" });
       return;
     }
     if (isIntentOpenForMethod) {
@@ -258,11 +296,11 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           <button
             type="button"
             data-testid="confirm-payment-btn"
-            disabled={intentMutation.isPending || order.kitchenStatus === "CANCELLED"}
+            disabled={isPaymentBusy || order.kitchenStatus === "CANCELLED"}
             onClick={handleConfirm}
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors duration-100 hover:bg-[var(--urqr-primary-active)] disabled:cursor-not-allowed disabled:opacity-70"
           >
-            {intentMutation.isPending ? (
+            {isPaymentBusy ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : order.kitchenStatus === "CANCELLED" ? (
               <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -432,6 +470,40 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               </div>
             ) : null}
 
+            {confirmMutation.isError ? (
+              <div
+                role="alert"
+                data-testid="payment-confirm-error"
+                className="flex items-start justify-between gap-2 rounded-[12px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-3 py-2.5 text-xs text-[var(--urqr-error)]"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isCustomerApiError(confirmMutation.error)
+                      ? confirmMutation.error.message
+                      : "Could not complete payment. Please try again."}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    confirmMutation.mutate({
+                      method,
+                      ...(paymentIntent?.method === method
+                        ? { intentId: paymentIntent.intentId }
+                        : {}),
+                    });
+                  }}
+                  className="shrink-0 cursor-pointer font-semibold underline"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
+
             {paymentIntent ? (
               <div
                 data-testid="payment-intent-panel"
@@ -441,7 +513,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   <span className="font-semibold text-[var(--urqr-on-success-container)]">
                     {paymentIntent.method === "UPI"
                       ? "Complete UPI Payment"
-                      : "Card Payment Initiated"}
+                      : "Complete Card Payment"}
                   </span>
                   <span className="rounded-full bg-[var(--urqr-surface)] px-2 py-0.5 font-[var(--urqr-font-mono)] text-[10px] font-semibold text-[var(--urqr-primary-active)]">
                     {paymentIntent.intentId}
@@ -452,7 +524,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   <strong className="inline-flex items-center rounded-[6px] border border-[var(--urqr-success-border)] bg-[var(--urqr-surface)] px-2 py-0.5 font-[var(--urqr-font-mono)] font-bold text-[var(--urqr-primary-active)]">
                     {formatINR(paymentIntent.amountPaise)}
                   </strong>
-                  <span>· Waiting for confirmation.</span>
+                  <span>· Tap below to complete payment.</span>
                 </div>
                 {paymentIntent.upiUri ? (
                   <a
@@ -467,31 +539,27 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                 <button
                   type="button"
                   data-testid="proceed-confirmed-btn"
+                  disabled={confirmMutation.isPending}
                   onClick={() => {
-                    setPaymentSelection(paymentIntent.method);
-                    if (isMockApiEnabled()) {
-                      setMockOrderPaymentStatus(
-                        orderId,
-                        "PAID",
-                        paymentIntent.method,
-                      );
-                      void queryClient.invalidateQueries({
-                        queryKey: customerQueryKeys.order(orderId, trackingToken),
-                      });
-                    }
-                    markOrderSettled(orderId);
-                    void navigate({
-                      to: "/order/$orderId/confirmed",
-                      params: { orderId },
-                      ...(trackingToken
-                        ? { search: { token: trackingToken } }
-                        : {}),
+                    confirmMutation.mutate({
+                      method: paymentIntent.method,
+                      intentId: paymentIntent.intentId,
                     });
                   }}
-                  className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+                  className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)] disabled:cursor-not-allowed disabled:opacity-70"
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[var(--urqr-primary)]" aria-hidden="true" />
-                  <span>I&apos;ve Completed Payment</span>
+                  {confirmMutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--urqr-primary)]" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[var(--urqr-primary)]" aria-hidden="true" />
+                  )}
+                  <span>
+                    {confirmMutation.isPending
+                      ? "Completing Payment..."
+                      : paymentIntent.method === "UPI"
+                        ? "Complete UPI Payment"
+                        : "Complete Card Payment"}
+                  </span>
                 </button>
               </div>
             ) : null}

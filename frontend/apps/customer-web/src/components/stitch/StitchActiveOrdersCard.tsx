@@ -9,7 +9,7 @@ export interface StitchActiveOrdersCardProps {
 }
 
 const STATUS_BADGE_MAP: Record<string, string> = {
-  QUEUED: "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-muted)]",
+  QUEUED: "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-secondary)]",
   PREPARING: "bg-[var(--urqr-success-bg)] text-[var(--urqr-on-success-container)]",
   READY: "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]",
   SERVED: "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]",

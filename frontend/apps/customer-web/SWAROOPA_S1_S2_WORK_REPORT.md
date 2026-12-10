@@ -2,8 +2,8 @@
 
 **Date:** `2026-12-10`  
 **Branch:** `phase3/swaroopa` (Baseline: `1e87bf4`)  
-**Owned Scope:** `frontend/apps/customer-web/*` (Zero edits outside `customer-web/`)  
-**Current Status:** Tasks **S1, S2, S4, S5, S6, S7**, and independent **S8** tests/build are **complete and verified** locally; **S3** (`Live /api/v1 Swap`) has Centrifugo `PAID` auto-redirect wired and awaits Girish's `02:45 PM` `G3/G4` Sync 2 push.
+**Owned Scope:** `frontend/apps/customer-web/*` (plus `4` opt-in self-payment integration files in `backend/urqr-server` & `frontend/manager-pos` listed in Section 2B)  
+**Current Status:** All Swaroopa tasks (**S1–S8**, `Queued` badge `6.27:1` contrast fix, customer self-payment settlement & Manager Dashboard `onOrderPaid` sync) are **complete and verified locally**.
 
 ---
 
@@ -66,12 +66,12 @@
      - Repositioned the Cart delete button cleanly to the aligned top-right corner of `StitchCartItemCard`, highlighted prices/totals consistently across all screens, replaced text glyphs with SVG icons across all action buttons, and kept clean button labels without extra tags or currency amounts (`Continue`, `Skip for Now`, `Track`, `View Order`, `Clear`, `Add More`, `Browse Menu`, `Place Order`, `Add Items`, `Proceed to Pay`, `Pay`, `Pay with Cash`, `Pay via UPI`, `Pay via Card`, `View Receipt`, `Back to Menu`, `Download`, `Share`).
    - **`MobileShell.tsx`:** Fixed header right pill overflow (`max-w-[55%]`, `truncate`, `overflow-hidden`) for shared shells (`InvalidQrPage`).
    - **S6 Expiry Recovery & S3 Realtime Prep:** Handled `403`/`404` expired QR/tracking errors in `CustomerMenuPage.tsx` and `OrderTrackingPage.tsx` by clearing stale cart/session state and routing cleanly to `/invalid-qr`; extended `publicRealtimeClient.ts` & `PaymentPage.tsx` to auto-redirect to `/order/$orderId/confirmed` on `paymentStatus === "PAID"` via Centrifugo or polling.
-   - **S7 A11y, Fluid Mobile Responsiveness & Workbox PWA Audit:** Replaced fixed `360px` container caps with fluid edge-to-edge mobile layout (`--urqr-shell-max-width: 100%` below `540px` across all phones `320px–430px+`, centered `440px` frame above `540px`), added explicit `NetworkOnly` Workbox rule for `GET /api/v1/public/orders/*` in `vite.config.ts`, `aria-live="polite"` cart announcements in `CustomerMenuPage.tsx`, and `44px+` tap-target hit boxes across header back buttons, `Veg` toggle, cart delete button, and receipt footer CTAs.
+   - **S7 A11y, Fluid Mobile Responsiveness & Workbox PWA Audit:** Replaced fixed `360px` container caps with fluid edge-to-edge mobile layout (`--urqr-shell-max-width: 100%` below `540px` across all phones `320px–430px+`, centered `440px` frame above `540px`), added explicit `NetworkOnly` Workbox rule for `GET /api/v1/public/orders/*` in `vite.config.ts`, `aria-live="polite"` cart announcements in `CustomerMenuPage.tsx`, and `44px+` tap-target hit boxes across header back buttons, `Veg` toggle, cart delete button, and receipt footer CTAs, and updated the `Queued` pill badge text color from `text-[var(--urqr-text-muted)]` to `text-[var(--urqr-text-secondary)]` (`6.27:1` contrast via `--urqr-text-secondary: #5e4f42`) in `StitchOrderItemCard.tsx` and `StitchActiveOrdersCard.tsx`.
    - **Viewport-Locked Fixed Header & Footer + Top-Anchored Rolling Bill (`tokens.css`, `ThermalReceiptSheet.tsx`, all screens):** Locked `WelcomePage`, `CustomerMenuPage`, `CartPage`, `OrderTrackingPage`, `PaymentPage`/`PaymentConfirmedPage` (`StitchCheckoutShell`), `ReceiptPage`, and `MobileShell` to an `h-dvh overflow-hidden` app frame where `<header>` (`shrink-0`) stays fixed at top, `<footer>` (`shrink-0` with safe-area padding) stays fixed at bottom, and only `<main>` (`min-h-0 flex-1 overflow-y-auto overscroll-y-contain`) scrolls internally (`@media print` resets height/overflow so receipts print full-length). Replaced downward translation with `@keyframes urqrReceiptRollOut` (`clip-path: inset(0 0 100% 0)` → `clip-path: inset(0 0 0% 0)`, `1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards`) so the bill unrolls smoothly from the top recessed `#3B2A1E` printer slot down to the serrated edge without dropping.
    - **Customer UX, Pricing Clarity & Honest Payment Flow (`CartPage`, `OrderTrackingPage`, `PaymentPage`, `PaymentConfirmedPage`, `ReceiptPage`, `lib/money.ts`):**
      - Removed `Guest Details (Optional)` inputs and eliminated duplicate action bars (`New Items to Add` / competing `Pay` & `Add More` buttons) in `CartPage.tsx`; places new draft cart items + `Bill Summary` first above the read-only `Already Ordered` summary card with one `Place Order` CTA.
      - Added `getOrderLineBasePaise` so every item row across `OrderTrackingPage`, `StitchActiveOrdersCard`, `BillTaxBreakdownCard`, and `ThermalReceiptSheet` shows consistent pre-tax unit×qty totals (`₹350.00`) matching `Item Subtotal`, and removed the redundant `GST (5%)` 3rd row beneath `CGST (2.5%)` + `SGST (2.5%)`.
-     - Added `isOrderSettledPaid` so `CASH` (`Pay with Cash`) transitions honestly to a `Pay at Counter` status screen & `UNPAID` receipt badge (live-updating to `Payment Confirmed!` / `PAID` once the cashier records payment), while `UPI`/`CARD` `payment-intent` opens `Check Payment Status`, surfaces a clear `Switch to Cash` fallback when unavailable, and `OrderTrackingPage` flips `Proceed to Pay` → `View Receipt` once paid.
+     - Added customer instant self-payment settlement (`confirmPublicPayment` → `POST /api/v1/public/orders/{orderId}/confirm-payment` in `customerApi.ts` & `PaymentPage.tsx`) so customers complete `CASH` (`Pay with Cash`), `UPI`, or `CARD` directly from their phone without waiting at the counter, settling via `GuestPaymentSettlement.settle` → `PosOrderService.recordPayment()` to issue live `PAID` receipts (`RPT...`) and trigger Manager Dashboard `onOrderPaid` cache invalidation immediately.
    - **Official URQR Asset Library Icons & Natural Receipt Header/Footer (`UrqrCustomerIcons.tsx`, `ReceiptPage.tsx`):**
      - Created `components/icons/UrqrCustomerIcons.tsx` from `designs/Manju(26-11-26)/URQR_Day4_Asset_Library_Release_v1.0.0/frontend/react/UrqrPosIcons.tsx` & branding placeholders (`CashTenderIcon`, `UpiQrIcon`, `CardPaymentIcon`, `CashPayIcon`, `QuickSearchIcon`, `VoidCartIcon`, `CentrifugoConnectedIcon`, `OfflineBufferedIcon`, `StoreEmblemIcon`) and wired across Welcome, Menu, Cart, Order Tracking, Payment, and Receipt screens.
      - Updated `ReceiptPage.tsx` to use a seamless continuous top gradient (`from-[#8B5E3C] to-[#744D30]` → `from-[#744D30] via-[#5C3D26] to-[#F5EEE0]`) and natural edge-to-edge cream `Download` / `Share` footer bar.
@@ -124,24 +124,31 @@
 
 ---
 
+### B. Customer Self-Payment Backend & Manager Dashboard Sync (`4` Files — Opt-In Integration)
+- `backend/urqr-server/src/main/java/com/nelja/urqr/auth/security/SecurityConfig.java` (permitted `POST /api/v1/public/orders/*/confirm-payment`)
+- `backend/urqr-server/src/main/java/com/nelja/urqr/customer/CustomerPaymentService.java` (added `confirmCustomerPayment(...)` settling via `GuestPaymentSettlement.settle` → `PosOrderService.recordPayment()`)
+- `backend/urqr-server/src/main/java/com/nelja/urqr/customer/CustomerPublicApiController.java` (added `@PostMapping("/orders/{orderId}/confirm-payment")`)
+- `frontend/manager-pos/src/pages/Table_Management/Components/Dashboard/Dashboard.tsx` (added `onOrderPaid` Centrifugo cache invalidation so customer-settled orders reflect live on the Manager Dashboard)
+
+---
+
 ## 3. Verification Gates Passed
 
-- **TypeScript (`tsc -b tsconfig.json --noEmit`):** Passed (`exit 0`)
-- **ESLint (`eslint .`):** Passed (`exit 0`)
-- **Vitest (`vitest run --maxWorkers=1 --no-file-parallelism`):** **8 test files passed, 40 tests passed (`40/40`)**
-  - Covers idempotent UPI `payment-intent`, `409` cancelled order guard, `CASH` 1-tap Pay-at-Counter, double-click lock while pending, error clear on method switch, optimistic feedback + offline non-blocking retry toast, `ReceiptPage` GSTIN / `PAID` / mode / receipt ref, real receipt print/Blob download & `navigator.share` fallback, Centrifugo `paymentStatus === "PAID"` auto-redirect, `403` expired tracking session clearing & `/invalid-qr` redirect, `ErrorRecoveryState`, multi-round Cart/Tracking item retention, compressed WebP CLS image attributes, clean SVG CTA buttons without prices, and all Menu/Cart/Tracking flows.
-- **Production PWA Build (`$env:RAYON_NUM_THREADS='1'`, `vite build`):** Built in `1.81s`, generated `16` precache entries (`808.27 KiB`) and `dist/sw.js` with `NetworkOnly` for `/api/v1/*` mutations and `/api/v1/public/orders/*` queries.
-- **Vitest Duration & Scope:** `59.93s` (`exit 0`, `8` test files, `40/40` tests passed cleanly).
-- **Live `S3` & Mobile Browser Verification (`412×915` on `http://192.168.1.15:5174/` against Docker `G3/G4` `:8080`):**
-  - Rebuilt and restarted `urqr-server-api-1` on `62ecbee` (`G3/G4` live `/payment-intent`, `/feedback`, `/webhooks/payments`, `V29__order_feedback.sql`).
-  - Verified live `POST /api/v1/public/orders/{id}/payment-intent` (`UPI` `pi_...` + `CARD` `pi_...`, HTTP `200 OK`), live `POST /api/v1/public/orders/{id}/feedback` (`rating: 5, tags: ["Great Food"]`, HTTP `200 OK { saved: true }`), custom URQR asset SVG icons, natural seamless Receipt header & footer (`final_step_130.png`), and settled top-anchored `clip-path` rolling bill animation with zero console/network errors or horizontal overflow.
+- **TypeScript & ESLint (`customer-web` `tsc -b tsconfig.json --noEmit` + `eslint .`):** Passed (`exit 0`)
+- **Vitest (`customer-web` `vitest run --maxWorkers=1 --no-file-parallelism`):** **8 test files passed, 40 tests passed (`40/40`)** in `59.32s`
+  - Covers idempotent UPI `payment-intent`, `409` cancelled order guard, customer `CASH` / `UPI` / `CARD` self-payment confirmation (`confirmPublicPayment`), double-click lock while pending, error clear on method switch, optimistic feedback + offline non-blocking retry toast, `ReceiptPage` GSTIN / `PAID` / mode / receipt ref, real receipt print/Blob download & `navigator.share` fallback, Centrifugo `paymentStatus === "PAID"` auto-redirect, `403` expired tracking session clearing & `/invalid-qr` redirect, `ErrorRecoveryState`, multi-round Cart/Tracking item retention, compressed WebP CLS image attributes, clean SVG CTA buttons without prices, and all Menu/Cart/Tracking flows.
+- **Production PWA Build (`customer-web` `$env:RAYON_NUM_THREADS='1'`, `vite build`):** Built in `1.58s` (`810.74 KiB`) with `NetworkOnly` for `/api/v1/*` mutations and `/api/v1/public/orders/*` queries.
+- **Manager POS Verification (`manager-pos`):** `vite build` passed (`2.14s`, `45` precache entries) and Vitest passed (`2/2` files, `24/24` tests, `27.23s`).
+- **Live `S3` & Mobile Browser Verification (`412×915` on `http://192.168.1.15:5174/` against Docker `urqr-server-api-1` `:8080`):**
+  - Rebuilt Docker `api` image cleanly (`exit 0`).
+  - Verified live `CASH` self-pay (`GRA202612100066`, HTTP `200` `PAID`) and `UPI` self-pay (`GRA202612100067`, HTTP `200` `PAID`) end-to-end (`final_step_144.png`), confirmed Postgres order rows (`COMPLETED / PAID`, `CASH / 367.50`, `UPI / 52.50`, receipts `RPTGRA20261210004` / `RPTGRA20261210005`), verified `Queued` pill DOM class (`text-[var(--urqr-text-secondary)]`), custom URQR asset SVG icons, and top-anchored `clip-path` rolling bill animation.
 
 ---
 
 ## 4. Baseline, Sync Status & `S1`–`S8` Completion (`62ecbee`)
 
-- **Baseline & Zero-Overlap Context (`62ecbee`):** All edits (`42` files: `18` modified + `24` created) remain strictly inside `frontend/apps/customer-web/`, and shared components (`StickyCartBar.tsx`, `ItemDetailSheet.tsx`, `CustomerStates.tsx`) were left unmodified.
+- **Baseline & Overlap Context (`62ecbee`):** All `42` Swaroopa UI/PWA files remain inside `frontend/apps/customer-web/` (shared `StickyCartBar.tsx`, `ItemDetailSheet.tsx`, and `CustomerStates.tsx` untouched). For instant customer self-payment & live Manager sync, `4` additional files were edited locally in `backend/urqr-server` and `frontend/manager-pos`.
 - **Sync Status:**
   1. **Vennela Sync 1 (`@urqr/types`):** Merged (`PaymentIntentSchema`, `OrderFeedbackSchema`).
   2. **Manjunatha QA Selector Alignment (`f9486d5`):** Synced Playwright `View Order` / `Your Order` selectors.
-  3. **Girish Sync 2 (`G3/G4` → Task `S3` COMPLETE):** Integrated and live-verified against Docker `:8080` (`POST /payment-intent`, `POST /feedback`, `OrderStatusResponse.paymentStatus/paymentMethod/receiptNumber/receiptCreatedAt`) and ready for `v1.0.0` sign-off.
+  3. **Girish Sync 2 (`G3/G4` → Task `S3` COMPLETE) + Self-Payment & `Queued` Contrast Fix:** Integrated and live-verified against Docker `:8080`, ready to commit and push to `origin/phase3/swaroopa`.

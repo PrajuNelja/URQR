@@ -106,6 +106,54 @@ public class CustomerPaymentService {
         return existingIntent(selected, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
     }
 
+    @Transactional
+    public ConfirmPaymentResponse confirmCustomerPayment(String orderId, String trackingToken,
+            String idempotencyKey, String method, String intentId) {
+        validateIdempotencyKey(idempotencyKey);
+        if (!"CASH".equals(method) && !"UPI".equals(method) && !"CARD".equals(method)) {
+            throw badRequest("Payment method must be CASH, UPI, or CARD");
+        }
+
+        String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
+        rls.bindHotel(hotelId);
+        OrderPaymentState order = loadOrderState(hotelId, orderId, true);
+        if (!"QR_CUSTOMER".equals(order.orderSource())) throw notFound();
+        if ("CANCELLED".equals(order.status())) throw conflict("Cancelled orders cannot be paid");
+
+        if ("PAID".equals(order.paymentStatus())) {
+            OrderPaymentDetails existing = orderPaymentDetails(orderId, trackingToken);
+            return new ConfirmPaymentResponse(orderId, existing.paymentStatus(), existing.paymentMethod(),
+                    existing.receiptNumber(), existing.receiptCreatedAt());
+        }
+        if (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())) {
+            throw conflict("Only open unpaid orders can be settled");
+        }
+
+        long amountPaise = toPaise(order.grandTotal());
+        String reference = "QR-SELF-" + UUID.randomUUID();
+        if (intentId != null && !intentId.isBlank()) {
+            String cleanIntentId = intentId.trim();
+            if (!validIdentifier(cleanIntentId, 96)) {
+                throw badRequest("Invalid payment intent identifier");
+            }
+            PaymentIntentRecord intent = readIntent(INTENT_KEY_PREFIX + cleanIntentId);
+            if (intent == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
+            }
+            if (!intent.hotelId().equals(hotelId) || !intent.orderId().equals(orderId)
+                    || !intent.method().equals(method) || intent.amountPaise() != amountPaise) {
+                throw conflict("Payment intent does not match this order or payment method");
+            }
+            reference = intent.intentId();
+            scheduleCapturedIntentUpdate(intent);
+        }
+
+        paymentSettlement.settle(hotelId, orderId, method, order.grandTotal(), reference);
+        OrderPaymentDetails updated = orderPaymentDetails(orderId, trackingToken);
+        return new ConfirmPaymentResponse(orderId, updated.paymentStatus(), updated.paymentMethod(),
+                updated.receiptNumber(), updated.receiptCreatedAt());
+    }
+
     @Transactional(readOnly = true)
     public OrderPaymentDetails orderPaymentDetails(String orderId, String trackingToken) {
         String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
@@ -334,6 +382,8 @@ public class CustomerPaymentService {
 
     public record PaymentIntentResponse(String intentId, String orderId, long amountPaise,
             String currency, String method, String status) { }
+    public record ConfirmPaymentResponse(String orderId, String paymentStatus, String paymentMethod,
+            String receiptNumber, Instant receiptCreatedAt) { }
     public record OrderPaymentDetails(String paymentStatus, String paymentMethod,
             String receiptNumber, Instant receiptCreatedAt) { }
     public record WebhookResult(String status, boolean duplicate) { }
