@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -153,7 +154,7 @@ public class CustomerPaymentService {
                 throw conflict("Payment intent does not match this order or payment method");
             }
             reference = intent.intentId();
-            scheduleCapturedIntentUpdate(intent);
+            scheduleIntentUpdate(withStatus(intent, "CAPTURED"), intent.intentId());
         }
 
         paymentSettlement.settle(hotelId, orderId, method, order.grandTotal(), reference);
