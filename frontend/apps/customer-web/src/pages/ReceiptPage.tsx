@@ -189,10 +189,10 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
           <button
             type="button"
             onClick={() => setToast("Receipt saved to device")}
-            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[14px] font-medium leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            <span>Download</span>
+            <Download className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+            <span>Download Receipt</span>
           </button>
           <button
             type="button"
@@ -204,10 +204,10 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
               }
               setToast("Share link copied");
             }}
-            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[14px] font-medium leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
           >
             <Share2 className="h-4 w-4" aria-hidden="true" />
-            <span>Share</span>
+            <span>Share Receipt</span>
           </button>
         </footer>
       </div>

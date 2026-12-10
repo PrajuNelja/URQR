@@ -275,9 +275,9 @@ export function PaymentCelebrationHero({
         </p>
       </div>
 
-      <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--urqr-success-bg)] px-3.5 py-1.5 text-[var(--urqr-on-success-container)]">
-        <PartyPopper className="h-4 w-4" aria-hidden="true" />
-        <span className="font-[var(--urqr-font-mono)] text-[14px] font-semibold leading-[20px] tabular-nums">
+      <div className="inline-flex items-center gap-2 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-4 py-2 text-[var(--urqr-primary-active)] shadow-xs">
+        <PartyPopper className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="font-[var(--urqr-font-mono)] text-[15px] font-bold leading-[20px] tabular-nums">
           {totalFormatted} Paid
         </span>
       </div>

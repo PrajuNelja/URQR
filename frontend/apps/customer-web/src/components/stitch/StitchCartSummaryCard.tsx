@@ -1,0 +1,87 @@
+import { ReceiptText } from "lucide-react";
+import { formatINR } from "../../lib/money";
+
+export interface StitchCartSummaryCardProps {
+  subtotalPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  taxPaise: number;
+  totalPaise: number;
+}
+
+/**
+ * Reusable Bill Summary card matching cart_verdant_home_mobile/code.html lines 176-207.
+ */
+export function StitchCartSummaryCard({
+  subtotalPaise,
+  cgstPaise,
+  sgstPaise,
+  taxPaise,
+  totalPaise,
+}: StitchCartSummaryCardProps) {
+  return (
+    <section
+      aria-label="Bill summary"
+      className="flex flex-col gap-2 rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <ReceiptText className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+          <h2 className="font-[var(--urqr-font-display)] text-[13px] font-bold text-[var(--urqr-text)]">
+            Bill Summary
+          </h2>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5 pt-1 text-[12px]">
+        <div className="flex items-center justify-between text-[var(--urqr-text-muted)]">
+          <span>Item Subtotal</span>
+          <span
+            data-testid="cart-subtotal"
+            className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]"
+          >
+            {formatINR(subtotalPaise)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-[var(--urqr-text-muted)]">
+          <span>CGST (2.5%)</span>
+          <span
+            data-testid="cart-cgst"
+            className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]"
+          >
+            {formatINR(cgstPaise)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-[var(--urqr-text-muted)]">
+          <span>SGST (2.5%)</span>
+          <span
+            data-testid="cart-sgst"
+            className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]"
+          >
+            {formatINR(sgstPaise)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-[var(--urqr-text-muted)]">
+          <span>GST (5%)</span>
+          <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+            {formatINR(taxPaise)}
+          </span>
+        </div>
+      </div>
+
+      <div className="my-0.5 border-t border-dashed border-[var(--urqr-border)]" />
+
+      <div className="flex items-center justify-between rounded-[10px] border border-[var(--urqr-success-border)]/80 bg-[var(--urqr-success-bg)]/65 px-3 py-2">
+        <span className="font-[var(--urqr-font-display)] text-[14px] font-bold text-[var(--urqr-text)]">
+          Total Payable
+        </span>
+        <span
+          data-testid="cart-total"
+          className="font-[var(--urqr-font-mono)] text-[16px] font-bold tabular-nums text-[var(--urqr-primary-active)]"
+        >
+          {formatINR(totalPaise)}
+        </span>
+      </div>
+    </section>
+  );
+}

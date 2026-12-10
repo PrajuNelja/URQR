@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { BadgeCheck, Star } from "lucide-react";
+import { BadgeCheck, ReceiptText, Star, UtensilsCrossed } from "lucide-react";
 import { PaymentCelebrationHero } from "../components/PaymentCelebrationHero";
 import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
@@ -44,6 +44,13 @@ export function PaymentConfirmedPage({
   const setExperienceFeedback = useSessionStore(
     (state) => state.setExperienceFeedback,
   );
+  const markOrderSettled = useSessionStore((state) => state.markOrderSettled);
+
+  useEffect(() => {
+    if (orderId) {
+      markOrderSettled(orderId);
+    }
+  }, [markOrderSettled, orderId]);
 
   const trackingToken = searchToken ?? storedToken ?? "";
   const [stars, setStars] = useState<number>(storedRating ?? 0);
@@ -121,9 +128,10 @@ export function PaymentConfirmedPage({
             params={{ orderId }}
             search={trackingToken ? { token: trackingToken } : {}}
             data-testid="view-receipt-btn"
-            className="inline-flex flex-1 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[14px] font-medium leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
           >
-            View Receipt
+            <ReceiptText className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+            <span>View Receipt</span>
           </Link>
           <button
             type="button"
@@ -135,9 +143,10 @@ export function PaymentConfirmedPage({
                 });
               }
             }}
-            className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[14px] font-medium leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
           >
-            Back to Menu
+            <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
+            <span>Back to Menu</span>
           </button>
         </div>
       }

@@ -208,4 +208,68 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
       expect(screen.getByTestId("order-cancelled-banner")).toBeInTheDocument();
     });
   });
+
+  it("retains already-ordered items in CartPage & combines rounds on OrderTrackingPage without prices inside CTA buttons", async () => {
+    useSessionStore.getState().setTableSession({
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      hotelName: "Grand Horizon Hotel & Restaurant",
+      tableLabel: "Table 4",
+    });
+
+    const firstOrder = await customerApi.createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: firstOrder.orderId,
+      orderNumber: firstOrder.orderNumber,
+      trackingToken: firstOrder.trackingToken,
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      createdAt: firstOrder.createdAt,
+    });
+
+    useCartStore.getState().syncTableContext("GRANDHORIZON", "T04");
+    useCartStore.getState().addItem({
+      id: "MENUGRA0002",
+      categoryId: "cat-starters",
+      name: "Crispy Paneer 65",
+      pricePaise: 18000,
+      cgstRate: 2.5,
+      sgstRate: 2.5,
+      available: true,
+      veg: true,
+    });
+
+    renderAt(["/cart"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("active-table-orders-card")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Ghee Roast Masala Dosa")).toBeInTheDocument();
+    expect(screen.getByText("Crispy Paneer 65")).toBeInTheDocument();
+
+    const placeOrderBtn = screen.getByRole("button", { name: /^Place Order$/i });
+    expect(placeOrderBtn).not.toHaveTextContent(/₹/);
+
+    fireEvent.click(placeOrderBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-order-page")).toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("order-item-tracker-MENUGRA0001"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId("order-item-tracker-MENUGRA0002"),
+      ).toBeInTheDocument();
+    });
+
+    const proceedPayLink = screen.getByRole("link", {
+      name: /Proceed to Payment/i,
+    });
+    expect(proceedPayLink).not.toHaveTextContent(/₹/);
+  });
 });

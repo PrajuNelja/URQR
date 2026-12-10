@@ -164,11 +164,11 @@ export function ThermalReceiptSheet({
                 {hasOrder ? formatINR(taxPaise) : "₹0.00"}
               </span>
             </div>
-            <div className="flex items-center justify-between border-t border-[var(--urqr-border)] pt-1">
-              <span className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
+            <div className="flex items-center justify-between rounded-[6px] border border-[var(--urqr-success-border)]/75 bg-[var(--urqr-success-bg)]/55 px-2.5 py-1.5">
+              <span className="font-[var(--urqr-font-display)] text-[15px] font-bold leading-[22px] text-[var(--urqr-text)]">
                 GRAND TOTAL
               </span>
-              <span className="font-[var(--urqr-font-mono)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-primary)]">
+              <span className="font-[var(--urqr-font-mono)] text-[16px] font-bold leading-[22px] text-[var(--urqr-primary-active)]">
                 {hasOrder ? formatINR(totalPaise) : "₹0.00"}
               </span>
             </div>

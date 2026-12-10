@@ -2,17 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import type { PublicMenuItem } from "@urqr/types";
-import { Clock, Minus, Plus, Search, X } from "lucide-react";
+import { Clock, Leaf, Search, ShoppingCart, WifiOff, X } from "lucide-react";
 import {
   EmptyState,
   ErrorRecoveryState,
   MenuSkeleton,
 } from "../components/CustomerStates";
 import { ItemDetailSheet } from "../components/ItemDetailSheet";
-import { MobileShell } from "../components/MobileShell";
-import { StickyCartBar } from "../components/StickyCartBar";
+import { StitchMenuCard } from "../components/stitch/StitchMenuCard";
+import { StitchStickyCartFooter } from "../components/stitch/StitchStickyCartFooter";
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
-import { formatINR } from "../lib/money";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
@@ -128,275 +127,265 @@ export function CustomerMenuPage({
         to="/order/$orderId"
         params={{ orderId: activeOrder.orderId }}
         search={{ token: activeOrder.trackingToken }}
-        className="urqr-focus inline-flex min-h-[36px] items-center gap-1 rounded-[var(--urqr-radius-pill)] border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--urqr-success)]"
+        className="urqr-focus inline-flex items-center gap-1 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-on-success-container)]"
       >
         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Track</span>
+        <span>Track Order</span>
       </Link>
     ) : null;
 
   return (
-    <MobileShell
-      testId="customer-menu-page"
-      hotelName={menu?.hotelName ?? hotelCode}
-      tableLabel={menu?.tableLabel ?? tableCode}
-      title="Table Menu"
-      headerRight={trackActiveOrderLink}
-      stickyFooter={
-        <StickyCartBar
-          itemCount={totals.itemCount}
-          totalPaise={totals.totalPaise}
-        />
-      }
-    >
-      <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="font-[var(--urqr-font-display)] text-xl font-bold text-[var(--urqr-text)]">
-            Browse Menu
-          </h1>
-          <Link
-            to="/h/$hotelCode/t/$tableCode/welcome"
-            params={{ hotelCode, tableCode }}
-            className="urqr-focus inline-flex min-h-[36px] items-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 text-xs font-semibold text-[var(--urqr-text-secondary)] hover:text-[var(--urqr-text)]"
+    <div className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
+      <div
+        data-testid="customer-menu-page"
+        className="relative mx-auto flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-x-hidden bg-[var(--urqr-bg)]"
+      >
+        <a
+          href="#main-content"
+          className="urqr-visually-hidden rounded bg-[var(--urqr-primary)] px-3 py-2 text-sm font-medium text-[var(--urqr-on-primary)]"
+        >
+          Skip to content
+        </a>
+
+        {/* Stitch Mobile Top Bar matching menu_verdant_home_mobile/code.html:109-123 */}
+        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+            <Link
+              to="/h/$hotelCode/t/$tableCode/welcome"
+              params={{ hotelCode, tableCode }}
+              aria-label="Back to welcome"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+            >
+              <Leaf className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate font-[var(--urqr-font-display)] text-[16px] font-semibold leading-tight text-[var(--urqr-text)]">
+                {menu?.hotelName ?? hotelCode}
+              </span>
+              <span className="truncate text-[12px] font-medium leading-tight text-[var(--urqr-text-muted)]">
+                {menu?.tableLabel ?? tableCode}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {trackActiveOrderLink}
+            <Link
+              to="/cart"
+              aria-label="View cart items"
+              className="urqr-focus relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+            >
+              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+              {totals.itemCount > 0 ? (
+                <span
+                  role="status"
+                  className="absolute -right-1 -top-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--urqr-primary)] px-1 text-[11px] font-semibold text-[var(--urqr-on-primary)]"
+                >
+                  {totals.itemCount}
+                </span>
+              ) : null}
+            </Link>
+          </div>
+        </header>
+
+        {!isOnline ? (
+          <div
+            role="status"
+            data-testid="offline-banner"
+            className="flex items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-4 py-2 text-xs font-medium text-[var(--urqr-warning)]"
           >
-            Welcome
-          </Link>
-        </div>
-
-        {isLoading ? <MenuSkeleton /> : null}
-
-        {isError ? (
-          <ErrorRecoveryState
-            title={!isOnline ? "You're offline" : "Couldn't load menu"}
-            message={
-              isCustomerApiError(error)
-                ? error.message
-                : "Unable to fetch the menu right now. Please try again."
-            }
-            isOffline={!isOnline}
-            onRetry={() => {
-              void refetch();
-            }}
-          />
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              You are offline. Viewing cached menu; reconnect to place an order.
+            </span>
+          </div>
         ) : null}
 
-        {menu ? (
-          <>
-            <div role="search">
-              <form
-                onSubmit={(event) => event.preventDefault()}
-                className="flex items-center gap-2"
-              >
-                <div className="relative min-w-0 flex-1">
-                  <label htmlFor="customer-menu-search" className="urqr-visually-hidden">
-                    Search dishes
-                  </label>
-                  <Search
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--urqr-text-muted)]"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="customer-menu-search"
-                    name="q"
-                    type="search"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search dishes..."
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    className="urqr-input pl-9 pr-9 text-sm"
-                  />
-                  {searchQuery ? (
+        {/* Main Mobile Content */}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className={`flex min-w-0 flex-1 flex-col gap-4 bg-[var(--urqr-bg)] p-4 ${
+            totals.itemCount > 0 ? "pb-24" : "pb-6"
+          }`}
+        >
+          <h1 className="urqr-visually-hidden">Restaurant Menu</h1>
+
+          {isLoading ? <MenuSkeleton /> : null}
+
+          {isError ? (
+            <ErrorRecoveryState
+              title={!isOnline ? "You're offline" : "Couldn't load menu"}
+              message={
+                isCustomerApiError(error)
+                  ? error.message
+                  : "Unable to fetch the menu right now. Please try again."
+              }
+              isOffline={!isOnline}
+              onRetry={() => {
+                void refetch();
+              }}
+            />
+          ) : null}
+
+          {menu ? (
+            <>
+              {/* Search & Filter Bar */}
+              <section aria-label="Filter menu items" className="flex flex-col gap-2">
+                <div role="search">
+                  <form
+                    onSubmit={(event) => event.preventDefault()}
+                    className="flex items-center gap-2"
+                  >
+                    <div className="relative min-w-0 flex-1">
+                      <label htmlFor="customer-menu-search" className="urqr-visually-hidden">
+                        Search dishes
+                      </label>
+                      <Search
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--urqr-text-muted)]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="customer-menu-search"
+                        name="q"
+                        type="search"
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        placeholder="Search dishes..."
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        className="w-full rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] py-1.5 pl-9 pr-8 text-[14px] leading-[20px] text-[var(--urqr-text)] placeholder:text-[var(--urqr-text-muted)] focus:border-[var(--urqr-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--urqr-primary)]"
+                      />
+                      {searchQuery ? (
+                        <button
+                          type="button"
+                          aria-label="Clear search"
+                          onClick={() => setSearchQuery("")}
+                          className="urqr-focus absolute right-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[var(--urqr-text-muted)] hover:bg-[var(--urqr-surface-alt)]"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </div>
+
                     <button
                       type="button"
-                      aria-label="Clear search"
-                      onClick={() => setSearchQuery("")}
-                      className="urqr-focus absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[var(--urqr-text-secondary)]"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-
-                <button
-                  type="button"
-                  aria-pressed={vegOnly}
-                  onClick={() => setVegOnly((prev) => !prev)}
-                  className={`urqr-focus inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-[var(--urqr-radius-md)] border px-3 text-xs font-semibold ${
-                    vegOnly
-                      ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
-                      : "border-[var(--urqr-border-strong)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--urqr-veg)]"
-                  />
-                  <span>Veg</span>
-                </button>
-              </form>
-            </div>
-
-            <div
-              role="tablist"
-              aria-label="Menu categories"
-              className="flex gap-2 overflow-x-auto pb-1"
-            >
-              {categoryTabs.map((category, index) => {
-                const selected = activeCategoryId === category.id;
-                return (
-                  <button
-                    key={category.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => setActiveCategoryId(category.id)}
-                    onKeyDown={(event) => handleTabKeyDown(event, index)}
-                    className={`urqr-focus inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-[var(--urqr-radius-pill)] border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      selected
-                        ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
-                        : "border-[var(--urqr-border)] bg-[var(--urqr-surface-container)] text-[var(--urqr-text-secondary)]"
-                    }`}
-                  >
-                    {category.name}
-                  </button>
-                );
-              })}
-            </div>
-
-            {filteredItems.length === 0 ? (
-              <EmptyState
-                title="No matching dishes"
-                description="Try clearing your search text or switching back to all categories."
-                actionLabel="Reset Filters"
-                onAction={() => {
-                  setSearchQuery("");
-                  setActiveCategoryId("all");
-                  setVegOnly(false);
-                }}
-              />
-            ) : (
-              <ul className="flex flex-col gap-2.5" aria-label="Menu items">
-                {filteredItems.map((item) => {
-                  const qtyInCart = getCartQuantityForMenuItem(item.id);
-                  return (
-                    <li
-                      key={item.id}
-                      data-testid={`menu-item-${item.id}`}
-                      className={`flex items-start justify-between gap-3 rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3.5 shadow-[var(--urqr-shadow-sm)] ${
-                        !item.available ? "opacity-70" : ""
+                      aria-pressed={vegOnly}
+                      onClick={() => setVegOnly((prev) => !prev)}
+                      className={`urqr-focus inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${
+                        vegOnly
+                          ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
+                          : "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-alt)]"
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedItem(item)}
-                        className="urqr-focus flex min-w-0 flex-1 flex-col items-start gap-1 text-left"
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 12 12"
+                        fill="none"
+                        aria-hidden="true"
+                        className="shrink-0"
                       >
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-[var(--urqr-radius-sm)] border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                              item.veg
-                                ? "border-[var(--urqr-veg)]/30 bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
-                                : "border-[var(--urqr-nonveg)]/30 bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
-                            }`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                item.veg ? "bg-[var(--urqr-veg)]" : "bg-[var(--urqr-nonveg)]"
-                              }`}
-                            />
-                            {item.veg ? "Veg" : "Non-Veg"}
-                          </span>
-                          {!item.available ? (
-                            <span className="inline-flex items-center rounded-[var(--urqr-radius-sm)] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--urqr-error)]">
-                              Sold Out
-                            </span>
-                          ) : null}
-                        </div>
+                        <rect
+                          x="1"
+                          y="1"
+                          width="10"
+                          height="10"
+                          rx="2"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          className="text-[var(--urqr-veg)]"
+                        />
+                        <circle cx="6" cy="6" r="2.75" fill="currentColor" className="text-[var(--urqr-veg)]" />
+                      </svg>
+                      <span>Veg</span>
+                    </button>
+                  </form>
+                </div>
 
-                        <h2 className="text-sm font-bold leading-snug text-[var(--urqr-text)]">
-                          {item.name}
-                        </h2>
-
-                        {item.description ? (
-                          <p className="line-clamp-2 text-xs leading-relaxed text-[var(--urqr-text-secondary)]">
-                            {item.description}
-                          </p>
-                        ) : null}
-
-                        <p className="pt-0.5 font-[var(--urqr-font-mono)] text-sm font-bold text-[var(--urqr-primary-active)]">
-                          {formatINR(item.pricePaise)}
-                        </p>
+                {/* Category Tabs */}
+                <div
+                  role="tablist"
+                  aria-label="Menu categories"
+                  className="flex items-center gap-1.5 overflow-x-auto pb-1"
+                >
+                  {categoryTabs.map((category, index) => {
+                    const selected = activeCategoryId === category.id;
+                    return (
+                      <button
+                        key={category.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        tabIndex={selected ? 0 : -1}
+                        onClick={() => setActiveCategoryId(category.id)}
+                        onKeyDown={(event) => handleTabKeyDown(event, index)}
+                        className={`urqr-focus inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[12px] font-medium leading-[16px] transition-colors ${
+                          selected
+                            ? "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
+                            : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-text-muted)]"
+                        }`}
+                      >
+                        {category.name}
                       </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-                      <div className="flex shrink-0 flex-col items-end justify-center self-center">
-                        {!item.available ? (
-                          <button
-                            type="button"
-                            disabled
-                            aria-label={`${item.name} is sold out`}
-                            className="min-h-[44px] rounded-[var(--urqr-radius-md)] bg-[var(--urqr-disabled-bg)] px-3 py-2 text-xs font-semibold text-[var(--urqr-disabled-text)]"
-                          >
-                            Sold Out
-                          </button>
-                        ) : qtyInCart > 0 ? (
-                          <div
-                            role="group"
-                            aria-label={`${item.name} quantity`}
-                            className="flex items-center rounded-[var(--urqr-radius-md)] border border-[var(--urqr-primary)] bg-[var(--urqr-accent-soft)]"
-                          >
-                            <button
-                              type="button"
-                              aria-label={`Decrease ${item.name}`}
-                              onClick={() => decrementItem(item.id)}
-                              className="urqr-focus inline-flex h-11 w-11 items-center justify-center text-[var(--urqr-primary-active)]"
-                            >
-                              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                            <span
-                              data-testid={`menu-qty-${item.id}`}
-                              className="min-w-[1.5rem] text-center font-[var(--urqr-font-mono)] text-xs font-bold tabular-nums text-[var(--urqr-text)]"
-                            >
-                              {qtyInCart}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`Increase ${item.name}`}
-                              onClick={() => incrementItem(item.id)}
-                              className="urqr-focus inline-flex h-11 w-11 items-center justify-center text-[var(--urqr-primary-active)]"
-                            >
-                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={`Add ${item.name}`}
-                            onClick={() => addItem(item)}
-                            className="urqr-focus inline-flex min-h-[44px] min-w-[76px] items-center justify-center gap-1 rounded-[var(--urqr-radius-md)] border border-[var(--urqr-primary)] bg-[var(--urqr-surface-elevated)] px-3 py-2 text-xs font-bold text-[var(--urqr-primary-active)]"
-                          >
-                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Add</span>
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </>
+              {filteredItems.length === 0 ? (
+                <EmptyState
+                  title="No matching dishes"
+                  description="Try clearing your search text or switching back to all categories."
+                  actionLabel="Reset Filters"
+                  onAction={() => {
+                    setSearchQuery("");
+                    setActiveCategoryId("all");
+                    setVegOnly(false);
+                  }}
+                />
+              ) : (
+                <ul
+                  aria-label="Menu items"
+                  className="grid grid-cols-2 gap-2"
+                >
+                  {filteredItems.map((item) => (
+                    <StitchMenuCard
+                      key={item.id}
+                      item={item}
+                      qtyInCart={getCartQuantityForMenuItem(item.id)}
+                      onOpenDetail={setSelectedItem}
+                      onQuickAdd={(target) => addItem(target)}
+                      onIncrement={(id) => incrementItem(id)}
+                      onDecrement={(id) => decrementItem(id)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : null}
+        </main>
+
+        {totals.itemCount > 0 ? (
+          <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-[var(--urqr-shell-max-width)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="pointer-events-auto">
+              <StitchStickyCartFooter
+                itemCount={totals.itemCount}
+                totalPaise={totals.totalPaise}
+              />
+            </div>
+          </footer>
         ) : null}
-      </div>
 
-      <ItemDetailSheet
-        item={selectedItem}
-        onClose={() => setSelectedItem(null)}
-        onAddToCart={(item, options) => addItem(item, options)}
-      />
-    </MobileShell>
+        <ItemDetailSheet
+          item={selectedItem}
+          onClose={() => setSelectedItem(null)}
+          onAddToCart={(target, customization) => {
+            addItem(target, customization);
+          }}
+        />
+      </div>
+    </div>
   );
 }
