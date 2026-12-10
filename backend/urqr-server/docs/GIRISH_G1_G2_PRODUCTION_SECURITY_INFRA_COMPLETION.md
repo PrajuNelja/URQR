@@ -21,11 +21,16 @@
 
 ## Verification and outstanding environment requirements
 
-- Static checks passed: installer PowerShell syntax parsed, required Compose variables were present in the example file, no trailing whitespace was found in the scoped files, and `git diff --check` passed.
-- Docker Compose config validation, container `nginx -t`, backup execution, Maven verification, and bridge build/listener checks were not run because Docker, Maven, Go, Java, and Nginx executables were unavailable in the environment. Runtime acceptance is therefore pending those tools.
+- Focused Maven test `PublicRateLimitFilterTest`: **6 passed, 0 failures, 0 errors**. It checks the 61st public request and 16th login request return 429 with `Retry-After`, separate IP budgets, filter OPTIONS bypass, a `200` CORS preflight from the order origin, and fail-open/fail-closed Redis behavior.
+- `docker compose --env-file .env.prod.example -f docker-compose.prod.yaml config --quiet`: **passed**.
+- `nginx -t` inside `nginx:1.30.7-alpine3.24`: **passed**.
+- `pg_backup.sh` integration with temporary PostgreSQL 18.7: **passed**. It produced a non-empty 583-byte `.sql.gz`, passed `gzip -t`, contained the probe table, and removed an expired archive.
+- Bridge build/listener check using `golang:1.27.4-alpine`: **passed**. The temporary Windows amd64 executable returned `UP` from `:9090/health` and listened on `:9101`.
+- Static checks passed: installer PowerShell syntax parsed, required Compose variables were present in the example file, no trailing whitespace was found in the scoped files, and `git diff --check` passed. The full Maven suite and a full production Compose startup were not run.
 - `frontend/apps/customer-web/dist` and `frontend/apps/admin-web/dist` are absent in this checkout. Compose uses bind mounts with host-path creation disabled, so those builds must exist before starting the production stack. The existing `frontend/manager-pos/dist` was left untouched.
 - The repository's existing `.gitignore` pattern `.env.*` ignores `.env.prod.example`. The file exists in the workspace; `.gitignore` was left unchanged to stay within the requested file scope.
-- No commit or push was made.
+- At `3bbe969`, the five G2 infrastructure files listed below are not part of the commit. They remain local additions (and `.env.prod.example` remains ignored); no commit or push was made, following the earlier instruction.
+- The `origin/phase3/prajval` reset and the three Week 3 plan drafts were left untouched. Those branch/draft items are outside this G1/G2 file scope; the named plan drafts were not present in this checkout when checked.
 
 ## Files changed
 
@@ -33,6 +38,7 @@
 - `backend/urqr-server/src/main/java/com/nelja/urqr/auth/security/PublicRateLimitFilter.java`
 - `backend/urqr-server/src/main/resources/application.properties`
 - `backend/urqr-server/src/main/resources/application-prod.properties`
+- `backend/urqr-server/src/test/java/com/nelja/urqr/auth/security/PublicRateLimitFilterTest.java`
 - `docker-compose.prod.yaml`
 - `.env.prod.example`
 - `infrastructure/nginx/neljatech.conf`
