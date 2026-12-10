@@ -22,6 +22,69 @@ export const publicApiClient = axios.create({
   timeout: 10000,
 });
 
+// Phase 4 customer checkout/feedback extensions (kept local until @urqr/types Sync 1 merge)
+export const PublicPaymentIntentMethodSchema = z.enum(["UPI", "CARD"]);
+export type PublicPaymentIntentMethod = z.infer<
+  typeof PublicPaymentIntentMethodSchema
+>;
+
+export const CreatePublicPaymentIntentRequestSchema = z
+  .object({
+    method: PublicPaymentIntentMethodSchema,
+  })
+  .strict();
+export type CreatePublicPaymentIntentRequest = z.infer<
+  typeof CreatePublicPaymentIntentRequestSchema
+>;
+
+export const PublicPaymentIntentResponseSchema = z.object({
+  intentId: z.string().min(1),
+  orderId: z.string().min(1),
+  amountPaise: z.number().int().nonnegative(),
+  currency: z.string().min(1).default("INR"),
+  method: PublicPaymentIntentMethodSchema,
+  upiUri: z.string().min(1).nullable().optional(),
+  status: z.string().min(1),
+});
+export type PublicPaymentIntentResponse = z.infer<
+  typeof PublicPaymentIntentResponseSchema
+>;
+
+export const SubmitOrderFeedbackRequestSchema = z
+  .object({
+    rating: z.number().int().min(1).max(5),
+    tags: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
+  })
+  .strict();
+export type SubmitOrderFeedbackRequest = z.infer<
+  typeof SubmitOrderFeedbackRequestSchema
+>;
+
+export const SubmitOrderFeedbackResponseSchema = z.object({
+  saved: z.boolean().default(true),
+  orderId: z.string().min(1).optional(),
+  rating: z.number().int().min(1).max(5).optional(),
+  tags: z.array(z.string()).optional(),
+});
+export type SubmitOrderFeedbackResponse = z.infer<
+  typeof SubmitOrderFeedbackResponseSchema
+>;
+
+export const PublicOrderTrackingExtendedSchema =
+  PublicOrderTrackingResponseSchema.extend({
+    hotelGstin: z.string().nullable().optional(),
+    hotelAddress: z.string().nullable().optional(),
+    hotelPhone: z.string().nullable().optional(),
+    receiptNumber: z.string().nullable().optional(),
+    billNumber: z.string().nullable().optional(),
+    paymentStatus: z.string().nullable().optional(),
+    paymentMode: z.string().nullable().optional(),
+    paidAt: z.string().nullable().optional(),
+  });
+export type PublicOrderTrackingExtended = z.infer<
+  typeof PublicOrderTrackingExtendedSchema
+>;
+
 export type CustomerApiErrorCode =
   | "BAD_REQUEST"
   | "FORBIDDEN"
@@ -299,21 +362,39 @@ interface MockOrderRecord {
   tableCode: string;
   tableLabel: string;
   trackingToken: string;
-  data: PublicOrderTrackingResponse;
+  data: PublicOrderTrackingExtended;
 }
 
-const MOCK_HOTEL_NAMES: Record<string, { hotelId: string; hotelName: string }> = {
+const MOCK_HOTEL_NAMES: Record<
+  string,
+  {
+    hotelId: string;
+    hotelName: string;
+    hotelGstin: string;
+    hotelAddress: string;
+    hotelPhone: string;
+  }
+> = {
   GRANDHORIZON: {
     hotelId: "HTLGRA0001",
     hotelName: "Grand Horizon Hotel & Restaurant",
+    hotelGstin: "29ABCDE1234F1Z5",
+    hotelAddress: "14 Garden Lane, Indiranagar, Bengaluru",
+    hotelPhone: "080-4567-8910",
   },
   HTLGRA0001: {
     hotelId: "HTLGRA0001",
     hotelName: "Grand Horizon Hotel & Restaurant",
+    hotelGstin: "29ABCDE1234F1Z5",
+    hotelAddress: "14 Garden Lane, Indiranagar, Bengaluru",
+    hotelPhone: "080-4567-8910",
   },
   ROYALORCHID: {
     hotelId: "HTLORA0002",
     hotelName: "Royal Orchid Bistro",
+    hotelGstin: "29FGHIJ5678K1Z2",
+    hotelAddress: "88 Lavelle Road, Bengaluru",
+    hotelPhone: "080-4112-7788",
   },
 };
 
@@ -401,12 +482,18 @@ const INVALID_MOCK_CODES = new Set([
 ]);
 
 let mockOrderSequence = 1;
+let mockPaymentIntentSequence = 1;
 const mockOrdersById = new Map<string, MockOrderRecord>();
 const mockIdempotencyCache = new Map<string, CreatePublicOrderResponse>();
+const mockPaymentIntentCache = new Map<string, PublicPaymentIntentResponse>();
+const mockFeedbackByOrderId = new Map<string, SubmitOrderFeedbackRequest>();
 
 function resolveMockHotel(hotelCode: string): {
   hotelId: string;
   hotelName: string;
+  hotelGstin: string;
+  hotelAddress: string;
+  hotelPhone: string;
 } {
   const upper = hotelCode.trim().toUpperCase();
   if (!upper || INVALID_MOCK_CODES.has(upper) || upper.startsWith("BAD")) {
@@ -421,6 +508,9 @@ function resolveMockHotel(hotelCode: string): {
     MOCK_HOTEL_NAMES[upper] ?? {
       hotelId: `HTL${upper.slice(0, 8)}`,
       hotelName: `${hotelCode} Kitchen & Dining`,
+      hotelGstin: "29URQRH0000A1Z9",
+      hotelAddress: "Main Dining Hall",
+      hotelPhone: "080-4000-0000",
     }
   );
 }
@@ -442,8 +532,29 @@ function validateMockTableCode(tableCode: string): string {
 
 export function resetMockCustomerStore(): void {
   mockOrderSequence = 1;
+  mockPaymentIntentSequence = 1;
   mockOrdersById.clear();
   mockIdempotencyCache.clear();
+  mockPaymentIntentCache.clear();
+  mockFeedbackByOrderId.clear();
+}
+
+export function setMockOrderPaymentStatus(
+  orderId: string,
+  paymentStatus: "OPEN" | "PAID",
+  paymentMode?: "CASH" | "UPI" | "CARD",
+): PublicOrderTrackingExtended | null {
+  const record = mockOrdersById.get(orderId);
+  if (!record) return null;
+  const now = new Date().toISOString();
+  record.data = {
+    ...record.data,
+    paymentStatus,
+    ...(paymentMode ? { paymentMode } : {}),
+    ...(paymentStatus === "PAID" ? { paidAt: now } : {}),
+    updatedAt: now,
+  };
+  return record.data;
 }
 
 export function advanceMockOrderStatus(
@@ -617,10 +728,18 @@ export async function createPublicOrder(
         tableCode: cleanTable,
         tableLabel,
         trackingToken,
-        data: PublicOrderTrackingResponseSchema.parse({
+        data: PublicOrderTrackingExtendedSchema.parse({
           orderId,
           orderNumber,
           hotelName: hotel.hotelName,
+          hotelGstin: hotel.hotelGstin,
+          hotelAddress: hotel.hotelAddress,
+          hotelPhone: hotel.hotelPhone,
+          receiptNumber: `REC-${orderNumber}`,
+          billNumber: `${hotel.hotelId.slice(0, 4)}/${seq}`,
+          paymentStatus: "OPEN",
+          paymentMode: null,
+          paidAt: null,
           tableCode: cleanTable,
           tableLabel,
           kitchenStatus: "QUEUED",
@@ -663,7 +782,7 @@ export async function fetchPublicOrder(
   orderId: string,
   trackingToken: string,
   signal?: AbortSignal,
-): Promise<PublicOrderTrackingResponse> {
+): Promise<PublicOrderTrackingExtended> {
   const cleanOrderId = orderId.trim();
   const cleanToken = trackingToken.trim();
 
@@ -692,7 +811,7 @@ export async function fetchPublicOrder(
           message: "Invalid tracking token for this order.",
         });
       }
-      return PublicOrderTrackingResponseSchema.parse(record.data);
+      return PublicOrderTrackingExtendedSchema.parse(record.data);
     }
 
     const response = await publicApiClient.get<unknown>(
@@ -702,7 +821,171 @@ export async function fetchPublicOrder(
         signal,
       },
     );
-    return PublicOrderTrackingResponseSchema.parse(response.data);
+    return PublicOrderTrackingExtendedSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+/**
+ * `POST /api/v1/public/orders/{orderId}/payment-intent`
+ * Initiates a UPI or Card payment intent with stable idempotency deduplication.
+ */
+export async function createPublicPaymentIntent(
+  orderId: string,
+  trackingToken: string,
+  payload: CreatePublicPaymentIntentRequest,
+  idempotencyKey = createIdempotencyKey(),
+  signal?: AbortSignal,
+): Promise<PublicPaymentIntentResponse> {
+  const cleanOrderId = orderId.trim();
+  const cleanToken = trackingToken.trim();
+  const cleanKey = idempotencyKey.trim() || createIdempotencyKey();
+
+  if (!cleanOrderId || !cleanToken) {
+    throw new CustomerApiError({
+      code: "FORBIDDEN",
+      status: 403,
+      message: "Order tracking token is required to start payment.",
+    });
+  }
+
+  try {
+    const validatedBody = CreatePublicPaymentIntentRequestSchema.parse(payload);
+
+    if (isMockApiEnabled()) {
+      const record = mockOrdersById.get(cleanOrderId);
+      if (!record) {
+        throw new CustomerApiError({
+          code: "NOT_FOUND",
+          status: 404,
+          message: `Order "${cleanOrderId}" was not found.`,
+        });
+      }
+      if (record.trackingToken !== cleanToken) {
+        throw new CustomerApiError({
+          code: "FORBIDDEN",
+          status: 403,
+          message: "Invalid tracking token for this payment.",
+        });
+      }
+      if (record.data.kitchenStatus === "CANCELLED") {
+        throw new CustomerApiError({
+          code: "CONFLICT",
+          status: 409,
+          serverCode: "ORDER_CANCELLED",
+          message: "Cancelled orders cannot be paid online.",
+        });
+      }
+
+      const cacheKey = `${cleanOrderId}:${validatedBody.method}:${cleanKey}`;
+      const cached = mockPaymentIntentCache.get(cacheKey);
+      if (cached) {
+        return PublicPaymentIntentResponseSchema.parse(cached);
+      }
+
+      const seq = String(mockPaymentIntentSequence).padStart(4, "0");
+      mockPaymentIntentSequence += 1;
+      const intentId = `PAY-INT-${seq}`;
+      const amountRupees = (record.data.totalPaise / 100).toFixed(2);
+      const upiUri =
+        validatedBody.method === "UPI"
+          ? `upi://pay?pa=urqr@upi&pn=${encodeURIComponent(record.hotelName)}&tr=${encodeURIComponent(intentId)}&tn=${encodeURIComponent(`Order ${record.data.orderNumber}`)}&am=${amountRupees}&cu=INR`
+          : null;
+
+      const created = PublicPaymentIntentResponseSchema.parse({
+        intentId,
+        orderId: cleanOrderId,
+        amountPaise: record.data.totalPaise,
+        currency: "INR",
+        method: validatedBody.method,
+        upiUri,
+        status: "PENDING",
+      });
+
+      mockPaymentIntentCache.set(cacheKey, created);
+      record.data = {
+        ...record.data,
+        paymentMode: validatedBody.method,
+      };
+      return created;
+    }
+
+    const response = await publicApiClient.post<unknown>(
+      `/public/orders/${encodeURIComponent(cleanOrderId)}/payment-intent`,
+      validatedBody,
+      {
+        params: { token: cleanToken },
+        signal,
+        headers: {
+          "Idempotency-Key": cleanKey,
+        },
+      },
+    );
+    return PublicPaymentIntentResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+/**
+ * `POST /api/v1/public/orders/{orderId}/feedback?token={trackingToken}`
+ * Persists 1-5 star guest rating and feedback chips for settled/active orders.
+ */
+export async function submitOrderFeedback(
+  orderId: string,
+  trackingToken: string,
+  payload: SubmitOrderFeedbackRequest,
+  signal?: AbortSignal,
+): Promise<SubmitOrderFeedbackResponse> {
+  const cleanOrderId = orderId.trim();
+  const cleanToken = trackingToken.trim();
+
+  if (!cleanOrderId || !cleanToken) {
+    throw new CustomerApiError({
+      code: "FORBIDDEN",
+      status: 403,
+      message: "Order tracking token is required to save feedback.",
+    });
+  }
+
+  try {
+    const validatedBody = SubmitOrderFeedbackRequestSchema.parse(payload);
+
+    if (isMockApiEnabled()) {
+      const record = mockOrdersById.get(cleanOrderId);
+      if (!record) {
+        throw new CustomerApiError({
+          code: "NOT_FOUND",
+          status: 404,
+          message: `Order "${cleanOrderId}" was not found.`,
+        });
+      }
+      if (record.trackingToken !== cleanToken) {
+        throw new CustomerApiError({
+          code: "FORBIDDEN",
+          status: 403,
+          message: "Invalid tracking token for feedback submission.",
+        });
+      }
+      mockFeedbackByOrderId.set(cleanOrderId, validatedBody);
+      return SubmitOrderFeedbackResponseSchema.parse({
+        saved: true,
+        orderId: cleanOrderId,
+        rating: validatedBody.rating,
+        tags: validatedBody.tags,
+      });
+    }
+
+    const response = await publicApiClient.post<unknown>(
+      `/public/orders/${encodeURIComponent(cleanOrderId)}/feedback`,
+      validatedBody,
+      {
+        params: { token: cleanToken },
+        signal,
+      },
+    );
+    return SubmitOrderFeedbackResponseSchema.parse(response.data);
   } catch (error) {
     throw mapCustomerApiError(error);
   }

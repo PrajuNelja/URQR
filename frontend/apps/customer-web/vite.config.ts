@@ -129,6 +129,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5174,
     strictPort: true,
+    allowedHosts: ["order.neljatech.in"],
     proxy: sharedBackendProxy,
   },
 
@@ -136,6 +137,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 4174,
     strictPort: true,
+    allowedHosts: ["order.neljatech.in"],
     proxy: sharedBackendProxy,
   },
 

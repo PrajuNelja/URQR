@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AppRouter } from "../AppRouter";
+import * as customerApi from "../lib/customerApi";
 import {
+  advanceMockOrderStatus,
   createPublicOrder,
+  publicApiClient,
   resetMockCustomerStore,
   setMockApiModeForTests,
 } from "../lib/customerApi";
@@ -16,6 +19,7 @@ import { useSessionStore } from "../stores/sessionStore";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   setMockApiModeForTests(null);
 });
 
@@ -60,17 +64,20 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(useSessionStore.getState().customerName).toBe("Nayana");
   });
 
-  it("PaymentPage -> PaymentConfirmedPage -> ReceiptPage full checkout UI flow", async () => {
+  it("UPI payment-intent flow -> optimistic feedback -> live ReceiptPage GSTIN & PAID badge", async () => {
     useSessionStore.getState().setTableSession({
       hotelCode: "GRANDHORIZON",
       tableCode: "T04",
-      hotelName: "Grand Horizon",
+      hotelName: "Grand Horizon Hotel & Restaurant",
       tableLabel: "Table 04",
     });
 
     const created = await createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
+
+    const intentSpy = vi.spyOn(customerApi, "createPublicPaymentIntent");
+    const feedbackSpy = vi.spyOn(customerApi, "submitOrderFeedback");
 
     renderWithQuery([
       `/order/${created.orderId}/payment?token=${created.trackingToken}`,
@@ -84,6 +91,17 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
+      expect(screen.getByTestId("payment-intent-panel")).toBeInTheDocument();
+    });
+    expect(intentSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("upi-deeplink-anchor")).toHaveAttribute(
+      "href",
+      expect.stringContaining("upi://pay?"),
+    );
+
+    fireEvent.click(screen.getByTestId("proceed-confirmed-btn"));
+
+    await waitFor(() => {
       expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
     });
     expect(useSessionStore.getState().selectedPaymentMethod).toBe("UPI");
@@ -91,16 +109,192 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     fireEvent.click(screen.getByRole("radio", { name: "5 star" }));
     expect(screen.getByText(/Rated 5\/5/)).toBeInTheDocument();
     expect(useSessionStore.getState().rating).toBe(5);
+    await waitFor(() => {
+      expect(feedbackSpy).toHaveBeenCalledWith(
+        created.orderId,
+        created.trackingToken,
+        { rating: 5, tags: [] },
+      );
+    });
 
     fireEvent.click(screen.getByTestId("view-receipt-btn"));
 
     await waitFor(() => {
-      expect(
-        screen.getByText("GOOD FOOD. GREAT MEMORIES."),
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("receipt-hotel-gstin")).toHaveTextContent(
+        "GSTIN: 29ABCDE1234F1Z5",
+      );
     });
+    expect(screen.getByTestId("receipt-paid-badge")).toHaveTextContent("PAID");
+    expect(screen.getByTestId("receipt-payment-mode")).toHaveTextContent("UPI");
+    expect(screen.getByTestId("receipt-number")).toHaveTextContent(
+      `REC-${created.orderNumber}`,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /Download/i }));
     expect(screen.getByText("Receipt saved to device")).toBeInTheDocument();
+  });
+
+  it("CASH stays 1-tap Pay-at-Counter without payment-intent", async () => {
+    const created = await createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    const intentSpy = vi.spyOn(customerApi, "createPublicPaymentIntent");
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("confirm-payment-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("payment-option-CASH"));
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(intentSpy).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
+  });
+
+  it("disables double-click while pending, clears error on method switch, and keeps feedback retry non-blocking", async () => {
+    const created = await createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+
+    let resolvePending!: (val: customerApi.PublicPaymentIntentResponse) => void;
+    const postSpy = vi
+      .spyOn(customerApi, "createPublicPaymentIntent")
+      .mockRejectedValueOnce(
+        new customerApi.CustomerApiError({
+          code: "NETWORK_ERROR",
+          message: "Gateway unreachable",
+        }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePending = resolve;
+          }),
+      );
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("confirm-payment-btn")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("payment-option-UPI"));
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-intent-error")).toHaveTextContent(
+        "Gateway unreachable",
+      );
+    });
+
+    // Switching method clears error banner cleanly
+    fireEvent.click(screen.getByTestId("payment-option-CARD"));
+    expect(screen.queryByTestId("payment-intent-error")).not.toBeInTheDocument();
+
+    // Pending state disables CTA against double-clicks
+    fireEvent.click(screen.getByTestId("payment-option-UPI"));
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("confirm-payment-btn")).toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+    expect(postSpy).toHaveBeenCalledTimes(2);
+
+    resolvePending({
+      intentId: "PAY-TEST-2",
+      orderId: created.orderId,
+      amountPaise: created.totalPaise,
+      currency: "INR",
+      method: "UPI",
+      upiUri: "upi://pay?pa=urqr@upi&am=147.00",
+      status: "PENDING",
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-intent-panel")).toBeInTheDocument();
+    });
+
+    // Offline feedback failure shows retry toast but never blocks View Receipt
+    vi.spyOn(publicApiClient, "post").mockRejectedValueOnce(new Error("Offline"));
+    setMockApiModeForTests(false);
+    vi.spyOn(publicApiClient, "get").mockResolvedValue({
+      data: {
+        orderId: created.orderId,
+        orderNumber: created.orderNumber,
+        kitchenStatus: "READY",
+        items: [
+          {
+            menuItemId: "MENUGRA0001",
+            name: "Ghee Roast Masala Dosa",
+            quantity: 1,
+            unitPricePaise: 14000,
+            lineTotalPaise: 14000,
+          },
+        ],
+        subtotalPaise: 14000,
+        taxPaise: 700,
+        totalPaise: 14700,
+        createdAt: created.createdAt,
+      },
+    });
+
+    fireEvent.click(screen.getByTestId("proceed-confirmed-btn"));
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("radio", { name: "4 star" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("feedback-retry-toast")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("view-receipt-btn")).toBeEnabled();
+  });
+
+  it("blocks payment on cancelled orders and handles invalid receipt token / error recovery", async () => {
+    const created = await createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    advanceMockOrderStatus(created.orderId, "CANCELLED");
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-cancelled-banner")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("confirm-payment-btn")).toBeDisabled();
+
+    // Route guard redirects missing token cleanly to InvalidQrPage
+    cleanup();
+    renderWithQuery([`/order/${created.orderId}/receipt`]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("invalid-qr-page")).toBeInTheDocument();
+    });
+
+    // ReceiptPage renders ErrorRecoveryState when order lookup fails
+    cleanup();
+    vi.spyOn(customerApi, "fetchPublicOrder").mockRejectedValueOnce(
+      new customerApi.CustomerApiError({
+        code: "FORBIDDEN",
+        status: 403,
+        message: "Receipt token expired",
+      }),
+    );
+    renderWithQuery([`/order/${created.orderId}/receipt?token=bad-tok`]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Could not load receipt")).toBeInTheDocument();
+    });
   });
 });

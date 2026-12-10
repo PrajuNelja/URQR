@@ -1,20 +1,25 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  Banknote,
-  ChevronDown,
-  ChevronUp,
-  CreditCard,
-  Lock,
-  QrCode,
-} from "lucide-react";
+import { AlertCircle, ExternalLink, Loader2, Lock, XCircle } from "lucide-react";
+import { BillTaxBreakdownCard } from "../components/BillTaxBreakdownCard";
 import {
   ErrorRecoveryState,
   OrderTrackingSkeleton,
 } from "../components/CustomerStates";
-import { MobileShell } from "../components/MobileShell";
-import { fetchPublicOrder, isCustomerApiError } from "../lib/customerApi";
+import {
+  PaymentMethodSelector,
+  type CustomerPaymentMethod,
+} from "../components/PaymentMethodSelector";
+import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
+import {
+  createIdempotencyKey,
+  createPublicPaymentIntent,
+  fetchPublicOrder,
+  isCustomerApiError,
+  type PublicPaymentIntentMethod,
+  type PublicPaymentIntentResponse,
+} from "../lib/customerApi";
 import { formatINR } from "../lib/money";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useSessionStore } from "../stores/sessionStore";
@@ -24,37 +29,12 @@ export interface PaymentPageProps {
   searchToken?: string;
 }
 
-const PAYMENT_OPTIONS: Array<{
-  id: "CASH" | "UPI" | "CARD";
-  label: string;
-  subtitle: string;
-  icon: typeof Banknote;
-}> = [
-  {
-    id: "CASH",
-    label: "Cash",
-    subtitle: "Pay with cash at the counter",
-    icon: Banknote,
-  },
-  {
-    id: "UPI",
-    label: "UPI",
-    subtitle: "GPay, PhonePe, Paytm or any UPI app",
-    icon: QrCode,
-  },
-  {
-    id: "CARD",
-    label: "Card",
-    subtitle: "Credit or Debit card at your table",
-    icon: CreditCard,
-  },
-];
-
 export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const navigate = useNavigate();
   const storedToken = useSessionStore((state) =>
     state.getTrackingTokenForOrder(orderId),
   );
+  const hotelCode = useSessionStore((state) => state.hotelCode);
   const tableCode = useSessionStore((state) => state.tableCode);
   const storedMethod = useSessionStore((state) => state.selectedPaymentMethod);
   const setPaymentSelection = useSessionStore(
@@ -63,40 +43,117 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
 
   const trackingToken = searchToken ?? storedToken ?? "";
   const [breakdownOpen, setBreakdownOpen] = useState(true);
-  const [method, setMethod] = useState<"CASH" | "UPI" | "CARD">(storedMethod);
+  const [method, setMethod] = useState<CustomerPaymentMethod>(storedMethod);
+  const [paymentIntent, setPaymentIntent] =
+    useState<PublicPaymentIntentResponse | null>(null);
+  const idempotencyKeysRef = useRef<
+    Partial<Record<PublicPaymentIntentMethod, string>>
+  >({});
 
   const { data: order, isLoading, isError, error, refetch } = useQuery({
     queryKey: customerQueryKeys.order(orderId, trackingToken),
     queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
     enabled: Boolean(orderId && trackingToken),
+    refetchInterval: paymentIntent?.status === "PENDING" ? 4000 : false,
   });
+
+  const intentMutation = useMutation({
+    mutationFn: async (selectedMethod: PublicPaymentIntentMethod) => {
+      const existingKey = idempotencyKeysRef.current[selectedMethod];
+      const idemKey = existingKey ?? createIdempotencyKey();
+      idempotencyKeysRef.current[selectedMethod] = idemKey;
+      return createPublicPaymentIntent(
+        orderId,
+        trackingToken,
+        { method: selectedMethod },
+        idemKey,
+      );
+    },
+    onSuccess: (intent) => {
+      setPaymentIntent(intent);
+      setPaymentSelection(intent.method);
+      if (
+        intent.status.toUpperCase() === "CAPTURED" ||
+        intent.status.toUpperCase() === "PAID"
+      ) {
+        void navigate({
+          to: "/order/$orderId/confirmed",
+          params: { orderId },
+          ...(trackingToken ? { search: { token: trackingToken } } : {}),
+        });
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (order?.paymentStatus?.toUpperCase() === "PAID") {
+      setPaymentSelection(method);
+      void navigate({
+        to: "/order/$orderId/confirmed",
+        params: { orderId },
+        ...(trackingToken ? { search: { token: trackingToken } } : {}),
+      });
+    }
+  }, [
+    method,
+    navigate,
+    order?.paymentStatus,
+    orderId,
+    setPaymentSelection,
+    trackingToken,
+  ]);
 
   const displayTable =
     order?.tableLabel || (tableCode ? `Table ${tableCode}` : "Table");
   const totalFormatted = order ? formatINR(order.totalPaise) : "₹0.00";
-  const cgstPaise = order ? Math.round(order.taxPaise / 2) : 0;
-  const sgstPaise = order ? order.taxPaise - cgstPaise : 0;
+  const cgstPaise = order
+    ? (order.cgstPaise ?? Math.round(order.taxPaise / 2))
+    : 0;
+  const sgstPaise = order
+    ? (order.sgstPaise ?? order.taxPaise - cgstPaise)
+    : 0;
 
-  const ctaLabel =
-    method === "CASH"
+  const ctaLabel = intentMutation.isPending
+    ? "Starting Payment..."
+    : method === "CASH"
       ? `Confirm Cash Payment - ${totalFormatted}`
       : method === "UPI"
-        ? `Pay ${totalFormatted} via UPI`
-        : `Pay ${totalFormatted} via Card`;
+        ? paymentIntent?.method === "UPI"
+          ? "Refresh UPI Payment Link"
+          : `Pay ${totalFormatted} via UPI`
+        : paymentIntent?.method === "CARD"
+          ? "Retry Card Payment"
+          : `Pay ${totalFormatted} via Card`;
+
+  const handleSelectMethod = (nextMethod: CustomerPaymentMethod) => {
+    setMethod(nextMethod);
+    intentMutation.reset();
+    if (
+      nextMethod === "CASH" ||
+      (paymentIntent && paymentIntent.method !== nextMethod)
+    ) {
+      setPaymentIntent(null);
+    }
+  };
 
   const handleConfirm = () => {
-    setPaymentSelection(method);
-    void navigate({
-      to: "/order/$orderId/confirmed",
-      params: { orderId },
-      ...(trackingToken ? { search: { token: trackingToken } } : {}),
-    });
+    if (intentMutation.isPending) return;
+    if (method === "CASH") {
+      setPaymentSelection("CASH");
+      void navigate({
+        to: "/order/$orderId/confirmed",
+        params: { orderId },
+        ...(trackingToken ? { search: { token: trackingToken } } : {}),
+      });
+      return;
+    }
+    intentMutation.mutate(method);
   };
 
   return (
-    <MobileShell
+    <StitchCheckoutShell
       title="Payment"
-      tableLabel={`${displayTable} · #${order?.orderNumber ?? orderId}`}
+      subtitle={`${displayTable} · #${order?.orderNumber ?? orderId}`}
       backLabel="Back to Order Tracking"
       onBack={() =>
         void navigate({
@@ -106,29 +163,56 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
         })
       }
       headerRight={
-        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-primary-active)]">
-          <Lock className="h-3 w-3" aria-hidden="true" />
-          Secure
+        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-2.5 py-1">
+          <Lock
+            className="h-3 w-3 text-[var(--urqr-primary)]"
+            aria-hidden="true"
+          />
+          <span className="text-[12px] font-medium leading-[16px] text-[var(--urqr-primary)]">
+            Secure
+          </span>
         </span>
       }
-      stickyFooter={
+      footer={
         order ? (
-          <div className="px-4 py-3">
-            <button
-              type="button"
-              data-testid="confirm-payment-btn"
-              onClick={handleConfirm}
-              className="flex min-h-[48px] w-full items-center justify-center rounded-[var(--urqr-radius-pill)] bg-[var(--urqr-primary)] px-5 text-sm font-semibold text-[var(--urqr-on-primary)] transition hover:bg-[var(--urqr-primary-hover)]"
-            >
-              {ctaLabel}
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="confirm-payment-btn"
+            disabled={intentMutation.isPending || order.kitchenStatus === "CANCELLED"}
+            onClick={handleConfirm}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-medium leading-[20px] text-[var(--urqr-on-primary)] transition-colors duration-100 hover:bg-[var(--urqr-primary-active)] disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {intentMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : null}
+            <span>
+              {order.kitchenStatus === "CANCELLED"
+                ? "Order Cancelled"
+                : ctaLabel}
+            </span>
+          </button>
         ) : undefined
       }
     >
-      {isLoading ? <OrderTrackingSkeleton /> : null}
+      {!trackingToken ? (
+        <ErrorRecoveryState
+          title="Payment session expired"
+          message="Your order tracking link is missing or expired. Please scan the table QR again."
+          onRetry={
+            hotelCode && tableCode
+              ? () =>
+                  void navigate({
+                    to: "/h/$hotelCode/t/$tableCode",
+                    params: { hotelCode, tableCode },
+                  })
+              : undefined
+          }
+        />
+      ) : null}
 
-      {isError ? (
+      {trackingToken && isLoading ? <OrderTrackingSkeleton /> : null}
+
+      {trackingToken && isError ? (
         <ErrorRecoveryState
           title="Could not load bill details"
           message={
@@ -141,120 +225,127 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       ) : null}
 
       {order ? (
-        <div className="flex flex-col gap-4 py-3">
-          <section className="rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 shadow-[var(--urqr-shadow-sm)]">
-            <button
-              type="button"
-              onClick={() => setBreakdownOpen((prev) => !prev)}
-              className="flex w-full items-center justify-between text-left"
-              aria-expanded={breakdownOpen}
+        <>
+          {order.kitchenStatus === "CANCELLED" ? (
+            <section
+              role="alert"
+              data-testid="payment-cancelled-banner"
+              className="flex items-start gap-2.5 rounded-[12px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] p-3.5 text-[var(--urqr-error)]"
             >
-              <span className="text-sm font-semibold text-[var(--urqr-text)]">
-                Bill &amp; Tax Breakdown
-              </span>
-              {breakdownOpen ? (
-                <ChevronUp className="h-4 w-4 text-[var(--urqr-text-muted)]" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-[var(--urqr-text-muted)]" />
-              )}
-            </button>
+              <XCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+              <div>
+                <h2 className="text-sm font-semibold">Order Cancelled</h2>
+                <p className="mt-0.5 text-xs">
+                  This order was cancelled and cannot be paid. Please speak with your server or place a new order.
+                </p>
+              </div>
+            </section>
+          ) : null}
 
-            {breakdownOpen ? (
-              <div className="mt-3 flex flex-col gap-1.5 border-t border-dashed border-[var(--urqr-border)] pt-3 text-xs text-[var(--urqr-text-secondary)]">
-                <div className="flex justify-between">
-                  <span>Item Subtotal</span>
-                  <span className="font-[var(--urqr-font-mono)] tabular-nums">
-                    {formatINR(order.subtotalPaise)}
+          <BillTaxBreakdownCard
+            subtotalPaise={order.subtotalPaise}
+            cgstPaise={cgstPaise}
+            sgstPaise={sgstPaise}
+            taxPaise={order.taxPaise}
+            totalPaise={order.totalPaise}
+            expanded={breakdownOpen}
+            onToggle={() => setBreakdownOpen((prev) => !prev)}
+          />
+
+          <section
+            aria-label="Payment methods"
+            className="flex flex-col gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4"
+          >
+            <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
+              Choose Payment Method
+            </h2>
+
+            <PaymentMethodSelector
+              selectedMethod={method}
+              onSelect={handleSelectMethod}
+            />
+
+            {intentMutation.isError ? (
+              <div
+                role="alert"
+                data-testid="payment-intent-error"
+                className="flex items-start justify-between gap-2 rounded-[12px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-3 py-2.5 text-xs text-[var(--urqr-error)]"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isCustomerApiError(intentMutation.error)
+                      ? intentMutation.error.message
+                      : "Could not start payment. Please retry or pay with Cash."}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span>CGST (2.5%)</span>
-                  <span className="font-[var(--urqr-font-mono)] tabular-nums">
-                    {formatINR(cgstPaise)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>SGST (2.5%)</span>
-                  <span className="font-[var(--urqr-font-mono)] tabular-nums">
-                    {formatINR(sgstPaise)}
-                  </span>
-                </div>
-                <div className="flex justify-between font-medium text-[var(--urqr-text)]">
-                  <span>GST</span>
-                  <span className="font-[var(--urqr-font-mono)] tabular-nums">
-                    {formatINR(order.taxPaise)}
-                  </span>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleConfirm}
+                  className="shrink-0 font-semibold underline"
+                >
+                  Retry
+                </button>
               </div>
             ) : null}
 
-            <div className="mt-3 flex items-center justify-between border-t border-[var(--urqr-border)] pt-3">
-              <span className="text-sm font-bold text-[var(--urqr-text)]">
-                Total Payable
-              </span>
-              <span className="font-[var(--urqr-font-mono)] text-base font-semibold tabular-nums text-[var(--urqr-primary)]">
-                {totalFormatted}
-              </span>
-            </div>
-          </section>
-
-          <section className="rounded-[var(--urqr-radius-xl)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 shadow-[var(--urqr-shadow-sm)]">
-            <h2 className="text-sm font-semibold text-[var(--urqr-text)]">
-              Choose Payment Method
-            </h2>
-            <p className="mt-0.5 text-[11px] text-[var(--urqr-text-muted)]">
-              Cashier settles your bill at counter or table.
-            </p>
-
-            <div role="radiogroup" className="mt-3 flex flex-col gap-2.5">
-              {PAYMENT_OPTIONS.map((option) => {
-                const Icon = option.icon;
-                const selected = method === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    data-testid={`payment-option-${option.id}`}
-                    onClick={() => setMethod(option.id)}
-                    className={`flex min-h-[56px] w-full items-center gap-3 rounded-[var(--urqr-radius-lg)] border px-3.5 py-2.5 text-left transition ${
-                      selected
-                        ? "border-2 border-[var(--urqr-primary)] bg-[var(--urqr-success-bg)]/40"
-                        : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]"
-                    }`}
+            {paymentIntent ? (
+              <div
+                data-testid="payment-intent-panel"
+                className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)]/50 p-3.5 text-xs text-[var(--urqr-text)]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--urqr-on-success-container)]">
+                    {paymentIntent.method === "UPI"
+                      ? "Complete UPI Payment"
+                      : "Card Payment Initiated"}
+                  </span>
+                  <span className="rounded-full bg-[var(--urqr-surface)] px-2 py-0.5 font-[var(--urqr-font-mono)] text-[10px] font-semibold text-[var(--urqr-primary-active)]">
+                    {paymentIntent.intentId}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[var(--urqr-text-secondary)]">
+                  Amount:{" "}
+                  <strong className="font-[var(--urqr-font-mono)] text-[var(--urqr-text)]">
+                    {formatINR(paymentIntent.amountPaise)}
+                  </strong>{" "}
+                  · Waiting for payment confirmation.
+                </p>
+                {paymentIntent.upiUri ? (
+                  <a
+                    href={paymentIntent.upiUri}
+                    data-testid="upi-deeplink-anchor"
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2 text-xs font-semibold text-[var(--urqr-on-primary)] transition hover:bg-[var(--urqr-primary-active)]"
                   >
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--urqr-radius-md)] ${
-                        selected
-                          ? "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
-                          : "bg-[var(--urqr-surface)] text-[var(--urqr-text-secondary)]"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[var(--urqr-text)]">
-                        {option.label}
-                      </p>
-                      <p className="text-[11px] text-[var(--urqr-text-muted)]">
-                        {option.subtitle}
-                      </p>
-                    </div>
-                    <span
-                      className={`h-4 w-4 rounded-full border-2 ${
-                        selected
-                          ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary)]"
-                          : "border-[var(--urqr-text-muted)]"
-                      }`}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Open UPI App to Pay</span>
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  data-testid="proceed-confirmed-btn"
+                  onClick={() => {
+                    setPaymentSelection(paymentIntent.method);
+                    void navigate({
+                      to: "/order/$orderId/confirmed",
+                      params: { orderId },
+                      ...(trackingToken
+                        ? { search: { token: trackingToken } }
+                        : {}),
+                    });
+                  }}
+                  className="inline-flex min-h-[38px] items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--urqr-text)]"
+                >
+                  I&apos;ve Paid · View Confirmation
+                </button>
+              </div>
+            ) : null}
           </section>
-        </div>
+        </>
       ) : null}
-    </MobileShell>
+    </StitchCheckoutShell>
   );
 }

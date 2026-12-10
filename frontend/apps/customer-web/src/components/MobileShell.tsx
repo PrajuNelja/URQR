@@ -40,17 +40,17 @@ export function MobileShell({
       </a>
 
       <header
-        className="sticky top-0 z-20 flex min-h-[var(--urqr-header-height)] w-full items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-2 shadow-[var(--urqr-shadow-sm)]"
+        className="sticky top-0 z-20 flex min-h-[var(--urqr-header-height)] w-full items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-2 shadow-[var(--urqr-shadow-sm)]"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           {onBack ? (
             <button
               type="button"
               onClick={onBack}
               aria-label={backLabel}
-              className="urqr-focus inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--urqr-radius-md)] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-text)]"
+              className="urqr-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
             >
-              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : null}
 
@@ -61,20 +61,20 @@ export function MobileShell({
               </p>
             ) : null}
             {title ? (
-              <p className="truncate text-sm font-semibold text-[var(--urqr-text)]">
+              <p className="truncate font-[var(--urqr-font-display)] text-sm font-semibold text-[var(--urqr-text)]">
                 {title}
               </p>
             ) : null}
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex max-w-[55%] shrink-0 items-center gap-1.5">
           {tableLabel ? (
-            <span className="inline-flex items-center rounded-[var(--urqr-radius-pill)] border border-[var(--urqr-border)] bg-[var(--urqr-accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--urqr-text)]">
-              {tableLabel}
+            <span className="inline-flex min-w-0 max-w-full items-center truncate rounded-[var(--urqr-radius-pill)] border border-[var(--urqr-border)] bg-[var(--urqr-accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--urqr-text)]">
+              <span className="truncate">{tableLabel}</span>
             </span>
           ) : null}
-          {headerRight}
+          {headerRight ? <div className="shrink-0">{headerRight}</div> : null}
         </div>
       </header>
 
