@@ -6,6 +6,7 @@ import {
   createMenuItem,
   createTable,
   fetchQrBatchStickers,
+  formatAdminApiError,
   listAllMenuItems,
   listDevices,
   listMenuCategories,
@@ -221,6 +222,8 @@ export function OperationsPage() {
   const menuItems = menuQuery.data ?? [];
   const tables = tablesQuery.data ?? [];
   const devices = devicesQuery.data ?? [];
+  const queryError =
+    menuQuery.error ?? tablesQuery.error ?? devicesQuery.error;
 
   return (
     <div data-testid="layer4-operations-page" className="flex flex-col gap-6">
@@ -232,6 +235,16 @@ export function OperationsPage() {
           Menu Bulk CSV / 86 Toggles, Table QR Batch &amp; Bridge Health
         </h1>
       </header>
+
+      {queryError && (
+        <div
+          role="alert"
+          data-testid="operations-query-error-banner"
+          className="no-print rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-4 py-3 text-xs font-semibold text-[var(--urqr-error)]"
+        >
+          {formatAdminApiError(queryError, "Failed to load operations data.")}
+        </div>
+      )}
 
       {/* Menu Bulk CSV & 86 Toggles */}
       <section className="no-print rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4">

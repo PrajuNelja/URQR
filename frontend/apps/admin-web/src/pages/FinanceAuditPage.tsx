@@ -4,6 +4,7 @@ import { Download, Printer, Star } from "lucide-react";
 import {
   fetchDailySales,
   fetchHotelSettings,
+  formatAdminApiError,
   listAuditRecords,
   listOrderFeedback,
   listOrders,
@@ -143,6 +144,9 @@ export function FinanceAuditPage() {
     setExportNotice(`Prepared printable GST PDF summary for ${date}.`);
   };
 
+  const queryError =
+    salesQuery.error ?? ordersQuery.error ?? auditQuery.error;
+
   return (
     <div data-testid="layer5-finance-page" className="flex flex-col gap-6">
       <header className="no-print flex flex-wrap items-center justify-between gap-4">
@@ -193,6 +197,16 @@ export function FinanceAuditPage() {
         >
           {exportNotice}
         </p>
+      )}
+
+      {queryError && (
+        <div
+          role="alert"
+          data-testid="finance-query-error-banner"
+          className="no-print rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-4 py-3 text-xs font-semibold text-[var(--urqr-error)]"
+        >
+          {formatAdminApiError(queryError, "Failed to load finance and audit data.")}
+        </div>
       )}
 
       {/* Daily Sales & GST Summary */}

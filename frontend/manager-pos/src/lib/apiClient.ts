@@ -1,9 +1,25 @@
 // src/lib/apiClient.ts
 import axios, { AxiosHeaders, type AxiosRequestConfig } from "axios";
 import { useAuthStore } from "./authStore";
+import { isTauriRuntime } from "./bridge/bridgeClient";
+
+export function resolvePosApiBaseUrl(): string {
+  const configured = import.meta.env.VITE_API_BASE_URL;
+  if (typeof configured === "string" && configured.trim()) {
+    return configured.trim();
+  }
+  if (
+    typeof window !== "undefined" &&
+    !isTauriRuntime() &&
+    import.meta.env.MODE !== "test"
+  ) {
+    return "/api/v1";
+  }
+  return "http://localhost:8080/api/v1";
+}
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1",
+  baseURL: resolvePosApiBaseUrl(),
   timeout: 10000,
 });
 

@@ -4,6 +4,7 @@ import { Save } from "lucide-react";
 import {
   fetchHotelProfile,
   fetchHotelSettings,
+  formatAdminApiError,
   updateHotelCore,
   updateHotelSettings,
 } from "../lib/adminApi";
@@ -142,6 +143,8 @@ export function PropertyConfigPage() {
     saveMutation.mutate();
   };
 
+  const queryError = settingsQuery.error ?? profileQuery.error;
+
   return (
     <div data-testid="layer2-config-page" className="flex flex-col gap-6 max-w-4xl">
       <header>
@@ -152,6 +155,16 @@ export function PropertyConfigPage() {
           GST / VAT Slabs, Receipts, Day Cutoff &amp; Checkout
         </h1>
       </header>
+
+      {queryError && (
+        <div
+          role="alert"
+          data-testid="config-query-error-banner"
+          className="rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-4 py-3 text-xs font-semibold text-[var(--urqr-error)]"
+        >
+          {formatAdminApiError(queryError, "Failed to load property configuration.")}
+        </div>
+      )}
 
       <form
         onSubmit={handleSubmit}

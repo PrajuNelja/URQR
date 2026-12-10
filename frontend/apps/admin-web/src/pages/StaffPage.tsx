@@ -5,6 +5,7 @@ import { KeyRound, UserPlus, X } from "lucide-react";
 import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
 import {
   createStaffUser,
+  formatAdminApiError,
   listRoles,
   listUsers,
   toggleStaffUserStatus,
@@ -145,6 +146,8 @@ export function StaffPage() {
     });
   };
 
+  const queryError = usersQuery.error ?? rolesQuery.error;
+
   return (
     <div data-testid="layer3-staff-page" className="flex flex-col gap-6">
       <header>
@@ -155,6 +158,16 @@ export function StaffPage() {
           Managers, Cashiers, Cooks &amp; Station Assignments
         </h1>
       </header>
+
+      {queryError && (
+        <div
+          role="alert"
+          data-testid="staff-query-error-banner"
+          className="rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-4 py-3 text-xs font-semibold text-[var(--urqr-error)]"
+        >
+          {formatAdminApiError(queryError, "Failed to load staff directory.")}
+        </div>
+      )}
 
       <form
         data-testid="create-staff-form"

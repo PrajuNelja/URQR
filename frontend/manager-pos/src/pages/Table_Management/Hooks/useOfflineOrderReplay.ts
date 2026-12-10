@@ -66,12 +66,41 @@ function validPayload(value: unknown, payablePaise: number): value is OrderPaylo
     p.payments[0].amount === payablePaise / 100;
 }
 
+const inTabReplayLocks = new Set<string>();
+
+async function withOfflineQueueLock(
+  storeId: string,
+  task: () => Promise<void>,
+): Promise<void> {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    await navigator.locks.request(
+      `urqr-order-replay:${storeId}`,
+      { ifAvailable: true },
+      async (lock) => {
+        if (!lock) return;
+        await task();
+      },
+    );
+    return;
+  }
+
+  if (inTabReplayLocks.has(storeId)) {
+    return;
+  }
+  inTabReplayLocks.add(storeId);
+  try {
+    await task();
+  } finally {
+    inTabReplayLocks.delete(storeId);
+  }
+}
+
 export function useOfflineOrderReplay(storeId: string | null, tenantId: string | null, token: string | null) {
   useEffect(() => {
     // Enable replay unless explicitly disabled via VITE_ENABLE_OFFLINE_REPLAY="false".
     if (!storeId || !tenantId || !token || !isLiveOrderMode() ||
         storeId !== getOfflineQueueStoreId(tenantId, token) ||
-        import.meta.env.VITE_ENABLE_OFFLINE_REPLAY === "false" || !navigator.locks) return;
+        import.meta.env.VITE_ENABLE_OFFLINE_REPLAY === "false") return;
     let stopped = false;
     const sameSession = () => !stopped && navigator.onLine &&
       useAuthStore.getState().tenantId === tenantId &&
@@ -84,9 +113,10 @@ export function useOfflineOrderReplay(storeId: string | null, tenantId: string |
     const run = async () => {
       if (!sameSession()) return;
       try {
-        await navigator.locks.request(`urqr-order-replay:${storeId}`, { ifAvailable: true }, async lock => {
-          if (!lock || !sameSession()) return;
+        await withOfflineQueueLock(storeId, async () => {
+          if (!sameSession()) return;
           const orders = await getOfflineOrders(storeId);
+          let syncedAny = false;
           for (const order of orders) {
             if (!sameSession()) break;
             if (order.status !== "pending" && order.status !== "syncing") continue;
@@ -105,6 +135,7 @@ export function useOfflineOrderReplay(storeId: string | null, tenantId: string |
               const result = await submitOrder(order.payload, { "Idempotency-Key": order.idempotencyKey });
               if (result.demo || !result.orderId) throw new Error("Live order confirmation missing.");
               await updateOfflineOrderStatus(order.id, storeId, { status: "synced", serverOrderId: result.orderId, lastError: undefined });
+              syncedAny = true;
               notifyQueueUpdated();
             } catch (error) {
               const failure = classifyOfflineReplayFailure(error);
@@ -116,6 +147,9 @@ export function useOfflineOrderReplay(storeId: string | null, tenantId: string |
               if (failure.continueQueue) continue;
               break;
             }
+          }
+          if (syncedAny) {
+            window.dispatchEvent(new Event("urqr:offline-replay-completed"));
           }
         });
       } catch (error) {
