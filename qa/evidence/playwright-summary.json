@@ -1,21 +1,34 @@
 {
-  "timestamp": "2026-12-09T12:01:50.000Z",
-  "environment": "Production Previews (http://localhost:4173 & http://localhost:4174) + Live Prod JAR (127.0.0.1:8080)",
-  "status": "PASSED",
-  "assignee": "Manjunatha S (@Manjunatha-S) | Playwright E2E, Lighthouse & Prod Gate Lead",
-  "baselineCommit": "56c9e0c",
-  "syncedDevelopCommit": "56c9e0c",
-  "ciStatus": "4/4 green on develop (URQR CI Pipeline, QA Performance, Stack Compliance, QA API Newman)",
+  "timestamp": "2026-12-10T08:12:48.000Z",
+  "environment": "Local Production Previews (http://localhost:4173 & http://localhost:4174) + Live Prod JAR V28 (127.0.0.1:8080)",
+  "status": "FAILED",
+  "assignee": "Manjunatha S (@Manjunatha-S) | QA Automation Lead",
+  "baselineCommit": "1cfa3e1",
+  "qaCommit": "7c65a8a",
+  "ciStatus": "4/4 green on develop (1cfa3e1), 2/2 green on phase3/manjunatha-s (7c65a8a)",
+  "multiPortalE2E": {
+    "spec": "qa/playwright/multi-portal-e2e.spec.ts",
+    "passed": 2,
+    "failed": 0,
+    "status": "PASSED"
+  },
   "summary": {
     "total": 66,
-    "passed": 66,
-    "failed": 0,
+    "passed": 60,
+    "failed": 6,
     "skipped": 0,
     "workers": 1,
     "projects": {
-      "POS-Counter-1366x768": { "passed": 31, "failed": 0 },
-      "POS-Desktop-1920x1080": { "passed": 31, "failed": 0 },
+      "POS-Counter-1366x768": { "passed": 28, "failed": 3 },
+      "POS-Desktop-1920x1080": { "passed": 28, "failed": 3 },
       "Customer-Mobile-360x800": { "passed": 4, "failed": 0 }
     }
-  }
+  },
+  "failureNotes": [
+    "All 6 failures are in tests/kitchen-e2e.spec.ts (lines 178, 192, 212 across POS-Counter-1366x768 and POS-Desktop-1920x1080) due to console error 'Failed to load resource: the server responded with a status of 400 ()' from POST /api/v1/devices/heartbeat (introduced in 3f7a14c/80ebbc2; frontend/* and backend/* are locked for QA)."
+  ],
+  "blockers": [
+    "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in return ENOTFOUND (not live yet).",
+    "v1.0.0 release tag not created yet on origin."
+  ]
 }
