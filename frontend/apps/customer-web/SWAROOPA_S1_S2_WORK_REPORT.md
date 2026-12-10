@@ -48,7 +48,7 @@
    - Composes `ThermalReceiptSheet` with `PAID` header badge (`receipt-paid-badge`), live/mock GSTIN, contact, receipt reference, payment mode, `Download` / `Share` action bar, loading skeleton, and `ErrorRecoveryState` on fetch failure.
 
 4. **Full 7-Screen Stitch Alignment & Separate Reusables (`frontend/apps/customer-web/src/components/stitch/`)**
-   - Added 6 offline-ready Stitch culinary photos inside `frontend/apps/customer-web/public/images/dishes/` (`starter.jpg`, `seafood.jpg`, `main.jpg`, `flatbread.jpg`, `beverage.jpg`, `dessert.jpg`).
+   - Added 6 compressed, offline-ready dish JPEGs inside `frontend/apps/customer-web/public/images/dishes/` (`starter.jpg` `69.9 KB`, `seafood.jpg` `71.2 KB`, `main.jpg` `91.8 KB`, `flatbread.jpg` `63.1 KB`, `beverage.jpg` `44.3 KB`, `dessert.jpg` `56.1 KB` — `396.4 KB` total, `720×480`, well under `150 KB` per file for 4G mobile loads).
    - Created dedicated customer Stitch reusable components without modifying existing `StickyCartBar.tsx`, `ItemDetailSheet.tsx`, or `CustomerStates.tsx`:
      - **`components/stitch/StitchTopHeader.tsx`:** Sticky non-overlapping Stitch header with circular back button and safe title/subtitle truncation.
      - **`components/stitch/StitchCartHeader.tsx`:** Exact Cart (`Your Order`) Stitch header with circular back button, table/count subtitle, and `Clear` control.
@@ -113,7 +113,7 @@
 - **ESLint (`eslint .`):** Passed (`exit 0`)
 - **Vitest (`vitest run --maxWorkers=1 --no-file-parallelism`):** **8 test files passed, 37 tests passed (`37/37`)**
   - Covers idempotent UPI `payment-intent`, `409` cancelled order guard, `CASH` 1-tap Pay-at-Counter, double-click lock while pending, error clear on method switch, optimistic feedback + offline non-blocking retry toast, `ReceiptPage` GSTIN / `PAID` / mode / receipt ref, `/invalid-qr` missing-token guard, `ErrorRecoveryState`, multi-round Cart/Tracking item retention, clean SVG CTA buttons without prices, and all Menu/Cart/Tracking flows.
-- **Production PWA Build (`$env:RAYON_NUM_THREADS='1'`, `vite build`):** Built in `2.35s`, generated `16` precache entries (`780.66 KiB`) and `dist/sw.js` with `NetworkOnly` for `/api/v1/*` mutations.
+- **Production PWA Build (`$env:RAYON_NUM_THREADS='1'`, `vite build`):** Built in `1.87s`, generated `16` precache entries (`790.24 KiB`) and `dist/sw.js` with `NetworkOnly` for `/api/v1/*` mutations.
 
 ---
 
