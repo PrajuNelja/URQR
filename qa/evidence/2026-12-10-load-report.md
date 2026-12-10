@@ -1,0 +1,32 @@
+# URQR Peak Load & Backup Drill Report (`2026-12-10`)
+
+- **Owner:** Manjunatha S (`@Manjunatha-S`)
+- **Branch:** `phase3/manjunatha-s` (rebased onto `develop` `572445c`)
+- **Script:** `qa/load/peak-order-burst.js` (`grafana/k6:latest`)
+- **Status:** Local Dry-Run & DB Backup/Restore Drill **PASSED** (`neljatech.in` live run pending 4:00 PM Sync 3 — `order.neljatech.in`, `pos.neljatech.in`, `admin.neljatech.in` currently `ENOTFOUND`).
+
+---
+
+## 1. Local 120-VU Peak Load Dry-Run (`http://127.0.0.1:8080`)
+- **Scenarios:**
+  - `customer_qr_100vu`: Ramping `10 -> 100` VUs over `35s` (`GET /api/v1/public/h/{hotelCode}/t/{tableCode}/menu` + `POST /orders` with `Idempotency-Key`)
+  - `pos_kitchen_20vu`: Constant `20` VUs for `30s` (`GET /api/v1/kitchen/orders` + `GET /api/v1/reports/daily-sales?date=YYYY-MM-DD`)
+
+| Metric | Observed Value | Target / Note |
+| --- | --- | --- |
+| Total HTTP Requests | `1,884` (`51.26 req/s`) | `1,430` iterations |
+| Checks Succeeded | **`100.00%`** (`1,883 / 1,883`) | Customer menu, Kitchen orders, Order non-5xx, Daily sales `200` |
+| `http_5xx_errors` | **`0.00%`** (`0 / 1,883`) | **PASS** (`rate==0`) |
+| `daily_sales_duration` | `p(50)=1.58s`, `p(95)=3.83s`, `p(99)=4.89s` | Local single-host 120-VU contention; re-measure on `neljatech.in` for `<200ms` |
+| `customer_menu_duration` | `p(50)=1.71s`, `p(95)=3.21s`, `p(99)=4.08s` | — |
+| `customer_order_duration` | `p(50)=82.90ms`, `p(95)=4.54s`, `p(99)=6.64s` | Includes `429` rate-limited bursts |
+
+---
+
+## 2. PostgreSQL Backup & Restore Drill (`urqr-server-postgres-1`)
+- Executed custom-format backup & restore drill:
+  1. `pg_dump -U urqr -d urqr -F c -f /tmp/urqr_drill.dump`
+  2. `createdb -U urqr urqr_restore_drill`
+  3. `pg_restore -U urqr -d urqr_restore_drill /tmp/urqr_drill.dump`
+  4. Verified `flyway_schema_history`, `hotel`, `dining_table`, and `pos_order` tables in `urqr_restore_drill`
+  5. Dropped scratch DB and removed dump file — **exit code `0`**.
