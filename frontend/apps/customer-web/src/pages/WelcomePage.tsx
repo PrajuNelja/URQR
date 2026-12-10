@@ -69,7 +69,7 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
   return (
     <div className="flex min-h-dvh w-full justify-center bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
-      <main className="flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col justify-between gap-4 overflow-x-hidden bg-[var(--urqr-bg)] px-4 py-4">
+      <main className="flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col justify-start gap-4 overflow-x-hidden bg-[var(--urqr-bg)] px-4 py-4">
         <div className="flex flex-col gap-3">
           {/* 1. Header */}
           <header className="flex flex-col items-center gap-1.5 text-center">
