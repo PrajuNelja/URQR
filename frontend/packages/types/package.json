@@ -24,6 +24,14 @@
     "./customer": {
       "types": "./ZodSchema/customer.schema.ts",
       "import": "./ZodSchema/customer.schema.ts"
+    },
+    "./kitchen": {
+      "types": "./ZodSchema/kitchen.schema.ts",
+      "import": "./ZodSchema/kitchen.schema.ts"
+    },
+    "./admin": {
+      "types": "./ZodSchema/admin.schema.ts",
+      "import": "./ZodSchema/admin.schema.ts"
     }
   },
   "dependencies": {

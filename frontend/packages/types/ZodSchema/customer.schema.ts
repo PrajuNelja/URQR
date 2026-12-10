@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PaymentMethodSchema } from "./checkout.schema";
 
 export const PublicOrderStatusSchema = z.enum([
   "QUEUED",
@@ -142,4 +143,77 @@ export const PublicRealtimeTokenResponseSchema = z.object({
 });
 export type PublicRealtimeTokenResponse = z.infer<
   typeof PublicRealtimeTokenResponseSchema
+>;
+
+export const OrderFeedbackSchema = z.object({
+  id: z.string().min(1).nullable().optional(),
+  hotelId: z.string().min(1).nullable().optional(),
+  orderId: z.string().min(1),
+  orderNumber: z.string().min(1).nullable().optional(),
+  tableCode: z.string().min(1).nullable().optional(),
+  tableLabel: z.string().min(1).nullable().optional(),
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().max(1000).nullable().optional(),
+  tags: z.array(z.string().min(1)).nullable().optional(),
+  customerName: z.string().max(120).nullable().optional(),
+  createdAt: z.string().min(1).nullable().optional(),
+});
+export type OrderFeedback = z.infer<typeof OrderFeedbackSchema>;
+
+export const CreateOrderFeedbackRequestSchema = z
+  .object({
+    rating: z.number().int().min(1).max(5),
+    comment: z.string().trim().max(1000).nullable().optional(),
+    tags: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+    customerName: z.string().trim().max(120).nullable().optional(),
+    trackingToken: z.string().min(1).optional(),
+  })
+  .strict();
+export type CreateOrderFeedbackRequest = z.infer<
+  typeof CreateOrderFeedbackRequestSchema
+>;
+
+export const PaymentIntentStatusSchema = z.enum([
+  "CREATED",
+  "PENDING",
+  "PROCESSING",
+  "SUCCEEDED",
+  "FAILED",
+  "CANCELLED",
+  "EXPIRED",
+]);
+export type PaymentIntentStatus = z.infer<typeof PaymentIntentStatusSchema>;
+
+export const PaymentIntentSchema = z.object({
+  id: z.string().min(1),
+  hotelId: z.string().min(1).nullable().optional(),
+  orderId: z.string().min(1),
+  orderNumber: z.string().min(1).nullable().optional(),
+  method: PaymentMethodSchema,
+  currency: z.string().length(3).optional(),
+  amountPaise: z.number().int().nonnegative(),
+  status: PaymentIntentStatusSchema,
+  provider: z.string().min(1).nullable().optional(),
+  providerIntentId: z.string().min(1).nullable().optional(),
+  clientSecret: z.string().min(1).nullable().optional(),
+  upiUri: z.string().min(1).nullable().optional(),
+  referenceNo: z.string().max(120).nullable().optional(),
+  failureReason: z.string().max(500).nullable().optional(),
+  expiresAt: z.string().min(1).nullable().optional(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1).nullable().optional(),
+});
+export type PaymentIntent = z.infer<typeof PaymentIntentSchema>;
+
+export const CreatePaymentIntentRequestSchema = z
+  .object({
+    orderId: z.string().min(1),
+    method: PaymentMethodSchema,
+    amountPaise: z.number().int().positive(),
+    currency: z.string().trim().length(3).optional(),
+    idempotencyKey: z.string().trim().min(1).max(128).optional(),
+  })
+  .strict();
+export type CreatePaymentIntentRequest = z.infer<
+  typeof CreatePaymentIntentRequestSchema
 >;
