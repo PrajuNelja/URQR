@@ -9,6 +9,16 @@ export const KitchenStatusSchema = z.enum([
 
 export type KitchenStatus = z.infer<typeof KitchenStatusSchema>;
 
+export const KitchenStationSchema = z.enum([
+  "ALL",
+  "HOT_KITCHEN",
+  "GRILL",
+  "BEVERAGES",
+  "DESSERTS",
+]);
+
+export type KitchenStation = z.infer<typeof KitchenStationSchema>;
+
 export const KitchenOrderItemSchema = z.object({
   id: z.preprocess(
     (value) => (value === null ? undefined : value),
