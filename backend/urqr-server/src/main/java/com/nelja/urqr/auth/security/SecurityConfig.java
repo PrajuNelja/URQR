@@ -83,6 +83,7 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
+                                "/api/v1/public/orders/*/confirm-payment",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",

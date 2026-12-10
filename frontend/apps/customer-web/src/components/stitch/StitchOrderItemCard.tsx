@@ -1,6 +1,6 @@
 import { CheckCircle2, ChefHat, Clock, ReceiptText, Utensils } from "lucide-react";
 import { type PublicOrderStatus, type PublicOrderTrackedItem } from "@urqr/types";
-import { formatINR } from "../../lib/money";
+import { formatINR, getOrderLineBasePaise } from "../../lib/money";
 import { StitchDishThumb } from "./StitchDishThumb";
 
 export interface StitchOrderItemCardProps {
@@ -73,44 +73,45 @@ export function StitchOrderItemCard({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <span className="inline-flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded bg-[var(--urqr-surface-high)] px-1.5 font-mono text-[11px] font-medium tabular-nums text-[var(--urqr-text)]">
+          {item.quantity}×
+        </span>
+      </div>
+
+      {/* Per-item Live Status Pill + Optional Round Tag + Highlighted Line Price */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium leading-none ${
+              kitchenStatus === "CANCELLED"
+                ? "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
+                : meta.done
+                  ? "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
+                  : meta.pulsing
+                    ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-on-success-container)]"
+                    : "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-secondary)]"
+            }`}
+          >
+            {meta.done ? (
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+            ) : meta.pulsing ? (
+              <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--urqr-primary)] opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--urqr-primary)]" />
+              </span>
+            ) : null}
+            <span>{meta.pill}</span>
+          </span>
+
           {orderNumberTag ? (
-            <span className="rounded bg-[var(--urqr-surface)] px-1.5 py-0.5 font-[var(--urqr-font-mono)] text-[10px] font-medium text-[var(--urqr-text-muted)]">
+            <span className="rounded bg-[var(--urqr-surface)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--urqr-text-muted)]">
               #{orderNumberTag}
             </span>
           ) : null}
-          <span className="inline-flex h-5 min-w-[24px] shrink-0 items-center justify-center rounded bg-[var(--urqr-surface-high)] px-1.5 font-[var(--urqr-font-mono)] text-[11px] font-medium tabular-nums text-[var(--urqr-text)]">
-            {item.quantity}×
-          </span>
         </div>
-      </div>
-
-      {/* Per-item Live Status Pill + Highlighted Line Price */}
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium leading-none ${
-            kitchenStatus === "CANCELLED"
-              ? "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
-              : meta.done
-                ? "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
-                : meta.pulsing
-                  ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-on-success-container)]"
-                  : "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-muted)]"
-          }`}
-        >
-          {meta.done ? (
-            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-          ) : meta.pulsing ? (
-            <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--urqr-primary)] opacity-75" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--urqr-primary)]" />
-            </span>
-          ) : null}
-          <span>{meta.pill}</span>
-        </span>
 
         <span className="inline-flex items-center rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[12px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
-          {formatINR(item.lineTotalPaise)}
+          {formatINR(getOrderLineBasePaise(item))}
         </span>
       </div>
 

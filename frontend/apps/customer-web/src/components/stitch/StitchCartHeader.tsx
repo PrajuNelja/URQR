@@ -1,4 +1,5 @@
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { VoidCartIcon } from "../icons/UrqrCustomerIcons";
 
 export interface StitchCartHeaderProps {
   subtitle: string;
@@ -46,7 +47,7 @@ export function StitchCartHeader({
           onClick={onClear}
           className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--urqr-error-border)]/70 bg-[var(--urqr-error-bg)]/50 px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-error)] transition-colors hover:bg-[var(--urqr-error-bg)]"
         >
-          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <VoidCartIcon size={14} strokeWidth={1.85} />
           <span>Clear</span>
         </button>
       ) : null}

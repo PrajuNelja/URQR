@@ -1,15 +1,19 @@
-import { Banknote, CreditCard, QrCode } from "lucide-react";
+import {
+  CardPaymentIcon,
+  CashTenderIcon,
+  UpiQrIcon,
+} from "./icons/UrqrCustomerIcons";
 
 export type CustomerPaymentMethod = "CASH" | "UPI" | "CARD";
 
 const PAYMENT_OPTIONS: Array<{
   id: CustomerPaymentMethod;
   label: string;
-  icon: typeof Banknote;
+  Icon: typeof CashTenderIcon;
 }> = [
-  { id: "CASH", label: "Cash", icon: Banknote },
-  { id: "UPI", label: "UPI", icon: QrCode },
-  { id: "CARD", label: "Card", icon: CreditCard },
+  { id: "CASH", label: "Cash", Icon: CashTenderIcon },
+  { id: "UPI", label: "UPI", Icon: UpiQrIcon },
+  { id: "CARD", label: "Card", Icon: CardPaymentIcon },
 ];
 
 export interface PaymentMethodSelectorProps {
@@ -31,7 +35,7 @@ export function PaymentMethodSelector({
       className="flex flex-col gap-2.5"
     >
       {PAYMENT_OPTIONS.map((option) => {
-        const Icon = option.icon;
+        const Icon = option.Icon;
         const selected = selectedMethod === option.id;
         return (
           <button
@@ -55,7 +59,7 @@ export function PaymentMethodSelector({
                     : "border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
                 }`}
               >
-                <Icon className="h-5 w-5" aria-hidden="true" />
+                <Icon size={20} strokeWidth={1.65} />
               </span>
               <span className="font-[var(--urqr-font-display)] text-[14px] font-semibold leading-[20px] text-[var(--urqr-text)]">
                 {option.label}

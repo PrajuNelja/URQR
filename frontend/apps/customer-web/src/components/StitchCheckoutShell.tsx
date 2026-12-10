@@ -29,10 +29,10 @@ export function StitchCheckoutShell({
   return (
     <div
       data-testid={testId}
-      className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased"
+      className="h-dvh w-full overflow-hidden bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased"
     >
-      <div className="relative mx-auto flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-x-hidden bg-[var(--urqr-bg)]">
-        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
+      <div className="relative mx-auto flex h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-hidden overflow-x-hidden bg-[var(--urqr-bg)]">
+        <header className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
             {onBack ? (
               <button
@@ -60,12 +60,12 @@ export function StitchCheckoutShell({
           {headerRight ? <div className="shrink-0">{headerRight}</div> : null}
         </header>
 
-        <main className="flex min-w-0 flex-1 flex-col gap-3 bg-[var(--urqr-bg)] px-3.5 py-3">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain bg-[var(--urqr-bg)] px-3.5 py-3">
           {children}
         </main>
 
         {footer ? (
-          <footer className="sticky bottom-0 z-20 shrink-0 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-3">
+          <footer className="z-20 shrink-0 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
             {footer}
           </footer>
         ) : null}

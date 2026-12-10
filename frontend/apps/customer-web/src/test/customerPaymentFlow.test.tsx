@@ -158,11 +158,12 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(screen.getByText("Receipt shared")).toBeInTheDocument();
   });
 
-  it("CASH stays 1-tap Pay-at-Counter without payment-intent", async () => {
+  it("CASH settles directly on backend without payment-intent and shows Payment Confirmed + PAID", async () => {
     const created = await createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
     const intentSpy = vi.spyOn(customerApi, "createPublicPaymentIntent");
+    const confirmSpy = vi.spyOn(customerApi, "confirmPublicPayment");
 
     renderWithQuery([
       `/order/${created.orderId}/payment?token=${created.trackingToken}`,
@@ -179,6 +180,12 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
     });
     expect(intentSpy).not.toHaveBeenCalled();
+    expect(confirmSpy).toHaveBeenCalledWith(
+      created.orderId,
+      created.trackingToken,
+      { method: "CASH" },
+      expect.any(String),
+    );
     expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
   });
 
@@ -248,13 +255,20 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     });
 
     // Offline feedback failure shows retry toast but never blocks View Receipt
-    vi.spyOn(publicApiClient, "post").mockRejectedValueOnce(new Error("Offline"));
+    fireEvent.click(screen.getByTestId("proceed-confirmed-btn"));
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+
     setMockApiModeForTests(false);
+    vi.spyOn(publicApiClient, "post").mockRejectedValueOnce(new Error("Offline"));
     vi.spyOn(publicApiClient, "get").mockResolvedValue({
       data: {
         orderId: created.orderId,
         orderNumber: created.orderNumber,
         kitchenStatus: "READY",
+        paymentStatus: "PAID",
+        paymentMethod: "UPI",
         items: [
           {
             menuItemId: "MENUGRA0001",
@@ -269,11 +283,6 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
         totalPaise: 14700,
         createdAt: created.createdAt,
       },
-    });
-
-    fireEvent.click(screen.getByTestId("proceed-confirmed-btn"));
-    await waitFor(() => {
-      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("radio", { name: "4 star" }));

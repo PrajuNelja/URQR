@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import type { PublicMenuItem } from "@urqr/types";
-import { Clock, Leaf, Search, ShoppingCart, WifiOff, X } from "lucide-react";
+import { Clock, Leaf, ShoppingCart, X } from "lucide-react";
+import {
+  OfflineBufferedIcon,
+  QuickSearchIcon,
+} from "../components/icons/UrqrCustomerIcons";
 import {
   EmptyState,
   ErrorRecoveryState,
@@ -149,10 +153,10 @@ export function CustomerMenuPage({
     ) : null;
 
   return (
-    <div className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
+    <div className="h-dvh w-full overflow-hidden bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
       <div
         data-testid="customer-menu-page"
-        className="relative mx-auto flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-x-hidden bg-[var(--urqr-bg)]"
+        className="relative mx-auto flex h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-hidden overflow-x-hidden bg-[var(--urqr-bg)]"
       >
         <a
           href="#main-content"
@@ -168,7 +172,7 @@ export function CustomerMenuPage({
         </div>
 
         {/* Stitch Mobile Top Bar matching menu_verdant_home_mobile/code.html:109-123 */}
-        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
+        <header className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
             <Link
               to="/h/$hotelCode/t/$tableCode/welcome"
@@ -212,9 +216,9 @@ export function CustomerMenuPage({
           <div
             role="status"
             data-testid="offline-banner"
-            className="flex items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-4 py-2 text-xs font-medium text-[var(--urqr-warning)]"
+            className="flex shrink-0 items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-4 py-2 text-xs font-medium text-[var(--urqr-warning)]"
           >
-            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <OfflineBufferedIcon size={16} className="shrink-0" />
             <span>
               You are offline. Viewing cached menu; reconnect to place an order.
             </span>
@@ -225,9 +229,7 @@ export function CustomerMenuPage({
         <main
           id="main-content"
           tabIndex={-1}
-          className={`flex min-w-0 flex-1 flex-col gap-3 bg-[var(--urqr-bg)] px-3.5 pt-3 ${
-            totals.itemCount > 0 ? "pb-24" : "pb-5"
-          }`}
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain bg-[var(--urqr-bg)] px-3.5 pb-5 pt-3"
         >
           <h1 className="urqr-visually-hidden">Restaurant Menu</h1>
 
@@ -261,9 +263,9 @@ export function CustomerMenuPage({
                       <label htmlFor="customer-menu-search" className="urqr-visually-hidden">
                         Search dishes
                       </label>
-                      <Search
-                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--urqr-text-muted)]"
-                        aria-hidden="true"
+                      <QuickSearchIcon
+                        size={16}
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--urqr-text-muted)]"
                       />
                       <input
                         id="customer-menu-search"
@@ -328,7 +330,7 @@ export function CustomerMenuPage({
                 <div
                   role="tablist"
                   aria-label="Menu categories"
-                  className="flex items-center gap-1.5 overflow-x-auto pb-1"
+                  className="urqr-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1"
                 >
                   {categoryTabs.map((category, index) => {
                     const selected = activeCategoryId === category.id;
@@ -388,13 +390,11 @@ export function CustomerMenuPage({
         </main>
 
         {totals.itemCount > 0 ? (
-          <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-[var(--urqr-shell-max-width)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <div className="pointer-events-auto">
-              <StitchStickyCartFooter
-                itemCount={totals.itemCount}
-                totalPaise={totals.totalPaise}
-              />
-            </div>
+          <footer className="z-20 shrink-0 border-t border-[var(--urqr-border)] bg-[var(--urqr-bg)]/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-sm">
+            <StitchStickyCartFooter
+              itemCount={totals.itemCount}
+              totalPaise={totals.totalPaise}
+            />
           </footer>
         ) : null}
 

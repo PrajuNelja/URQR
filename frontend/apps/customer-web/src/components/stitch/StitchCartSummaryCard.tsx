@@ -7,10 +7,13 @@ export interface StitchCartSummaryCardProps {
   sgstPaise: number;
   taxPaise: number;
   totalPaise: number;
+  previousOrdersTotalPaise?: number;
+  previousOrderCount?: number;
 }
 
 /**
- * Reusable Bill Summary card matching cart_verdant_home_mobile/code.html lines 176-207.
+ * Clear Bill Summary card showing Item Subtotal + CGST + SGST = Total Payable
+ * without redundant tax rows or ambiguous combined totals.
  */
 export function StitchCartSummaryCard({
   subtotalPaise,
@@ -18,7 +21,11 @@ export function StitchCartSummaryCard({
   sgstPaise,
   taxPaise,
   totalPaise,
+  previousOrdersTotalPaise = 0,
+  previousOrderCount = 0,
 }: StitchCartSummaryCardProps) {
+  const otherTaxPaise = Math.max(0, taxPaise - cgstPaise - sgstPaise);
+
   return (
     <section
       aria-label="Bill summary"
@@ -28,7 +35,7 @@ export function StitchCartSummaryCard({
         <div className="flex items-center gap-1.5">
           <ReceiptText className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
           <h2 className="font-[var(--urqr-font-display)] text-[13px] font-bold text-[var(--urqr-text)]">
-            Bill Summary
+            {previousOrderCount > 0 ? "Bill Summary (New Items)" : "Bill Summary"}
           </h2>
         </div>
       </div>
@@ -61,12 +68,14 @@ export function StitchCartSummaryCard({
             {formatINR(sgstPaise)}
           </span>
         </div>
-        <div className="flex items-center justify-between text-[var(--urqr-text-muted)]">
-          <span>GST (5%)</span>
-          <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
-            {formatINR(taxPaise)}
-          </span>
-        </div>
+        {otherTaxPaise > 0 ? (
+          <div className="flex items-center justify-between text-[var(--urqr-text-muted)]">
+            <span>Other Tax / VAT</span>
+            <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+              {formatINR(otherTaxPaise)}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <div className="my-0.5 border-t border-dashed border-[var(--urqr-border)]" />
@@ -82,6 +91,18 @@ export function StitchCartSummaryCard({
           {formatINR(totalPaise)}
         </span>
       </div>
+
+      {previousOrderCount > 0 && previousOrdersTotalPaise > 0 ? (
+        <div className="flex items-center justify-between px-1 pt-0.5 text-[11px] text-[var(--urqr-text-muted)]">
+          <span>
+            Already in kitchen ({previousOrderCount}{" "}
+            {previousOrderCount === 1 ? "order" : "orders"})
+          </span>
+          <span className="font-[var(--urqr-font-mono)] font-semibold tabular-nums text-[var(--urqr-text)]">
+            {formatINR(previousOrdersTotalPaise)}
+          </span>
+        </div>
+      ) : null}
     </section>
   );
 }
