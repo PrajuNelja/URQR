@@ -3,10 +3,24 @@ package com.nelja.urqr.customer;
 import com.nelja.urqr.customer.CustomerPublicApiService.CreateOrderRequest;
 import com.nelja.urqr.customer.CustomerPublicApiService.MenuResponse;
 import com.nelja.urqr.customer.CustomerPublicApiService.OrderCreatedResponse;
-import com.nelja.urqr.customer.CustomerPublicApiService.OrderStatusResponse;
+import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.auth.security.PublicTableTokenService;
+import com.nelja.urqr.billing.payment.PaymentMethod;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,9 +37,32 @@ import org.springframework.web.bind.annotation.RestController;
 public class CustomerPublicApiController {
 
     private final CustomerPublicApiService customerApi;
+    private final CustomerPaymentService customerPayments;
+    private final PublicTableTokenService trackingTokens;
+    private final HotelRlsContext rls;
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper objectMapper;
 
+    @Autowired
+    public CustomerPublicApiController(CustomerPublicApiService customerApi, CustomerPaymentService customerPayments,
+            PublicTableTokenService trackingTokens, HotelRlsContext rls, JdbcTemplate jdbc,
+            ObjectMapper objectMapper) {
+        this.customerApi = customerApi;
+        this.customerPayments = customerPayments;
+        this.trackingTokens = trackingTokens;
+        this.rls = rls;
+        this.jdbc = jdbc;
+        this.objectMapper = objectMapper;
+    }
+
+    /** Kept for the controller's isolated menu/order contract tests. */
     public CustomerPublicApiController(CustomerPublicApiService customerApi) {
         this.customerApi = customerApi;
+        this.customerPayments = null;
+        this.trackingTokens = null;
+        this.rls = null;
+        this.jdbc = null;
+        this.objectMapper = null;
     }
 
     @GetMapping("/h/{hotelCode}/t/{tableCode}/menu")
@@ -49,7 +86,83 @@ public class CustomerPublicApiController {
     @Operation(summary = "Get sanitized order status using the customer tracking token")
     public OrderStatusResponse orderStatus(@PathVariable String orderId,
             @RequestParam("token") String trackingToken) {
-        return customerApi.orderStatus(orderId, trackingToken);
+        CustomerPublicApiService.OrderStatusResponse order = customerApi.orderStatus(orderId, trackingToken);
+        CustomerPaymentService.OrderPaymentDetails payment = customerPayments == null ? null
+                : customerPayments.orderPaymentDetails(orderId, trackingToken);
+        return new OrderStatusResponse(order.orderId(), order.orderNumber(), order.status(), order.kitchenStatus(),
+                order.items(), order.subtotalPaise(), order.taxPaise(), order.totalPaise(), order.createdAt(),
+                order.updatedAt(), order.hotelName(), order.tableCode(), order.tableLabel(),
+                payment == null ? null : payment.paymentStatus(), payment == null ? null : payment.paymentMethod(),
+                payment == null ? null : payment.receiptNumber(), payment == null ? null : payment.receiptCreatedAt());
     }
+
+    @PostMapping("/orders/{orderId}/payment-intent")
+    @Operation(summary = "Create an idempotent UPI or card payment intent for a tracked QR order")
+    public CustomerPaymentService.PaymentIntentResponse paymentIntent(@PathVariable String orderId,
+            @RequestParam("token") String trackingToken,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody PaymentIntentRequest request) {
+        return customerPayments.createPaymentIntent(orderId, trackingToken, idempotencyKey, request.method());
+    }
+
+    @PostMapping("/orders/{orderId}/feedback")
+    @Operation(summary = "Save or update guest feedback for a tracked QR order")
+    @Transactional
+    public FeedbackSavedResponse feedback(@PathVariable String orderId,
+            @RequestParam("token") String trackingToken, @Valid @RequestBody FeedbackRequest request) {
+        if (request.rating() < 1 || request.rating() > 5) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Rating must be between 1 and 5");
+        }
+        List<String> tags = normalizeTags(request.tags());
+        String hotelId = trackingTokens.verifyOrderTrackingToken(orderId, trackingToken);
+        rls.bindHotel(hotelId);
+        String tagsJson;
+        try {
+            tagsJson = objectMapper.writeValueAsString(tags);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Feedback tags could not be serialized", exception);
+        }
+        int affected = jdbc.update("""
+                INSERT INTO order_feedback (id, hotel_id, order_id, rating, tags, created_at)
+                VALUES (?, ?, ?, ?, ?::jsonb, clock_timestamp())
+                ON CONFLICT (order_id) DO UPDATE
+                    SET rating = EXCLUDED.rating, tags = EXCLUDED.tags
+                    WHERE order_feedback.hotel_id = EXCLUDED.hotel_id
+                """, "feedback_" + UUID.randomUUID(), hotelId, orderId, request.rating(), tagsJson);
+        if (affected != 1) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT,
+                    "Feedback could not be saved for this order");
+        }
+        return new FeedbackSavedResponse(true);
+    }
+
+    private static List<String> normalizeTags(List<String> values) {
+        if (values == null) return List.of();
+        if (values.size() > 20) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "At most 20 feedback tags are allowed");
+        }
+        java.util.LinkedHashSet<String> normalized = new java.util.LinkedHashSet<>();
+        for (String value : values) {
+            if (value == null || value.isBlank() || value.trim().length() > 40
+                    || value.chars().anyMatch(Character::isISOControl)) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Feedback tags must be non-empty and at most 40 characters");
+            }
+            normalized.add(value.trim());
+        }
+        return List.copyOf(normalized);
+    }
+
+    public record PaymentIntentRequest(@NotNull PaymentMethod method) { }
+    public record FeedbackRequest(@Min(1) @Max(5) int rating,
+            @Size(max = 20) List<@Size(max = 40) String> tags) { }
+    public record FeedbackSavedResponse(boolean saved) { }
+    public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+            List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
+            long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
+            String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
+            Instant receiptCreatedAt) { }
 
 }
