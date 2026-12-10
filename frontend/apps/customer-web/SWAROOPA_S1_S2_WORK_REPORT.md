@@ -2,8 +2,8 @@
 
 **Date:** `2026-12-10`  
 **Branch:** `phase3/swaroopa` (Baseline: `1e87bf4`)  
-**Owned Scope:** `frontend/apps/customer-web/*` (plus `4` opt-in self-payment integration files in `backend/urqr-server` & `frontend/manager-pos` listed in Section 2B)  
-**Current Status:** All Swaroopa tasks (**S1–S8**, `Queued` badge `6.27:1` contrast fix, customer self-payment settlement & Manager Dashboard `onOrderPaid` sync) are **complete and verified locally**.
+**Owned Scope:** `frontend/apps/customer-web/*` (plus `backend` & `manager-pos` verification/sync notes)  
+**Current Status:** All Swaroopa tasks (**S1–S8**, `Queued` badge `6.27:1` contrast fix, and removal of the public `/confirm-payment` bypass so `UPI`/`CARD` settle exclusively via HMAC-signed `POST /api/v1/webhooks/payments` and `CASH` via cashier collection) are **complete and verified**.
 
 ---
 
@@ -71,7 +71,7 @@
    - **Customer UX, Pricing Clarity & Honest Payment Flow (`CartPage`, `OrderTrackingPage`, `PaymentPage`, `PaymentConfirmedPage`, `ReceiptPage`, `lib/money.ts`):**
      - Removed `Guest Details (Optional)` inputs and eliminated duplicate action bars (`New Items to Add` / competing `Pay` & `Add More` buttons) in `CartPage.tsx`; places new draft cart items + `Bill Summary` first above the read-only `Already Ordered` summary card with one `Place Order` CTA.
      - Added `getOrderLineBasePaise` so every item row across `OrderTrackingPage`, `StitchActiveOrdersCard`, `BillTaxBreakdownCard`, and `ThermalReceiptSheet` shows consistent pre-tax unit×qty totals (`₹350.00`) matching `Item Subtotal`, and removed the redundant `GST (5%)` 3rd row beneath `CGST (2.5%)` + `SGST (2.5%)`.
-     - Added customer instant self-payment settlement (`confirmPublicPayment` → `POST /api/v1/public/orders/{orderId}/confirm-payment` in `customerApi.ts` & `PaymentPage.tsx`) so customers complete `CASH` (`Pay with Cash`), `UPI`, or `CARD` directly from their phone without waiting at the counter, settling via `GuestPaymentSettlement.settle` → `PosOrderService.recordPayment()` to issue live `PAID` receipts (`RPT...`) and trigger Manager Dashboard `onOrderPaid` cache invalidation immediately.
+     - Removed the temporary `confirmPublicPayment` (`POST /api/v1/public/orders/{orderId}/confirm-payment`) client/backend bypass so `UPI`/`CARD` orders settle exclusively via HMAC-signed `POST /api/v1/webhooks/payments` (with live `upiUri`/`upiUrl`/`paymentUrl` gateway links, Centrifugo updates, and 4s `Check Payment Status` polling), while `CASH` (`Pay at Counter`) transitions honestly to `Counter` / `UNPAID` until collected by a cashier on Manager POS (`Dashboard.tsx` live `onOrderPaid` sync preserved).
    - **Official URQR Asset Library Icons & Natural Receipt Header/Footer (`UrqrCustomerIcons.tsx`, `ReceiptPage.tsx`):**
      - Created `components/icons/UrqrCustomerIcons.tsx` from `designs/Manju(26-11-26)/URQR_Day4_Asset_Library_Release_v1.0.0/frontend/react/UrqrPosIcons.tsx` & branding placeholders (`CashTenderIcon`, `UpiQrIcon`, `CardPaymentIcon`, `CashPayIcon`, `QuickSearchIcon`, `VoidCartIcon`, `CentrifugoConnectedIcon`, `OfflineBufferedIcon`, `StoreEmblemIcon`) and wired across Welcome, Menu, Cart, Order Tracking, Payment, and Receipt screens.
      - Updated `ReceiptPage.tsx` to use a seamless continuous top gradient (`from-[#8B5E3C] to-[#744D30]` → `from-[#744D30] via-[#5C3D26] to-[#F5EEE0]`) and natural edge-to-edge cream `Download` / `Share` footer bar.
@@ -124,31 +124,29 @@
 
 ---
 
-### B. Customer Self-Payment Backend & Manager Dashboard Sync (`4` Files — Opt-In Integration)
-- `backend/urqr-server/src/main/java/com/nelja/urqr/auth/security/SecurityConfig.java` (permitted `POST /api/v1/public/orders/*/confirm-payment`)
-- `backend/urqr-server/src/main/java/com/nelja/urqr/customer/CustomerPaymentService.java` (added `confirmCustomerPayment(...)` settling via `GuestPaymentSettlement.settle` → `PosOrderService.recordPayment()`)
-- `backend/urqr-server/src/main/java/com/nelja/urqr/customer/CustomerPublicApiController.java` (added `@PostMapping("/orders/{orderId}/confirm-payment")`)
-- `frontend/manager-pos/src/pages/Table_Management/Components/Dashboard/Dashboard.tsx` (added `onOrderPaid` Centrifugo cache invalidation so customer-settled orders reflect live on the Manager Dashboard)
+### B. Payment Security Hardening & Verification (`backend/urqr-server`)
+- Removed `/api/v1/public/orders/*/confirm-payment` from `SecurityConfig.java`, `CustomerPublicApiController.java`, and `CustomerPaymentService.java` (zero public bypass; `UPI`/`CARD` settle exclusively via signed `POST /api/v1/webhooks/payments` and `CASH` via cashier collection in Manager POS).
+- Added `CustomerPublicApiControllerTest.postConfirmPaymentBypassEndpointIsDisabled` asserting `404` on `/confirm-payment`.
 
 ---
 
 ## 3. Verification Gates Passed
 
 - **TypeScript & ESLint (`customer-web` `tsc -b tsconfig.json --noEmit` + `eslint .`):** Passed (`exit 0`)
-- **Vitest (`customer-web` `vitest run --maxWorkers=1 --no-file-parallelism`):** **8 test files passed, 40 tests passed (`40/40`)** in `59.32s`
-  - Covers idempotent UPI `payment-intent`, `409` cancelled order guard, customer `CASH` / `UPI` / `CARD` self-payment confirmation (`confirmPublicPayment`), double-click lock while pending, error clear on method switch, optimistic feedback + offline non-blocking retry toast, `ReceiptPage` GSTIN / `PAID` / mode / receipt ref, real receipt print/Blob download & `navigator.share` fallback, Centrifugo `paymentStatus === "PAID"` auto-redirect, `403` expired tracking session clearing & `/invalid-qr` redirect, `ErrorRecoveryState`, multi-round Cart/Tracking item retention, compressed WebP CLS image attributes, clean SVG CTA buttons without prices, and all Menu/Cart/Tracking flows.
-- **Production PWA Build (`customer-web` `$env:RAYON_NUM_THREADS='1'`, `vite build`):** Built in `1.58s` (`810.74 KiB`) with `NetworkOnly` for `/api/v1/*` mutations and `/api/v1/public/orders/*` queries.
-- **Manager POS Verification (`manager-pos`):** `vite build` passed (`2.14s`, `45` precache entries) and Vitest passed (`2/2` files, `24/24` tests, `27.23s`).
-- **Live `S3` & Mobile Browser Verification (`412×915` on `http://192.168.1.15:5174/` against Docker `urqr-server-api-1` `:8080`):**
-  - Rebuilt Docker `api` image cleanly (`exit 0`).
-  - Verified live `CASH` self-pay (`GRA202612100066`, HTTP `200` `PAID`) and `UPI` self-pay (`GRA202612100067`, HTTP `200` `PAID`) end-to-end (`final_step_144.png`), confirmed Postgres order rows (`COMPLETED / PAID`, `CASH / 367.50`, `UPI / 52.50`, receipts `RPTGRA20261210004` / `RPTGRA20261210005`), verified `Queued` pill DOM class (`text-[var(--urqr-text-secondary)]`), custom URQR asset SVG icons, and top-anchored `clip-path` rolling bill animation.
+- **Vitest (`customer-web` `vitest run --maxWorkers=1 --no-file-parallelism`):** **8 test files passed, 40 tests passed (`40/40`)** in `43.47s`
+  - Covers idempotent UPI/Card `payment-intent` (with `upiUri` / `upiUrl` / `paymentUrl`), webhook-verified settlement, `CASH` `Pay at Counter` (`Counter` badge without self-confirm bypass), `409` cancelled order guard, double-click lock while pending, error clear on method switch, optimistic feedback + offline non-blocking retry toast, `ReceiptPage` GSTIN / `PAID` / mode / receipt ref, real receipt print/Blob download & `navigator.share` fallback, Centrifugo `paymentStatus === "PAID"` auto-redirect, `403` expired tracking session clearing & `/invalid-qr` redirect, `ErrorRecoveryState`, multi-round Cart/Tracking item retention, compressed WebP CLS image attributes, clean SVG CTA buttons without prices, and all Menu/Cart/Tracking flows.
+- **Production PWA Build (`customer-web` `$env:RAYON_NUM_THREADS='1'`, `vite build`):** Built in `1.48s` (`16` precache entries, `808.56 KiB`) and `dist/sw.js` with `NetworkOnly` for `/api/v1/*` mutations and `/api/v1/public/orders/*` queries.
+- **Backend Maven Security & Customer Suite (`mvn test`):** **20/20 tests passed (`0` failures)** across `CustomerPublicApiControllerTest` (including disabled `/confirm-payment`), `CustomerSecurityTest`, `CustomerIdempotencyServiceTest`, `CustomerOrderServiceTest`, `CustomerRealtimeTokenServiceTest`, and `RazorpayPaymentGatewayClientTest`.
+- **Live `S8` Docker Security & Stack Verification (`:8080`, `:5174`, `:4173`, `:4175`):**
+  - Rebuilt and restarted `urqr-server-api-1` cleanly (`exit 0`).
+  - Verified live QR order (`GRA202612100068`), verified `POST /api/v1/public/orders/GRA202612100068/confirm-payment` is **blocked (`HTTP 401`)**, verified `POST /payment-intent` creates `PENDING` intent (`pi_...`) while `paymentStatus` remains `UNPAID`, verified unsigned/invalid webhooks are rejected (`401`/`503`), and verified `:4173`, `:5174` (serving `index-Cd0tJR2S.js`), and `:4175` return `HTTP 200`.
 
 ---
 
-## 4. Baseline, Sync Status & `S1`–`S8` Completion (`62ecbee`)
+## 4. Baseline, Sync Status & `S1`–`S8` Completion (`fa38820`)
 
-- **Baseline & Overlap Context (`62ecbee`):** All `42` Swaroopa UI/PWA files remain inside `frontend/apps/customer-web/` (shared `StickyCartBar.tsx`, `ItemDetailSheet.tsx`, and `CustomerStates.tsx` untouched). For instant customer self-payment & live Manager sync, `4` additional files were edited locally in `backend/urqr-server` and `frontend/manager-pos`.
+- **Baseline & Merge State (`fa38820`):** Swaroopa's `customer-web` changes (`S1`–`S7`), Girish's `G5–G10` (`bff0789`), and Vennela's `V7–V12` (`7980e01`) are already merged on `phase3/swaroopa`, with `confirm-payment` bypass cleanly removed across backend and `customer-web`.
 - **Sync Status:**
-  1. **Vennela Sync 1 (`@urqr/types`):** Merged (`PaymentIntentSchema`, `OrderFeedbackSchema`).
-  2. **Manjunatha QA Selector Alignment (`f9486d5`):** Synced Playwright `View Order` / `Your Order` selectors.
-  3. **Girish Sync 2 (`G3/G4` → Task `S3` COMPLETE) + Self-Payment & `Queued` Contrast Fix:** Integrated and live-verified against Docker `:8080`, ready to commit and push to `origin/phase3/swaroopa`.
+  1. **Vennela Sync (`@urqr/types` & `Dashboard.tsx`):** Merged.
+  2. **Manjunatha QA Selector Alignment (`f9486d5`):** Synced Playwright `View Order` / `Your Order` / `confirm-payment-btn` selectors.
+  3. **Girish Webhook Alignment (`S3` / `S8` COMPLETE):** Verified against Docker `:8080` with `UPI`/`CARD` settling strictly via signed webhook (`POST /api/v1/webhooks/payments`) and `CASH` via cashier collection.
