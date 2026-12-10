@@ -1,9 +1,9 @@
 # URQR Peak Load & Backup Drill Report (`2026-12-10`)
 
 - **Owner:** Manjunatha S (`@Manjunatha-S`)
-- **Branch:** `phase3/manjunatha-s` (rebased onto `develop` `572445c`)
+- **Branch:** `phase3/manjunatha-s` (synced with `develop` `1cfa3e1`, `V28`)
 - **Script:** `qa/load/peak-order-burst.js` (`grafana/k6:latest`)
-- **Status:** Local Dry-Run & DB Backup/Restore Drill **PASSED** (`neljatech.in` live run pending 4:00 PM Sync 3 — `order.neljatech.in`, `pos.neljatech.in`, `admin.neljatech.in` currently `ENOTFOUND`).
+- **Status:** Local 120-VU Dry-Run & DB Backup/Restore Drill **PASSED**; `docker-compose.prod.yaml --env-file .env.prod.example config -q` **PASSED (`exit 0`)**. (`neljatech.in` live run **BLOCKED**: `order.neljatech.in`, `pos.neljatech.in`, `admin.neljatech.in` currently `ENOTFOUND`).
 
 ---
 

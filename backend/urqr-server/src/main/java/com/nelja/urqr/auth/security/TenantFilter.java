@@ -34,9 +34,18 @@ public class TenantFilter extends OncePerRequestFilter {
             if (tenantId != null) {
                 TenantContext.setTenantId(tenantId);
             }
+            setAuthenticatedHotelLogAttribute(request);
             filterChain.doFilter(request, response);
         } finally {
             TenantContext.clear();
+        }
+    }
+
+    private void setAuthenticatedHotelLogAttribute(HttpServletRequest request) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication instanceof JwtAuthenticationToken jwtAuth && authentication.isAuthenticated()) {
+            String hotelClaim = jwtAuth.getToken().getClaimAsString("hotel_id");
+            if (validHotelId(hotelClaim)) request.setAttribute("hotelId", hotelClaim.trim());
         }
     }
 

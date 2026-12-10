@@ -468,7 +468,15 @@ export class CentrifugoClientManager {
     if (this.isDuplicateEvent(envelope.eventId)) return null;
 
     const { raw, payload, eventType } = envelope;
-    const normalizedType = eventType?.toLowerCase();
+    const rawLower = eventType?.toLowerCase();
+    const normalizedType =
+      rawLower === "order_paid"
+        ? "order.paid"
+        : rawLower === "payment_recorded"
+          ? "payment.recorded"
+          : rawLower;
+    const isPaymentSettlement =
+      normalizedType === "order.paid" || normalizedType === "payment.recorded";
 
     const orderId = String(
       payload.orderId ?? payload.id ?? raw.orderId ?? raw.id ?? `order-${Date.now()}`,
@@ -512,7 +520,7 @@ export class CentrifugoClientManager {
     const status =
       typeof rawStatus === "string"
         ? rawStatus
-        : normalizedType === "order.paid"
+        : isPaymentSettlement
           ? "PAID"
           : "CREATED";
 
@@ -540,7 +548,7 @@ export class CentrifugoClientManager {
     let toastMsg = `New Order #${displayNum}${tableInfo} • ₹${event.totalAmount.toFixed(2)}`;
     let toastType: "info" | "success" | "warning" = "info";
 
-    if (normalizedType === "order.paid") {
+    if (isPaymentSettlement) {
       const methodSuffix = event.paymentMethod ? ` (${event.paymentMethod})` : "";
       toastMsg = `Order #${displayNum} Paid${methodSuffix} • ₹${event.totalAmount.toFixed(2)}`;
       toastType = "success";

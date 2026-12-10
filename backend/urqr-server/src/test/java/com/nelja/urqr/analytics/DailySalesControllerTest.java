@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.auth.security.HotelRlsContext;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 @ExtendWith(MockitoExtension.class)
@@ -24,6 +26,8 @@ class DailySalesControllerTest {
 
     @Mock private DailySalesService service;
     @Mock private CurrentHotel tenant;
+    @Mock private JdbcTemplate jdbc;
+    @Mock private HotelRlsContext rls;
     @InjectMocks private DailySalesController controller;
 
     private Jwt jwt;

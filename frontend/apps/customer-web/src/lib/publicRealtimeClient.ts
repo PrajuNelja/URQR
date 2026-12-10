@@ -19,7 +19,9 @@ export type PublicRealtimeConnectionState =
 export interface PublicOrderStatusEvent {
   eventId?: string;
   orderId: string;
-  kitchenStatus: PublicOrderStatus;
+  kitchenStatus?: PublicOrderStatus;
+  paymentStatus?: string;
+  paymentMode?: string;
   updatedAt?: string;
 }
 
@@ -76,7 +78,24 @@ export function parsePublicOrderPublication(
 
   const statusCandidate = payload.kitchenStatus ?? raw.kitchenStatus ?? payload.status ?? raw.status;
   const parsedStatus = PublicOrderStatusSchema.safeParse(statusCandidate);
-  if (!parsedStatus.success) {
+
+  const paymentStatusRaw = payload.paymentStatus ?? raw.paymentStatus;
+  const paymentStatus =
+    typeof paymentStatusRaw === "string" && paymentStatusRaw.trim()
+      ? paymentStatusRaw.trim()
+      : undefined;
+
+  const paymentModeRaw =
+    payload.paymentMethod ??
+    raw.paymentMethod ??
+    payload.paymentMode ??
+    raw.paymentMode;
+  const paymentMode =
+    typeof paymentModeRaw === "string" && paymentModeRaw.trim()
+      ? paymentModeRaw.trim()
+      : undefined;
+
+  if (!parsedStatus.success && !paymentStatus) {
     return null;
   }
 
@@ -92,8 +111,12 @@ export function parsePublicOrderPublication(
 
   const updatedAtRaw =
     payload.kitchenUpdatedAt ??
+    payload.receiptCreatedAt ??
+    payload.paidAt ??
     payload.updatedAt ??
     raw.kitchenUpdatedAt ??
+    raw.receiptCreatedAt ??
+    raw.paidAt ??
     raw.updatedAt;
   const updatedAt =
     typeof updatedAtRaw === "string" && updatedAtRaw.trim()
@@ -103,7 +126,9 @@ export function parsePublicOrderPublication(
   return {
     ...(eventId ? { eventId } : {}),
     orderId,
-    kitchenStatus: parsedStatus.data,
+    ...(parsedStatus.success ? { kitchenStatus: parsedStatus.data } : {}),
+    ...(paymentStatus ? { paymentStatus } : {}),
+    ...(paymentMode ? { paymentMode } : {}),
     ...(updatedAt ? { updatedAt } : {}),
   };
 }

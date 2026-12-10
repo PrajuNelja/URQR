@@ -80,7 +80,10 @@ function ensureSharedConnection(tenantId: string, accessToken: string, cookOnly:
   centrifugoClient.subscribeToOrders(undefined, (event) => {
     activeConsumers.forEach((consumer) => {
       consumer.onOrder?.(event);
-      if (event.eventType === "order.paid") {
+      if (
+        event.eventType === "order.paid" ||
+        event.eventType === "payment.recorded"
+      ) {
         consumer.onOrderPaid?.(event);
       } else if (event.eventType === "order.status_changed") {
         consumer.onOrderStatusChanged?.(event);

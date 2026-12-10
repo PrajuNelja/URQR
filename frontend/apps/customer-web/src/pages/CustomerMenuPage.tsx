@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import type { PublicMenuItem } from "@urqr/types";
-import { Clock, Leaf, Search, ShoppingCart, WifiOff, X } from "lucide-react";
+import { Clock, Leaf, ShoppingCart, X } from "lucide-react";
+import {
+  OfflineBufferedIcon,
+  QuickSearchIcon,
+} from "../components/icons/UrqrCustomerIcons";
 import {
   EmptyState,
   ErrorRecoveryState,
@@ -38,7 +42,9 @@ export function CustomerMenuPage({
   const decrementItem = useCartStore((state) => state.decrementItem);
 
   const setTableMetadata = useSessionStore((state) => state.setTableMetadata);
+  const clearSession = useSessionStore((state) => state.clearSession);
   const activeOrder = useSessionStore((state) => state.activeOrder);
+  const clearCart = useCartStore((state) => state.clearCart);
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
 
@@ -87,7 +93,19 @@ export function CustomerMenuPage({
     });
   }, [menu, activeCategoryId, vegOnly, searchQuery]);
 
-  if (isError && isCustomerApiError(error) && error.code === "NOT_FOUND") {
+  const isExpiredOrInvalidQr =
+    isError &&
+    isCustomerApiError(error) &&
+    (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
+
+  useEffect(() => {
+    if (isExpiredOrInvalidQr) {
+      clearCart();
+      clearSession();
+    }
+  }, [clearCart, clearSession, isExpiredOrInvalidQr]);
+
+  if (isExpiredOrInvalidQr) {
     return <Navigate to="/invalid-qr" replace />;
   }
 
@@ -130,15 +148,15 @@ export function CustomerMenuPage({
         className="urqr-focus inline-flex items-center gap-1 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-on-success-container)]"
       >
         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Track Order</span>
+        <span>Track</span>
       </Link>
     ) : null;
 
   return (
-    <div className="min-h-dvh w-full bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
+    <div className="h-dvh w-full overflow-hidden bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
       <div
         data-testid="customer-menu-page"
-        className="relative mx-auto flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-x-hidden bg-[var(--urqr-bg)]"
+        className="relative mx-auto flex h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-hidden overflow-x-hidden bg-[var(--urqr-bg)]"
       >
         <a
           href="#main-content"
@@ -147,8 +165,14 @@ export function CustomerMenuPage({
           Skip to content
         </a>
 
+        <div className="urqr-visually-hidden" aria-live="polite" role="status">
+          {totals.itemCount === 0
+            ? "Cart is currently empty."
+            : `Cart updated: ${totals.itemCount} ${totals.itemCount === 1 ? "dish" : "dishes"} selected.`}
+        </div>
+
         {/* Stitch Mobile Top Bar matching menu_verdant_home_mobile/code.html:109-123 */}
-        <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
+        <header className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
             <Link
               to="/h/$hotelCode/t/$tableCode/welcome"
@@ -173,7 +197,7 @@ export function CustomerMenuPage({
             <Link
               to="/cart"
               aria-label="View cart items"
-              className="urqr-focus relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+              className="urqr-focus relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
             >
               <ShoppingCart className="h-4 w-4" aria-hidden="true" />
               {totals.itemCount > 0 ? (
@@ -192,9 +216,9 @@ export function CustomerMenuPage({
           <div
             role="status"
             data-testid="offline-banner"
-            className="flex items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-4 py-2 text-xs font-medium text-[var(--urqr-warning)]"
+            className="flex shrink-0 items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-4 py-2 text-xs font-medium text-[var(--urqr-warning)]"
           >
-            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <OfflineBufferedIcon size={16} className="shrink-0" />
             <span>
               You are offline. Viewing cached menu; reconnect to place an order.
             </span>
@@ -205,9 +229,7 @@ export function CustomerMenuPage({
         <main
           id="main-content"
           tabIndex={-1}
-          className={`flex min-w-0 flex-1 flex-col gap-4 bg-[var(--urqr-bg)] p-4 ${
-            totals.itemCount > 0 ? "pb-24" : "pb-6"
-          }`}
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain bg-[var(--urqr-bg)] px-3.5 pb-5 pt-3"
         >
           <h1 className="urqr-visually-hidden">Restaurant Menu</h1>
 
@@ -241,9 +263,9 @@ export function CustomerMenuPage({
                       <label htmlFor="customer-menu-search" className="urqr-visually-hidden">
                         Search dishes
                       </label>
-                      <Search
-                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--urqr-text-muted)]"
-                        aria-hidden="true"
+                      <QuickSearchIcon
+                        size={16}
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--urqr-text-muted)]"
                       />
                       <input
                         id="customer-menu-search"
@@ -273,7 +295,7 @@ export function CustomerMenuPage({
                       type="button"
                       aria-pressed={vegOnly}
                       onClick={() => setVegOnly((prev) => !prev)}
-                      className={`urqr-focus inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${
+                      className={`urqr-focus inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${
                         vegOnly
                           ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
                           : "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-alt)]"
@@ -308,7 +330,7 @@ export function CustomerMenuPage({
                 <div
                   role="tablist"
                   aria-label="Menu categories"
-                  className="flex items-center gap-1.5 overflow-x-auto pb-1"
+                  className="urqr-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1"
                 >
                   {categoryTabs.map((category, index) => {
                     const selected = activeCategoryId === category.id;
@@ -348,7 +370,7 @@ export function CustomerMenuPage({
               ) : (
                 <ul
                   aria-label="Menu items"
-                  className="grid grid-cols-2 gap-2"
+                  className="grid grid-cols-2 gap-2.5 sm:gap-3"
                 >
                   {filteredItems.map((item) => (
                     <StitchMenuCard
@@ -368,13 +390,11 @@ export function CustomerMenuPage({
         </main>
 
         {totals.itemCount > 0 ? (
-          <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-[var(--urqr-shell-max-width)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <div className="pointer-events-auto">
-              <StitchStickyCartFooter
-                itemCount={totals.itemCount}
-                totalPaise={totals.totalPaise}
-              />
-            </div>
+          <footer className="z-20 shrink-0 border-t border-[var(--urqr-border)] bg-[var(--urqr-bg)]/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-sm">
+            <StitchStickyCartFooter
+              itemCount={totals.itemCount}
+              totalPaise={totals.totalPaise}
+            />
           </footer>
         ) : null}
 

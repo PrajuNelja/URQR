@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ public class DailySalesService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "dailySales", key = "#hotelId + ':' + #businessDate", sync = true)
     public Report report(String hotelId, LocalDate businessDate) {
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE")
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found"));
@@ -87,7 +89,8 @@ public class DailySalesService {
         return amount != null ? amount : BigDecimal.ZERO;
     }
 
-    public record PaymentBreakdownItem(String method, BigDecimal amount, long orderCount) { }
+    public record PaymentBreakdownItem(String method, BigDecimal amount, long orderCount)
+            implements java.io.Serializable { }
 
     public record Report(
             LocalDate businessDate,
@@ -102,7 +105,7 @@ public class DailySalesService {
             BigDecimal totalTaxCollected,
             BigDecimal cgst,
             BigDecimal sgst,
-            BigDecimal vat) {
+            BigDecimal vat) implements java.io.Serializable {
 
         public Report(
                 LocalDate businessDate,

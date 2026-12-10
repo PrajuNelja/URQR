@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -71,6 +72,7 @@ public class KitchenService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String orderId,
             KitchenStatus targetStatus) {
         List<LockedOrder> rows = jdbc.query("""

@@ -1,11 +1,24 @@
 {
-  "timestamp": "2026-12-09T12:01:50.000Z",
-  "environment": "Production Previews (http://localhost:4173 & http://localhost:4174) + Live Prod JAR (127.0.0.1:8080)",
+  "timestamp": "2026-12-10T09:37:40.000Z",
+  "environment": "Local Production Previews (http://localhost:4173, :4174, :4175) + Live Prod JAR V28 (127.0.0.1:8080)",
   "status": "PASSED",
-  "assignee": "Manjunatha S (@Manjunatha-S) | Playwright E2E, Lighthouse & Prod Gate Lead",
-  "baselineCommit": "56c9e0c",
-  "syncedDevelopCommit": "56c9e0c",
-  "ciStatus": "4/4 green on develop (URQR CI Pipeline, QA Performance, Stack Compliance, QA API Newman)",
+  "assignee": "Manjunatha S (@Manjunatha-S) | QA Automation Lead",
+  "baselineCommit": "da93157 (rebased onto 62ecbeef)",
+  "ciStatus": "develop 62ecbeef: ALL 4/4 GREEN (URQR CI Pipeline 48513510345, Stack Compliance 48513510332, URQR QA API Newman Pipeline 48513510748, URQR QA Performance Pipeline 48513510438)",
+  "multiPortalE2E": {
+    "spec": "qa/playwright/multi-portal-e2e.spec.ts",
+    "passed": 2,
+    "failed": 0,
+    "status": "PASSED"
+  },
+  "adminWebLighthouse": {
+    "url": "http://localhost:4175/login",
+    "perf": 98,
+    "a11y": 100,
+    "bp": 96,
+    "seo": 91,
+    "evidence": "qa/evidence/lh-phase3-admin-desktop.json"
+  },
   "summary": {
     "total": 66,
     "passed": 66,
@@ -17,5 +30,9 @@
       "POS-Desktop-1920x1080": { "passed": 31, "failed": 0 },
       "Customer-Mobile-360x800": { "passed": 4, "failed": 0 }
     }
-  }
+  },
+  "blockers": [
+    "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in return ENOTFOUND (not live yet).",
+    "v1.0.0 release tag not created yet on origin."
+  ]
 }

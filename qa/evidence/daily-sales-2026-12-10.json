@@ -1,0 +1,31 @@
+﻿{
+    "businessDate":  "2026-12-10",
+    "currency":  "INR",
+    "startsAt":  "2026-12-09T22:30:00Z",
+    "endsAt":  "2026-12-10T22:30:00Z",
+    "totalPayments":  52.50,
+    "ordersWithPayments":  1,
+    "paymentBreakdown":  [
+                             {
+                                 "method":  "CASH",
+                                 "amount":  0,
+                                 "orderCount":  0
+                             },
+                             {
+                                 "method":  "UPI",
+                                 "amount":  52.50,
+                                 "orderCount":  1
+                             },
+                             {
+                                 "method":  "CARD",
+                                 "amount":  0,
+                                 "orderCount":  0
+                             }
+                         ],
+    "cancelledOrders":  0,
+    "refundedAmount":  0,
+    "totalTaxCollected":  2.50,
+    "cgst":  1.25,
+    "sgst":  1.25,
+    "vat":  0.00
+}

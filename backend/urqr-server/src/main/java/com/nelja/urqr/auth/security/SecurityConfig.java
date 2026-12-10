@@ -70,6 +70,8 @@ public class SecurityConfig {
                         .hasAnyRole("MANAGER", "CASHIER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/cancel", "/api/v1/cancel/**")
                         .hasRole("MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reports/feedback")
+                        .hasAnyRole("MANAGER", "PLATFORM_ADMIN")
                         .requestMatchers("/api/v1/reports/**", "/api/v1/users/**")
                         .hasRole("MANAGER")
                         .requestMatchers("/api/v1/menu/**")
@@ -79,8 +81,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
                                 "/api/v1/public/orders/*")
                         .permitAll()
+                        .requestMatchers("/actuator/prometheus")
+                        .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
-                                "/api/v1/public/realtime/token")
+                                "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
+                                "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/api/v1/auth/login", "/api/v1/auth/refresh",

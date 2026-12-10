@@ -12,11 +12,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -43,7 +45,12 @@ func main() {
 	logger.Printf("Target Thermal Printer: %s:%d", printerHost, printerPort)
 
 	// 1. Initialize WebSocket Server
-	wsServer := ws.NewServer(":"+wsPort, nil, logger)
+	spool, err := ws.NewDurablePrintSpool(bridgeSpoolDirectory())
+	if err != nil {
+		logger.Printf("Failed to initialize durable print spool: %v", err)
+		os.Exit(1)
+	}
+	wsServer := ws.NewServerWithSpool(":"+wsPort, nil, logger, spool)
 	if err := wsServer.Start(); err != nil {
 		logger.Printf("Failed to start WebSocket daemon: %v", err)
 		os.Exit(1)
@@ -56,12 +63,15 @@ func main() {
 	// 3. HTTP Server (/health, /ready, /status)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", healthHandler)
-	mux.HandleFunc("/ready", readyHandler)
-	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/ready", func(w http.ResponseWriter, _ *http.Request) { readyHandler(w, wsServer) })
+	mux.HandleFunc("/status", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		snapshot := wsServer.Snapshot()
 		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprintf(w, `{"service":"urqr-bridge","httpPort":"%s","wsPort":"%s","printerTarget":"%s:%d"}`,
-			httpPort, wsPort, printerHost, printerPort)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"service": "urqr-bridge", "httpPort": httpPort, "wsPort": wsPort,
+			"printerTarget": fmt.Sprintf("%s:%d", printerHost, printerPort), "bridge": snapshot,
+		})
 	})
 
 	httpServer := &http.Server{
@@ -134,6 +144,8 @@ func runPrinterMonitor(host string, port int, wsServer *ws.Server, logger *log.L
 			logger.Printf("[printer-monitor] Connected to thermal printer at %s:%d", host, port)
 			wsServer.BroadcastStatus(ws.StatusPrinterReady, fmt.Sprintf("Connected to thermal printer at %s:%d", host, port))
 			wasConnected = true
+		} else if wsServer.Snapshot().Status != ws.StatusPrinterReady {
+			wsServer.BroadcastStatus(ws.StatusPrinterReady, fmt.Sprintf("Reconnected to thermal printer at %s:%d", host, port))
 		}
 	}
 
@@ -150,9 +162,14 @@ func runPrinterMonitor(host string, port int, wsServer *ws.Server, logger *log.L
 		case <-ticker.C:
 			// Ping check if connected
 			if activePrinter != nil {
-				if _, err := activePrinter.Send(printer.ESCInit()); err != nil {
+				if err := wsServer.PingPrinter(); err != nil {
 					logger.Printf("[printer-monitor] Keep-alive ping failed: %v", err)
+					wsServer.BroadcastStatus(ws.StatusPrinterOffline, "Printer heartbeat failed; attempting reconnect")
+					wasConnected = false
 					connect()
+				} else if wsServer.Snapshot().Status != ws.StatusPrinterReady {
+					wsServer.BroadcastStatus(ws.StatusPrinterReady, fmt.Sprintf("Printer heartbeat restored at %s:%d", host, port))
+					wasConnected = true
 				}
 			} else {
 				connect()
@@ -167,10 +184,29 @@ func healthHandler(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte(`{"status":"UP","service":"urqr-bridge"}`))
 }
 
-func readyHandler(w http.ResponseWriter, _ *http.Request) {
+func readyHandler(w http.ResponseWriter, server *ws.Server) {
 	w.Header().Set("Content-Type", "application/json")
+	snapshot := server.Snapshot()
+	if !snapshot.PrinterConnected {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "DEGRADED", "bridge": snapshot})
+		return
+	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`{"status":"READY"}`))
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "READY", "bridge": snapshot})
+}
+
+func bridgeSpoolDirectory() string {
+	if configured := os.Getenv("BRIDGE_SPOOL_DIR"); configured != "" {
+		return configured
+	}
+	if programData := os.Getenv("ProgramData"); programData != "" {
+		return filepath.Join(programData, "URQR Bridge", "spool")
+	}
+	if cacheDir, err := os.UserCacheDir(); err == nil && cacheDir != "" {
+		return filepath.Join(cacheDir, "urqr-bridge", "spool")
+	}
+	return filepath.Join(os.TempDir(), "urqr-bridge", "spool")
 }
 
 func getEnv(key, fallback string) string {

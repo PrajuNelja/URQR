@@ -1,6 +1,38 @@
 @import "tailwindcss";
 @import "./styles/tokens.css";
 
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-welcome: "Playfair Display", Georgia, serif;
+  --font-sans: "Instrument Sans", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, monospace;
+}
+
+/* Fallback for any component referencing bracketed CSS font-family vars in Tailwind v4 */
+.font-\[var\(--urqr-font-mono\)\] {
+  font-family: var(--urqr-font-mono);
+  font-weight: 500;
+}
+
+.font-\[var\(--urqr-font-display\)\] {
+  font-family: var(--urqr-font-display);
+  font-weight: 600;
+}
+
+.font-\[var\(--urqr-font-welcome\)\] {
+  font-family: var(--urqr-font-welcome);
+  font-weight: 600;
+}
+
+.urqr-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.urqr-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 *,
 *::before,
 *::after {

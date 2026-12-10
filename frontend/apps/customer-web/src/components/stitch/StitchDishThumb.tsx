@@ -11,45 +11,45 @@ export interface StitchDishThumbProps {
 
 function resolveLocalDishPhoto(name: string, size: "sm" | "md" | "hero"): string {
   if (size === "hero") {
-    return "/images/dishes/main.jpg";
+    return "/images/dishes/main.webp";
   }
   const lower = name.toLowerCase();
-  if (/(coffee|espresso|tea|chai|latte|cooler|juice|drink|beverage|mojito)/.test(lower)) {
-    return "/images/dishes/beverage.jpg";
+  if (/\b(coffee|espresso|tea|chai|latte|cooler|juice|drink|beverage|mojito|soda|lemonade|mocktail)\b/.test(lower)) {
+    return "/images/dishes/beverage.webp";
   }
-  if (/(tart|cake|dessert|gulab|sweet|brownie|ice cream)/.test(lower)) {
-    return "/images/dishes/dessert.jpg";
+  if (/\b(tart|cake|dessert|gulab|sweet|brownie|ice\s*cream|lava|tiramisu)\b/.test(lower)) {
+    return "/images/dishes/dessert.webp";
   }
-  if (/(pizza|flatbread|dosa|bruschetta|toast|naan|roti)/.test(lower)) {
-    return "/images/dishes/flatbread.jpg";
+  if (/\b(pizza|flatbread|dosa|bruschetta|toast|naan|roti)\b/.test(lower)) {
+    return "/images/dishes/flatbread.webp";
   }
-  if (/(fish|sea bass|calamari|prawn|seafood|crab)/.test(lower)) {
-    return "/images/dishes/seafood.jpg";
+  if (/\b(fish|sea\s*bass|calamari|prawn|seafood|crab|salmon|lobster|shrimp|tuna)\b/.test(lower)) {
+    return "/images/dishes/seafood.webp";
   }
-  if (/(paneer|starter|soup|tikka|kebab|salad|idli|65)/.test(lower)) {
-    return "/images/dishes/starter.jpg";
+  if (/\b(paneer|starter|soup|tikka|kebab|salad|idli|65)\b/.test(lower)) {
+    return "/images/dishes/starter.webp";
   }
-  return "/images/dishes/main.jpg";
+  return "/images/dishes/main.webp";
 }
 
 function resolveFallbackMotif(name: string) {
   const lower = name.toLowerCase();
-  if (/(coffee|espresso|tea|chai|latte|cooler|juice|drink|beverage|mojito)/.test(lower)) {
+  if (/\b(coffee|espresso|tea|chai|latte|cooler|juice|drink|beverage|mojito|soda)\b/.test(lower)) {
     return { Icon: Coffee, accent: "#6F4E37", bg: "#EFE5D3" };
   }
-  if (/(soup|broth|rasam)/.test(lower)) {
+  if (/\b(soup|broth|rasam)\b/.test(lower)) {
     return { Icon: Soup, accent: "#B45309", bg: "#FDF1E1" };
   }
-  if (/(pizza|flatbread|bruschetta|toast|naan)/.test(lower)) {
+  if (/\b(pizza|flatbread|bruschetta|toast|naan)\b/.test(lower)) {
     return { Icon: Pizza, accent: "#9A3412", bg: "#FCECE3" };
   }
-  if (/(tart|cake|dessert|gulab|sweet|brownie|ice cream)/.test(lower)) {
+  if (/\b(tart|cake|dessert|gulab|sweet|brownie|ice\s*cream)\b/.test(lower)) {
     return { Icon: Cookie, accent: "#7C2D12", bg: "#FAF0E6" };
   }
-  if (/(biryani|curry|tandoor|paneer|chicken|masala|grill|roast)/.test(lower)) {
+  if (/\b(biryani|curry|tandoor|paneer|chicken|masala|grill|grilled|roast|salmon|steak)\b/.test(lower)) {
     return { Icon: Flame, accent: "#8B5E3C", bg: "#F4EBDA" };
   }
-  if (/(salad|dosa|idli|veg|herb|garden)/.test(lower)) {
+  if (/\b(salad|dosa|idli|veg|herb|garden)\b/.test(lower)) {
     return { Icon: Salad, accent: "#3F6B3A", bg: "#EEF3E8" };
   }
   return { Icon: UtensilsCrossed, accent: "#8B5E3C", bg: "#F4EBDA" };
@@ -70,11 +70,16 @@ export function StitchDishThumb({
   const src = imageUrl?.trim() || resolveLocalDishPhoto(name, size);
   const { Icon, accent, bg } = resolveFallbackMotif(name);
 
+  const intrinsicWidth = size === "sm" ? 48 : 720;
+  const intrinsicHeight = size === "sm" ? 48 : 480;
+
   if (!imgFailed) {
     return (
       <img
         src={src}
         alt={name}
+        width={intrinsicWidth}
+        height={intrinsicHeight}
         loading={size === "hero" ? "eager" : "lazy"}
         decoding="async"
         onError={() => setImgFailed(true)}

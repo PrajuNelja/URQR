@@ -12,15 +12,19 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +43,7 @@ class PaymentSwaggerHttpEndToEndTest {
     private static final String PLATFORM_USERNAME = "payment-e2e-platform";
     private static final String PLATFORM_PASSWORD = "temporary-platform-password";
     private static final String APP_PASSWORD = "temporary-app-password";
+    private static final String PAYMENT_WEBHOOK_SECRET = "payment-webhook-e2e-secret-at-least-32-bytes";
     private static final KeyPair JWT_KEYS = generateKeyPair();
 
     @Container
@@ -63,6 +68,7 @@ class PaymentSwaggerHttpEndToEndTest {
         registry.add("CENTRIFUGO_TOKEN_SECRET", () -> "payment-swagger-test-centri-token-secret-2026-strong");
         registry.add("PLATFORM_ADMIN_USERNAME", () -> PLATFORM_USERNAME);
         registry.add("PLATFORM_ADMIN_PASSWORD", () -> PLATFORM_PASSWORD);
+        registry.add("PAYMENT_WEBHOOK_SECRET", () -> PAYMENT_WEBHOOK_SECRET);
         registry.add("REDIS_URL", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379) + "/0");
         registry.add("CENTRIFUGO_API_URL", () -> "http://127.0.0.1:1/api");
         registry.add("CENTRIFUGO_API_KEY", () -> "unused-in-this-test");
@@ -282,6 +288,257 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals("CANCELLED", getJson(base,
                 "/api/v1/public/orders/" + qrOrderId + "?token=" + trackingToken, null)
                 .path("status").asText());
+    }
+
+    @Test
+    void customerPaymentWebhookAndFeedbackFlowWorksOverHttp() throws Exception {
+        URI base = URI.create("http://127.0.0.1:" + port);
+        JsonNode openApi = getJson(base, "/v3/api-docs", null);
+        assertTrue(openApi.path("paths").path("/api/v1/public/orders/{orderId}/payment-intent").has("post"));
+        assertTrue(openApi.path("paths").path("/api/v1/webhooks/payments").has("post"));
+        assertTrue(openApi.path("paths").path("/api/v1/public/orders/{orderId}/feedback").has("post"));
+        assertTrue(openApi.path("paths").path("/api/v1/reports/feedback").has("get"));
+
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String platformToken = postJson(base, "/api/v1/platform/auth/login", null,
+                Map.of("username", PLATFORM_USERNAME, "password", PLATFORM_PASSWORD), 200)
+                .path("accessToken").asText();
+        String managerUsername = "payment-feedback-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        JsonNode hotel = postJson(base, "/api/v1/platform/hotels", platformToken, Map.of(
+                "hotelName", "Customer Payment E2E " + suffix,
+                "currency", "INR",
+                "timezone", "Asia/Kolkata",
+                "dayCutoff", "04:00:00",
+                "receiptDetails", Map.of(),
+                "managerUsername", managerUsername,
+                "managerPassword", managerPassword,
+                "countryCode", "IN",
+                "stateCode", "KA"), 201);
+        String hotelId = hotel.path("hotelId").asText();
+        String managerToken = postJson(base, "/api/v1/auth/login", null,
+                Map.of("username", managerUsername, "password", managerPassword), 200)
+                .path("accessToken").asText();
+        String categoryId = postJson(base, "/api/v1/menu/categories", managerToken,
+                Map.of("name", "Payment Feedback " + suffix), 200).path("id").asText();
+        String itemId = postJson(base, "/api/v1/menu/items", managerToken, Map.of(
+                "categoryId", categoryId,
+                "name", "Payment Feedback Item " + suffix,
+                "price", new BigDecimal("100.00"),
+                "discountPercent", BigDecimal.ZERO,
+                "cgstRate", new BigDecimal("2.50"),
+                "sgstRate", new BigDecimal("2.50"),
+                "vatRate", BigDecimal.ZERO), 200).path("id").asText();
+        String tableCode = "FB" + suffix.replace("-", "");
+        postJson(base, "/api/v1/tables", managerToken,
+                Map.of("tableCode", tableCode, "label", "Payment Feedback Table"), 201);
+        String qrOrdersPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/orders";
+
+        JsonNode upiQrOrder = postJson(base, qrOrdersPath, null, Map.of(
+                "customerName", "UPI Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String upiOrderId = upiQrOrder.path("orderId").asText();
+        String upiTrackingToken = upiQrOrder.path("trackingToken").asText();
+        String idempotencyKey = "upi-intent-" + UUID.randomUUID();
+        JsonNode upiIntent = createPaymentIntent(base, upiOrderId, upiTrackingToken, "UPI", idempotencyKey, 200);
+        JsonNode upiIntentReplay = createPaymentIntent(base, upiOrderId, upiTrackingToken, "UPI", idempotencyKey, 200);
+        assertEquals(upiIntent.path("intentId").asText(), upiIntentReplay.path("intentId").asText());
+        assertEquals("PENDING", upiIntent.path("status").asText());
+        assertEquals("INR", upiIntent.path("currency").asText());
+        assertEquals("UPI", upiIntent.path("method").asText());
+        assertEquals(10500, upiIntent.path("amountPaise").asLong());
+        assertTrue(upiIntent.path("upiUrl").asText().startsWith("https://"));
+        assertTrue(upiIntent.path("providerTransactionId").asText().startsWith("test_"));
+        createPaymentIntent(base, upiOrderId, upiTrackingToken, "CARD", idempotencyKey, 409);
+
+        String upiProviderPaymentId = "upi-provider-" + UUID.randomUUID();
+        String upiCaptureBody = objectMapper.writeValueAsString(Map.of(
+                "event", "payment.captured",
+                "payload", Map.of("payment", Map.of("entity", Map.of(
+                        "id", upiProviderPaymentId,
+                        "amount", upiIntent.path("amountPaise").asLong(),
+                        "method", "upi",
+                        "payment_link_id", upiIntent.path("providerTransactionId").asText(),
+                        "notes", Map.of("urqr_intent_id", upiIntent.path("intentId").asText(),
+                                "urqr_order_id", upiOrderId))))));
+        assertEquals(401, postPaymentWebhook(base, upiCaptureBody, null).statusCode());
+        assertEquals(403, postPaymentWebhook(base, upiCaptureBody, "0".repeat(64)).statusCode());
+        String upiSignature = "sha256=" + signWebhook(upiCaptureBody);
+        HttpResponse<String> upiCapture = postPaymentWebhook(base, upiCaptureBody, upiSignature);
+        assertEquals(200, upiCapture.statusCode(), upiCapture.body());
+        assertEquals("CAPTURED", objectMapper.readTree(upiCapture.body()).path("status").asText());
+        assertFalse(objectMapper.readTree(upiCapture.body()).path("duplicate").asBoolean());
+        HttpResponse<String> upiDuplicate = postPaymentWebhook(base, upiCaptureBody, upiSignature);
+        assertEquals(200, upiDuplicate.statusCode(), upiDuplicate.body());
+        assertTrue(objectMapper.readTree(upiDuplicate.body()).path("duplicate").asBoolean());
+        assertPersistedPayment(hotelId, upiOrderId, "UPI");
+        assertCaptureOutboxEvents(hotelId, upiOrderId);
+
+        JsonNode paidGuestOrder = getJson(base,
+                "/api/v1/public/orders/" + upiOrderId + "?token=" + upiTrackingToken, null);
+        assertEquals("PAID", paidGuestOrder.path("paymentStatus").asText());
+        assertEquals("UPI", paidGuestOrder.path("paymentMethod").asText());
+        assertFalse(paidGuestOrder.path("receiptNumber").asText().isBlank());
+        assertFalse(paidGuestOrder.path("receiptCreatedAt").asText().isBlank());
+
+        String feedbackPath = "/api/v1/public/orders/" + upiOrderId + "/feedback?token=" + upiTrackingToken;
+        postJson(base, feedbackPath, null, Map.of("rating", 6, "tags", List.of("Fast Service")), 400);
+        postJson(base, feedbackPath, null,
+                Map.of("rating", 5, "tags", List.of("Fast Service", "Great Taste")), 200);
+        JsonNode feedbackUpdated = postJson(base, feedbackPath, null,
+                Map.of("rating", 4, "tags", List.of("Fast Service")), 200);
+        assertTrue(feedbackUpdated.path("saved").asBoolean());
+        postJson(base, "/api/v1/public/orders/" + upiOrderId + "/feedback?token=invalid-token", null,
+                Map.of("rating", 3, "tags", List.of()), 401);
+        assertPersistedFeedback(hotelId, upiOrderId, 4, "[\"Fast Service\"]");
+
+        JsonNode managerFeedback = getJson(base, "/api/v1/reports/feedback", managerToken);
+        assertEquals(1, managerFeedback.path("totalFeedback").asInt());
+        assertEquals(4.0, managerFeedback.path("averageRating").asDouble(), 0.001);
+        assertEquals(1, managerFeedback.path("ratingCounts").path("4").asInt());
+        assertEquals(1, managerFeedback.path("tagCounts").path("Fast Service").asInt());
+        JsonNode platformFeedback = getJson(base, "/api/v1/reports/feedback", platformToken);
+        assertTrue(platformFeedback.path("allHotels").asBoolean());
+        assertEquals(1, platformFeedback.path("totalFeedback").asInt());
+
+        String refundBody = objectMapper.writeValueAsString(Map.of(
+                "event", "refund.processed",
+                "payload", Map.of("refund", Map.of("entity", Map.of(
+                        "id", "rfnd-" + UUID.randomUUID(),
+                        "payment_id", upiProviderPaymentId,
+                        "amount", upiIntent.path("amountPaise").asLong())))));
+        String refundSignature = signWebhook(refundBody);
+        HttpResponse<String> refund = postPaymentWebhook(base, refundBody, refundSignature);
+        assertEquals(200, refund.statusCode(), refund.body());
+        assertEquals("REFUNDED", objectMapper.readTree(refund.body()).path("status").asText());
+        HttpResponse<String> duplicateRefund = postPaymentWebhook(base, refundBody, refundSignature);
+        assertEquals(200, duplicateRefund.statusCode(), duplicateRefund.body());
+        assertTrue(objectMapper.readTree(duplicateRefund.body()).path("duplicate").asBoolean());
+
+        JsonNode failedQrOrder = postJson(base, qrOrdersPath, null, Map.of(
+                "customerName", "Failed Payment Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String failedOrderId = failedQrOrder.path("orderId").asText();
+        JsonNode failedIntent = createPaymentIntent(base, failedOrderId,
+                failedQrOrder.path("trackingToken").asText(), "UPI",
+                "failed-intent-" + UUID.randomUUID(), 200);
+        String failedPaymentBody = objectMapper.writeValueAsString(Map.of(
+                "event", "payment.failed",
+                "payload", Map.of("payment", Map.of("entity", Map.of(
+                        "id", "pay-failed-" + UUID.randomUUID(),
+                        "amount", failedIntent.path("amountPaise").asLong(),
+                        "method", "upi",
+                        "payment_link_id", failedIntent.path("providerTransactionId").asText(),
+                        "notes", Map.of("urqr_intent_id", failedIntent.path("intentId").asText(),
+                                "urqr_order_id", failedOrderId))))));
+        String failedSignature = signWebhook(failedPaymentBody);
+        HttpResponse<String> failedPayment = postPaymentWebhook(base, failedPaymentBody, failedSignature);
+        assertEquals(200, failedPayment.statusCode(), failedPayment.body());
+        assertEquals("PAYMENT_FAILED", objectMapper.readTree(failedPayment.body()).path("status").asText());
+        HttpResponse<String> duplicateFailedPayment = postPaymentWebhook(base, failedPaymentBody, failedSignature);
+        assertEquals(200, duplicateFailedPayment.statusCode(), duplicateFailedPayment.body());
+        assertTrue(objectMapper.readTree(duplicateFailedPayment.body()).path("duplicate").asBoolean());
+        JsonNode unpaidGuestOrder = getJson(base,
+                "/api/v1/public/orders/" + failedOrderId + "?token="
+                        + failedQrOrder.path("trackingToken").asText(), null);
+        assertEquals("UNPAID", unpaidGuestOrder.path("paymentStatus").asText());
+
+        JsonNode cardQrOrder = postJson(base, qrOrdersPath, null, Map.of(
+                "customerName", "Card Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String cardOrderId = cardQrOrder.path("orderId").asText();
+        String cardToken = cardQrOrder.path("trackingToken").asText();
+        JsonNode cardIntent = createPaymentIntent(base, cardOrderId, cardToken, "CARD",
+                "card-intent-" + UUID.randomUUID(), 200);
+        String cardCaptureBody = objectMapper.writeValueAsString(Map.of(
+                "event", "CAPTURED",
+                "intentId", cardIntent.path("intentId").asText(),
+                "orderId", cardOrderId,
+                "providerPaymentId", "card-provider-" + UUID.randomUUID(),
+                "amountPaise", cardIntent.path("amountPaise").asLong()));
+        HttpResponse<String> cardCapture = postPaymentWebhook(base, cardCaptureBody, signWebhook(cardCaptureBody));
+        assertEquals(200, cardCapture.statusCode(), cardCapture.body());
+        assertPersistedPayment(hotelId, cardOrderId, "CARD");
+
+        JsonNode cancelledQrOrder = postJson(base, qrOrdersPath, null, Map.of(
+                "customerName", "Cancelled Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String cancelledOrderId = cancelledQrOrder.path("orderId").asText();
+        JsonNode cancelledIntent = createPaymentIntent(base, cancelledOrderId,
+                cancelledQrOrder.path("trackingToken").asText(), "CARD",
+                "cancelled-intent-" + UUID.randomUUID(), 200);
+        postJson(base, "/api/v1/orders/" + cancelledOrderId + "/cancel", managerToken,
+                Map.of("reason", "Guest cancelled before card capture"), 200);
+        String cancelledCaptureBody = objectMapper.writeValueAsString(Map.of(
+                "event", "CAPTURED",
+                "intentId", cancelledIntent.path("intentId").asText(),
+                "orderId", cancelledOrderId,
+                "providerPaymentId", "cancelled-provider-" + UUID.randomUUID(),
+                "amountPaise", cancelledIntent.path("amountPaise").asLong()));
+        HttpResponse<String> cancelledCapture = postPaymentWebhook(base, cancelledCaptureBody,
+                signWebhook(cancelledCaptureBody));
+        assertEquals(409, cancelledCapture.statusCode(), cancelledCapture.body());
+    }
+
+    private JsonNode createPaymentIntent(URI base, String orderId, String trackingToken,
+            String method, String idempotencyKey, int expectedStatus) throws Exception {
+        String path = "/api/v1/public/orders/" + orderId + "/payment-intent?token=" + trackingToken;
+        HttpRequest request = HttpRequest.newBuilder(base.resolve(path))
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", idempotencyKey)
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(Map.of("method", method))))
+                .build();
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(expectedStatus, response.statusCode(), path + " response: " + response.body());
+        return objectMapper.readTree(response.body());
+    }
+
+    private HttpResponse<String> postPaymentWebhook(URI base, String body, String signature) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve("/api/v1/webhooks/payments"))
+                .header("Content-Type", "application/json");
+        if (signature != null) request.header("X-Razorpay-Signature", signature);
+        return http.send(request.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String signWebhook(String body) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(PAYMENT_WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return HexFormat.of().formatHex(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private void assertPersistedFeedback(String hotelId, String orderId, int rating, String tagsJson)
+            throws Exception {
+        try (var connection = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement statement = connection.prepareStatement(
+                        "SELECT rating, tags::text FROM order_feedback WHERE hotel_id = ? AND order_id = ?")) {
+            statement.setString(1, hotelId);
+            statement.setString(2, orderId);
+            try (ResultSet rows = statement.executeQuery()) {
+                assertTrue(rows.next(), "Expected feedback row was not persisted");
+                assertEquals(rating, rows.getInt("rating"));
+                assertEquals(tagsJson, rows.getString("tags"));
+                assertFalse(rows.next(), "Feedback upsert created duplicate rows");
+            }
+        }
+    }
+
+    private void assertCaptureOutboxEvents(String hotelId, String orderId) throws Exception {
+        try (var connection = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement statement = connection.prepareStatement("""
+                        SELECT COUNT(*) FROM outbox_events
+                         WHERE hotel_id = ? AND aggregate_id = ?
+                           AND event_type IN ('ORDER_PAID', 'PAYMENT_RECORDED', 'CUSTOMER_ORDER_STATUS_CHANGED')
+                        """)) {
+            statement.setString(1, hotelId);
+            statement.setString(2, orderId);
+            try (ResultSet rows = statement.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals(3, rows.getInt(1));
+            }
+        }
     }
 
     private JsonNode getJson(URI base, String path, String token) throws Exception {

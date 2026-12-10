@@ -4,8 +4,8 @@
    ========================================================================== */
 
 :root {
-  /* Viewport & Shell */
-  --urqr-shell-max-width: 360px;
+  /* Viewport & Shell (full-width edge-to-edge on all mobile phones; centered frame on tablet/desktop) */
+  --urqr-shell-max-width: 100%;
   --urqr-header-height: 60px;
   --urqr-sticky-bar-height: 76px;
   --urqr-tap-min: 44px;
@@ -75,6 +75,12 @@
   /* Focus Ring */
   --urqr-focus-ring: 2px solid #5c3d26;
   --urqr-focus-offset: 2px;
+}
+
+@media (min-width: 540px) {
+  :root {
+    --urqr-shell-max-width: 440px;
+  }
 }
 
 /* Native <dialog> Bottom Sheet & Scroll Containment */
@@ -251,14 +257,74 @@ dialog.urqr-sheet::backdrop {
   animation: urqrFloatSparkle 950ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Thermal Receipt Unrolling Out of Printer Slot Animation (top-anchored, no drop) */
+@keyframes urqrReceiptRollOut {
+  0% {
+    clip-path: inset(0 0 100% 0);
+  }
+  100% {
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+.urqr-receipt-roll {
+  animation: urqrReceiptRollOut 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .urqr-celebrate-pop,
   .urqr-celebrate-ring,
   .urqr-burst-piece,
-  .urqr-burst-spark {
+  .urqr-burst-spark,
+  .urqr-receipt-roll {
     animation: none;
+    clip-path: none;
   }
   .urqr-burst-spark {
     opacity: 0;
+  }
+}
+
+/* Thermal Receipt Print Layout (Screen 7 Download / Save PDF) */
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm;
+  }
+
+  body,
+  .urqr-print-root {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .urqr-print-shell {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .urqr-print-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .urqr-receipt-roll-viewport {
+    overflow: visible !important;
+  }
+
+  .urqr-receipt-roll {
+    animation: none !important;
+    clip-path: none !important;
+    transform: none !important;
+  }
+
+  .urqr-print-hide {
+    display: none !important;
+  }
+
+  .urqr-print-backdrop {
+    background: #ffffff !important;
+    padding: 0 !important;
   }
 }

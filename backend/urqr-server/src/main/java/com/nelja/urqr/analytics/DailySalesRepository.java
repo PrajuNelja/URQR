@@ -16,6 +16,7 @@ public interface DailySalesRepository extends Repository<com.nelja.urqr.billing.
                 JOIN pos_order o ON o.id = p.order_id AND o.hotel_id = p.hotel_id
                 WHERE p.hotel_id = :hotel
                   AND p.created_at >= :startAt AND p.created_at < :endAt
+                  AND p.refund_status <> 'REFUNDED'
                   AND o.status = 'COMPLETED' AND o.payment_status = 'PAID'
             ),
             paid_summary AS (
@@ -66,7 +67,6 @@ public interface DailySalesRepository extends Repository<com.nelja.urqr.billing.
                 JOIN pos_order o ON o.id = p.order_id AND o.hotel_id = p.hotel_id
                 WHERE p.hotel_id = :hotel AND p.refund_status = 'REFUNDED'
                   AND p.refunded_at >= :startAt AND p.refunded_at < :endAt
-                  AND o.status = 'CANCELLED'
             ),
             summary AS (
                 SELECT ps.total_payments, ps.paid_order_count,

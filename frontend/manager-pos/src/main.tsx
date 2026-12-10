@@ -7,6 +7,7 @@ import App from "./App";
 import "./index.css";
 import { queryClient } from "./queryClient";
 import { isTauriRuntime } from "./lib/bridge/bridgeClient";
+import { initOptionalSentry } from "./lib/sentry";
 
 export const GLOBAL_MAX_QUERY_RETRIES = 2;
 export const GLOBAL_RETRY_BASE_DELAY_MS = 1000;
@@ -139,6 +140,7 @@ async function enableMocking() {
 }
 
 async function bootstrapApplication() {
+  initOptionalSentry("manager-pos");
   const { registerSW } = await import("virtual:pwa-register");
   registerSW({ immediate: true });
 

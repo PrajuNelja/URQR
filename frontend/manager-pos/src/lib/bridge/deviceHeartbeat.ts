@@ -156,11 +156,19 @@ export async function sendDeviceHeartbeat(
       headers["X-Tenant-ID"] = payload.hotelId;
     }
 
-    await axios.post(`${baseURL}/devices/heartbeat`, payload, {
-      headers,
-      timeout: 5000,
-      signal,
-    });
+    await axios.post(
+      `${baseURL}/devices/heartbeat`,
+      {
+        ...payload,
+        label: payload.terminalLabel,
+        appVersion: payload.appVersion ?? "1.0.0",
+      },
+      {
+        headers,
+        timeout: 5000,
+        signal,
+      },
+    );
     return true;
   } catch {
     // Heartbeat failures must remain silent and never block POS billing.

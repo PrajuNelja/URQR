@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "../Buttons/Button";
+import { captureBoundaryException } from "../../lib/sentry";
 
 interface Props {
   children?: ReactNode;
@@ -24,8 +25,9 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    // You can log the error to an external service here
+    // You can log the error to an external service when VITE_SENTRY_DSN is set.
     console.error("Uncaught error caught by boundary:", error, errorInfo);
+    captureBoundaryException(error, errorInfo, "manager-pos");
   }
 
   private handleReset = () => {
