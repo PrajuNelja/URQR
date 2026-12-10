@@ -33,18 +33,18 @@ public class SecurityConfig {
     private final HotelJwtAuthenticationConverter jwtConverter;
     private final TenantFilter tenantFilter;
     private final OrderIdempotencyFilter orderIdempotencyFilter;
-    private final PublicApiRateLimitFilter publicApiRateLimitFilter;
+    private final PublicRateLimitFilter publicRateLimitFilter;
 
     public SecurityConfig(JsonAuthenticationEntryPoint authenticationEntryPoint,
             JsonAccessDeniedHandler accessDeniedHandler, HotelJwtAuthenticationConverter jwtConverter,
             TenantFilter tenantFilter, OrderIdempotencyFilter orderIdempotencyFilter,
-            PublicApiRateLimitFilter publicApiRateLimitFilter) {
+            PublicRateLimitFilter publicRateLimitFilter) {
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
         this.jwtConverter = jwtConverter;
         this.tenantFilter = tenantFilter;
         this.orderIdempotencyFilter = orderIdempotencyFilter;
-        this.publicApiRateLimitFilter = publicApiRateLimitFilter;
+        this.publicRateLimitFilter = publicRateLimitFilter;
     }
 
     @Bean
@@ -93,7 +93,7 @@ public class SecurityConfig {
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)))
                 .addFilterAfter(tenantFilter, org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(orderIdempotencyFilter, AuthorizationFilter.class)
-                .addFilterAfter(publicApiRateLimitFilter, AuthorizationFilter.class)
+                .addFilterAfter(publicRateLimitFilter, AuthorizationFilter.class)
                 .build();
     }
 
@@ -118,8 +118,17 @@ public class SecurityConfig {
     }
 
     @Bean
+    FilterRegistrationBean<PublicRateLimitFilter> publicRateLimitFilterRegistration(PublicRateLimitFilter filter) {
+        FilterRegistrationBean<PublicRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setOrder(Ordered.LOWEST_PRECEDENCE);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
     CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.security.cors.allowed-origins:http://localhost:5173}") String configuredOrigins) {
+            @Value("${app.cors.allowed-origins:${app.security.cors.allowed-origins:http://localhost:5173}}")
+                    String configuredOrigins) {
         List<String> allowedOrigins = Arrays.stream(configuredOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
