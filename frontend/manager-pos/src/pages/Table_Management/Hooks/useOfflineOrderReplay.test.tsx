@@ -74,4 +74,11 @@ describe("Offline order replay", () => {
     expect(getOfflineQueueStoreId("hotel-1","other-token")).toBe("live:orders-v3:hotel-1:cashier-2");
     expect(getOfflineQueueStoreId("other-hotel","test-token")).toBeNull();
   });
+  it("falls back to an in-tab queue lock when navigator.locks is unavailable (HTTP LAN/domain)", async () => {
+    Reflect.deleteProperty(navigator, "locks");
+    mocks.getOfflineOrders.mockResolvedValue([order(1), order(2)]);
+    start();
+    await waitFor(() => expect(mocks.updateOfflineOrderStatus).toHaveBeenCalledWith("order-2", storeId, expect.objectContaining({ status: "synced" })));
+    expect(mocks.submitOrder.mock.calls.map(call => call[1]["Idempotency-Key"])).toEqual(["key-1", "key-2"]);
+  });
 });

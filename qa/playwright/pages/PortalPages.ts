@@ -165,12 +165,12 @@ export class CustomerPortalPage {
     const stickyCart = this.page.getByTestId('sticky-cart-bar');
     await expect(stickyCart).toBeVisible({ timeout: 10000 });
     await stickyCart
-      .getByRole('link', { name: /View Cart/i })
-      .or(stickyCart.getByRole('button', { name: /View Cart/i }))
+      .getByRole('link', { name: /View Cart|View Order/i })
+      .or(stickyCart.getByRole('button', { name: /View Cart|View Order/i }))
       .first()
       .click();
 
-    await expect(this.page.getByRole('heading', { name: /Your Table Order/i })).toBeVisible({
+    await expect(this.page.getByRole('heading', { name: /Your (?:Table )?Order/i })).toBeVisible({
       timeout: 10000,
     });
     await assertZeroHorizontalOverflow(this.page, 'Customer Screen 4: Cart');

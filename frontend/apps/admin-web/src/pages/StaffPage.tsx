@@ -1,0 +1,459 @@
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import axios from "axios";
+import { KeyRound, UserPlus, X } from "lucide-react";
+import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
+import {
+  createStaffUser,
+  formatAdminApiError,
+  listRoles,
+  listUsers,
+  toggleStaffUserStatus,
+  updateStaffUser,
+  type StaffUserItem,
+} from "../lib/adminApi";
+import { adminQueryKeys } from "../lib/queryClient";
+import { useAdminAuthStore } from "../stores/adminAuthStore";
+
+const STATIONS = KitchenStationSchema.options;
+
+export function StaffPage() {
+  const queryClient = useQueryClient();
+  const hotelId = useAdminAuthStore((s) => s.hotelId) || "HTLGRA0001";
+
+  const rolesQuery = useQuery({
+    queryKey: adminQueryKeys.roles(hotelId),
+    queryFn: listRoles,
+  });
+
+  const usersQuery = useQuery({
+    queryKey: adminQueryKeys.users(hotelId),
+    queryFn: listUsers,
+  });
+
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [roleId, setRoleId] = useState("");
+  const [kitchenStation, setKitchenStation] = useState<KitchenStation>("ALL");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<StaffUserItem | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+
+  const roles = rolesQuery.data ?? [];
+  const users = usersQuery.data ?? [];
+  const effectiveRoleId = roleId || roles[0]?.id || "";
+  const selectedRoleName =
+    roles.find((r) => r.id === effectiveRoleId)?.name ?? "";
+  const isCookSelected = selectedRoleName.toUpperCase() === "COOK";
+
+  const createMutation = useMutation({
+    mutationFn: createStaffUser,
+    onSuccess: (created) => {
+      setUsername("");
+      setPassword("");
+      setKitchenStation("ALL");
+      setFormError(null);
+      setStatusFeedback(`Created staff account ${created.username}`);
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.users(hotelId),
+      });
+    },
+    onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg = (err.response?.data as { message?: string } | undefined)
+          ?.message;
+        setFormError(msg || "Failed to create staff user.");
+      } else {
+        setFormError(
+          err instanceof Error ? err.message : "Failed to create staff user.",
+        );
+      }
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({
+      userId,
+      payload,
+    }: {
+      userId: string;
+      payload: {
+        roleId?: string;
+        password?: string;
+        kitchenStation?: KitchenStation;
+      };
+    }) => updateStaffUser(userId, payload),
+    onSuccess: (updated) => {
+      setStatusFeedback(
+        `Updated ${updated.username} (station: ${updated.kitchenStation ?? "ALL"})`,
+      );
+      setResetTarget(null);
+      setNewPassword("");
+      setResetError(null);
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.users(hotelId),
+      });
+    },
+    onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg = (err.response?.data as { message?: string } | undefined)
+          ?.message;
+        setResetError(msg || "Failed to update staff account.");
+      } else {
+        setResetError("Failed to update staff account.");
+      }
+    },
+  });
+
+  const toggleStatusMutation = useMutation({
+    mutationFn: ({ userId, active }: { userId: string; active: boolean }) =>
+      toggleStaffUserStatus(userId, active),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.users(hotelId),
+      });
+    },
+  });
+
+  const handleCreateSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
+    if (!username.trim() || password.length < 8 || !effectiveRoleId) {
+      setFormError("Enter a valid email, role, and password (min 8 chars).");
+      return;
+    }
+    createMutation.mutate({
+      username: username.trim(),
+      password,
+      roleId: effectiveRoleId,
+      kitchenStation: isCookSelected ? kitchenStation : "ALL",
+    });
+  };
+
+  const handlePasswordResetSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setResetError(null);
+    if (!resetTarget) return;
+    if (newPassword.length < 12) {
+      setResetError("Password reset requires at least 12 characters.");
+      return;
+    }
+    updateMutation.mutate({
+      userId: resetTarget.id,
+      payload: { password: newPassword },
+    });
+  };
+
+  const queryError = usersQuery.error ?? rolesQuery.error;
+
+  return (
+    <div data-testid="layer3-staff-page" className="flex flex-col gap-6">
+      <header>
+        <p className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-primary)]">
+          Layer 3 · Multi-Staff &amp; Kitchen Stations
+        </p>
+        <h1 className="text-2xl font-bold text-[var(--urqr-text)]">
+          Managers, Cashiers, Cooks &amp; Station Assignments
+        </h1>
+      </header>
+
+      {queryError && (
+        <div
+          role="alert"
+          data-testid="staff-query-error-banner"
+          className="rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-4 py-3 text-xs font-semibold text-[var(--urqr-error)]"
+        >
+          {formatAdminApiError(queryError, "Failed to load staff directory.")}
+        </div>
+      )}
+
+      <form
+        data-testid="create-staff-form"
+        onSubmit={handleCreateSubmit}
+        className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4"
+      >
+        <h2 className="text-sm font-bold text-[var(--urqr-text)]">
+          Provision Staff Account
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="staff-email" className="text-xs font-semibold">
+              Staff Email
+            </label>
+            <input
+              id="staff-email"
+              data-testid="staff-email-input"
+              type="email"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="cook.grill@hotel.in"
+              className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="staff-password" className="text-xs font-semibold">
+              Initial Password
+            </label>
+            <input
+              id="staff-password"
+              data-testid="staff-password-input"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Min 8 chars"
+              className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="staff-role" className="text-xs font-semibold">
+              Role
+            </label>
+            <select
+              id="staff-role"
+              data-testid="staff-role-select"
+              value={effectiveRoleId}
+              onChange={(e) => {
+                setRoleId(e.target.value);
+                const nextName =
+                  roles.find((r) => r.id === e.target.value)?.name ?? "";
+                if (nextName.toUpperCase() !== "COOK") {
+                  setKitchenStation("ALL");
+                }
+              }}
+              className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
+            >
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="staff-station" className="text-xs font-semibold">
+              Kitchen Station
+            </label>
+            <select
+              id="staff-station"
+              data-testid="staff-station-select"
+              disabled={!isCookSelected}
+              value={isCookSelected ? kitchenStation : "ALL"}
+              onChange={(e) =>
+                setKitchenStation(e.target.value as KitchenStation)
+              }
+              className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm disabled:opacity-60"
+            >
+              {STATIONS.map((station) => (
+                <option key={station} value={station}>
+                  {station}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="submit"
+            data-testid="create-staff-btn"
+            disabled={createMutation.isPending}
+            className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] hover:bg-[var(--urqr-primary-hover)] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" aria-hidden="true" />
+            <span>Add Staff</span>
+          </button>
+        </div>
+
+        {formError && (
+          <p
+            role="alert"
+            data-testid="staff-form-error"
+            className="text-xs font-semibold text-[var(--urqr-error)]"
+          >
+            {formError}
+          </p>
+        )}
+        {statusFeedback && (
+          <p
+            role="status"
+            data-testid="staff-status-feedback"
+            className="text-xs font-semibold text-[var(--urqr-success)]"
+          >
+            {statusFeedback}
+          </p>
+        )}
+      </form>
+
+      <section className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] overflow-hidden">
+        <div className="overflow-x-auto">
+          <table data-testid="staff-table" className="w-full text-left text-sm">
+            <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
+              <tr>
+                <th className="px-4 py-3">User</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">Kitchen Station</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--urqr-border)]">
+              {users.map((user) => {
+                const isActive = user.status === "ACTIVE";
+                const isCook = user.role.toUpperCase() === "COOK";
+                return (
+                  <tr key={user.id} data-testid={`staff-row-${user.id}`}>
+                    <td className="px-4 py-3 font-medium">{user.username}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{user.role}</td>
+                    <td className="px-4 py-3">
+                      {isCook ? (
+                        <select
+                          aria-label={`Kitchen station for ${user.username}`}
+                          data-testid={`assign-station-${user.id}`}
+                          value={user.kitchenStation ?? "ALL"}
+                          onChange={(e) =>
+                            updateMutation.mutate({
+                              userId: user.id,
+                              payload: {
+                                kitchenStation: e.target.value as KitchenStation,
+                              },
+                            })
+                          }
+                          className="h-8 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2 text-xs font-mono"
+                        >
+                          {STATIONS.map((station) => (
+                            <option key={station} value={station}>
+                              {station}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-xs font-mono text-[var(--urqr-text-muted)]">
+                          ALL
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          isActive
+                            ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
+                            : "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
+                        }`}
+                      >
+                        {user.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right space-x-2">
+                      <button
+                        type="button"
+                        data-testid={`reset-password-btn-${user.id}`}
+                        onClick={() => {
+                          setResetTarget(user);
+                          setNewPassword("");
+                          setResetError(null);
+                        }}
+                        className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Reset Password</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`toggle-staff-status-${user.id}`}
+                        disabled={toggleStatusMutation.isPending}
+                        onClick={() =>
+                          toggleStatusMutation.mutate({
+                            userId: user.id,
+                            active: !isActive,
+                          })
+                        }
+                        className={`h-8 px-2.5 rounded-lg text-xs font-bold cursor-pointer ${
+                          isActive
+                            ? "border border-[var(--urqr-error)]/30 text-[var(--urqr-error)]"
+                            : "bg-[var(--urqr-success)] text-white"
+                        }`}
+                      >
+                        {isActive ? "Suspend" : "Activate"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {resetTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reset Staff Password"
+          data-testid="password-reset-modal"
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-bold">
+                Reset Password · {resetTarget.username}
+              </h2>
+              <button
+                type="button"
+                aria-label="Close password modal"
+                onClick={() => setResetTarget(null)}
+                className="p-1 rounded hover:bg-[var(--urqr-surface-alt)] cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handlePasswordResetSubmit}
+              className="flex flex-col gap-3"
+            >
+              <label htmlFor="reset-pwd-input" className="text-xs font-semibold">
+                New Password (minimum 12 characters)
+              </label>
+              <input
+                id="reset-pwd-input"
+                data-testid="reset-password-input"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
+              />
+              {resetError && (
+                <p
+                  role="alert"
+                  className="text-xs font-semibold text-[var(--urqr-error)]"
+                >
+                  {resetError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setResetTarget(null)}
+                  className="h-9 px-3 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  data-testid="confirm-password-reset-btn"
+                  disabled={updateMutation.isPending}
+                  className="h-9 px-4 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold cursor-pointer"
+                >
+                  Confirm Reset
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
