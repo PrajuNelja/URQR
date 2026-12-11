@@ -167,7 +167,7 @@ class WaiterFlowE2EIntegrationTest {
         HttpResponse<String> liveTables = send("GET", "/api/v1/tables/live", waiterToken, null, null);
         Map<String, Object> liveTable = jsonList(liveTables.body()).getFirst();
         assertEquals(orderId, liveTable.get("activeOrderId"));
-        assertEquals("BILL_DUE", liveTable.get("floorState"));
+        assertEquals("COOKING", liveTable.get("floorState"));
         assertEquals("PARTIAL", liveTable.get("paymentStatus"));
         assertEquals(150.0, ((Number) liveTable.get("balanceDue")).doubleValue());
         assertEquals(2, ((Number) liveTable.get("itemCount")).intValue());
@@ -183,6 +183,8 @@ class WaiterFlowE2EIntegrationTest {
         assertKitchenStatus(orderId, "PREPARING", cookToken);
         assertKitchenStatus(orderId, "READY", cookToken);
         assertKitchenStatus(orderId, "SERVED", waiterToken);
+        Map<String, Object> servedTable = jsonList(send("GET", "/api/v1/tables/live", waiterToken, null, null).body()).getFirst();
+        assertEquals("BILL_DUE", servedTable.get("floorState"));
 
         HttpResponse<String> cookTableRead = send("GET", "/api/v1/tables/live", cookToken, null, null);
         assertEquals(403, cookTableRead.statusCode());

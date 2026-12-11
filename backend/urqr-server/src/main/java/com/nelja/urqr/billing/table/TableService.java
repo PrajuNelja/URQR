@@ -42,9 +42,10 @@ public class TableService {
                 SELECT t.id AS table_id, t.table_code, t.label AS table_label, t.active,
                        CASE
                          WHEN active_order.id IS NULL THEN 'FREE'
+                         WHEN active_order.kitchen_status = 'READY' THEN 'READY'
+                         WHEN active_order.kitchen_status IN ('QUEUED', 'PREPARING') THEN 'COOKING'
                          WHEN active_order.balance_due > 0 THEN 'BILL_DUE'
-                         WHEN active_order.kitchen_status IN ('READY', 'SERVED') THEN 'READY'
-                         ELSE 'COOKING'
+                         ELSE 'FREE'
                        END AS floor_state,
                        active_order.id AS active_order_id, active_order.order_number,
                        active_order.order_source, active_order.kitchen_status,
