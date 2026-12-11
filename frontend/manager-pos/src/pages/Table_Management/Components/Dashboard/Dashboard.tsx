@@ -30,7 +30,11 @@ import {
 } from "../../Types/Orders";
 import { cancelOrder } from "../Billing/orderApi";
 import { getOrders } from "./ordersApi";
-import { getOrderDetailQueryKey, useOrdersList } from "./useOrders";
+import {
+  applyOrderSettlementToCache,
+  getOrderDetailQueryKey,
+  useOrdersList,
+} from "./useOrders";
 import { useCatalogSync } from "../../Hooks/useCatalogSync";
 import { useCentrifugo } from "../../Hooks/useCentrifugo";
 import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
@@ -70,6 +74,9 @@ export default function Dashboard() {
   const isOfflineSkeleton = !isOnline || showSkeleton;
 
   useCentrifugo({
+    onOrderPaid: (event) => {
+      applyOrderSettlementToCache(queryClient, tenantId, event);
+    },
     onOrderStatusChanged: (event) => {
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, event.orderId),

@@ -7,7 +7,29 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class CurrentHotel {
-    public String hotelId(Jwt jwt) { return stringClaim(jwt, "hotel_id"); }
+    public String hotelId(Jwt jwt) {
+        String claim = jwt.getClaimAsString("hotel_id");
+        if (claim != null && !claim.isBlank()) {
+            return validateTenantValue(claim, HttpStatus.UNAUTHORIZED, "Invalid identity token");
+        }
+        if ("PLATFORM_ADMIN".equals(jwt.getClaimAsString("principal_type"))) {
+            String contextTenant = TenantContext.getTenantId();
+            if (contextTenant == null || contextTenant.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "X-Tenant-ID header is required for platform admin tenant operations");
+            }
+            return validateTenantValue(contextTenant, HttpStatus.BAD_REQUEST, "Invalid tenant header");
+        }
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid identity token");
+    }
+
+    private static String validateTenantValue(String value, HttpStatus status, String message) {
+        String trimmed = value.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 64 || trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(status, message);
+        }
+        return trimmed;
+    }
     public String userId(Jwt jwt) { return stringClaim(jwt, "uid"); }
     public String username(Jwt jwt) { return jwt.getSubject(); }
     public String role(Jwt jwt) {

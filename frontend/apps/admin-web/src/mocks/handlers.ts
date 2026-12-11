@@ -31,12 +31,12 @@ interface MockState {
     }
   >;
   roles: RoleItem[];
-  users: StaffUserItem[];
+  users: Array<StaffUserItem & { hotelId?: string }>;
   categories: AdminMenuCategory[];
-  menuItems: AdminMenuItem[];
+  menuItems: Array<AdminMenuItem & { hotelId?: string }>;
   tables: AdminDiningTable[];
   devices: BackendDeviceStatus[];
-  orders: AdminOrderSummary[];
+  orders: Array<AdminOrderSummary & { hotelId?: string }>;
   feedback: OrderFeedback[];
   audit: AuditRecord[];
 }
@@ -115,10 +115,21 @@ function createInitialMockState(): MockState {
       },
       {
         id: "USR-CSH-1",
+        hotelId: "HTLGRA0001",
         username: "cashier@grandhorizon.in",
         status: "ACTIVE",
         roleId: "ROLE-CSH-1",
         role: "CASHIER",
+        kitchenStation: "ALL",
+        createdAt: nowIso,
+      },
+      {
+        id: "USR-MGR-2",
+        hotelId: "HTLORA0002",
+        username: "manager@royalorchid.in",
+        status: "ACTIVE",
+        roleId: "ROLE-MGR-1",
+        role: "MANAGER",
         kitchenStation: "ALL",
         createdAt: nowIso,
       },
@@ -157,6 +168,7 @@ function createInitialMockState(): MockState {
       },
       {
         id: "MENU-3",
+        hotelId: "HTLGRA0001",
         categoryId: "CAT-3",
         categoryName: "Beverages",
         name: "Filter Coffee",
@@ -167,6 +179,20 @@ function createInitialMockState(): MockState {
         sgstRate: 2.5,
         vatRate: 0,
         kitchenStation: "BEVERAGES",
+      },
+      {
+        id: "MENU-BISTRO-1",
+        hotelId: "HTLORA0002",
+        categoryId: "CAT-2",
+        categoryName: "Grill & Tandoor",
+        name: "Orchid Truffle Pasta",
+        price: 340,
+        available: true,
+        discountPercent: 0,
+        cgstRate: 6,
+        sgstRate: 6,
+        vatRate: 0,
+        kitchenStation: "HOT_KITCHEN",
       },
     ],
     tables: [
@@ -201,7 +227,7 @@ function createInitialMockState(): MockState {
         label: "Counter POS 1",
         bridgeOnline: true,
         appVersion: "1.0.0",
-        lastSeenAt: "2026-12-10T06:40:00Z",
+        lastSeenAt: new Date(Date.now() - 20_000).toISOString(),
       },
       {
         id: "DEV-2",
@@ -210,7 +236,7 @@ function createInitialMockState(): MockState {
         label: "Grill KDS Screen",
         bridgeOnline: false,
         appVersion: "1.0.0",
-        lastSeenAt: "2026-12-10T06:35:00Z",
+        lastSeenAt: new Date(Date.now() - 5 * 60_000).toISOString(),
       },
     ],
     orders: [
@@ -228,6 +254,7 @@ function createInitialMockState(): MockState {
       },
       {
         id: "ORD-SLA-2",
+        hotelId: "HTLGRA0001",
         orderNumber: "ORD-3012",
         status: "OPEN",
         paymentStatus: "PAID",
@@ -237,6 +264,19 @@ function createInitialMockState(): MockState {
         taxTotal: 7,
         grandTotal: 147,
         createdAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+      },
+      {
+        id: "ORD-BISTRO-1",
+        hotelId: "HTLORA0002",
+        orderNumber: "ORD-4010",
+        status: "COMPLETED",
+        paymentStatus: "PAID",
+        kitchenStatus: "SERVED",
+        tableCode: "B01",
+        subtotal: 680,
+        taxTotal: 81.6,
+        grandTotal: 761.6,
+        createdAt: new Date(Date.now() - 10 * 60_000).toISOString(),
       },
     ],
     feedback: [
@@ -265,6 +305,19 @@ function createInitialMockState(): MockState {
         tags: ["Wait Time"],
         customerName: "Vikram",
         createdAt: "2026-12-10T04:55:00Z",
+      },
+      {
+        id: "FB-3",
+        hotelId: "HTLORA0002",
+        orderId: "ORD-4001",
+        orderNumber: "ORD-4001",
+        tableCode: "B01",
+        tableLabel: "Bistro 1",
+        rating: 4,
+        comment: "Great iced latte and pasta.",
+        tags: ["Beverages", "Ambiance"],
+        customerName: "Meera",
+        createdAt: "2026-12-10T05:30:00Z",
       },
     ],
     audit: [
@@ -403,7 +456,35 @@ export const adminMockHandlers = [
   }),
 
   http.get("*/actuator/health", () => {
-    return HttpResponse.json({ status: "UP" });
+    return HttpResponse.json({
+      status: "UP",
+      components: {
+        outbox: {
+          status: "UP",
+          details: {
+            pendingCount: 0,
+            failedCount: 0,
+          },
+        },
+        centrifugo: {
+          status: "UP",
+        },
+      },
+    });
+  }),
+
+  http.get("*/api/v1/realtime/token", ({ request }) => {
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
+    return HttpResponse.json({
+      connectionToken: "mock-centrifugo-conn-token",
+      subscriptionToken: "mock-centrifugo-orders-sub",
+      channel: `orders:hotel-${tenantId}`,
+      catalogSubscriptionToken: "mock-centrifugo-catalog-sub",
+      catalogChannel: `catalog:hotel-${tenantId}`,
+      kitchenSubscriptionToken: "mock-centrifugo-kitchen-sub",
+      kitchenChannel: `kitchen:hotel-${tenantId}`,
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    });
   }),
 
   http.get("*/api/v1/platform/hotels", ({ request }) => {
@@ -603,9 +684,14 @@ export const adminMockHandlers = [
 
   http.get("*/api/v1/roles", () => HttpResponse.json(db.roles)),
 
-  http.get("*/api/v1/users", () => HttpResponse.json(db.users)),
+  http.get("*/api/v1/users", ({ request }) => {
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
+    const rows = db.users.filter((u) => (u.hotelId ?? "HTLGRA0001") === tenantId);
+    return HttpResponse.json(rows);
+  }),
 
   http.post("*/api/v1/users", async ({ request }) => {
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
     const body = (await request.json()) as {
       username: string;
       password: string;
@@ -613,8 +699,9 @@ export const adminMockHandlers = [
       kitchenStation?: KitchenStation;
     };
     const role = db.roles.find((r) => r.id === body.roleId) ?? db.roles[2];
-    const created: StaffUserItem = {
+    const created: StaffUserItem & { hotelId?: string } = {
       id: `USR-${Date.now()}`,
+      hotelId: tenantId,
       username: body.username.trim().toLowerCase(),
       status: "ACTIVE",
       roleId: role.id,
@@ -683,9 +770,15 @@ export const adminMockHandlers = [
 
   http.get("*/api/v1/menu/categories", () => HttpResponse.json(db.categories)),
 
-  http.get("*/api/v1/menu/items/all", () => HttpResponse.json(db.menuItems)),
+  http.get("*/api/v1/menu/items/all", ({ request }) => {
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
+    return HttpResponse.json(
+      db.menuItems.filter((item) => (item.hotelId ?? "HTLGRA0001") === tenantId),
+    );
+  }),
 
   http.post("*/api/v1/menu/items", async ({ request }) => {
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
     const body = (await request.json()) as {
       categoryId: string;
       name: string;
@@ -696,8 +789,9 @@ export const adminMockHandlers = [
       kitchenStation?: KitchenStation;
     };
     const cat = db.categories.find((c) => c.id === body.categoryId);
-    const created: AdminMenuItem = {
+    const created: AdminMenuItem & { hotelId?: string } = {
       id: `MENU-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+      hotelId: tenantId,
       categoryId: body.categoryId,
       categoryName: cat?.name ?? "General",
       name: body.name,
@@ -793,27 +887,89 @@ export const adminMockHandlers = [
   http.get("*/api/v1/reports/daily-sales", ({ request }) => {
     const url = new URL(request.url);
     const date = url.searchParams.get("date") || "2026-12-10";
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
+    const isBistro = tenantId === "HTLORA0002";
+    const totalPayments = isBistro ? 19600 : 42850;
+    const cgst = isBistro ? 1050 : 1020.24;
+    const sgst = isBistro ? 1050 : 1020.24;
     return HttpResponse.json({
       businessDate: date,
       currency: "INR",
       startsAt: `${date}T00:00:00Z`,
       endsAt: `${date}T23:59:59Z`,
-      totalPayments: 42850,
-      ordersWithPayments: 34,
+      totalPayments,
+      ordersWithPayments: isBistro ? 14 : 34,
+      paymentBreakdown: [
+        { method: "CASH", amount: isBistro ? 5600 : 14850, orderCount: isBistro ? 4 : 12 },
+        { method: "UPI", amount: isBistro ? 9800 : 21000, orderCount: isBistro ? 7 : 17 },
+        { method: "CARD", amount: isBistro ? 4200 : 7000, orderCount: isBistro ? 3 : 5 },
+      ],
+      cancelledOrders: isBistro ? 0 : 1,
+      refundedAmount: isBistro ? 0 : 260,
+      totalTaxCollected: cgst + sgst,
+      cgst,
+      sgst,
+      vat: 0,
     });
   }),
 
-  http.get("*/api/v1/orders", () => {
+  http.get("*/api/v1/orders", ({ request }) => {
+    const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
+    const rows = db.orders.filter(
+      (o) => (o.hotelId ?? "HTLGRA0001") === tenantId,
+    );
     return HttpResponse.json({
-      content: db.orders,
+      content: rows,
       number: 0,
       size: 50,
-      totalElements: db.orders.length,
+      totalElements: rows.length,
       totalPages: 1,
     });
   }),
 
-  http.get("*/api/v1/feedback", () => HttpResponse.json(db.feedback)),
+  http.get("*/api/v1/reports/feedback", ({ request }) => {
+    const url = new URL(request.url);
+    const requestedHotelId = url.searchParams.get("hotelId");
+    const tenantHeader = request.headers.get("x-tenant-id");
+    const targetHotelId = requestedHotelId || tenantHeader || null;
+    const rows = targetHotelId
+      ? db.feedback.filter((item) => item.hotelId === targetHotelId)
+      : db.feedback;
+
+    const ratingCounts: Record<string, number> = {
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0,
+    };
+    const tagCounts: Record<string, number> = {};
+    let ratingSum = 0;
+
+    for (const row of rows) {
+      const key = String(row.rating);
+      ratingCounts[key] = (ratingCounts[key] ?? 0) + 1;
+      ratingSum += row.rating;
+      for (const tag of row.tags ?? []) {
+        tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+      }
+    }
+
+    const totalFeedback = rows.length;
+    const averageRating =
+      totalFeedback > 0
+        ? Number((ratingSum / totalFeedback).toFixed(2))
+        : 0;
+
+    return HttpResponse.json({
+      totalFeedback,
+      averageRating,
+      ratingCounts,
+      tagCounts,
+      hotelId: targetHotelId,
+      allHotels: targetHotelId === null,
+    });
+  }),
 
   http.get("*/api/v1/audit", () => {
     return HttpResponse.json({

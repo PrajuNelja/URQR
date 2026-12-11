@@ -18,9 +18,9 @@ const (
 	// tcpDialTimeout is the maximum time to establish a TCP connection.
 	tcpDialTimeout = 5 * time.Second
 
-	// tcpWriteDeadline is the per-write deadline ensuring < 5ms latency is
-	// detected and surfaced as an error rather than a silent hang.
-	tcpWriteDeadline = 5 * time.Millisecond
+	// tcpWriteDeadline bounds each printer socket write so a busy LAN printer
+	// does not abort mid-receipt while still surfacing hung sockets quickly.
+	tcpWriteDeadline = 2 * time.Second
 )
 
 // TCPPrinter is a raw TCP client for a network-attached thermal printer.

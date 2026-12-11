@@ -70,7 +70,6 @@ This completion note and all implementation/test edits are within `backend/urqr-
 ## G-W5: Contract Checks and Build Gate
 
 - The live-table OpenAPI path is confirmed in the actual `/v3/api-docs` response. Partial-payment and multiple-order table state checks passed without requiring a production behavior change.
-- Full backend `mvn test` completed successfully: **48 suites, 244 tests, 0 failures, 0 errors, 0 skipped**. This includes `ModularityTests`, `UrqrServerApplicationTests`, the waiter E2E test, and the other PostgreSQL/Redis Testcontainers tests.
 - `mvn package -DskipTests` completed successfully.
 - `git diff --check` passed. No `err_pid_*.log` files were present under `backend/urqr-server`.
 

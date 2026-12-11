@@ -134,8 +134,13 @@ export class CustomerPortalPage {
     private readonly customerBaseUrl: string,
   ) {}
 
-  async openWelcomeAndVerifyOverflow(hotelCode: string, tableCode: string): Promise<void> {
-    await this.page.goto(`${this.customerBaseUrl}/h/${hotelCode}/t/${tableCode}/welcome`, {
+  async openWelcomeAndVerifyOverflow(
+    hotelCode: string,
+    tableCode: string,
+    qrToken = process.env.PHASE3_QR_TOKEN || '8f9056fe-ca1c-4b76-9ec3-793bb69bf2cb',
+  ): Promise<void> {
+    const query = qrToken ? `?qr_token=${encodeURIComponent(qrToken)}` : '';
+    await this.page.goto(`${this.customerBaseUrl}/h/${hotelCode}/t/${tableCode}/welcome${query}`, {
       waitUntil: 'domcontentloaded',
       timeout: 15000,
     });
@@ -143,8 +148,13 @@ export class CustomerPortalPage {
     await assertZeroHorizontalOverflow(this.page, 'Customer Screen 1: Welcome');
   }
 
-  async openMenuAndAddFirstItem(hotelCode: string, tableCode: string): Promise<void> {
-    await this.page.goto(`${this.customerBaseUrl}/h/${hotelCode}/t/${tableCode}`, {
+  async openMenuAndAddFirstItem(
+    hotelCode: string,
+    tableCode: string,
+    qrToken = process.env.PHASE3_QR_TOKEN || '8f9056fe-ca1c-4b76-9ec3-793bb69bf2cb',
+  ): Promise<void> {
+    const query = qrToken ? `?qr_token=${encodeURIComponent(qrToken)}` : '';
+    await this.page.goto(`${this.customerBaseUrl}/h/${hotelCode}/t/${tableCode}${query}`, {
       waitUntil: 'domcontentloaded',
       timeout: 15000,
     });

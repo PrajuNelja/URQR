@@ -20,6 +20,7 @@ export const AuthResponseSchema = z
     hotelId: z.string().min(1).optional(),
     username: z.string().optional(),
     role: z.string().optional(),
+    branding: z.record(z.string(), z.unknown()).nullable().optional(),
     user: z
       .object({
         id: z.string().min(1),

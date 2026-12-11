@@ -44,6 +44,9 @@ export const PublicPaymentIntentResponseSchema = z.object({
   currency: z.string().min(1).default("INR"),
   method: PublicPaymentIntentMethodSchema,
   upiUri: z.string().min(1).nullable().optional(),
+  upiUrl: z.string().min(1).nullable().optional(),
+  paymentUrl: z.string().min(1).nullable().optional(),
+  providerTransactionId: z.string().min(1).nullable().optional(),
   status: z.string().min(1),
 });
 export type PublicPaymentIntentResponse = z.infer<
@@ -53,7 +56,7 @@ export type PublicPaymentIntentResponse = z.infer<
 export const SubmitOrderFeedbackRequestSchema = z
   .object({
     rating: z.number().int().min(1).max(5),
-    tags: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
+    tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   })
   .strict();
 export type SubmitOrderFeedbackRequest = z.infer<
@@ -72,13 +75,18 @@ export type SubmitOrderFeedbackResponse = z.infer<
 
 export const PublicOrderTrackingExtendedSchema =
   PublicOrderTrackingResponseSchema.extend({
+    status: z.string().nullable().optional(),
+    cgstPaise: z.number().int().nonnegative().optional(),
+    sgstPaise: z.number().int().nonnegative().optional(),
     hotelGstin: z.string().nullable().optional(),
     hotelAddress: z.string().nullable().optional(),
     hotelPhone: z.string().nullable().optional(),
     receiptNumber: z.string().nullable().optional(),
     billNumber: z.string().nullable().optional(),
     paymentStatus: z.string().nullable().optional(),
+    paymentMethod: z.string().nullable().optional(),
     paymentMode: z.string().nullable().optional(),
+    receiptCreatedAt: z.string().nullable().optional(),
     paidAt: z.string().nullable().optional(),
   });
 export type PublicOrderTrackingExtended = z.infer<
@@ -135,7 +143,7 @@ export function isMockApiEnabled(): boolean {
     return mockModeOverride;
   }
   const envFlag = import.meta.env.VITE_ENABLE_MOCKS;
-  if (envFlag === "true") {
+  if (envFlag === "true" && (import.meta.env.DEV || import.meta.env.VITEST)) {
     return true;
   }
   if (envFlag === "false") {

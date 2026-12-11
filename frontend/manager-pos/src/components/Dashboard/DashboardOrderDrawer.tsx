@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { XCircle } from "lucide-react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
@@ -27,6 +27,7 @@ interface DashboardOrderDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onCancelClick?: (order: OrderView) => void;
+  onSettled?: () => void;
 }
 
 function getDrawerStatusStyles(status: BackendOrderStatus) {
@@ -95,6 +96,7 @@ export function DashboardOrderDrawer({
   isOpen,
   onClose,
   onCancelClick,
+  onSettled,
 }: DashboardOrderDrawerProps) {
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
@@ -117,16 +119,51 @@ export function DashboardOrderDrawer({
 
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>("CASH");
   const [settleError, setSettleError] = useState<string | null>(null);
+  const settleIdempotencyRef = useRef<{ signature: string; key: string } | null>(
+    null,
+  );
+  const balanceDue = order
+    ? Math.max(
+        0,
+        Number(
+          (order.balanceDue ?? order.grandTotal - (order.paidAmount ?? 0)).toFixed(
+            2,
+          ),
+        ),
+      )
+    : 0;
 
   const settleMutation = useMutation({
     mutationFn: async (target: OrderView) => {
-      const idempotencyKey =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `drawer-settle-${target.id}-${Date.now()}`;
-      return recordPayment(target.id, settleMethod, idempotencyKey, target.grandTotal);
+      const amountToCollect = Math.max(
+        0,
+        Number(
+          (
+            target.balanceDue ??
+            target.grandTotal - (target.paidAmount ?? 0)
+          ).toFixed(2),
+        ),
+      );
+      const signature = `${target.id}:${settleMethod}:${amountToCollect}`;
+      if (
+        !settleIdempotencyRef.current ||
+        settleIdempotencyRef.current.signature !== signature
+      ) {
+        const key =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `drawer-settle-${target.id}-${Date.now()}`;
+        settleIdempotencyRef.current = { signature, key };
+      }
+      return recordPayment(
+        target.id,
+        settleMethod,
+        settleIdempotencyRef.current.key,
+        amountToCollect,
+      );
     },
     onSuccess: (_res, target) => {
+      settleIdempotencyRef.current = null;
       setSettleError(null);
       const tenantKey = tenantId ?? "anonymous";
       void queryClient.invalidateQueries({
@@ -138,6 +175,10 @@ export function DashboardOrderDrawer({
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, target.id),
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["pos", "live-tables"],
+      });
+      onSettled?.();
     },
     onError: (err) => {
       if (axios.isAxiosError(err)) {
@@ -665,7 +706,7 @@ export function DashboardOrderDrawer({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#284724]">
-                    Collect Payment ({formatInr(order.grandTotal)})
+                    Collect Payment ({formatInr(balanceDue)})
                   </span>
                   <div className="flex items-center gap-1">
                     {(["CASH", "UPI", "CARD"] as const).map((method) => (
@@ -696,12 +737,12 @@ export function DashboardOrderDrawer({
                   variant="primary"
                   size="sm"
                   data-testid="drawer-confirm-collect-btn"
-                  disabled={!isOnline}
+                  disabled={!isOnline || settleMutation.isPending || balanceDue <= 0}
                   isLoading={settleMutation.isPending}
                   onClick={() => settleMutation.mutate(order)}
                   className="!bg-[#3F6B3A] hover:!bg-[#284724]"
                 >
-                  Mark Paid via {settleMethod}
+                  Confirm &amp; Mark Paid via {settleMethod}
                 </Button>
               </div>
             )}

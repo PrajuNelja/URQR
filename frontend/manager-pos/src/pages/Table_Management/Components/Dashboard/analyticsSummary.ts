@@ -42,8 +42,8 @@ export function computeSummaryFromOrders(orders: OrderView[]): AnalyticsSummary 
   let sgst = 0;
   for (const o of settledOrders) {
     for (const line of o.items) {
-      cgst += line.cgst * line.quantity;
-      sgst += line.sgst * line.quantity;
+      cgst += line.cgst;
+      sgst += line.sgst;
     }
   }
 

@@ -11,7 +11,7 @@ import {
 import { z } from "zod";
 
 import ManagerLogin from "./pages/Table_Management/Components/ManagerLogin";
-import { useAuthStore } from "./lib/authStore";
+import { isWaiterRole, useAuthStore } from "./lib/authStore";
 import { RouteErrorFallback } from "./components/ErrorBoundary/RouteErrorFallback";
 import { DashboardRouteFallback } from "./components/Dashboard/DashboardSkeleton";
 import { MenuManagementRouteSkeleton } from "./components/MenuManagement/MenuSkeleton";
@@ -31,6 +31,8 @@ const LazyMenuManagementPage = lazy(
 const LazyKitchenBoardPage = lazy(
   () => import("./pages/Kitchen/KitchenBoardPage"),
 );
+const LazyWaiterPage = lazy(() => import("./pages/Waiter/WaiterFloorPage"));
+const LazyTablesPage = lazy(() => import("./pages/Table_Management/TablesTrackerPage"));
 
 function ShowcaseRouteView() {
   return (
@@ -133,8 +135,12 @@ function isManagerRole(role: string | undefined): boolean {
   return normalized === "MANAGER" || normalized === "ROLE_MANAGER";
 }
 
-function getDefaultRouteForRole(role: string | undefined): "/kitchen" | "/pos/billing" {
-  return isCookRole(role) ? "/kitchen" : "/pos/billing";
+function getDefaultRouteForRole(
+  role: string | undefined,
+): "/kitchen" | "/waiter" | "/pos/billing" {
+  if (isCookRole(role)) return "/kitchen";
+  if (isWaiterRole(role)) return "/waiter";
+  return "/pos/billing";
 }
 
 // 1. Define the search schema for the login route (Day 3 Afternoon Task 2)
@@ -252,6 +258,9 @@ const dashboardRoute = createRoute({
     if (isCookRole(auth.user?.role)) {
       throw redirect({ to: "/kitchen" });
     }
+    if (isWaiterRole(auth.user?.role)) {
+      throw redirect({ to: "/waiter" });
+    }
   },
 });
 
@@ -309,6 +318,35 @@ const menuRoute = createRoute({
   },
 });
 
+const tablesRoute = createRoute({
+  getParentRoute: () => posRoute,
+  path: "tables",
+  component: () => (
+    <Suspense fallback={<div role="status" aria-busy="true" className="p-6 text-sm text-text-secondary">Loading tables...</div>}>
+      <LazyTablesPage />
+    </Suspense>
+  ),
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Tables Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    const auth = useAuthStore.getState();
+    if (!auth.isAuthenticated()) {
+      throw redirect({ to: "/login", search: { redirect: location.href } });
+    }
+    if (isWaiterRole(auth.user?.role)) {
+      throw redirect({ to: "/waiter" });
+    }
+    const role = normalizeRole(auth.user?.role);
+    if (
+      role !== "MANAGER" && role !== "ROLE_MANAGER" &&
+      role !== "CASHIER" && role !== "ROLE_CASHIER"
+    ) {
+      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
+    }
+  },
+});
+
 // 8. Kitchen Display System route (PROTECTED + COOK & MANAGER)
 const kitchenLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -335,8 +373,38 @@ const kitchenRoute = createRoute({
     }
 
     const role = auth.user?.role;
+    if (isWaiterRole(role)) {
+      throw redirect({ to: "/waiter" });
+    }
     if (!isCookRole(role) && !isManagerRole(role)) {
       throw redirect({ to: "/pos/billing" });
+    }
+  },
+});
+
+const waiterRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/waiter",
+  component: () => (
+    <Suspense fallback={<div role="status" aria-busy="true" className="min-h-screen bg-bg" />}>
+      <LazyWaiterPage />
+    </Suspense>
+  ),
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Waiter Floor Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    const auth = useAuthStore.getState();
+    if (!auth.isAuthenticated()) {
+      throw redirect({ to: "/login", search: { redirect: location.href } });
+    }
+    const role = normalizeRole(auth.user?.role);
+    if (
+      !isWaiterRole(role) &&
+      role !== "MANAGER" &&
+      role !== "ROLE_MANAGER"
+    ) {
+      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
     }
   },
 });
@@ -353,8 +421,9 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   legacyDashboardRoute,
-  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute]), // ✅ menuRoute added
+  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, tablesRoute]),
   kitchenLayoutRoute.addChildren([kitchenRoute]),
+  waiterRoute,
   showcaseRoute,
 ]);
 

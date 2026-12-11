@@ -1,0 +1,823 @@
+﻿{
+    "info":  {
+                 "_postman_id":  "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+                 "name":  "URQR Waiter Floor \u0026 Order Workflow",
+                 "description":  "Nayana N-W1 to N-W4 waiter floor, order, kitchen, RBAC and realtime QA collection.",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+             },
+    "event":  [
+                  {
+                      "listen":  "prerequest",
+                      "script":  {
+                                     "type":  "text/javascript",
+                                     "exec":  [
+                                                  "const istNow = new Date(Date.now() + 330 * 60 * 1000);",
+                                                  "pm.environment.set(\u0027todayIst\u0027, istNow.toISOString().slice(0, 10));"
+                                              ]
+                                 }
+                  }
+              ],
+    "item":  [
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{posUsername}}\",\"password\":\"{{posPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/auth/login",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "01 - Manager Login",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Manager login returns 200\u0027, () =\u003e pm.response.to.have.status(200));",
+                                                                   "if (pm.response.code === 200) { const b=pm.response.json(); pm.environment.set(\u0027managerToken\u0027, b.accessToken || b.token || b.data?.accessToken || \u0027\u0027); }"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{cookUsername}}\",\"password\":\"{{cookPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/auth/login",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "02 - Cook Login",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Cook login returns 200\u0027, () =\u003e pm.response.to.have.status(200));",
+                                                                   "if (pm.response.code === 200) { const b=pm.response.json(); pm.environment.set(\u0027cookToken\u0027, b.accessToken || b.token || b.data?.accessToken || \u0027\u0027); }"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"username\":\"{{waiterUsername}}\",\"password\":\"{{waiterPassword}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/auth/login",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "03 - Waiter Login and JWT Role Verification",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter login returns 200\u0027, () =\u003e pm.response.to.have.status(200));",
+                                                                   "if (pm.response.code === 200) { const b=pm.response.json(); const t=b.accessToken || b.token || b.data?.accessToken; pm.expect(t,\u0027access token\u0027).to.be.a(\u0027string\u0027).and.not.empty; pm.environment.set(\u0027waiterToken\u0027,t); const payload=JSON.parse(atob(t.split(\u0027.\u0027)[1].replace(/-/g,\u0027+\u0027).replace(/_/g,\u0027/\u0027))); pm.test(\u0027JWT role is WAITER\u0027,()=\u003epm.expect(payload.role).to.eql(\u0027WAITER\u0027)); }"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/tables/live",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "04 - Waiter Live Floor Tables",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter live floor returns 200\u0027, () =\u003e pm.response.to.have.status(200));",
+                                                                   "if (pm.response.code === 200) { const b=pm.response.json(); const rows=Array.isArray(b)?b:(b.tables || b.data || b.content || []); const t=rows.find(x=\u003e(x.tableCode || x.code || x.table?.code)===\u0027T01\u0027); pm.test(\u0027T01 is present\u0027,()=\u003epm.expect(t).to.exist); if(t){pm.environment.set(\u0027tableCode\u0027,t.tableCode || t.code || t.table?.code); pm.environment.set(\u0027floorState\u0027,t.floorState || t.status || \u0027\u0027); pm.test(\u0027T01 has valid floor state\u0027,()=\u003epm.expect([\u0027FREE\u0027,\u0027COOKING\u0027,\u0027READY\u0027,\u0027BILL_DUE\u0027]).to.include(t.floorState));} }"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/menu/items/all",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "05 - Waiter Menu Items",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter menu returns 200\u0027, () =\u003e pm.response.to.have.status(200));",
+                                                                   "if(pm.response.code===200){const b=pm.response.json();const rows=Array.isArray(b)?b:(b.items||b.data||b.content||[]);const item=rows.find(x=\u003ex.active!==false \u0026\u0026 x.available!==false \u0026\u0026 x.id);pm.test(\u0027An active menu item is available\u0027,()=\u003epm.expect(item).to.exist);if(item){pm.environment.set(\u0027activeMenuItemId\u0027,String(item.id));pm.environment.set(\u0027menuItemId\u0027,String(item.id));}}"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"tableCode\":\"{{tableCode}}\",\"orderType\":\"DINE_IN\",\"items\":[{\"menuItemId\":\"{{activeMenuItemId}}\",\"quantity\":1}]}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/orders",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Idempotency-Key",
+                                                        "value":  "{{orderIdempotencyKey}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "06 - Waiter Create Dine-In Order",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Create dine-in order returns 201\u0027,()=\u003epm.response.to.have.status(201));",
+                                                                   "if(pm.response.code===201){const b=pm.response.json();const id=b.orderId||b.id||b.data?.orderId||b.data?.id;pm.test(\u0027Created order ID is returned\u0027,()=\u003epm.expect(id).to.exist);if(id)pm.environment.set(\u0027orderId\u0027,String(id));}",
+                                                                   "if(pm.response.code===201){const b=pm.response.json();const id=b.orderId||b.id||b.data?.orderId||b.data?.id;if(id)pm.environment.set(\u0027originalWaiterOrderId\u0027,String(id));}"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   },
+                                   {
+                                       "listen":  "prerequest",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.environment.set(\u0027orderIdempotencyKey\u0027, \u0027waiter-\u0027 + pm.variables.replaceIn(\u0027{{}}\u0027));"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"items\":[{\"menuItemId\":\"{{activeMenuItemId}}\",\"quantity\":2}]}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/orders/{{orderId}}",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "07 - Waiter Add Second Order Item",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Adding an order item returns 200\u0027,()=\u003epm.response.to.have.status(200));",
+                                                                   "if(pm.response.code===200){const b=pm.response.json();const total=b.grandTotal??b.total??b.data?.grandTotal??b.data?.total;if(total!==undefined)pm.environment.set(\u0027updatedGrandTotal\u0027,String(total));}"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/tables/live",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "08 - Verify Table Cooking State",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Live floor returns 200\u0027,()=\u003epm.response.to.have.status(200));",
+                                                                   "if(pm.response.code===200){const b=pm.response.json();const rows=Array.isArray(b)?b:(b.tables||b.data||b.content||[]);const t=rows.find(x=\u003e(x.tableCode||x.code)===\u0027T01\u0027);pm.test(\u0027T01 is COOKING\u0027,()=\u003epm.expect(t?.floorState).to.eql(\u0027COOKING\u0027));}"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"PREPARING\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{orderId}}/status",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "09 - Cook Set Order PREPARING",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Cook PREPARING transition returns 200\u0027,()=\u003epm.response.to.have.status(200));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"READY\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{orderId}}/status",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{cookToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "10 - Cook Set Order READY",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Cook READY transition returns 200\u0027,()=\u003epm.response.to.have.status(200));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"SERVED\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{orderId}}/status",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "11 - Waiter Mark Order SERVED",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter SERVED transition returns 200\u0027,()=\u003epm.response.to.have.status(200));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/tables/live",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "12 - Verify Table Bill Due",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Live floor returns 200\u0027,()=\u003epm.response.to.have.status(200));",
+                                                                   "if(pm.response.code===200){const b=pm.response.json();const rows=Array.isArray(b)?b:(b.tables||b.data||b.content||[]);const t=rows.find(x=\u003e(x.tableCode||x.code)===\u0027T01\u0027);pm.test(\u0027T01 is BILL_DUE\u0027,()=\u003epm.expect(t?.floorState).to.eql(\u0027BILL_DUE\u0027));}"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"method\":\"CASH\",\"amount\":{{updatedGrandTotal}}}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/orders/{{orderId}}/payments",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "13 - Manager Pay Order",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Manager payment returns 201 Created\u0027,()=\u003epm.response.to.have.status(201));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/tables/live",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "14 - Verify Table Returns FREE",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Live floor returns 200\u0027,()=\u003epm.response.to.have.status(200));",
+                                                                   "if(pm.response.code===200){const b=pm.response.json();const rows=Array.isArray(b)?b:(b.tables||b.data||b.content||[]);const t=rows.find(x=\u003e(x.tableCode||x.code)===\u0027T01\u0027);pm.test(\u0027T01 is FREE after payment\u0027,()=\u003epm.expect(t?.floorState).to.eql(\u0027FREE\u0027));}"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"method\":\"CASH\",\"amount\":1}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/orders/{{orderId}}/payments",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "15 - Waiter Payment Forbidden",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter cannot pay order (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"reason\":\"Waiter RBAC verification\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/orders/{{orderId}}/cancel",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "16 - Waiter Cancel Forbidden",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter cannot cancel order (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"QA forbidden item\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/menu/items",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "17 - Waiter Menu Create Forbidden",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter cannot create menu item (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  "{{baseUrl}}/api/v1/reports/daily",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "18 - Waiter Daily Report Forbidden",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter cannot access daily report (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"PREPARING\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{orderId}}/status",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "19 - Waiter Cannot Set Kitchen PREPARING",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter PREPARING transition forbidden (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"kitchenStatus\":\"READY\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PATCH",
+                                     "url":  "{{baseUrl}}/api/v1/kitchen/orders/{{orderId}}/status",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "20 - Waiter Cannot Set Kitchen READY",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Waiter READY transition forbidden (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"tableCode\":\"{{tableCode}}\",\"orderType\":\"DINE_IN\",\"items\":[{\"menuItemId\":\"{{activeMenuItemId}}\",\"quantity\":1}]}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  "{{baseUrl}}/api/v1/orders",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{waiterToken}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    },
+                                                    {
+                                                        "key":  "Idempotency-Key",
+                                                        "value":  "{{orderIdempotencyKey}}"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "21 - Waiter Idempotency Replay",
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Idempotent replay returns original success\u0027,()=\u003epm.expect([200,201]).to.include(pm.response.code));",
+                                                                   "if([200,201].includes(pm.response.code)){const b=pm.response.json();const id=b.orderId||b.id||b.data?.orderId||b.data?.id;pm.test(\u0027Replay returns the original order ID\u0027,()=\u003epm.expect(String(id)).to.eql(pm.environment.get(\u0027originalWaiterOrderId\u0027)));}"
+                                                               ]
+                                                  }
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "22 - Manager Orders Tenant Baseline",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}",
+                                                        "type":  "text"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json",
+                                                        "type":  "text"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/orders"
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Manager orders baseline returns 200\u0027,()=\u003epm.response.to.have.status(200));",
+                                                                   "if(pm.response.code===200){",
+                                                                   " const b=pm.response.json();",
+                                                                   " const rows=b.content||b.data?.content||b.orders||[];",
+                                                                   " pm.test(\u0027Baseline order list is available\u0027,()=\u003epm.expect(rows).to.be.an(\u0027array\u0027));",
+                                                                   " const ids=rows.map(x=\u003eString(x.id||x.orderId)).sort();",
+                                                                   " pm.environment.set(\u0027tenantBaselineOrderIds\u0027,JSON.stringify(ids));",
+                                                                   "}"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 },
+                 {
+                     "name":  "23 - Reject Tenant Header Override",
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Authorization",
+                                                        "value":  "Bearer {{managerToken}}",
+                                                        "type":  "text"
+                                                    },
+                                                    {
+                                                        "key":  "Accept",
+                                                        "value":  "application/json",
+                                                        "type":  "text"
+                                                    },
+                                                    {
+                                                        "key":  "X-Tenant-ID",
+                                                        "value":  "{{tenantB_Id}}",
+                                                        "type":  "text"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/v1/orders"
+                                 },
+                     "event":  [
+                                   {
+                                       "listen":  "test",
+                                       "script":  {
+                                                      "type":  "text/javascript",
+                                                      "exec":  [
+                                                                   "pm.test(\u0027Tenant header override request returns 200\u0027,()=\u003epm.response.to.have.status(200));",
+                                                                   "if(pm.response.code===200){",
+                                                                   " const b=pm.response.json();",
+                                                                   " const rows=b.content||b.data?.content||b.orders||[];",
+                                                                   " const ids=rows.map(x=\u003eString(x.id||x.orderId)).sort();",
+                                                                   " const baseline=JSON.parse(pm.environment.get(\u0027tenantBaselineOrderIds\u0027)||\u0027[]\u0027);",
+                                                                   " pm.test(\u0027X-Tenant-ID cannot override JWT tenant scope\u0027,()=\u003epm.expect(ids).to.eql(baseline));",
+                                                                   "}"
+                                                               ]
+                                                  }
+                                   }
+                               ],
+                     "response":  [
+
+                                  ]
+                 }
+             ]
+}

@@ -1,11 +1,19 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from "vitest";
-import { useAuthStore } from "./authStore";
+import { isWaiterRole, useAuthStore } from "./authStore";
 
 describe("Vennela Day 3/4: Auth Store & In-Memory Token Management (useAuthStore)", () => {
   beforeEach(() => {
     localStorage.clear();
     useAuthStore.getState().clearAuth();
+  });
+
+  it("recognizes both waiter role claim formats without matching other roles", () => {
+    expect(isWaiterRole("WAITER")).toBe(true);
+    expect(isWaiterRole("ROLE_WAITER")).toBe(true);
+    expect(isWaiterRole(" role_waiter ")).toBe(true);
+    expect(isWaiterRole("MANAGER")).toBe(false);
+    expect(isWaiterRole(undefined)).toBe(false);
   });
 
   it("starts in an unauthenticated state when storage is empty", () => {

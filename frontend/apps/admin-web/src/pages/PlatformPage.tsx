@@ -1,11 +1,15 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { Activity, Building2, CheckCircle2, Plus, Search, ShieldAlert, X } from "lucide-react";
+import { Activity, AlertTriangle, Building2, CheckCircle2, Plus, Radio, Search, ShieldAlert, X } from "lucide-react";
+import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 import {
   CreateWizardHotelRequestSchema,
   createPlatformHotel,
   fetchActuatorHealth,
+  fetchCentrifugoTelemetry,
+  formatDeviceLastSeenAge,
+  isDeviceStale,
   listDevices,
   listPlatformHotels,
   togglePlatformHotelStatus,
@@ -20,6 +24,20 @@ export function PlatformPage() {
   const activeHotelId = useAdminAuthStore((s) => s.hotelId);
   const setActiveHotel = useAdminAuthStore((s) => s.setActiveHotel);
 
+  const handleSelectActiveHotel = (nextHotelId: string, nextHotelName?: string | null) => {
+    const changed = nextHotelId !== activeHotelId;
+    setActiveHotel(nextHotelId, nextHotelName);
+    if (changed) {
+      queryClient.removeQueries({
+        predicate: (q) =>
+          Array.isArray(q.queryKey) &&
+          q.queryKey[0] === "admin" &&
+          q.queryKey[1] !== "platform" &&
+          q.queryKey[1] !== "centrifugo",
+      });
+    }
+  };
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -33,6 +51,16 @@ export function PlatformPage() {
   const [wizardError, setWizardError] = useState<string | null>(null);
   const [provisionedResult, setProvisionedResult] =
     useState<CreateWizardHotelResponse | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const wizardModalRef = useRef<HTMLDivElement>(null);
+
+  useModalFocusTrap(wizardOpen, wizardModalRef, () => setWizardOpen(false));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const hotelsQuery = useQuery({
     queryKey: adminQueryKeys.hotels(search, statusFilter, 0),
@@ -47,6 +75,17 @@ export function PlatformPage() {
     queryFn: fetchActuatorHealth,
   });
 
+  const centrifugoQuery = useQuery({
+    queryKey: adminQueryKeys.centrifugo("PLATFORM_ADMIN", activeHotelId),
+    enabled: isPlatformAdmin,
+    queryFn: () =>
+      fetchCentrifugoTelemetry({
+        role: "PLATFORM_ADMIN",
+        hotelId: activeHotelId,
+        health: healthQuery.data ?? null,
+      }),
+  });
+
   const devicesQuery = useQuery({
     queryKey: adminQueryKeys.devices("platform"),
     enabled: isPlatformAdmin,
@@ -58,7 +97,7 @@ export function PlatformPage() {
     onSuccess: (created) => {
       setProvisionedResult(created);
       setWizardError(null);
-      setActiveHotel(created.hotelId, name.trim());
+      handleSelectActiveHotel(created.hotelId, name.trim());
       void queryClient.invalidateQueries({
         queryKey: ["admin", "platform", "hotels"],
       });
@@ -110,6 +149,9 @@ export function PlatformPage() {
   const hotels = hotelsQuery.data?.content ?? [];
   const devices = devicesQuery.data ?? [];
   const onlineBridges = devices.filter((d) => d.bridgeOnline).length;
+  const staleDevices = devices.filter((d) =>
+    isDeviceStale(d.lastSeenAt, nowMs),
+  );
 
   const resetWizard = () => {
     setWizardStep(1);
@@ -172,23 +214,75 @@ export function PlatformPage() {
       {/* Global Outbox / System Health Panel */}
       <section
         data-testid="global-health-panel"
-        className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       >
         <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
               API &amp; Outbox Health
             </span>
-            <Activity className="w-4 h-4 text-[var(--urqr-success)]" aria-hidden="true" />
+            <Activity
+              className={`w-4 h-4 ${
+                healthQuery.data?.status === "DOWN" ||
+                (healthQuery.data?.outboxFailedCount ?? 0) > 0
+                  ? "text-[var(--urqr-error)]"
+                  : "text-[var(--urqr-success)]"
+              }`}
+              aria-hidden="true"
+            />
           </div>
           <p
             data-testid="global-health-status"
-            className="mt-2 text-xl font-bold text-[var(--urqr-success)]"
+            className={`mt-2 text-xl font-bold ${
+              healthQuery.data?.status === "DOWN" ||
+              (healthQuery.data?.outboxFailedCount ?? 0) > 0
+                ? "text-[var(--urqr-error)]"
+                : "text-[var(--urqr-success)]"
+            }`}
           >
             {healthQuery.data?.status ?? "CHECKING"}
           </p>
+          <p
+            data-testid="platform-outbox-telemetry"
+            className="text-[11px] text-[var(--urqr-text-muted)]"
+          >
+            {healthQuery.data?.errorMessage
+              ? healthQuery.data.errorMessage
+              : healthQuery.data?.outboxPendingCount !== null &&
+                  healthQuery.data?.outboxPendingCount !== undefined
+                ? `Outbox lag: ${healthQuery.data.outboxPendingCount} pending · ${healthQuery.data.outboxFailedCount ?? 0} failed`
+                : "Spring Boot + PostgreSQL RLS + Outbox healthy"}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
+              Centrifugo Realtime
+            </span>
+            <Radio
+              className={`w-4 h-4 ${
+                centrifugoQuery.data?.status === "CONNECTED" ||
+                centrifugoQuery.data?.status === "READY"
+                  ? "text-[var(--urqr-success)]"
+                  : "text-[var(--urqr-error)]"
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+          <p
+            data-testid="platform-centrifugo-status"
+            className={`mt-2 text-xl font-bold ${
+              centrifugoQuery.data?.status === "CONNECTED" ||
+              centrifugoQuery.data?.status === "READY"
+                ? "text-[var(--urqr-success)]"
+                : "text-[var(--urqr-error)]"
+            }`}
+          >
+            {centrifugoQuery.data?.status ?? "CHECKING"}
+          </p>
           <p className="text-[11px] text-[var(--urqr-text-muted)]">
-            Spring Boot + PostgreSQL RLS + Centrifugo
+            {centrifugoQuery.data?.detail ?? "Checking Centrifugo WebSocket broker..."}
           </p>
         </div>
 
@@ -217,8 +311,17 @@ export function PlatformPage() {
           <p className="mt-2 text-xl font-bold text-[var(--urqr-text)]">
             {onlineBridges} / {devices.length}
           </p>
-          <p className="text-[11px] text-[var(--urqr-text-muted)]">
-            Live `urqr-bridge` heartbeat telemetry
+          <p
+            data-testid="platform-stale-devices-summary"
+            className={`text-[11px] ${
+              staleDevices.length > 0
+                ? "font-semibold text-[var(--urqr-error)]"
+                : "text-[var(--urqr-text-muted)]"
+            }`}
+          >
+            {staleDevices.length > 0
+              ? `${staleDevices.length} stale heartbeat(s) (> 2m)`
+              : "Live urqr-bridge heartbeat telemetry"}
           </p>
         </div>
       </section>
@@ -307,7 +410,7 @@ export function PlatformPage() {
                       <button
                         type="button"
                         data-testid={`select-hotel-${hotel.hotelId}`}
-                        onClick={() => setActiveHotel(hotel.hotelId, hotel.name)}
+                        onClick={() => handleSelectActiveHotel(hotel.hotelId, hotel.name)}
                         className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold hover:bg-[var(--urqr-surface-alt)] cursor-pointer"
                       >
                         {isSelected ? "Active Context" : "Select"}
@@ -351,9 +454,92 @@ export function PlatformPage() {
         </div>
       </section>
 
+      {/* POS Terminal & urqr-bridge Stale Heartbeat Monitor */}
+      <section className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-[var(--urqr-text)]">
+            POS Terminals &amp; urqr-bridge Heartbeats
+          </h2>
+          {staleDevices.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--urqr-error-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--urqr-error)]">
+              <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+              {staleDevices.length} Stale (&gt; 2m)
+            </span>
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <table
+            data-testid="platform-device-telemetry-table"
+            className="w-full text-left text-xs"
+          >
+            <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
+              <tr>
+                <th className="px-3 py-2.5">Terminal / Hotel</th>
+                <th className="px-3 py-2.5">Type</th>
+                <th className="px-3 py-2.5">Bridge</th>
+                <th className="px-3 py-2.5">Last Seen</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--urqr-border)]">
+              {devices.map((device) => {
+                const stale = isDeviceStale(device.lastSeenAt, nowMs);
+                return (
+                  <tr
+                    key={device.id}
+                    data-testid={`platform-device-row-${device.id}`}
+                    className={stale ? "bg-[var(--urqr-error-bg)]/45" : ""}
+                  >
+                    <td className="px-3 py-2.5 font-semibold">
+                      {device.label}{" "}
+                      <span className="font-mono text-[var(--urqr-text-muted)]">
+                        ({device.hotelId})
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 font-mono">{device.deviceType}</td>
+                    <td className="px-3 py-2.5">
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          device.bridgeOnline && !stale
+                            ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
+                            : "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
+                        }`}
+                      >
+                        {device.bridgeOnline ? "ONLINE" : "OFFLINE"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 font-mono">
+                      {formatDeviceLastSeenAge(device.lastSeenAt, nowMs)}{" "}
+                      {stale && (
+                        <span
+                          data-testid={`platform-device-stale-${device.id}`}
+                          className="ml-1 rounded bg-[var(--urqr-error-bg)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--urqr-error)]"
+                        >
+                          STALE (&gt; 2m)
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {devices.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={4}
+                    className="px-3 py-4 text-center text-[var(--urqr-text-muted)]"
+                  >
+                    No active POS terminal heartbeats recorded.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       {/* Create Hotel + Manager Wizard Modal */}
       {wizardOpen && (
         <div
+          ref={wizardModalRef}
           role="dialog"
           aria-modal="true"
           aria-label="Create Hotel and Manager Wizard"

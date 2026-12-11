@@ -1,3 +1,5 @@
+import QRCode from "qrcode";
+
 export interface QrBatchSticker {
   tableCode: string;
   label: string;
@@ -7,48 +9,19 @@ export interface QrBatchSticker {
 }
 
 /**
- * Generates a deterministic 21x21 QR-style matrix SVG grid for preview & batch sticker sheets
- * without requiring an external QR rendering dependency.
+ * Generates an ISO/IEC 18004 QR code module matrix for preview & batch sticker sheets.
  */
-export function buildQrMatrix(seedText: string): boolean[][] {
-  const size = 21;
-  const grid: boolean[][] = Array.from({ length: size }, () =>
-    Array<boolean>(size).fill(false),
-  );
-
-  const drawFinder = (top: number, left: number) => {
-    for (let r = 0; r < 7; r += 1) {
-      for (let c = 0; c < 7; c += 1) {
-        const isBorder = r === 0 || r === 6 || c === 0 || c === 6;
-        const isCore = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        grid[top + r][left + c] = isBorder || isCore;
-      }
-    }
-  };
-
-  drawFinder(0, 0);
-  drawFinder(0, size - 7);
-  drawFinder(size - 7, 0);
-
-  let hash = 2166136261;
-  for (let i = 0; i < seedText.length; i += 1) {
-    hash ^= seedText.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
+export function buildQrMatrix(text: string): boolean[][] {
+  const qr = QRCode.create(text || " ", { errorCorrectionLevel: "M" });
+  const size = qr.modules.size;
+  const grid: boolean[][] = [];
   for (let r = 0; r < size; r += 1) {
+    const row: boolean[] = [];
     for (let c = 0; c < size; c += 1) {
-      const inTopLeft = r < 8 && c < 8;
-      const inTopRight = r < 8 && c >= size - 8;
-      const inBottomLeft = r >= size - 8 && c < 8;
-      if (inTopLeft || inTopRight || inBottomLeft) continue;
-
-      hash ^= (r * 31 + c * 17) & 0xff;
-      hash = Math.imul(hash, 16777619);
-      grid[r][c] = (hash & 1) === 1;
+      row.push(Boolean(qr.modules.get(r, c)));
     }
+    grid.push(row);
   }
-
   return grid;
 }
 
@@ -81,15 +54,17 @@ export function buildBatchQrSvgSheet(
       const x = padding + col * (cardWidth + gap);
       const y = padding + row * (cardHeight + gap);
       const matrix = buildQrMatrix(sticker.fullUrl);
-      const cellSize = 6;
-      const qrOriginX = x + (cardWidth - 21 * cellSize) / 2;
+      const size = matrix.length || 21;
+      const qrBoxSize = 126;
+      const cellSize = Number((qrBoxSize / size).toFixed(3));
+      const qrOriginX = x + (cardWidth - qrBoxSize) / 2;
       const qrOriginY = y + 76;
 
       const rects = matrix
         .flatMap((line, r) =>
           line.map((filled, c) =>
             filled
-              ? `<rect x="${qrOriginX + c * cellSize}" y="${qrOriginY + r * cellSize}" width="${cellSize}" height="${cellSize}" fill="#3B2A1E"/>`
+              ? `<rect x="${(qrOriginX + c * cellSize).toFixed(2)}" y="${(qrOriginY + r * cellSize).toFixed(2)}" width="${cellSize}" height="${cellSize}" fill="#3B2A1E"/>`
               : "",
           ),
         )
@@ -100,7 +75,7 @@ export function buildBatchQrSvgSheet(
           <rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="12" fill="#FFFDF8" stroke="#E4D8C3" stroke-width="2"/>
           <text x="${x + cardWidth / 2}" y="${y + 28}" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#8B5E3C">${escapeXml(hotelName.toUpperCase())}</text>
           <text x="${x + cardWidth / 2}" y="${y + 52}" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="700" fill="#3B2A1E">${escapeXml(sticker.label)} (${escapeXml(sticker.tableCode)})</text>
-          <rect x="${qrOriginX - 8}" y="${qrOriginY - 8}" width="${21 * cellSize + 16}" height="${21 * cellSize + 16}" rx="8" fill="#FFFFFF" stroke="#E4D8C3"/>
+          <rect x="${qrOriginX - 8}" y="${qrOriginY - 8}" width="${qrBoxSize + 16}" height="${qrBoxSize + 16}" rx="8" fill="#FFFFFF" stroke="#E4D8C3"/>
           ${rects}
           <text x="${x + cardWidth / 2}" y="${y + 236}" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="600" fill="#5E4F42">SCAN TO VIEW MENU &amp; ORDER</text>
           <text x="${x + cardWidth / 2}" y="${y + 258}" text-anchor="middle" font-family="monospace" font-size="8" fill="#7A6A5A">${escapeXml(sticker.customerPath.slice(0, 42))}</text>

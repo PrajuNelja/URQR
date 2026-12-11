@@ -18,6 +18,7 @@ import { Rate, Trend } from 'k6/metrics';
 const BASE_URL = __ENV.BASE_URL || 'http://127.0.0.1:8080';
 const HOTEL_CODE = __ENV.PHASE3_HOTEL_CODE || 'a0000000-0000-0000-0000-000000000001';
 const TABLE_CODE = __ENV.PHASE3_TABLE_CODE || 'T01';
+const QR_TOKEN = __ENV.PHASE3_QR_TOKEN || '8f9056fe-ca1c-4b76-9ec3-793bb69bf2cb';
 const MENU_ITEM_ID = __ENV.PHASE3_ITEM_ID || 'BEVGRA0001';
 const MANAGER_USERNAME = __ENV.MANAGER_USERNAME || 'pos_manager_1';
 const MANAGER_PASSWORD = __ENV.MANAGER_PASSWORD || __ENV.TEST_PASSWORD || '';
@@ -78,7 +79,7 @@ export function setup() {
 export function customerMenuAndOrderBurst() {
   group('100-VU Customer Menu Scan + Order Burst', () => {
     const menuRes = http.get(
-      `${BASE_URL}/api/v1/public/h/${HOTEL_CODE}/t/${TABLE_CODE}/menu`,
+      `${BASE_URL}/api/v1/public/h/${HOTEL_CODE}/t/${TABLE_CODE}/menu?qr_token=${encodeURIComponent(QR_TOKEN)}`,
       {
         tags: { endpoint: 'customer_menu' },
         headers: { Accept: 'application/json' },
@@ -94,7 +95,7 @@ export function customerMenuAndOrderBurst() {
     if (ENABLE_ORDER_POSTS && __ITER % 5 === 0) {
       const idempotencyKey = `peak-qr-${__VU}-${__ITER}-${Date.now()}`;
       const orderRes = http.post(
-        `${BASE_URL}/api/v1/public/h/${HOTEL_CODE}/t/${TABLE_CODE}/orders`,
+        `${BASE_URL}/api/v1/public/h/${HOTEL_CODE}/t/${TABLE_CODE}/orders?qr_token=${encodeURIComponent(QR_TOKEN)}`,
         JSON.stringify({ items: [{ menuItemId: MENU_ITEM_ID, quantity: 1 }] }),
         {
           tags: { endpoint: 'customer_order' },

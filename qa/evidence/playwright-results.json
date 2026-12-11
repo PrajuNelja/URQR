@@ -6,7 +6,6 @@
       "test",
       "--project=POS-Counter-1366x768",
       "--project=POS-Desktop-1920x1080",
-      "--project=Customer-Mobile-360x800",
       "--workers=1"
     ],
     "configFile": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\playwright.config.ts",
@@ -143,9 +142,43 @@
         "id": "Customer-Mobile-360x800",
         "name": "Customer-Mobile-360x800",
         "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
-        "testIgnore": [],
+        "testIgnore": [
+          "/waiter-floor\\.spec\\.ts/"
+        ],
         "testMatch": [
           "/phase3-customer-mobile\\.spec\\.ts/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "Waiter-Mobile-360x800",
+        "name": "Waiter-Mobile-360x800",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "/waiter-floor\\.spec\\.ts/"
+        ],
+        "timeout": 30000
+      },
+      {
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "Waiter-Tablet-820x1180",
+        "name": "Waiter-Tablet-820x1180",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "/waiter-floor\\.spec\\.ts/"
         ],
         "timeout": 30000
       }
@@ -167,7 +200,7 @@
         "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
         "timeout": 30000,
         "use": {
-          "baseURL": "http://localhost:4173",
+          "baseURL": "https://pos.neljatech.in",
           "trace": "on-first-retry",
           "screenshot": "only-on-failure",
           "video": "off",
@@ -205,7 +238,7 @@
         "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
         "timeout": 30000,
         "use": {
-          "baseURL": "http://localhost:4173",
+          "baseURL": "https://pos.neljatech.in",
           "trace": "on-first-retry",
           "screenshot": "only-on-failure",
           "video": "off",
@@ -226,44 +259,6 @@
         "dependencies": [],
         "ignoreSnapshots": false,
         "__projectId": "POS-Desktop-1920x1080"
-      },
-      {
-        "grep": {},
-        "grepInvert": null,
-        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
-        "repeatEach": 1,
-        "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
-        "name": "Customer-Mobile-360x800",
-        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
-        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
-        "testIgnore": [],
-        "testMatch": {},
-        "timeout": 30000,
-        "use": {
-          "baseURL": "http://localhost:4174",
-          "trace": "on-first-retry",
-          "screenshot": "only-on-failure",
-          "video": "off",
-          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
-          "viewport": {
-            "width": 360,
-            "height": 800
-          },
-          "screen": {
-            "width": 1920,
-            "height": 1080
-          },
-          "deviceScaleFactor": 1,
-          "isMobile": true,
-          "hasTouch": true,
-          "defaultBrowserType": "chromium"
-        },
-        "dependencies": [],
-        "ignoreSnapshots": false,
-        "__projectId": "Customer-Mobile-360x800"
       }
     ],
     "quiet": false,
@@ -320,12 +315,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 688,
+                  "duration": 2499,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:05:57.819Z",
+                  "startTime": "2026-12-11T06:32:00.821Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -340,15 +335,15 @@
               "projectName": "POS-Desktop-1920x1080",
               "results": [
                 {
-                  "workerIndex": 4,
+                  "workerIndex": 7,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 191,
+                  "duration": 1665,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:09:05.992Z",
+                  "startTime": "2026-12-11T06:35:54.267Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -392,12 +387,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 21685,
+                      "duration": 15794,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:05:58.680Z",
+                      "startTime": "2026-12-11T06:32:03.539Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -412,15 +407,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 7,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 10714,
+                      "duration": 12549,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:06.408Z",
+                      "startTime": "2026-12-11T06:35:56.107Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -452,7 +447,7 @@
           "specs": [
             {
               "title": "queues offline Cash order in IndexedDB and drains cleanly when online",
-              "ok": true,
+              "ok": false,
               "tags": [],
               "tests": [
                 {
@@ -465,18 +460,53 @@
                     {
                       "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 6711,
-                      "errors": [],
+                      "status": "failed",
+                      "duration": 378,
+                      "error": {
+                        "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n",
+                        "stack": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts:13:16",
+                        "location": {
+                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts",
+                          "column": 16,
+                          "line": 13
+                        },
+                        "snippet": " \u001b[90m 11 |\u001b[39m     page\u001b[33m,\u001b[39m\n \u001b[90m 12 |\u001b[39m   }) \u001b[33m=>\u001b[39m {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 13 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m`${BASE_URL}/login`\u001b[39m\u001b[33m,\u001b[39m { waitUntil\u001b[33m:\u001b[39m \u001b[32m'domcontentloaded'\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 14 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByLabel(\u001b[35m/username/i\u001b[39m)\u001b[33m.\u001b[39mfill(\u001b[33mMANAGER_USERNAME\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'textbox'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'Password'\u001b[39m })\u001b[33m.\u001b[39mfill(\u001b[33mMANAGER_PASSWORD\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 16 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[35m/sign in/i\u001b[39m })\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts",
+                            "column": 16,
+                            "line": 13
+                          },
+                          "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n\n\n  11 |     page,\n  12 |   }) => {\n> 13 |     await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });\n     |                ^\n  14 |     await page.getByLabel(/username/i).fill(MANAGER_USERNAME);\n  15 |     await page.getByRole('textbox', { name: 'Password' }).fill(MANAGER_PASSWORD);\n  16 |     await page.getByRole('button', { name: /sign in/i }).click();\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts:13:16"
+                        }
+                      ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:06:21.340Z",
+                      "startTime": "2026-12-11T06:32:19.677Z",
                       "annotations": [],
-                      "attachments": []
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-offline-mode-Day-10--788c0--drains-cleanly-when-online-POS-Counter-1366x768\\test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-offline-mode-Day-10--788c0--drains-cleanly-when-online-POS-Counter-1366x768\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts",
+                        "column": 16,
+                        "line": 13
+                      }
                     }
                   ],
-                  "status": "expected"
+                  "status": "unexpected"
                 },
                 {
                   "timeout": 30000,
@@ -486,20 +516,55 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 7,
                       "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 7160,
-                      "errors": [],
+                      "status": "failed",
+                      "duration": 355,
+                      "error": {
+                        "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n",
+                        "stack": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts:13:16",
+                        "location": {
+                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts",
+                          "column": 16,
+                          "line": 13
+                        },
+                        "snippet": " \u001b[90m 11 |\u001b[39m     page\u001b[33m,\u001b[39m\n \u001b[90m 12 |\u001b[39m   }) \u001b[33m=>\u001b[39m {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 13 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m`${BASE_URL}/login`\u001b[39m\u001b[33m,\u001b[39m { waitUntil\u001b[33m:\u001b[39m \u001b[32m'domcontentloaded'\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 14 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByLabel(\u001b[35m/username/i\u001b[39m)\u001b[33m.\u001b[39mfill(\u001b[33mMANAGER_USERNAME\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 15 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'textbox'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'Password'\u001b[39m })\u001b[33m.\u001b[39mfill(\u001b[33mMANAGER_PASSWORD\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 16 |\u001b[39m     \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[35m/sign in/i\u001b[39m })\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts",
+                            "column": 16,
+                            "line": 13
+                          },
+                          "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n\n\n  11 |     page,\n  12 |   }) => {\n> 13 |     await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });\n     |                ^\n  14 |     await page.getByLabel(/username/i).fill(MANAGER_USERNAME);\n  15 |     await page.getByRole('textbox', { name: 'Password' }).fill(MANAGER_PASSWORD);\n  16 |     await page.getByRole('button', { name: /sign in/i }).click();\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts:13:16"
+                        }
+                      ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:17.594Z",
+                      "startTime": "2026-12-11T06:36:08.903Z",
                       "annotations": [],
-                      "attachments": []
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-offline-mode-Day-10--788c0--drains-cleanly-when-online-POS-Desktop-1920x1080\\test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-offline-mode-Day-10--788c0--drains-cleanly-when-online-POS-Desktop-1920x1080\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-offline-mode.spec.ts",
+                        "column": 16,
+                        "line": 13
+                      }
                     }
                   ],
-                  "status": "expected"
+                  "status": "unexpected"
                 }
               ],
               "id": "7b252cd6a4288d9e5252-8cd510090d22acb25b6d",
@@ -526,7 +591,7 @@
           "specs": [
             {
               "title": "syncs Billing -> Dashboard (<2s), Menu -> Billing catalog.updated, and Order Cancel strikethrough",
-              "ok": true,
+              "ok": false,
               "tags": [],
               "tests": [
                 {
@@ -537,20 +602,60 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 1,
                       "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 15469,
-                      "errors": [],
+                      "status": "failed",
+                      "duration": 800,
+                      "error": {
+                        "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n",
+                        "stack": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n\n    at loginManager (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts:9:14)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts:26:26",
+                        "location": {
+                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts",
+                          "column": 14,
+                          "line": 9
+                        },
+                        "snippet": " \u001b[90m  7 |\u001b[39m\n \u001b[90m  8 |\u001b[39m \u001b[36masync\u001b[39m \u001b[36mfunction\u001b[39m loginManager(page\u001b[33m:\u001b[39m \u001b[36mimport\u001b[39m(\u001b[32m'@playwright/test'\u001b[39m)\u001b[33m.\u001b[39m\u001b[33mPage\u001b[39m) {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m  9 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m`${BASE_URL}/login`\u001b[39m\u001b[33m,\u001b[39m { waitUntil\u001b[33m:\u001b[39m \u001b[32m'domcontentloaded'\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m              \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 10 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByLabel(\u001b[35m/username/i\u001b[39m)\u001b[33m.\u001b[39mfill(\u001b[33mMANAGER_USERNAME\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 11 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'textbox'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'Password'\u001b[39m })\u001b[33m.\u001b[39mfill(\u001b[33mMANAGER_PASSWORD\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 12 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[35m/sign in/i\u001b[39m })\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts",
+                            "column": 14,
+                            "line": 9
+                          },
+                          "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n\n\n   7 |\n   8 | async function loginManager(page: import('@playwright/test').Page) {\n>  9 |   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });\n     |              ^\n  10 |   await page.getByLabel(/username/i).fill(MANAGER_USERNAME);\n  11 |   await page.getByRole('textbox', { name: 'Password' }).fill(MANAGER_PASSWORD);\n  12 |   await page.getByRole('button', { name: /sign in/i }).click();\n    at loginManager (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts:9:14)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts:26:26"
+                        }
+                      ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:06:28.171Z",
+                      "startTime": "2026-12-11T06:32:21.858Z",
                       "annotations": [],
-                      "attachments": []
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-realtime-cancel-Day--140a7--Order-Cancel-strikethrough-POS-Counter-1366x768\\test-failed-1.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-realtime-cancel-Day--140a7--Order-Cancel-strikethrough-POS-Counter-1366x768\\test-failed-2.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-realtime-cancel-Day--140a7--Order-Cancel-strikethrough-POS-Counter-1366x768\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts",
+                        "column": 14,
+                        "line": 9
+                      }
                     }
                   ],
-                  "status": "expected"
+                  "status": "unexpected"
                 },
                 {
                   "timeout": 30000,
@@ -560,20 +665,60 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 8,
                       "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 18715,
-                      "errors": [],
+                      "status": "failed",
+                      "duration": 890,
+                      "error": {
+                        "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n",
+                        "stack": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n\n    at loginManager (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts:9:14)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts:26:26",
+                        "location": {
+                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts",
+                          "column": 14,
+                          "line": 9
+                        },
+                        "snippet": " \u001b[90m  7 |\u001b[39m\n \u001b[90m  8 |\u001b[39m \u001b[36masync\u001b[39m \u001b[36mfunction\u001b[39m loginManager(page\u001b[33m:\u001b[39m \u001b[36mimport\u001b[39m(\u001b[32m'@playwright/test'\u001b[39m)\u001b[33m.\u001b[39m\u001b[33mPage\u001b[39m) {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m  9 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m`${BASE_URL}/login`\u001b[39m\u001b[33m,\u001b[39m { waitUntil\u001b[33m:\u001b[39m \u001b[32m'domcontentloaded'\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m              \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 10 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByLabel(\u001b[35m/username/i\u001b[39m)\u001b[33m.\u001b[39mfill(\u001b[33mMANAGER_USERNAME\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 11 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'textbox'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'Password'\u001b[39m })\u001b[33m.\u001b[39mfill(\u001b[33mMANAGER_PASSWORD\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 12 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[35m/sign in/i\u001b[39m })\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts",
+                            "column": 14,
+                            "line": 9
+                          },
+                          "message": "Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/login\nCall log:\n\u001b[2m  - navigating to \"http://localhost:5173/login\", waiting until \"domcontentloaded\"\u001b[22m\n\n\n   7 |\n   8 | async function loginManager(page: import('@playwright/test').Page) {\n>  9 |   await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });\n     |              ^\n  10 |   await page.getByLabel(/username/i).fill(MANAGER_USERNAME);\n  11 |   await page.getByRole('textbox', { name: 'Password' }).fill(MANAGER_PASSWORD);\n  12 |   await page.getByRole('button', { name: /sign in/i }).click();\n    at loginManager (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts:9:14)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts:26:26"
+                        }
+                      ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:24.886Z",
+                      "startTime": "2026-12-11T06:36:11.092Z",
                       "annotations": [],
-                      "attachments": []
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-realtime-cancel-Day--140a7--Order-Cancel-strikethrough-POS-Desktop-1920x1080\\test-failed-1.png"
+                        },
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-realtime-cancel-Day--140a7--Order-Cancel-strikethrough-POS-Desktop-1920x1080\\test-failed-2.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\day10-realtime-cancel-Day--140a7--Order-Cancel-strikethrough-POS-Desktop-1920x1080\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\day10-realtime-cancel.spec.ts",
+                        "column": 14,
+                        "line": 9
+                      }
                     }
                   ],
-                  "status": "expected"
+                  "status": "unexpected"
                 }
               ],
               "id": "2e1b268f741edbb0a201-b37fb1ccc81b8af55e0a",
@@ -604,15 +749,15 @@
               "projectName": "POS-Counter-1366x768",
               "results": [
                 {
-                  "workerIndex": 0,
+                  "workerIndex": 2,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2442,
+                  "duration": 4659,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:06:43.784Z",
+                  "startTime": "2026-12-11T06:32:24.767Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -627,15 +772,15 @@
               "projectName": "POS-Desktop-1920x1080",
               "results": [
                 {
-                  "workerIndex": 4,
+                  "workerIndex": 9,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1881,
+                  "duration": 8874,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:09:43.788Z",
+                  "startTime": "2026-12-11T06:36:13.976Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -676,15 +821,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2031,
+                      "duration": 4932,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:06:46.401Z",
+                      "startTime": "2026-12-11T06:32:29.743Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -699,15 +844,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 9,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2570,
+                      "duration": 2535,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:45.762Z",
+                      "startTime": "2026-12-11T06:36:23.134Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -733,13 +878,13 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 0,
+                      "workerIndex": 2,
                       "parallelIndex": 0,
                       "status": "failed",
-                      "duration": 7443,
+                      "duration": 8187,
                       "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12",
+                        "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
+                        "stack": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12",
                         "location": {
                           "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
                           "column": 88,
@@ -754,13 +899,13 @@
                             "column": 88,
                             "line": 115
                           },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12"
+                          "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12"
                         }
                       ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:06:48.512Z",
+                      "startTime": "2026-12-11T06:32:34.736Z",
                       "annotations": [],
                       "attachments": [
                         {
@@ -791,13 +936,13 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 9,
                       "parallelIndex": 0,
                       "status": "failed",
-                      "duration": 6305,
+                      "duration": 7989,
                       "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12",
+                        "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
+                        "stack": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12",
                         "location": {
                           "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
                           "column": 88,
@@ -812,13 +957,13 @@
                             "column": 88,
                             "line": 115
                           },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12"
+                          "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:189:12"
                         }
                       ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:48.396Z",
+                      "startTime": "2026-12-11T06:36:25.731Z",
                       "annotations": [],
                       "attachments": [
                         {
@@ -860,13 +1005,13 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 1,
+                      "workerIndex": 3,
                       "parallelIndex": 0,
                       "status": "failed",
-                      "duration": 15612,
+                      "duration": 13991,
                       "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12",
+                        "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 7\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
+                        "stack": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 7\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12",
                         "location": {
                           "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
                           "column": 88,
@@ -881,13 +1026,13 @@
                             "column": 88,
                             "line": 115
                           },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12"
+                          "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 7\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12"
                         }
                       ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:00.078Z",
+                      "startTime": "2026-12-11T06:32:45.439Z",
                       "annotations": [],
                       "attachments": [
                         {
@@ -918,13 +1063,13 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 5,
+                      "workerIndex": 10,
                       "parallelIndex": 0,
                       "status": "failed",
-                      "duration": 26408,
+                      "duration": 16309,
                       "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12",
+                        "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
+                        "stack": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12",
                         "location": {
                           "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
                           "column": 88,
@@ -939,13 +1084,13 @@
                             "column": 88,
                             "line": 115
                           },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 () | Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12"
+                          "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS | WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 6\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:209:12"
                         }
                       ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:10:02.573Z",
+                      "startTime": "2026-12-11T06:36:36.175Z",
                       "annotations": [],
                       "attachments": [
                         {
@@ -987,13 +1132,13 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 2,
+                      "workerIndex": 4,
                       "parallelIndex": 0,
                       "status": "failed",
-                      "duration": 7745,
+                      "duration": 12865,
                       "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12",
+                        "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
+                        "stack": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12",
                         "location": {
                           "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
                           "column": 88,
@@ -1008,13 +1153,13 @@
                             "column": 88,
                             "line": 115
                           },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12"
+                          "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12"
                         }
                       ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:19.202Z",
+                      "startTime": "2026-12-11T06:33:03.488Z",
                       "annotations": [],
                       "attachments": [
                         {
@@ -1045,13 +1190,13 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 6,
+                      "workerIndex": 11,
                       "parallelIndex": 0,
                       "status": "failed",
-                      "duration": 10449,
+                      "duration": 7365,
                       "error": {
-                        "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
-                        "stack": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12",
+                        "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m",
+                        "stack": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12",
                         "location": {
                           "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts",
                           "column": 88,
@@ -1066,13 +1211,13 @@
                             "column": 88,
                             "line": 115
                           },
-                          "message": "Error: Unexpected console errors: Failed to load resource: the server responded with a status of 400 ()\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"Failed to load resource: the server responded with a status of 400 ()\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12"
+                          "message": "Error: Unexpected console errors: WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 3\u001b[39m\n\n\u001b[32m- Array []\u001b[39m\n\u001b[31m+ Array [\u001b[39m\n\u001b[31m+   \"WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n  113 |   return {\n  114 |     assertZeroErrors() {\n> 115 |       expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join(' | ')}`).toEqual([]);\n      |                                                                                        ^\n  116 |       expect(pageErrors, `Unexpected page errors: ${pageErrors.join(' | ')}`).toEqual([]);\n  117 |       expect(server500s, `Unexpected HTTP 5xx responses: ${server500s.join(' | ')}`).toEqual([]);\n  118 |     },\n    at Object.assertZeroErrors (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:115:88)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\kitchen-e2e.spec.ts:224:12"
                         }
                       ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:10:34.399Z",
+                      "startTime": "2026-12-11T06:36:55.838Z",
                       "annotations": [],
                       "attachments": [
                         {
@@ -1131,15 +1276,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 5,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 7789,
+                      "duration": 10879,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:30.841Z",
+                      "startTime": "2026-12-11T06:33:19.326Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1154,15 +1299,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 12,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 13703,
+                      "duration": 8898,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:10:47.785Z",
+                      "startTime": "2026-12-11T06:37:06.032Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1188,15 +1333,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 5,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8259,
+                      "duration": 10258,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:39.079Z",
+                      "startTime": "2026-12-11T06:33:30.548Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1211,15 +1356,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 12,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 9602,
+                      "duration": 12432,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:01.985Z",
+                      "startTime": "2026-12-11T06:37:15.255Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1262,15 +1407,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 5,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8216,
+                      "duration": 12336,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:47.445Z",
+                      "startTime": "2026-12-11T06:33:40.870Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1285,15 +1430,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 12,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 9158,
+                      "duration": 14037,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:11.682Z",
+                      "startTime": "2026-12-11T06:37:27.743Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1336,15 +1481,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 5,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5672,
+                      "duration": 9282,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:07:55.817Z",
+                      "startTime": "2026-12-11T06:33:53.290Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1359,15 +1504,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 12,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 6483,
+                      "duration": 7151,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:20.956Z",
+                      "startTime": "2026-12-11T06:37:41.832Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1393,15 +1538,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 5,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4557,
+                      "duration": 7950,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:01.565Z",
+                      "startTime": "2026-12-11T06:34:02.672Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1416,15 +1561,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 12,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 6006,
+                      "duration": 6806,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:27.516Z",
+                      "startTime": "2026-12-11T06:37:49.035Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1450,15 +1595,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 5,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5385,
+                      "duration": 7851,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:06.178Z",
+                      "startTime": "2026-12-11T06:34:10.700Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1473,15 +1618,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 12,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5204,
+                      "duration": 9206,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:33.616Z",
+                      "startTime": "2026-12-11T06:37:55.910Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1513,7 +1658,7 @@
           "specs": [
             {
               "title": "UPI payment completes and displays receipt",
-              "ok": true,
+              "ok": false,
               "tags": [],
               "tests": [
                 {
@@ -1524,54 +1669,92 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 5,
                       "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 8474,
-                      "errors": [],
+                      "status": "timedOut",
+                      "duration": 30734,
+                      "error": {
+                        "message": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m",
+                        "stack": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "message": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m"
+                        },
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\payment-methods.spec.ts",
+                            "column": 40,
+                            "line": 62
+                          },
+                          "message": "Error: page.waitForRequest: Test timeout of 30000ms exceeded.\n\n  60 |\n  61 |       // Capture the actual order request.\n> 62 |       const orderRequestPromise = page.waitForRequest(\n     |                                        ^\n  63 |         (request) =>\n  64 |           request.method() === \"POST\" &&\n  65 |           new URL(request.url()).pathname.endsWith(\"/orders\")\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\payment-methods.spec.ts:62:40"
+                        },
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\payment-methods.spec.ts",
+                            "column": 10,
+                            "line": 70
+                          },
+                          "message": "Error: locator.click: Test timeout of 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Confirm & Print Receipt' })\u001b[22m\n\u001b[2m    - locator resolved to <button disabled type=\"button\" aria-busy=\"false\" aria-label=\"Confirm & Print Receipt\" class=\"inline-flex items-center justify-center gap-2 font-semibold tracking-[0.04em] rounded-[8px] border transition-colors duration-200 outline-none whitespace-nowrap disabled:bg-disabled disabled:text-disabled-text disabled:border-border disabled:cursor-not-allowed disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 bg-primary text-…>…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    36 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is not enabled\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n\n\n  68 |       await page.getByRole(\"button\", {\n  69 |         name: \"Confirm & Print Receipt\",\n> 70 |       }).click();\n     |          ^\n  71 |\n  72 |       const orderRequest = await orderRequestPromise;\n  73 |       const payload = orderRequest.postDataJSON();\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\payment-methods.spec.ts:70:10"
+                        }
+                      ],
                       "stdout": [
                         {
-                          "text": "[BROWSER] error Failed to load resource: the server responded with a status of 400 ()\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [IndexedDB] Saved 24 products\n"
+                          "text": "[BROWSER] info [IndexedDB] Saved 13 products\n"
                         },
                         {
-                          "text": "[BROWSER] info [CATALOG SYNC] Saved 24 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 13 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Response status: 201\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100069\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210001\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100069 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100069 Paid (UPI) • ₹63.00'\u001b[39m,\n  \u001b[32m'UPI Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'UPI transaction confirmation has been verified for this order.'\u001b[39m\n]\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "CHECKOUT ALERT: []\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:11.654Z",
+                      "startTime": "2026-12-11T06:34:18.623Z",
                       "annotations": [],
-                      "attachments": []
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\payment-methods-POS-UPI-an-7be75-pletes-and-displays-receipt-POS-Counter-1366x768\\test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\payment-methods-POS-UPI-an-7be75-pletes-and-displays-receipt-POS-Counter-1366x768\\error-context.md"
+                        }
+                      ]
                     }
                   ],
-                  "status": "expected"
+                  "status": "unexpected"
                 },
                 {
                   "timeout": 30000,
@@ -1581,54 +1764,83 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 12,
                       "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 10269,
-                      "errors": [],
+                      "status": "timedOut",
+                      "duration": 30830,
+                      "error": {
+                        "message": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m",
+                        "stack": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "message": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m"
+                        },
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\payment-methods.spec.ts",
+                            "column": 40,
+                            "line": 62
+                          },
+                          "message": "Error: page.waitForRequest: Test timeout of 30000ms exceeded.\n\n  60 |\n  61 |       // Capture the actual order request.\n> 62 |       const orderRequestPromise = page.waitForRequest(\n     |                                        ^\n  63 |         (request) =>\n  64 |           request.method() === \"POST\" &&\n  65 |           new URL(request.url()).pathname.endsWith(\"/orders\")\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\payment-methods.spec.ts:62:40"
+                        },
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\payment-methods.spec.ts",
+                            "column": 10,
+                            "line": 70
+                          },
+                          "message": "Error: locator.click: Test timeout of 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Confirm & Print Receipt' })\u001b[22m\n\u001b[2m    - locator resolved to <button disabled type=\"button\" aria-busy=\"false\" aria-label=\"Confirm & Print Receipt\" class=\"inline-flex items-center justify-center gap-2 font-semibold tracking-[0.04em] rounded-[8px] border transition-colors duration-200 outline-none whitespace-nowrap disabled:bg-disabled disabled:text-disabled-text disabled:border-border disabled:cursor-not-allowed disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 bg-primary text-…>…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    28 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is not enabled\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n\n\n  68 |       await page.getByRole(\"button\", {\n  69 |         name: \"Confirm & Print Receipt\",\n> 70 |       }).click();\n     |          ^\n  71 |\n  72 |       const orderRequest = await orderRequestPromise;\n  73 |       const payload = orderRequest.postDataJSON();\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\payment-methods.spec.ts:70:10"
+                        }
+                      ],
                       "stdout": [
                         {
-                          "text": "[BROWSER] error Failed to load resource: the server responded with a status of 400 ()\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                          "text": "[BROWSER] info [IndexedDB] Saved 14 products\n"
                         },
                         {
-                          "text": "[BROWSER] info [IndexedDB] Saved 25 products\n"
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 14 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
-                          "text": "[BROWSER] info [CATALOG SYNC] Saved 25 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Response status: 201\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100072\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210004\n"
-                        },
-                        {
-                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100072 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100072 Paid (UPI) • ₹63.00'\u001b[39m,\n  \u001b[32m'UPI Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'UPI transaction confirmation has been verified for this order.'\u001b[39m\n]\n"
-                        },
-                        {
-                          "text": "CHECKOUT ALERT: []\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:38.950Z",
+                      "startTime": "2026-12-11T06:38:05.239Z",
                       "annotations": [],
-                      "attachments": []
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\payment-methods-POS-UPI-an-7be75-pletes-and-displays-receipt-POS-Desktop-1920x1080\\test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\payment-methods-POS-UPI-an-7be75-pletes-and-displays-receipt-POS-Desktop-1920x1080\\error-context.md"
+                        }
+                      ]
                     }
                   ],
-                  "status": "expected"
+                  "status": "unexpected"
                 }
               ],
               "id": "0189b5f48252861b5a29-79006bd1b1c7c489dc2a",
@@ -1649,23 +1861,23 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8774,
+                      "duration": 10748,
                       "errors": [],
                       "stdout": [
                         {
-                          "text": "[BROWSER] error Failed to load resource: the server responded with a status of 400 ()\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                          "text": "[BROWSER] info [IndexedDB] Saved 13 products\n"
                         },
                         {
-                          "text": "[BROWSER] info [IndexedDB] Saved 24 products\n"
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 13 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
-                          "text": "[BROWSER] info [CATALOG SYNC] Saved 24 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
                           "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
@@ -1674,24 +1886,24 @@
                           "text": "[BROWSER] info [ORDER API] Response status: 201\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100070\n"
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612110011\n"
                         },
                         {
-                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210002\n"
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261211004\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
-                        },
-                        {
-                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100070 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100070 Paid (CARD) • ₹63.00'\u001b[39m,\n  \u001b[32m'Card Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Card transaction has been authorized and confirmed for this order.'\u001b[39m\n]\n"
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Reconnecting'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'Order confirmed. Thermal printing requires the URQR desktop application.'\u001b[39m,\n  \u001b[32m'Card Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Card transaction has been authorized and confirmed for this order.'\u001b[39m\n]\n"
                         },
                         {
                           "text": "CHECKOUT ALERT: []\n"
+                        },
+                        {
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:20.196Z",
+                      "startTime": "2026-12-11T06:34:52.826Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1706,23 +1918,23 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 8747,
+                      "duration": 13399,
                       "errors": [],
                       "stdout": [
                         {
-                          "text": "[BROWSER] error Failed to load resource: the server responded with a status of 400 ()\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
+                          "text": "[BROWSER] info [IndexedDB] Saved 14 products\n"
                         },
                         {
-                          "text": "[BROWSER] info [IndexedDB] Saved 25 products\n"
+                          "text": "[BROWSER] info [CATALOG SYNC] Saved 14 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
                         },
                         {
-                          "text": "[BROWSER] info [CATALOG SYNC] Saved 25 fresh products for prod:a0000000-0000-0000-0000-000000000001\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
                           "text": "[BROWSER] info [ORDER API] Submitting: LIVE\n"
@@ -1731,24 +1943,24 @@
                           "text": "[BROWSER] info [ORDER API] Response status: 201\n"
                         },
                         {
-                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612100073\n"
+                          "text": "[BROWSER] info [ORDER API] Live order confirmed: ORD-GRA202612110012\n"
                         },
                         {
-                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261210005\n"
+                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:8000/connection/websocket' failed: Error in connection establishment: net::ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS\n"
                         },
                         {
-                          "text": "[BROWSER] error WebSocket connection to 'ws://localhost:9101/ws' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED\n"
-                        },
-                        {
-                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Live Sync'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'New Order #ORD-GRA202612100073 • ₹63.00'\u001b[39m,\n  \u001b[32m'Order #ORD-GRA202612100073 Paid (CARD) • ₹63.00'\u001b[39m,\n  \u001b[32m'Card Confirmed\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Card transaction has been authorized and confirmed for this order.'\u001b[39m\n]\n"
+                          "text": "CHECKOUT STATUS: [\n  \u001b[32m'Reconnecting'\u001b[39m,\n  \u001b[32m'Online'\u001b[39m,\n  \u001b[32m'Authorizing Card Payment\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'₹63.00\\n'\u001b[39m +\n    \u001b[32m'\\n'\u001b[39m +\n    \u001b[32m'Authorizing card payment for this order. Please wait.'\u001b[39m\n]\n"
                         },
                         {
                           "text": "CHECKOUT ALERT: []\n"
+                        },
+                        {
+                          "text": "[BROWSER] info [RECEIPT API] Receipt retrieved: RPTGRA20261211005\n"
                         }
                       ],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:49.293Z",
+                      "startTime": "2026-12-11T06:38:39.609Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1784,7 +1996,7 @@
               "projectName": "POS-Counter-1366x768",
               "results": [
                 {
-                  "workerIndex": 3,
+                  "workerIndex": 6,
                   "parallelIndex": 0,
                   "status": "passed",
                   "duration": 360,
@@ -1792,7 +2004,7 @@
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:08:29.072Z",
+                  "startTime": "2026-12-11T06:35:03.973Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1807,15 +2019,15 @@
               "projectName": "POS-Desktop-1920x1080",
               "results": [
                 {
-                  "workerIndex": 7,
+                  "workerIndex": 13,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 360,
+                  "duration": 611,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-10T08:11:58.155Z",
+                  "startTime": "2026-12-11T06:38:53.682Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -1856,15 +2068,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1750,
+                      "duration": 3825,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:29.514Z",
+                      "startTime": "2026-12-11T06:35:04.426Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1879,15 +2091,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1791,
+                      "duration": 4295,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:11:58.595Z",
+                      "startTime": "2026-12-11T06:38:54.387Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1913,15 +2125,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1523,
+                      "duration": 3053,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:31.336Z",
+                      "startTime": "2026-12-11T06:35:08.307Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1936,15 +2148,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1840,
+                      "duration": 3715,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:00.461Z",
+                      "startTime": "2026-12-11T06:38:58.765Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1970,15 +2182,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1992,
+                      "duration": 4220,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:32.924Z",
+                      "startTime": "2026-12-11T06:35:11.412Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1993,15 +2205,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1601,
+                      "duration": 5303,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:02.372Z",
+                      "startTime": "2026-12-11T06:39:02.559Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2027,15 +2239,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3509,
+                      "duration": 9146,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:34.974Z",
+                      "startTime": "2026-12-11T06:35:15.684Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2050,15 +2262,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3768,
+                      "duration": 6897,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:04.039Z",
+                      "startTime": "2026-12-11T06:39:07.951Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2101,15 +2313,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5600,
+                      "duration": 7526,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:38.590Z",
+                      "startTime": "2026-12-11T06:35:24.905Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2124,15 +2336,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5119,
+                      "duration": 9065,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:07.899Z",
+                      "startTime": "2026-12-11T06:39:14.931Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2158,15 +2370,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5043,
+                      "duration": 6452,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:44.266Z",
+                      "startTime": "2026-12-11T06:35:32.529Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2181,15 +2393,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4669,
+                      "duration": 8943,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:13.087Z",
+                      "startTime": "2026-12-11T06:39:24.048Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2215,15 +2427,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3755,
+                      "duration": 4803,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:49.366Z",
+                      "startTime": "2026-12-11T06:35:39.030Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2238,15 +2450,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4098,
+                      "duration": 7512,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:17.823Z",
+                      "startTime": "2026-12-11T06:39:33.040Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2272,15 +2484,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4200,
+                      "duration": 5919,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:53.184Z",
+                      "startTime": "2026-12-11T06:35:43.875Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2295,15 +2507,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3710,
+                      "duration": 6867,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:22.010Z",
+                      "startTime": "2026-12-11T06:39:40.624Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2346,15 +2558,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 918,
+                      "duration": 402,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:57.470Z",
+                      "startTime": "2026-12-11T06:35:49.857Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2369,15 +2581,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 683,
+                      "duration": 724,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:25.869Z",
+                      "startTime": "2026-12-11T06:39:47.621Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2411,15 +2623,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1093,
+                      "duration": 331,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:58.485Z",
+                      "startTime": "2026-12-11T06:35:50.287Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2434,15 +2646,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 780,
+                      "duration": 522,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:26.649Z",
+                      "startTime": "2026-12-11T06:39:48.448Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2476,15 +2688,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1281,
+                      "duration": 390,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:08:59.655Z",
+                      "startTime": "2026-12-11T06:35:50.644Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2499,15 +2711,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 475,
+                      "duration": 680,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:27.492Z",
+                      "startTime": "2026-12-11T06:39:49.021Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2541,15 +2753,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 723,
+                      "duration": 343,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:01.016Z",
+                      "startTime": "2026-12-11T06:35:51.068Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2564,15 +2776,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 940,
+                      "duration": 489,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:28.009Z",
+                      "startTime": "2026-12-11T06:39:49.747Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2598,15 +2810,15 @@
                   "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 712,
+                      "duration": 512,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:09:01.838Z",
+                      "startTime": "2026-12-11T06:35:51.440Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2621,15 +2833,15 @@
                   "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 7,
+                      "workerIndex": 13,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 594,
+                      "duration": 516,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:29.001Z",
+                      "startTime": "2026-12-11T06:39:50.266Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -2647,151 +2859,328 @@
       ]
     },
     {
-      "title": "phase3-customer-mobile.spec.ts",
-      "file": "phase3-customer-mobile.spec.ts",
+      "title": "waiter-floor.spec.ts",
+      "file": "waiter-floor.spec.ts",
       "column": 0,
       "line": 0,
       "specs": [],
       "suites": [
         {
-          "title": "Phase 3: Customer Mobile QR Ordering (360x800)",
-          "file": "phase3-customer-mobile.spec.ts",
-          "line": 154,
+          "title": "Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker",
+          "file": "waiter-floor.spec.ts",
+          "line": 99,
           "column": 6,
           "specs": [
             {
-              "title": "Table QR menu route loads at 360x800 with zero horizontal overflow",
-              "ok": true,
+              "title": "M-W2: Waiter floor order -> Cook READY -> Centrifugo Ready badge -> Mark Served -> Bill Due",
+              "ok": false,
               "tags": [],
               "tests": [
                 {
                   "timeout": 30000,
-                  "annotations": [],
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 99,
+                        "column": 6
+                      }
+                    }
+                  ],
                   "expectedStatus": "passed",
-                  "projectId": "Customer-Mobile-360x800",
-                  "projectName": "Customer-Mobile-360x800",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 8,
+                      "workerIndex": 6,
                       "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4716,
-                      "errors": [],
+                      "status": "failed",
+                      "duration": 417,
+                      "error": {
+                        "message": "Error: Missing password env var for waiter_1\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m\"\"\u001b[39m",
+                        "stack": "Error: Missing password env var for waiter_1\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m\"\"\u001b[39m\n    at loginRole (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:91:68)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:108:11",
+                        "location": {
+                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                          "column": 68,
+                          "line": 91
+                        },
+                        "snippet": " \u001b[90m 89 |\u001b[39m   expectedUrl\u001b[33m:\u001b[39m \u001b[33mRegExp\u001b[39m\u001b[33m,\u001b[39m\n \u001b[90m 90 |\u001b[39m )\u001b[33m:\u001b[39m \u001b[33mPromise\u001b[39m\u001b[33m<\u001b[39m\u001b[36mvoid\u001b[39m\u001b[33m>\u001b[39m {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 91 |\u001b[39m   expect(password\u001b[33m,\u001b[39m \u001b[32m`Missing password env var for ${username}`\u001b[39m)\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39mtoBe(\u001b[32m''\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                                                    \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 92 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m`${POS_BASE_URL}/login`\u001b[39m\u001b[33m,\u001b[39m { waitUntil\u001b[33m:\u001b[39m \u001b[32m'domcontentloaded'\u001b[39m\u001b[33m,\u001b[39m timeout\u001b[33m:\u001b[39m \u001b[35m20000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 93 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'input[name=\"username\"], input[type=\"text\"]'\u001b[39m)\u001b[33m.\u001b[39mfirst()\u001b[33m.\u001b[39mfill(username)\u001b[33m;\u001b[39m\n \u001b[90m 94 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'input[type=\"password\"]'\u001b[39m)\u001b[33m.\u001b[39mfirst()\u001b[33m.\u001b[39mfill(password)\u001b[33m;\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                            "column": 68,
+                            "line": 91
+                          },
+                          "message": "Error: Missing password env var for waiter_1\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m\"\"\u001b[39m\n\n  89 |   expectedUrl: RegExp,\n  90 | ): Promise<void> {\n> 91 |   expect(password, `Missing password env var for ${username}`).not.toBe('');\n     |                                                                    ^\n  92 |   await page.goto(`${POS_BASE_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 20000 });\n  93 |   await page.locator('input[name=\"username\"], input[type=\"text\"]').first().fill(username);\n  94 |   await page.locator('input[type=\"password\"]').first().fill(password);\n    at loginRole (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:91:68)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:108:11"
+                        }
+                      ],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:33.490Z",
-                      "annotations": [],
-                      "attachments": []
+                      "startTime": "2026-12-11T06:35:52.034Z",
+                      "annotations": [
+                        {
+                          "type": "serial",
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                            "line": 99,
+                            "column": 6
+                          }
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\waiter-floor-Waiter-Mobile-8c6d9-ge---Mark-Served---Bill-Due-POS-Counter-1366x768\\test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\waiter-floor-Waiter-Mobile-8c6d9-ge---Mark-Served---Bill-Due-POS-Counter-1366x768\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "column": 68,
+                        "line": 91
+                      }
                     }
                   ],
-                  "status": "expected"
+                  "status": "unexpected"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 99,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": 13,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 308,
+                      "error": {
+                        "message": "Error: Missing password env var for waiter_1\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m\"\"\u001b[39m",
+                        "stack": "Error: Missing password env var for waiter_1\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m\"\"\u001b[39m\n    at loginRole (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:91:68)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:108:11",
+                        "location": {
+                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                          "column": 68,
+                          "line": 91
+                        },
+                        "snippet": " \u001b[90m 89 |\u001b[39m   expectedUrl\u001b[33m:\u001b[39m \u001b[33mRegExp\u001b[39m\u001b[33m,\u001b[39m\n \u001b[90m 90 |\u001b[39m )\u001b[33m:\u001b[39m \u001b[33mPromise\u001b[39m\u001b[33m<\u001b[39m\u001b[36mvoid\u001b[39m\u001b[33m>\u001b[39m {\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 91 |\u001b[39m   expect(password\u001b[33m,\u001b[39m \u001b[32m`Missing password env var for ${username}`\u001b[39m)\u001b[33m.\u001b[39mnot\u001b[33m.\u001b[39mtoBe(\u001b[32m''\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                                                    \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 92 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mgoto(\u001b[32m`${POS_BASE_URL}/login`\u001b[39m\u001b[33m,\u001b[39m { waitUntil\u001b[33m:\u001b[39m \u001b[32m'domcontentloaded'\u001b[39m\u001b[33m,\u001b[39m timeout\u001b[33m:\u001b[39m \u001b[35m20000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 93 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'input[name=\"username\"], input[type=\"text\"]'\u001b[39m)\u001b[33m.\u001b[39mfirst()\u001b[33m.\u001b[39mfill(username)\u001b[33m;\u001b[39m\n \u001b[90m 94 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'input[type=\"password\"]'\u001b[39m)\u001b[33m.\u001b[39mfirst()\u001b[33m.\u001b[39mfill(password)\u001b[33m;\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                            "column": 68,
+                            "line": 91
+                          },
+                          "message": "Error: Missing password env var for waiter_1\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mnot\u001b[2m.\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: not \u001b[32m\"\"\u001b[39m\n\n  89 |   expectedUrl: RegExp,\n  90 | ): Promise<void> {\n> 91 |   expect(password, `Missing password env var for ${username}`).not.toBe('');\n     |                                                                    ^\n  92 |   await page.goto(`${POS_BASE_URL}/login`, { waitUntil: 'domcontentloaded', timeout: 20000 });\n  93 |   await page.locator('input[name=\"username\"], input[type=\"text\"]').first().fill(username);\n  94 |   await page.locator('input[type=\"password\"]').first().fill(password);\n    at loginRole (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:91:68)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:108:11"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T06:39:50.833Z",
+                      "annotations": [
+                        {
+                          "type": "serial",
+                          "location": {
+                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                            "line": 99,
+                            "column": 6
+                          }
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\waiter-floor-Waiter-Mobile-8c6d9-ge---Mark-Served---Bill-Due-POS-Desktop-1920x1080\\test-failed-1.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\waiter-floor-Waiter-Mobile-8c6d9-ge---Mark-Served---Bill-Due-POS-Desktop-1920x1080\\error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "column": 68,
+                        "line": 91
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
                 }
               ],
-              "id": "85e0060afdc704dd21c9-5749ce19fa09b65788cc",
-              "file": "phase3-customer-mobile.spec.ts",
-              "line": 158,
+              "id": "acb1ca5536e029996827-a49a5f3a9d2fa95c3b33",
+              "file": "waiter-floor.spec.ts",
+              "line": 102,
               "column": 3
             },
             {
-              "title": "Category filter, item customization sheet, and cart total update cleanly at 360x800",
+              "title": "M-W3: Manager /pos/tables live settlement resets table to Free + Waiter RBAC guards",
               "ok": true,
               "tags": [],
               "tests": [
                 {
                   "timeout": 30000,
-                  "annotations": [],
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 99,
+                        "column": 6
+                      }
+                    }
+                  ],
                   "expectedStatus": "passed",
-                  "projectId": "Customer-Mobile-360x800",
-                  "projectName": "Customer-Mobile-360x800",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 8,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2276,
+                      "workerIndex": -1,
+                      "parallelIndex": -1,
+                      "status": "skipped",
+                      "duration": 0,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:38.792Z",
+                      "startTime": "2026-12-11T06:35:52.707Z",
                       "annotations": [],
                       "attachments": []
                     }
                   ],
-                  "status": "expected"
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 99,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [
+                    {
+                      "workerIndex": -1,
+                      "parallelIndex": -1,
+                      "status": "skipped",
+                      "duration": 0,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-11T06:39:51.389Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
                 }
               ],
-              "id": "85e0060afdc704dd21c9-514181614d7083053341",
-              "file": "phase3-customer-mobile.spec.ts",
-              "line": 166,
+              "id": "acb1ca5536e029996827-0b15c0b22a009c8483ba",
+              "file": "waiter-floor.spec.ts",
+              "line": 171,
               "column": 3
             },
             {
-              "title": "Double-tap-safe order submit navigates to live 4-step order tracker (/order/:orderId)",
+              "title": "M-W4: Customer-QR T01 order syncs live to Manager /pos/tables & Waiter /waiter as Cooking",
               "ok": true,
               "tags": [],
               "tests": [
                 {
                   "timeout": 30000,
-                  "annotations": [],
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 99,
+                        "column": 6
+                      }
+                    }
+                  ],
                   "expectedStatus": "passed",
-                  "projectId": "Customer-Mobile-360x800",
-                  "projectName": "Customer-Mobile-360x800",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
                   "results": [
                     {
-                      "workerIndex": 8,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 2776,
+                      "workerIndex": -1,
+                      "parallelIndex": -1,
+                      "status": "skipped",
+                      "duration": 0,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:41.165Z",
+                      "startTime": "2026-12-11T06:35:52.709Z",
                       "annotations": [],
                       "attachments": []
                     }
                   ],
-                  "status": "expected"
-                }
-              ],
-              "id": "85e0060afdc704dd21c9-3697b9a382447d1feb77",
-              "file": "phase3-customer-mobile.spec.ts",
-              "line": 194,
-              "column": 3
-            },
-            {
-              "title": "Invalid QR (/invalid-qr) and offline fallback banner render cleanly without overflow",
-              "ok": true,
-              "tags": [],
-              "tests": [
+                  "status": "skipped"
+                },
                 {
                   "timeout": 30000,
-                  "annotations": [],
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 99,
+                        "column": 6
+                      }
+                    }
+                  ],
                   "expectedStatus": "passed",
-                  "projectId": "Customer-Mobile-360x800",
-                  "projectName": "Customer-Mobile-360x800",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
                   "results": [
                     {
-                      "workerIndex": 8,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1293,
+                      "workerIndex": -1,
+                      "parallelIndex": -1,
+                      "status": "skipped",
+                      "duration": 0,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-10T08:12:44.006Z",
+                      "startTime": "2026-12-11T06:39:51.390Z",
                       "annotations": [],
                       "attachments": []
                     }
                   ],
-                  "status": "expected"
+                  "status": "skipped"
                 }
               ],
-              "id": "85e0060afdc704dd21c9-21372381d2193040a5be",
-              "file": "phase3-customer-mobile.spec.ts",
+              "id": "acb1ca5536e029996827-14133347847f660c58a8",
+              "file": "waiter-floor.spec.ts",
               "line": 229,
               "column": 3
             }
@@ -2802,11 +3191,11 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-10T08:05:54.561Z",
-    "duration": 411040.886,
-    "expected": 60,
-    "skipped": 0,
-    "unexpected": 6,
+    "startTime": "2026-12-11T06:31:57.885Z",
+    "duration": 473600.751,
+    "expected": 50,
+    "skipped": 4,
+    "unexpected": 14,
     "flaky": 0
   }
 }

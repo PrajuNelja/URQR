@@ -136,13 +136,26 @@ func (b *Builder) Justify(j Justify) *Builder {
 	return b
 }
 
+func sanitizePC437Text(text string) string {
+	normalized := strings.ReplaceAll(text, "₹", "Rs.")
+	var out strings.Builder
+	out.Grow(len(normalized))
+	for _, r := range normalized {
+		if r < 0x20 && r != '\n' && r != '\t' {
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
+
 func (b *Builder) Print(text string) *Builder {
-	b.buf.WriteString(text)
+	b.buf.WriteString(sanitizePC437Text(text))
 	return b
 }
 
 func (b *Builder) Println(text string) *Builder {
-	b.buf.WriteString(text)
+	b.buf.WriteString(sanitizePC437Text(text))
 	b.buf.WriteByte(LF)
 	return b
 }

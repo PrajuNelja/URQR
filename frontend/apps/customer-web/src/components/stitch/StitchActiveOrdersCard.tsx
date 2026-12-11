@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { ChefHat, Clock, CreditCard, Utensils } from "lucide-react";
-import { formatINR } from "../../lib/money";
+import { ArrowRight, ChefHat, Clock, CreditCard, Utensils } from "lucide-react";
+import { formatINR, getOrderLineBasePaise } from "../../lib/money";
 import { type ActiveTableOrderEntry } from "../../lib/useActiveTableOrders";
 
 export interface StitchActiveOrdersCardProps {
@@ -9,7 +9,7 @@ export interface StitchActiveOrdersCardProps {
 }
 
 const STATUS_BADGE_MAP: Record<string, string> = {
-  QUEUED: "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-muted)]",
+  QUEUED: "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-secondary)]",
   PREPARING: "bg-[var(--urqr-success-bg)] text-[var(--urqr-on-success-container)]",
   READY: "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]",
   SERVED: "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]",
@@ -59,9 +59,22 @@ export function StitchActiveOrdersCard({
           </div>
         </div>
 
-        <span className="shrink-0 rounded-[8px] border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)]/70 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[12px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
-          {formatINR(combinedTotalPaise)}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!showActions ? (
+            <Link
+              to="/order/$orderId"
+              params={{ orderId: primary.order.orderId }}
+              search={{ token: primary.trackingToken }}
+              className="urqr-focus inline-flex items-center gap-1 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-primary-active)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+            >
+              <span>Track</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          ) : null}
+          <span className="rounded-[8px] border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)]/70 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[12px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
+            {formatINR(combinedTotalPaise)}
+          </span>
+        </div>
       </div>
 
       <ul className="flex flex-col gap-1.5 border-t border-dashed border-[var(--urqr-border)] pt-2">
@@ -94,7 +107,7 @@ export function StitchActiveOrdersCard({
                   {entry.order.kitchenStatus}
                 </span>
                 <span className="font-[var(--urqr-font-mono)] text-[11px] font-semibold tabular-nums text-[var(--urqr-text)]">
-                  {formatINR(item.lineTotalPaise)}
+                  {formatINR(getOrderLineBasePaise(item))}
                 </span>
               </div>
             </li>

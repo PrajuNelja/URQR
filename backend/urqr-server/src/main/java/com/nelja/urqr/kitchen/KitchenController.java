@@ -31,8 +31,15 @@ public class KitchenController {
     @GetMapping
     @PreAuthorize("hasAnyRole('MANAGER','COOK','WAITER')")
     public List<KitchenOrderTicketDto> list(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(value = "station", required = false) String station) {
-        return kitchen.list(currentHotel.hotelId(jwt), station);
+            @RequestParam(value = "station", required = false) String station,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", required = false) Integer size) {
+        if (page == null && size == null) {
+            return kitchen.list(currentHotel.hotelId(jwt), station);
+        }
+        return kitchen.list(currentHotel.hotelId(jwt), station,
+                page == null ? 0 : page,
+                size == null ? 200 : size);
     }
 
     @PatchMapping("/{orderId}/status")

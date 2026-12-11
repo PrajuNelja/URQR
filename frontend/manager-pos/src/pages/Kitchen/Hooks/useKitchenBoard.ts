@@ -137,10 +137,16 @@ function mapOrderViewToKitchenTicket(
     return null;
   }
   const override = stageMap[order.id];
+  const orderKitchenStatus = (order as OrderView & { kitchenStatus?: KitchenStatus }).kitchenStatus;
+  const resolvedKitchenStatus: KitchenStatus =
+    override?.kitchenStatus ?? orderKitchenStatus ?? "QUEUED";
+  if (resolvedKitchenStatus === "SERVED") {
+    return null;
+  }
   return {
     id: order.id,
     orderNumber: order.orderNumber,
-    kitchenStatus: override?.kitchenStatus ?? "QUEUED",
+    kitchenStatus: resolvedKitchenStatus,
     status: order.status,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
@@ -273,13 +279,22 @@ export function useKitchenBoard({
           throw primaryError;
         }
         try {
-          const ordersPage = await getOrders(
+          const firstPage = await getOrders(
             { page: 0, size: 100, sort: "createdAt,desc" },
             signal,
           );
+          const allOrders = [...firstPage.content];
+          const maxFallbackPages = Math.min(firstPage.totalPages ?? 1, 5);
+          for (let nextPage = 1; nextPage < maxFallbackPages; nextPage += 1) {
+            const extra = await getOrders(
+              { page: nextPage, size: 100, sort: "createdAt,desc" },
+              signal,
+            );
+            allOrders.push(...extra.content);
+          }
           fallbackActiveTenants.add(tenantKey);
           const stageMap = readFallbackStageMap(tenantId);
-          return ordersPage.content
+          return allOrders
             .map((order) => mapOrderViewToKitchenTicket(order, stageMap))
             .filter((ticket): ticket is KitchenDisplayTicket => ticket !== null);
         } catch {

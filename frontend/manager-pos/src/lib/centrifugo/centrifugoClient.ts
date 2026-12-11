@@ -103,20 +103,22 @@ function resolveWebSocketUrl(rawUrl: string): string {
 
 function getDefaultCentrifugoUrl(): string {
   const envUrl =
-    typeof import.meta !== "undefined" ? import.meta.env?.VITE_CENTRIFUGO_URL : undefined;
+    typeof import.meta !== "undefined"
+      ? import.meta.env?.VITE_CENTRIFUGO_URL || import.meta.env?.VITE_CENTRIFUGO_WS_URL
+      : undefined;
   if (envUrl) {
     return resolveWebSocketUrl(envUrl);
   }
 
-  const isViteDevBrowser =
+  const isBrowserOrigin =
     typeof import.meta !== "undefined" &&
-    Boolean(import.meta.env?.DEV) &&
     !import.meta.env?.VITEST &&
     typeof window !== "undefined" &&
     Boolean(window.location?.host) &&
-    !("__TAURI_INTERNALS__" in window);
+    !("__TAURI_INTERNALS__" in window) &&
+    (Boolean(import.meta.env?.DEV) || window.location.protocol === "https:");
 
-  if (isViteDevBrowser) {
+  if (isBrowserOrigin) {
     return resolveWebSocketUrl(CENTRIFUGO_WS_PATH);
   }
 
@@ -468,7 +470,20 @@ export class CentrifugoClientManager {
     if (this.isDuplicateEvent(envelope.eventId)) return null;
 
     const { raw, payload, eventType } = envelope;
-    const normalizedType = eventType?.toLowerCase();
+    const rawLower = eventType?.toLowerCase();
+    const normalizedTypeAliases: Record<string, string> = {
+      order_paid: "order.paid",
+      payment_recorded: "payment.recorded",
+      order_created: "order.created",
+      order_status_changed: "order.status_changed",
+      kitchen_status_changed: "kitchen.status_changed",
+      order_kitchen_status_changed: "order.kitchen_status_changed",
+    };
+    const normalizedType = rawLower
+      ? normalizedTypeAliases[rawLower] ?? rawLower
+      : undefined;
+    const isPaymentSettlement =
+      normalizedType === "order.paid" || normalizedType === "payment.recorded";
 
     const orderId = String(
       payload.orderId ?? payload.id ?? raw.orderId ?? raw.id ?? `order-${Date.now()}`,
@@ -512,9 +527,13 @@ export class CentrifugoClientManager {
     const status =
       typeof rawStatus === "string"
         ? rawStatus
-        : normalizedType === "order.paid"
+        : isPaymentSettlement
           ? "PAID"
           : "CREATED";
+    const rawKitchenStatus =
+      payload.kitchenStatus ?? payload.kitchen_status ?? raw.kitchenStatus ?? raw.kitchen_status;
+    const kitchenStatus =
+      typeof rawKitchenStatus === "string" ? rawKitchenStatus : undefined;
 
     const paymentMethodRaw = payload.paymentMethod ?? payload.method;
     const paymentMethod =
@@ -529,6 +548,7 @@ export class CentrifugoClientManager {
       totalAmount,
       createdAt,
       status,
+      ...(kitchenStatus ? { kitchenStatus } : {}),
       ...(normalizedType ? { eventType: normalizedType } : {}),
       ...(paymentMethod ? { paymentMethod } : {}),
       ...(reason ? { reason } : {}),
@@ -540,7 +560,7 @@ export class CentrifugoClientManager {
     let toastMsg = `New Order #${displayNum}${tableInfo} • ₹${event.totalAmount.toFixed(2)}`;
     let toastType: "info" | "success" | "warning" = "info";
 
-    if (normalizedType === "order.paid") {
+    if (isPaymentSettlement) {
       const methodSuffix = event.paymentMethod ? ` (${event.paymentMethod})` : "";
       toastMsg = `Order #${displayNum} Paid${methodSuffix} • ₹${event.totalAmount.toFixed(2)}`;
       toastType = "success";

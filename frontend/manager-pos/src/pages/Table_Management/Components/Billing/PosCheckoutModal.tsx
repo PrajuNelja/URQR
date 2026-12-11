@@ -182,7 +182,7 @@ export function PosCheckoutModal({
   isSubmitting = false,
   onConfirmPayment,
   onViewReceipt,
-  hotelUpiId = "hotel@upi",
+  hotelUpiId,
 }: PosCheckoutModalProps) {
   // ========================================
   // CHECKOUT STATES
@@ -1408,7 +1408,7 @@ export function PosCheckoutModal({
           {method === "UPI" && (
             <UpiPaymentPanel
               totalPaise={payablePaise}
-              hotelUpiId={hotelUpiId || "hotel@upi"}
+              hotelUpiId={hotelUpiId}
               isSubmitting={busy}
               error={error?.message || null}
               onConfirm={() => {

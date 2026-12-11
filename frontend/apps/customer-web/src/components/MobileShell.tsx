@@ -30,7 +30,7 @@ export function MobileShell({
   return (
     <div
       data-testid={testId}
-      className="mx-auto flex min-h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-x-hidden bg-[var(--urqr-bg)] text-[var(--urqr-text)]"
+      className="mx-auto flex h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-hidden overflow-x-hidden bg-[var(--urqr-bg)] text-[var(--urqr-text)]"
     >
       <a
         href="#main-content"
@@ -40,7 +40,7 @@ export function MobileShell({
       </a>
 
       <header
-        className="sticky top-0 z-20 flex min-h-[var(--urqr-header-height)] w-full items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-2 shadow-[var(--urqr-shadow-sm)]"
+        className="z-20 flex min-h-[var(--urqr-header-height)] w-full shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-2 shadow-[var(--urqr-shadow-sm)]"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           {onBack ? (
@@ -82,7 +82,7 @@ export function MobileShell({
         <div
           role="status"
           data-testid="offline-banner"
-          className="flex items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-3 py-2 text-xs font-medium text-[var(--urqr-warning)]"
+          className="flex shrink-0 items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-3 py-2 text-xs font-medium text-[var(--urqr-warning)]"
         >
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>You are offline. Viewing cached menu; reconnect to place an order.</span>
@@ -92,14 +92,14 @@ export function MobileShell({
       <main
         id="main-content"
         tabIndex={-1}
-        className={`flex min-w-0 flex-1 flex-col px-3 py-3 ${stickyFooter ? "pb-24" : "pb-6"}`}
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-y-contain px-3 py-3 pb-6"
       >
         {children}
       </main>
 
       {stickyFooter ? (
-        <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-[var(--urqr-shell-max-width)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <div className="pointer-events-auto">{stickyFooter}</div>
+        <footer className="z-20 shrink-0 border-t border-[var(--urqr-border)] bg-[var(--urqr-bg)]/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-sm">
+          {stickyFooter}
         </footer>
       ) : null}
     </div>

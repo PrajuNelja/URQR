@@ -1,5 +1,14 @@
 import { ChevronDown, ReceiptText } from "lucide-react";
-import { formatINR } from "../lib/money";
+import { formatINR, getOrderLineBasePaise } from "../lib/money";
+
+export interface BillTaxBreakdownItem {
+  id?: string | null;
+  menuItemId: string;
+  name: string;
+  quantity: number;
+  unitPricePaise: number;
+  lineTotalPaise: number;
+}
 
 export interface BillTaxBreakdownCardProps {
   subtotalPaise: number;
@@ -7,12 +16,14 @@ export interface BillTaxBreakdownCardProps {
   sgstPaise: number;
   taxPaise: number;
   totalPaise: number;
+  items?: BillTaxBreakdownItem[];
+  orderNumber?: string;
   expanded: boolean;
   onToggle: () => void;
 }
 
 /**
- * Reusable collapsible Bill & Tax Breakdown card matching Stitch Verdant Home specs.
+ * Reusable collapsible Bill & Tax Breakdown card with clear itemized prices and non-duplicated GST rows.
  */
 export function BillTaxBreakdownCard({
   subtotalPaise,
@@ -20,9 +31,13 @@ export function BillTaxBreakdownCard({
   sgstPaise,
   taxPaise,
   totalPaise,
+  items = [],
+  orderNumber,
   expanded,
   onToggle,
 }: BillTaxBreakdownCardProps) {
+  const otherTaxPaise = Math.max(0, taxPaise - cgstPaise - sgstPaise);
+
   return (
     <section
       aria-label="Tax breakdown"
@@ -34,9 +49,9 @@ export function BillTaxBreakdownCard({
         className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
         aria-expanded={expanded}
       >
-        <div className="flex items-center gap-1.5">
-          <ReceiptText className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
-          <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <ReceiptText className="h-4 w-4 shrink-0 text-[var(--urqr-primary)]" aria-hidden="true" />
+          <h2 className="truncate font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
             Bill &amp; Tax Breakdown
           </h2>
         </div>
@@ -49,31 +64,56 @@ export function BillTaxBreakdownCard({
       </button>
 
       {expanded ? (
-        <div className="flex flex-col gap-2 text-[14px] leading-[20px]">
+        <div className="flex flex-col gap-2 text-[13px] leading-[20px]">
+          {items.length > 0 ? (
+            <div className="flex flex-col gap-1 border-b border-dashed border-[var(--urqr-border)] pb-2">
+              {orderNumber ? (
+                <span className="font-[var(--urqr-font-mono)] text-[11px] font-medium text-[var(--urqr-text-muted)]">
+                  Order #{orderNumber}
+                </span>
+              ) : null}
+              {items.map((item, idx) => (
+                <div
+                  key={item.id ?? `${item.menuItemId}-${idx}`}
+                  className="flex items-center justify-between gap-2 text-[12px]"
+                >
+                  <span className="min-w-0 truncate text-[var(--urqr-text)]">
+                    {item.quantity}× {item.name}
+                  </span>
+                  <span className="shrink-0 font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                    {formatINR(getOrderLineBasePaise(item))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
           <div className="flex items-center justify-between gap-2">
             <span className="text-[var(--urqr-text-muted)]">Item Subtotal</span>
-            <span className="font-[var(--urqr-font-mono)] text-[13px] font-medium leading-[20px] tabular-nums text-[var(--urqr-text)]">
+            <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
               {formatINR(subtotalPaise)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[var(--urqr-text-muted)]">CGST (2.5%)</span>
-            <span className="font-[var(--urqr-font-mono)] text-[13px] font-medium leading-[20px] tabular-nums text-[var(--urqr-text)]">
+            <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
               {formatINR(cgstPaise)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-[var(--urqr-text-muted)]">SGST (2.5%)</span>
-            <span className="font-[var(--urqr-font-mono)] text-[13px] font-medium leading-[20px] tabular-nums text-[var(--urqr-text)]">
+            <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
               {formatINR(sgstPaise)}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-2 font-medium">
-            <span className="text-[var(--urqr-text)]">GST (5%)</span>
-            <span className="font-[var(--urqr-font-mono)] text-[13px] font-medium leading-[20px] tabular-nums text-[var(--urqr-text)]">
-              {formatINR(taxPaise)}
-            </span>
-          </div>
+          {otherTaxPaise > 0 ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--urqr-text-muted)]">Other Tax / VAT</span>
+              <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                {formatINR(otherTaxPaise)}
+              </span>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

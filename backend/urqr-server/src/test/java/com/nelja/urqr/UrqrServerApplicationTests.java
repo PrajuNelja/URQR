@@ -78,7 +78,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Boots the real application against disposable PostgreSQL and Redis services. */
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Testcontainers(disabledWithoutDocker = true)
@@ -136,6 +136,9 @@ class UrqrServerApplicationTests {
 
     @Value("${app.platform-admin.username}")
     private String platformAdminUsername;
+
+    @Value("${local.server.port}")
+    private int localServerPort;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -217,6 +220,72 @@ class UrqrServerApplicationTests {
                 }
             });
         });
+    }
+
+    @Test
+    void performanceCriticalHttpEndpointsStayUnderTwoHundredMillisecondP95AtScale() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        String fixturePrefix = "P10" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        seedP10EndpointPerformanceFixture(fixturePrefix, hotelId);
+
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+
+        String managerUsername = "p10-manager-" + fixturePrefix.toLowerCase(Locale.ROOT) + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String managerToken = loginStaff(managerUsername, managerPassword);
+
+        MvcResult firstKitchenPage = mockMvc.perform(get("/api/v1/kitchen/orders")
+                        .param("station", "GRILL").param("page", "0").param("size", "500")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk()).andReturn();
+        MvcResult secondKitchenPage = mockMvc.perform(get("/api/v1/kitchen/orders")
+                        .param("station", "GRILL").param("page", "1").param("size", "500")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals(500, objectMapper.readTree(firstKitchenPage.getResponse().getContentAsString()).size());
+        assertEquals(500, objectMapper.readTree(secondKitchenPage.getResponse().getContentAsString()).size());
+        assertTrue(!objectMapper.readTree(firstKitchenPage.getResponse().getContentAsString()).get(0)
+                        .path("id").asText()
+                        .equals(objectMapper.readTree(secondKitchenPage.getResponse().getContentAsString()).get(0)
+                                .path("id").asText()),
+                "Adjacent kitchen pages must contain different first tickets");
+        MvcResult legacyKitchenQueue = mockMvc.perform(get("/api/v1/kitchen/orders")
+                        .param("station", "ALL")
+                        .header("Authorization", "Bearer " + managerToken))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals(6000, objectMapper.readTree(legacyKitchenQueue.getResponse().getContentAsString()).size(),
+                "Requests without page/size must keep returning the complete active queue");
+
+        double auditP95Millis = httpEndpointP95Millis(
+                "/api/v1/audit-records?page=0&size=50&action=ORDER_CREATED&entityType=Order", managerToken);
+        System.out.printf(Locale.ROOT, "[P10 HTTP ENDPOINT P95] audit-records=%.3f ms%n", auditP95Millis);
+        double kitchenP95Millis = httpEndpointP95Millis(
+                "/api/v1/kitchen/orders?station=GRILL", managerToken);
+        System.out.printf(Locale.ROOT, "[P10 HTTP ENDPOINT P95] kitchen-orders=%.3f ms%n", kitchenP95Millis);
+        double platformHotelsP95Millis = httpEndpointP95Millis(
+                "/api/v1/platform/hotels?page=0&size=20", platformToken);
+        System.out.printf(Locale.ROOT, "[P10 HTTP ENDPOINT P95] platform-hotels=%.3f ms%n", platformHotelsP95Millis);
+
+        assertTrue(auditP95Millis < 200,
+                "Audit-records HTTP endpoint p95 was " + auditP95Millis + " ms");
+        assertTrue(kitchenP95Millis < 200,
+                "Kitchen-orders HTTP endpoint p95 was " + kitchenP95Millis + " ms");
+        assertTrue(platformHotelsP95Millis < 200,
+                "Platform-hotels HTTP endpoint p95 was " + platformHotelsP95Millis + " ms");
     }
 
     @Test
@@ -1340,6 +1409,117 @@ class UrqrServerApplicationTests {
         return userId;
     }
 
+    private double httpEndpointP95Millis(String path, String accessToken) throws Exception {
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .build();
+        List<Long> samplesNanos = new ArrayList<>();
+        for (int sample = 0; sample < 33; sample++) {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create("http://127.0.0.1:" + localServerPort + path))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Authorization", "Bearer " + accessToken)
+                    .header("Accept-Encoding", "gzip")
+                    .GET()
+                    .build();
+            long started = System.nanoTime();
+            HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+            long elapsed = System.nanoTime() - started;
+            assertEquals(200, response.statusCode(), "Endpoint failed: " + path);
+            assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("application/json"),
+                    "Endpoint did not return JSON: " + path);
+            if (path.contains("/api/v1/kitchen/orders")) {
+                assertEquals("gzip", response.headers().firstValue("Content-Encoding").orElse(""),
+                        "Kitchen responses should use negotiated gzip compression");
+            }
+            if (sample >= 3) samplesNanos.add(elapsed);
+        }
+        samplesNanos.sort(Long::compareTo);
+        int p95Index = (int) Math.ceil(samplesNanos.size() * 0.95) - 1;
+        return samplesNanos.get(p95Index) / 1_000_000.0;
+    }
+
+    private static void seedP10EndpointPerformanceFixture(String prefix, String hotelId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                Statement statement = owner.createStatement()) {
+            try (PreparedStatement hotels = owner.prepareStatement("""
+                    INSERT INTO hotel(id,name,currency_code,timezone,day_cutoff,status,created_at)
+                    SELECT ? || '_H' || lpad(n::text, 5, '0'), 'P10 Performance Hotel ' || n,
+                           'INR','Asia/Kolkata','00:00','ACTIVE',now() - n * interval '1 second'
+                      FROM generate_series(1, 10000) AS n
+                    ON CONFLICT (id) DO NOTHING
+                    """)) {
+                hotels.setString(1, prefix);
+                hotels.executeUpdate();
+            }
+            try (PreparedStatement audit = owner.prepareStatement("""
+                    INSERT INTO audit_record(id,hotel_id,action,entity,entity_id,created_at)
+                    SELECT md5(? || '-audit-' || n), ?, 'ORDER_CREATED', 'Order', n::text,
+                           now() - (n % 1000) * interval '1 second'
+                      FROM generate_series(1, 50000) AS n
+                    """)) {
+                audit.setString(1, prefix);
+                audit.setString(2, hotelId);
+                audit.executeUpdate();
+            }
+            try (PreparedStatement category = owner.prepareStatement("""
+                    INSERT INTO menu_category(id,hotel_id,name,active)
+                    VALUES (md5(? || '-category'), ?, 'P10 Performance Category', true)
+                    """)) {
+                category.setString(1, prefix);
+                category.setString(2, hotelId);
+                category.executeUpdate();
+            }
+            try (PreparedStatement item = owner.prepareStatement("""
+                    INSERT INTO menu_item(id,hotel_id,category_id,name,price,available,active,kitchen_station)
+                    SELECT md5(? || '-menu-item-' || n::text), ?, md5(? || '-category'),
+                           'P10 Performance Item ' || n,100,true,true,
+                           CASE n WHEN 1 THEN 'GRILL' WHEN 2 THEN 'BEVERAGES'
+                                  WHEN 3 THEN 'DESSERTS' ELSE 'HOT_KITCHEN' END
+                      FROM generate_series(1,4) AS n
+                    """)) {
+                item.setString(1, prefix);
+                item.setString(2, hotelId);
+                item.setString(3, prefix);
+                item.executeUpdate();
+            }
+            try (PreparedStatement orders = owner.prepareStatement("""
+                    INSERT INTO pos_order(id,hotel_id,order_number,status,payment_status,subtotal,
+                                           discount_total,tax_total,grand_total,created_by,created_at,updated_at,
+                                           kitchen_status)
+                    SELECT md5(? || '-order-' || n), ?, ? || '-' || n,
+                           'OPEN','UNPAID',100,0,0,100,NULL,now() - n * interval '1 second',now(),
+                           CASE WHEN n % 2 = 0 THEN 'QUEUED' ELSE 'SERVED' END
+                      FROM generate_series(1, 12000) AS n
+                    """)) {
+                orders.setString(1, prefix);
+                orders.setString(2, hotelId);
+                orders.setString(3, prefix);
+                orders.executeUpdate();
+            }
+            try (PreparedStatement lines = owner.prepareStatement("""
+                    INSERT INTO order_item(id,hotel_id,order_id,menu_item_id,name_snapshot,
+                                           price_snapshot,quantity,line_total)
+                    SELECT md5(? || '-line-' || n), ?, md5(? || '-order-' || n),
+                           md5(? || '-menu-item-' || (((n % 8) / 2) + 1)::text),
+                           'P10 Performance Item',100,1,100
+                      FROM generate_series(1, 12000) AS n
+                    """)) {
+                lines.setString(1, prefix);
+                lines.setString(2, hotelId);
+                lines.setString(3, prefix);
+                lines.setString(4, prefix);
+                lines.executeUpdate();
+            }
+            statement.execute("ANALYZE hotel");
+            statement.execute("ANALYZE audit_record");
+            statement.execute("ANALYZE menu_item");
+            statement.execute("ANALYZE pos_order");
+            statement.execute("ANALYZE order_item");
+        }
+    }
+
     private static final java.util.concurrent.atomic.AtomicInteger TEST_ROLE_SEQ = new java.util.concurrent.atomic.AtomicInteger(1);
 
     private static void insertHotelWithStaffRoles(String hotelId) throws Exception {
@@ -1569,7 +1749,7 @@ class UrqrServerApplicationTests {
                     """);
                  PreparedStatement payStmt = owner.prepareStatement("""
                     INSERT INTO payment(id,hotel_id,order_id,method,amount,reference_no,refund_status,created_at)
-                     VALUES (?,?,?,?,?,'BENCH','NONE',now())
+                     VALUES (?,?,?,?,?,?,'NONE',now())
                     """)) {
                 for (int i = 1; i <= 1000; i++) {
                     boolean cancelled = i > 950;
@@ -1590,6 +1770,7 @@ class UrqrServerApplicationTests {
                         payStmt.setString(4, methods[i % 3]);
                         payStmt.setBigDecimal(5, partial
                                 ? new java.math.BigDecimal("50.00") : new java.math.BigDecimal("105.00"));
+                        payStmt.setString(6, "BENCH-" + i);
                         payStmt.addBatch();
                     }
                 }

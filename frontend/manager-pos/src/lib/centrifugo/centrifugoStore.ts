@@ -8,6 +8,7 @@ export interface OrderCreatedEvent {
   totalAmount: number;
   createdAt?: string;
   status?: string;
+  kitchenStatus?: string;
   eventType?: string;
   paymentMethod?: string;
   reason?: string;
@@ -46,7 +47,10 @@ export const useCentrifugoStore = create<CentrifugoState>((set) => ({
       orders: [order, ...state.orders].slice(0, MAX_STORED_ORDERS),
       lastOrder: order,
       lastOrderPaid:
-        order.eventType === "order.paid" ? order : state.lastOrderPaid,
+        order.eventType === "order.paid" ||
+        order.eventType === "payment.recorded"
+          ? order
+          : state.lastOrderPaid,
       lastOrderStatusChange:
         order.eventType === "order.status_changed"
           ? order

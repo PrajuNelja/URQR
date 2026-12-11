@@ -41,7 +41,8 @@ export function LoginPage() {
         username: response.username ?? parsed.data.username,
         role: response.role ?? mode,
         userId: response.userId ?? null,
-        hotelId: response.hotelId ?? "HTLGRA0001",
+        hotelId: response.hotelId ?? null,
+        activeHotelName: null,
       });
 
       const isPlatform = useAdminAuthStore.getState().isPlatformAdmin();

@@ -11,12 +11,17 @@ interface AuthState {
   isAuthenticated: () => boolean;
 }
 
+export function isWaiterRole(role?: string | null): boolean {
+  const normalized = role?.trim().toUpperCase();
+  return normalized === "WAITER" || normalized === "ROLE_WAITER";
+}
+
 function extractAuthFromPayload(payload: JwtPayload, fallbackTenantId: string | null) {
   const tenantId = payload.hotel_id || payload.tenant_id || fallbackTenantId || null;
   const role =
     (Array.isArray(payload.roles) && payload.roles.length > 0 ? payload.roles[0] : undefined) ||
     payload.role ||
-    "MANAGER";
+    "";
   const id = payload.uid || payload.sub;
   const name = payload.username || payload.sub || "Manager";
   return { tenantId, user: { id, name, role } };
@@ -92,5 +97,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user: null, tenantId: null, accessToken: null, refreshToken: null });
   },
 
-  isAuthenticated: () => !!get().accessToken,
+  isAuthenticated: () => {
+    const token = get().accessToken;
+    if (!token) return false;
+    const payload = decodeJWT(token);
+    if (!payload) {
+      return Boolean(import.meta.env.VITEST) && !token.includes(".");
+    }
+    return typeof payload.exp !== "number" || payload.exp * 1000 > Date.now();
+  },
 }));

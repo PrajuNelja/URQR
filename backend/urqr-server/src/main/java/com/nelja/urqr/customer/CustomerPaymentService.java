@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -86,12 +87,16 @@ public class CustomerPaymentService {
 
         String digest = sha256(hotelId + "\u0000" + orderId + "\u0000" + idempotencyKey);
         String idempotencyRedisKey = IDEMPOTENCY_KEY_PREFIX + digest;
+        if ("CANCELLED".equals(order.status())) throw conflict("Cancelled orders cannot be paid");
         PaymentIntentRecord cached = readIntent(idempotencyRedisKey);
         if (cached != null) {
+            if (!"CAPTURED".equals(cached.status())
+                    && (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus()))) {
+                throw conflict("Payment intents are available only for unpaid open orders");
+            }
             return existingIntent(cached, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
         }
 
-        if ("CANCELLED".equals(order.status())) throw conflict("Cancelled orders cannot be paid");
         if (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())) {
             throw conflict("Payment intents are available only for unpaid open orders");
         }

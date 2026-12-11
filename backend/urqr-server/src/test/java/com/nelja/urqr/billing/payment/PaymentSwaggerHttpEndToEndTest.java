@@ -232,8 +232,9 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals(315.00, dailySales.path("totalPayments").asDouble(), 0.001);
 
         String tableCode = "QR" + suffix.replace("-", "");
-        postJson(base, "/api/v1/tables", managerToken,
+        JsonNode createdTable = postJson(base, "/api/v1/tables", managerToken,
                 Map.of("tableCode", tableCode, "label", "Task 4 QR Table"), 201);
+        String qrToken = extractQrToken(createdTable.path("qrUrl").asText());
         JsonNode cookRole = postJson(base, "/api/v1/roles", managerToken, Map.of("name", "COOK"), 200);
         String cookUsername = "payment-e2e-cook-" + suffix + "@example.test";
         String cookPassword = "CookPassword#2026";
@@ -243,7 +244,7 @@ class PaymentSwaggerHttpEndToEndTest {
         String cookToken = postJson(base, "/api/v1/auth/login", null,
                 Map.of("username", cookUsername, "password", cookPassword), 200).path("accessToken").asText();
 
-        String qrOrdersPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/orders";
+        String qrOrdersPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/orders?qr_token=" + qrToken;
         JsonNode qrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "Task 4 Guest",
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1,
@@ -330,9 +331,10 @@ class PaymentSwaggerHttpEndToEndTest {
                 "sgstRate", new BigDecimal("2.50"),
                 "vatRate", BigDecimal.ZERO), 200).path("id").asText();
         String tableCode = "FB" + suffix.replace("-", "");
-        postJson(base, "/api/v1/tables", managerToken,
+        JsonNode fbTable = postJson(base, "/api/v1/tables", managerToken,
                 Map.of("tableCode", tableCode, "label", "Payment Feedback Table"), 201);
-        String qrOrdersPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/orders";
+        String fbQrToken = extractQrToken(fbTable.path("qrUrl").asText());
+        String qrOrdersPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/orders?qr_token=" + fbQrToken;
 
         JsonNode upiQrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "UPI Guest",
@@ -555,7 +557,7 @@ class PaymentSwaggerHttpEndToEndTest {
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
         if (token != null) request.header("Authorization", "Bearer " + token);
         if ("/api/v1/orders".equals(path)
-                || path.startsWith("/api/v1/public/h/") && path.endsWith("/orders")) {
+                || path.startsWith("/api/v1/public/h/") && path.contains("/orders")) {
             request.header("Idempotency-Key", "payment-swagger-e2e-" + UUID.randomUUID());
         }
         HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -631,6 +633,12 @@ class PaymentSwaggerHttpEndToEndTest {
                 }
             }
         }
+    }
+
+    private static String extractQrToken(String qrUrl) {
+        int idx = qrUrl.indexOf("qr_token=");
+        assertTrue(idx >= 0, "qrUrl should include qr_token query parameter: " + qrUrl);
+        return qrUrl.substring(idx + "qr_token=".length());
     }
 
     private static String encode(byte[] key) {

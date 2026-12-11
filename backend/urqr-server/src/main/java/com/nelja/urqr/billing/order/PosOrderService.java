@@ -233,7 +233,11 @@ public class PosOrderService {
         if (recordedTotal.compareTo(persistedTotal) != 0) {
             throw conflict("Payment rows do not match the recorded order payment total");
         }
-        if (orderPayments.stream().anyMatch(payment -> payment.getRefundStatus() != RefundStatus.NONE)) {
+        boolean alreadyGatewayRefunded = orderPayments.stream()
+                .allMatch(payment -> payment.getRefundStatus() == RefundStatus.REFUNDED);
+        if (orderPayments.stream().anyMatch(payment -> payment.getRefundStatus() != RefundStatus.NONE)
+                && !(alreadyGatewayRefunded && order.getStatus() == OrderStatus.COMPLETED
+                && order.getRefundStatus() == RefundStatus.REFUNDED)) {
             throw conflict("An order with previously refunded payment rows cannot be cancelled again");
         }
 
@@ -245,7 +249,18 @@ public class PosOrderService {
                 throw bad("Refund confirmation is not valid when no payment was recorded");
             }
             order.cancel(reason);
+        } else if (alreadyGatewayRefunded) {
+            Instant refundedAt = order.getRefundConfirmedAt() != null ? order.getRefundConfirmedAt() : Instant.now();
+            order.cancel(reason, recordedTotal, userId, refundedAt);
         } else {
+            boolean hasGatewayCapture = "QR_CUSTOMER".equals(order.getOrderSource())
+                    && orderPayments.stream().anyMatch(payment -> payment.getMethod() != PaymentMethod.CASH
+                            && payment.getReferenceNo() != null
+                            && (payment.getReferenceNo().startsWith("pay_")
+                            || payment.getReferenceNo().startsWith("dev_pay_")));
+            if (hasGatewayCapture) {
+                throw conflict("Online gateway-captured payments must be refunded through the payment gateway before cancelling the order");
+            }
             boolean partialPayment = order.getStatus() == OrderStatus.OPEN
                     && order.getPaymentStatus() == PaymentStatus.PARTIAL
                     && recordedTotal.signum() > 0
@@ -302,7 +317,13 @@ public class PosOrderService {
         if (amount.compareTo(outstanding) > 0) {
             throw bad("Payment exceeds the outstanding order balance of " + outstanding.toPlainString());
         }
-        Payment payment = payments.save(new Payment(ids.nextPaymentId(hotelId, method), hotelId, orderId, method, amount, reference));
+        String normalizedRef = normalizeAndCheckReference(hotelId, reference);
+        Payment payment;
+        try {
+            payment = payments.save(new Payment(ids.nextPaymentId(hotelId, method), hotelId, orderId, method, amount, normalizedRef));
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw conflict("Payment reference number already recorded");
+        }
         BigDecimal total = paid.add(amount);
         if (total.compareTo(order.getGrandTotal()) == 0) {
             order.setPaymentStatus(PaymentStatus.PAID);
@@ -404,8 +425,14 @@ public class PosOrderService {
             money(input.amount(), "Payment amount");
             paid = paid.add(input.amount());
             if (paid.compareTo(order.getGrandTotal()) > 0) throw bad("Payments exceed the order total");
-            Payment saved = payments.save(new Payment(ids.nextPaymentId(hotelId, input.method()), hotelId, order.getId(),
-                    input.method(), input.amount(), input.reference()));
+            String normalizedRef = normalizeAndCheckReference(hotelId, input.reference());
+            Payment saved;
+            try {
+                saved = payments.save(new Payment(ids.nextPaymentId(hotelId, input.method()), hotelId, order.getId(),
+                        input.method(), input.amount(), normalizedRef));
+            } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+                throw conflict("Payment reference number already recorded");
+            }
             audit.record(hotelId, userId, "PAYMENT_RECORDED", "Payment", saved.getId().toString(), null,
                     input.method() + " " + input.amount().toPlainString());
         }
@@ -547,6 +574,15 @@ public class PosOrderService {
         }
     }
 
+    private String normalizeAndCheckReference(String hotelId, String reference) {
+        if (reference == null || reference.isBlank()) return null;
+        String trimmed = reference.trim();
+        if (payments.existsByHotelIdAndReferenceNo(hotelId, trimmed)) {
+            throw conflict("Payment reference number already recorded");
+        }
+        return trimmed;
+    }
+
     private OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer,
             String paymentMethod) {
         String tableCode = order.getTableCode();
@@ -557,6 +593,9 @@ public class PosOrderService {
                     """, (rs, rowNum) -> rs.getString("table_code"), order.getHotelId(), order.getTableId());
             if (!tableCodes.isEmpty()) tableCode = tableCodes.getFirst();
         }
+        BigDecimal rawPaid = payments.sumAmount(order.getHotelId(), order.getId());
+        BigDecimal paidAmount = rawPaid != null ? rawPaid : BigDecimal.ZERO.setScale(2);
+        BigDecimal balanceDue = order.getGrandTotal().subtract(paidAmount).max(BigDecimal.ZERO.setScale(2));
         return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPaymentStatus(),
                 paymentMethod,
                 order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(), order.getGrandTotal(),
@@ -566,7 +605,8 @@ public class PosOrderService {
                         item.getPriceSnapshot(), item.getQuantity(), item.getDiscountAmount(), item.getTaxCgst(),
                         item.getTaxSgst(), item.getTaxVat(), item.getLineTotal())).toList(), openCashDrawer,
                 order.getRefundStatus(), order.getRefundedAmount(), order.getTableId(), tableCode,
-                order.getOrderSource(), order.getKitchenStatus(), order.getCustomerName(), order.getCustomerPhone());
+                order.getOrderSource(), order.getKitchenStatus(), order.getCustomerName(), order.getCustomerPhone(),
+                paidAmount, balanceDue);
     }
 
     private static ResponseStatusException missing(String message) {
@@ -591,7 +631,19 @@ public class PosOrderService {
             String createdBy, String cancelReason, Instant cancelledAt, Instant createdAt, Instant updatedAt, UUID eventId,
             List<LineView> items, boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount,
             String tableId, String tableCode, String orderSource, String kitchenStatus,
-            String customerName, String customerPhone) {
+            String customerName, String customerPhone, BigDecimal paidAmount, BigDecimal balanceDue) {
+        public OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
+                String paymentMethod, BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal,
+                BigDecimal grandTotal, String createdBy, String cancelReason, Instant cancelledAt,
+                Instant createdAt, Instant updatedAt, UUID eventId, List<LineView> items,
+                boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount,
+                String tableId, String tableCode, String orderSource, String kitchenStatus,
+                String customerName, String customerPhone) {
+            this(id, orderNumber, status, paymentStatus, paymentMethod, subtotal, discountTotal, taxTotal,
+                    grandTotal, createdBy, cancelReason, cancelledAt, createdAt, updatedAt, eventId, items,
+                    openCashDrawer, refundStatus, refundedAmount, tableId, tableCode, orderSource, kitchenStatus,
+                    customerName, customerPhone, BigDecimal.ZERO.setScale(2), grandTotal);
+        }
         public OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
                 String paymentMethod, BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal,
                 BigDecimal grandTotal, String createdBy, String cancelReason, Instant cancelledAt,
@@ -599,7 +651,8 @@ public class PosOrderService {
                 boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount) {
             this(id, orderNumber, status, paymentStatus, paymentMethod, subtotal, discountTotal, taxTotal,
                     grandTotal, createdBy, cancelReason, cancelledAt, createdAt, updatedAt, eventId, items,
-                    openCashDrawer, refundStatus, refundedAmount, null, null, "POS", "QUEUED", null, null);
+                    openCashDrawer, refundStatus, refundedAmount, null, null, "POS", "QUEUED", null, null,
+                    BigDecimal.ZERO.setScale(2), grandTotal);
         }
     }
     public record PaymentView(String id, String orderId, PaymentMethod method, BigDecimal amount,

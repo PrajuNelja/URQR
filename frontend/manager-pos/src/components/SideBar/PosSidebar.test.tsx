@@ -114,5 +114,48 @@ describe("PosSidebar manager identity badge", () => {
     expect(screen.getByRole("link", { name: /^Dashboard$/i }).getAttribute("href")).toBe("/pos/dashboard");
     expect(screen.getByRole("link", { name: /^Menu$/i }).getAttribute("href")).toBe("/pos/menu");
     expect(screen.getByRole("link", { name: /^Kitchen$/i }).getAttribute("href")).toBe("/kitchen");
+    expect(screen.getByRole("link", { name: /^Tables$/i }).getAttribute("href")).toBe("/pos/tables");
+    expect(screen.getByRole("link", { name: /^Waiter Floor$/i }).getAttribute("href")).toBe("/waiter");
+  });
+
+  it("shows Tables for CASHIER and Waiter Floor only for MANAGER", () => {
+    useAuthStore.setState({
+      user: { id: "u-cashier-1", name: "Cashier", role: "ROLE_CASHIER" },
+      tenantId: "hotel-uuid-1",
+      accessToken: "mock.cashier.token",
+    });
+
+    const { rerender } = renderSidebar();
+    expect(screen.getByRole("link", { name: /^Tables$/i }).getAttribute("href")).toBe("/pos/tables");
+    expect(screen.queryByRole("link", { name: /^Waiter Floor$/i })).toBeNull();
+
+    useAuthStore.setState({
+      user: { id: "u-mgr-1", name: "Manager", role: "ROLE_MANAGER" },
+      tenantId: "hotel-uuid-1",
+      accessToken: "mock.manager.token",
+    });
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PosSidebar />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("link", { name: /^Waiter Floor$/i })).toBeDefined();
+  });
+
+  it("keeps waiter navigation limited to the waiter shell and logout", () => {
+    useAuthStore.setState({
+      user: { id: "u-waiter-1", name: "Waiter", role: "ROLE_WAITER" },
+      tenantId: "hotel-uuid-1",
+      accessToken: "mock.waiter.token",
+    });
+
+    renderSidebar();
+
+    expect(screen.queryByRole("link", { name: /^Billing$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Dashboard$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Menu$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Tables$/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Kitchen$/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Logout$/i })).toBeDefined();
   });
 });

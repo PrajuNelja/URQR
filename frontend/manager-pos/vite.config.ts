@@ -119,25 +119,13 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern: /\/api\/v1\/menu\/items(?:\/all)?(?:\?.*)?$/i,
-            handler: 'NetworkFirst',
+            handler: 'NetworkOnly',
             method: 'GET',
-            options: {
-              cacheName: 'api-menu-items',
-              networkTimeoutSeconds: 4,
-              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 },
-              cacheableResponse: { statuses: [200] }
-            }
           },
           {
             urlPattern: /\/api\/v1\/reports\/daily-sales(?:\?.*)?$/i,
-            handler: 'NetworkFirst',
+            handler: 'NetworkOnly',
             method: 'GET',
-            options: {
-              cacheName: 'api-daily-sales',
-              networkTimeoutSeconds: 4,
-              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 },
-              cacheableResponse: { statuses: [200] }
-            }
           },
           ...(['POST', 'PUT', 'PATCH', 'DELETE'] as const).map((method) => ({
             urlPattern: /\/api\/v1\/.*/i,
