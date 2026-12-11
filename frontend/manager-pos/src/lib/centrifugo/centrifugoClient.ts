@@ -471,12 +471,17 @@ export class CentrifugoClientManager {
 
     const { raw, payload, eventType } = envelope;
     const rawLower = eventType?.toLowerCase();
-    const normalizedType =
-      rawLower === "order_paid"
-        ? "order.paid"
-        : rawLower === "payment_recorded"
-          ? "payment.recorded"
-          : rawLower;
+    const normalizedTypeAliases: Record<string, string> = {
+      order_paid: "order.paid",
+      payment_recorded: "payment.recorded",
+      order_created: "order.created",
+      order_status_changed: "order.status_changed",
+      kitchen_status_changed: "kitchen.status_changed",
+      order_kitchen_status_changed: "order.kitchen_status_changed",
+    };
+    const normalizedType = rawLower
+      ? normalizedTypeAliases[rawLower] ?? rawLower
+      : undefined;
     const isPaymentSettlement =
       normalizedType === "order.paid" || normalizedType === "payment.recorded";
 
@@ -525,6 +530,10 @@ export class CentrifugoClientManager {
         : isPaymentSettlement
           ? "PAID"
           : "CREATED";
+    const rawKitchenStatus =
+      payload.kitchenStatus ?? payload.kitchen_status ?? raw.kitchenStatus ?? raw.kitchen_status;
+    const kitchenStatus =
+      typeof rawKitchenStatus === "string" ? rawKitchenStatus : undefined;
 
     const paymentMethodRaw = payload.paymentMethod ?? payload.method;
     const paymentMethod =
@@ -539,6 +548,7 @@ export class CentrifugoClientManager {
       totalAmount,
       createdAt,
       status,
+      ...(kitchenStatus ? { kitchenStatus } : {}),
       ...(normalizedType ? { eventType: normalizedType } : {}),
       ...(paymentMethod ? { paymentMethod } : {}),
       ...(reason ? { reason } : {}),

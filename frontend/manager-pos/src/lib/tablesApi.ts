@@ -14,6 +14,16 @@ export const DiningTableSchema = z.object({
 
 export type DiningTable = z.infer<typeof DiningTableSchema>;
 
+export interface LiveDiningTable {
+  id: string;
+  tableCode: string;
+  label: string;
+  status?: string;
+  orderNumber?: string;
+  orderStatus?: string;
+  kitchenStatus?: string;
+}
+
 export const DiningTableListSchema = z.array(DiningTableSchema);
 
 export const CreateDiningTableRequestSchema = z.object({
@@ -47,6 +57,69 @@ export type UpdateTableStatusRequest = z.infer<
 export async function getTables(signal?: AbortSignal): Promise<DiningTable[]> {
   const response = await apiClient.get<unknown>("/tables", { signal });
   return DiningTableListSchema.parse(response.data);
+}
+
+function optionalRecordString(
+  record: Record<string, unknown>,
+  ...keys: string[]
+): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return undefined;
+}
+
+export function parseLiveDiningTables(data: unknown): LiveDiningTable[] {
+  const root =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : null;
+  const rows = Array.isArray(data)
+    ? data
+    : Array.isArray(root?.tables)
+      ? root.tables
+      : Array.isArray(root?.content)
+        ? root.content
+        : null;
+  if (!rows) throw new Error("Invalid live tables response");
+
+  return rows.flatMap((value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+    const record = value as Record<string, unknown>;
+    const tableCode = optionalRecordString(record, "tableCode", "code", "tableNumber");
+    const id = optionalRecordString(record, "tableId", "id") ?? tableCode;
+    if (!id || !tableCode) return [];
+
+    return [
+      {
+        id,
+        tableCode,
+        label:
+          optionalRecordString(record, "label", "tableLabel", "name") ?? tableCode,
+        status: optionalRecordString(
+          record,
+          "tableStatus",
+          "occupancyStatus",
+          "status",
+        ),
+        orderNumber: optionalRecordString(
+          record,
+          "orderNumber",
+          "activeOrderNumber",
+        ),
+        orderStatus: optionalRecordString(record, "orderStatus"),
+        kitchenStatus: optionalRecordString(record, "kitchenStatus"),
+      },
+    ];
+  });
+}
+
+/** Fetches the tenant-scoped live floor snapshot expected by the waiter tracker. */
+export async function getLiveTables(signal?: AbortSignal): Promise<LiveDiningTable[]> {
+  const response = await apiClient.get<unknown>("/tables/live", { signal });
+  return parseLiveDiningTables(response.data);
 }
 
 /**
