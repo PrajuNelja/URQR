@@ -29,6 +29,7 @@ public class PublicRateLimitFilter extends OncePerRequestFilter {
     private static final String KEY_PREFIX = "urqr:request-limit:v1:";
     private static final String PUBLIC_PATH_PREFIX = "/api/v1/public/";
     private static final String LOGIN_PATH = "/api/v1/auth/login";
+    private static final String PLATFORM_LOGIN_PATH = "/api/v1/platform/auth/login";
     private static final Pattern NUMERIC_IP = Pattern.compile("[0-9a-fA-F:.]{1,64}");
     private static final DefaultRedisScript<Long> INCREMENT_WINDOW = new DefaultRedisScript<>(
             "local count = redis.call('INCR', KEYS[1]); "
@@ -68,16 +69,22 @@ public class PublicRateLimitFilter extends OncePerRequestFilter {
         }
         String path = path(request);
         return !(path.equals("/api/v1/public") || path.startsWith(PUBLIC_PATH_PREFIX)
-                || (LOGIN_PATH.equals(path) && "POST".equalsIgnoreCase(request.getMethod())));
+                || (isLoginPath(path) && "POST".equalsIgnoreCase(request.getMethod())));
+    }
+
+    private static boolean isLoginPath(String path) {
+        return LOGIN_PATH.equals(path) || PLATFORM_LOGIN_PATH.equals(path);
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = path(request);
-        boolean login = LOGIN_PATH.equals(path);
+        boolean login = isLoginPath(path);
         int limit = login ? loginLimit : publicLimit;
-        String dimension = login ? "login" : "public";
+        String dimension = PLATFORM_LOGIN_PATH.equals(path)
+                ? "platform_login"
+                : LOGIN_PATH.equals(path) ? "login" : "public";
         String redisKey = KEY_PREFIX + dimension + ":" + hash(clientIp(request));
 
         try {

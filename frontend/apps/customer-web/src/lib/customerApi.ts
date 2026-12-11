@@ -143,7 +143,7 @@ export function isMockApiEnabled(): boolean {
     return mockModeOverride;
   }
   const envFlag = import.meta.env.VITE_ENABLE_MOCKS;
-  if (envFlag === "true") {
+  if (envFlag === "true" && (import.meta.env.DEV || import.meta.env.VITEST)) {
     return true;
   }
   if (envFlag === "false") {

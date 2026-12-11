@@ -30,6 +30,7 @@ import (
 func main() {
 	logger := log.New(os.Stdout, "[urqr-bridge] ", log.LstdFlags|log.LUTC)
 
+	bindHost := getEnv("BRIDGE_BIND_HOST", "127.0.0.1")
 	httpPort := getEnv("BRIDGE_PORT", "9090")
 	wsPort := getEnv("WS_PORT", "9101")
 	printerHost := getEnv("PRINTER_HOST", "127.0.0.1")
@@ -40,8 +41,8 @@ func main() {
 	}
 
 	logger.Printf("URQR Bridge initializing...")
-	logger.Printf("HTTP Health/Ready server configured on :%s", httpPort)
-	logger.Printf("WebSocket Print Daemon configured on :%s", wsPort)
+	logger.Printf("HTTP Health/Ready server configured on %s:%s", bindHost, httpPort)
+	logger.Printf("WebSocket Print Daemon configured on %s:%s", bindHost, wsPort)
 	logger.Printf("Target Thermal Printer: %s:%d", printerHost, printerPort)
 
 	// 1. Initialize WebSocket Server
@@ -50,7 +51,7 @@ func main() {
 		logger.Printf("Failed to initialize durable print spool: %v", err)
 		os.Exit(1)
 	}
-	wsServer := ws.NewServerWithSpool(":"+wsPort, nil, logger, spool)
+	wsServer := ws.NewServerWithSpool(bindHost+":"+wsPort, nil, logger, spool)
 	if err := wsServer.Start(); err != nil {
 		logger.Printf("Failed to start WebSocket daemon: %v", err)
 		os.Exit(1)
@@ -75,7 +76,7 @@ func main() {
 	})
 
 	httpServer := &http.Server{
-		Addr:         ":" + httpPort,
+		Addr:         bindHost + ":" + httpPort,
 		Handler:      mux,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,

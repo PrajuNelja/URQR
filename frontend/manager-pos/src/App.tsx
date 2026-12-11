@@ -170,7 +170,10 @@ function AppContent() {
       
       <SessionTimeoutModal
         isOpen={isTimeoutOpen}
-        onClose={handleLogoutTeardown}
+        onClose={() => {
+          setIsTimeoutOpen(false);
+          isExpiringRef.current = false;
+        }}
         initialSeconds={60}
         onExtend={handleExtendSession}
         onLogout={handleLogoutTeardown}

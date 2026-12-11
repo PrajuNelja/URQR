@@ -93,7 +93,9 @@ public class CustomerPublicApiController {
                 order.items(), order.subtotalPaise(), order.taxPaise(), order.totalPaise(), order.createdAt(),
                 order.updatedAt(), order.hotelName(), order.tableCode(), order.tableLabel(),
                 payment == null ? null : payment.paymentStatus(), payment == null ? null : payment.paymentMethod(),
-                payment == null ? null : payment.receiptNumber(), payment == null ? null : payment.receiptCreatedAt());
+                payment == null ? null : payment.receiptNumber(), payment == null ? null : payment.receiptCreatedAt(),
+                order.cgstPaise(), order.sgstPaise(), order.vatPaise(), order.discountPaise(),
+                order.hotelGstin(), order.hotelAddress(), order.hotelPhone());
     }
 
     @PostMapping("/orders/{orderId}/payment-intent")
@@ -163,6 +165,17 @@ public class CustomerPublicApiController {
             List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
             long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
             String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
-            Instant receiptCreatedAt) { }
+            Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+            String hotelGstin, String hotelAddress, String hotelPhone) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
+                long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
+                String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
+                Instant receiptCreatedAt) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise, totalPaise,
+                    createdAt, updatedAt, hotelName, tableCode, tableLabel, paymentStatus, paymentMethod,
+                    receiptNumber, receiptCreatedAt, null, null, null, null, null, null, null);
+        }
+    }
 
 }

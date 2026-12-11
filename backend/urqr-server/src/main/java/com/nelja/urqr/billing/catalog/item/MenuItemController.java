@@ -127,7 +127,12 @@ public class MenuItemController {
         String hotel=tenant.hotelId(jwt); requireCategory(request.categoryId(),hotel); MenuItem item=find(id,hotel);
         String name = request.name().trim();
         ensureUniqueName(hotel, name, id);
-        String old=item.getName()+" "+item.getPrice(); item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
+        String old=item.getName()+" "+item.getPrice();
+        BigDecimal cgst = request.cgstRate() != null ? request.cgstRate() : item.getCgstRate();
+        BigDecimal sgst = request.sgstRate() != null ? request.sgstRate() : item.getSgstRate();
+        BigDecimal vat = request.vatRate() != null ? request.vatRate() : item.getVatRate();
+        BigDecimal discount = request.discountPercent() != null ? request.discountPercent() : item.getDiscountPercent();
+        item.update(request.categoryId(),name,request.price(),cgst,sgst,vat,discount);
         applyStation(item, request.kitchenStation());
         try {
             items.save(item);

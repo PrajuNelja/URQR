@@ -39,7 +39,6 @@ export function PaymentConfirmedPage({
   const hotelCode = useSessionStore((state) => state.hotelCode);
   const tableCode = useSessionStore((state) => state.tableCode);
   const storedHotelName = useSessionStore((state) => state.hotelName);
-  const selectedPaymentMethod = useSessionStore((state) => state.selectedPaymentMethod);
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
   const storedToken = useSessionStore((state) =>
     state.getTrackingTokenForOrder(orderId),
@@ -91,16 +90,8 @@ export function PaymentConfirmedPage({
     };
   }, [orderId, queryClient, trackingToken]);
 
-  const resolvedMode = (
-    order?.paymentMethod ||
-    order?.paymentMode ||
-    selectedPaymentMethod
-  ).toUpperCase();
-  const isCashPendingCounter =
-    resolvedMode === "CASH" &&
-    !isOrderSettledPaid(order) &&
-    !settledOrderIds.includes(orderId);
-  const isPaid = !isCashPendingCounter;
+  const isPaid =
+    isOrderSettledPaid(order) || settledOrderIds.includes(orderId);
 
   useEffect(() => {
     if (orderId && isOrderSettledPaid(order)) {

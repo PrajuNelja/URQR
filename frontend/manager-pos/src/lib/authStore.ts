@@ -16,7 +16,7 @@ function extractAuthFromPayload(payload: JwtPayload, fallbackTenantId: string | 
   const role =
     (Array.isArray(payload.roles) && payload.roles.length > 0 ? payload.roles[0] : undefined) ||
     payload.role ||
-    "MANAGER";
+    "";
   const id = payload.uid || payload.sub;
   const name = payload.username || payload.sub || "Manager";
   return { tenantId, user: { id, name, role } };
@@ -92,5 +92,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user: null, tenantId: null, accessToken: null, refreshToken: null });
   },
 
-  isAuthenticated: () => !!get().accessToken,
+  isAuthenticated: () => {
+    const token = get().accessToken;
+    if (!token) return false;
+    const payload = decodeJWT(token);
+    if (!payload) return false;
+    return typeof payload.exp !== "number" || payload.exp * 1000 > Date.now();
+  },
 }));

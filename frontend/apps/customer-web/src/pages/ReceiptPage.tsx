@@ -61,8 +61,8 @@ function buildReceiptText(params: {
     ),
     "----------------------------------------",
     `Subtotal   : ${formatINR(params.subtotalPaise)}`,
-    `CGST (2.5%): ${formatINR(params.cgstPaise)}`,
-    `SGST (2.5%): ${formatINR(params.sgstPaise)}`,
+    `CGST       : ${formatINR(params.cgstPaise)}`,
+    `SGST       : ${formatINR(params.sgstPaise)}`,
     ...(otherTaxPaise > 0 ? [`Other Tax  : ${formatINR(otherTaxPaise)}`] : []),
     `GRAND TOTAL: ${formatINR(params.totalPaise)}`,
     "----------------------------------------",
@@ -224,7 +224,16 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
   };
 
   const handleShareReceipt = async () => {
-    const shareUrl = typeof window !== "undefined" ? window.location.href : "";
+    const shareUrl = (() => {
+      if (typeof window === "undefined") return "";
+      try {
+        const parsed = new URL(window.location.href);
+        parsed.searchParams.delete("token");
+        return parsed.toString();
+      } catch {
+        return window.location.pathname;
+      }
+    })();
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({

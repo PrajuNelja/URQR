@@ -70,7 +70,8 @@ describe("Day 7 Afternoon Tasks 2 & 3: Navigation flow and responsive layout rea
 
   it("preserves auth state across navigation and clears it completely on confirmed logout", async () => {
     useAuthStore.setState({
-      accessToken: "active-session-jwt",
+      accessToken:
+        "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJtZ3ItMDEiLCJ0ZW5hbnRfaWQiOiJob3RlbC0wMSIsInJvbGUiOiJNQU5BR0VSIiwiZXhwIjoxOTAwMDAwMDAwfQ.sig",
       refreshToken: "active-refresh-jwt",
       tenantId: "hotel-01",
       user: { id: "mgr-01", name: "pos_manager_1", role: "MANAGER" },

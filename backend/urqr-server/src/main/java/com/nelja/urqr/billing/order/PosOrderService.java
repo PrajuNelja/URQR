@@ -206,7 +206,11 @@ public class PosOrderService {
         if (recordedTotal.compareTo(persistedTotal) != 0) {
             throw conflict("Payment rows do not match the recorded order payment total");
         }
-        if (orderPayments.stream().anyMatch(payment -> payment.getRefundStatus() != RefundStatus.NONE)) {
+        boolean alreadyGatewayRefunded = orderPayments.stream()
+                .allMatch(payment -> payment.getRefundStatus() == RefundStatus.REFUNDED);
+        if (orderPayments.stream().anyMatch(payment -> payment.getRefundStatus() != RefundStatus.NONE)
+                && !(alreadyGatewayRefunded && order.getStatus() == OrderStatus.COMPLETED
+                && order.getRefundStatus() == RefundStatus.REFUNDED)) {
             throw conflict("An order with previously refunded payment rows cannot be cancelled again");
         }
 
@@ -218,7 +222,18 @@ public class PosOrderService {
                 throw bad("Refund confirmation is not valid when no payment was recorded");
             }
             order.cancel(reason);
+        } else if (alreadyGatewayRefunded) {
+            Instant refundedAt = order.getRefundConfirmedAt() != null ? order.getRefundConfirmedAt() : Instant.now();
+            order.cancel(reason, recordedTotal, userId, refundedAt);
         } else {
+            boolean hasGatewayCapture = "QR_CUSTOMER".equals(order.getOrderSource())
+                    && orderPayments.stream().anyMatch(payment -> payment.getMethod() != PaymentMethod.CASH
+                            && payment.getReferenceNo() != null
+                            && (payment.getReferenceNo().startsWith("pay_")
+                            || payment.getReferenceNo().startsWith("dev_pay_")));
+            if (hasGatewayCapture) {
+                throw conflict("Online gateway-captured payments must be refunded through the payment gateway before cancelling the order");
+            }
             boolean partialPayment = order.getStatus() == OrderStatus.OPEN
                     && order.getPaymentStatus() == PaymentStatus.PARTIAL
                     && recordedTotal.signum() > 0

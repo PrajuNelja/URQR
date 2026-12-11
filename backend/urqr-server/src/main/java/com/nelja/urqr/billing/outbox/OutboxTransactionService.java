@@ -28,7 +28,8 @@ public class OutboxTransactionService {
     public List<PendingEvent> claim(int limit) {
         // Only the trusted internal worker calls this; it claims a bounded global batch.
         rls.allowPlatformAdministration();
-        List<PendingEvent> due = jdbc.query("""
+        record RawOutboxRow(UUID eventId, String hotelId, String aggregateId, String eventType, String payloadJson, int attempts) {}
+        List<RawOutboxRow> rows = jdbc.query("""
                 WITH due AS MATERIALIZED (
                     SELECT hotel_id, event_id, created_at
                       FROM outbox_events
@@ -52,13 +53,28 @@ public class OutboxTransactionService {
                   FROM updated
                   JOIN due USING (hotel_id, event_id)
                  ORDER BY due.created_at, due.event_id
-                """, (rs, row) -> new PendingEvent(
+                """, (rs, row) -> new RawOutboxRow(
                         rs.getObject(1, UUID.class),
                         rs.getString(2),
                         rs.getString(3),
                         rs.getString(4),
-                        readPayload(rs.getString(5)),
+                        rs.getString(5),
                         rs.getInt(6)), limit);
+        List<PendingEvent> due = new java.util.ArrayList<>(rows.size());
+        for (RawOutboxRow raw : rows) {
+            try {
+                due.add(new PendingEvent(raw.eventId(), raw.hotelId(), raw.aggregateId(),
+                        raw.eventType(), readPayload(raw.payloadJson()), raw.attempts()));
+            } catch (RuntimeException ex) {
+                String msg = ex.getMessage() == null ? "Invalid JSON payload" : ex.getMessage();
+                if (msg.length() > 2000) msg = msg.substring(0, 2000);
+                jdbc.update("""
+                        UPDATE outbox_events
+                           SET state = 'DEAD', locked_until = NULL, last_error = ?, updated_at = now()
+                         WHERE hotel_id = ? AND event_id = ?
+                        """, msg, raw.hotelId(), raw.eventId());
+            }
+        }
         return due;
     }
 

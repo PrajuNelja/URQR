@@ -126,12 +126,17 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       );
     },
     onSuccess: (intent) => {
+      const normalizedStatus = intent.status.toUpperCase();
+      if (
+        normalizedStatus === "FAILED" ||
+        normalizedStatus === "EXPIRED" ||
+        normalizedStatus === "CANCELLED"
+      ) {
+        delete idempotencyKeysRef.current[intent.method];
+      }
       setPaymentIntent(intent);
       setPaymentSelection(intent.method);
-      if (
-        intent.status.toUpperCase() === "CAPTURED" ||
-        intent.status.toUpperCase() === "PAID"
-      ) {
+      if (normalizedStatus === "CAPTURED" || normalizedStatus === "PAID") {
         markOrderSettled(orderId);
         void navigate({
           to: "/order/$orderId/confirmed",
@@ -139,6 +144,9 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           ...(trackingToken ? { search: { token: trackingToken } } : {}),
         });
       }
+    },
+    onError: (_err, selectedMethod) => {
+      delete idempotencyKeysRef.current[selectedMethod];
     },
   });
 
@@ -174,10 +182,17 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     ? (order.sgstPaise ?? order.taxPaise - cgstPaise)
     : 0;
 
+  const intentStatus = paymentIntent?.status?.toUpperCase() ?? "";
+  const isIntentTerminalFailure =
+    intentStatus === "FAILED" ||
+    intentStatus === "EXPIRED" ||
+    intentStatus === "CANCELLED";
+
   const isIntentOpenForMethod =
     Boolean(paymentIntent) &&
     method !== "CASH" &&
-    paymentIntent?.method === method;
+    paymentIntent?.method === method &&
+    !isIntentTerminalFailure;
 
   const isPaymentBusy = intentMutation.isPending;
   const checkoutLinkHref =
@@ -206,6 +221,13 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           : CardPaymentIcon;
 
   const handleSelectMethod = (nextMethod: CustomerPaymentMethod) => {
+    if (
+      paymentIntent &&
+      intentStatus === "PENDING" &&
+      paymentIntent.method !== nextMethod
+    ) {
+      return;
+    }
     setMethod(nextMethod);
     intentMutation.reset();
     if (

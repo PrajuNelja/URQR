@@ -194,21 +194,56 @@ public class CustomerPublicApiService {
         String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
         CustomerOrder order = findCustomerOrder(hotelId, orderId);
         String status = customerVisibleStatus(order.orderStatus(), order.kitchenStatus());
-        List<OrderItemResponse> items = jdbc.query("""
+        record OrderItemTaxRow(OrderItemResponse item, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal discount) {}
+        List<OrderItemTaxRow> rows = jdbc.query("""
                 SELECT id, menu_item_id, name_snapshot, price_snapshot, quantity, customer_note,
-                       line_total, addons::text AS addons
+                       line_total, addons::text AS addons,
+                       tax_cgst, tax_sgst, tax_vat, discount_amount
                   FROM order_item
                  WHERE hotel_id = ? AND order_id = ?
                  ORDER BY id
-                """, (rs, row) -> new OrderItemResponse(rs.getString("id"), rs.getString("menu_item_id"),
-                rs.getString("name_snapshot"), rs.getInt("quantity"),
-                toPaise(rs.getBigDecimal("price_snapshot")), toPaise(rs.getBigDecimal("line_total")),
-                rs.getString("customer_note"),
-                readAddons(rs.getString("addons"))), hotelId, orderId);
+                """, (rs, row) -> new OrderItemTaxRow(
+                new OrderItemResponse(rs.getString("id"), rs.getString("menu_item_id"),
+                        rs.getString("name_snapshot"), rs.getInt("quantity"),
+                        toPaise(rs.getBigDecimal("price_snapshot")), toPaise(rs.getBigDecimal("line_total")),
+                        rs.getString("customer_note"),
+                        readAddons(rs.getString("addons"))),
+                nonNullAmount(rs.getBigDecimal("tax_cgst")),
+                nonNullAmount(rs.getBigDecimal("tax_sgst")),
+                nonNullAmount(rs.getBigDecimal("tax_vat")),
+                nonNullAmount(rs.getBigDecimal("discount_amount"))), hotelId, orderId);
+        List<OrderItemResponse> items = new ArrayList<>(rows.size());
+        BigDecimal cgstTotal = BigDecimal.ZERO;
+        BigDecimal sgstTotal = BigDecimal.ZERO;
+        BigDecimal vatTotal = BigDecimal.ZERO;
+        BigDecimal discountTotal = BigDecimal.ZERO;
+        for (OrderItemTaxRow r : rows) {
+            items.add(r.item());
+            cgstTotal = cgstTotal.add(r.cgst());
+            sgstTotal = sgstTotal.add(r.sgst());
+            vatTotal = vatTotal.add(r.vat());
+            discountTotal = discountTotal.add(r.discount());
+        }
+        Hotel hotel = activeHotel(hotelId);
+        Map<String, Object> receiptDetails = hotel.getReceiptDetails();
         return new OrderStatusResponse(order.id(), order.orderNumber(), status, status, items,
                 toPaise(order.subtotal()), toPaise(order.taxTotal()), toPaise(order.total()),
-                order.createdAt(), order.updatedAt(), activeHotel(hotelId).getName(),
-                order.tableCode(), order.tableLabel());
+                order.createdAt(), order.updatedAt(), hotel.getName(),
+                order.tableCode(), order.tableLabel(),
+                toPaise(cgstTotal), toPaise(sgstTotal), toPaise(vatTotal), toPaise(discountTotal),
+                cleanDetail(receiptDetails.get("gstin")),
+                cleanDetail(receiptDetails.get("address")),
+                cleanDetail(receiptDetails.get("phone")));
+    }
+
+    private static BigDecimal nonNullAmount(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static String cleanDetail(Object value) {
+        if (value == null) return null;
+        String text = value.toString().trim();
+        return text.isEmpty() ? null : text;
     }
 
     private Hotel activeHotel(String hotelCode) {
@@ -438,7 +473,16 @@ public class CustomerPublicApiService {
             long unitPricePaise, long lineTotalPaise, String notes, List<String> addons) { }
     public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
             List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
-            Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel) {
+            Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,
+            Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+            String hotelGstin, String hotelAddress, String hotelPhone) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
+                Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise,
+                    totalPaise, createdAt, updatedAt, hotelName, tableCode, tableLabel,
+                    null, null, null, null, null, null, null);
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
                 Instant createdAt, Instant updatedAt) {
