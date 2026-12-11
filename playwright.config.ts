@@ -85,10 +85,37 @@ export default defineConfig({
     {
       name: 'Customer-Mobile-360x800',
       testMatch: /phase3-customer-mobile\.spec\.ts/,
+      testIgnore: /waiter-floor\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         baseURL: process.env.PHASE3_FRONTEND_BASE_URL || 'http://localhost:4174',
         viewport: { width: 360, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+
+    // Waiter Mobile Floor Ordering — 360x800 Touch Viewport
+    {
+      name: 'Waiter-Mobile-360x800',
+      testMatch: /waiter-floor\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: process.env.E2E_POS_BASE_URL || 'https://pos.neljatech.in',
+        viewport: { width: 360, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+
+    // Waiter Tablet Floor Ordering — 820x1180 Touch Viewport
+    {
+      name: 'Waiter-Tablet-820x1180',
+      testMatch: /waiter-floor\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: process.env.E2E_POS_BASE_URL || 'https://pos.neljatech.in',
+        viewport: { width: 820, height: 1180 },
         isMobile: true,
         hasTouch: true,
       },

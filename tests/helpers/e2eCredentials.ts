@@ -25,3 +25,14 @@ export function getCookPassword(): string {
     (process.env.E2E_MOCK_API === 'true' ? 'mock-e2e-password' : '')
   );
 }
+
+export function getWaiterUsername(): string {
+  return process.env.E2E_WAITER_USERNAME || 'waiter_1';
+}
+
+export function getWaiterPassword(): string {
+  return (
+    process.env.E2E_WAITER_PASSWORD ||
+    (process.env.E2E_MOCK_API === 'true' ? 'mock-e2e-password' : '')
+  );
+}
