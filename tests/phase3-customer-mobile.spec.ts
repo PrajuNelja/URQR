@@ -13,7 +13,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 const HOTEL_CODE = process.env.PHASE3_HOTEL_CODE || 'a0000000-0000-0000-0000-000000000001';
 const TABLE_CODE = process.env.PHASE3_TABLE_CODE || 'T01';
-const MENU_PATH = `/h/${HOTEL_CODE}/t/${TABLE_CODE}`;
+const QR_TOKEN = process.env.PHASE3_QR_TOKEN || '8f9056fe-ca1c-4b76-9ec3-793bb69bf2cb';
+const MENU_PATH = `/h/${HOTEL_CODE}/t/${TABLE_CODE}?qr_token=${encodeURIComponent(QR_TOKEN)}`;
 const USE_MOCK_API = process.env.E2E_PHASE3_MOCK_API === 'true';
 
 async function assertZeroHorizontalOverflow(page: Page): Promise<void> {
@@ -36,7 +37,7 @@ async function setupOptionalPhase3MockApi(page: Page, options?: { invalidQr?: bo
     return { getOrderPostCount: () => orderPostCount };
   }
 
-  await page.route(`**/api/v1/public/h/*/t/*/menu`, async (route) => {
+  await page.route(`**/api/v1/public/h/*/t/*/menu*`, async (route) => {
     if (options?.invalidQr) {
       await route.fulfill({
         status: 404,

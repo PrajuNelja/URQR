@@ -89,7 +89,36 @@ public class HotelService {
 
     @Transactional public HotelResponse update(String hotelId,String name,String currency,String timezone,LocalTime cutoff,Map<String,Object> receiptDetails){
         Hotel hotel=hotels.findByIdAndStatus(hotelId,"ACTIVE").orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Hotel not found"));
+        validateReceiptDetails(receiptDetails);
         try{hotel.update(name,currency,timezone,cutoff,receiptDetails);}catch(RuntimeException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid hotel configuration");}
         return HotelResponse.from(hotels.save(hotel), defaultUpiId);
+    }
+
+    private static void validateReceiptDetails(Map<String, Object> receiptDetails) {
+        if (receiptDetails == null) return;
+        BigDecimal totalTax = BigDecimal.ZERO;
+        for (String key : java.util.List.of("cgstRate", "sgstRate", "vatRate")) {
+            if (!receiptDetails.containsKey(key) || receiptDetails.get(key) == null) continue;
+            BigDecimal rate;
+            try {
+                rate = new BigDecimal(receiptDetails.get(key).toString().trim());
+            } catch (NumberFormatException ex) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid " + key + " in receiptDetails");
+            }
+            if (rate.signum() < 0 || rate.compareTo(new BigDecimal("100")) > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, key + " must be between 0 and 100");
+            }
+            totalTax = totalTax.add(rate);
+        }
+        if (totalTax.compareTo(new BigDecimal("100")) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Combined tax rates must not exceed 100");
+        }
+        Object upi = receiptDetails.get("upiId");
+        if (upi != null) {
+            String vpa = upi.toString().trim();
+            if (!vpa.isEmpty() && (!vpa.contains("@") || vpa.chars().anyMatch(Character::isWhitespace))) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid upiId format in receiptDetails");
+            }
+        }
     }
 }
