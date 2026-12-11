@@ -29,26 +29,26 @@ export default defineConfig({
     // Standard Desktop Cross-Browser Profiles
     {
       name: 'chromium',
-      testIgnore: /phase3-customer-mobile\.spec\.ts/,
+      testIgnore: /phase3-customer-mobile\.spec\.ts|waiter-floor\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
-      testIgnore: /phase3-customer-mobile\.spec\.ts/,
+      testIgnore: /phase3-customer-mobile\.spec\.ts|waiter-floor\.spec\.ts/,
       fullyParallel: false,
       workers: 1,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
-      testIgnore: /phase3-customer-mobile\.spec\.ts/,
+      testIgnore: /phase3-customer-mobile\.spec\.ts|waiter-floor\.spec\.ts/,
       use: { ...devices['Desktop Safari'] },
     },
 
     // POS Counter Terminal — Touch Display (1366x768 standard cashier counter)
     {
       name: 'POS-Counter-1366x768',
-      testIgnore: /phase3-customer-mobile\.spec\.ts/,
+      testIgnore: /phase3-customer-mobile\.spec\.ts|waiter-floor\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1366, height: 768 },
@@ -60,7 +60,7 @@ export default defineConfig({
     // POS Standard Display — Touch Display (1600x900 widescreen terminal)
     {
       name: 'POS-Standard-1600x900',
-      testIgnore: /phase3-customer-mobile\.spec\.ts/,
+      testIgnore: /phase3-customer-mobile\.spec\.ts|waiter-floor\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1600, height: 900 },
@@ -72,7 +72,7 @@ export default defineConfig({
     // POS Full Desktop Display — Touch Display (1920x1080 high-res counter display)
     {
       name: 'POS-Desktop-1920x1080',
-      testIgnore: /phase3-customer-mobile\.spec\.ts/,
+      testIgnore: /phase3-customer-mobile\.spec\.ts|waiter-floor\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1920, height: 1080 },

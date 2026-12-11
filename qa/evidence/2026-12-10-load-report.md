@@ -26,6 +26,11 @@
 - **`http_5xx_errors`:** **`0.00%`** (`0 / 7,252`) — **PASS**
 - **`daily_sales_duration`:** `p(50)=435.7ms`, **`p(95)=2.64s`**, `p(99)=2.81s` (improved from `3.83s` p95, still crosses `<200ms` under 120-VU local single-host contention; `customer_menu` hit `429` after 40 reqs due to per-IP `PUBLIC_API_RATE_LIMIT_PER_MINUTE=60`)
 
+### Live `https://pos.neljatech.in` Run (`2026-12-11`)
+- **Total HTTP Requests:** `2,649` (`70.87 req/s`, `2,052` iterations)
+- **`http_5xx_errors`:** **`0.00%`** (`0 / 2,648`) — **PASS**
+- **`daily_sales_duration`:** `p(50)=718.77ms`, **`p(95)=7.91s`**, `p(99)=10.24s` (100% `200 OK` over Cloudflare Tunnel)
+
 ---
 
 ## 2. PostgreSQL Backup & Restore Drill (`urqr-server-postgres-1`)

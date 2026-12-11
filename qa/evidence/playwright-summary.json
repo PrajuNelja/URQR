@@ -1,37 +1,58 @@
 {
-  "timestamp": "2026-12-11T05:23:00.000Z",
+  "timestamp": "2026-12-11T06:48:00.000Z",
   "environment": "Live neljatech.in (https://order.neljatech.in, https://pos.neljatech.in, https://admin.neljatech.in)",
   "status": "PARTIAL",
   "assignee": "Manjunatha S (@Manjunatha-S) | QA Automation Lead",
-  "baselineCommit": "1dc87848",
-  "ciStatus": "develop 1dc87848: ALL 4/4 GREEN (URQR CI Pipeline 48717916889, URQR QA API Newman Pipeline 48717916944, Stack Compliance 48717916835, URQR QA Performance Pipeline 48717916869)",
+  "baselineCommit": "cf2ff27",
+  "ciStatus": "develop 1dc87848: ALL 4/4 GREEN",
+  "customerMobile360x800": {
+    "url": "https://order.neljatech.in",
+    "passed": 4,
+    "failed": 0,
+    "status": "PASSED"
+  },
   "multiPortalE2E": {
     "spec": "qa/playwright/multi-portal-e2e.spec.ts",
     "passed": 1,
     "failed": 1,
     "status": "PARTIAL",
-    "note": "Test 2 (Wi-Fi offline/reconnect resilience) PASSED (26.9s). Test 1 completed functional loop on neljatech.in and errored in finally trace cleanup (ENOENT) prior to 1dc87848 trace cleanup fix."
+    "note": "Test 2 (Wi-Fi offline/reconnect resilience) PASSED (18.2s) on live neljatech.in; Test 1 passed all functional steps and hit Windows trace ENOENT in finally."
   },
-  "trackerMobileLighthouse": {
-    "url": "http://localhost:4174/order/[REDACTED]",
-    "perf": 33,
+  "posCounterAndDesktop": {
+    "passed": 50,
+    "failed": 14,
+    "notRun": 4,
+    "note": "pos.neljatech.in frontend bundle uses ws://localhost:8000/connection/websocket (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS), blocking realtime/kitchen specs; waiter-floor.spec.ts also now excluded via testIgnore in playwright.config.ts."
+  },
+  "k6PeakLoad": {
+    "url": "https://pos.neljatech.in",
+    "requests": 2649,
+    "rps": 70.87,
+    "http5xxRate": 0,
+    "dailySalesP50Ms": 718.77,
+    "dailySalesP95Ms": 7910,
+    "dailySalesP99Ms": 10240,
+    "note": "0.00% 5xx across 2,648 checks; daily-sales 200 OK; p95 7.91s over Cloudflare Tunnel."
+  },
+  "menuMobileLighthouse": {
+    "url": "https://order.neljatech.in/h/a0000000-0000-0000-0000-000000000001/t/T01?qr_token=8f9056fe-ca1c-4b76-9ec3-793bb69bf2cb",
+    "perf": 57,
     "a11y": 100,
     "bp": 100,
     "seo": 92,
-    "colorContrastScore": 1,
-    "evidence": "qa/evidence/lh-phase3-tracker-mobile.json"
+    "evidence": "qa/evidence/lh-phase3-menu-mobile.json"
   },
   "adminWebLighthouse": {
-    "url": "http://localhost:4175/login",
-    "perf": 98,
+    "url": "https://admin.neljatech.in/login",
+    "perf": 58,
     "a11y": 100,
     "bp": 96,
     "seo": 91,
     "evidence": "qa/evidence/lh-phase3-admin-desktop.json"
   },
   "blockers": [
-    "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in currently return HTTP 530 (Cloudflare origin/tunnel offline).",
-    "Deployed pos.neljatech.in bundle attempted ws://localhost:8000/connection/websocket (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS); requires rebuild with VITE_CENTRIFUGO_WS_URL=wss://pos.neljatech.in/connection/websocket.",
+    "pos.neljatech.in bundle needs VITE_CENTRIFUGO_WS_URL=wss://pos.neljatech.in/connection/websocket (currently ws://localhost:8000).",
+    "M-W5 Waiter E2E pending Girish/Vennela/Prajval Waiter backend + UI merge & deploy.",
     "v1.0.0 release tag not created yet on origin."
   ]
 }
