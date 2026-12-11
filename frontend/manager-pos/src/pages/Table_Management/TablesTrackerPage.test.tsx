@@ -130,6 +130,7 @@ describe("TablesTrackerPage (/pos/tables)", () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
+    window.localStorage.clear();
     mockNavigate.mockReset();
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -176,6 +177,12 @@ describe("TablesTrackerPage (/pos/tables)", () => {
     expect(t01Card.textContent).toContain("Served");
     expect(t01Card.textContent).toContain("Unpaid");
     expect(t01Card.textContent).toContain("₹420.00");
+    expect(screen.getByTestId("pos-table-seats-T01").textContent).toBe(
+      "2/4 seats • 4 Chairs",
+    );
+    expect(screen.getByTestId("pos-table-seats-T04").textContent).toBe(
+      "0/4 seats • 4 Chairs",
+    );
 
     const t02Card = screen.getByTestId("pos-table-card-T02");
     expect(t02Card.textContent).toContain("POS");

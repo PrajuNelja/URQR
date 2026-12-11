@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BellRing,
+  BookOpen,
+  Check,
   CheckCircle2,
+  ChefHat,
+  ChevronRight,
   Clock,
+  Eye,
+  LayoutGrid,
   LogOut,
   RefreshCw,
   Search,
   Utensils,
+  Volume2,
+  VolumeX,
   WifiOff,
   X,
 } from "lucide-react";
@@ -26,9 +34,15 @@ import {
   FLOOR_FILTER_TABS,
   FLOOR_STATE_META,
   getOrderSourceMeta,
+  loadTableChairMap,
   matchesFloorFilter,
+  resolveTableChairConfig,
+  saveTableChairMap,
+  type CustomerCallItem,
   type FloorFilterTab,
+  type TableChairConfig,
 } from "./floorStatusConfig";
+import { WaiterMenuView } from "./WaiterMenuView";
 import { WaiterOrderSheet } from "./WaiterOrderSheet";
 import {
   WAITER_LIVE_TABLES_KEY,
@@ -42,7 +56,47 @@ import {
   type WaiterKitchenTicket,
 } from "./waiterApi";
 
-export type WaiterTab = "tables" | "ready";
+export type WaiterTab = "tables" | "ready" | "calls";
+export type WaiterMainView = "floor" | "menu";
+
+interface SyncTickerEvent {
+  timestamp: string;
+  channel: string;
+  summary: string;
+}
+
+function formatShiftClock(timestampMs: number): string {
+  return new Date(timestampMs).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function playReadyChime(): void {
+  if (typeof window === "undefined") return;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as Window & { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.16);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.26);
+  } catch {
+    // Ignore autoplay restrictions or headless test environments
+  }
+}
 
 export interface WaiterFloorPageProps {
   enableRealtime?: boolean;
@@ -62,15 +116,28 @@ export function WaiterFloorPage({
   const isOnline = useNetworkStatus();
   const centrifugoStatus = useCentrifugoStore((state) => state.status);
 
+  const [activeMainView, setActiveMainView] = useState<WaiterMainView>("floor");
   const [activeTab, setActiveTab] = useState<WaiterTab>("tables");
   const [filterTab, setFilterTab] = useState<FloorFilterTab>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTableCode, setSelectedTableCode] = useState<string | null>(null);
+  const [menuTargetTableCode, setMenuTargetTableCode] = useState<string | null>(
+    null,
+  );
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [chairMap, setChairMap] = useState<Record<string, TableChairConfig>>(() =>
+    loadTableChairMap(tenantId),
+  );
+  const [customerCalls, setCustomerCalls] = useState<CustomerCallItem[]>([]);
+  const [lastSyncEvent, setLastSyncEvent] = useState<SyncTickerEvent | null>(
+    null,
+  );
   const [toastMessage, setToastMessage] = useState<{
     kind: "success" | "error";
     text: string;
   } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const prevReadyCountRef = useRef<number | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
@@ -89,20 +156,51 @@ export function WaiterFloorPage({
     void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
   }, [queryClient]);
 
+  const recordSyncEvent = useCallback(
+    (channelSuffix: string, summary: string) => {
+      setLastSyncEvent({
+        timestamp: new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+        channel: `hotel:${tenantId ?? "tenant"}:${channelSuffix}`,
+        summary,
+      });
+      invalidateWaiterQueries();
+    },
+    [invalidateWaiterQueries, tenantId],
+  );
+
+  const handleOrdersRealtimeEvent = useCallback(
+    () => recordSyncEvent("orders", "Order update synced across floor"),
+    [recordSyncEvent],
+  );
+
+  const handlePaymentRealtimeEvent = useCallback(
+    () => recordSyncEvent("orders", "Payment recorded — table freed"),
+    [recordSyncEvent],
+  );
+
+  const handleKitchenRealtimeEvent = useCallback(
+    () => recordSyncEvent("kitchen", "Kitchen KOT ticket status updated"),
+    [recordSyncEvent],
+  );
+
   const realtimeEnabled = Boolean(enableRealtime && accessToken && tenantId);
   const isRealtimeConnected = centrifugoStatus === "connected";
 
   useCentrifugo({
     enabled: realtimeEnabled,
-    onOrder: invalidateWaiterQueries,
-    onOrderPaid: invalidateWaiterQueries,
-    onOrderStatusChanged: invalidateWaiterQueries,
+    onOrder: handleOrdersRealtimeEvent,
+    onOrderPaid: handlePaymentRealtimeEvent,
+    onOrderStatusChanged: handleOrdersRealtimeEvent,
   });
 
   useKitchenRealtime({
     enabled: realtimeEnabled,
-    onKitchenEvent: invalidateWaiterQueries,
-    onOrderCancelled: invalidateWaiterQueries,
+    onKitchenEvent: handleKitchenRealtimeEvent,
+    onOrderCancelled: handleOrdersRealtimeEvent,
     onReconnect: invalidateWaiterQueries,
   });
 
@@ -118,7 +216,6 @@ export function WaiterFloorPage({
       try {
         return await fetchReadyKitchenTickets(signal);
       } catch (err) {
-        // Fallback cleanly to live-tables READY entries if /kitchen/orders is restricted
         const msg = extractWaiterApiErrorMessage(err);
         if (msg.toLowerCase().includes("permission")) {
           return [];
@@ -134,7 +231,6 @@ export function WaiterFloorPage({
     [liveTablesQuery.data],
   );
 
-  // Combine /kitchen/orders READY tickets with any READY tables from /tables/live
   const readyTickets = useMemo(() => {
     const byOrderId = new Map<string, WaiterKitchenTicket>();
 
@@ -154,7 +250,8 @@ export function WaiterFloorPage({
           id: table.orderId,
           orderNumber: table.orderNumber ?? table.orderId,
           kitchenStatus: "READY",
-          createdAt: table.createdAt ?? table.updatedAt ?? new Date().toISOString(),
+          createdAt:
+            table.createdAt ?? table.updatedAt ?? new Date().toISOString(),
           kitchenUpdatedAt: table.updatedAt ?? undefined,
           orderSource: table.orderSource,
           tableCode: table.tableCode,
@@ -172,6 +269,78 @@ export function WaiterFloorPage({
     return Array.from(byOrderId.values());
   }, [liveTables, readyTicketsQuery.data]);
 
+  const updateChairConfig = useCallback(
+    (
+      tableCode: string,
+      updater: (current: TableChairConfig) => TableChairConfig,
+    ) => {
+      const targetTable = liveTables.find((t) => t.tableCode === tableCode);
+      setChairMap((prev) => {
+        const current = resolveTableChairConfig(
+          tableCode,
+          targetTable?.floorState ?? "FREE",
+          prev,
+        );
+        const next = { ...prev, [tableCode]: updater(current) };
+        saveTableChairMap(tenantId, next);
+        return next;
+      });
+    },
+    [liveTables, tenantId],
+  );
+
+  const handleAdjustChairs = useCallback(
+    (tableCode: string, delta: number) => {
+      updateChairConfig(tableCode, (curr) => {
+        const chairs = Math.max(2, Math.min(12, curr.chairs + delta));
+        return {
+          chairs,
+          occupiedChairs: Math.min(curr.occupiedChairs, chairs),
+        };
+      });
+    },
+    [updateChairConfig],
+  );
+
+  const handleToggleChairSeat = useCallback(
+    (tableCode: string, chairIndex: number) => {
+      updateChairConfig(tableCode, (curr) => ({
+        chairs: curr.chairs,
+        occupiedChairs:
+          chairIndex < curr.occupiedChairs ? chairIndex : chairIndex + 1,
+      }));
+    },
+    [updateChairConfig],
+  );
+
+  const handleVacateTable = useCallback(
+    (tableCode: string) => {
+      updateChairConfig(tableCode, (curr) => ({
+        chairs: curr.chairs,
+        occupiedChairs: 0,
+      }));
+    },
+    [updateChairConfig],
+  );
+
+  const handleAttendCall = useCallback((callId: string) => {
+    setCustomerCalls((prev) => prev.filter((call) => call.id !== callId));
+    setToastMessage({
+      kind: "success",
+      text: "Customer assistance call attended.",
+    });
+  }, []);
+
+  const callsByTableCode = useMemo(() => {
+    const map = new Map<string, CustomerCallItem>();
+    for (const call of customerCalls) {
+      if (!map.has(call.tableCode)) {
+        map.set(call.tableCode, call);
+      }
+    }
+    return map;
+  }, [customerCalls]);
+
   const countsByFilter = useMemo(() => {
     const counts: Record<FloorFilterTab, number> = {
       ALL: liveTables.length,
@@ -179,21 +348,29 @@ export function WaiterFloorPage({
       COOKING: 0,
       READY: 0,
       BILL_DUE: 0,
+      CALLS: 0,
     };
     for (const table of liveTables) {
+      if (callsByTableCode.has(table.tableCode)) {
+        counts.CALLS += 1;
+      }
       if (table.floorState === "FREE") counts.FREE += 1;
-      else if (table.floorState === "COOKING" || table.floorState === "OCCUPIED") {
+      else if (
+        table.floorState === "COOKING" ||
+        table.floorState === "OCCUPIED"
+      ) {
         counts.COOKING += 1;
       } else if (table.floorState === "READY") counts.READY += 1;
       else if (table.floorState === "BILL_DUE") counts.BILL_DUE += 1;
     }
     return counts;
-  }, [liveTables]);
+  }, [liveTables, callsByTableCode]);
 
   const filteredTables = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
     return liveTables.filter((table) => {
-      if (!matchesFloorFilter(table.floorState, filterTab)) {
+      const hasCall = callsByTableCode.has(table.tableCode);
+      if (!matchesFloorFilter(table.floorState, filterTab, hasCall)) {
         return false;
       }
       if (needle) {
@@ -203,12 +380,25 @@ export function WaiterFloorPage({
       }
       return true;
     });
-  }, [liveTables, filterTab, searchQuery]);
+  }, [liveTables, callsByTableCode, filterTab, searchQuery]);
 
   const selectedTable = useMemo<LiveTableStatusDto | null>(() => {
     if (!selectedTableCode) return null;
     return liveTables.find((t) => t.tableCode === selectedTableCode) ?? null;
   }, [liveTables, selectedTableCode]);
+
+  useEffect(() => {
+    if (liveTablesQuery.isPending) return;
+    const prevCount = prevReadyCountRef.current;
+    if (
+      prevCount !== null &&
+      readyTickets.length > prevCount &&
+      soundEnabled
+    ) {
+      playReadyChime();
+    }
+    prevReadyCountRef.current = readyTickets.length;
+  }, [liveTablesQuery.isPending, readyTickets.length, soundEnabled]);
 
   const markServedMutation = useMutation({
     mutationFn: (orderId: string) => markOrderServed(orderId),
@@ -227,10 +417,35 @@ export function WaiterFloorPage({
     onError: (err) => {
       setToastMessage({
         kind: "error",
-        text: extractWaiterApiErrorMessage(err, "Unable to mark order as served."),
+        text: extractWaiterApiErrorMessage(
+          err,
+          "Unable to mark order as served.",
+        ),
       });
     },
   });
+
+  const handleToggleMenuKOT = () => {
+    if (activeMainView === "menu") {
+      setActiveMainView("floor");
+      return;
+    }
+    const target =
+      selectedTable ??
+      liveTables.find((t) => t.floorState === "FREE") ??
+      liveTables[0] ??
+      null;
+    if (!target) {
+      setToastMessage({
+        kind: "error",
+        text: "No floor tables available yet. Refresh to sync tables.",
+      });
+      return;
+    }
+    setMenuTargetTableCode(target.tableCode);
+    setSelectedTableCode(null);
+    setActiveMainView("menu");
+  };
 
   const handleLogout = () => {
     teardownCentrifugoSession();
@@ -248,155 +463,125 @@ export function WaiterFloorPage({
   return (
     <div
       data-testid="waiter-floor-page"
-      className="min-h-dvh w-full max-w-full overflow-x-hidden bg-[#F5EEE0] dark:bg-[#1B1511] text-[#3B2A1E] dark:text-[#F5EEE0] flex flex-col"
+      className="min-h-dvh w-full max-w-full overflow-x-hidden bg-[#FAF3E6] dark:bg-[#1B1511] text-[#2B1F17] dark:text-[#F5EEE0] flex flex-col pb-20 md:pb-6"
     >
-      {/* Sticky Top Header & 2-Tab Navigation */}
-      <header className="sticky top-0 z-30 w-full bg-[#FFFDF8] dark:bg-[#251D17] border-b border-[#E4D8C3] dark:border-[#43352A] shadow-xs">
-        <div className="mx-auto w-full max-w-[1280px] px-3 sm:px-5 pt-2.5 pb-2 flex flex-col gap-2.5">
-          {/* Top Brand + Waiter Controls */}
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="min-w-0 flex items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#5C3D26] text-white shadow-xs">
-                <Utensils className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <h1
-                  className="text-base sm:text-lg font-bold text-[#3B2A1E] dark:text-[#F5EEE0] truncate leading-tight"
-                  style={{ fontFamily: "Newsreader, Georgia, serif" }}
-                >
-                  {hotelName}
-                </h1>
-                <p className="text-[11px] font-medium text-[#7A6A5A] dark:text-[#BFAEA0] truncate">
-                  {user?.name ? `${user.name} · Waiter Floor` : "Waiter Floor"}
-                </p>
-              </div>
+      {/* 1. COMPACT TOP HEADER BAR */}
+      <header className="sticky top-0 z-30 w-full bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-b border-[#E6DEC8] dark:border-[#43352A]">
+        <div className="max-w-7xl mx-auto px-3 sm:px-[24px] lg:px-[32px] h-[56px] sm:h-[64px] flex items-center justify-between gap-2 min-w-0">
+          {/* Brand Identity */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-[36px] h-[36px] sm:w-[40px] sm:h-[40px] rounded-xl bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center shrink-0 shadow-xs">
+              <Utensils size={18} className="w-[18px] h-[18px]" aria-hidden="true" />
             </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* Live Sync / Offline Status Pill */}
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
-                  !isOnline
-                    ? "bg-[#FEE2E2] border-[#FCA5A5] text-[#B91C1C]"
-                    : isRealtimeConnected
-                      ? "bg-[#EEF3E8] border-[#A7D7A2] text-[#3F6B3A]"
-                      : "bg-[#FAF3E6] border-[#E4D8C3] text-[#7A6A5A]"
-                }`}
-              >
-                {!isOnline ? (
-                  <>
-                    <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Offline</span>
-                  </>
-                ) : (
-                  <>
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        isRealtimeConnected ? "bg-[#3F6B3A]" : "bg-[#B45309]"
-                      }`}
-                    />
-                    <span>{isRealtimeConnected ? "Live" : "Sync"}</span>
-                  </>
-                )}
+            <div className="min-w-0">
+              <span className="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-[#8A5634] leading-none truncate">
+                URQR SERVICE · {hotelName}
+                {user?.name ? ` · ${user.name}` : ""}
               </span>
-
-              <button
-                type="button"
-                onClick={invalidateWaiterQueries}
-                aria-label="Refresh floor tables"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] text-[#5C3D26] dark:text-[#F5EEE0] hover:bg-[#F2E5D2] cursor-pointer"
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${
-                    liveTablesQuery.isFetching ? "animate-spin" : ""
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                aria-label="Logout"
-                className="inline-flex min-h-[44px] px-2.5 sm:px-3 items-center gap-1.5 rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]/50 cursor-pointer"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Logout</span>
-              </button>
+              <h1 className="text-sm sm:text-lg font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tracking-tight truncate leading-tight mt-0.5">
+                Waiter Floor
+              </h1>
             </div>
           </div>
 
-          {/* 2-Tab Navigation Bar */}
-          <div
-            role="tablist"
-            aria-label="Waiter workspace views"
-            className="grid grid-cols-2 gap-2"
-          >
-            <button
-              type="button"
-              role="tab"
-              data-testid="waiter-tab-tables"
-              aria-selected={activeTab === "tables"}
-              onClick={() => setActiveTab("tables")}
-              className={`min-h-[44px] px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                activeTab === "tables"
-                  ? "bg-[#5C3D26] border-[#5C3D26] text-white shadow-xs"
-                  : "bg-[#FAF3E6] dark:bg-[#2E241C] border-[#E4D8C3] dark:border-[#43352A] text-[#5C3D26] dark:text-[#F5EEE0] hover:border-[#8B5E3C]"
+          {/* Right Controls: Online Pill, Menu / KOT Toggle, Chime, Refresh, Logout */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <span
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold ${
+                !isOnline
+                  ? "bg-[#FDF1F0] border-[#F2C9C6] text-[#C53939]"
+                  : isRealtimeConnected
+                    ? "bg-[#EEF7F0] border-[#CBE3D1] text-[#2A7B46]"
+                    : "bg-[#FAF3E6] border-[#E6DEC8] text-[#78695B]"
               }`}
             >
-              <span>Tables</span>{" "}
-              <span
-                className={`px-2 py-0.5 rounded-full font-mono text-[11px] tabular-nums ${
-                  activeTab === "tables"
-                    ? "bg-white/20 text-white"
-                    : "bg-[#FFFDF8] dark:bg-[#251D17] text-[#5C3D26] dark:text-[#E6D8C8] border border-[#E4D8C3]"
-                }`}
-              >
-                {liveTables.length}
-              </span>
+              {!isOnline ? (
+                <>
+                  <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Offline</span>
+                </>
+              ) : (
+                <>
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      isRealtimeConnected
+                        ? "bg-[#2A7B46] animate-pulse"
+                        : "bg-[#D9821E]"
+                    }`}
+                  />
+                  <span>{isRealtimeConnected ? "Online" : "Sync"}</span>
+                </>
+              )}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleToggleMenuKOT}
+              aria-label="Open Menu and KOT order picker"
+              className={`px-3 py-1.5 sm:py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                activeMainView === "menu"
+                  ? "bg-[#8A5634] border-[#8A5634] text-[#FFFDF9]"
+                  : "bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border-[#E6DEC8] dark:border-[#43352A]"
+              }`}
+            >
+              <BookOpen size={14} className="w-[14px] h-[14px] shrink-0 text-[#8A5634]" aria-hidden="true" />
+              <span>Menu / KOT</span>
             </button>
 
             <button
               type="button"
-              role="tab"
-              data-testid="waiter-tab-ready"
-              aria-selected={activeTab === "ready"}
-              onClick={() => setActiveTab("ready")}
-              className={`min-h-[44px] px-3 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                activeTab === "ready"
-                  ? "bg-[#3F6B3A] border-[#3F6B3A] text-white shadow-xs"
-                  : readyTickets.length > 0
-                    ? "bg-[#EEF3E8] border-[#3F6B3A]/45 text-[#284724] hover:border-[#3F6B3A]"
-                    : "bg-[#FAF3E6] dark:bg-[#2E241C] border-[#E4D8C3] dark:border-[#43352A] text-[#5C3D26] dark:text-[#F5EEE0] hover:border-[#8B5E3C]"
-              }`}
+              onClick={() => setSoundEnabled((prev) => !prev)}
+              aria-label={soundEnabled ? "Mute ready chime" : "Enable ready chime"}
+              aria-pressed={soundEnabled}
+              title={soundEnabled ? "Toggle Chime (On)" : "Toggle Chime (Muted)"}
+              className="p-[8px] rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition cursor-pointer"
             >
-              <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">Ready to Serve</span>{" "}
-              <span
-                className={`px-2 py-0.5 rounded-full font-mono text-[11px] tabular-nums ${
-                  activeTab === "ready"
-                    ? "bg-white/20 text-white"
-                    : readyTickets.length > 0
-                      ? "bg-[#3F6B3A] text-white"
-                      : "bg-[#FFFDF8] dark:bg-[#251D17] text-[#7A6A5A] border border-[#E4D8C3]"
+              {soundEnabled ? (
+                <Volume2 size={16} className="w-[16px] h-[16px] text-[#8A5634]" aria-hidden="true" />
+              ) : (
+                <VolumeX size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={invalidateWaiterQueries}
+              aria-label="Refresh floor tables"
+              title="Refresh Live Tables"
+              className="p-[8px] rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition cursor-pointer"
+            >
+              <RefreshCw
+                size={16}
+                className={`w-[16px] h-[16px] ${
+                  liveTablesQuery.isFetching ? "animate-spin text-[#8A5634]" : ""
                 }`}
-              >
-                {readyTickets.length}
-              </span>
+                aria-hidden="true"
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Logout"
+              title="Logout"
+              className="p-[8px] sm:px-3 sm:py-2 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FDF1F0] text-[#C53939] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <LogOut size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+              <span className="hidden md:inline">Logout</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-[1280px] flex-1 min-w-0 px-3 sm:px-5 py-4 flex flex-col gap-3">
+      {/* 2. MAIN WORKSPACE */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-[24px] lg:px-[32px] pt-[16px] sm:pt-[20px] pb-[84px] md:pb-[24px] space-y-[14px] sm:space-y-[16px] min-w-0">
         {toastMessage && (
           <div
             role="status"
-            className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 shadow-xs ${
+            className={`rounded-2xl border px-[16px] py-2.5 text-xs font-semibold flex items-center justify-between gap-2 shadow-xs ${
               toastMessage.kind === "success"
-                ? "bg-[#EEF3E8] border-[#A7D7A2] text-[#284724]"
-                : "bg-[#FEE2E2] border-[#FCA5A5] text-[#B91C1C]"
+                ? "bg-[#EEF7F0] border-[#CBE3D1] text-[#2A7B46]"
+                : "bg-[#FDF1F0] border-[#F2C9C6] text-[#8E2424]"
             }`}
           >
             <span>{toastMessage.text}</span>
@@ -411,350 +596,751 @@ export function WaiterFloorPage({
           </div>
         )}
 
-        {activeTab === "tables" ? (
+        {activeMainView === "menu" ? (
+          <WaiterMenuView
+            tables={liveTables}
+            initialTableCode={menuTargetTableCode}
+            onBackToFloor={() => setActiveMainView("floor")}
+            onOrderSuccess={(msg) =>
+              setToastMessage({ kind: "success", text: msg })
+            }
+            onOrderError={(msg) =>
+              setToastMessage({ kind: "error", text: msg })
+            }
+          />
+        ) : (
           <>
-            {/* Filter Pills + Search */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0">
-              <div
-                role="group"
-                aria-label="Filter tables by floor status"
-                className="flex flex-wrap items-center gap-1.5"
-              >
-                {FLOOR_FILTER_TABS.map((tab) => {
-                  const isActive = filterTab === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => setFilterTab(tab.key)}
-                      className={`min-h-[44px] px-3 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                        isActive
-                          ? "bg-[#5C3D26] border-[#5C3D26] text-white"
-                          : "bg-[#FFFDF8] dark:bg-[#251D17] border-[#E4D8C3] dark:border-[#43352A] text-[#5C3D26] dark:text-[#F5EEE0] hover:border-[#8B5E3C]"
-                      }`}
-                    >
-                      <span>{tab.label}</span>{" "}
-                      <span
-                        className={`font-mono text-[11px] tabular-nums ${
-                          isActive ? "text-white/85" : "text-[#7A6A5A]"
-                        }`}
-                      >
-                        {countsByFilter[tab.key]}
-                      </span>
-                    </button>
-                  );
-                })}
+            {/* Page Heading Row + Right-Aligned Tab Bar (Fixed Bottom Bar on Mobile) + Clock */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="min-w-0">
+                  <h2 className="text-lg sm:text-2xl font-bold text-[#2B1F17] dark:text-[#F5EEE0] tracking-tight truncate">
+                    Live tables &amp; pickup
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#78695B] dark:text-[#BFAEA0] mt-0.5 truncate">
+                    Synced with Kitchen, Customer QR &amp; Cashier POS.
+                  </p>
+                </div>
+
+                {/* Compact Clock Badge visible on Smartphones */}
+                <div className="inline-flex md:hidden items-center gap-1 text-[11px] text-[#78695B] bg-[#FFFDF9] dark:bg-[#251D17] px-2.5 py-1.5 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] shrink-0">
+                  <Clock className="w-3 h-3 text-[#8A5634]" aria-hidden="true" />
+                  <span className="font-mono font-bold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+                    {formatShiftClock(nowMs)}
+                  </span>
+                </div>
               </div>
 
-              <div className="relative w-full sm:w-[240px] shrink-0">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7A6A5A]"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Table or order #..."
-                  aria-label="Search tables by code or order number"
-                  className="w-full min-h-[44px] rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] pl-9 pr-8 text-sm text-[#3B2A1E] dark:text-[#F5EEE0] placeholder:text-[#7A6A5A] focus:border-[#8B5E3C] focus:outline-none"
-                />
-                {searchQuery && (
+              {/* Single Responsive Tab Bar: Bottom Bar (<768px) | Inline Right Pill Rail (>=768px) */}
+              <div className="flex items-center gap-2.5 shrink-0">
+                <div
+                  role="tablist"
+                  aria-label="Waiter workspace views"
+                  className="fixed bottom-0 inset-x-0 z-30 bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-t border-[#E6DEC8] dark:border-[#43352A] px-2.5 pt-1.5 pb-2 grid grid-cols-3 gap-1.5 shadow-[0_-4px_16px_rgba(43,31,23,0.06)] md:static md:z-auto md:inset-auto md:inline-flex md:items-center md:p-1 md:rounded-2xl md:border md:border-[#E6DEC8] md:dark:border-[#43352A] md:bg-[#FFFDF9] md:shadow-none md:gap-1"
+                >
                   <button
                     type="button"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Clear table search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 flex items-center justify-center text-[#7A6A5A] cursor-pointer"
+                    role="tab"
+                    data-testid="waiter-tab-tables"
+                    aria-selected={activeTab === "tables"}
+                    onClick={() => setActiveTab("tables")}
+                    className={`px-3 py-2 rounded-xl text-[11px] sm:text-sm transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 whitespace-nowrap cursor-pointer ${
+                      activeTab === "tables"
+                        ? "font-bold bg-[#F5ECE4] text-[#8A5634] md:bg-[#8A5634] md:text-[#FFFDF9]"
+                        : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
+                    }`}
                   >
-                    <X className="h-4 w-4" aria-hidden="true" />
+                    <LayoutGrid size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
+                    <span>
+                      Live Tables (
+                      <span className="font-mono tabular-nums">
+                        {liveTables.length}
+                      </span>
+                      )
+                    </span>
                   </button>
-                )}
+
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="waiter-tab-ready"
+                    aria-selected={activeTab === "ready"}
+                    onClick={() => setActiveTab("ready")}
+                    className={`px-3 py-2 rounded-xl text-[11px] sm:text-sm transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 whitespace-nowrap cursor-pointer ${
+                      activeTab === "ready"
+                        ? "font-bold bg-[#EEF7F0] text-[#2A7B46] md:bg-[#8A5634] md:text-[#FFFDF9]"
+                        : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
+                    }`}
+                  >
+                    <div className="inline-flex items-center gap-1.5">
+                      <ChefHat size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
+                      <span>Ready to Serve</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums ${
+                          activeTab === "ready"
+                            ? "bg-[#2A7B46] text-[#FFFDF9] md:bg-[#2A7B46]"
+                            : readyTickets.length > 0
+                              ? "bg-[#2A7B46] text-[#FFFDF9]"
+                              : "bg-[#FAF3E6] text-[#78695B] border border-[#E6DEC8]"
+                        }`}
+                      >
+                        {readyTickets.length}
+                      </span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="waiter-tab-calls"
+                    aria-selected={activeTab === "calls"}
+                    onClick={() => setActiveTab("calls")}
+                    className={`px-3 py-2 rounded-xl text-[11px] sm:text-sm transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 whitespace-nowrap cursor-pointer ${
+                      activeTab === "calls"
+                        ? "font-bold bg-[#FDF1F0] text-[#C53939] md:bg-[#8A5634] md:text-[#FFFDF9]"
+                        : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
+                    }`}
+                  >
+                    <div className="inline-flex items-center gap-1.5">
+                      <BellRing size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
+                      <span>Customer Calls</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums ${
+                          activeTab === "calls"
+                            ? "bg-[#C53939] text-[#FFFDF9]"
+                            : customerCalls.length > 0
+                              ? "bg-[#C53939] text-[#FFFDF9]"
+                              : "bg-[#FAF3E6] text-[#78695B] border border-[#E6DEC8]"
+                        }`}
+                      >
+                        {customerCalls.length}
+                      </span>
+                    </div>
+                  </button>
+                </div>
+
+                {/* Desktop & Tablet Clock Pill */}
+                <div className="hidden md:inline-flex items-center gap-1.5 text-xs text-[#78695B] bg-[#FFFDF9] dark:bg-[#251D17] px-3.5 py-2.5 rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] shrink-0">
+                  <Clock className="w-3.5 h-3.5 text-[#8A5634]" aria-hidden="true" />
+                  <span className="font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+                    {formatShiftClock(nowMs)}
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Responsive Split Layout: Mobile 1-col + Modal Sheet | Tablet 2-3 col + Persistent Side Panel */}
-            <div className="flex flex-col md:flex-row md:items-start gap-4 min-w-0 flex-1">
-              <section
-                aria-label="Floor tables"
-                className="flex-1 min-w-0 w-full"
-              >
-                {liveTablesQuery.isPending ? (
-                  <div
-                    className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 animate-pulse"
-                    role="status"
-                    aria-busy="true"
-                  >
-                    {[0, 1, 2, 3, 4, 5].map((idx) => (
-                      <div
-                        key={idx}
-                        className="h-32 rounded-2xl border border-[#E4D8C3] bg-[#FFFDF8]"
-                      />
-                    ))}
-                  </div>
-                ) : liveTablesQuery.isError ? (
-                  <div className="rounded-2xl border border-[#FCA5A5] bg-[#FFFDF8] p-6 text-center flex flex-col items-center gap-3">
-                    <p className="text-sm font-semibold text-[#B91C1C]">
-                      {extractWaiterApiErrorMessage(
-                        liveTablesQuery.error,
-                        "Unable to load live tables.",
-                      )}
-                    </p>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      onClick={() => void liveTablesQuery.refetch()}
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                ) : filteredTables.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[#D9CDB8] bg-[#FFFDF8] dark:bg-[#251D17] p-8 text-center">
-                    <p className="text-sm font-semibold text-[#5C3D26] dark:text-[#F5EEE0]">
-                      No tables match this filter.
-                    </p>
-                    <p className="mt-1 text-xs text-[#7A6A5A] dark:text-[#BFAEA0]">
-                      Try selecting All tables or clearing your search.
-                    </p>
-                  </div>
-                ) : (
-                  <div
-                    data-testid="waiter-tables-grid"
-                    className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"
-                  >
-                    {filteredTables.map((table) => {
-                      const stateMeta = FLOOR_STATE_META[table.floorState];
-                      const sourceMeta = getOrderSourceMeta(table.orderSource);
-                      const isSelected = selectedTableCode === table.tableCode;
-                      const isFree = table.floorState === "FREE";
+            {/* Live Centrifugo Sync Ticker Bar */}
+            <div className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl px-3 sm:px-[16px] py-2 sm:py-2.5 border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2.5 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="px-2 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[10px] font-bold uppercase tracking-wider text-[#8A5634] shrink-0">
+                  Live Sync
+                </span>
+                <p
+                  data-testid="waiter-live-sync-ticker"
+                  className="text-[#78695B] dark:text-[#BFAEA0] truncate font-medium text-[11px] sm:text-xs"
+                >
+                  {lastSyncEvent
+                    ? `[${lastSyncEvent.timestamp}] ${lastSyncEvent.summary} on ${lastSyncEvent.channel}`
+                    : `Connected to hotel:${tenantId ?? "hotel"}:orders, kitchen, catalog • Waiting for live events...`}
+                </p>
+              </div>
+              <span className="text-[11px] font-mono text-[#9E8E7E] hidden sm:inline shrink-0">
+                RBAC: Waiter
+              </span>
+            </div>
 
+            {activeTab === "tables" ? (
+              <div className="space-y-[14px] sm:space-y-[16px]">
+                {/* Filter Rail + Search + Ready Quick Pill */}
+                <section className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-2.5 sm:p-[16px] border border-[#E6DEC8] dark:border-[#43352A] flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+                  <div
+                    role="group"
+                    aria-label="Filter tables by floor status"
+                    className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+                  >
+                    {FLOOR_FILTER_TABS.map((tab) => {
+                      const isActive = filterTab === tab.key;
+                      const displayLabel =
+                        tab.key === "READY" ? "Ready to Serve" : tab.label;
                       return (
                         <button
-                          key={table.tableId}
+                          key={tab.key}
                           type="button"
-                          data-testid={`waiter-table-card-${table.tableCode}`}
-                          aria-pressed={isSelected}
-                          onClick={() => setSelectedTableCode(table.tableCode)}
-                          className={`w-full min-w-0 min-h-[124px] rounded-2xl border bg-[#FFFDF8] dark:bg-[#251D17] p-4 text-left flex flex-col justify-between gap-3 shadow-xs transition-all cursor-pointer ${
-                            stateMeta.cardAccentClass
-                          } ${
-                            isSelected
-                              ? "ring-2 ring-[#8B5E3C] ring-offset-2 ring-offset-[#F5EEE0]"
-                              : ""
+                          aria-pressed={isActive}
+                          onClick={() => setFilterTab(tab.key)}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                            isActive
+                              ? "bg-[#8A5634] text-[#FFFDF9]"
+                              : "bg-[#FAF3E6] dark:bg-[#2E241C] text-[#78695B] dark:text-[#E6D8C8] hover:bg-[#F5ECE4] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A]"
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-2 min-w-0">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span
-                                  className="text-xl font-bold text-[#3B2A1E] dark:text-[#F5EEE0] leading-none"
-                                  style={{ fontFamily: "Newsreader, Georgia, serif" }}
-                                >
-                                  {table.tableCode}
+                          {displayLabel} ({countsByFilter[tab.key]})
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="w-full lg:w-[240px] shrink-0">
+                    <div className="relative w-full">
+                      <Search
+                        size={14}
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-[14px] h-[14px] text-[#78695B]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Table or order #..."
+                        aria-label="Search tables by code or order number"
+                        className="w-full py-2 pl-[34px] pr-7 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#1F1813] text-xs text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:bg-[#FFFDF9] focus:border-[#8A5634] focus:outline-none"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery("")}
+                          aria-label="Clear table search"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78695B] cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                {/* Full-Width Responsive Architectural Table Grid (2-5 Columns) */}
+                <section aria-label="Floor tables">
+                  {liveTablesQuery.isPending ? (
+                    <div
+                      className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3 animate-pulse"
+                      role="status"
+                      aria-busy="true"
+                    >
+                      {[0, 1, 2, 3, 4, 5].map((idx) => (
+                        <div
+                          key={idx}
+                          className="h-36 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9]"
+                        />
+                      ))}
+                    </div>
+                  ) : liveTablesQuery.isError ? (
+                    <div className="rounded-2xl border border-[#F2C9C6] bg-[#FFFDF9] p-6 text-center flex flex-col items-center gap-3">
+                      <p className="text-sm font-semibold text-[#C53939]">
+                        {extractWaiterApiErrorMessage(
+                          liveTablesQuery.error,
+                          "Unable to load live tables.",
+                        )}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={() => void liveTablesQuery.refetch()}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  ) : filteredTables.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:bg-[#251D17] p-10 text-center space-y-1.5">
+                      <p className="text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
+                        No tables match this filter
+                      </p>
+                      <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                        Switch to &ldquo;All&rdquo; or clear your search above.
+                      </p>
+                    </div>
+                  ) : (
+                    <div
+                      data-testid="waiter-tables-grid"
+                      className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3 items-stretch"
+                    >
+                      {filteredTables.map((table) => {
+                        const stateMeta = FLOOR_STATE_META[table.floorState];
+                        const isSelected = selectedTableCode === table.tableCode;
+                        const isFree = table.floorState === "FREE";
+                        const activeCall = callsByTableCode.get(table.tableCode);
+                        const { chairs, occupiedChairs } = resolveTableChairConfig(
+                          table.tableCode,
+                          table.floorState,
+                          chairMap,
+                        );
+                        const topChairCount = Math.ceil(chairs / 2);
+                        const bottomChairCount = Math.floor(chairs / 2);
+
+                        return (
+                          <button
+                            key={table.tableId}
+                            type="button"
+                            data-testid={`waiter-table-card-${table.tableCode}`}
+                            aria-pressed={isSelected}
+                            onClick={() => setSelectedTableCode(table.tableCode)}
+                            className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-xl sm:rounded-2xl border shadow-xs hover:shadow-md active:scale-[0.99] transition-all text-left flex flex-col justify-between min-w-0 ${
+                              activeCall
+                                ? "border-[#C53939]"
+                                : stateMeta.cardAccentClass
+                            } ${
+                              isSelected
+                                ? "ring-2 ring-[#8A5634] ring-offset-2 ring-offset-[#FAF3E6]"
+                                : ""
+                            }`}
+                          >
+                            {/* Left Status Accent Stripe */}
+                            <span
+                              aria-hidden="true"
+                              className={`absolute inset-y-0 left-0 w-1 ${
+                                activeCall ? "bg-[#C53939]" : stateMeta.stripeClass
+                              }`}
+                            />
+
+                            {/* Top Strip: Zone, Source & Compact Status Pill */}
+                            <div className="pl-3 pr-2.5 pt-2.5 pb-1 flex items-center justify-between gap-1.5 min-w-0">
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span className="text-[10px] font-bold text-[#78695B] dark:text-[#BFAEA0] truncate">
+                                  {table.tableLabel}
                                 </span>
-                                {sourceMeta && (
-                                  <span
-                                    className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-bold uppercase ${sourceMeta.badgeClass}`}
-                                  >
-                                    {sourceMeta.label}
+                                {table.orderSource === "QR_CUSTOMER" && (
+                                  <span className="px-1 py-0.5 rounded bg-[#FAF3E6] border border-[#E6DEC8] text-[8px] font-extrabold text-[#8A5634] shrink-0 leading-none">
+                                    QR
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-1 text-xs text-[#7A6A5A] dark:text-[#BFAEA0] truncate">
-                                {table.tableLabel}
-                              </p>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border shrink-0 leading-none ${stateMeta.badgeClass}`}
+                              >
+                                {stateMeta.label}
+                              </span>
                             </div>
 
-                            <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold shrink-0 ${stateMeta.badgeClass}`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${stateMeta.dotClass}`}
-                              />
-                              <span>{stateMeta.label}</span>
-                            </span>
-                          </div>
+                            {/* Centerpiece: Compact Visual Tabletop & Dynamic Chair Seat Pips */}
+                            <div className="pl-3 pr-2.5 py-1.5 flex flex-col items-center justify-center gap-1 min-w-0">
+                              <div className="w-3/4 flex items-center justify-center gap-1">
+                                {Array.from({ length: topChairCount }, (_, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`h-1.5 flex-1 max-w-[20px] rounded-full transition ${
+                                      idx < occupiedChairs
+                                        ? "bg-[#8A5634] dark:bg-[#B07C54]"
+                                        : "bg-[#E6DEC8] dark:bg-[#43352A]"
+                                    }`}
+                                  />
+                                ))}
+                              </div>
 
-                          <div className="pt-2.5 border-t border-[#E4D8C3]/70 dark:border-[#43352A] flex items-center justify-between gap-2 text-xs min-w-0">
-                            {isFree ? (
-                              <>
-                                <span className="text-[#7A6A5A] dark:text-[#BFAEA0] font-medium">
-                                  Tap to take order
-                                </span>
-                                <span className="font-semibold text-[#8B5E3C]">
-                                  + New Order
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <div className="min-w-0 flex items-center gap-2">
-                                  <span className="font-mono font-bold text-[#5C3D26] dark:text-[#E6D8C8] truncate">
-                                    {table.orderNumber
-                                      ? `#${table.orderNumber}`
-                                      : "Active"}
-                                  </span>
-                                  <span className="text-[#7A6A5A] dark:text-[#BFAEA0] shrink-0">
-                                    · {table.itemCount}{" "}
-                                    {table.itemCount === 1 ? "item" : "items"}
-                                  </span>
+                              <div
+                                className={`w-full py-2 px-2.5 rounded-lg sm:rounded-xl border flex items-center justify-between gap-1.5 transition min-w-0 ${stateMeta.tabletopClass}`}
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    <span className="text-sm font-extrabold tracking-tight truncate">
+                                      {table.tableCode}
+                                    </span>
+                                    {table.orderNumber && (
+                                      <span className="text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-[#FFFDF9]/80 dark:bg-[#1B1511]/70 text-[#78695B] dark:text-[#E6D8C8] truncate">
+                                        {table.orderNumber}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p
+                                    data-testid={`waiter-table-seats-${table.tableCode}`}
+                                    className="text-[10px] opacity-85 leading-tight mt-0.5 truncate font-mono tabular-nums"
+                                  >
+                                    {occupiedChairs}/{chairs} seats
+                                  </p>
                                 </div>
-                                <span className="font-mono font-bold text-sm text-[#3B2A1E] dark:text-[#F5EEE0] shrink-0 tabular-nums">
-                                  {formatInr(table.grandTotal)}
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {activeCall && (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#C53939] text-[#FFFDF9] text-[8px] font-extrabold uppercase tracking-wider">
+                                      CALL
+                                    </span>
+                                  )}
+                                  <ChevronRight
+                                    size={14}
+                                    className="w-[14px] h-[14px] opacity-50 group-hover:translate-x-0.5 transition-transform shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="w-3/4 flex items-center justify-center gap-1">
+                                {Array.from({ length: bottomChairCount }, (_, idx) => {
+                                  const seatIndex = topChairCount + idx;
+                                  return (
+                                    <span
+                                      key={idx}
+                                      className={`h-1.5 flex-1 max-w-[20px] rounded-full transition ${
+                                        seatIndex < occupiedChairs
+                                          ? "bg-[#8A5634] dark:bg-[#B07C54]"
+                                          : "bg-[#E6DEC8] dark:bg-[#43352A]"
+                                      }`}
+                                    />
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* Bottom Strip: Compact Progress Tag & Payable Total */}
+                            <div className="pl-3 pr-2.5 py-1.5 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-t border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-1.5 text-[11px] min-w-0">
+                              <div className="min-w-0">
+                                {isFree ? (
+                                  <span className="text-[10px] text-[#9E8E7E] truncate block">
+                                    {occupiedChairs > 0 ? "Seated" : "Tap to seat"}
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded font-bold text-[9px] leading-none inline-block ${
+                                      table.floorState === "READY"
+                                        ? "bg-[#EEF7F0] text-[#2A7B46]"
+                                        : table.floorState === "BILL_DUE"
+                                          ? "bg-[#FFFDF9] text-[#78695B] border border-[#E6DEC8]"
+                                          : "bg-[#FEF6E7] text-[#B56E18]"
+                                    }`}
+                                  >
+                                    {table.floorState === "READY"
+                                      ? "Ready"
+                                      : table.floorState === "BILL_DUE"
+                                        ? "Bill Due"
+                                        : "Cooking"}
+                                  </span>
+                                )}
+                              </div>
+
+                              <span className="font-mono font-extrabold text-xs text-[#2B1F17] dark:text-[#F5EEE0] shrink-0 tabular-nums">
+                                {isFree ? "—" : formatInr(table.grandTotal)}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            ) : activeTab === "ready" ? (
+              /* SUB-TAB 2: READY TO SERVE PICKUP QUEUE (Matches Screenshot 5) */
+              <section
+                aria-label="Ready to serve kitchen tickets"
+                className="space-y-[16px] min-w-0"
+              >
+                {/* Header Banner */}
+                <div className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-[16px] border border-[#E6DEC8] dark:border-[#43352A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
+                      Kitchen Pickup Queue (READY &rarr; SERVED)
+                    </h3>
+                    <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
+                      1-tap <strong>Mark Served</strong> clears the order from Kitchen&rsquo;s READY column live.
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-[#2A7B46] bg-[#EEF7F0] border border-[#CBE3D1] px-3 py-1.5 rounded-xl self-start sm:self-center shrink-0">
+                    RBAC: READY &rarr; SERVED Permitted
+                  </span>
+                </div>
+
+                {readyTicketsQuery.isPending && readyTickets.length === 0 ? (
+                  <div
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px] animate-pulse"
+                    role="status"
+                  >
+                    {[0, 1, 2].map((idx) => (
+                      <div
+                        key={idx}
+                        className="h-44 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9]"
+                      />
+                    ))}
+                  </div>
+                ) : readyTickets.length === 0 ? (
+                  <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:bg-[#251D17] p-10 text-center space-y-2">
+                    <div className="w-10 h-10 rounded-full bg-[#FAF3E6] border border-[#E6DEC8] flex items-center justify-center mx-auto text-[#8A5634]">
+                      <ChefHat size={20} className="w-[20px] h-[20px]" aria-hidden="true" />
+                    </div>
+                    <p className="text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
+                      No dishes waiting at the pass
+                    </p>
+                    <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                      Orders marked READY by the kitchen appear here automatically for 1-tap pickup.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px] items-stretch">
+                    {readyTickets.map((ticket) => {
+                      const isMutating =
+                        markServedMutation.isPending &&
+                        markServedMutation.variables === ticket.id;
+                      const tableBadge =
+                        ticket.tableCode ?? ticket.tableNumber ?? "Counter";
+                      const sourceMeta = getOrderSourceMeta(
+                        ticket.orderSource ?? null,
+                      );
+                      const timer = evaluateKitchenTimer(
+                        ticket.createdAt,
+                        nowMs,
+                      );
+
+                      return (
+                        <article
+                          key={ticket.id}
+                          data-testid={`waiter-ready-card-${ticket.id}`}
+                          className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-[16px] border-2 border-[#2A7B46] flex flex-col justify-between gap-3.5 shadow-xs"
+                        >
+                          <div className="space-y-2.5">
+                            <header className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="px-2.5 py-0.5 rounded-lg bg-[#2A7B46] text-[#FFFDF9] text-xs font-extrabold">
+                                    {tableBadge}
+                                  </span>
+                                  {ticket.tableLabel && (
+                                    <span className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
+                                      {ticket.tableLabel}
+                                    </span>
+                                  )}
+                                  <span className="text-[11px] font-mono text-[#78695B]">
+                                    • #{ticket.orderNumber}
+                                  </span>
+                                  {sourceMeta && (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${sourceMeta.badgeClass}`}
+                                    >
+                                      {sourceMeta.label}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="px-2 py-1 rounded-full text-[10px] font-mono font-semibold bg-[#FAF3E6] text-[#78695B] border border-[#E6DEC8] tabular-nums">
+                                  {timer.formatted}
                                 </span>
-                              </>
+                                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1]">
+                                  READY
+                                </span>
+                              </div>
+                            </header>
+
+                            <ul className="space-y-1">
+                              {ticket.items.map((item, idx) => (
+                                <li
+                                  key={item.id ?? `${ticket.id}-${idx}`}
+                                  className="text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]"
+                                >
+                                  {item.quantity}× {item.name}
+                                  {item.notes && (
+                                    <p className="text-xs text-[#8A5634] font-medium">
+                                      Note: {item.notes}
+                                    </p>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+
+                            {ticket.notes && (
+                              <p className="text-xs text-[#8A5634] font-medium">
+                                Note: {ticket.notes}
+                              </p>
                             )}
                           </div>
-                        </button>
+
+                          <div className="flex items-center gap-2 pt-1">
+                            {ticket.tableCode && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTableCode(
+                                    ticket.tableCode ?? null,
+                                  );
+                                  setActiveTab("tables");
+                                }}
+                                className="py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Table</span>
+                              </button>
+                            )}
+
+                            <Button
+                              type="button"
+                              variant="primary"
+                              fullWidth
+                              data-testid="waiter-mark-served-btn"
+                              disabled={
+                                isMutating || markServedMutation.isPending
+                              }
+                              isLoading={isMutating}
+                              onClick={() =>
+                                markServedMutation.mutate(ticket.id)
+                              }
+                              leftIcon={
+                                <CheckCircle2
+                                  size={16}
+                                  className="w-[16px] h-[16px]"
+                                  aria-hidden="true"
+                                />
+                              }
+                              className="!py-2.5 !min-h-[42px] !rounded-xl !bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46] !text-[#FFFDF9] !text-xs !font-extrabold"
+                            >
+                              {isMutating ? "Marking Served..." : "Mark Served"}
+                            </Button>
+                          </div>
+                        </article>
                       );
                     })}
                   </div>
                 )}
               </section>
-
-              <WaiterOrderSheet
-                table={selectedTable}
-                onClose={() => setSelectedTableCode(null)}
-                onOrderSuccess={(msg) =>
-                  setToastMessage({ kind: "success", text: msg })
-                }
-              />
-            </div>
-          </>
-        ) : (
-          /* 2) Ready to Serve Tab */
-          <section
-            aria-label="Ready to serve kitchen tickets"
-            className="flex flex-col gap-3 min-w-0"
-          >
-            {readyTicketsQuery.isPending && readyTickets.length === 0 ? (
-              <div
-                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 animate-pulse"
-                role="status"
-              >
-                {[0, 1, 2].map((idx) => (
-                  <div
-                    key={idx}
-                    className="h-44 rounded-2xl border border-[#E4D8C3] bg-[#FFFDF8]"
-                  />
-                ))}
-              </div>
-            ) : readyTickets.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#D9CDB8] bg-[#FFFDF8] dark:bg-[#251D17] p-8 text-center flex flex-col items-center gap-2">
-                <CheckCircle2
-                  className="h-8 w-8 text-[#3F6B3A]"
-                  aria-hidden="true"
-                />
-                <p className="text-sm font-bold text-[#3B2A1E] dark:text-[#F5EEE0]">
-                  No orders waiting to be served
-                </p>
-                <p className="text-xs text-[#7A6A5A] dark:text-[#BFAEA0]">
-                  When the kitchen marks an order Ready, it appears here immediately.
-                </p>
-              </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {readyTickets.map((ticket) => {
-                  const isMutating =
-                    markServedMutation.isPending &&
-                    markServedMutation.variables === ticket.id;
-                  const tableBadge =
-                    ticket.tableCode ?? ticket.tableNumber ?? "Counter";
-                  const sourceMeta = getOrderSourceMeta(
-                    ticket.orderSource ?? null,
-                  );
-                  const timer = evaluateKitchenTimer(ticket.createdAt, nowMs);
+              /* SUB-TAB 3: CUSTOMER ASSISTANCE CALLS */
+              <section
+                aria-label="Customer assistance calls"
+                data-testid="waiter-calls-section"
+                className="space-y-[16px] min-w-0"
+              >
+                <div className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-[16px] border border-[#E6DEC8] dark:border-[#43352A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
+                      Customer Assistance Calls
+                    </h3>
+                    <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
+                      Guests requesting waiter attention at their table. Tap{" "}
+                      <strong>Attend Call</strong> once resolved or{" "}
+                      <strong>Open Table</strong> to inspect orders.
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-[#C53939] bg-[#FDF1F0] border border-[#F2C9C6] px-3 py-1.5 rounded-xl self-start sm:self-center shrink-0">
+                    Live Table Bell Queue
+                  </span>
+                </div>
 
-                  return (
-                    <article
-                      key={ticket.id}
-                      data-testid={`waiter-ready-card-${ticket.id}`}
-                      className="rounded-2xl border-2 border-[#3F6B3A]/55 bg-[#FFFDF8] dark:bg-[#251D17] p-4 flex flex-col justify-between gap-3 shadow-sm"
-                    >
-                      <div className="flex flex-col gap-3">
-                        <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-[#E4D8C3] dark:border-[#43352A]">
-                          <div className="min-w-0 flex flex-col gap-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-[#5C3D26] text-white font-mono text-xs font-bold">
-                                {tableBadge}
-                              </span>
-                              <span className="font-mono text-xs font-bold text-[#3B2A1E] dark:text-[#F5EEE0]">
-                                #{ticket.orderNumber}
-                              </span>
-                              {sourceMeta && (
-                                <span
-                                  className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${sourceMeta.badgeClass}`}
-                                >
-                                  {sourceMeta.label}
+                {customerCalls.length === 0 ? (
+                  <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:bg-[#251D17] p-10 text-center space-y-2">
+                    <div className="w-[40px] h-[40px] rounded-full bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-center mx-auto text-[#C53939]">
+                      <BellRing size={20} className="w-[20px] h-[20px]" aria-hidden="true" />
+                    </div>
+                    <p className="text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
+                      No active customer calls
+                    </p>
+                    <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                      Table bell requests triggered from QR ordering will appear here in real time.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px] items-stretch">
+                    {customerCalls.map((call) => {
+                      const matchedTable = liveTables.find(
+                        (t) => t.tableCode === call.tableCode,
+                      );
+                      const chairStats = resolveTableChairConfig(
+                        call.tableCode,
+                        matchedTable?.floorState ?? "FREE",
+                        chairMap,
+                      );
+
+                      return (
+                        <article
+                          key={call.id}
+                          data-testid={`waiter-call-card-${call.tableCode}`}
+                          className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-[16px] border-2 border-[#C53939]/60 flex flex-col justify-between gap-3.5 shadow-xs"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="px-2.5 py-0.5 rounded-lg bg-[#C53939] text-[#FFFDF9] text-xs font-extrabold">
+                                  {call.tableCode}
                                 </span>
-                              )}
+                                <span className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
+                                  {call.tableLabel}
+                                </span>
+                                <span className="text-[11px] font-mono text-[#78695B]">
+                                  • {call.timestamp}
+                                </span>
+                              </div>
+                              <p className="mt-2 text-sm font-bold text-[#C53939]">
+                                {call.message}
+                              </p>
+                              <p className="mt-1 text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                                {chairStats.occupiedChairs}/{chairStats.chairs} seated
+                                {matchedTable?.orderNumber
+                                  ? ` • #${matchedTable.orderNumber} (${formatInr(matchedTable.grandTotal)})`
+                                  : ""}
+                              </p>
                             </div>
-                            {ticket.tableLabel && (
-                              <span className="text-[11px] text-[#7A6A5A] dark:text-[#BFAEA0] truncate">
-                                {ticket.tableLabel}
-                              </span>
-                            )}
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#FDF1F0] text-[#C53939] border border-[#F2C9C6] shrink-0">
+                              CALLING
+                            </span>
                           </div>
 
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EEF3E8] border border-[#A7D7A2] text-[#284724] font-mono text-xs font-semibold tabular-nums shrink-0">
-                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{timer.formatted}</span>
-                          </span>
-                        </header>
-
-                        <ul className="divide-y divide-[#E4D8C3]/65 dark:divide-[#43352A]">
-                          {ticket.items.map((item, idx) => (
-                            <li
-                              key={item.id ?? `${ticket.id}-${idx}`}
-                              className="py-1.5 first:pt-0 last:pb-0 flex items-start justify-between gap-2 text-sm"
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedTableCode(call.tableCode);
+                                setActiveTab("tables");
+                              }}
+                              className="flex-1 py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
                             >
-                              <div className="min-w-0 flex-1">
-                                <span className="font-semibold text-[#3B2A1E] dark:text-[#F5EEE0]">
-                                  {item.name}
-                                </span>
-                                {item.notes && (
-                                  <p className="text-[11px] text-[#7A6A5A]">
-                                    Note: {item.notes}
-                                  </p>
-                                )}
-                              </div>
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] font-mono text-xs font-bold text-[#5C3D26] shrink-0 tabular-nums">
-                                {item.quantity}×
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
+                              <Eye size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
+                              <span>Open Table</span>
+                            </button>
 
-                        {ticket.notes && (
-                          <p className="rounded-lg bg-[#FDF1E1] px-2.5 py-1.5 text-xs font-medium text-[#92400E]">
-                            Note: {ticket.notes}
-                          </p>
-                        )}
-                      </div>
-
-                      <Button
-                        type="button"
-                        variant="primary"
-                        fullWidth
-                        data-testid="waiter-mark-served-btn"
-                        disabled={isMutating || markServedMutation.isPending}
-                        isLoading={isMutating}
-                        onClick={() => markServedMutation.mutate(ticket.id)}
-                        leftIcon={
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                        }
-                        className="!min-h-[48px] !rounded-xl !bg-[#3F6B3A] hover:!bg-[#284724] !border-[#3F6B3A] !text-white"
-                      >
-                        {isMutating ? "Marking Served..." : "Mark Served"}
-                      </Button>
-                    </article>
-                  );
-                })}
-              </div>
+                            <button
+                              type="button"
+                              onClick={() => handleAttendCall(call.id)}
+                              className="flex-1 py-2.5 px-3 rounded-xl bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9] font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <Check size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
+                              <span>Attend Call</span>
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             )}
-          </section>
+          </>
         )}
       </main>
+
+      {/* 3. SLIDE-OVER TABLE DRAWER */}
+      <WaiterOrderSheet
+        table={selectedTable}
+        chairs={
+          selectedTable
+            ? resolveTableChairConfig(
+                selectedTable.tableCode,
+                selectedTable.floorState,
+                chairMap,
+              ).chairs
+            : 4
+        }
+        occupiedChairs={
+          selectedTable
+            ? resolveTableChairConfig(
+                selectedTable.tableCode,
+                selectedTable.floorState,
+                chairMap,
+              ).occupiedChairs
+            : 0
+        }
+        activeCall={
+          selectedTable ? (callsByTableCode.get(selectedTable.tableCode) ?? null) : null
+        }
+        onClose={() => setSelectedTableCode(null)}
+        onOpenFullMenu={(code) => {
+          setSelectedTableCode(null);
+          setMenuTargetTableCode(code);
+          setActiveMainView("menu");
+        }}
+        onAdjustChairs={handleAdjustChairs}
+        onToggleChairSeat={handleToggleChairSeat}
+        onVacateTable={handleVacateTable}
+        onAttendCall={handleAttendCall}
+        onOrderSuccess={(msg) =>
+          setToastMessage({ kind: "success", text: msg })
+        }
+      />
     </div>
   );
 }
