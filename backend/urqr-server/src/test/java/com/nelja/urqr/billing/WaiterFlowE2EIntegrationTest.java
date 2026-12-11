@@ -43,8 +43,10 @@ class WaiterFlowE2EIntegrationTest {
     private static final String HOTEL_ID = UUID.randomUUID().toString();
     private static final String WAITER_ID = "WTRETE01";
     private static final String COOK_ID = "COOKETE01";
+    private static final String CASHIER_ID = "CASHETE01";
     private static final String WAITER_ROLE_ID = "ROLEWTRETE01";
     private static final String COOK_ROLE_ID = "ROLECKRETE01";
+    private static final String CASHIER_ROLE_ID = "ROLECAETE01";
     private static final String CATEGORY_ID = "CATETE001";
     private static final String MENU_ITEM_ID = "CRIETE0001";
     private static final String TABLE_ID = "TBL-E2E-01";
@@ -89,6 +91,7 @@ class WaiterFlowE2EIntegrationTest {
     private JdbcTemplate ownerJdbc;
     private String waiterToken;
     private String cookToken;
+    private String cashierToken;
 
     @BeforeEach
     void seedHotelAndStaff() {
@@ -102,8 +105,11 @@ class WaiterFlowE2EIntegrationTest {
                 WAITER_ROLE_ID, HOTEL_ID);
         ownerJdbc.update("INSERT INTO hotel_role (id, hotel_id, name) VALUES (?, ?, 'COOK')",
                 COOK_ROLE_ID, HOTEL_ID);
+        ownerJdbc.update("INSERT INTO hotel_role (id, hotel_id, name) VALUES (?, ?, 'CASHIER')",
+                CASHIER_ROLE_ID, HOTEL_ID);
         insertStaff(WAITER_ID, "waiter-e2e", WAITER_ROLE_ID);
         insertStaff(COOK_ID, "cook-e2e", COOK_ROLE_ID);
+        insertStaff(CASHIER_ID, "cashier-e2e", CASHIER_ROLE_ID);
         ownerJdbc.update("INSERT INTO menu_category (id, hotel_id, name, active) VALUES (?, ?, 'Meals', true)",
                 CATEGORY_ID, HOTEL_ID);
         ownerJdbc.update("""
@@ -119,10 +125,16 @@ class WaiterFlowE2EIntegrationTest {
                 PASSWORD_HASH_UNUSED, "WAITER", true));
         cookToken = jwtService.issue(new StaffPrincipal(COOK_ID, HOTEL_ID, "cook-e2e",
                 PASSWORD_HASH_UNUSED, "COOK", true));
+        cashierToken = jwtService.issue(new StaffPrincipal(CASHIER_ID, HOTEL_ID, "cashier-e2e",
+                PASSWORD_HASH_UNUSED, "CASHIER", true));
     }
 
     @Test
     void waiterTableOrderKitchenAndQrTrackingFlowWorksOverHttp() throws Exception {
+        HttpResponse<String> apiDocs = send("GET", "/v3/api-docs", null, null, null);
+        assertEquals(200, apiDocs.statusCode(), apiDocs.body());
+        assertTrue(apiDocs.body().contains("/api/v1/tables/live"));
+
         HttpResponse<String> initialTables = send("GET", "/api/v1/tables/live", waiterToken, null, null);
         assertEquals(200, initialTables.statusCode());
         assertEquals("FREE", jsonList(initialTables.body()).getFirst().get("floorState"));
@@ -141,10 +153,23 @@ class WaiterFlowE2EIntegrationTest {
         assertEquals("DINE_IN", ownerJdbc.queryForObject(
                 "SELECT order_type FROM pos_order WHERE id = ? AND hotel_id = ?", String.class, orderId, HOTEL_ID));
 
+        HttpResponse<String> waiterPayment = send("POST", "/api/v1/orders/" + orderId + "/payments", waiterToken,
+                Map.of("method", "CASH", "amount", 50, "referenceNo", "WAITER-DENIED"), null);
+        assertEquals(403, waiterPayment.statusCode());
+        HttpResponse<String> waiterCancel = send("POST", "/api/v1/orders/" + orderId + "/cancel", waiterToken,
+                Map.of("reason", "Waiter cancellation must be denied"), null);
+        assertEquals(403, waiterCancel.statusCode());
+
+        HttpResponse<String> partialPayment = send("POST", "/api/v1/orders/" + orderId + "/payments", cashierToken,
+                Map.of("method", "CASH", "amount", 50, "referenceNo", "E2E-PARTIAL"), null);
+        assertEquals(201, partialPayment.statusCode(), partialPayment.body());
+
         HttpResponse<String> liveTables = send("GET", "/api/v1/tables/live", waiterToken, null, null);
         Map<String, Object> liveTable = jsonList(liveTables.body()).getFirst();
         assertEquals(orderId, liveTable.get("activeOrderId"));
         assertEquals("BILL_DUE", liveTable.get("floorState"));
+        assertEquals("PARTIAL", liveTable.get("paymentStatus"));
+        assertEquals(150.0, ((Number) liveTable.get("balanceDue")).doubleValue());
         assertEquals(2, ((Number) liveTable.get("itemCount")).intValue());
         assertEquals(200.0, ((Number) liveTable.get("grandTotal")).doubleValue());
 
@@ -171,6 +196,10 @@ class WaiterFlowE2EIntegrationTest {
                 SELECT count(*) FROM outbox_events
                  WHERE hotel_id = ? AND aggregate_id = ? AND event_type = 'CUSTOMER_ORDER_STATUS_CHANGED'
                 """, Integer.class, HOTEL_ID, QR_ORDER_ID));
+        HttpResponse<String> liveAfterQrOrder = send("GET", "/api/v1/tables/live", waiterToken, null, null);
+        assertEquals(200, liveAfterQrOrder.statusCode());
+        assertEquals(orderId, jsonList(liveAfterQrOrder.body()).getFirst().get("activeOrderId"),
+                "An older active QR order must not replace the latest table order");
         assertTrue(ownerJdbc.queryForObject("""
                 SELECT count(*) FROM outbox_events
                  WHERE hotel_id = ? AND aggregate_id = ? AND event_type = 'KITCHEN_STATUS_CHANGED'
@@ -216,8 +245,8 @@ class WaiterFlowE2EIntegrationTest {
     private HttpResponse<String> send(String method, String path, String token, Object body,
             String idempotencyKey) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url(path)))
-                .header("Authorization", "Bearer " + token)
                 .header("Accept", "application/json");
+        if (token != null) request.header("Authorization", "Bearer " + token);
         if (body == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
