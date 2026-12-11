@@ -1749,7 +1749,7 @@ class UrqrServerApplicationTests {
                     """);
                  PreparedStatement payStmt = owner.prepareStatement("""
                     INSERT INTO payment(id,hotel_id,order_id,method,amount,reference_no,refund_status,created_at)
-                     VALUES (?,?,?,?,?,'BENCH','NONE',now())
+                     VALUES (?,?,?,?,?,?,'NONE',now())
                     """)) {
                 for (int i = 1; i <= 1000; i++) {
                     boolean cancelled = i > 950;
@@ -1770,6 +1770,7 @@ class UrqrServerApplicationTests {
                         payStmt.setString(4, methods[i % 3]);
                         payStmt.setBigDecimal(5, partial
                                 ? new java.math.BigDecimal("50.00") : new java.math.BigDecimal("105.00"));
+                        payStmt.setString(6, "BENCH-" + i);
                         payStmt.addBatch();
                     }
                 }

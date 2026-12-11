@@ -86,7 +86,7 @@ public class PublicTableTokenService {
         this.centrifugoTokens = centrifugoTokens;
     }
 
-    /** Resolves an active hotel's active dining table, optionally requiring its QR secret. */
+    /** Resolves an active hotel's active dining table, requiring a matching QR secret. */
     @Transactional(readOnly = true)
     public ResolvedTable resolveTable(String hotelCode, String tableCode, String qrToken) {
         if (hotels == null || jdbc == null || rls == null) {
@@ -94,21 +94,16 @@ public class PublicTableTokenService {
         }
         if (hotelCode == null || hotelCode.isBlank() || hotelCode.length() > 64
                 || tableCode == null || tableCode.isBlank() || tableCode.length() > 32
-                || qrToken != null && (qrToken.length() > 128
-                        || qrToken.chars().anyMatch(Character::isISOControl))) {
+                || qrToken == null || qrToken.isBlank() || qrToken.length() > 128
+                || qrToken.chars().anyMatch(Character::isISOControl)) {
             throw tableNotFound();
         }
         Hotel hotel = hotels.findByIdAndStatus(hotelCode, "ACTIVE").orElseThrow(PublicTableTokenService::tableNotFound);
         rls.bindHotel(hotel.getId());
-        String sql = qrToken == null || qrToken.isBlank()
-                ? "SELECT id, table_code, label FROM dining_table WHERE hotel_id = ? AND table_code = ? AND active = TRUE"
-                : "SELECT id, table_code, label FROM dining_table WHERE hotel_id = ? AND table_code = ? "
-                        + "AND qr_token = ? AND active = TRUE";
-        List<ResolvedTable> tables = qrToken == null || qrToken.isBlank()
-                ? jdbc.query(sql, (rs, row) -> new ResolvedTable(hotel.getId(), rs.getString("id"),
-                        rs.getString("table_code"), rs.getString("label")), hotel.getId(), tableCode)
-                : jdbc.query(sql, (rs, row) -> new ResolvedTable(hotel.getId(), rs.getString("id"),
-                        rs.getString("table_code"), rs.getString("label")), hotel.getId(), tableCode, qrToken);
+        String sql = "SELECT id, table_code, label FROM dining_table WHERE hotel_id = ? AND table_code = ? "
+                + "AND qr_token = ? AND active = TRUE";
+        List<ResolvedTable> tables = jdbc.query(sql, (rs, row) -> new ResolvedTable(hotel.getId(), rs.getString("id"),
+                rs.getString("table_code"), rs.getString("label")), hotel.getId(), tableCode, qrToken);
         return tables.stream().findFirst().orElseThrow(PublicTableTokenService::tableNotFound);
     }
 

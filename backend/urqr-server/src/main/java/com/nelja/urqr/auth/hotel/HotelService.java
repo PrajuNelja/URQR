@@ -20,11 +20,11 @@ public class HotelService {
     private final String defaultUpiId;
 
     public HotelService(HotelRepository hotels) {
-        this(hotels, "hotel@upi");
+        this(hotels, "");
     }
 
     @Autowired
-    public HotelService(HotelRepository hotels, @Value("${urqr.hotel.upi-id:hotel@upi}") String defaultUpiId) {
+    public HotelService(HotelRepository hotels, @Value("${urqr.hotel.upi-id:}") String defaultUpiId) {
         this.hotels = hotels;
         this.defaultUpiId = defaultUpiId;
     }

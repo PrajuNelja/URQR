@@ -1210,7 +1210,7 @@ export default function Billing() {
 
         isSubmitting={isCheckoutSubmitting}
 
-        hotelUpiId={hotelUpiId || "hotel@upi"}
+        hotelUpiId={hotelUpiId}
 
         // =================================
         // TYPESCRIPT ERROR FIX

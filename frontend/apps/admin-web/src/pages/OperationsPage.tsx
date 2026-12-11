@@ -689,6 +689,7 @@ function OperationsPageContent({
             <div className="urqr-qr-print-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {batchStickers.map((sticker) => {
                 const matrix = buildQrMatrix(sticker.fullUrl);
+                const matrixSize = matrix.length || 21;
                 return (
                   <div
                     key={sticker.tableCode}
@@ -704,12 +705,12 @@ function OperationsPageContent({
                     <svg
                       width="126"
                       height="126"
-                      viewBox="0 0 21 21"
+                      viewBox={`0 0 ${matrixSize} ${matrixSize}`}
                       shapeRendering="crispEdges"
                       role="img"
                       aria-label={`QR sticker for ${sticker.tableCode}`}
                     >
-                      <rect width="21" height="21" fill="#FFFFFF" />
+                      <rect width={matrixSize} height={matrixSize} fill="#FFFFFF" />
                       {matrix.map((row, r) =>
                         row.map((filled, c) =>
                           filled ? (

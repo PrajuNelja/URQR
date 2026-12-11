@@ -87,12 +87,16 @@ public class CustomerPaymentService {
 
         String digest = sha256(hotelId + "\u0000" + orderId + "\u0000" + idempotencyKey);
         String idempotencyRedisKey = IDEMPOTENCY_KEY_PREFIX + digest;
+        if ("CANCELLED".equals(order.status())) throw conflict("Cancelled orders cannot be paid");
         PaymentIntentRecord cached = readIntent(idempotencyRedisKey);
         if (cached != null) {
+            if (!"CAPTURED".equals(cached.status())
+                    && (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus()))) {
+                throw conflict("Payment intents are available only for unpaid open orders");
+            }
             return existingIntent(cached, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
         }
 
-        if ("CANCELLED".equals(order.status())) throw conflict("Cancelled orders cannot be paid");
         if (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())) {
             throw conflict("Payment intents are available only for unpaid open orders");
         }
