@@ -21,6 +21,7 @@ export interface KitchenTicketCardProps {
   onAdvanceItem?: (ticketId: string, itemKey: string) => void;
   onDiscardCancelled?: (ticketId: string) => void;
   isUpdating?: boolean;
+  canServe?: boolean;
 }
 
 const TIMER_BADGE_CLASSES: Record<KitchenTimerSeverity, string> = {
@@ -84,10 +85,14 @@ export function KitchenTicketCard({
   onAdvanceItem,
   onDiscardCancelled,
   isUpdating = false,
+  canServe = true,
 }: KitchenTicketCardProps) {
   const timer = evaluateKitchenTimer(ticket.createdAt, nowMs);
   const nextStatus = NEXT_KITCHEN_STATUS[ticket.kitchenStatus];
-  const actionMeta = ACTION_CONFIG[ticket.kitchenStatus];
+  const actionMeta =
+    ticket.kitchenStatus === "READY" && !canServe
+      ? undefined
+      : ACTION_CONFIG[ticket.kitchenStatus];
   const isCancelledMidPrep = Boolean(ticket.cancelledMidPrep);
   const isReadyCard = ticket.kitchenStatus === "READY" && !isCancelledMidPrep;
   const isReadyOrServed =

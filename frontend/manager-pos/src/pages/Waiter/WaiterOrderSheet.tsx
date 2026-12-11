@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
@@ -25,13 +25,16 @@ import {
   type CustomerCallItem,
 } from "./floorStatusConfig";
 import {
+  WAITER_KITCHEN_TICKETS_KEY,
   WAITER_LIVE_TABLES_KEY,
   WAITER_ORDER_DETAIL_KEY,
   WAITER_READY_TICKETS_KEY,
   extractWaiterApiErrorMessage,
+  fetchKitchenTickets,
   fetchWaiterOrderDetail,
   markOrderServed,
   type LiveTableStatusDto,
+  type WaiterKitchenTicket,
 } from "./waiterApi";
 
 export type PaymentSettlementMode = "UPI" | "CASH" | "CARD";
@@ -55,6 +58,32 @@ function buildIdempotencyKey(prefix: string): string {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function kitchenStatusLabel(status: WaiterKitchenTicket["kitchenStatus"]): string {
+  switch (status) {
+    case "QUEUED":
+      return "Queued";
+    case "PREPARING":
+      return "Cooking";
+    case "READY":
+      return "Ready";
+    case "SERVED":
+      return "Served";
+  }
+}
+
+function kitchenStatusClassName(status: WaiterKitchenTicket["kitchenStatus"]): string {
+  switch (status) {
+    case "QUEUED":
+      return "bg-[#FFFDF9] text-[#78695B] border-[#E6DEC8]";
+    case "PREPARING":
+      return "bg-[#FEF6E7] text-[#B56E18] border-[#F3D9A4]";
+    case "READY":
+      return "bg-[#EEF7F0] text-[#2A7B46] border-[#CBE3D1]";
+    case "SERVED":
+      return "bg-[#EEF7F0] text-[#2A7B46] border-[#CBE3D1]";
+  }
 }
 
 export function WaiterOrderSheet({
@@ -105,6 +134,13 @@ export function WaiterOrderSheet({
     queryFn: ({ signal }) => fetchWaiterOrderDetail(orderId!, signal),
   });
 
+  const kitchenTicketsQuery = useQuery({
+    queryKey: [...WAITER_KITCHEN_TICKETS_KEY, orderId],
+    enabled: Boolean(orderId),
+    queryFn: ({ signal }) => fetchKitchenTickets(signal),
+    refetchInterval: orderId ? 10_000 : false,
+  });
+
   const existingOrder = orderDetailQuery.data;
   const resolvedOrderStatus =
     existingOrder?.status ?? table?.orderStatus ?? (isOccupied ? "OPEN" : null);
@@ -133,9 +169,42 @@ export function WaiterOrderSheet({
           lineTotal: line.lineTotal ?? (line.price ?? 0) * line.quantity,
         }));
 
+  const currentOrderTickets = useMemo(
+    () =>
+      (kitchenTicketsQuery.data ?? []).filter(
+        (ticket) => (ticket.orderId ?? ticket.id) === orderId,
+      ),
+    [kitchenTicketsQuery.data, orderId],
+  );
+
+  const previouslyServedLines = useMemo(() => {
+    const activeQuantityByName = new Map<string, number>();
+    for (const ticket of currentOrderTickets) {
+      for (const item of ticket.items) {
+        const key = item.name.trim().toLocaleLowerCase();
+        activeQuantityByName.set(
+          key,
+          (activeQuantityByName.get(key) ?? 0) + item.quantity,
+        );
+      }
+    }
+
+    return existingLines
+      .map((line) => {
+        const key = line.name.trim().toLocaleLowerCase();
+        const servedQuantity = Math.max(
+          0,
+          line.quantity - (activeQuantityByName.get(key) ?? 0),
+        );
+        return { line, servedQuantity };
+      })
+      .filter(({ servedQuantity }) => servedQuantity > 0);
+  }, [currentOrderTickets, existingLines]);
+
   const invalidateFloorQueries = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+      queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY }),
       queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY }),
       ...(orderId
         ? [
@@ -148,12 +217,12 @@ export function WaiterOrderSheet({
   };
 
   const markServedMutation = useMutation({
-    mutationFn: async (targetOrderId: string) => markOrderServed(targetOrderId),
+    mutationFn: async (ticketId: string) => markOrderServed(ticketId),
     onSuccess: async (ticket) => {
       setSubmitError(null);
       await invalidateFloorQueries();
       onOrderSuccess?.(
-        `Table ${table?.tableCode ?? ""} · #${ticket.orderNumber} marked Served.`,
+        `Table ${table?.tableCode ?? ""} · round ${ticket.roundNumber ?? 1} for #${ticket.orderNumber} marked Served.`,
       );
     },
     onError: (err) => {
@@ -217,13 +286,28 @@ export function WaiterOrderSheet({
     return null;
   }
 
-  const stateMeta = FLOOR_STATE_META[table.floorState];
+  const hasCookingRound = currentOrderTickets.some(
+    (ticket) => ticket.kitchenStatus === "QUEUED" || ticket.kitchenStatus === "PREPARING",
+  );
+  const hasReadyRound = currentOrderTickets.some(
+    (ticket) => ticket.kitchenStatus === "READY",
+  );
+  const sheetFloorState = hasCookingRound
+    ? "COOKING"
+    : hasReadyRound
+      ? "READY"
+      : table.floorState;
+  const stateMeta = FLOOR_STATE_META[sheetFloorState];
   const sourceMeta = getOrderSourceMeta(
     existingOrder?.orderSource ?? table.orderSource,
   );
   const isBusy = markServedMutation.isPending || recordPaymentMutation.isPending;
-  const canMarkServed = resolvedKitchenStatus === "READY" && Boolean(orderId);
-  const isServed = resolvedKitchenStatus === "SERVED";
+  const isServed = Boolean(
+    orderId &&
+      resolvedKitchenStatus === "SERVED" &&
+      kitchenTicketsQuery.isSuccess &&
+      currentOrderTickets.length === 0,
+  );
   const isPaid = resolvedPaymentStatus === "PAID";
   const canReceivePayment = Boolean(orderId && isServed && !isPaid && !isBusy);
   const parsedCash = Number(cashTendered) || 0;
@@ -246,17 +330,11 @@ export function WaiterOrderSheet({
           </span>
         );
       case "READY":
-        return orderId ? (
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => markServedMutation.mutate(orderId)}
-            className="px-3 py-1.5 rounded-xl bg-[#2A7B46] hover:bg-[#23663A] text-[#FFFDF9] text-xs font-extrabold transition inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
-          >
-            <Check size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
-            <span>Serve</span>
-          </button>
-        ) : null;
+        return (
+          <span className="px-2.5 py-1 rounded-lg bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1] text-[11px] font-bold">
+            Ready
+          </span>
+        );
       case "SERVED":
         return (
           <span className="px-2.5 py-1 rounded-lg bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1] text-[11px] font-bold">
@@ -468,19 +546,26 @@ export function WaiterOrderSheet({
               )}
             </div>
 
-            {isOccupied && orderDetailQuery.isPending && existingLines.length === 0 ? (
+            {isOccupied &&
+            orderDetailQuery.isPending &&
+            existingLines.length === 0 &&
+            currentOrderTickets.length === 0 ? (
               <div className="flex flex-col gap-2 animate-pulse" role="status">
                 <div className="h-[48px] rounded-2xl bg-[#FAF3E6]" />
                 <div className="h-[48px] rounded-2xl bg-[#FAF3E6]" />
               </div>
-            ) : isOccupied && orderDetailQuery.isError && existingLines.length === 0 ? (
+            ) : isOccupied &&
+              orderDetailQuery.isError &&
+              existingLines.length === 0 &&
+              currentOrderTickets.length === 0 ? (
               <p className="text-xs font-semibold text-[#C53939]">
                 {extractWaiterApiErrorMessage(
                   orderDetailQuery.error,
                   "Unable to load existing order items.",
                 )}
               </p>
-            ) : !isOccupied || existingLines.length === 0 ? (
+            ) : !isOccupied ||
+              (existingLines.length === 0 && currentOrderTickets.length === 0) ? (
               <div className="p-6 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-center space-y-1.5">
                 <p className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
                   No dishes ordered yet
@@ -488,6 +573,70 @@ export function WaiterOrderSheet({
                 <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
                   Tap &ldquo;+ Add Items&rdquo; to open the menu and send a KOT to the kitchen.
                 </p>
+              </div>
+            ) : kitchenTicketsQuery.isSuccess && currentOrderTickets.length > 0 ? (
+              <div className="space-y-2">
+                {previouslyServedLines.map(({ line, servedQuantity }) => (
+                  <div
+                    key={`served-${line.id}`}
+                    className="list-none p-3 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                        <span className="font-mono shrink-0">{servedQuantity}×</span>
+                        <span className="truncate">{line.name}</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[#78695B] dark:text-[#BFAEA0]">Previously served</p>
+                    </div>
+                    <span className="shrink-0 px-2.5 py-1 rounded-lg bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1] text-[11px] font-bold">Served</span>
+                  </div>
+                ))}
+                {currentOrderTickets.map((ticket) => {
+                  const isServing =
+                    markServedMutation.isPending &&
+                    markServedMutation.variables === ticket.id;
+                  return (
+                    <section
+                      key={ticket.id}
+                      data-testid={`waiter-kitchen-round-${ticket.id}`}
+                      className="p-3 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] space-y-2"
+                    >
+                      <header className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                          Round {ticket.roundNumber ?? 1}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${kitchenStatusClassName(ticket.kitchenStatus)}`}>
+                            {kitchenStatusLabel(ticket.kitchenStatus)}
+                          </span>
+                          {ticket.kitchenStatus === "READY" && (
+                            <button
+                              type="button"
+                              data-testid={`waiter-serve-round-${ticket.id}`}
+                              disabled={isBusy}
+                              onClick={() => markServedMutation.mutate(ticket.id)}
+                              className="px-3 py-1.5 rounded-xl bg-[#2A7B46] hover:bg-[#23663A] text-[#FFFDF9] text-xs font-extrabold transition cursor-pointer disabled:opacity-60"
+                            >
+                              {isServing ? "Serving…" : "Serve round"}
+                            </button>
+                          )}
+                        </div>
+                      </header>
+                      <ul className="space-y-1.5">
+                        {ticket.items.map((item, index) => (
+                          <li key={item.id ?? `${ticket.id}-item-${index}`} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="min-w-0 font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                              {item.quantity}× {item.name}
+                            </span>
+                            <span className="shrink-0 text-[10px] font-semibold text-[#78695B] dark:text-[#BFAEA0]">
+                              {kitchenStatusLabel(ticket.kitchenStatus)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })}
               </div>
             ) : (
               <ul className="space-y-2">
@@ -549,18 +698,10 @@ export function WaiterOrderSheet({
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="waiter-sheet-mark-served-btn"
-                disabled={!canMarkServed || isBusy}
-                onClick={() => {
-                  if (orderId) markServedMutation.mutate(orderId);
-                }}
-                className={`px-[16px] py-2.5 rounded-xl font-bold text-xs sm:text-sm transition inline-flex items-center gap-1.5 ${
-                  canMarkServed && !isBusy
-                    ? "bg-[#2A7B46] hover:bg-[#23663A] text-[#FFFDF9] cursor-pointer"
-                    : "bg-[#4A3B31] text-[#9E8E7E] opacity-70 cursor-not-allowed"
-                }`}
+              <div
+                data-testid="waiter-order-delivery-state"
+                aria-live="polite"
+                className="px-[16px] py-2.5 rounded-xl bg-[#4A3B31] text-[#D7CBB5] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5"
               >
                 <CheckCheck
                   size={16}
@@ -568,9 +709,13 @@ export function WaiterOrderSheet({
                   aria-hidden="true"
                 />
                 <span>
-                  {markServedMutation.isPending ? "Serving..." : "All Items Served"}
+                  {isServed
+                    ? "All Items Served"
+                    : currentOrderTickets.length > 0
+                      ? `${currentOrderTickets.length} kitchen round(s) active`
+                      : "Kitchen status syncing"}
                 </span>
-              </button>
+              </div>
             </div>
           </section>
         </div>
@@ -604,7 +749,7 @@ export function WaiterOrderSheet({
                     ? "Order payment settled."
                     : isServed
                       ? "All items served. Ready to receive payment settlement."
-                      : "Serve order when READY to enable payment settlement."}
+                      : "Wait for each kitchen round to be READY, then serve the rounds here to enable payment settlement."}
                 </span>
               </p>
 

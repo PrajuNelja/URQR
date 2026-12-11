@@ -46,6 +46,7 @@ import { WaiterMenuView } from "./WaiterMenuView";
 import { WaiterOrderSheet } from "./WaiterOrderSheet";
 import {
   WAITER_LIVE_TABLES_KEY,
+  WAITER_KITCHEN_TICKETS_KEY,
   WAITER_ORDER_DETAIL_KEY,
   WAITER_READY_TICKETS_KEY,
   extractWaiterApiErrorMessage,
@@ -152,6 +153,7 @@ export function WaiterFloorPage({
 
   const invalidateWaiterQueries = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
+    void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
   }, [queryClient]);
