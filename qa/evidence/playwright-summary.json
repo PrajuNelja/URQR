@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-12-10T12:26:00.000Z",
-  "environment": "Local Production Previews (http://localhost:4173, :4174, :4175) + Live Server V29 default+redis+pool45 (127.0.0.1:8080)",
+  "timestamp": "2026-12-11T05:23:00.000Z",
+  "environment": "Live neljatech.in (https://order.neljatech.in, https://pos.neljatech.in, https://admin.neljatech.in)",
   "status": "PARTIAL",
   "assignee": "Manjunatha S (@Manjunatha-S) | QA Automation Lead",
-  "baselineCommit": "fa388206",
-  "ciStatus": "develop 48537718xxx: 3/4 green (URQR CI Pipeline, Stack Compliance, URQR QA Performance); URQR QA API Newman Pipeline failed (48537718187) on '02 - Manager Login' returning 400 Bad Request against mock-server",
+  "baselineCommit": "1dc87848",
+  "ciStatus": "develop 1dc87848: ALL 4/4 GREEN (URQR CI Pipeline 48717916889, URQR QA API Newman Pipeline 48717916944, Stack Compliance 48717916835, URQR QA Performance Pipeline 48717916869)",
   "multiPortalE2E": {
     "spec": "qa/playwright/multi-portal-e2e.spec.ts",
-    "passed": 0,
-    "failed": 2,
-    "status": "FAILED",
-    "note": "Double-tap on customer-web CartPage Place Order issued 2 POST /orders requests (1st succeeded, 2nd returned 409 Conflict)."
+    "passed": 1,
+    "failed": 1,
+    "status": "PARTIAL",
+    "note": "Test 2 (Wi-Fi offline/reconnect resilience) PASSED (26.9s). Test 1 completed functional loop on neljatech.in and errored in finally trace cleanup (ENOENT) prior to 1dc87848 trace cleanup fix."
   },
   "trackerMobileLighthouse": {
     "url": "http://localhost:4174/order/[REDACTED]",
@@ -29,29 +29,9 @@
     "seo": 91,
     "evidence": "qa/evidence/lh-phase3-admin-desktop.json"
   },
-  "summary": {
-    "total": 66,
-    "passed": 61,
-    "failed": 5,
-    "skipped": 0,
-    "workers": 1,
-    "note": "Initial 66-test run passed 61/66 (4 COOK tests failed without E2E_COOK_PASSWORD + 1 dashboard flake); targeted rerun of dashboard.spec.ts + kitchen-e2e.spec.ts with E2E_COOK_PASSWORD passed 10/10."
-  },
-  "k6PeakLoad": {
-    "script": "qa/load/peak-order-burst.js",
-    "requests": 7253,
-    "rps": 203.41,
-    "http5xxRate": 0,
-    "dailySalesP50Ms": 435.7,
-    "dailySalesP95Ms": 2640,
-    "dailySalesP99Ms": 2810,
-    "note": "Threshold daily_sales_duration p(95)<200ms crossed locally (2.64s); 40/5582 menu requests 200 due to PUBLIC_API_RATE_LIMIT_PER_MINUTE=60 per-IP limit."
-  },
   "blockers": [
-    "Backend prod profile fails startup on fa388206: RazorpayPaymentGatewayClient has 2 constructors without @Autowired (BeanInstantiationException: No default constructor found).",
-    "customer-web CartPage double-tap Place Order fires 2 POST /orders requests (fails multi-portal-e2e double-tap & HTTP 409 guard).",
-    "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in return HTTP 530 (Cloudflare DNS live, origin/tunnel offline).",
-    "URQR QA API Newman Pipeline on develop (48537718187) failed on '02 - Manager Login' returning 400 against mock-server.",
+    "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in currently return HTTP 530 (Cloudflare origin/tunnel offline).",
+    "Deployed pos.neljatech.in bundle attempted ws://localhost:8000/connection/websocket (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS); requires rebuild with VITE_CENTRIFUGO_WS_URL=wss://pos.neljatech.in/connection/websocket.",
     "v1.0.0 release tag not created yet on origin."
   ]
 }
