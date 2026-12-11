@@ -8,13 +8,14 @@ import { Notification } from "../../../components/Notification/Notification";
 import { Alert } from "../../../components/Notification/Alert";
 import { SessionTimeoutModal } from "../../../components/PopupModal/SessionTimeoutModal";
 
-import { DEFAULT_LOGIN_BRANDING, LOGIN_COPY } from "../Config/Login.config";
+import { DEFAULT_LOGIN_BRANDING, getLoginCopy, isWaiterHost } from "../Config/Login.config";
 import { useManagerLogin } from "../Hooks/useManagerLogin";
 import { useNetworkStatus } from "../Hooks/useNetworkStatus";
 import { PwaInstallPrompt } from "../../../components/PWA/PwaInstallPrompt";
 import { useAuthStore } from "../../../lib/authStore";
 
 const DEFAULT_DOCUMENT_TITLE = "URQR POS — Multi-Tenant Hospitality Platform";
+const WAITER_DOCUMENT_TITLE = "URQR Waiter — Floor & Table Service";
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
@@ -56,12 +57,18 @@ const ManagerLogin = () => {
     count: totalChars,
   });
 
+  const loginCopy = getLoginCopy();
+  const isWaiterPortal = isWaiterHost();
+  const defaultTitle = isWaiterPortal ? WAITER_DOCUMENT_TITLE : DEFAULT_DOCUMENT_TITLE;
+
   useEffect(() => {
-    document.title = branding.matched ? `${branding.brand} — URQR POS` : DEFAULT_DOCUMENT_TITLE;
+    document.title = branding.matched
+      ? `${branding.brand} — ${isWaiterPortal ? "URQR Waiter" : "URQR POS"}`
+      : defaultTitle;
     return () => {
-      document.title = DEFAULT_DOCUMENT_TITLE;
+      document.title = defaultTitle;
     };
-  }, [branding.matched, branding.brand]);
+  }, [branding.matched, branding.brand, defaultTitle, isWaiterPortal]);
 
   useEffect(() => {
     if (!shouldAnimateLetters) {
@@ -317,7 +324,7 @@ const ManagerLogin = () => {
                   ✦
                 </div>
                 <h2 className="mt-3 whitespace-pre-line text-[24px] font-semibold leading-[32px] tracking-tight text-text lg:mt-4 lg:text-[28px] lg:leading-[36px]">
-                  {LOGIN_COPY.welcome}
+                  {loginCopy.welcome}
                 </h2>
               </div>
 
@@ -340,10 +347,10 @@ const ManagerLogin = () => {
 
                 {/* MANAGER ID */}
                 <InputField
-                  label={LOGIN_COPY.usernameLabel}
+                  label={loginCopy.usernameLabel}
                   type="text"
                   autoComplete="username"
-                  placeholder={LOGIN_COPY.usernamePlaceholder}
+                  placeholder={loginCopy.usernamePlaceholder}
                   fieldSize="lg"
                   error={errors.username?.message}
                   {...form.register("username")}
@@ -351,10 +358,10 @@ const ManagerLogin = () => {
 
                 {/* PASSWORD */}
                 <InputField
-                  label={LOGIN_COPY.passwordLabel}
+                  label={loginCopy.passwordLabel}
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
-                  placeholder={LOGIN_COPY.passwordPlaceholder}
+                  placeholder={loginCopy.passwordPlaceholder}
                   fieldSize="lg"
                   error={errors.password?.message}
                   suffix={
@@ -382,7 +389,7 @@ const ManagerLogin = () => {
                   disabled={isSubmitting}
                   className="cursor-pointer rounded-lg shadow-xs"
                 >
-                  {isSubmitting ? LOGIN_COPY.submittingLabel : LOGIN_COPY.submitLabel}
+                  {isSubmitting ? loginCopy.submittingLabel : loginCopy.submitLabel}
                 </Button>
               </form>
 

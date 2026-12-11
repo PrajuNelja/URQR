@@ -3,6 +3,7 @@ import {
   usePwaInstall,
   type PwaInstallStatus,
 } from "../../pages/Table_Management/Hooks/usePwaInstall";
+import { isWaiterHost } from "../../pages/Table_Management/Config/Login.config";
 
 interface PwaInstallPromptProps {
   canInstall?: boolean;
@@ -15,22 +16,23 @@ interface PwaInstallPromptProps {
 }
 
 function getPromptCopy(status: PwaInstallStatus) {
+  const appName = isWaiterHost() ? "URQR Waiter" : "URQR POS";
   switch (status) {
     case "installed":
       return {
-        title: "URQR POS Installed",
+        title: `${appName} Installed`,
         description: "Launch directly from your desktop.",
         buttonLabel: "App Installed",
       };
     case "installing":
       return {
-        title: "Install URQR POS",
+        title: `Install ${appName}`,
         description: "Install for faster access on your device.",
         buttonLabel: "Installing...",
       };
     case "unavailable":
       return {
-        title: "Install URQR POS",
+        title: `Install ${appName}`,
         description: "Installation not supported on this browser.",
         buttonLabel: "Unavailable",
       };
@@ -38,7 +40,7 @@ function getPromptCopy(status: PwaInstallStatus) {
     case "dismissed":
     default:
       return {
-        title: "Install URQR POS",
+        title: `Install ${appName}`,
         description: "Install for faster access on your device.",
         buttonLabel: "Install App",
       };
