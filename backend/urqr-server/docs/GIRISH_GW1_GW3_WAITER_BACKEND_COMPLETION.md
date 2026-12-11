@@ -1,4 +1,4 @@
-# Girish G-W1 to G-W3 Backend Completion
+# Girish G-W1 to G-W5 Backend Completion
 
 Completed the waiter endpoint and realtime work from the Dec 11 sprint brief.
 
@@ -56,3 +56,26 @@ Result: 1 end-to-end test passed. It verified real waiter and cook JWT authoriza
 - Their focused controller/service tests and `WaiterFlowE2EIntegrationTest` under `src/test/java`.
 
 This completion note and all implementation/test edits are within `backend/urqr-server`.
+
+## G-W4: Regression Tests and Waiter E2E Coverage
+
+- Expanded `WaiterFlowE2EIntegrationTest` to exercise the running Spring Boot HTTP application with Testcontainers PostgreSQL 18.7 and Redis.
+- Verified `GET /api/v1/tables/live` returns 200 for a waiter and that the route appears in `GET /v3/api-docs`.
+- Verified waiter order creation returns 201, while waiter payment and cancellation requests return 403.
+- Verified waiters cannot advance `QUEUED -> PREPARING`, but can serve an order after cooks move it through `PREPARING -> READY`.
+- Verified cashier partial payment leaves `paymentStatus=PARTIAL`, `floorState=BILL_DUE`, and the expected balance due.
+- Verified invalid table codes are rejected and a historical active QR order does not replace the latest table order.
+- The existing `CentrifugoTokenServiceTest.waiterReceivesOrderCatalogAndKitchenSubscriptions` verifies waiter subscription tokens for the orders, catalog, and kitchen channels.
+
+## G-W5: Contract Checks and Build Gate
+
+- The live-table OpenAPI path is confirmed in the actual `/v3/api-docs` response. Partial-payment and multiple-order table state checks passed without requiring a production behavior change.
+- Full backend `mvn test` completed successfully: **48 suites, 244 tests, 0 failures, 0 errors, 0 skipped**. This includes `ModularityTests`, `UrqrServerApplicationTests`, the waiter E2E test, and the other PostgreSQL/Redis Testcontainers tests.
+- `mvn package -DskipTests` completed successfully.
+- `git diff --check` passed. No `err_pid_*.log` files were present under `backend/urqr-server`.
+
+## Current G-W4/G-W5 File Addition
+
+- `src/test/java/com/nelja/urqr/billing/WaiterFlowE2EIntegrationTest.java`
+
+All files touched for G-W4/G-W5 remain under `backend/urqr-server`.
