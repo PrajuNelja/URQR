@@ -131,11 +131,11 @@ public class KitchenService {
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Order has an invalid kitchen state");
         }
-        authorizeTransition(callerRole, current, targetStatus);
         if (!current.canTransitionTo(targetStatus)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Kitchen status must advance one step from " + current);
         }
+        authorizeTransition(callerRole, current, targetStatus);
 
         Instant changedAt = Instant.now();
         jdbc.update("""
@@ -176,11 +176,11 @@ public class KitchenService {
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Kitchen ticket has an invalid state");
         }
-        authorizeTransition(callerRole, current, targetStatus);
         if (!current.canTransitionTo(targetStatus)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Kitchen status must advance one step from " + current);
         }
+        authorizeTransition(callerRole, current, targetStatus);
 
         Instant changedAt = Instant.now();
         jdbc.update("""
