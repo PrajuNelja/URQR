@@ -1,0 +1,435 @@
+import axios from "axios";
+import { z } from "zod";
+import {
+  KitchenOrderItemSchema,
+  KitchenStatusSchema,
+  type KitchenStatus,
+} from "@urqr/types";
+
+import { apiClient } from "../../lib/apiClient";
+import {
+  orderViewSchema,
+  type BackendKitchenStatus,
+  type BackendOrderSource,
+  type BackendOrderStatus,
+  type BackendPaymentStatus,
+  type OrderLineView,
+  type OrderView,
+} from "../Table_Management/Types/Orders";
+
+export const WAITER_LIVE_TABLES_KEY = ["pos", "live-tables"] as const;
+export const WAITER_READY_TICKETS_KEY = ["pos", "waiter-ready-tickets"] as const;
+export const WAITER_MENU_ITEMS_KEY = ["pos", "waiter-menu-items"] as const;
+export const WAITER_ORDER_DETAIL_KEY = ["pos", "waiter-order-detail"] as const;
+
+export const FLOOR_STATES = [
+  "FREE",
+  "OCCUPIED",
+  "COOKING",
+  "READY",
+  "BILL_DUE",
+] as const;
+
+export type FloorState = (typeof FLOOR_STATES)[number];
+
+const FLOOR_STATE_ALIAS_MAP: Record<string, FloorState> = {
+  FREE: "FREE",
+  AVAILABLE: "FREE",
+  OCCUPIED: "OCCUPIED",
+  COOKING: "COOKING",
+  QUEUED: "COOKING",
+  PREPARING: "COOKING",
+  READY: "READY",
+  READY_TO_SERVE: "READY",
+  BILL_DUE: "BILL_DUE",
+  BILLDUE: "BILL_DUE",
+  SERVED: "BILL_DUE",
+};
+
+export const FloorStateSchema = z.preprocess((raw) => {
+  if (typeof raw !== "string") return raw;
+  const normalized = raw.trim().toUpperCase().replace(/[\s-]+/g, "_");
+  return FLOOR_STATE_ALIAS_MAP[normalized] ?? normalized;
+}, z.enum(FLOOR_STATES));
+
+const OptionalFiniteNumberSchema = z.preprocess((value) => {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : value;
+  }
+  return value;
+}, z.number().finite().nonnegative().optional());
+
+const OptionalIntCountSchema = z.preprocess((value) => {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : value;
+  }
+  return value;
+}, z.number().int().nonnegative().optional());
+
+export const LiveTableLineSummarySchema = z.object({
+  id: z.string().min(1).optional(),
+  menuItemId: z.string().min(1).nullable().optional(),
+  name: z.string().min(1),
+  quantity: z.number().int().min(1).max(999),
+  price: OptionalFiniteNumberSchema,
+  lineTotal: OptionalFiniteNumberSchema,
+});
+
+export type LiveTableLineSummary = z.infer<typeof LiveTableLineSummarySchema>;
+
+/**
+ * Matches frozen backend `LiveTableStatusDto` returned by `GET /api/v1/tables/live`.
+ */
+export const LiveTableStatusRawSchema = z.object({
+  tableId: z.string().min(1).optional(),
+  id: z.string().min(1).optional(),
+  tableCode: z.string().trim().min(1),
+  tableLabel: z.string().nullable().optional(),
+  label: z.string().nullable().optional(),
+  active: z.boolean().optional(),
+  floorState: FloorStateSchema,
+  orderId: z.string().min(1).nullable().optional(),
+  activeOrderId: z.string().min(1).nullable().optional(),
+  orderNumber: z.string().nullable().optional(),
+  orderStatus: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).nullable().optional(),
+  orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
+  kitchenStatus: KitchenStatusSchema.nullable().optional(),
+  paymentStatus: z.enum(["UNPAID", "PARTIAL", "PAID"]).nullable().optional(),
+  itemCount: OptionalIntCountSchema,
+  grandTotal: OptionalFiniteNumberSchema,
+  paidAmount: OptionalFiniteNumberSchema,
+  balanceDue: OptionalFiniteNumberSchema,
+  customerName: z.string().nullable().optional(),
+  createdAt: z.string().nullable().optional(),
+  updatedAt: z.string().nullable().optional(),
+  items: z.array(LiveTableLineSummarySchema).nullable().optional(),
+});
+
+export interface LiveTableStatusDto {
+  tableId: string;
+  tableCode: string;
+  tableLabel: string;
+  active: boolean;
+  floorState: FloorState;
+  orderId: string | null;
+  orderNumber: string | null;
+  orderStatus: BackendOrderStatus | null;
+  orderSource: BackendOrderSource | null;
+  kitchenStatus: BackendKitchenStatus | null;
+  paymentStatus: BackendPaymentStatus | null;
+  itemCount: number;
+  grandTotal: number;
+  paidAmount: number;
+  balanceDue: number;
+  customerName: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  items: LiveTableLineSummary[];
+}
+
+export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
+  (raw): LiveTableStatusDto => {
+    const items = raw.items ?? [];
+    const fallbackItemCount = items.reduce((sum, line) => sum + line.quantity, 0);
+    const grandTotal = raw.grandTotal ?? 0;
+    const paidAmount = raw.paidAmount ?? 0;
+    const balanceDue =
+      raw.balanceDue ??
+      (raw.paymentStatus === "PAID"
+        ? 0
+        : Math.max(0, Number((grandTotal - paidAmount).toFixed(2))));
+
+    return {
+      tableId: raw.tableId ?? raw.id ?? raw.tableCode,
+      tableCode: raw.tableCode,
+      tableLabel:
+        (raw.tableLabel ?? raw.label)?.trim() || raw.tableCode,
+      active: raw.active ?? true,
+      floorState: raw.floorState,
+      orderId: raw.orderId ?? raw.activeOrderId ?? null,
+      orderNumber: raw.orderNumber ?? null,
+      orderStatus: raw.orderStatus ?? null,
+      orderSource: raw.orderSource ?? null,
+      kitchenStatus: raw.kitchenStatus ?? null,
+      paymentStatus: raw.paymentStatus ?? null,
+      itemCount: raw.itemCount ?? fallbackItemCount,
+      grandTotal,
+      paidAmount,
+      balanceDue,
+      customerName: raw.customerName ?? null,
+      createdAt: raw.createdAt ?? null,
+      updatedAt: raw.updatedAt ?? null,
+      items,
+    };
+  },
+);
+
+export const LiveTableStatusListSchema = z.array(LiveTableStatusSchema);
+
+/**
+ * Matches `MenuItemController.AllItemDto` returned by `GET /api/v1/menu/items/all`.
+ */
+export const WaiterMenuItemSchema = z.object({
+  id: z.string().min(1),
+  categoryId: z.string().min(1),
+  categoryName: z.string().nullable().optional(),
+  name: z.string().min(1),
+  price: z.preprocess((value) => {
+    if (typeof value === "string") return Number(value);
+    return value;
+  }, z.number().finite().nonnegative()),
+  available: z.boolean(),
+  discountPercent: OptionalFiniteNumberSchema,
+  cgstRate: OptionalFiniteNumberSchema,
+  sgstRate: OptionalFiniteNumberSchema,
+  vatRate: OptionalFiniteNumberSchema,
+  kitchenStation: z.string().nullable().optional(),
+  veg: z.boolean().nullable().optional(),
+  isVeg: z.boolean().nullable().optional(),
+});
+
+export type WaiterMenuItem = z.infer<typeof WaiterMenuItemSchema>;
+export const WaiterMenuItemListSchema = z.array(WaiterMenuItemSchema);
+
+export const WaiterOrderLineInputSchema = z.object({
+  menuItemId: z
+    .string()
+    .trim()
+    .min(1, "Menu item ID is required")
+    .regex(
+      /^[A-Za-z0-9_-]+$/,
+      "Menu item ID may contain only letters, numbers, hyphens, or underscores",
+    ),
+  quantity: z.number().int().min(1).max(999),
+});
+
+export type WaiterOrderLineInput = z.infer<typeof WaiterOrderLineInputSchema>;
+
+export const CreateWaiterOrderPayloadSchema = z.object({
+  items: z
+    .array(WaiterOrderLineInputSchema)
+    .min(1, "Select at least one item")
+    .max(100, "Order cannot exceed 100 item lines"),
+  tableCode: z.string().trim().min(1, "Table code is required").max(32),
+  orderType: z.enum(["DINE_IN", "TAKEAWAY"]).default("DINE_IN"),
+  payments: z
+    .array(
+      z.object({
+        method: z.enum(["CASH", "UPI", "CARD"]),
+        amount: z.number().positive(),
+        reference: z.string().optional(),
+      }),
+    )
+    .optional()
+    .default([]),
+});
+
+export type CreateWaiterOrderPayload = z.input<typeof CreateWaiterOrderPayloadSchema>;
+
+export const AppendWaiterOrderItemsPayloadSchema = z.object({
+  items: z
+    .array(WaiterOrderLineInputSchema)
+    .min(1, "Select at least one item")
+    .max(100, "Order cannot exceed 100 item lines"),
+});
+
+/**
+ * Matches backend `KitchenOrderTicketDto` (`tableCode`, `tableLabel`, `orderSource`, `customerName`)
+ * plus legacy `tableNumber` alias for full compatibility.
+ */
+export const WaiterKitchenTicketSchema = z.object({
+  id: z.string().min(1),
+  orderNumber: z.string().min(1),
+  items: z.array(KitchenOrderItemSchema),
+  notes: z.string().nullable().optional(),
+  kitchenStatus: KitchenStatusSchema,
+  createdAt: z.string().min(1),
+  kitchenUpdatedAt: z.string().nullable().optional(),
+  orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
+  tableCode: z.string().nullable().optional(),
+  tableLabel: z.string().nullable().optional(),
+  tableNumber: z.string().nullable().optional(),
+  customerName: z.string().nullable().optional(),
+});
+
+export type WaiterKitchenTicket = z.infer<typeof WaiterKitchenTicketSchema>;
+export const WaiterKitchenTicketListSchema = z.array(WaiterKitchenTicketSchema);
+
+const MarkServedRequestSchema = z.object({
+  kitchenStatus: z.literal("SERVED"),
+});
+
+export function extractWaiterApiErrorMessage(
+  error: unknown,
+  fallback = "Unable to complete request. Please try again.",
+): string {
+  if (error instanceof z.ZodError) {
+    const issue = error.issues[0];
+    const path = issue?.path?.length ? `${issue.path.join(".")}: ` : "";
+    return issue ? `Invalid server response (${path}${issue.message}).` : fallback;
+  }
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as
+      | { message?: unknown; detail?: unknown; error?: unknown }
+      | undefined;
+    for (const key of ["message", "detail", "error"] as const) {
+      const candidate = data?.[key];
+      if (typeof candidate === "string" && candidate.trim().length > 0) {
+        return candidate.trim();
+      }
+    }
+    if (error.response?.status === 401) {
+      return "Session expired. Please sign in again.";
+    }
+    if (error.response?.status === 403) {
+      return "You do not have permission to perform this action.";
+    }
+    if (error.response?.status === 409) {
+      return "Order state changed on the server. Refreshing latest table status.";
+    }
+  }
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message.trim();
+  }
+  return fallback;
+}
+
+/**
+ * Fetches live floor status for all active dining tables (`GET /api/v1/tables/live`).
+ */
+export async function fetchLiveTables(
+  signal?: AbortSignal,
+): Promise<LiveTableStatusDto[]> {
+  const response = await apiClient.get<unknown>("/tables/live", { signal });
+  return LiveTableStatusListSchema.parse(response.data);
+}
+
+/**
+ * Creates a new unpaid DINE_IN waiter order (`POST /api/v1/orders`).
+ */
+export async function createWaiterOrder(
+  payload: CreateWaiterOrderPayload,
+  idempotencyKey: string,
+): Promise<OrderView> {
+  const cleanKey = idempotencyKey.trim();
+  if (!cleanKey) {
+    throw new Error("Idempotency key is required.");
+  }
+  const validated = CreateWaiterOrderPayloadSchema.parse(payload);
+  const response = await apiClient.post<unknown>("/orders", validated, {
+    headers: {
+      "Idempotency-Key": cleanKey,
+    },
+  });
+  return orderViewSchema.parse(response.data);
+}
+
+/**
+ * Replaces/appends items on an open unpaid order (`PATCH /api/v1/orders/{id}`).
+ */
+export async function appendWaiterOrderItems(
+  orderId: string,
+  items: WaiterOrderLineInput[],
+): Promise<OrderView> {
+  const cleanId = orderId.trim();
+  if (!cleanId) {
+    throw new Error("Order ID is required.");
+  }
+  const validated = AppendWaiterOrderItemsPayloadSchema.parse({ items });
+  const response = await apiClient.patch<unknown>(
+    `/orders/${encodeURIComponent(cleanId)}`,
+    validated,
+  );
+  return orderViewSchema.parse(response.data);
+}
+
+/**
+ * Marks a READY kitchen order as SERVED (`PATCH /api/v1/kitchen/orders/{id}/status`).
+ */
+export async function markOrderServed(
+  orderId: string,
+): Promise<WaiterKitchenTicket> {
+  const cleanId = orderId.trim();
+  if (!cleanId) {
+    throw new Error("Order ID is required.");
+  }
+  const body = MarkServedRequestSchema.parse({
+    kitchenStatus: "SERVED" satisfies KitchenStatus,
+  });
+  const response = await apiClient.patch<unknown>(
+    `/kitchen/orders/${encodeURIComponent(cleanId)}/status`,
+    body,
+  );
+  return WaiterKitchenTicketSchema.parse(response.data);
+}
+
+/**
+ * Fetches full menu catalog including unavailable items (`GET /api/v1/menu/items/all`).
+ */
+export async function fetchWaiterMenuItems(
+  signal?: AbortSignal,
+): Promise<WaiterMenuItem[]> {
+  const response = await apiClient.get<unknown>("/menu/items/all", { signal });
+  return WaiterMenuItemListSchema.parse(response.data);
+}
+
+/**
+ * Fetches full order details for an occupied table (`GET /api/v1/orders/{id}`).
+ */
+export async function fetchWaiterOrderDetail(
+  orderId: string,
+  signal?: AbortSignal,
+): Promise<OrderView> {
+  const cleanId = orderId.trim();
+  if (!cleanId) {
+    throw new Error("Order ID is required.");
+  }
+  const response = await apiClient.get<unknown>(
+    `/orders/${encodeURIComponent(cleanId)}`,
+    { signal },
+  );
+  return orderViewSchema.parse(response.data);
+}
+
+/**
+ * Fetches READY kitchen tickets from `GET /api/v1/kitchen/orders`.
+ */
+export async function fetchReadyKitchenTickets(
+  signal?: AbortSignal,
+): Promise<WaiterKitchenTicket[]> {
+  const response = await apiClient.get<unknown>("/kitchen/orders", { signal });
+  const tickets = WaiterKitchenTicketListSchema.parse(response.data);
+  return tickets.filter((ticket) => ticket.kitchenStatus === "READY");
+}
+
+/**
+ * Merges existing order lines with newly added item quantities by `menuItemId`
+ * for `PATCH /api/v1/orders/{id}`, which replaces the full order item list.
+ */
+export function mergeOrderLineItems(
+  existingLines: ReadonlyArray<Pick<OrderLineView, "menuItemId" | "quantity">>,
+  addedQuantities: Record<string, number>,
+): WaiterOrderLineInput[] {
+  const merged = new Map<string, number>();
+
+  for (const line of existingLines) {
+    const id = line.menuItemId?.trim();
+    if (!id || line.quantity <= 0) continue;
+    merged.set(id, Math.min(999, (merged.get(id) ?? 0) + line.quantity));
+  }
+
+  for (const [rawId, rawQty] of Object.entries(addedQuantities)) {
+    const id = rawId.trim();
+    if (!id || !Number.isInteger(rawQty) || rawQty <= 0) continue;
+    merged.set(id, Math.min(999, (merged.get(id) ?? 0) + rawQty));
+  }
+
+  return Array.from(merged.entries()).map(([menuItemId, quantity]) => ({
+    menuItemId,
+    quantity,
+  }));
+}
