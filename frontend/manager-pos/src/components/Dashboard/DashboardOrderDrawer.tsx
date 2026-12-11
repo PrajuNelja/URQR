@@ -27,6 +27,7 @@ interface DashboardOrderDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onCancelClick?: (order: OrderView) => void;
+  onSettled?: () => void;
 }
 
 function getDrawerStatusStyles(status: BackendOrderStatus) {
@@ -95,6 +96,7 @@ export function DashboardOrderDrawer({
   isOpen,
   onClose,
   onCancelClick,
+  onSettled,
 }: DashboardOrderDrawerProps) {
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
@@ -173,6 +175,10 @@ export function DashboardOrderDrawer({
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, target.id),
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["pos", "live-tables"],
+      });
+      onSettled?.();
     },
     onError: (err) => {
       if (axios.isAxiosError(err)) {
@@ -736,7 +742,7 @@ export function DashboardOrderDrawer({
                   onClick={() => settleMutation.mutate(order)}
                   className="!bg-[#3F6B3A] hover:!bg-[#284724]"
                 >
-                  Mark Paid via {settleMethod}
+                  Confirm &amp; Mark Paid via {settleMethod}
                 </Button>
               </div>
             )}
