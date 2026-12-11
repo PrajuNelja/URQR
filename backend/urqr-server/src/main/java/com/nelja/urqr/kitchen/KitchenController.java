@@ -42,11 +42,11 @@ public class KitchenController {
                 size == null ? 200 : size);
     }
 
-    @PatchMapping("/{orderId}/status")
+    @PatchMapping("/{ticketId}/status")
     @PreAuthorize("hasAnyRole('COOK','WAITER')")
-    public KitchenOrderTicketDto updateStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable String orderId,
+    public KitchenOrderTicketDto updateStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable String ticketId,
             @Valid @RequestBody UpdateKitchenStatusRequest request) {
-        return kitchen.updateStatus(currentHotel.hotelId(jwt), currentHotel.userId(jwt), orderId,
+        return kitchen.updateStatus(currentHotel.hotelId(jwt), currentHotel.userId(jwt), ticketId,
                 request.kitchenStatus(), currentHotel.role(jwt));
     }
 }

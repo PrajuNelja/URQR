@@ -21,6 +21,7 @@ import {
 
 export const WAITER_LIVE_TABLES_KEY = ["pos", "live-tables"] as const;
 export const WAITER_READY_TICKETS_KEY = ["pos", "waiter-ready-tickets"] as const;
+export const WAITER_KITCHEN_TICKETS_KEY = ["pos", "waiter-kitchen-tickets"] as const;
 export const WAITER_MENU_ITEMS_KEY = ["pos", "waiter-menu-items"] as const;
 export const WAITER_ORDER_DETAIL_KEY = ["pos", "waiter-order-detail"] as const;
 
@@ -271,6 +272,8 @@ export const AppendWaiterOrderItemsPayloadSchema = z.object({
  */
 export const WaiterKitchenTicketSchema = z.object({
   id: z.string().min(1),
+  orderId: z.string().min(1).optional(),
+  roundNumber: z.number().int().positive().optional(),
   orderNumber: z.string().min(1),
   items: z.array(KitchenOrderItemSchema),
   notes: z.string().nullable().optional(),
@@ -533,9 +536,18 @@ export async function fetchWaiterOrderDetail(
 export async function fetchReadyKitchenTickets(
   signal?: AbortSignal,
 ): Promise<WaiterKitchenTicket[]> {
-  const response = await apiClient.get<unknown>("/kitchen/orders", { signal });
-  const tickets = WaiterKitchenTicketListSchema.parse(response.data);
+  const tickets = await fetchKitchenTickets(signal);
   return tickets.filter((ticket) => ticket.kitchenStatus === "READY");
+}
+
+/**
+ * Fetches all active kitchen rounds so the waiter can see each order's items and status.
+ */
+export async function fetchKitchenTickets(
+  signal?: AbortSignal,
+): Promise<WaiterKitchenTicket[]> {
+  const response = await apiClient.get<unknown>("/kitchen/orders", { signal });
+  return WaiterKitchenTicketListSchema.parse(response.data);
 }
 
 /**

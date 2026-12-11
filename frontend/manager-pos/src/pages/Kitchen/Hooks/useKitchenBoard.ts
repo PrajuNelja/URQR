@@ -47,11 +47,18 @@ function persistKitchenStation(station: KitchenStation): void {
 
 export const KITCHEN_ACTION_FORBIDDEN_MESSAGE =
   "You are not allowed to perform this action. Only COOK accounts can update kitchen orders.";
+export const KITCHEN_SERVE_FORBIDDEN_MESSAGE =
+  "Only WAITER accounts can mark kitchen items as served.";
+
+function isCookRole(role?: string | null): boolean {
+  if (!role) return false;
+  const normalized = role.trim().toUpperCase();
+  return normalized === "COOK" || normalized === "ROLE_COOK";
+}
 
 function isReadOnlyKitchenRole(role?: string | null): boolean {
   if (!role) return false;
-  const normalized = role.trim().toUpperCase();
-  return normalized !== "COOK" && normalized !== "ROLE_COOK";
+  return !isCookRole(role);
 }
 
 const KITCHEN_STAGE_RANK: Record<KitchenStatus, number> = {
@@ -360,8 +367,12 @@ export function useKitchenBoard({
   const [toast, setToast] = useState<KitchenToastState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const guardKitchenAction = useCallback((): boolean => {
+  const guardKitchenAction = useCallback((targetStatus?: KitchenStatus): boolean => {
     const activeRole = useAuthStore.getState().user?.role ?? userRole;
+    if (isCookRole(activeRole) && targetStatus === "SERVED") {
+      setErrorMessage(KITCHEN_SERVE_FORBIDDEN_MESSAGE);
+      return true;
+    }
     if (!isReadOnlyKitchenRole(activeRole)) {
       return false;
     }
@@ -703,6 +714,9 @@ export function useKitchenBoard({
       if (!targetStatus) {
         return false;
       }
+      if (guardKitchenAction(targetStatus)) {
+        return false;
+      }
 
       const previousItemStages = itemStagesRef.current[ticketId];
       const optimisticUpdatedAt = new Date().toISOString();
@@ -821,6 +835,9 @@ export function useKitchenBoard({
       const currentStage = currentStages[itemKey] ?? ticket.kitchenStatus;
       const nextStage = NEXT_KITCHEN_STATUS[currentStage];
       if (!nextStage) {
+        return false;
+      }
+      if (guardKitchenAction(nextStage)) {
         return false;
       }
 
