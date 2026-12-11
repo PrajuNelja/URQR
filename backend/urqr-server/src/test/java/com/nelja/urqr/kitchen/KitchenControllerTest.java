@@ -52,7 +52,7 @@ class KitchenControllerTest {
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
         when(kitchen.list(HOTEL_ID, null)).thenReturn(List.of(ticket));
 
-        List<KitchenOrderTicketDto> result = controller.list(jwt, null);
+        List<KitchenOrderTicketDto> result = controller.list(jwt, null, null, null);
 
         assertEquals(List.of(ticket), result);
         verify(kitchen).list(HOTEL_ID, null);
@@ -62,7 +62,7 @@ class KitchenControllerTest {
     void listPassesTheRequestedStation() {
         when(kitchen.list(HOTEL_ID, "BEVERAGES")).thenReturn(List.of());
 
-        assertEquals(List.of(), controller.list(jwt, "BEVERAGES"));
+        assertEquals(List.of(), controller.list(jwt, "BEVERAGES", null, null));
         verify(kitchen).list(HOTEL_ID, "BEVERAGES");
     }
 

@@ -163,6 +163,12 @@ class WaiterFlowE2EIntegrationTest {
         String orderId = (String) createdOrder.get("id");
         assertNotNull(orderId);
         assertEquals("T1", createdOrder.get("tableCode"));
+        HttpResponse<String> cookingTables = send("GET", "/api/v1/tables/live", waiterToken, null, null);
+        assertEquals(200, cookingTables.statusCode(), cookingTables.body());
+        Map<String, Object> cookingTable = jsonList(cookingTables.body()).stream()
+                .filter(table -> "T1".equals(table.get("tableCode")))
+                .findFirst().orElseThrow();
+        assertEquals("COOKING", cookingTable.get("floorState"));
         assertEquals("DINE_IN", ownerJdbc.queryForObject(
                 "SELECT order_type FROM pos_order WHERE id = ? AND hotel_id = ?", String.class, orderId, HOTEL_ID));
 
