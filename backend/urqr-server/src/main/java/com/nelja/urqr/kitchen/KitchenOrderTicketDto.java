@@ -5,10 +5,18 @@ import java.util.List;
 
 public record KitchenOrderTicketDto(String id, String orderNumber, List<KitchenOrderItemDto> items,
         String notes, KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt,
-        String orderSource, String tableCode, String tableLabel, String customerName) {
+        String orderSource, String tableCode, String tableLabel, String customerName,
+        String orderId, Integer roundNumber) {
     public KitchenOrderTicketDto(String id, String orderNumber, List<KitchenOrderItemDto> items,
             String notes, KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt) {
         this(id, orderNumber, items, notes, kitchenStatus, createdAt, kitchenUpdatedAt,
-                "POS", null, null, null);
+                "POS", null, null, null, id, 1);
+    }
+
+    public KitchenOrderTicketDto(String id, String orderNumber, List<KitchenOrderItemDto> items,
+            String notes, KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt,
+            String orderSource, String tableCode, String tableLabel, String customerName) {
+        this(id, orderNumber, items, notes, kitchenStatus, createdAt, kitchenUpdatedAt,
+                orderSource, tableCode, tableLabel, customerName, id, 1);
     }
 }
