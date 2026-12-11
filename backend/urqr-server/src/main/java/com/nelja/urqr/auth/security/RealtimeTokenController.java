@@ -38,7 +38,7 @@ public class RealtimeTokenController {
 
     @GetMapping("/api/v1/realtime/token")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
     public RealtimeTokenResponse renew(@AuthenticationPrincipal Jwt jwt) {
         String hotelId = currentHotel.hotelId(jwt);
         String userId = currentHotel.userId(jwt);

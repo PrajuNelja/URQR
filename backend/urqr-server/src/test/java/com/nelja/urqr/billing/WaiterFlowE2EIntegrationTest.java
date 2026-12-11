@@ -40,6 +40,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class WaiterFlowE2EIntegrationTest {
 
     private static final String APP_DB_PASSWORD = "e2e-app-password";
+    private static final String CENTRIFUGO_SECRET = "waiter-e2e-centrifugo-secret-at-least-32-bytes";
     private static final String HOTEL_ID = UUID.randomUUID().toString();
     private static final String WAITER_ID = "WTRETE01";
     private static final String COOK_ID = "COOKETE01";
@@ -80,6 +81,7 @@ class WaiterFlowE2EIntegrationTest {
                 JWT_KEY_PAIR.getPrivate().getEncoded()));
         properties.add("app.jwt.rsa.public-key", () -> Base64.getEncoder().encodeToString(
                 JWT_KEY_PAIR.getPublic().getEncoded()));
+        properties.add("app.centrifugo.token-hmac-secret", () -> CENTRIFUGO_SECRET);
         properties.add("app.outbox.enabled", () -> "false");
         properties.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
     }
@@ -131,6 +133,17 @@ class WaiterFlowE2EIntegrationTest {
 
     @Test
     void waiterTableOrderKitchenAndQrTrackingFlowWorksOverHttp() throws Exception {
+        HttpResponse<String> realtimeCredentials = send("GET", "/api/v1/realtime/token", waiterToken, null, null);
+        assertEquals(200, realtimeCredentials.statusCode(), realtimeCredentials.body());
+        Map<String, Object> realtime = jsonMap(realtimeCredentials.body());
+        assertEquals("hotel:" + HOTEL_ID + ":orders", realtime.get("channel"));
+        assertEquals("hotel:" + HOTEL_ID + ":catalog", realtime.get("catalogChannel"));
+        assertEquals("hotel:" + HOTEL_ID + ":kitchen", realtime.get("kitchenChannel"));
+        assertNotNull(realtime.get("connectionToken"));
+        assertNotNull(realtime.get("subscriptionToken"));
+        assertNotNull(realtime.get("catalogSubscriptionToken"));
+        assertNotNull(realtime.get("kitchenSubscriptionToken"));
+
         HttpResponse<String> apiDocs = send("GET", "/v3/api-docs", null, null, null);
         assertEquals(200, apiDocs.statusCode(), apiDocs.body());
         assertTrue(apiDocs.body().contains("/api/v1/tables/live"));
