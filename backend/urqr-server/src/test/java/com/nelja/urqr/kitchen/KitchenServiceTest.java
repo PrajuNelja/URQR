@@ -202,6 +202,32 @@ class KitchenServiceTest {
     }
 
     @Test
+    void waiterMayOnlyAdvanceReadyOrderToServed() {
+        jdbc.lockedOrders.add(new LockedOrderRow(HOTEL_A, ORDER_ID, "ORD-A", "OPEN", "READY", "QR_CUSTOMER"));
+        jdbc.ticketRows.add(qrRow(HOTEL_A, ORDER_ID, "ORD-A", KitchenStatus.SERVED, "Meal", 1,
+                null, "[]", "T1", "Table 1", "Asha"));
+
+        KitchenOrderTicketDto result = service.updateStatus(HOTEL_A, USER_ID, ORDER_ID,
+                KitchenStatus.SERVED, "ROLE_WAITER");
+
+        assertEquals(KitchenStatus.SERVED, result.kitchenStatus());
+        assertEquals(2, jdbc.updates.stream().filter(call -> call.sql().contains("INSERT INTO outbox_events"))
+                .count());
+    }
+
+    @Test
+    void waiterCannotStartOrAdvanceKitchenPreparation() {
+        jdbc.lockedOrders.add(new LockedOrderRow(HOTEL_A, ORDER_ID, "ORD-A", "OPEN", "QUEUED"));
+
+        ResponseStatusException forbidden = assertThrows(ResponseStatusException.class,
+                () -> service.updateStatus(HOTEL_A, USER_ID, ORDER_ID, KitchenStatus.PREPARING, "WAITER"));
+
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
+        assertTrue(jdbc.updates.isEmpty());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
     void updateRejectsSkippedBackwardAndRepeatedTransitions() {
         assertConflict("QUEUED", KitchenStatus.SERVED);
         assertConflict("READY", KitchenStatus.PREPARING);

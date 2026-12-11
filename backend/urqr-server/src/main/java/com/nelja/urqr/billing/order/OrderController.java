@@ -5,7 +5,7 @@ import com.nelja.urqr.auth.security.CurrentHotel;import jakarta.validation.Valid
 import com.nelja.urqr.billing.payment.PaymentMethod;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;import org.springframework.security.access.prepost.PreAuthorize;import org.springframework.security.oauth2.jwt.Jwt;import org.springframework.security.core.annotation.AuthenticationPrincipal;import org.springframework.web.bind.annotation.*;
-@RestController @RequestMapping("/api/v1/orders") @SecurityRequirement(name="bearerAuth") @PreAuthorize("hasAnyRole('MANAGER','CASHIER')")
+@RestController @RequestMapping("/api/v1/orders") @SecurityRequirement(name="bearerAuth") @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
 public class OrderController {
  private final PosOrderService service;
  private final CurrentHotel tenant;
@@ -22,7 +22,7 @@ public class OrderController {
  }
  @GetMapping public Page<PosOrderService.OrderView> list(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false)OrderStatus status,@RequestParam(required=false)java.time.Instant from,@RequestParam(required=false)java.time.Instant to,@PageableDefault(size=20,sort="createdAt",direction=Sort.Direction.DESC) Pageable p){if(from!=null&&to!=null&&!from.isBefore(to))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"from must be before to");return service.list(tenant.hotelId(jwt),status,from,to,PageRequest.of(p.getPageNumber(),Math.max(1,Math.min(p.getPageSize(),100)),p.getSort()));}
  @GetMapping("/{id}") public PosOrderService.OrderView get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.get(tenant.hotelId(jwt),id);}
- @PatchMapping("/{id}") public PosOrderService.OrderView update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody OrderRequest x){return service.update(tenant.hotelId(jwt),tenant.userId(jwt),id,x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList());}
+ @PatchMapping("/{id}") public PosOrderService.OrderView update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody OrderRequest x){return service.update(tenant.hotelId(jwt),tenant.userId(jwt),id,x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),x.tableCode(),x.orderType());}
  @PostMapping("/{id}/cancel")
  @PreAuthorize("hasRole('MANAGER')")
  public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){return service.cancel(tenant.hotelId(jwt),tenant.userId(jwt),id,x.reason(),Boolean.TRUE.equals(x.refundConfirmed()));}

@@ -6,12 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import java.util.List;
 import java.util.Optional;
+import java.math.BigDecimal;
+import java.time.Instant;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,6 +33,7 @@ class TableServiceTest {
 
     @Mock private DiningTableRepository tables;
     @Mock private HotelRlsContext rls;
+    @Mock private JdbcTemplate jdbc;
     @InjectMocks private TableService service;
 
     @Test
@@ -40,6 +47,25 @@ class TableServiceTest {
         assertEquals(1, result.size());
         assertEquals("/h/" + HOTEL_ID + "/t/T01?qr_token=qr-token", result.getFirst().qrUrl());
         assertTrue(result.getFirst().active());
+    }
+
+    @Test
+    void liveStatusReturnsTenantScopedActiveTablesAndLatestOrderSummary() {
+        Instant updatedAt = Instant.parse("2026-12-11T08:00:00Z");
+        TableService.LiveTableStatusDto expected = new TableService.LiveTableStatusDto(
+                "table-id", "T01", "Table 01", true, "BILL_DUE", "order-id", "ORD-1",
+                "QR_CUSTOMER", "READY", "PARTIAL", 3, new BigDecimal("500.00"),
+                new BigDecimal("100.00"), updatedAt);
+        when(jdbc.query(contains("LEFT JOIN LATERAL"),
+                org.mockito.ArgumentMatchers.<RowMapper<TableService.LiveTableStatusDto>>any(), eq(HOTEL_ID)))
+                .thenReturn(List.of(expected));
+
+        List<TableService.LiveTableStatusDto> result = service.live(HOTEL_ID);
+
+        verify(rls).bindHotel(HOTEL_ID);
+        assertEquals(List.of(expected), result);
+        verify(jdbc).query(contains("o.status = 'OPEN' OR o.payment_status <> 'PAID'"),
+                org.mockito.ArgumentMatchers.<RowMapper<TableService.LiveTableStatusDto>>any(), eq(HOTEL_ID));
     }
 
     @Test
