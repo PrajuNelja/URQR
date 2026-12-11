@@ -135,15 +135,6 @@ export default function Billing() {
     return new URLSearchParams(window.location.search).get("tableCode")?.trim() ?? "";
   });
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const paramTableCode = new URLSearchParams(window.location.search).get("tableCode")?.trim();
-    if (paramTableCode) {
-      setOrderType("DINE_IN");
-      setSelectedTableCode(paramTableCode);
-    }
-  }, []);
-
   const tablesQuery = useQuery({
     queryKey: ["pos", "tables", tenantId],
     enabled: Boolean(token && tenantId && isOnline),
