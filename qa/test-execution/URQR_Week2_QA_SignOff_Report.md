@@ -174,3 +174,30 @@ Newman workflow verification and branch synchronization are complete. Asynchrono
 | Excel test matrix | Billing cases reconciled for CASH, UPI, CARD and unsupported CRYPTO. | Workbook saved; execution statuses remain Not Run. |
 
 **Execution note:** These are collection and test-matrix maintenance results, not new Newman execution results. Historical execution evidence dated 2026-12-04 remains unchanged. Rerun the updated collections before reporting their assertions as passed.
+
+## Dec 11, 2026 — Waiter Floor, Kitchen, Payment & RBAC Validation
+
+**Owner:** Nayana
+
+### Collection validation
+- `qa/postman/URQR_Waiter_Floor_Collection.json`: 23 requests; Postman v2.1 JSON syntax and unique request names validated.
+- Waiter login and menu retrieval validated; menu endpoint returned HTTP 200.
+- Waiter live-floor endpoint returned HTTP 403.
+- Waiter order creation returned HTTP 403.
+- Waiter SERVED transition returned HTTP 403 on repeated attempts.
+- Waiter daily-sales report, payment, cancel, and kitchen PREPARING/READY restrictions returned HTTP 403.
+- Waiter menu-create runtime attempt returned HTTP 400 with an incomplete/invalid request body; result is inconclusive.
+
+### Kitchen, idempotency and payment execution
+- Cook transitioned order `GRA202612110001` through PREPARING and READY successfully.
+- Idempotency replay using the same key returned the original order ID `GRA202612110001`; no duplicate order was created.
+- Manager payment of ?52.50 by CASH succeeded.
+- Final order verification: paymentStatus PAID, paidAmount ?52.50, balanceDue ?0.00.
+- Tenant-header override check previously returned the same 20 order IDs as the baseline.
+
+### Result and blockers
+- Cook kitchen transitions: PASS.
+- Idempotency replay: PASS.
+- Manager payment and final balance verification: PASS.
+- Full Waiter E2E: BLOCKED. Backend authorization currently denies Waiter order creation and SERVED transition; live-floor endpoint also returned HTTP 403. These restrictions prevent validating the assigned Waiter-driven table lifecycle end to end.
+- Do not interpret the Manager-created test order as a completed Waiter-created E2E flow. Backend role/endpoint authorization requires review before the full assigned flow can pass.
