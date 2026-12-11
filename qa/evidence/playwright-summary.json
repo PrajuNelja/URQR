@@ -1,57 +1,58 @@
 {
-  "timestamp": "2026-12-10T12:26:00.000Z",
-  "environment": "Local Production Previews (http://localhost:4173, :4174, :4175) + Live Server V29 default+redis+pool45 (127.0.0.1:8080)",
+  "timestamp": "2026-12-11T06:48:00.000Z",
+  "environment": "Live neljatech.in (https://order.neljatech.in, https://pos.neljatech.in, https://admin.neljatech.in)",
   "status": "PARTIAL",
   "assignee": "Manjunatha S (@Manjunatha-S) | QA Automation Lead",
-  "baselineCommit": "fa388206",
-  "ciStatus": "develop 48537718xxx: 3/4 green (URQR CI Pipeline, Stack Compliance, URQR QA Performance); URQR QA API Newman Pipeline failed (48537718187) on '02 - Manager Login' returning 400 Bad Request against mock-server",
+  "baselineCommit": "cf2ff27",
+  "ciStatus": "develop 1dc87848: ALL 4/4 GREEN",
+  "customerMobile360x800": {
+    "url": "https://order.neljatech.in",
+    "passed": 4,
+    "failed": 0,
+    "status": "PASSED"
+  },
   "multiPortalE2E": {
     "spec": "qa/playwright/multi-portal-e2e.spec.ts",
-    "passed": 0,
-    "failed": 2,
-    "status": "FAILED",
-    "note": "Double-tap on customer-web CartPage Place Order issued 2 POST /orders requests (1st succeeded, 2nd returned 409 Conflict)."
+    "passed": 1,
+    "failed": 1,
+    "status": "PARTIAL",
+    "note": "Test 2 (Wi-Fi offline/reconnect resilience) PASSED (18.2s) on live neljatech.in; Test 1 passed all functional steps and hit Windows trace ENOENT in finally."
   },
-  "trackerMobileLighthouse": {
-    "url": "http://localhost:4174/order/[REDACTED]",
-    "perf": 33,
+  "posCounterAndDesktop": {
+    "passed": 50,
+    "failed": 14,
+    "notRun": 4,
+    "note": "pos.neljatech.in frontend bundle uses ws://localhost:8000/connection/websocket (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS), blocking realtime/kitchen specs; waiter-floor.spec.ts also now excluded via testIgnore in playwright.config.ts."
+  },
+  "k6PeakLoad": {
+    "url": "https://pos.neljatech.in",
+    "requests": 2649,
+    "rps": 70.87,
+    "http5xxRate": 0,
+    "dailySalesP50Ms": 718.77,
+    "dailySalesP95Ms": 7910,
+    "dailySalesP99Ms": 10240,
+    "note": "0.00% 5xx across 2,648 checks; daily-sales 200 OK; p95 7.91s over Cloudflare Tunnel."
+  },
+  "menuMobileLighthouse": {
+    "url": "https://order.neljatech.in/h/a0000000-0000-0000-0000-000000000001/t/T01?qr_token=8f9056fe-ca1c-4b76-9ec3-793bb69bf2cb",
+    "perf": 57,
     "a11y": 100,
     "bp": 100,
     "seo": 92,
-    "colorContrastScore": 1,
-    "evidence": "qa/evidence/lh-phase3-tracker-mobile.json"
+    "evidence": "qa/evidence/lh-phase3-menu-mobile.json"
   },
   "adminWebLighthouse": {
-    "url": "http://localhost:4175/login",
-    "perf": 98,
+    "url": "https://admin.neljatech.in/login",
+    "perf": 58,
     "a11y": 100,
     "bp": 96,
     "seo": 91,
     "evidence": "qa/evidence/lh-phase3-admin-desktop.json"
   },
-  "summary": {
-    "total": 66,
-    "passed": 61,
-    "failed": 5,
-    "skipped": 0,
-    "workers": 1,
-    "note": "Initial 66-test run passed 61/66 (4 COOK tests failed without E2E_COOK_PASSWORD + 1 dashboard flake); targeted rerun of dashboard.spec.ts + kitchen-e2e.spec.ts with E2E_COOK_PASSWORD passed 10/10."
-  },
-  "k6PeakLoad": {
-    "script": "qa/load/peak-order-burst.js",
-    "requests": 7253,
-    "rps": 203.41,
-    "http5xxRate": 0,
-    "dailySalesP50Ms": 435.7,
-    "dailySalesP95Ms": 2640,
-    "dailySalesP99Ms": 2810,
-    "note": "Threshold daily_sales_duration p(95)<200ms crossed locally (2.64s); 40/5582 menu requests 200 due to PUBLIC_API_RATE_LIMIT_PER_MINUTE=60 per-IP limit."
-  },
   "blockers": [
-    "Backend prod profile fails startup on fa388206: RazorpayPaymentGatewayClient has 2 constructors without @Autowired (BeanInstantiationException: No default constructor found).",
-    "customer-web CartPage double-tap Place Order fires 2 POST /orders requests (fails multi-portal-e2e double-tap & HTTP 409 guard).",
-    "https://order.neljatech.in, https://pos.neljatech.in, and https://admin.neljatech.in return HTTP 530 (Cloudflare DNS live, origin/tunnel offline).",
-    "URQR QA API Newman Pipeline on develop (48537718187) failed on '02 - Manager Login' returning 400 against mock-server.",
+    "pos.neljatech.in bundle needs VITE_CENTRIFUGO_WS_URL=wss://pos.neljatech.in/connection/websocket (currently ws://localhost:8000).",
+    "M-W5 Waiter E2E pending Girish/Vennela/Prajval Waiter backend + UI merge & deploy.",
     "v1.0.0 release tag not created yet on origin."
   ]
 }
