@@ -125,7 +125,7 @@ class KitchenControllerTest {
         assertEquals("station", listMethod.getParameters()[1].getAnnotation(RequestParam.class).value());
         assertEquals("page", listMethod.getParameters()[2].getAnnotation(RequestParam.class).value());
         assertEquals("size", listMethod.getParameters()[3].getAnnotation(RequestParam.class).value());
-        assertEquals("/{orderId}/status", KitchenController.class
+        assertEquals("/{ticketId}/status", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
                 .getAnnotation(PatchMapping.class).value()[0]);
     }
