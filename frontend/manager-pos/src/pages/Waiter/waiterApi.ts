@@ -133,6 +133,25 @@ export interface LiveTableStatusDto {
   items: LiveTableLineSummary[];
 }
 
+function normalizeLiveFloorState(
+  rawState: FloorState,
+  orderId: string | null,
+  kitchenStatus: BackendKitchenStatus | null,
+  balanceDue: number,
+): FloorState {
+  if (!orderId) return rawState;
+  if (kitchenStatus === "QUEUED" || kitchenStatus === "PREPARING") {
+    return "COOKING";
+  }
+  if (kitchenStatus === "READY") {
+    return "READY";
+  }
+  if (kitchenStatus === "SERVED") {
+    return balanceDue > 0 ? "BILL_DUE" : rawState;
+  }
+  return rawState;
+}
+
 export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
   (raw): LiveTableStatusDto => {
     const items = raw.items ?? [];
@@ -144,6 +163,8 @@ export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
       (raw.paymentStatus === "PAID"
         ? 0
         : Math.max(0, Number((grandTotal - paidAmount).toFixed(2))));
+    const orderId = raw.orderId ?? raw.activeOrderId ?? null;
+    const kitchenStatus = raw.kitchenStatus ?? null;
 
     return {
       tableId: raw.tableId ?? raw.id ?? raw.tableCode,
@@ -151,12 +172,17 @@ export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
       tableLabel:
         (raw.tableLabel ?? raw.label)?.trim() || raw.tableCode,
       active: raw.active ?? true,
-      floorState: raw.floorState,
-      orderId: raw.orderId ?? raw.activeOrderId ?? null,
+      floorState: normalizeLiveFloorState(
+        raw.floorState,
+        orderId,
+        kitchenStatus,
+        balanceDue,
+      ),
+      orderId,
       orderNumber: raw.orderNumber ?? null,
       orderStatus: raw.orderStatus ?? null,
       orderSource: raw.orderSource ?? null,
-      kitchenStatus: raw.kitchenStatus ?? null,
+      kitchenStatus,
       paymentStatus: raw.paymentStatus ?? null,
       itemCount: raw.itemCount ?? fallbackItemCount,
       grandTotal,
