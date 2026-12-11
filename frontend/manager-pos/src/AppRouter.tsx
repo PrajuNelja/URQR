@@ -31,8 +31,8 @@ const LazyMenuManagementPage = lazy(
 const LazyKitchenBoardPage = lazy(
   () => import("./pages/Kitchen/KitchenBoardPage"),
 );
-const LazyWaiterPage = lazy(() => import("./pages/Waiter/Waiter"));
-const LazyTablesPage = lazy(() => import("./pages/Table_Management/TablesPage"));
+const LazyWaiterPage = lazy(() => import("./pages/Waiter/WaiterFloorPage"));
+const LazyTablesPage = lazy(() => import("./pages/Table_Management/TablesTrackerPage"));
 
 function ShowcaseRouteView() {
   return (
