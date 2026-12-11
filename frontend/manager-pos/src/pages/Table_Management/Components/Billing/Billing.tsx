@@ -130,7 +130,19 @@ export default function Billing() {
   const { hotelName, hotelUpiId } = useHotelProfile();
 
   const [orderType, setOrderType] = useState<PosOrderType>("DINE_IN");
-  const [selectedTableCode, setSelectedTableCode] = useState<string>("");
+  const [selectedTableCode, setSelectedTableCode] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("tableCode")?.trim() ?? "";
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const paramTableCode = new URLSearchParams(window.location.search).get("tableCode")?.trim();
+    if (paramTableCode) {
+      setOrderType("DINE_IN");
+      setSelectedTableCode(paramTableCode);
+    }
+  }, []);
 
   const tablesQuery = useQuery({
     queryKey: ["pos", "tables", tenantId],
