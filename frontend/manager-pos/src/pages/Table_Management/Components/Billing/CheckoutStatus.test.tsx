@@ -165,6 +165,7 @@ describe("Day 8 Task 3 & Task 5: CheckoutStatus payment-method feedback & confir
           tax={5}
           total={105}
           initialMode={mode}
+          hotelUpiId="demo@upi"
           onConfirmPayment={onConfirmPayment}
         />
       );

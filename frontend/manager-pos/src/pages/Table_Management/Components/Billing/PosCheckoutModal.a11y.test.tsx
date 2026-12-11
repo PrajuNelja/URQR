@@ -64,6 +64,7 @@ describe("Day 8 Afternoon Tasks 2 & 3: PosCheckoutModal keyboard tab-order, focu
             tax={5}
             total={105}
             initialMode="Cash"
+            hotelUpiId="demo@upi"
             onConfirmPayment={vi.fn().mockResolvedValue(true)}
           />
         </>

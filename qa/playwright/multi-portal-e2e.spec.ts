@@ -151,7 +151,7 @@ test.describe('M2: Multi-Portal End-to-End & Offline Resilience', () => {
 
     let customerOrderPosts = 0;
     custPage.on('request', (req) => {
-      if (req.method() === 'POST' && req.url().includes('/api/v1/public/') && req.url().endsWith('/orders')) {
+      if (req.method() === 'POST' && req.url().includes('/api/v1/public/') && req.url().includes('/orders')) {
         customerOrderPosts += 1;
       }
     });
@@ -184,7 +184,7 @@ test.describe('M2: Multi-Portal End-to-End & Offline Resilience', () => {
       assertNoGuardViolations(posGuard, 'POS Resilience');
       assertNoGuardViolations(custGuard, 'Customer Resilience');
     } finally {
-      await Promise.all([posContext.close(), custContext.close()]);
+      await Promise.allSettled([posContext.close(), custContext.close()]);
     }
   });
 });
