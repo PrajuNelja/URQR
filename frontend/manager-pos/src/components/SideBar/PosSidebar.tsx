@@ -1,13 +1,13 @@
 // src/components/SideBar/PosSidebar.tsx
 import "../../Styles/PosNavigation.css";
 import { useEffect, useState } from "react";
-import { ChefHat, UtensilsCrossed } from "lucide-react";
+import { ChefHat, LayoutGrid, Utensils, UtensilsCrossed } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
 import { Button } from "../Buttons/Button";
 
-import { useAuthStore } from "../../lib/authStore";
+import { isWaiterRole, useAuthStore } from "../../lib/authStore";
 import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import {
   AlertDialog,
@@ -49,8 +49,12 @@ export function PosSidebar({
     normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
   const isCook =
     normalizedRole === "COOK" || normalizedRole === "ROLE_COOK";
-  const canAccessPosNav = !isCook;
+  const isWaiter = isWaiterRole(userRole);
+  const isCashier =
+    normalizedRole === "CASHIER" || normalizedRole === "ROLE_CASHIER";
+  const canAccessPosNav = !isCook && !isWaiter;
   const canAccessKitchen = isCook || isManager;
+  const canAccessTables = isManager || isCashier;
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
 
   useEffect(() => {
@@ -155,6 +159,19 @@ export function PosSidebar({
               </Link>
             </>
           )}
+          {canAccessTables && (
+            <Link
+              className="dashboard-nav-link"
+              to="/pos/tables"
+              aria-label="Tables"
+              title="Tables"
+              activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+              activeOptions={{ exact: true, includeSearch: false }}
+            >
+              <LayoutGrid size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>Tables</span>
+            </Link>
+          )}
           {isManager && (
             <Link
               className="dashboard-nav-link"
@@ -167,6 +184,19 @@ export function PosSidebar({
             >
               <UtensilsCrossed size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
               <span>Menu</span>
+            </Link>
+          )}
+          {isManager && (
+            <Link
+              className="dashboard-nav-link"
+              to="/waiter"
+              aria-label="Waiter Floor"
+              title="Waiter Floor"
+              activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+              activeOptions={{ exact: true, includeSearch: false }}
+            >
+              <Utensils size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>Waiter Floor</span>
             </Link>
           )}
           {canAccessKitchen && (

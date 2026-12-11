@@ -11,6 +11,11 @@ interface AuthState {
   isAuthenticated: () => boolean;
 }
 
+export function isWaiterRole(role?: string | null): boolean {
+  const normalized = role?.trim().toUpperCase();
+  return normalized === "WAITER" || normalized === "ROLE_WAITER";
+}
+
 function extractAuthFromPayload(payload: JwtPayload, fallbackTenantId: string | null) {
   const tenantId = payload.hotel_id || payload.tenant_id || fallbackTenantId || null;
   const role =

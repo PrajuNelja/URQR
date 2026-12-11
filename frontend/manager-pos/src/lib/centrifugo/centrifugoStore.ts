@@ -8,6 +8,7 @@ export interface OrderCreatedEvent {
   totalAmount: number;
   createdAt?: string;
   status?: string;
+  kitchenStatus?: string;
   eventType?: string;
   paymentMethod?: string;
   reason?: string;
