@@ -103,20 +103,22 @@ function resolveWebSocketUrl(rawUrl: string): string {
 
 function getDefaultCentrifugoUrl(): string {
   const envUrl =
-    typeof import.meta !== "undefined" ? import.meta.env?.VITE_CENTRIFUGO_URL : undefined;
+    typeof import.meta !== "undefined"
+      ? import.meta.env?.VITE_CENTRIFUGO_URL || import.meta.env?.VITE_CENTRIFUGO_WS_URL
+      : undefined;
   if (envUrl) {
     return resolveWebSocketUrl(envUrl);
   }
 
-  const isViteDevBrowser =
+  const isBrowserOrigin =
     typeof import.meta !== "undefined" &&
-    Boolean(import.meta.env?.DEV) &&
     !import.meta.env?.VITEST &&
     typeof window !== "undefined" &&
     Boolean(window.location?.host) &&
-    !("__TAURI_INTERNALS__" in window);
+    !("__TAURI_INTERNALS__" in window) &&
+    (Boolean(import.meta.env?.DEV) || window.location.protocol === "https:");
 
-  if (isViteDevBrowser) {
+  if (isBrowserOrigin) {
     return resolveWebSocketUrl(CENTRIFUGO_WS_PATH);
   }
 

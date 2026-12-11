@@ -48,15 +48,15 @@ function resolveWebSocketUrl(rawUrl: string): string {
 }
 
 export function getPublicCentrifugoUrl(): string {
-  const envUrl = import.meta.env.VITE_CENTRIFUGO_URL;
+  const envUrl = import.meta.env.VITE_CENTRIFUGO_URL || import.meta.env.VITE_CENTRIFUGO_WS_URL;
   if (envUrl) {
     return resolveWebSocketUrl(envUrl);
   }
   if (
-    import.meta.env.DEV &&
     !import.meta.env.VITEST &&
     typeof window !== "undefined" &&
-    window.location?.host
+    window.location?.host &&
+    (import.meta.env.DEV || window.location.protocol === "https:")
   ) {
     return resolveWebSocketUrl(CENTRIFUGO_WS_PATH);
   }

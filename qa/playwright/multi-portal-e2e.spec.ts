@@ -125,7 +125,7 @@ test.describe('M2: Multi-Portal End-to-End & Offline Resilience', () => {
         assertNoGuardViolations(guard, label);
       }
     } finally {
-      await Promise.all([
+      await Promise.allSettled([
         adminContext.close(),
         customerContext.close(),
         cook1Context.close(),
