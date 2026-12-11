@@ -29,7 +29,7 @@ public class KitchenController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','COOK')")
+    @PreAuthorize("hasAnyRole('MANAGER','COOK','WAITER')")
     public List<KitchenOrderTicketDto> list(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(value = "station", required = false) String station,
             @RequestParam(value = "page", required = false) Integer page,
@@ -43,10 +43,10 @@ public class KitchenController {
     }
 
     @PatchMapping("/{orderId}/status")
-    @PreAuthorize("hasRole('COOK')")
+    @PreAuthorize("hasAnyRole('COOK','WAITER')")
     public KitchenOrderTicketDto updateStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable String orderId,
             @Valid @RequestBody UpdateKitchenStatusRequest request) {
         return kitchen.updateStatus(currentHotel.hotelId(jwt), currentHotel.userId(jwt), orderId,
-                request.kitchenStatus());
+                request.kitchenStatus(), currentHotel.role(jwt));
     }
 }
