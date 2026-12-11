@@ -74,6 +74,19 @@ class CentrifugoTokenServiceTest {
         assertFalse(catalogSubscription.claims().containsKey("allow"));
     }
 
+    @Test
+    void waiterReceivesOrderCatalogAndKitchenSubscriptions() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+
+        CentrifugoTokenService.TokenPair pair = service.issueCredentials(hotelId, "WAIT001", "WAITER");
+
+        assertEquals("hotel:" + hotelId + ":orders", pair.channel());
+        assertEquals("hotel:" + hotelId + ":catalog", pair.catalogChannel());
+        assertEquals("hotel:" + hotelId + ":kitchen", pair.kitchenChannel());
+        assertEquals(pair.channel(), decodeAndVerify(pair.subscriptionToken()).claims().get("channel"));
+        assertEquals(pair.kitchenChannel(), decodeAndVerify(pair.kitchenSubscriptionToken()).claims().get("channel"));
+    }
+
     private DecodedJwt decodeAndVerify(String token) throws Exception {
         String[] parts = token.split("\\.");
         assertEquals(3, parts.length);

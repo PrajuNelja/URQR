@@ -128,6 +128,7 @@ class PosOrderServiceTest {
         assertEquals(new BigDecimal("252.00"), view.grandTotal());
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("ORDER_CREATED"), eq("Order"), any(), any(), any());
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_CREATED"), eq("Order"), any(), any());
+        verify(jdbc).update(contains("SET order_type"), eq("DINE_IN"), eq("GRA202611280001"), eq(HOTEL_ID));
         verify(menu).findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID));
         verify(categories).findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID));
     }
@@ -147,6 +148,34 @@ class PosOrderServiceTest {
         assertEquals("T1", view.tableCode());
         assertEquals("POS", view.orderSource());
         assertEquals("QUEUED", view.kitchenStatus());
+    }
+
+    @Test
+    void waiterAppendValidatesTableAndPublishesQrTrackingUpdate() {
+        String orderId = "GRA202612110001";
+        Order qrOrder = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        qrOrder.setOrderSource("QR_CUSTOMER");
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(qrOrder));
+        when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(qrOrder));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(jdbc.query(contains("FROM dining_table"),
+                org.mockito.ArgumentMatchers.<RowMapper<String>>any(), eq(HOTEL_ID), eq("T9")))
+                .thenReturn(List.of("TABLE-T9"));
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, orderId)).thenReturn(List.of());
+
+        PosOrderService.OrderView result = service.update(HOTEL_ID, USER_ID, orderId,
+                List.of(new PosOrderService.LineInput(ITEM_ID, 2)), "T9", null);
+
+        assertEquals("TABLE-T9", result.tableId());
+        assertEquals("T9", result.tableCode());
+        verify(jdbc).update(contains("SET order_type = ?"), eq("DINE_IN"), eq("TABLE-T9"),
+                eq(orderId), eq(HOTEL_ID));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, ?>> payload = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("CUSTOMER_ORDER_STATUS_CHANGED"), eq("Order"),
+                eq(orderId), payload.capture());
+        assertEquals("QUEUED", payload.getValue().get("status"));
+        assertEquals("UNPAID", payload.getValue().get("paymentStatus"));
     }
 
     @Test

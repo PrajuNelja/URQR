@@ -89,6 +89,9 @@ public class PosOrderService {
         Order newOrder = new Order(orderId, hotelId, userId, "ORD-" + orderId);
         if (normalizedTableCode != null) newOrder.setDiningTable(tableId, normalizedTableCode);
         Order order = orders.save(newOrder);
+        orders.flush();
+        jdbc.update("UPDATE pos_order SET order_type = ? WHERE id = ? AND hotel_id = ?",
+                normalizedOrderType, order.getId(), hotelId);
         CalculatedTotals totals = replaceLines(order, hotelId, inputs);
         applyInitialPayments(order, hotelId, userId, initialPayments);
         orders.save(order);
@@ -170,16 +173,40 @@ public class PosOrderService {
 
     @Transactional
     public OrderView update(String hotelId, String userId, String id, List<LineInput> inputs) {
+        return update(hotelId, userId, id, inputs, null, null);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public OrderView update(String hotelId, String userId, String id, List<LineInput> inputs,
+            String tableCode, String orderType) {
+        validateLines(inputs);
+        String normalizedTableCode = normalizeTableCode(tableCode);
+        String normalizedOrderType = normalizeOrderType(orderType);
+        String tableId = resolveTableId(hotelId, normalizedTableCode);
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
         editable(order);
         if (payments.sumAmount(hotelId, id).signum() > 0) {
             throw conflict("An order with payments cannot be edited");
         }
         replaceLines(order, hotelId, inputs);
+        if (normalizedTableCode != null) order.setDiningTable(tableId, normalizedTableCode);
+        jdbc.update("""
+                UPDATE pos_order
+                   SET order_type = ?, table_id = COALESCE(?, table_id), updated_at = clock_timestamp()
+                 WHERE id = ? AND hotel_id = ?
+                """, normalizedOrderType, tableId, id, hotelId);
         audit.record(hotelId, userId, "ORDER_UPDATED", "Order", id.toString(), null,
                 order.getGrandTotal().toPlainString());
         outbox.enqueue(hotelId, "ORDER_UPDATED", "Order", id,
                 Map.of("orderId", id, "grandTotal", order.getGrandTotal()));
+        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+            outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", id,
+                    Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
+                            "status", order.getKitchenStatus(), "kitchenStatus", order.getKitchenStatus(),
+                            "paymentStatus", order.getPaymentStatus().name(),
+                            "updatedAt", order.getUpdatedAt().toString()));
+        }
         return get(hotelId, id);
     }
 
@@ -490,12 +517,12 @@ public class PosOrderService {
     }
 
     private static String normalizeOrderType(String orderType) {
-        if (orderType == null) return null;
+        if (orderType == null) return "DINE_IN";
         String normalized = orderType.trim();
         if (normalized.isEmpty() || normalized.length() > 32) {
             throw bad("Order type must contain between 1 and 32 characters");
         }
-        return normalized;
+        return normalized.toUpperCase(java.util.Locale.ROOT);
     }
 
     private Order order(String hotelId, String id) {

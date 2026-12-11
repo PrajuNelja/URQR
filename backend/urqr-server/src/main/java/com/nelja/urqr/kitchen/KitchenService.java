@@ -60,6 +60,13 @@ public class KitchenService {
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String orderId,
             KitchenStatus targetStatus) {
+        return updateStatus(hotelId, userId, orderId, targetStatus, null);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String orderId,
+            KitchenStatus targetStatus, String callerRole) {
         List<LockedOrder> rows = jdbc.query("""
                 SELECT id, order_number, status, kitchen_status, order_source
                   FROM pos_order
@@ -80,6 +87,10 @@ public class KitchenService {
             current = KitchenStatus.valueOf(order.kitchenStatus());
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Order has an invalid kitchen state");
+        }
+        if (isWaiter(callerRole) && (current != KitchenStatus.READY || targetStatus != KitchenStatus.SERVED)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Waiters may only move kitchen orders from READY to SERVED");
         }
         if (!current.canTransitionTo(targetStatus)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -111,6 +122,12 @@ public class KitchenService {
 
         return tickets(hotelId, orderId, null).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found"));
+    }
+
+    private static boolean isWaiter(String role) {
+        if (role == null) return false;
+        String normalized = role.trim().toUpperCase(java.util.Locale.ROOT);
+        return "WAITER".equals(normalized) || "ROLE_WAITER".equals(normalized);
     }
 
     private List<KitchenOrderTicketDto> tickets(String hotelId, String orderId, String station) {

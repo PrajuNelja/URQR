@@ -45,6 +45,7 @@ class KitchenControllerTest {
                 .build();
         when(currentHotel.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(currentHotel.userId(jwt)).thenReturn(COOK_ID);
+        when(currentHotel.role(jwt)).thenReturn("COOK");
     }
 
     @Test
@@ -69,27 +70,41 @@ class KitchenControllerTest {
     @Test
     void updateUsesAuthenticatedHotelAndCookIdentity() {
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.PREPARING);
-        when(kitchen.updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.PREPARING)).thenReturn(ticket);
+        when(kitchen.updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.PREPARING, "COOK"))
+                .thenReturn(ticket);
 
         KitchenOrderTicketDto result = controller.updateStatus(jwt, "order-1",
                 new UpdateKitchenStatusRequest(KitchenStatus.PREPARING));
 
         assertSame(ticket, result);
-        verify(kitchen).updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.PREPARING);
+        verify(kitchen).updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.PREPARING, "COOK");
     }
 
     @Test
     void updatePropagatesConflictForConcurrentOrCancelledTransition() {
         ResponseStatusException conflict = new ResponseStatusException(HttpStatus.CONFLICT,
                 "Kitchen status changed before this update");
-        when(kitchen.updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.READY)).thenThrow(conflict);
+        when(kitchen.updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.READY, "COOK"))
+                .thenThrow(conflict);
 
         ResponseStatusException actual = assertThrows(ResponseStatusException.class,
                 () -> controller.updateStatus(jwt, "order-1", new UpdateKitchenStatusRequest(KitchenStatus.READY)));
 
         assertSame(conflict, actual);
         assertEquals(HttpStatus.CONFLICT, actual.getStatusCode());
-        verify(kitchen).updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.READY);
+        verify(kitchen).updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.READY, "COOK");
+    }
+
+    @Test
+    void updatePassesWaiterRoleToServiceForTheReadyToServedGate() {
+        when(currentHotel.role(jwt)).thenReturn("WAITER");
+        KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.SERVED);
+        when(kitchen.updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.SERVED, "WAITER"))
+                .thenReturn(ticket);
+
+        assertSame(ticket, controller.updateStatus(jwt, "order-1",
+                new UpdateKitchenStatusRequest(KitchenStatus.SERVED)));
+        verify(kitchen).updateStatus(HOTEL_ID, COOK_ID, "order-1", KitchenStatus.SERVED, "WAITER");
     }
 
     @Test
@@ -98,9 +113,9 @@ class KitchenControllerTest {
                 .getAnnotation(RequestMapping.class).value()[0]);
         assertEquals("bearerAuth", KitchenController.class
                 .getAnnotation(SecurityRequirement.class).name());
-        assertEquals("hasAnyRole('MANAGER','COOK')", KitchenController.class
+        assertEquals("hasAnyRole('MANAGER','COOK','WAITER')", KitchenController.class
                 .getMethod("list", Jwt.class, String.class).getAnnotation(PreAuthorize.class).value());
-        assertEquals("hasRole('COOK')", KitchenController.class
+        assertEquals("hasAnyRole('COOK','WAITER')", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
                 .getAnnotation(PreAuthorize.class).value());
         assertEquals(0, KitchenController.class.getMethod("list", Jwt.class, String.class)

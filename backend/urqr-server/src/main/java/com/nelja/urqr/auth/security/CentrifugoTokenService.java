@@ -67,8 +67,10 @@ public class CentrifugoTokenService {
         Instant expiresAt = issuedAt.plus(tokenTtl);
         String subject = userId;
         String normalizedRole = normalizeRole(role);
-        boolean orderAccess = "MANAGER".equals(normalizedRole) || "CASHIER".equals(normalizedRole);
-        boolean kitchenAccess = "MANAGER".equals(normalizedRole) || "COOK".equals(normalizedRole);
+        boolean orderAccess = "MANAGER".equals(normalizedRole) || "CASHIER".equals(normalizedRole)
+                || "WAITER".equals(normalizedRole);
+        boolean kitchenAccess = "MANAGER".equals(normalizedRole) || "COOK".equals(normalizedRole)
+                || "WAITER".equals(normalizedRole);
         String ordersChannel = orderAccess ? CentrifugoChannels.orders(hotelId) : null;
         String catalogChannel = orderAccess ? CentrifugoChannels.catalog(hotelId) : null;
         String kitchenChannel = kitchenAccess ? CentrifugoChannels.kitchen(hotelId) : null;
