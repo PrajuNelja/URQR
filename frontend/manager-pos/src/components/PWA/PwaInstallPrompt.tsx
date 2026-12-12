@@ -3,7 +3,7 @@ import {
   usePwaInstall,
   type PwaInstallStatus,
 } from "../../pages/Table_Management/Hooks/usePwaInstall";
-import { isWaiterHost } from "../../pages/Table_Management/Config/Login.config";
+import { isKitchenHost, isWaiterHost } from "../../pages/Table_Management/Config/Login.config";
 
 interface PwaInstallPromptProps {
   canInstall?: boolean;
@@ -16,7 +16,11 @@ interface PwaInstallPromptProps {
 }
 
 function getPromptCopy(status: PwaInstallStatus) {
-  const appName = isWaiterHost() ? "URQR Waiter" : "URQR POS";
+  const appName = isWaiterHost()
+    ? "URQR Waiter"
+    : isKitchenHost()
+      ? "URQR Kitchen"
+      : "URQR POS";
   switch (status) {
     case "installed":
       return {

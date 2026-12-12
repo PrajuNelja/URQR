@@ -8,7 +8,7 @@ import { Notification } from "../../../components/Notification/Notification";
 import { Alert } from "../../../components/Notification/Alert";
 import { SessionTimeoutModal } from "../../../components/PopupModal/SessionTimeoutModal";
 
-import { DEFAULT_LOGIN_BRANDING, getLoginCopy, isWaiterHost } from "../Config/Login.config";
+import { DEFAULT_LOGIN_BRANDING, getLoginCopy, isKitchenHost, isWaiterHost } from "../Config/Login.config";
 import { useManagerLogin } from "../Hooks/useManagerLogin";
 import { useNetworkStatus } from "../Hooks/useNetworkStatus";
 import { PwaInstallPrompt } from "../../../components/PWA/PwaInstallPrompt";
@@ -16,6 +16,7 @@ import { useAuthStore } from "../../../lib/authStore";
 
 const DEFAULT_DOCUMENT_TITLE = "URQR POS — Multi-Tenant Hospitality Platform";
 const WAITER_DOCUMENT_TITLE = "URQR Waiter — Floor & Table Service";
+const KITCHEN_DOCUMENT_TITLE = "URQR Kitchen — Kitchen Display System";
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
@@ -59,16 +60,26 @@ const ManagerLogin = () => {
 
   const loginCopy = getLoginCopy();
   const isWaiterPortal = isWaiterHost();
-  const defaultTitle = isWaiterPortal ? WAITER_DOCUMENT_TITLE : DEFAULT_DOCUMENT_TITLE;
+  const isKitchenPortal = isKitchenHost();
+  const portalLabel = isWaiterPortal
+    ? "URQR Waiter"
+    : isKitchenPortal
+      ? "URQR Kitchen"
+      : "URQR POS";
+  const defaultTitle = isWaiterPortal
+    ? WAITER_DOCUMENT_TITLE
+    : isKitchenPortal
+      ? KITCHEN_DOCUMENT_TITLE
+      : DEFAULT_DOCUMENT_TITLE;
 
   useEffect(() => {
     document.title = branding.matched
-      ? `${branding.brand} — ${isWaiterPortal ? "URQR Waiter" : "URQR POS"}`
+      ? `${branding.brand} — ${portalLabel}`
       : defaultTitle;
     return () => {
       document.title = defaultTitle;
     };
-  }, [branding.matched, branding.brand, defaultTitle, isWaiterPortal]);
+  }, [branding.matched, branding.brand, defaultTitle, portalLabel]);
 
   useEffect(() => {
     if (!shouldAnimateLetters) {

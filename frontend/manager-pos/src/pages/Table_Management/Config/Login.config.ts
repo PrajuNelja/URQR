@@ -7,6 +7,13 @@ export function isWaiterHost(): boolean {
   );
 }
 
+export function isKitchenHost(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.location.hostname.toLowerCase().startsWith("kitchen.")
+  );
+}
+
 export const LOGIN_COPY = {
   brand: "URQR HOSPITALITY",
   headline: "Where every table runs itself.",
@@ -24,15 +31,23 @@ export const LOGIN_COPY = {
 } as const;
 
 export function getLoginCopy() {
-  if (!isWaiterHost()) {
-    return LOGIN_COPY;
+  if (isWaiterHost()) {
+    return {
+      ...LOGIN_COPY,
+      welcome: "Welcome back,\nWaiter",
+      instructions: "Please enter your credentials to access the waiter floor.",
+      usernamePlaceholder: "e.g., waiter_1",
+    };
   }
-  return {
-    ...LOGIN_COPY,
-    welcome: "Welcome back,\nWaiter",
-    instructions: "Please enter your credentials to access the waiter floor.",
-    usernamePlaceholder: "e.g., waiter_1",
-  };
+  if (isKitchenHost()) {
+    return {
+      ...LOGIN_COPY,
+      welcome: "Welcome back,\nKitchen",
+      instructions: "Please enter your credentials to access the kitchen display.",
+      usernamePlaceholder: "e.g., cook_1",
+    };
+  }
+  return LOGIN_COPY;
 }
 
 export const LOGIN_HIGHLIGHTS = [
