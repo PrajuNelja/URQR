@@ -29,6 +29,8 @@ export const KitchenOrderItemSchema = z.object({
   quantity: z.number().int().positive(),
   notes: z.string().nullable().optional(),
   addons: z.array(z.string()).nullable().optional(),
+  kitchenStatus: KitchenStatusSchema.optional(),
+  kitchenUpdatedAt: z.string().nullable().optional(),
 });
 
 export type KitchenOrderItem = z.infer<typeof KitchenOrderItemSchema>;

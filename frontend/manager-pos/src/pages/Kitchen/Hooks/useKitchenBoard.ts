@@ -7,6 +7,7 @@ import type { OrderView } from "../../Table_Management/Types/Orders";
 import {
   fetchKitchenOrders,
   isKitchenApiError,
+  updateKitchenItemStatus,
   updateKitchenStatus,
 } from "../kitchenApi";
 import {
@@ -60,20 +61,6 @@ function isReadOnlyKitchenRole(role?: string | null): boolean {
   if (!role) return false;
   return !isCookRole(role);
 }
-
-const KITCHEN_STAGE_RANK: Record<KitchenStatus, number> = {
-  QUEUED: 0,
-  PREPARING: 1,
-  READY: 2,
-  SERVED: 3,
-};
-
-const STAGE_BY_RANK: KitchenStatus[] = [
-  "QUEUED",
-  "PREPARING",
-  "READY",
-  "SERVED",
-];
 
 function getItemUiKey(
   ticketId: string,
@@ -467,6 +454,15 @@ export function useKitchenBoard({
         );
         ticketsRef.current = merged;
         setTickets(merged);
+        setItemStagesByTicket((previousStages) => {
+          const nextStages = { ...previousStages };
+          for (const ticket of fetched) {
+            if (!inFlightRef.current.has(ticket.id)) {
+              delete nextStages[ticket.id];
+            }
+          }
+          return nextStages;
+        });
         setErrorMessage(null);
         setHasInitialLoaded(true);
         return true;
@@ -496,6 +492,15 @@ export function useKitchenBoard({
         );
         ticketsRef.current = merged;
         setTickets(merged);
+        setItemStagesByTicket((previousStages) => {
+          const nextStages = { ...previousStages };
+          for (const ticket of fetched) {
+            if (!inFlightRef.current.has(ticket.id)) {
+              delete nextStages[ticket.id];
+            }
+          }
+          return nextStages;
+        });
         setErrorMessage(null);
         setHasInitialLoaded(true);
       })
@@ -645,7 +650,8 @@ export function useKitchenBoard({
 
       ticket.items.forEach((item, index) => {
         const uiKey = getItemUiKey(ticket.id, item, index);
-        const itemStage = stageOverrides?.[uiKey] ?? ticket.kitchenStatus;
+        const itemStage =
+          stageOverrides?.[uiKey] ?? item.kitchenStatus ?? ticket.kitchenStatus;
         if (itemStage === "SERVED") {
           anyServedItem = true;
           return;
@@ -832,7 +838,14 @@ export function useKitchenBoard({
         return false;
       }
 
-      const currentStage = currentStages[itemKey] ?? ticket.kitchenStatus;
+      const targetItem = ticket.items[targetIndex];
+      if (!targetItem || (shouldUseLiveApi && !targetItem.id)) {
+        setErrorMessage(`Cannot update ${targetItem?.name ?? "item"}: the kitchen API did not provide an item ID.`);
+        return false;
+      }
+
+      const currentStage =
+        currentStages[itemKey] ?? targetItem.kitchenStatus ?? ticket.kitchenStatus;
       const nextStage = NEXT_KITCHEN_STATUS[currentStage];
       if (!nextStage) {
         return false;
@@ -843,55 +856,79 @@ export function useKitchenBoard({
 
       const updatedStages: Record<string, KitchenStatus> = {};
       for (const k of allKeys) {
-        updatedStages[k] = currentStages[k] ?? ticket.kitchenStatus;
+        const index = allKeys.indexOf(k);
+        updatedStages[k] =
+          currentStages[k] ??
+          ticket.items[index]?.kitchenStatus ??
+          ticket.kitchenStatus;
       }
       updatedStages[itemKey] = nextStage;
-
-      const minRank = Math.min(
-        ...allKeys.map((k) => KITCHEN_STAGE_RANK[updatedStages[k]]),
-      );
-      const minStage = STAGE_BY_RANK[minRank] ?? ticket.kitchenStatus;
-
-      if (minRank > KITCHEN_STAGE_RANK[ticket.kitchenStatus]) {
-        // Store updated item stages temporarily so if transition succeeds on partial CATCH-UP
-        // (e.g. item A was READY, item B moved from QUEUED -> PREPARING), READY stays READY
-        const hasMixedStages = allKeys.some((k) => updatedStages[k] !== minStage);
-        const result = await transitionTicket(ticketId, minStage);
-        if (result && hasMixedStages) {
-          setItemStagesByTicket((prev) => ({
-            ...prev,
-            [ticketId]: updatedStages,
-          }));
-        }
-        return result;
-      }
-
       setItemStagesByTicket((prev) => ({
         ...prev,
         [ticketId]: updatedStages,
       }));
-
-      const targetItem = ticket.items[targetIndex];
-      if (nextStage === "SERVED") {
-        lastCompletedRef.current = {
-          ticket,
-          itemKey,
-          itemName: targetItem?.name,
-          previousItemStages: currentStages,
-        };
-        showToast(
-          `${targetItem?.name ?? "Item"} (#${ticket.orderNumber}) completed and cleared`,
-          true,
-        );
-      } else {
-        const label = nextStage === "PREPARING" ? "Preparing" : "Served";
-        showToast(
-          `${targetItem?.name ?? "Item"} (#${ticket.orderNumber}) → ${label}`,
-        );
+      if (!shouldUseLiveApi) {
+        const label =
+          nextStage === "PREPARING"
+            ? "Preparing"
+            : nextStage === "READY"
+              ? "Ready"
+              : "Served";
+        showToast(`${targetItem.name} (#${ticket.orderNumber}) → ${label}`);
+        return true;
       }
-      return true;
+      inFlightRef.current.add(ticketId);
+      setUpdatingTicketIds((prev) =>
+        prev.includes(ticketId) ? prev : [...prev, ticketId],
+      );
+
+      try {
+        const persisted = await updateKitchenItemStatus(
+          ticketId,
+          targetItem.id!,
+          nextStage,
+        );
+        const nextTickets = ticketsRef.current.map((current) =>
+          current.id === ticketId ? persisted : current,
+        );
+        ticketsRef.current = nextTickets;
+        setTickets(nextTickets);
+        setItemStagesByTicket((prev) => {
+          const next = { ...prev };
+          delete next[ticketId];
+          return next;
+        });
+        const label =
+          nextStage === "PREPARING"
+            ? "Preparing"
+            : nextStage === "READY"
+              ? "Ready"
+              : "Served";
+        showToast(`${targetItem.name} (#${ticket.orderNumber}) → ${label}`);
+        return true;
+      } catch (error) {
+        const nextTickets = ticketsRef.current.map((current) =>
+          current.id === ticketId ? ticket : current,
+        );
+        ticketsRef.current = nextTickets;
+        setTickets(nextTickets);
+        setItemStagesByTicket((prev) => {
+          const next = { ...prev };
+          if (Object.keys(currentStages).length > 0) {
+            next[ticketId] = currentStages;
+          } else {
+            delete next[ticketId];
+          }
+          return next;
+        });
+        setErrorMessage(getErrorMessage(error, ticket.orderNumber));
+        return false;
+      } finally {
+        inFlightRef.current.delete(ticketId);
+        setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
+      }
     },
-    [guardKitchenAction, showToast, transitionTicket],
+    [guardKitchenAction, shouldUseLiveApi, showToast],
   );
 
   const undoLastCompleted = useCallback(() => {
@@ -1062,6 +1099,29 @@ export function useKitchenBoard({
           reason: event.reason,
           cancelledAt: event.kitchenUpdatedAt ?? new Date().toISOString(),
         });
+        return;
+      }
+
+      // Order creation events can represent an additional KOT round for an
+      // order that is already on this board. Fetch the snapshot even when the
+      // order ID is known so the newly added ticket/items are not missed.
+      if (
+        (event.eventType === "kitchen.order_created" ||
+          event.eventType === "order.created") &&
+        !event.ticket
+      ) {
+        void syncTickets();
+        return;
+      }
+
+      // Item status events carry an aggregate ticket status but omit the full
+      // item list. Refresh the ticket so per-item states stay in sync across KDS clients.
+      if (
+        (event.eventType === "kitchen.status_changed" ||
+          event.eventType === "order.kitchen_status_changed") &&
+        !event.ticket
+      ) {
+        void syncTickets();
         return;
       }
 
