@@ -173,8 +173,8 @@ class WaiterFlowE2EIntegrationTest {
                 "SELECT order_type FROM pos_order WHERE id = ? AND hotel_id = ?", String.class, orderId, HOTEL_ID));
 
         HttpResponse<String> waiterPayment = send("POST", "/api/v1/orders/" + orderId + "/payments", waiterToken,
-                Map.of("method", "CASH", "amount", 50, "referenceNo", "WAITER-DENIED"), null);
-        assertEquals(403, waiterPayment.statusCode());
+                Map.of("method", "CASH", "amount", 50, "referenceNo", "WAITER-PAYMENT"), null);
+        assertEquals(201, waiterPayment.statusCode(), waiterPayment.body());
         HttpResponse<String> waiterCancel = send("POST", "/api/v1/orders/" + orderId + "/cancel", waiterToken,
                 Map.of("reason", "Waiter cancellation must be denied"), null);
         assertEquals(403, waiterCancel.statusCode());
