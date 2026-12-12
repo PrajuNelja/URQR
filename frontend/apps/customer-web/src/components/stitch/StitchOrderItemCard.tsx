@@ -1,4 +1,4 @@
-import { CheckCircle2, ChefHat, Clock, ReceiptText, Utensils } from "lucide-react";
+import { CheckCircle2, ChefHat, ReceiptText, Utensils } from "lucide-react";
 import { type PublicOrderStatus, type PublicOrderTrackedItem } from "@urqr/types";
 import { formatINR, getOrderLineBasePaise } from "../../lib/money";
 import { StitchDishThumb } from "./StitchDishThumb";
@@ -11,19 +11,19 @@ export interface StitchOrderItemCardProps {
 
 const ITEM_STAGES: Array<{ key: string; label: string; Icon: typeof ReceiptText }> = [
   { key: "placed", label: "Placed", Icon: ReceiptText },
-  { key: "queued", label: "Queued", Icon: Clock },
   { key: "preparing", label: "Preparing", Icon: ChefHat },
+  { key: "ready", label: "Ready", Icon: CheckCircle2 },
   { key: "served", label: "Served", Icon: Utensils },
 ];
 
 function resolveItemStageMeta(status: PublicOrderStatus) {
   switch (status) {
     case "QUEUED":
-      return { bars: 2, pill: "Queued", pulsing: false, done: false };
+      return { bars: 1, pill: "Placed", pulsing: false, done: false };
     case "PREPARING":
-      return { bars: 3, pill: "Preparing", pulsing: true, done: false };
+      return { bars: 2, pill: "Preparing", pulsing: true, done: false };
     case "READY":
-      return { bars: 4, pill: "Ready", pulsing: true, done: true };
+      return { bars: 3, pill: "Ready", pulsing: false, done: false };
     case "SERVED":
       return { bars: 4, pill: "Served", pulsing: false, done: true };
     case "CANCELLED":
