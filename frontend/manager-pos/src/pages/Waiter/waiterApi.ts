@@ -24,6 +24,7 @@ export const WAITER_READY_TICKETS_KEY = ["pos", "waiter-ready-tickets"] as const
 export const WAITER_KITCHEN_TICKETS_KEY = ["pos", "waiter-kitchen-tickets"] as const;
 export const WAITER_MENU_ITEMS_KEY = ["pos", "waiter-menu-items"] as const;
 export const WAITER_ORDER_DETAIL_KEY = ["pos", "waiter-order-detail"] as const;
+export const WAITER_TABLE_ORDERS_KEY = ["pos", "waiter-table-orders"] as const;
 export const WAITER_CUSTOMER_CALLS_KEY = ["pos", "waiter-customer-calls"] as const;
 
 export const CustomerCallResponseSchema = z.object({
@@ -302,6 +303,12 @@ export const WaiterKitchenTicketSchema = z.object({
 export type WaiterKitchenTicket = z.infer<typeof WaiterKitchenTicketSchema>;
 export const WaiterKitchenTicketListSchema = z.array(WaiterKitchenTicketSchema);
 
+export function getReadyKitchenItems(ticket: WaiterKitchenTicket) {
+  return ticket.items.filter(
+    (item) => (item.kitchenStatus ?? ticket.kitchenStatus) === "READY",
+  );
+}
+
 const MarkServedRequestSchema = z.object({
   kitchenStatus: z.literal("SERVED"),
 });
@@ -562,6 +569,37 @@ export async function fetchWaiterOrderDetail(
   return orderViewSchema.parse(response.data);
 }
 
+/** Fetches every open order for a table so earlier rounds remain visible. */
+export async function fetchOpenTableOrders(
+  tableCode: string,
+  signal?: AbortSignal,
+): Promise<OrderView[]> {
+  const cleanTableCode = tableCode.trim();
+  if (!cleanTableCode) return [];
+
+  const firstPage = await getOrders(
+    { status: "OPEN", page: 0, size: 100, sort: "createdAt,asc" },
+    signal,
+  );
+  const orders = [...firstPage.content];
+  const pageCount = Math.max(1, firstPage.totalPages);
+  for (let page = 1; page < pageCount; page += 1) {
+    if (signal?.aborted) break;
+    const nextPage = await getOrders(
+      { status: "OPEN", page, size: 100, sort: "createdAt,asc" },
+      signal,
+    );
+    orders.push(...nextPage.content);
+  }
+
+  return orders.filter(
+    (order) =>
+      order.status === "OPEN" &&
+      order.tableCode?.trim().toLocaleLowerCase() ===
+        cleanTableCode.toLocaleLowerCase(),
+  );
+}
+
 /**
  * Fetches READY kitchen tickets from `GET /api/v1/kitchen/orders`.
  */
@@ -569,7 +607,7 @@ export async function fetchReadyKitchenTickets(
   signal?: AbortSignal,
 ): Promise<WaiterKitchenTicket[]> {
   const tickets = await fetchKitchenTickets(signal);
-  return tickets.filter((ticket) => ticket.kitchenStatus === "READY");
+  return tickets.filter((ticket) => getReadyKitchenItems(ticket).length > 0);
 }
 
 /**

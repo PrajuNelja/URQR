@@ -6,15 +6,14 @@ import { formatInr } from "../Table_Management/Types/Orders";
 import { inferDietaryTags } from "../Table_Management/Components/MenuManagement/menuFilterOptions";
 import {
   WAITER_LIVE_TABLES_KEY,
+  WAITER_KITCHEN_TICKETS_KEY,
   WAITER_MENU_ITEMS_KEY,
   WAITER_ORDER_DETAIL_KEY,
   WAITER_READY_TICKETS_KEY,
-  appendWaiterOrderItems,
+  WAITER_TABLE_ORDERS_KEY,
   createWaiterOrder,
   extractWaiterApiErrorMessage,
   fetchWaiterMenuItems,
-  fetchWaiterOrderDetail,
-  mergeOrderLineItems,
   type LiveTableStatusDto,
   type WaiterMenuItem,
 } from "./waiterApi";
@@ -73,18 +72,11 @@ export function WaiterMenuView({
   const isOccupied = Boolean(
     selectedTable?.orderId && selectedTable.floorState !== "FREE",
   );
-  const orderId = isOccupied ? selectedTable?.orderId ?? null : null;
 
   const menuQuery = useQuery({
     queryKey: WAITER_MENU_ITEMS_KEY,
     staleTime: 60_000,
     queryFn: ({ signal }) => fetchWaiterMenuItems(signal),
-  });
-
-  const orderDetailQuery = useQuery({
-    queryKey: [...WAITER_ORDER_DETAIL_KEY, orderId],
-    enabled: Boolean(orderId),
-    queryFn: ({ signal }) => fetchWaiterOrderDetail(orderId!, signal),
   });
 
   const menuItems = useMemo(() => menuQuery.data ?? [], [menuQuery.data]);
@@ -155,97 +147,45 @@ export function WaiterMenuView({
     };
   }, [menuById, selectedEntries]);
 
-  const existingOrder = orderDetailQuery.data;
-  const resolvedOrderStatus =
-    existingOrder?.status ??
-    selectedTable?.orderStatus ??
-    (isOccupied ? "OPEN" : null);
-  const resolvedPaymentStatus =
-    existingOrder?.paymentStatus ?? selectedTable?.paymentStatus ?? null;
-  const canEditTargetOrder =
-    Boolean(selectedTable) &&
-    (!isOccupied ||
-      (resolvedOrderStatus === "OPEN" &&
-        (resolvedPaymentStatus === null || resolvedPaymentStatus === "UNPAID")));
-
-  const existingLines = useMemo(() => {
-    if (existingOrder?.items && existingOrder.items.length > 0) {
-      return existingOrder.items;
-    }
-    if (selectedTable?.items && selectedTable.items.length > 0) {
-      return selectedTable.items.map((line, index) => ({
-        id: line.id ?? `${selectedTable.tableCode}-line-${index}`,
-        menuItemId: line.menuItemId ?? null,
-        name: line.name,
-        price: line.price ?? 0,
-        quantity: line.quantity,
-        discount: 0,
-        cgst: 0,
-        sgst: 0,
-        vat: 0,
-        lineTotal: line.lineTotal ?? (line.price ?? 0) * line.quantity,
-      }));
-    }
-    return [];
-  }, [existingOrder, selectedTable]);
-
   const submitMutation = useMutation({
     mutationFn: async () => {
       if (!selectedTable) throw new Error("Select a target table first.");
-      if (!canEditTargetOrder) {
-        throw new Error(
-          `Table ${selectedTable.tableCode} order has payment status ${resolvedPaymentStatus} and cannot be edited.`,
-        );
+      const items = selectedEntries.map(([menuItemId, quantity]) => ({
+        menuItemId,
+        quantity,
+      }));
+      const signature = `menu-create:${selectedTable.tableCode}:${JSON.stringify(items)}`;
+      if (
+        !idempotencyRef.current ||
+        idempotencyRef.current.signature !== signature
+      ) {
+        idempotencyRef.current = {
+          signature,
+          key: buildIdempotencyKey(`waiter-${selectedTable.tableCode}`),
+        };
       }
-
-      if (!isOccupied || !orderId) {
-        const items = selectedEntries.map(([menuItemId, quantity]) => ({
-          menuItemId,
-          quantity,
-        }));
-        const signature = `menu-create:${selectedTable.tableCode}:${JSON.stringify(items)}`;
-        if (
-          !idempotencyRef.current ||
-          idempotencyRef.current.signature !== signature
-        ) {
-          idempotencyRef.current = {
-            signature,
-            key: buildIdempotencyKey(`waiter-${selectedTable.tableCode}`),
-          };
-        }
-        return createWaiterOrder(
-          {
-            orderType: "DINE_IN",
-            tableCode: selectedTable.tableCode,
-            items,
-            payments: [],
-          },
-          idempotencyRef.current.key,
-        );
-      }
-
-      const mergedItems = mergeOrderLineItems(existingLines, draftQtyByItemId);
-      if (mergedItems.length === 0) {
-        throw new Error("Unable to merge existing order lines.");
-      }
-      return appendWaiterOrderItems(orderId, mergedItems);
+      return createWaiterOrder(
+        {
+          orderType: "DINE_IN",
+          tableCode: selectedTable.tableCode,
+          items,
+          payments: [],
+        },
+        idempotencyRef.current.key,
+      );
     },
     onSuccess: async (savedOrder) => {
       idempotencyRef.current = null;
       setDraftQtyByItemId({});
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY }),
-        ...(orderId
-          ? [
-              queryClient.invalidateQueries({
-                queryKey: [...WAITER_ORDER_DETAIL_KEY, orderId],
-              }),
-            ]
-          : []),
+        queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
       ]);
       onOrderSuccess(
-        `Order sent to Kitchen for ${selectedTable?.tableCode ?? ""} (#${savedOrder.orderNumber})!`,
+        `${isOccupied ? "New order round" : "Order"} sent to Kitchen for ${selectedTable?.tableCode ?? ""} (#${savedOrder.orderNumber})!`,
       );
       onBackToFloor();
     },
@@ -596,9 +536,9 @@ export function WaiterMenuView({
             </div>
           </div>
 
-          {!canEditTargetOrder && selectedTable && (
-            <p className="rounded-xl bg-[#FEF6E7] border border-[#F3D9A4] p-2.5 text-[11px] font-semibold text-[#B56E18]">
-              {selectedTable.tableCode} is settled/partial ({resolvedPaymentStatus}). Pick another table above.
+          {isOccupied && selectedTable && (
+            <p className="rounded-xl bg-[#FAF3E6] border border-[#E6DEC8] p-2.5 text-[11px] font-semibold text-[#78695B]">
+              This submission creates a separate order round for {selectedTable.tableCode}.
             </p>
           )}
 
@@ -607,7 +547,7 @@ export function WaiterMenuView({
             data-testid="waiter-submit-order-btn"
             disabled={
               selectedEntries.length === 0 ||
-              !canEditTargetOrder ||
+              !selectedTable ||
               submitMutation.isPending
             }
             onClick={() => submitMutation.mutate()}
@@ -618,7 +558,7 @@ export function WaiterMenuView({
               {submitMutation.isPending
                 ? "Sending..."
                 : isOccupied
-                  ? "Add Items to Kitchen"
+                  ? "Send New Round to Kitchen"
                   : "Send Order to Kitchen"}
             </span>
           </button>

@@ -280,3 +280,32 @@ export async function updateKitchenStatus(
     throw mapKitchenApiError(error);
   }
 }
+
+/** Advances one kitchen item without changing its sibling items. */
+export async function updateKitchenItemStatus(
+  ticketId: string,
+  itemId: string,
+  kitchenStatus: KitchenStatus,
+  signal?: AbortSignal,
+): Promise<KitchenOrderTicket> {
+  const cleanTicketId = ticketId.trim();
+  const cleanItemId = itemId.trim();
+  if (!cleanTicketId || !cleanItemId) {
+    throw new KitchenApiError({
+      code: "VALIDATION_ERROR",
+      message: "Kitchen ticket and item IDs are required.",
+    });
+  }
+
+  try {
+    const body = UpdateKitchenStatusSchema.parse({ kitchenStatus });
+    const response = await apiClient.patch<unknown>(
+      `/kitchen/orders/${encodeURIComponent(cleanTicketId)}/items/${encodeURIComponent(cleanItemId)}/status`,
+      body,
+      { signal },
+    );
+    return KitchenOrderTicketSchema.parse(response.data);
+  } catch (error) {
+    throw mapKitchenApiError(error);
+  }
+}
