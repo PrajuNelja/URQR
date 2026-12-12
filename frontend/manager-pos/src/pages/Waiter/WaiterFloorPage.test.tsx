@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import axios from "axios";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -177,6 +178,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
+    window.localStorage.clear();
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -347,33 +349,48 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(screen.getByTestId("waiter-table-card-T01")).toBeTruthy(),
     );
+    expect(screen.getByTestId("waiter-table-seats-T01").textContent).toBe("0/4 seats");
     fireEvent.click(screen.getByTestId("waiter-table-card-T01"));
 
+    // Clean drawer displays Chair Occupancy & Setup synced live with the floor card
+    const sheet = await screen.findByTestId("waiter-order-sheet");
+    expect(within(sheet).getByTestId("waiter-chair-setup")).toBeTruthy();
+    fireEvent.click(within(sheet).getByTestId("waiter-chair-btn-2"));
+    expect(screen.getByTestId("waiter-table-seats-T01").textContent).toBe("2/4 seats");
+
+    fireEvent.click(within(sheet).getByTestId("waiter-chairs-inc-btn"));
+    expect(within(sheet).getByTestId("waiter-chairs-count-label").textContent).toBe("5 Chairs");
+    expect(screen.getByTestId("waiter-table-seats-T01").textContent).toBe("2/5 seats");
+
+    // Click "Take Table Order" in fixed drawer footer to open full-page Menu & KOT Order
+    fireEvent.click(within(sheet).getByTestId("waiter-take-order-btn"));
+
+    const menuView = await screen.findByTestId("waiter-menu-view");
     await waitFor(() =>
-      expect(screen.getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
+      expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
 
     // Unavailable item cannot be incremented
-    const soldOutBtn = screen.getByTestId("waiter-menu-item-MENU-4") as HTMLButtonElement;
+    const soldOutBtn = within(menuView).getByTestId("waiter-menu-item-MENU-4") as HTMLButtonElement;
     expect(soldOutBtn.disabled).toBe(true);
 
-    // Veg Only hides Butter Chicken
-    fireEvent.click(screen.getByRole("button", { name: /Veg Only/i }));
-    expect(screen.queryByTestId("waiter-menu-item-MENU-2")).toBeNull();
+    // Veg filter hides Butter Chicken
+    fireEvent.click(within(menuView).getByRole("button", { name: "Veg" }));
+    expect(within(menuView).queryByTestId("waiter-menu-item-MENU-2")).toBeNull();
 
     // Category filter Beverages shows Fresh Lime Soda
-    fireEvent.click(screen.getByRole("tab", { name: "Beverages" }));
-    expect(screen.getByTestId("waiter-menu-item-MENU-3")).toBeTruthy();
-    expect(screen.queryByTestId("waiter-menu-item-MENU-1")).toBeNull();
+    fireEvent.click(within(menuView).getByRole("tab", { name: "Beverages" }));
+    expect(within(menuView).getByTestId("waiter-menu-item-MENU-3")).toBeTruthy();
+    expect(within(menuView).queryByTestId("waiter-menu-item-MENU-1")).toBeNull();
 
-    fireEvent.click(screen.getByRole("tab", { name: "All" }));
+    fireEvent.click(within(menuView).getByRole("tab", { name: "All" }));
 
     // Add 2x Paneer Butter Masala
-    fireEvent.click(screen.getByTestId("waiter-menu-item-MENU-1"));
-    fireEvent.click(screen.getByTestId("waiter-qty-inc-MENU-1"));
-    expect(screen.getByTestId("waiter-qty-val-MENU-1").textContent).toBe("2");
+    fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-1"));
+    fireEvent.click(within(menuView).getByTestId("waiter-qty-inc-MENU-1"));
+    expect(within(menuView).getByTestId("waiter-qty-val-MENU-1").textContent).toBe("2");
 
-    const submitBtn = screen.getByTestId("waiter-submit-order-btn") as HTMLButtonElement;
+    const submitBtn = within(menuView).getByTestId("waiter-submit-order-btn") as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(false);
     fireEvent.click(submitBtn);
 
@@ -502,14 +519,25 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() => {
       const sheet = screen.getByTestId("waiter-order-sheet");
       expect(within(sheet).getByText("2×")).toBeTruthy();
-      expect(within(sheet).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy();
+      expect(within(sheet).queryByTestId("waiter-drawer-add-more-btn")).toBeNull();
+      expect(screen.queryByTestId("waiter-filter-calls-shortcut")).toBeNull();
+      expect(
+        (within(sheet).getByTestId("waiter-receive-payment-btn") as HTMLButtonElement).disabled,
+      ).toBe(true);
     });
 
-    // Add 1 more Paneer Butter Masala (existing 2 + new 1 = 3) and 1 Fresh Lime Soda
-    fireEvent.click(screen.getByTestId("waiter-menu-item-MENU-1"));
-    fireEvent.click(screen.getByTestId("waiter-menu-item-MENU-3"));
+    // Click "+ Add Items" inside the clean occupied-table drawer to open Menu & KOT Order
+    fireEvent.click(screen.getByTestId("waiter-drawer-add-items-btn"));
+    const menuView = await screen.findByTestId("waiter-menu-view");
+    await waitFor(() =>
+      expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
+    );
 
-    fireEvent.click(screen.getByTestId("waiter-submit-order-btn"));
+    // Add 1 more Paneer Butter Masala (existing 2 + new 1 = 3) and 1 Fresh Lime Soda
+    fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-1"));
+    fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-3"));
+
+    fireEvent.click(within(menuView).getByTestId("waiter-submit-order-btn"));
 
     await waitFor(() => {
       expect(patchSpy).toHaveBeenCalledWith("/orders/ord-2", {
@@ -597,5 +625,264 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
         "Bill Due",
       );
     });
+  });
+
+  it("renders Live Sync ticker, toggles chime button, and opens Menu & KOT view from Menu / KOT shortcut", async () => {
+    const tables = makeLiveTables();
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/tables/live") return { data: tables };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/menu/items/all") return { data: SAMPLE_MENU_ITEMS };
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("waiter-table-card-T01")).toBeTruthy(),
+    );
+
+    expect(screen.getByTestId("waiter-live-sync-ticker").textContent).toContain(
+      "hotel:hotel-1:orders",
+    );
+
+    const chimeBtn = screen.getByRole("button", { name: "Mute ready chime" });
+    expect(chimeBtn.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(chimeBtn);
+    expect(
+      screen.getByRole("button", { name: "Enable ready chime" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open Menu and KOT order picker" }),
+    );
+    const menuView = await screen.findByTestId("waiter-menu-view");
+    expect(menuView.textContent).toContain("Menu & KOT Order");
+    await waitFor(() =>
+      expect(menuView.textContent).toContain("Paneer Butter Masala"),
+    );
+
+    fireEvent.click(within(menuView).getByRole("button", { name: "Floor" }));
+    expect(screen.getByTestId("waiter-tables-grid")).toBeTruthy();
+  });
+
+  it("falls back cleanly to GET /tables + GET /orders when /tables/live returns 500 INTERNAL_ERROR", async () => {
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/tables/live") {
+        const err = new axios.AxiosError(
+          "Internal Error",
+          "ERR_BAD_RESPONSE",
+          undefined,
+          undefined,
+          {
+            status: 500,
+            statusText: "Internal Server Error",
+            headers: {},
+            config: {} as never,
+            data: { code: "INTERNAL_ERROR", message: "An unexpected error occurred" },
+          },
+        );
+        throw err;
+      }
+      if (url === "/tables") {
+        return {
+          data: [
+            { id: "t1", tableCode: "T01", label: "Window Booth", active: true },
+            { id: "t2", tableCode: "T04", label: "Garden Patio", active: true },
+          ],
+        };
+      }
+      if (url === "/orders") {
+        return {
+          data: {
+            content: [
+              {
+                id: "ord-t01",
+                orderNumber: "KOT-1041",
+                status: "OPEN",
+                paymentStatus: "UNPAID",
+                subtotal: 300,
+                discountTotal: 0,
+                taxTotal: 15,
+                grandTotal: 315,
+                createdAt: TIMESTAMP,
+                updatedAt: TIMESTAMP,
+                orderSource: "POS",
+                tableCode: "T01",
+                tableLabel: "Window Booth",
+                kitchenStatus: "READY",
+                items: [
+                  {
+                    id: "li-1",
+                    menuItemId: "MENU-1",
+                    name: "Paneer Butter Masala",
+                    price: 300,
+                    quantity: 1,
+                    discount: 0,
+                    cgst: 7.5,
+                    sgst: 7.5,
+                    vat: 0,
+                    lineTotal: 315,
+                  },
+                ],
+              },
+            ],
+          },
+        };
+      }
+      if (url === "/kitchen/orders") {
+        return { data: [] };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("waiter-table-card-T01")).toBeTruthy(),
+    );
+    expect(screen.getByTestId("waiter-table-card-T01").textContent).toContain(
+      "Ready to Serve",
+    );
+    expect(screen.getByTestId("waiter-table-card-T04").textContent).toContain(
+      "Free",
+    );
+  });
+
+  it("renders Customer Calls tab & enables Receive Payment ONLY after SERVED (settling via POST /orders/{id}/payments)", async () => {
+    let tables = makeLiveTables();
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/tables/live") return { data: tables };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/orders/ord-4") {
+        return {
+          data: {
+            id: "ord-4",
+            orderNumber: "ORD-2004",
+            status: "OPEN",
+            paymentStatus: "UNPAID",
+            orderSource: "POS",
+            tableCode: "T04",
+            kitchenStatus: "SERVED",
+            subtotal: 90,
+            discountTotal: 0,
+            taxTotal: 4.5,
+            grandTotal: 94.5,
+            createdBy: "u-waiter",
+            createdAt: TIMESTAMP,
+            updatedAt: TIMESTAMP,
+            items: [
+              {
+                id: "line-4",
+                menuItemId: "MENU-3",
+                name: "Fresh Lime Soda",
+                price: 90,
+                quantity: 1,
+                discount: 0,
+                cgst: 2.25,
+                sgst: 2.25,
+                vat: 0,
+                lineTotal: 94.5,
+              },
+            ],
+          },
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
+      if (url === "/orders/ord-4/payments") {
+        tables = tables.map((t) =>
+          t.tableCode === "T04"
+            ? {
+                ...t,
+                floorState: "FREE",
+                orderId: null,
+                orderNumber: null,
+                orderStatus: null,
+                kitchenStatus: null,
+                paymentStatus: null,
+                itemCount: 0,
+                grandTotal: 0,
+                balanceDue: 0,
+                items: [],
+              }
+            : t,
+        );
+        return {
+          data: {
+            id: "pay-1",
+            orderId: "ord-4",
+            method: "UPI",
+            amount: 94.5,
+            referenceNo: "UTR123",
+            createdAt: TIMESTAMP,
+            paymentStatus: "PAID",
+            openCashDrawer: false,
+          },
+        };
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("waiter-table-card-T04")).toBeTruthy(),
+    );
+
+    // Header has Customer Calls tab & renders live queue panel
+    fireEvent.click(screen.getByTestId("waiter-tab-calls"));
+    expect(screen.getByTestId("waiter-calls-section").textContent).toContain(
+      "Customer Assistance Calls",
+    );
+
+    // Switch back to Live Tables and open SERVED table T04
+    fireEvent.click(screen.getByTestId("waiter-tab-tables"));
+    fireEvent.click(screen.getByTestId("waiter-table-card-T04"));
+
+    const receiveBtn = await screen.findByTestId("waiter-receive-payment-btn");
+    await waitFor(() =>
+      expect((receiveBtn as HTMLButtonElement).disabled).toBe(false),
+    );
+
+    fireEvent.click(receiveBtn);
+    const modal = await screen.findByTestId("waiter-payment-modal");
+    expect(modal.textContent).toContain("Payment Settlement");
+
+    fireEvent.change(within(modal).getByLabelText("UPI reference number"), {
+      target: { value: "UTR123" },
+    });
+    fireEvent.click(within(modal).getByTestId("waiter-confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/orders/ord-4/payments",
+        {
+          method: "UPI",
+          amount: 94.5,
+          referenceNo: "UTR123",
+        },
+        {
+          headers: {
+            "Idempotency-Key": expect.any(String),
+          },
+        },
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("waiter-table-seats-T04").textContent).toBe(
+        "0/4 seats",
+      ),
+    );
   });
 });

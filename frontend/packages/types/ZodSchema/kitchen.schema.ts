@@ -35,6 +35,8 @@ export type KitchenOrderItem = z.infer<typeof KitchenOrderItemSchema>;
 
 export const KitchenOrderTicketSchema = z.object({
   id: z.string().min(1),
+  orderId: z.string().min(1).optional(),
+  roundNumber: z.number().int().positive().optional(),
   orderNumber: z.string().min(1),
   kitchenStatus: KitchenStatusSchema,
   status: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).nullable().optional(),

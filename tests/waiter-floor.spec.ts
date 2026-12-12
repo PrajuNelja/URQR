@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import {
   getCookPassword,
   getCookUsername,
@@ -96,6 +96,35 @@ async function loginRole(
   await page.waitForURL(expectedUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
 }
 
+async function settleTableToFree(browser: Browser): Promise<void> {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const mgr = await ctx.newPage();
+  try {
+    await loginRole(mgr, MANAGER_USERNAME, MANAGER_PASSWORD, /\/pos\//);
+    await mgr.goto(`${POS_BASE_URL}/pos/tables`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    const t01Card = mgr.getByTestId(`pos-table-card-${TABLE_CODE}`);
+    await expect(t01Card).toBeVisible({ timeout: 15000 });
+    for (let i = 0; i < 5; i++) {
+      const cardText = (await t01Card.innerText()).trim();
+      if (/\bFree\b/i.test(cardText)) return;
+      const collectBtn = t01Card.getByTestId('pos-table-collect-btn');
+      if (await collectBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await collectBtn.click();
+        const confirmBtn = mgr
+          .getByRole('button', { name: /Complete|Settle|Confirm|Record Payment/i })
+          .first();
+        await expect(confirmBtn).toBeVisible({ timeout: 10000 });
+        await confirmBtn.click();
+        await mgr.waitForTimeout(1000);
+        continue;
+      }
+      break;
+    }
+  } finally {
+    await ctx.close();
+  }
+}
+
 test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -103,6 +132,8 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
     browser,
     page,
   }) => {
+    test.setTimeout(180000);
+    await settleTableToFree(browser);
     const waiterGuard = attachRuntimeGuards(page);
 
     await loginRole(page, WAITER_USERNAME, WAITER_PASSWORD, /\/waiter/);
@@ -118,13 +149,27 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
       await expect(tableCard).toBeVisible();
     }
 
+    const takeOrderBtn = page.getByTestId('waiter-take-order-btn');
+    await expect(takeOrderBtn).toBeVisible({ timeout: 10000 });
+    await takeOrderBtn.click();
+
     const menuItemBtn = page.locator('[data-testid^="waiter-menu-item-"], [data-testid^="menu-item-"]').first();
     await expect(menuItemBtn).toBeVisible({ timeout: 10000 });
     await menuItemBtn.click();
 
+    const orderResPromise = page.waitForResponse(
+      (res) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/orders'),
+      { timeout: 20000 },
+    );
     const submitOrderBtn = page.getByTestId('waiter-submit-order-btn');
     await expect(submitOrderBtn).toBeEnabled({ timeout: 10000 });
     await submitOrderBtn.click();
+
+    const orderRes = await orderResPromise;
+    expect(orderRes.status()).toBe(201);
+    const createdOrder = (await orderRes.json()) as { orderNumber?: string };
+    const orderNumber = createdOrder.orderNumber ?? '';
+    expect(orderNumber).toMatch(/^ORD-[A-Z]{3}\d{12}$/);
 
     await expect(tableCard).toContainText(/Cooking/i, { timeout: 15000 });
     await assertZeroHorizontalOverflow(page, 'Waiter /waiter after order');
@@ -139,11 +184,17 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
     try {
       await loginRole(cookPage, COOK_USERNAME, COOK_PASSWORD, /\/kitchen/);
 
-      const startBtn = cookPage.getByRole('button', { name: /Start|Prepare/i }).first();
+      const ticketCard = cookPage
+        .locator('[data-testid^="kitchen-ticket-"], article')
+        .filter({ hasText: orderNumber })
+        .first();
+      await expect(ticketCard).toBeVisible({ timeout: 15000 });
+
+      const startBtn = ticketCard.getByRole('button', { name: /Start|Prepar/i }).first();
       await expect(startBtn).toBeVisible({ timeout: 15000 });
       await startBtn.click();
 
-      const readyBtn = cookPage.getByRole('button', { name: /Mark Ready|Ready/i }).first();
+      const readyBtn = ticketCard.getByRole('button', { name: /Mark Ready|Ready/i }).first();
       await expect(readyBtn).toBeVisible({ timeout: 15000 });
       await readyBtn.click();
 
@@ -151,12 +202,16 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
       await expect(tableCard).toContainText(/Ready/i, { timeout: 15000 });
 
       await page.getByTestId('waiter-tab-ready').click();
-      const markServedBtn = page.getByTestId('waiter-mark-served-btn').first();
+      const markServedBtn = page
+        .locator('[data-testid^="waiter-ready-ticket-"], [data-testid^="waiter-ready-card-"], article, li')
+        .filter({ hasText: orderNumber })
+        .getByTestId('waiter-mark-served-btn')
+        .first();
       await expect(markServedBtn).toBeVisible({ timeout: 10000 });
       await markServedBtn.click();
 
       await expect(tableCard).toContainText(/Bill Due/i, { timeout: 15000 });
-      await expect(cookPage.getByRole('button', { name: /Mark Ready|Ready/i })).toHaveCount(0, {
+      await expect(ticketCard.getByRole('button', { name: /Mark Ready|Ready/i })).toHaveCount(0, {
         timeout: 10000,
       });
 
@@ -180,7 +235,7 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
     const managerGuard = attachRuntimeGuards(managerPage);
 
     try {
-      await loginRole(managerPage, MANAGER_USERNAME, MANAGER_PASSWORD, /\/pos/);
+      await loginRole(managerPage, MANAGER_USERNAME, MANAGER_PASSWORD, /\/pos\//);
       await managerPage.goto(`${POS_BASE_URL}/pos/tables`, {
         waitUntil: 'domcontentloaded',
         timeout: 20000,
@@ -188,11 +243,12 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
 
       const tablesGrid = managerPage.getByTestId('pos-tables-grid');
       await expect(tablesGrid).toBeVisible({ timeout: 15000 });
-      await expect(tablesGrid).toContainText(new RegExp(`${TABLE_CODE}.*(Bill Due|Occupied|Cooking|Ready)`, 'i'), {
+      const t01Card = managerPage.getByTestId(`pos-table-card-${TABLE_CODE}`);
+      await expect(t01Card).toContainText(/(Bill Due|Occupied|Cooking|Ready)/i, {
         timeout: 15000,
       });
 
-      const collectBtn = managerPage.getByTestId('pos-table-collect-btn').first();
+      const collectBtn = t01Card.getByTestId('pos-table-collect-btn');
       await expect(collectBtn).toBeVisible({ timeout: 10000 });
       await collectBtn.click();
 
@@ -202,7 +258,7 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
       await expect(confirmSettleBtn).toBeVisible({ timeout: 10000 });
       await confirmSettleBtn.click();
 
-      await expect(tablesGrid).toContainText(new RegExp(`${TABLE_CODE}.*Free`, 'i'), {
+      await expect(t01Card).toContainText(/Free/i, {
         timeout: 15000,
       });
       await assertZeroHorizontalOverflow(managerPage, 'Manager /pos/tables 1280x800');
@@ -248,7 +304,7 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
     const customerGuard = attachRuntimeGuards(customerPage);
 
     try {
-      await loginRole(managerPage, MANAGER_USERNAME, MANAGER_PASSWORD, /\/pos/);
+      await loginRole(managerPage, MANAGER_USERNAME, MANAGER_PASSWORD, /\/pos\//);
       await managerPage.goto(`${POS_BASE_URL}/pos/tables`, {
         waitUntil: 'domcontentloaded',
         timeout: 20000,
@@ -286,7 +342,8 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
       assertCleanRuntime(customerGuard, 'Customer QR T01');
       assertCleanRuntime(managerGuard, 'Manager /pos/tables live sync');
     } finally {
-      await Promise.all([customerContext.close(), managerContext.close()]);
+      await customerContext.close();
+      await managerContext.close();
     }
 
     assertCleanRuntime(waiterGuard, 'Waiter /waiter live sync');

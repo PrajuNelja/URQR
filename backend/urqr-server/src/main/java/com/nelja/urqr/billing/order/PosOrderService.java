@@ -189,6 +189,10 @@ public class PosOrderService {
         if (payments.sumAmount(hotelId, id).signum() > 0) {
             throw conflict("An order with payments cannot be edited");
         }
+        Map<String, Integer> previousQuantities = quantityByOrderLines(
+                lines.findAllByHotelIdAndOrderIdOrderById(hotelId, id));
+        Map<String, Integer> requestedQuantities = quantityByInputs(inputs);
+        Map<String, Integer> addedQuantities = positiveQuantityDeltas(requestedQuantities, previousQuantities);
         replaceLines(order, hotelId, inputs);
         if (normalizedTableCode != null) order.setDiningTable(tableId, normalizedTableCode);
         jdbc.update("""
@@ -200,6 +204,21 @@ public class PosOrderService {
                 order.getGrandTotal().toPlainString());
         outbox.enqueue(hotelId, "ORDER_UPDATED", "Order", id,
                 Map.of("orderId", id, "grandTotal", order.getGrandTotal()));
+        if (!addedQuantities.isEmpty() && !"QUEUED".equals(order.getKitchenStatus())) {
+            KitchenAddonTicket ticket = createKitchenAddonTicket(order, hotelId, addedQuantities);
+            Map<String, Object> kitchenPayload = new LinkedHashMap<>();
+            // Kitchen subscribers use orderId as the visible ticket ID. Keep the
+            // parent order ID separately for waiter/table context.
+            kitchenPayload.put("orderId", ticket.id());
+            kitchenPayload.put("ticketId", ticket.id());
+            kitchenPayload.put("parentOrderId", order.getId());
+            kitchenPayload.put("orderNumber", order.getOrderNumber());
+            kitchenPayload.put("kitchenStatus", "QUEUED");
+            kitchenPayload.put("createdAt", ticket.createdAt().toString());
+            kitchenPayload.put("roundNumber", ticket.roundNumber());
+            kitchenPayload.put("orderSource", order.getOrderSource());
+            outbox.enqueue(hotelId, "KITCHEN_ORDER_CREATED", "Order", order.getId(), kitchenPayload);
+        }
         if ("QR_CUSTOMER".equals(order.getOrderSource())) {
             outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", id,
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
@@ -418,6 +437,68 @@ public class PosOrderService {
         return new CalculatedTotals(subtotal, discounts, taxes, total);
     }
 
+    private KitchenAddonTicket createKitchenAddonTicket(Order order, String hotelId,
+            Map<String, Integer> addedQuantities) {
+        Integer nextRound = jdbc.queryForObject("""
+                SELECT COALESCE(MAX(round_number), 1) + 1
+                  FROM kitchen_addon_ticket
+                 WHERE hotel_id = ? AND order_id = ?
+                """, Integer.class, hotelId, order.getId());
+        int roundNumber = nextRound == null ? 2 : nextRound;
+        String ticketId = UUID.randomUUID().toString();
+        Instant createdAt = Instant.now();
+        jdbc.update("""
+                INSERT INTO kitchen_addon_ticket
+                  (id, hotel_id, order_id, round_number, kitchen_status, created_at, kitchen_updated_at)
+                VALUES (?, ?, ?, ?, 'QUEUED', ?, ?)
+                """, ticketId, hotelId, order.getId(), roundNumber,
+                java.sql.Timestamp.from(createdAt), java.sql.Timestamp.from(createdAt));
+
+        Map<String, OrderItem> currentItemsByMenuId = new HashMap<>();
+        for (OrderItem item : lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId())) {
+            currentItemsByMenuId.putIfAbsent(item.getMenuItemId(), item);
+        }
+        for (Map.Entry<String, Integer> addition : addedQuantities.entrySet()) {
+            OrderItem item = currentItemsByMenuId.get(addition.getKey());
+            if (item == null) {
+                throw new IllegalStateException("Added order item disappeared before kitchen ticket creation");
+            }
+            jdbc.update("""
+                    INSERT INTO kitchen_addon_ticket_item
+                  (id, hotel_id, ticket_id, menu_item_id, name_snapshot, quantity)
+                VALUES (?, ?, ?, ?, ?, ?)
+                    """, UUID.randomUUID().toString(), hotelId, ticketId, item.getMenuItemId(),
+                    item.getNameSnapshot(), addition.getValue());
+        }
+        return new KitchenAddonTicket(ticketId, roundNumber, createdAt);
+    }
+
+    private static Map<String, Integer> quantityByOrderLines(List<OrderItem> items) {
+        Map<String, Integer> quantities = new HashMap<>();
+        for (OrderItem item : items) {
+            quantities.merge(item.getMenuItemId(), item.getQuantity(), Integer::sum);
+        }
+        return quantities;
+    }
+
+    private static Map<String, Integer> quantityByInputs(List<LineInput> inputs) {
+        Map<String, Integer> quantities = new HashMap<>();
+        for (LineInput input : inputs) {
+            quantities.merge(input.menuItemId(), input.quantity(), Integer::sum);
+        }
+        return quantities;
+    }
+
+    private static Map<String, Integer> positiveQuantityDeltas(Map<String, Integer> requested,
+            Map<String, Integer> previous) {
+        Map<String, Integer> deltas = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> entry : requested.entrySet()) {
+            int delta = entry.getValue() - previous.getOrDefault(entry.getKey(), 0);
+            if (delta > 0) deltas.put(entry.getKey(), delta);
+        }
+        return deltas;
+    }
+
     private void applyInitialPayments(Order order, String hotelId, String userId, List<PaymentInput> initialPayments) {
         if (initialPayments == null || initialPayments.isEmpty()) return;
         BigDecimal paid = BigDecimal.ZERO.setScale(2);
@@ -622,6 +703,7 @@ public class PosOrderService {
     }
 
     public record LineInput(String menuItemId, int quantity) { }
+    private record KitchenAddonTicket(String id, int roundNumber, Instant createdAt) { }
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal) { }

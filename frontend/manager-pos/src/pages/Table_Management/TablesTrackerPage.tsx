@@ -32,8 +32,11 @@ import {
   getKitchenStatusBadge,
   getOrderSourceMeta,
   getPaymentStatusBadge,
+  loadTableChairMap,
   matchesFloorFilter,
+  resolveTableChairConfig,
   type FloorFilterTab,
+  type TableChairConfig,
 } from "../Waiter/floorStatusConfig";
 import {
   WAITER_LIVE_TABLES_KEY,
@@ -68,6 +71,20 @@ export function TablesTrackerPage({
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [tablesModalOpen, setTablesModalOpen] = useState(false);
+  const [chairMap, setChairMap] = useState<Record<string, TableChairConfig>>(() =>
+    loadTableChairMap(tenantId),
+  );
+
+  useEffect(() => {
+    const syncChairs = () => setChairMap(loadTableChairMap(tenantId));
+    syncChairs();
+    window.addEventListener("storage", syncChairs);
+    window.addEventListener("focus", syncChairs);
+    return () => {
+      window.removeEventListener("storage", syncChairs);
+      window.removeEventListener("focus", syncChairs);
+    };
+  }, [tenantId]);
 
   const headerConfig = useMemo(
     () => ({
@@ -159,6 +176,7 @@ export function TablesTrackerPage({
     COOKING: kpis.cooking,
     READY: kpis.ready,
     BILL_DUE: kpis.billDue,
+    CALLS: 0,
   };
 
   const filteredTables = useMemo(() => {
@@ -197,7 +215,7 @@ export function TablesTrackerPage({
     <>
       <div
         data-testid="pos-tables-tracker-page"
-        className="flex flex-col w-full min-w-0 max-w-full overflow-x-hidden px-4 sm:px-6 py-5 gap-5 bg-[#F5EEE0] dark:bg-[#1B1511] text-[#3B2A1E] dark:text-[#F5EEE0] min-h-full"
+        className="flex flex-col w-full min-w-0 max-w-full overflow-x-hidden px-[16px] sm:px-[24px] py-5 gap-5 bg-[#F5EEE0] dark:bg-[#1B1511] text-[#3B2A1E] dark:text-[#F5EEE0] min-h-full"
       >
         {/* Top Page Title & Controls */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -254,7 +272,7 @@ export function TablesTrackerPage({
               size="sm"
               data-testid="tracker-manage-qr-btn"
               onClick={() => setTablesModalOpen(true)}
-              leftIcon={<QrCode className="h-4 w-4" aria-hidden="true" />}
+              leftIcon={<QrCode size={16} className="w-[16px] h-[16px]" aria-hidden="true" />}
               className="!h-10 !rounded-lg !bg-[#5C3D26] hover:!bg-[#4A301E]"
             >
               Manage Table QR
@@ -267,13 +285,13 @@ export function TablesTrackerPage({
           aria-label="Live floor summary"
           className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"
         >
-          <div className="rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] p-4 shadow-xs flex flex-col justify-between gap-2">
+          <div className="rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] p-[16px] shadow-xs flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A6A5A] dark:text-[#BFAEA0]">
                 Total Tables
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4D8C3] bg-[#FAF3E6] text-[#8B5E3C]">
-                <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+              <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg border border-[#E4D8C3] bg-[#FAF3E6] text-[#8B5E3C]">
+                <LayoutGrid size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
               </span>
             </div>
             <span
@@ -284,13 +302,13 @@ export function TablesTrackerPage({
             </span>
           </div>
 
-          <div className="rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] p-4 shadow-xs flex flex-col justify-between gap-2">
+          <div className="rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] p-[16px] shadow-xs flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A6A5A] dark:text-[#BFAEA0]">
                 Free
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#D9CDB8] bg-[#FAF3E6] text-[#5C3D26]">
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg border border-[#D9CDB8] bg-[#FAF3E6] text-[#5C3D26]">
+                <CheckCircle2 size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
               </span>
             </div>
             <span
@@ -301,13 +319,13 @@ export function TablesTrackerPage({
             </span>
           </div>
 
-          <div className="rounded-xl border border-[#F3C68F] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] p-4 shadow-xs flex flex-col justify-between gap-2">
+          <div className="rounded-xl border border-[#F3C68F] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] p-[16px] shadow-xs flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A6A5A] dark:text-[#BFAEA0]">
                 Cooking
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#F3C68F] bg-[#FDF1E1] text-[#B45309]">
-                <ChefHat className="h-4 w-4" aria-hidden="true" />
+              <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg border border-[#F3C68F] bg-[#FDF1E1] text-[#B45309]">
+                <ChefHat size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
               </span>
             </div>
             <span
@@ -318,13 +336,13 @@ export function TablesTrackerPage({
             </span>
           </div>
 
-          <div className="rounded-xl border border-[#A7D7A2] dark:border-[#2F5E2D] bg-[#FFFDF8] dark:bg-[#251D17] p-4 shadow-xs flex flex-col justify-between gap-2">
+          <div className="rounded-xl border border-[#A7D7A2] dark:border-[#2F5E2D] bg-[#FFFDF8] dark:bg-[#251D17] p-[16px] shadow-xs flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A6A5A] dark:text-[#BFAEA0]">
                 Ready to Serve
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#A7D7A2] bg-[#EEF3E8] text-[#3F6B3A]">
-                <BellRing className="h-4 w-4" aria-hidden="true" />
+              <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg border border-[#A7D7A2] bg-[#EEF3E8] text-[#3F6B3A]">
+                <BellRing size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
               </span>
             </div>
             <span
@@ -335,13 +353,13 @@ export function TablesTrackerPage({
             </span>
           </div>
 
-          <div className="rounded-xl border border-[#FCA5A5] dark:border-[#7F1D1D] bg-[#FFFDF8] dark:bg-[#251D17] p-4 shadow-xs flex flex-col justify-between gap-2 col-span-2 sm:col-span-1">
+          <div className="rounded-xl border border-[#FCA5A5] dark:border-[#7F1D1D] bg-[#FFFDF8] dark:bg-[#251D17] p-[16px] shadow-xs flex flex-col justify-between gap-2 col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A6A5A] dark:text-[#BFAEA0]">
                 Bill Due
               </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#FCA5A5] bg-[#FEE2E2] text-[#B91C1C]">
-                <Receipt className="h-4 w-4" aria-hidden="true" />
+              <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-lg border border-[#FCA5A5] bg-[#FEE2E2] text-[#B91C1C]">
+                <Receipt size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
               </span>
             </div>
             <span
@@ -360,7 +378,7 @@ export function TablesTrackerPage({
             aria-label="Filter tables by status"
             className="flex flex-wrap items-center gap-1.5"
           >
-            {FLOOR_FILTER_TABS.map((tab) => {
+            {FLOOR_FILTER_TABS.filter((tab) => tab.key !== "CALLS").map((tab) => {
               const isActive = filterTab === tab.key;
               return (
                 <button
@@ -390,7 +408,8 @@ export function TablesTrackerPage({
 
           <div className="relative w-full md:w-[280px]">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#7A6A5A]"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-[#7A6A5A]"
               aria-hidden="true"
             />
             <input
@@ -399,7 +418,7 @@ export function TablesTrackerPage({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search table code or order #..."
               aria-label="Search tables by code or order number"
-              className="w-full h-10 rounded-lg border border-[#E4D8C3] dark:border-[#43352A] bg-[#FAF3E6]/60 dark:bg-[#1F1813] pl-9 pr-8 text-xs font-medium text-[#3B2A1E] dark:text-[#F5EEE0] placeholder:text-[#7A6A5A] focus:bg-[#FFFDF8] focus:border-[#8B5E3C] focus:outline-none"
+              className="w-full h-10 rounded-lg border border-[#E4D8C3] dark:border-[#43352A] bg-[#FAF3E6]/60 dark:bg-[#1F1813] pl-[36px] pr-[32px] text-xs font-medium text-[#3B2A1E] dark:text-[#F5EEE0] placeholder:text-[#7A6A5A] focus:bg-[#FFFDF8] focus:border-[#8B5E3C] focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -418,7 +437,7 @@ export function TablesTrackerPage({
         {liveTablesQuery.isPending ? (
           <div
             data-testid="pos-tables-grid"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-pulse"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-[16px] animate-pulse"
             role="status"
           >
             {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
@@ -429,7 +448,7 @@ export function TablesTrackerPage({
             ))}
           </div>
         ) : liveTablesQuery.isError ? (
-          <div className="rounded-2xl border border-[#FCA5A5] bg-[#FFFDF8] p-8 text-center flex flex-col items-center gap-3">
+          <div className="rounded-2xl border border-[#FCA5A5] bg-[#FFFDF8] p-[32px] text-center flex flex-col items-center gap-3">
             <p className="text-sm font-semibold text-[#B91C1C]">
               {extractWaiterApiErrorMessage(
                 liveTablesQuery.error,
@@ -460,7 +479,7 @@ export function TablesTrackerPage({
         ) : (
           <div
             data-testid="pos-tables-grid"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-[16px]"
           >
             {filteredTables.map((table) => {
               const stateMeta = FLOOR_STATE_META[table.floorState];
@@ -471,20 +490,33 @@ export function TablesTrackerPage({
                 Boolean(table.orderId) && table.floorState !== "FREE";
               const canCollectPayment =
                 hasActiveOrder && table.paymentStatus !== "PAID";
+              const { chairs, occupiedChairs } = resolveTableChairConfig(
+                table.tableCode,
+                table.floorState,
+                chairMap,
+              );
+              const topChairCount = Math.ceil(chairs / 2);
+              const bottomChairCount = Math.floor(chairs / 2);
 
               return (
                 <article
                   key={table.tableId}
                   data-testid={`pos-table-card-${table.tableCode}`}
-                  className={`rounded-2xl border bg-[#FFFDF8] dark:bg-[#251D17] p-4 shadow-xs flex flex-col justify-between gap-3.5 transition-all ${stateMeta.cardAccentClass}`}
+                  className={`relative overflow-hidden rounded-2xl border bg-[#FFFDF9] dark:bg-[#251D17] pl-5 pr-[16px] py-[16px] shadow-xs hover:shadow-md flex flex-col justify-between gap-3.5 transition-all ${stateMeta.cardAccentClass}`}
                 >
+                  {/* Left Status Accent Stripe */}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute inset-y-0 left-0 w-1 ${stateMeta.stripeClass}`}
+                  />
+
                   <div className="flex flex-col gap-3">
                     {/* Header Row: Code + Floor State */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h2
-                            className="text-xl font-bold text-[#3B2A1E] dark:text-[#F5EEE0] leading-none"
+                            className="text-xl font-bold text-[#2B1F17] dark:text-[#F5EEE0] leading-none"
                             style={{ fontFamily: "Newsreader, Georgia, serif" }}
                           >
                             {table.tableCode}
@@ -497,9 +529,17 @@ export function TablesTrackerPage({
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-xs text-[#7A6A5A] dark:text-[#BFAEA0] truncate">
-                          {table.tableLabel}
-                        </p>
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                          <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] truncate">
+                            {table.tableLabel}
+                          </p>
+                          <span
+                            data-testid={`pos-table-seats-${table.tableCode}`}
+                            className="px-1.5 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[10px] font-mono font-bold text-[#5C3D26] dark:text-[#E6D8C8] tabular-nums shrink-0"
+                          >
+                            {occupiedChairs}/{chairs} seats • {chairs} Chairs
+                          </span>
+                        </div>
                       </div>
 
                       <span
@@ -512,52 +552,87 @@ export function TablesTrackerPage({
                       </span>
                     </div>
 
-                    {/* Order Telemetry Box */}
-                    {hasActiveOrder ? (
-                      <div className="rounded-xl border border-[#E4D8C3]/80 dark:border-[#43352A] bg-[#FAF3E6]/75 dark:bg-[#2E241C]/70 p-3 flex flex-col gap-2 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-[#5C3D26] dark:text-[#E6D8C8] truncate">
-                            {table.orderNumber
-                              ? `#${table.orderNumber}`
-                              : table.orderId}
-                          </span>
-                          <span className="font-mono text-[11px] text-[#7A6A5A] dark:text-[#BFAEA0] shrink-0">
-                            {table.itemCount}{" "}
-                            {table.itemCount === 1 ? "item" : "items"}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {kitchenMeta && (
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${kitchenMeta.badgeClass}`}
-                            >
-                              Kitchen: {kitchenMeta.label}
-                            </span>
-                          )}
-                          {paymentMeta && (
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${paymentMeta.badgeClass}`}
-                            >
-                              {paymentMeta.label}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="pt-1.5 border-t border-[#E4D8C3]/70 dark:border-[#43352A] flex items-center justify-between">
-                          <span className="text-[11px] font-semibold text-[#7A6A5A] dark:text-[#BFAEA0]">
-                            Balance Due
-                          </span>
-                          <span className="font-mono text-sm font-bold text-[#3B2A1E] dark:text-[#F5EEE0] tabular-nums">
-                            {formatInr(table.balanceDue)}
-                          </span>
-                        </div>
+                    {/* Architectural Seat Pips & Order Telemetry Tabletop */}
+                    <div className="flex flex-col items-center gap-1.5">
+                      <div className="w-3/4 flex items-center justify-center gap-1.5">
+                        {Array.from({ length: topChairCount }, (_, idx) => (
+                          <span
+                            key={idx}
+                            aria-hidden="true"
+                            className={`h-1.5 flex-1 max-w-[26px] rounded-full transition ${
+                              idx < occupiedChairs
+                                ? "bg-[#8A5634] dark:bg-[#B07C54]"
+                                : "bg-[#E6DEC8] dark:bg-[#43352A]"
+                            }`}
+                          />
+                        ))}
                       </div>
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-[#E4D8C3] dark:border-[#43352A] bg-[#FAF3E6]/45 dark:bg-[#2E241C]/40 p-3 text-xs text-[#7A6A5A] dark:text-[#BFAEA0]">
-                        Table is currently free and ready for walk-in or QR guests.
+
+                      {hasActiveOrder ? (
+                        <div
+                          className={`w-full rounded-xl border p-3 flex flex-col gap-2 text-xs ${stateMeta.tabletopClass}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-[#2B1F17] dark:text-[#E6D8C8] truncate">
+                              {table.orderNumber
+                                ? `#${table.orderNumber}`
+                                : table.orderId}
+                            </span>
+                            <span className="font-mono text-[11px] opacity-80 shrink-0">
+                              {table.itemCount}{" "}
+                              {table.itemCount === 1 ? "item" : "items"}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {kitchenMeta && (
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${kitchenMeta.badgeClass}`}
+                              >
+                                Kitchen: {kitchenMeta.label}
+                              </span>
+                            )}
+                            {paymentMeta && (
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${paymentMeta.badgeClass}`}
+                              >
+                                {paymentMeta.label}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="pt-1.5 border-t border-black/10 dark:border-white/10 flex items-center justify-between">
+                            <span className="text-[11px] font-semibold opacity-80">
+                              Balance Due
+                            </span>
+                            <span className="font-mono text-sm font-extrabold tabular-nums">
+                              {formatInr(table.balanceDue)}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="w-full rounded-xl border border-dashed border-[#D7CBB5] dark:border-[#43352A] bg-[#FAF3E6]/65 dark:bg-[#2E241C]/40 p-3 text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                          Table is currently free ({chairs} chairs) and ready for walk-in or QR guests.
+                        </div>
+                      )}
+
+                      <div className="w-3/4 flex items-center justify-center gap-1.5">
+                        {Array.from({ length: bottomChairCount }, (_, idx) => {
+                          const seatIndex = topChairCount + idx;
+                          return (
+                            <span
+                              key={idx}
+                              aria-hidden="true"
+                              className={`h-1.5 flex-1 max-w-[26px] rounded-full transition ${
+                                seatIndex < occupiedChairs
+                                  ? "bg-[#8A5634] dark:bg-[#B07C54]"
+                                  : "bg-[#E6DEC8] dark:bg-[#43352A]"
+                              }`}
+                            />
+                          );
+                        })}
                       </div>
-                    )}
+                    </div>
                   </div>
 
                   {/* Direct Card Actions */}
@@ -573,7 +648,7 @@ export function TablesTrackerPage({
                         leftIcon={
                           <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
                         }
-                        className="!min-h-[38px] !rounded-lg !bg-[#3F6B3A] hover:!bg-[#284724] !border-[#3F6B3A] !text-white"
+                        className="!min-h-[38px] !rounded-xl !bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46] !text-white"
                       >
                         Collect Payment ({formatInr(table.balanceDue)})
                       </Button>
@@ -583,18 +658,18 @@ export function TablesTrackerPage({
                       <button
                         type="button"
                         onClick={() => handleViewOrAddInBilling(table)}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-[#E4D8C3] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F2E5D2] text-[11px] font-bold text-[#5C3D26] dark:text-[#F5EEE0] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        className="min-h-[36px] px-2.5 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[11px] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                       >
-                        <PlusCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <PlusCircle className="h-3.5 w-3.5 shrink-0 text-[#8A5634]" aria-hidden="true" />
                         <span>View / Add</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setTablesModalOpen(true)}
-                        className="min-h-[36px] px-2.5 rounded-lg border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] hover:bg-[#FAF3E6] text-[11px] font-bold text-[#5C3D26] dark:text-[#F5EEE0] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                        className="min-h-[36px] px-2.5 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FAF3E6] text-[11px] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                       >
-                        <QrCode className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <QrCode className="h-3.5 w-3.5 shrink-0 text-[#8A5634]" aria-hidden="true" />
                         <span>Manage QR</span>
                       </button>
                     </div>

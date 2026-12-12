@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,19 +23,31 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class KitchenService {
 
-    private static final int DEFAULT_PAGE_SIZE = 200;
     private static final int MAX_PAGE_SIZE = 1000;
 
     private static final String TICKET_SELECT = """
-            SELECT o.id, o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
+            SELECT o.id, o.id AS order_id, 1 AS round_number,
+                   o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
                    o.order_source, o.customer_name, t.table_code, t.label AS table_label,
-                   NULL::text AS notes, i.id AS item_id, i.name_snapshot, i.quantity,
+                   NULL::text AS notes, i.id AS item_id, i.name_snapshot,
+                   (i.quantity - COALESCE(addon_items.quantity, 0)) AS quantity,
                    i.customer_note, i.addons::text AS addons, m.kitchen_station
               FROM pos_order o
               LEFT JOIN order_item i ON i.hotel_id = o.hotel_id AND i.order_id = o.id
+              LEFT JOIN LATERAL (
+                  SELECT COALESCE(SUM(ticket_item.quantity), 0)::integer AS quantity
+                    FROM kitchen_addon_ticket ticket
+                    JOIN kitchen_addon_ticket_item ticket_item
+                      ON ticket_item.hotel_id = ticket.hotel_id
+                     AND ticket_item.ticket_id = ticket.id
+                   WHERE ticket.hotel_id = o.hotel_id
+                     AND ticket.order_id = o.id
+                     AND ticket_item.menu_item_id = i.menu_item_id
+              ) addon_items ON TRUE
               LEFT JOIN menu_item m ON m.hotel_id = i.hotel_id AND m.id = i.menu_item_id
               LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
              WHERE o.hotel_id = ? AND o.status <> 'CANCELLED'
+               AND (i.id IS NULL OR i.quantity > COALESCE(addon_items.quantity, 0))
             """;
 
     private final JdbcTemplate jdbc;
@@ -55,7 +68,7 @@ public class KitchenService {
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation) {
         String station = normalizeStation(requestedStation);
-        return tickets(hotelId, null, station);
+        return tickets(hotelId, station);
     }
 
     @Transactional(readOnly = true)
@@ -73,15 +86,30 @@ public class KitchenService {
 
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
-    public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String orderId,
+    public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String ticketId,
             KitchenStatus targetStatus) {
-        return updateStatus(hotelId, userId, orderId, targetStatus, null);
+        return updateStatus(hotelId, userId, ticketId, targetStatus, "COOK");
     }
 
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
-    public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String orderId,
+    public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String ticketId,
             KitchenStatus targetStatus, String callerRole) {
+        List<LockedAddonTicket> addonRows = jdbc.query("""
+                SELECT ticket.id, ticket.order_id, order_row.order_number, order_row.status AS order_status,
+                       ticket.kitchen_status, order_row.order_source
+                  FROM kitchen_addon_ticket ticket
+                  JOIN pos_order order_row
+                    ON order_row.hotel_id = ticket.hotel_id AND order_row.id = ticket.order_id
+                 WHERE ticket.id = ? AND ticket.hotel_id = ?
+                 FOR UPDATE OF ticket, order_row
+                """, (rs, rowNum) -> new LockedAddonTicket(rs.getString("id"), rs.getString("order_id"),
+                rs.getString("order_number"), rs.getString("order_status"),
+                rs.getString("kitchen_status"), rs.getString("order_source")), ticketId, hotelId);
+        if (!addonRows.isEmpty()) {
+            return updateAddonTicketStatus(hotelId, userId, addonRows.getFirst(), targetStatus, callerRole);
+        }
+
         List<LockedOrder> rows = jdbc.query("""
                 SELECT id, order_number, status, kitchen_status, order_source
                   FROM pos_order
@@ -89,7 +117,7 @@ public class KitchenService {
                  FOR UPDATE
                 """, (rs, rowNum) -> new LockedOrder(rs.getString("id"), rs.getString("order_number"),
                 rs.getString("status"), rs.getString("kitchen_status"), rs.getString("order_source")),
-                orderId, hotelId);
+                ticketId, hotelId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found");
 
         LockedOrder order = rows.getFirst();
@@ -103,40 +131,76 @@ public class KitchenService {
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Order has an invalid kitchen state");
         }
-        if (isWaiter(callerRole) && (current != KitchenStatus.READY || targetStatus != KitchenStatus.SERVED)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Waiters may only move kitchen orders from READY to SERVED");
-        }
         if (!current.canTransitionTo(targetStatus)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Kitchen status must advance one step from " + current);
         }
+        authorizeTransition(callerRole, current, targetStatus);
 
         Instant changedAt = Instant.now();
         jdbc.update("""
                 UPDATE pos_order
                    SET kitchen_status = ?, kitchen_updated_at = ?
                  WHERE id = ? AND hotel_id = ?
-                """, targetStatus.name(), Timestamp.from(changedAt), orderId, hotelId);
-        audit.record(hotelId, userId, "KITCHEN_STATUS_CHANGED", "Order", orderId,
+                """, targetStatus.name(), Timestamp.from(changedAt), ticketId, hotelId);
+        audit.record(hotelId, userId, "KITCHEN_STATUS_CHANGED", "Order", ticketId,
                 current.name(), targetStatus.name());
-        enqueueKitchenEvent(hotelId, orderId, "KITCHEN_STATUS_CHANGED", Map.of(
-                "orderId", orderId,
+        enqueueKitchenEvent(hotelId, ticketId, "KITCHEN_STATUS_CHANGED", Map.of(
+                "orderId", ticketId,
                 "orderNumber", order.orderNumber(),
                 "previousKitchenStatus", current.name(),
                 "kitchenStatus", targetStatus.name(),
                 "kitchenUpdatedAt", changedAt.toString()));
         if ("QR_CUSTOMER".equals(order.orderSource())) {
-            enqueueKitchenEvent(hotelId, orderId, "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
-                    "orderId", orderId,
+            enqueueKitchenEvent(hotelId, ticketId, "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
+                    "orderId", ticketId,
                     "orderNumber", order.orderNumber(),
                     "status", targetStatus.name(),
                     "kitchenStatus", targetStatus.name(),
                     "updatedAt", changedAt.toString()));
         }
 
-        return tickets(hotelId, orderId, null).stream().findFirst()
+        return orderTickets(hotelId, ticketId, null).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found"));
+    }
+
+    private KitchenOrderTicketDto updateAddonTicketStatus(String hotelId, String userId,
+            LockedAddonTicket ticket, KitchenStatus targetStatus, String callerRole) {
+        if ("CANCELLED".equals(ticket.orderStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A cancelled order cannot be moved through the kitchen workflow");
+        }
+        KitchenStatus current;
+        try {
+            current = KitchenStatus.valueOf(ticket.kitchenStatus());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Kitchen ticket has an invalid state");
+        }
+        if (!current.canTransitionTo(targetStatus)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Kitchen status must advance one step from " + current);
+        }
+        authorizeTransition(callerRole, current, targetStatus);
+
+        Instant changedAt = Instant.now();
+        jdbc.update("""
+                UPDATE kitchen_addon_ticket
+                   SET kitchen_status = ?, kitchen_updated_at = ?
+                 WHERE id = ? AND hotel_id = ?
+                """, targetStatus.name(), Timestamp.from(changedAt), ticket.id(), hotelId);
+        audit.record(hotelId, userId, "KITCHEN_STATUS_CHANGED", "KitchenTicket", ticket.id(),
+                current.name(), targetStatus.name());
+        enqueueKitchenEvent(hotelId, ticket.id(), "KITCHEN_STATUS_CHANGED", Map.of(
+                "orderId", ticket.id(),
+                "ticketId", ticket.id(),
+                "parentOrderId", ticket.orderId(),
+                "orderNumber", ticket.orderNumber(),
+                "previousKitchenStatus", current.name(),
+                "kitchenStatus", targetStatus.name(),
+                "kitchenUpdatedAt", changedAt.toString()));
+
+        return addonTickets(hotelId, ticket.id(), null).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen ticket not found"));
     }
 
     private static boolean isWaiter(String role) {
@@ -145,7 +209,37 @@ public class KitchenService {
         return "WAITER".equals(normalized) || "ROLE_WAITER".equals(normalized);
     }
 
-    private List<KitchenOrderTicketDto> tickets(String hotelId, String orderId, String station) {
+    private static boolean isCook(String role) {
+        if (role == null) return false;
+        String normalized = role.trim().toUpperCase(java.util.Locale.ROOT);
+        return "COOK".equals(normalized) || "ROLE_COOK".equals(normalized);
+    }
+
+    private static void authorizeTransition(String callerRole, KitchenStatus current, KitchenStatus target) {
+        if (callerRole == null || callerRole.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "A caller role is required to update kitchen order status");
+        }
+        if (isWaiter(callerRole)) {
+            if (current != KitchenStatus.READY || target != KitchenStatus.SERVED) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Waiters may only move kitchen orders from READY to SERVED");
+            }
+            return;
+        }
+        if (isCook(callerRole)) {
+            if ((current == KitchenStatus.QUEUED && target == KitchenStatus.PREPARING)
+                    || (current == KitchenStatus.PREPARING && target == KitchenStatus.READY)) {
+                return;
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Cooks may only move kitchen orders from QUEUED to PREPARING or PREPARING to READY");
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Only cooks and waiters may update kitchen order status");
+    }
+
+    private List<KitchenOrderTicketDto> orderTickets(String hotelId, String orderId, String station) {
         String filter = orderId == null
                 ? " AND o.kitchen_status <> 'SERVED'"
                 : " AND o.id = ?";
@@ -161,60 +255,58 @@ public class KitchenService {
         }, this::collectTickets);
     }
 
-    private List<KitchenOrderTicketDto> pagedTickets(String hotelId, String station, int page, int size) {
-        boolean filterStation = station != null && !"ALL".equals(station);
-        String stationOrderFilter = filterStation ? """
-                 AND EXISTS (
-                     SELECT 1
-                       FROM order_item station_item
-                       JOIN menu_item station_menu
-                         ON station_menu.hotel_id = station_item.hotel_id
-                        AND station_menu.id = station_item.menu_item_id
-                      WHERE station_item.hotel_id = o.hotel_id
-                        AND station_item.order_id = o.id
-                        AND (station_menu.kitchen_station = ? OR station_menu.kitchen_station = 'ALL')
-                 )
-                """ : "";
-        String stationItemFilter = filterStation ? """
-                 AND EXISTS (
-                     SELECT 1
-                       FROM menu_item station_menu
-                      WHERE station_menu.hotel_id = i.hotel_id
-                        AND station_menu.id = i.menu_item_id
-                        AND (station_menu.kitchen_station = ? OR station_menu.kitchen_station = 'ALL')
-                 )
-                """ : "";
+    private List<KitchenOrderTicketDto> tickets(String hotelId, String station) {
+        List<KitchenOrderTicketDto> combined = new ArrayList<>(orderTickets(hotelId, null, station));
+        combined.addAll(addonTickets(hotelId, null, station));
+        combined.sort(Comparator.comparing(KitchenOrderTicketDto::createdAt)
+                .thenComparing(KitchenOrderTicketDto::id));
+        return combined;
+    }
+
+    private List<KitchenOrderTicketDto> addonTickets(String hotelId, String ticketId, String station) {
+        String ticketFilter = ticketId == null
+                ? " AND ticket.kitchen_status <> 'SERVED'"
+                : " AND ticket.id = ?";
+        String stationFilter = station == null || "ALL".equals(station)
+                ? ""
+                : " AND (menu.kitchen_station = ? OR menu.kitchen_station = 'ALL')";
         String sql = """
-                WITH selected_orders AS MATERIALIZED (
-                    SELECT o.*
-                      FROM pos_order o
-                     WHERE o.hotel_id = ?
-                       AND o.status <> 'CANCELLED'
-                       AND o.kitchen_status <> 'SERVED'
-                %s
-                     ORDER BY o.created_at, o.id
-                     LIMIT ? OFFSET ?
-                )
-                SELECT o.id, o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
-                       o.order_source, o.customer_name, t.table_code, t.label AS table_label,
-                       NULL::text AS notes, i.id AS item_id, i.name_snapshot, i.quantity,
-                       i.customer_note, i.addons::text AS addons, m.kitchen_station
-                  FROM selected_orders o
-                  LEFT JOIN order_item i ON i.hotel_id = o.hotel_id AND i.order_id = o.id
-                %s
-                  LEFT JOIN menu_item m ON m.hotel_id = i.hotel_id AND m.id = i.menu_item_id
-                  LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
-                 ORDER BY o.created_at, o.id, i.id
-                """.formatted(stationOrderFilter, stationItemFilter);
-        long offset = (long) page * size;
+                SELECT ticket.id, ticket.order_id, ticket.round_number,
+                       order_row.order_number, ticket.kitchen_status, ticket.created_at,
+                       ticket.kitchen_updated_at, order_row.order_source, order_row.customer_name,
+                       dining_table.table_code, dining_table.label AS table_label,
+                       'Additional items'::text AS notes, ticket_item.id AS item_id,
+                       ticket_item.name_snapshot, ticket_item.quantity,
+                       ticket_item.customer_note, ticket_item.addons::text AS addons,
+                       menu.kitchen_station
+                  FROM kitchen_addon_ticket ticket
+                  JOIN pos_order order_row
+                    ON order_row.hotel_id = ticket.hotel_id AND order_row.id = ticket.order_id
+                  LEFT JOIN kitchen_addon_ticket_item ticket_item
+                    ON ticket_item.hotel_id = ticket.hotel_id AND ticket_item.ticket_id = ticket.id
+                  LEFT JOIN menu_item menu
+                    ON menu.hotel_id = ticket_item.hotel_id AND menu.id = ticket_item.menu_item_id
+                  LEFT JOIN dining_table
+                    ON dining_table.hotel_id = order_row.hotel_id AND dining_table.id = order_row.table_id
+                 WHERE ticket.hotel_id = ?
+                   AND order_row.status <> 'CANCELLED'
+                """ + ticketFilter + stationFilter
+                + " ORDER BY ticket.created_at, ticket.id, ticket_item.id";
         return jdbc.query(sql, statement -> {
-            int parameter = 1;
-            statement.setString(parameter++, hotelId);
-            if (filterStation) statement.setString(parameter++, station);
-            statement.setInt(parameter++, size);
-            statement.setLong(parameter++, offset);
-            if (filterStation) statement.setString(parameter, station);
+            statement.setString(1, hotelId);
+            int parameter = 2;
+            if (ticketId != null) statement.setString(parameter++, ticketId);
+            if (!stationFilter.isEmpty()) statement.setString(parameter, station);
         }, this::collectTickets);
+    }
+
+    private List<KitchenOrderTicketDto> pagedTickets(String hotelId, String station, int page, int size) {
+        List<KitchenOrderTicketDto> allTickets = tickets(hotelId, station);
+        long startLong = (long) page * size;
+        if (startLong >= allTickets.size()) return List.of();
+        int start = (int) startLong;
+        int end = Math.min(start + size, allTickets.size());
+        return List.copyOf(allTickets.subList(start, end));
     }
 
     private static String normalizeStation(String requestedStation) {
@@ -237,7 +329,8 @@ public class KitchenService {
             if (!id.equals(currentTicketId)) {
                 if (currentTicket != null) tickets.add(currentTicket.toDto());
                 currentTicketId = id;
-                currentTicket = new TicketBuilder(id, rs.getString("order_number"),
+                currentTicket = new TicketBuilder(id, rs.getString("order_id"), rs.getInt("round_number"),
+                        rs.getString("order_number"),
                         KitchenStatus.valueOf(rs.getString("kitchen_status")),
                         instant(rs, "created_at"), instant(rs, "kitchen_updated_at"), rs.getString("notes"),
                         rs.getString("order_source"), rs.getString("table_code"),
@@ -284,9 +377,13 @@ public class KitchenService {
 
     private record LockedOrder(String id, String orderNumber, String orderStatus, String kitchenStatus,
             String orderSource) { }
+    private record LockedAddonTicket(String id, String orderId, String orderNumber, String orderStatus,
+            String kitchenStatus, String orderSource) { }
 
     private static final class TicketBuilder {
+        private final String ticketId;
         private final String orderId;
+        private final int roundNumber;
         private final String orderNumber;
         private final KitchenStatus kitchenStatus;
         private final Instant createdAt;
@@ -298,10 +395,13 @@ public class KitchenService {
         private final String customerName;
         private final List<KitchenOrderItemDto> items = new ArrayList<>();
 
-        private TicketBuilder(String orderId, String orderNumber, KitchenStatus kitchenStatus, Instant createdAt,
-                Instant kitchenUpdatedAt, String notes, String orderSource, String tableCode,
+        private TicketBuilder(String ticketId, String orderId, int roundNumber, String orderNumber,
+                KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt,
+                String notes, String orderSource, String tableCode,
                 String tableLabel, String customerName) {
+            this.ticketId = ticketId;
             this.orderId = orderId;
+            this.roundNumber = roundNumber;
             this.orderNumber = orderNumber;
             this.kitchenStatus = kitchenStatus;
             this.createdAt = createdAt;
@@ -316,8 +416,9 @@ public class KitchenService {
         private List<KitchenOrderItemDto> items() { return items; }
 
         private KitchenOrderTicketDto toDto() {
-            return new KitchenOrderTicketDto(orderId, orderNumber, List.copyOf(items), notes, kitchenStatus,
-                    createdAt, kitchenUpdatedAt, orderSource, tableCode, tableLabel, customerName);
+            return new KitchenOrderTicketDto(ticketId, orderNumber, List.copyOf(items), notes, kitchenStatus,
+                    createdAt, kitchenUpdatedAt, orderSource, tableCode, tableLabel, customerName,
+                    orderId, roundNumber);
         }
     }
 

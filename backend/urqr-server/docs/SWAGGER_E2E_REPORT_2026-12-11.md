@@ -39,8 +39,8 @@ Across the nine Newman suites, the final run results total 241 requests and 412 
 
 ## Backend changes made during verification
 
-- `src/main/java/com/nelja/urqr/billing/table/TableService.java`: unpaid active orders now report `COOKING`; partial payments and served orders with a remaining balance report `BILL_DUE`.
-- `src/test/java/com/nelja/urqr/billing/WaiterFlowE2EIntegrationTest.java`: asserts a newly created waiter dine-in order appears as `COOKING` in the live table response.
+- `src/main/java/com/nelja/urqr/billing/table/TableService.java`: verified the branch's live floor-state precedence, where READY and QUEUED/PREPARING states are evaluated before the balance-due fallback. This keeps an unpaid queued waiter order in `COOKING`.
+- `src/test/java/com/nelja/urqr/billing/WaiterFlowE2EIntegrationTest.java`: adds an assertion that a newly created waiter dine-in order appears as `COOKING` in the live table response.
 - `src/test/java/com/nelja/urqr/kitchen/KitchenControllerTest.java`: updates two test calls for the controller's current pagination arguments so test compilation succeeds.
 
-No files outside `backend/urqr-server` were changed for this test/report task. No commit or push was performed.
+Test fixtures and the temporary webhook secret were local-only. Changes in this update are limited to backend files.

@@ -189,15 +189,20 @@ export const useManagerLogin = () => {
 
       const authenticatedRole = useAuthStore.getState().user?.role?.trim().toUpperCase();
       const isCook = authenticatedRole === "COOK" || authenticatedRole === "ROLE_COOK";
+      const isWaiter = authenticatedRole === "WAITER" || authenticatedRole === "ROLE_WAITER";
       const targetRoute =
-        isCook && (!search.redirect || search.redirect.startsWith("/pos"))
+        isCook && (!search.redirect || search.redirect.startsWith("/pos") || search.redirect.startsWith("/waiter"))
           ? "/kitchen"
-          : search.redirect || (isCook ? "/kitchen" : "/pos/billing");
+          : isWaiter && (!search.redirect || search.redirect.startsWith("/pos") || search.redirect.startsWith("/kitchen"))
+            ? "/waiter"
+            : search.redirect || (isCook ? "/kitchen" : isWaiter ? "/waiter" : "/pos/billing");
 
       setFeedback({
         isOpen: true,
         type: "success",
-        message: `Welcome, ${username}. ${isCook ? "Opening kitchen display…" : "Opening register…"}`,
+        message: `Welcome, ${username}. ${
+          isCook ? "Opening kitchen display…" : isWaiter ? "Opening waiter floor…" : "Opening register…"
+        }`,
       });
 
       // Keep isSubmitting = true and spin for ~1.4 seconds before navigating

@@ -7,6 +7,8 @@ import {
 } from "@urqr/types";
 
 import { apiClient } from "../../lib/apiClient";
+import { getTables, type DiningTable } from "../../lib/tablesApi";
+import { getOrders } from "../Table_Management/Components/Dashboard/ordersApi";
 import {
   orderViewSchema,
   type BackendKitchenStatus,
@@ -19,6 +21,7 @@ import {
 
 export const WAITER_LIVE_TABLES_KEY = ["pos", "live-tables"] as const;
 export const WAITER_READY_TICKETS_KEY = ["pos", "waiter-ready-tickets"] as const;
+export const WAITER_KITCHEN_TICKETS_KEY = ["pos", "waiter-kitchen-tickets"] as const;
 export const WAITER_MENU_ITEMS_KEY = ["pos", "waiter-menu-items"] as const;
 export const WAITER_ORDER_DETAIL_KEY = ["pos", "waiter-order-detail"] as const;
 
@@ -131,6 +134,25 @@ export interface LiveTableStatusDto {
   items: LiveTableLineSummary[];
 }
 
+function normalizeLiveFloorState(
+  rawState: FloorState,
+  orderId: string | null,
+  kitchenStatus: BackendKitchenStatus | null,
+  balanceDue: number,
+): FloorState {
+  if (!orderId) return rawState;
+  if (kitchenStatus === "QUEUED" || kitchenStatus === "PREPARING") {
+    return "COOKING";
+  }
+  if (kitchenStatus === "READY") {
+    return "READY";
+  }
+  if (kitchenStatus === "SERVED") {
+    return balanceDue > 0 ? "BILL_DUE" : rawState;
+  }
+  return rawState;
+}
+
 export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
   (raw): LiveTableStatusDto => {
     const items = raw.items ?? [];
@@ -142,6 +164,8 @@ export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
       (raw.paymentStatus === "PAID"
         ? 0
         : Math.max(0, Number((grandTotal - paidAmount).toFixed(2))));
+    const orderId = raw.orderId ?? raw.activeOrderId ?? null;
+    const kitchenStatus = raw.kitchenStatus ?? null;
 
     return {
       tableId: raw.tableId ?? raw.id ?? raw.tableCode,
@@ -149,12 +173,17 @@ export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
       tableLabel:
         (raw.tableLabel ?? raw.label)?.trim() || raw.tableCode,
       active: raw.active ?? true,
-      floorState: raw.floorState,
-      orderId: raw.orderId ?? raw.activeOrderId ?? null,
+      floorState: normalizeLiveFloorState(
+        raw.floorState,
+        orderId,
+        kitchenStatus,
+        balanceDue,
+      ),
+      orderId,
       orderNumber: raw.orderNumber ?? null,
       orderStatus: raw.orderStatus ?? null,
       orderSource: raw.orderSource ?? null,
-      kitchenStatus: raw.kitchenStatus ?? null,
+      kitchenStatus,
       paymentStatus: raw.paymentStatus ?? null,
       itemCount: raw.itemCount ?? fallbackItemCount,
       grandTotal,
@@ -243,6 +272,8 @@ export const AppendWaiterOrderItemsPayloadSchema = z.object({
  */
 export const WaiterKitchenTicketSchema = z.object({
   id: z.string().min(1),
+  orderId: z.string().min(1).optional(),
+  roundNumber: z.number().int().positive().optional(),
   orderNumber: z.string().min(1),
   items: z.array(KitchenOrderItemSchema),
   notes: z.string().nullable().optional(),
@@ -298,14 +329,118 @@ export function extractWaiterApiErrorMessage(
   return fallback;
 }
 
+function deriveFallbackFloorState(order: OrderView | null): FloorState {
+  if (!order) return "FREE";
+  const balance =
+    order.balanceDue ??
+    Math.max(0, Number((order.grandTotal - (order.paidAmount ?? 0)).toFixed(2)));
+  if (order.kitchenStatus === "SERVED" && balance > 0) {
+    return "BILL_DUE";
+  }
+  if (order.kitchenStatus === "READY") {
+    return "READY";
+  }
+  if (
+    order.kitchenStatus === "QUEUED" ||
+    order.kitchenStatus === "PREPARING"
+  ) {
+    return "COOKING";
+  }
+  return balance > 0 ? "BILL_DUE" : "OCCUPIED";
+}
+
+function buildFallbackLiveTables(
+  tables: DiningTable[],
+  openOrders: OrderView[],
+): LiveTableStatusDto[] {
+  const orderByTableCode = new Map<string, OrderView>();
+  for (const order of openOrders) {
+    if (order.status === "CANCELLED") continue;
+    const code = order.tableCode?.trim();
+    if (!code || orderByTableCode.has(code)) continue;
+    orderByTableCode.set(code, order);
+  }
+
+  return tables
+    .filter((table) => table.active)
+    .map((table) => {
+      const activeOrder = orderByTableCode.get(table.tableCode) ?? null;
+      const grandTotal = activeOrder?.grandTotal ?? 0;
+      const paidAmount = activeOrder?.paidAmount ?? 0;
+      const balanceDue =
+        activeOrder?.balanceDue ??
+        Math.max(0, Number((grandTotal - paidAmount).toFixed(2)));
+      const itemCount = activeOrder
+        ? activeOrder.items.reduce((sum, line) => sum + line.quantity, 0)
+        : 0;
+
+      return {
+        tableId: table.id,
+        tableCode: table.tableCode,
+        tableLabel: table.label?.trim() || table.tableCode,
+        active: table.active,
+        floorState: deriveFallbackFloorState(activeOrder),
+        orderId: activeOrder?.id ?? null,
+        orderNumber: activeOrder?.orderNumber ?? null,
+        orderStatus: activeOrder?.status ?? null,
+        orderSource: activeOrder?.orderSource ?? null,
+        kitchenStatus: activeOrder?.kitchenStatus ?? null,
+        paymentStatus: activeOrder?.paymentStatus ?? null,
+        itemCount,
+        grandTotal,
+        paidAmount,
+        balanceDue,
+        customerName: activeOrder?.customerName ?? null,
+        createdAt: activeOrder?.createdAt ?? table.createdAt ?? null,
+        updatedAt: activeOrder?.updatedAt ?? table.updatedAt ?? null,
+        items: activeOrder
+          ? activeOrder.items.map((line) => ({
+              id: line.id,
+              menuItemId: line.menuItemId ?? null,
+              name: line.name,
+              quantity: line.quantity,
+              price: line.price,
+              lineTotal: line.lineTotal,
+            }))
+          : [],
+      };
+    });
+}
+
+function isMissingLiveEndpointError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false;
+  const status = error.response?.status;
+  if (status === 404) return true;
+  if (status === 500) {
+    const code = (error.response?.data as { code?: unknown } | undefined)?.code;
+    return code === "INTERNAL_ERROR";
+  }
+  return false;
+}
+
 /**
  * Fetches live floor status for all active dining tables (`GET /api/v1/tables/live`).
+ * Falls back cleanly to combining `GET /tables` + `GET /orders` if running
+ * against an older backend container build without `/tables/live`.
  */
 export async function fetchLiveTables(
   signal?: AbortSignal,
 ): Promise<LiveTableStatusDto[]> {
-  const response = await apiClient.get<unknown>("/tables/live", { signal });
-  return LiveTableStatusListSchema.parse(response.data);
+  try {
+    const response = await apiClient.get<unknown>("/tables/live", { signal });
+    return LiveTableStatusListSchema.parse(response.data);
+  } catch (error) {
+    if (!isMissingLiveEndpointError(error)) {
+      throw error;
+    }
+    const [tables, ordersPage] = await Promise.all([
+      getTables(signal),
+      getOrders({ status: "OPEN", size: 100 }, signal).catch(() => ({
+        content: [] as OrderView[],
+      })),
+    ]);
+    return buildFallbackLiveTables(tables, ordersPage.content);
+  }
 }
 
 /**
@@ -401,9 +536,18 @@ export async function fetchWaiterOrderDetail(
 export async function fetchReadyKitchenTickets(
   signal?: AbortSignal,
 ): Promise<WaiterKitchenTicket[]> {
-  const response = await apiClient.get<unknown>("/kitchen/orders", { signal });
-  const tickets = WaiterKitchenTicketListSchema.parse(response.data);
+  const tickets = await fetchKitchenTickets(signal);
   return tickets.filter((ticket) => ticket.kitchenStatus === "READY");
+}
+
+/**
+ * Fetches all active kitchen rounds so the waiter can see each order's items and status.
+ */
+export async function fetchKitchenTickets(
+  signal?: AbortSignal,
+): Promise<WaiterKitchenTicket[]> {
+  const response = await apiClient.get<unknown>("/kitchen/orders", { signal });
+  return WaiterKitchenTicketListSchema.parse(response.data);
 }
 
 /**

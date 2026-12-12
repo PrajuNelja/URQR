@@ -198,7 +198,13 @@ class KitchenServiceTest {
     @Test
     void updateAllowsTheRemainingForwardTransitions() {
         assertTransition(KitchenStatus.PREPARING, KitchenStatus.READY);
-        assertTransition(KitchenStatus.READY, KitchenStatus.SERVED);
+        jdbc.lockedOrders.clear();
+        jdbc.ticketRows.clear();
+        jdbc.updates.clear();
+        jdbc.lockedOrders.add(new LockedOrderRow(HOTEL_A, ORDER_ID, "ORD-A", "OPEN", "READY"));
+        ResponseStatusException cookServeForbidden = assertThrows(ResponseStatusException.class,
+                () -> service.updateStatus(HOTEL_A, USER_ID, ORDER_ID, KitchenStatus.SERVED, "COOK"));
+        assertEquals(HttpStatus.FORBIDDEN, cookServeForbidden.getStatusCode());
     }
 
     @Test
@@ -353,6 +359,9 @@ class KitchenServiceTest {
         @Override
         @SuppressWarnings({ "rawtypes", "unchecked" })
         public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) {
+            if (sql.contains("FROM kitchen_addon_ticket")) {
+                return List.of();
+            }
             lastLockSql = sql;
             lastLockArgs = args.clone();
             String requestedId = (String) args[0];
@@ -376,6 +385,13 @@ class KitchenServiceTest {
 
         @Override
         public <T> T query(String sql, PreparedStatementSetter setter, ResultSetExtractor<T> extractor) {
+            if (sql.contains("FROM kitchen_addon_ticket") && !sql.contains("FROM pos_order")) {
+                try {
+                    return extractor.extractData(resultSet(List.of()));
+                } catch (SQLException exception) {
+                    throw new IllegalStateException(exception);
+                }
+            }
             lastTicketSql = sql;
             Map<Integer, String> params = new HashMap<>();
             PreparedStatement statement = (PreparedStatement) java.lang.reflect.Proxy.newProxyInstance(
@@ -410,7 +426,7 @@ class KitchenServiceTest {
         private static CachedRowSet resultSet(List<TicketRow> rows) throws SQLException {
             CachedRowSet result = RowSetProvider.newFactory().createCachedRowSet();
             RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
-            metadata.setColumnCount(16);
+            metadata.setColumnCount(18);
             setColumn(metadata, 1, "id", Types.VARCHAR);
             setColumn(metadata, 2, "order_number", Types.VARCHAR);
             setColumn(metadata, 3, "kitchen_status", Types.VARCHAR);
@@ -427,6 +443,8 @@ class KitchenServiceTest {
             setColumn(metadata, 14, "customer_note", Types.VARCHAR);
             setColumn(metadata, 15, "addons", Types.VARCHAR);
             setColumn(metadata, 16, "kitchen_station", Types.VARCHAR);
+            setColumn(metadata, 17, "order_id", Types.VARCHAR);
+            setColumn(metadata, 18, "round_number", Types.INTEGER);
             result.setMetaData(metadata);
             for (TicketRow row : rows) {
                 result.moveToInsertRow();
@@ -447,6 +465,8 @@ class KitchenServiceTest {
                 putString(result, 14, row.customerNote());
                 putString(result, 15, row.addons());
                 putString(result, 16, "ALL");
+                putString(result, 17, row.id());
+                result.updateInt(18, 1);
                 result.insertRow();
             }
             result.moveToCurrentRow();

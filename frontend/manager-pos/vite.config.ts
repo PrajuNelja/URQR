@@ -192,7 +192,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5173,
     strictPort: true,
-    allowedHosts: ["pos.neljatech.in", "localhost", "127.0.0.1"],
+    allowedHosts: ["pos.neljatech.in", "waiter.neljatech.in", "kitchen.neljatech.in", "localhost", "127.0.0.1"],
     proxy: sharedBackendProxy,
   },
 
@@ -200,7 +200,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 4173,
     strictPort: true,
-    allowedHosts: ["pos.neljatech.in", "localhost", "127.0.0.1"],
+    allowedHosts: ["pos.neljatech.in", "waiter.neljatech.in", "kitchen.neljatech.in", "localhost", "127.0.0.1"],
     proxy: sharedBackendProxy,
   },
 

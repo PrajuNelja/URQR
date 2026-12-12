@@ -16,6 +16,7 @@ import { CompletedCheckIcon, UtensilsIcon } from "./Components/KitchenIcons";
 import { KitchenSkeleton } from "./Components/KitchenSkeleton";
 import { KitchenToast } from "./Components/KitchenToast";
 import { ServedDrawer } from "./Components/ServedDrawer";
+import { useAuthStore } from "../../lib/authStore";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
 import {
@@ -68,6 +69,10 @@ export function KitchenBoardPage({
 }: KitchenBoardPageProps) {
   const layoutContext = useContext(PosLayoutContext);
   const setPageHeader = layoutContext?.setPageHeader;
+  const userRole = useAuthStore((state) => state.user?.role);
+  const normalizedRole = userRole?.trim().toUpperCase();
+  const canServeFromKitchen =
+    !normalizedRole || (normalizedRole !== "COOK" && normalizedRole !== "ROLE_COOK");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
 
@@ -285,6 +290,7 @@ export function KitchenBoardPage({
               onAdvanceItem={advanceItem}
               onDiscardCancelled={discardCancelledTicket}
               updatingTicketIds={updatingTicketIds}
+              canServe={canServeFromKitchen}
             />
             <KitchenColumn
               status="PREPARING"
@@ -296,6 +302,7 @@ export function KitchenBoardPage({
               onAdvanceItem={advanceItem}
               onDiscardCancelled={discardCancelledTicket}
               updatingTicketIds={updatingTicketIds}
+              canServe={canServeFromKitchen}
             />
             <KitchenColumn
               status="READY"
@@ -307,6 +314,7 @@ export function KitchenBoardPage({
               onAdvanceItem={advanceItem}
               onDiscardCancelled={discardCancelledTicket}
               updatingTicketIds={updatingTicketIds}
+              canServe={canServeFromKitchen}
             />
           </main>
         )}

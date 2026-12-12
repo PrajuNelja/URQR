@@ -464,6 +464,20 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isCreated());
         String cookAuth = "Bearer " + loginStaff(cookUsername, cookPassword);
 
+        MvcResult waiterRole = mockMvc.perform(post("/api/v1/roles").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "WAITER"))))
+                .andExpect(status().isOk()).andReturn();
+        String waiterRoleId = objectMapper.readTree(waiterRole.getResponse().getContentAsString()).path("id").asText();
+        String waiterUsername = "kitchen-waiter-" + suffix + "@example.test";
+        String waiterPassword = "WaiterPassword#2026";
+        mockMvc.perform(post("/api/v1/users").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", waiterUsername,
+                                "password", waiterPassword, "roleId", waiterRoleId))))
+                .andExpect(status().isCreated());
+        String waiterAuth = "Bearer " + loginStaff(waiterUsername, waiterPassword);
+
         MvcResult category = mockMvc.perform(post("/api/v1/menu/categories").header("Authorization", managerAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("name", "Kitchen Test " + suffix))))
@@ -517,6 +531,10 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.kitchenStatus").value("READY"));
         mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
                         .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+                        .header("Authorization", waiterAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.kitchenStatus").value("SERVED"));
         mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", cookAuth))
