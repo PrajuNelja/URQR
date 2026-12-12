@@ -1,4 +1,4 @@
-﻿{
+{
     "info":  {
                  "_postman_id":  "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
                  "name":  "URQR Waiter Floor \u0026 Order Workflow",
@@ -507,12 +507,12 @@
                                                     }
                                                 ]
                                  },
-                     "name":  "15 - Waiter Payment Forbidden",
+                     "name":  "15 - Waiter Payment Allowed",
                      "event":  [
                                    {
                                        "script":  {
                                                       "exec":  [
-                                                                   "pm.test(\u0027Waiter cannot pay order (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                                   "pm.test(\u0027Waiter can pay order (201)\u0027,()=\u003epm.response.to.have.status(201));"
                                                                ],
                                                       "type":  "text/javascript"
                                                   },
