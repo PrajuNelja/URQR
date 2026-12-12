@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,12 +21,35 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
+import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.PreAuthorizeAuthorizationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 class RealtimeTokenControllerTest {
 
     private static final String SECRET = "urqr-local-token-secret-change-me";
+
+    @Test
+    void waiterCanAccessRealtimeTokenEndpointButCustomerCannot() throws Exception {
+        var renew = RealtimeTokenController.class.getMethod("renew", Jwt.class);
+        assertEquals("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')",
+                renew.getAnnotation(PreAuthorize.class).value());
+
+        MethodInvocation invocation = mock(MethodInvocation.class);
+        when(invocation.getMethod()).thenReturn(renew);
+        var authorization = new PreAuthorizeAuthorizationManager();
+        var waiter = UsernamePasswordAuthenticationToken.authenticated("waiter", "",
+                List.of(new SimpleGrantedAuthority("ROLE_WAITER")));
+        var customer = UsernamePasswordAuthenticationToken.authenticated("customer", "",
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
+
+        assertTrue(authorization.authorize(() -> waiter, invocation).isGranted());
+        assertFalse(authorization.authorize(() -> customer, invocation).isGranted());
+    }
 
     @Test
     void issuesScopedChannelClaims300sTtlAndFreshTokenOnRenewal() {

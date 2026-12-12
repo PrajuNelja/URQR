@@ -1,6 +1,7 @@
 package com.nelja.urqr.kitchen;
 
 import com.nelja.urqr.auth.security.CurrentHotel;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -48,5 +49,17 @@ public class KitchenController {
             @Valid @RequestBody UpdateKitchenStatusRequest request) {
         return kitchen.updateStatus(currentHotel.hotelId(jwt), currentHotel.userId(jwt), ticketId,
                 request.kitchenStatus(), currentHotel.role(jwt));
+    }
+
+    /** Advances one order line without changing the other items on its kitchen ticket. */
+    @Operation(summary = "Advance one kitchen item",
+            description = "COOK advances QUEUED to PREPARING to READY. WAITER advances READY to SERVED.")
+    @PatchMapping("/{ticketId}/items/{itemId}/status")
+    @PreAuthorize("hasAnyRole('COOK','WAITER')")
+    public KitchenOrderTicketDto updateItemStatus(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable String ticketId, @PathVariable String itemId,
+            @Valid @RequestBody UpdateKitchenStatusRequest request) {
+        return kitchen.updateItemStatus(currentHotel.hotelId(jwt), currentHotel.userId(jwt),
+                ticketId, itemId, request.kitchenStatus(), currentHotel.role(jwt));
     }
 }

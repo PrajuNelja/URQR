@@ -409,6 +409,10 @@ public class PosOrderService {
             throw bad("One or more menu items belong to an inactive category");
         }
 
+        Map<String, OrderItem> previousLinesByMenuId = new HashMap<>();
+        for (OrderItem previous : lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId())) {
+            previousLinesByMenuId.putIfAbsent(previous.getMenuItemId(), previous);
+        }
         lines.deleteAllByHotelIdAndOrderId(hotelId, order.getId());
         BigDecimal subtotal = BigDecimal.ZERO.setScale(2);
         BigDecimal discounts = BigDecimal.ZERO.setScale(2);
@@ -418,8 +422,14 @@ public class PosOrderService {
         for (LineInput input : inputs) {
             MenuItem item = items.get(input.menuItemId());
             OrderCalculationEngine.LineCalculation line = calculation.calculate(item, input.quantity());
-            newLines.add(new OrderItem(ids.nextOrderItemId(order.getId()), hotelId, order.getId(), item.getId(), item.getName(), item.getPrice(),
-                    input.quantity(), line.discount(), line.cgst(), line.sgst(), line.vat(), line.total()));
+            OrderItem orderItem = new OrderItem(ids.nextOrderItemId(order.getId()), hotelId, order.getId(), item.getId(),
+                    item.getName(), item.getPrice(), input.quantity(), line.discount(), line.cgst(), line.sgst(),
+                    line.vat(), line.total());
+            OrderItem previous = previousLinesByMenuId.get(item.getId());
+            if (previous != null) {
+                orderItem.setKitchenProgress(previous.getKitchenStatus(), previous.getKitchenUpdatedAt());
+            }
+            newLines.add(orderItem);
             subtotal = subtotal.add(line.gross());
             discounts = discounts.add(line.discount());
             taxes = taxes.add(line.cgst()).add(line.sgst()).add(line.vat());

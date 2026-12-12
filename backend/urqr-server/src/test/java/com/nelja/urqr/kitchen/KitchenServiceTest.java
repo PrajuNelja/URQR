@@ -426,7 +426,7 @@ class KitchenServiceTest {
         private static CachedRowSet resultSet(List<TicketRow> rows) throws SQLException {
             CachedRowSet result = RowSetProvider.newFactory().createCachedRowSet();
             RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
-            metadata.setColumnCount(18);
+            metadata.setColumnCount(20);
             setColumn(metadata, 1, "id", Types.VARCHAR);
             setColumn(metadata, 2, "order_number", Types.VARCHAR);
             setColumn(metadata, 3, "kitchen_status", Types.VARCHAR);
@@ -443,8 +443,10 @@ class KitchenServiceTest {
             setColumn(metadata, 14, "customer_note", Types.VARCHAR);
             setColumn(metadata, 15, "addons", Types.VARCHAR);
             setColumn(metadata, 16, "kitchen_station", Types.VARCHAR);
-            setColumn(metadata, 17, "order_id", Types.VARCHAR);
-            setColumn(metadata, 18, "round_number", Types.INTEGER);
+            setColumn(metadata, 17, "item_kitchen_status", Types.VARCHAR);
+            setColumn(metadata, 18, "item_kitchen_updated_at", Types.TIMESTAMP);
+            setColumn(metadata, 19, "order_id", Types.VARCHAR);
+            setColumn(metadata, 20, "round_number", Types.INTEGER);
             result.setMetaData(metadata);
             for (TicketRow row : rows) {
                 result.moveToInsertRow();
@@ -465,8 +467,11 @@ class KitchenServiceTest {
                 putString(result, 14, row.customerNote());
                 putString(result, 15, row.addons());
                 putString(result, 16, "ALL");
-                putString(result, 17, row.id());
-                result.updateInt(18, 1);
+                putString(result, 17, row.kitchenStatus());
+                if (row.kitchenUpdatedAt() == null) result.updateNull(18);
+                else result.updateTimestamp(18, Timestamp.from(row.kitchenUpdatedAt()));
+                putString(result, 19, row.id());
+                result.updateInt(20, 1);
                 result.insertRow();
             }
             result.moveToCurrentRow();
