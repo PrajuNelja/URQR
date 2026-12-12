@@ -37,7 +37,7 @@ const TRACKING_STEPS: Array<{
   label: string;
   headline: string;
 }> = [
-  { status: "QUEUED", label: "Queued", headline: "Order Received" },
+  { status: "QUEUED", label: "Placed", headline: "Order Placed" },
   { status: "PREPARING", label: "Preparing", headline: "Preparing in Kitchen" },
   { status: "READY", label: "Ready", headline: "Plating & Quality Check" },
   { status: "SERVED", label: "Served", headline: "Served to Table" },
