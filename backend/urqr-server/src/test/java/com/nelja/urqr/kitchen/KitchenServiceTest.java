@@ -66,8 +66,11 @@ class KitchenServiceTest {
 
         assertEquals(2, tickets.size());
         assertEquals("order-1", tickets.get(0).id());
-        assertEquals(List.of(new KitchenOrderItemDto("item-Soup", "Soup", 1, null, List.of()),
-                        new KitchenOrderItemDto("item-Bread", "Bread", 2, null, List.of())),
+        assertEquals(List.of(
+                        new KitchenOrderItemDto("item-Soup", "Soup", 1, null, List.of(),
+                                KitchenStatus.QUEUED, CREATED_AT.plusSeconds(1)),
+                        new KitchenOrderItemDto("item-Bread", "Bread", 2, null, List.of(),
+                                KitchenStatus.QUEUED, CREATED_AT.plusSeconds(1))),
                 tickets.get(0).items());
         assertEquals(KitchenStatus.PREPARING, tickets.get(1).kitchenStatus());
         assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
@@ -415,6 +418,31 @@ class KitchenServiceTest {
             } catch (SQLException exception) {
                 throw new IllegalStateException(exception);
             }
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T> List<T> queryForList(String sql, Class<T> elementType, Object... args) {
+            if (sql.contains("SELECT kitchen_status")) {
+                return (List<T>) ticketRows.stream()
+                        .filter(row -> args.length < 2 || row.hotelId().equals(args[1]))
+                        .map(TicketRow::kitchenStatus)
+                        .toList();
+            }
+            return List.of();
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T> T queryForObject(String sql, Class<T> requiredType, Object... args) {
+            if (sql.contains("SELECT kitchen_status") && requiredType == String.class) {
+                return (T) ticketRows.stream()
+                        .filter(row -> args.length < 2 || (row.id().equals(args[0]) && row.hotelId().equals(args[1])))
+                        .map(TicketRow::kitchenStatus)
+                        .findFirst()
+                        .orElse(KitchenStatus.QUEUED.name());
+            }
+            return null;
         }
 
         @Override
