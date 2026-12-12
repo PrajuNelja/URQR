@@ -1,0 +1,129 @@
+package com.nelja.urqr.customer;
+
+import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.auth.security.PublicTableTokenService;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class CustomerServiceRequestService {
+
+    private final JdbcTemplate jdbc;
+    private final PublicTableTokenService tableTokens;
+    private final HotelRlsContext rls;
+
+    public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
+            HotelRlsContext rls) {
+        this.jdbc = jdbc;
+        this.tableTokens = tableTokens;
+        this.rls = rls;
+    }
+
+    @Transactional
+    public ServiceRequestResponse create(String hotelCode, String tableCode, String qrToken,
+            CreateServiceRequest request) {
+        validateRequest(request);
+        PublicTableTokenService.ResolvedTable table = tableTokens.resolveTable(hotelCode, tableCode, qrToken);
+        rls.bindHotel(table.hotelId());
+
+        if ("BILL_SETTLEMENT".equals(request.requestType())) {
+            Boolean allOrdersServed = jdbc.queryForObject("""
+                    SELECT COUNT(*) > 0
+                           AND COALESCE(BOOL_AND(kitchen_status = 'SERVED'), FALSE)
+                      FROM pos_order
+                     WHERE hotel_id = ? AND table_id = ? AND order_source = 'QR_CUSTOMER'
+                       AND status <> 'CANCELLED'
+                    """, Boolean.class, table.hotelId(), table.tableId());
+            if (!Boolean.TRUE.equals(allOrdersServed)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Bill settlement can be requested after all table orders are served");
+            }
+        }
+
+        String id = UUID.randomUUID().toString();
+        Instant createdAt = Instant.now();
+        jdbc.update("""
+                INSERT INTO customer_service_request
+                    (id, hotel_id, table_id, request_type, message, status, created_at)
+                VALUES (?, ?, ?, ?, ?, 'OPEN', ?)
+                """, id, table.hotelId(), table.tableId(), request.requestType(),
+                request.message().trim(), Timestamp.from(createdAt));
+        return new ServiceRequestResponse(id, table.tableCode(), table.tableLabel(), request.requestType(),
+                request.message().trim(), "OPEN", createdAt);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ServiceRequestResponse> activeCalls(String hotelId) {
+        rls.bindHotel(hotelId);
+        return jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                 WHERE call.hotel_id = ? AND call.status = 'OPEN'
+                 ORDER BY call.created_at, call.id
+                """, (rs, rowNum) -> toResponse(rs), hotelId);
+    }
+
+    @Transactional
+    public ServiceRequestResponse attend(String hotelId, String userId, String requestId) {
+        rls.bindHotel(hotelId);
+        int updated = jdbc.update("""
+                UPDATE customer_service_request
+                   SET status = 'ATTENDED', attended_at = clock_timestamp(), attended_by = ?
+                 WHERE hotel_id = ? AND id = ? AND status = 'OPEN'
+                """, userId, hotelId, requestId);
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "Customer call was already attended or does not exist");
+        }
+        return jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                 WHERE call.hotel_id = ? AND call.id = ?
+                """, rs -> rs.next() ? toResponse(rs) : null, hotelId, requestId);
+    }
+
+    private static ServiceRequestResponse toResponse(ResultSet rs) throws SQLException {
+        String tableCode = rs.getString("table_code");
+        String tableLabel = rs.getString("table_label");
+        return new ServiceRequestResponse(rs.getString("id"), tableCode,
+                tableLabel == null || tableLabel.isBlank() ? tableCode : tableLabel,
+                rs.getString("request_type"), rs.getString("message"), rs.getString("status"),
+                rs.getTimestamp("created_at").toInstant());
+    }
+
+    private static void validateRequest(CreateServiceRequest request) {
+        if (request == null || !("WAITER_CALL".equals(request.requestType())
+                || "BILL_SETTLEMENT".equals(request.requestType()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported customer service request");
+        }
+        if (request.message() == null || request.message().isBlank() || request.message().trim().length() > 500
+                || request.message().chars().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Customer service request message must be between 1 and 500 characters");
+        }
+    }
+
+    public record CreateServiceRequest(
+            @jakarta.validation.constraints.NotBlank
+            @jakarta.validation.constraints.Pattern(regexp = "WAITER_CALL|BILL_SETTLEMENT") String requestType,
+            @jakarta.validation.constraints.NotBlank
+            @jakarta.validation.constraints.Size(max = 500) String message) { }
+
+    public record ServiceRequestResponse(String id, String tableCode, String tableLabel,
+            String requestType, String message, String status, Instant createdAt) { }
+}

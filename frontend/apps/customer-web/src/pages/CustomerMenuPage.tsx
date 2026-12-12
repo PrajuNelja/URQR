@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import type { PublicMenuItem } from "@urqr/types";
-import { Clock, Leaf, ShoppingCart, X } from "lucide-react";
+import { Bell, Clock, Leaf, ShoppingCart, X } from "lucide-react";
 import {
   OfflineBufferedIcon,
   QuickSearchIcon,
@@ -44,6 +44,7 @@ export function CustomerMenuPage({
   const setTableMetadata = useSessionStore((state) => state.setTableMetadata);
   const clearSession = useSessionStore((state) => state.clearSession);
   const activeOrder = useSessionStore((state) => state.activeOrder);
+  const qrToken = useSessionStore((state) => state.qrToken);
   const clearCart = useCartStore((state) => state.clearCart);
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
@@ -193,6 +194,16 @@ export function CustomerMenuPage({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <Link
+              to="/h/$hotelCode/t/$tableCode/assistance"
+              params={{ hotelCode, tableCode }}
+              search={qrToken ? { qr_token: qrToken } : {}}
+              aria-label="Call waiter"
+              data-testid="customer-call-waiter"
+              className="urqr-focus inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+            >
+              <Bell className="h-4 w-4" aria-hidden="true" />
+            </Link>
             {trackActiveOrderLink}
             <Link
               to="/cart"

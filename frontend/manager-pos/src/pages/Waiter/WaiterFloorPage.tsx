@@ -49,7 +49,10 @@ import {
   WAITER_KITCHEN_TICKETS_KEY,
   WAITER_ORDER_DETAIL_KEY,
   WAITER_READY_TICKETS_KEY,
+  WAITER_CUSTOMER_CALLS_KEY,
+  attendCustomerCall,
   extractWaiterApiErrorMessage,
+  fetchCustomerCalls,
   fetchLiveTables,
   fetchReadyKitchenTickets,
   markOrderServed,
@@ -129,7 +132,6 @@ export function WaiterFloorPage({
   const [chairMap, setChairMap] = useState<Record<string, TableChairConfig>>(() =>
     loadTableChairMap(tenantId),
   );
-  const [customerCalls, setCustomerCalls] = useState<CustomerCallItem[]>([]);
   const [lastSyncEvent, setLastSyncEvent] = useState<SyncTickerEvent | null>(
     null,
   );
@@ -156,6 +158,7 @@ export function WaiterFloorPage({
     void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
+    void queryClient.invalidateQueries({ queryKey: WAITER_CUSTOMER_CALLS_KEY });
   }, [queryClient]);
 
   const recordSyncEvent = useCallback(
@@ -227,6 +230,28 @@ export function WaiterFloorPage({
     },
     refetchInterval: realtimeEnabled && !isRealtimeConnected ? 10_000 : false,
   });
+
+  const customerCallsQuery = useQuery({
+    queryKey: [...WAITER_CUSTOMER_CALLS_KEY, tenantId ?? "anon"],
+    queryFn: ({ signal }) => fetchCustomerCalls(signal),
+    enabled: Boolean(accessToken && tenantId),
+    refetchInterval: 5_000,
+  });
+
+  const customerCalls = useMemo<CustomerCallItem[]>(
+    () =>
+      (customerCallsQuery.data ?? []).map((call) => ({
+        id: call.id,
+        tableCode: call.tableCode,
+        tableLabel: call.tableLabel,
+        message: call.message,
+        timestamp: new Date(call.createdAt).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      })),
+    [customerCallsQuery.data],
+  );
 
   const liveTables = useMemo(
     () => liveTablesQuery.data ?? [],
@@ -325,13 +350,27 @@ export function WaiterFloorPage({
     [updateChairConfig],
   );
 
-  const handleAttendCall = useCallback((callId: string) => {
-    setCustomerCalls((prev) => prev.filter((call) => call.id !== callId));
-    setToastMessage({
-      kind: "success",
-      text: "Customer assistance call attended.",
-    });
-  }, []);
+  const attendCustomerCallMutation = useMutation({
+    mutationFn: (callId: string) => attendCustomerCall(callId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: WAITER_CUSTOMER_CALLS_KEY });
+      setToastMessage({
+        kind: "success",
+        text: "Customer assistance call attended.",
+      });
+    },
+    onError: (err) => {
+      setToastMessage({
+        kind: "error",
+        text: extractWaiterApiErrorMessage(err, "Unable to attend customer call."),
+      });
+    },
+  });
+
+  const handleAttendCall = useCallback(
+    (callId: string) => attendCustomerCallMutation.mutate(callId),
+    [attendCustomerCallMutation],
+  );
 
   const callsByTableCode = useMemo(() => {
     const map = new Map<string, CustomerCallItem>();
@@ -1214,7 +1253,18 @@ export function WaiterFloorPage({
                   </span>
                 </div>
 
-                {customerCalls.length === 0 ? (
+                {customerCallsQuery.isError ? (
+                  <div role="alert" className="rounded-2xl border border-[#F2C9C6] bg-[#FDF1F0] p-6 text-center text-sm text-[#9B1C1C]">
+                    Customer calls could not be loaded. {extractWaiterApiErrorMessage(customerCallsQuery.error)}
+                    <button
+                      type="button"
+                      onClick={() => void customerCallsQuery.refetch()}
+                      className="ml-2 font-bold underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : customerCalls.length === 0 ? (
                   <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:bg-[#251D17] p-10 text-center space-y-2">
                     <div className="w-[40px] h-[40px] rounded-full bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-center mx-auto text-[#C53939]">
                       <BellRing size={20} className="w-[20px] h-[20px]" aria-hidden="true" />
@@ -1287,8 +1337,9 @@ export function WaiterFloorPage({
 
                             <button
                               type="button"
+                              disabled={attendCustomerCallMutation.isPending}
                               onClick={() => handleAttendCall(call.id)}
-                              className="flex-1 py-2.5 px-3 rounded-xl bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9] font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                              className="flex-1 py-2.5 px-3 rounded-xl bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9] font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60"
                             >
                               <Check size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
                               <span>Attend Call</span>

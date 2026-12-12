@@ -24,6 +24,18 @@ export const WAITER_READY_TICKETS_KEY = ["pos", "waiter-ready-tickets"] as const
 export const WAITER_KITCHEN_TICKETS_KEY = ["pos", "waiter-kitchen-tickets"] as const;
 export const WAITER_MENU_ITEMS_KEY = ["pos", "waiter-menu-items"] as const;
 export const WAITER_ORDER_DETAIL_KEY = ["pos", "waiter-order-detail"] as const;
+export const WAITER_CUSTOMER_CALLS_KEY = ["pos", "waiter-customer-calls"] as const;
+
+export const CustomerCallResponseSchema = z.object({
+  id: z.string().min(1),
+  tableCode: z.string().min(1),
+  tableLabel: z.string().min(1),
+  requestType: z.enum(["WAITER_CALL", "BILL_SETTLEMENT"]),
+  message: z.string(),
+  status: z.enum(["OPEN", "ATTENDED"]),
+  createdAt: z.string().min(1),
+});
+export type CustomerCallResponse = z.infer<typeof CustomerCallResponseSchema>;
 
 export const FLOOR_STATES = [
   "FREE",
@@ -441,6 +453,26 @@ export async function fetchLiveTables(
     ]);
     return buildFallbackLiveTables(tables, ordersPage.content);
   }
+}
+
+/** Fetches the active customer assistance calls for the signed-in hotel. */
+export async function fetchCustomerCalls(
+  signal?: AbortSignal,
+): Promise<CustomerCallResponse[]> {
+  const response = await apiClient.get<unknown>("/waiter/customer-calls", { signal });
+  return z.array(CustomerCallResponseSchema).parse(response.data);
+}
+
+/** Marks one active customer call as attended. */
+export async function attendCustomerCall(
+  requestId: string,
+): Promise<CustomerCallResponse> {
+  const cleanId = requestId.trim();
+  if (!cleanId) throw new Error("Customer call ID is required.");
+  const response = await apiClient.patch<unknown>(
+    `/waiter/customer-calls/${encodeURIComponent(cleanId)}/attend`,
+  );
+  return CustomerCallResponseSchema.parse(response.data);
 }
 
 /**
