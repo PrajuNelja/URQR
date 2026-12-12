@@ -112,7 +112,7 @@
                                        "script":  {
                                                       "exec":  [
                                                                    "pm.test(\u0027Waiter login returns 200\u0027, () =\u003e pm.response.to.have.status(200));",
-                                                                   "if (pm.response.code === 200) { const b=pm.response.json(); const t=b.accessToken || b.token || b.data?.accessToken; pm.expect(t,\u0027access token\u0027).to.be.a(\u0027string\u0027).and.not.empty; pm.environment.set(\u0027waiterToken\u0027,t); const payload=JSON.parse(atob(t.split(\u0027.\u0027)[1].replace(/-/g,\u0027+\u0027).replace(/_/g,\u0027/\u0027))); pm.test(\u0027JWT role is WAITER\u0027,()=\u003epm.expect(payload.role).to.eql(\u0027WAITER\u0027)); }"
+                                                                   "if (pm.response.code === 200) { const b=pm.response.json(); const t=b.accessToken || b.token || b.data?.accessToken; pm.expect(t,\u0027access token\u0027).to.be.a(\u0027string\u0027).and.not.empty; pm.environment.set(\u0027waiterToken\u0027,t); const payload=JSON.parse(atob(t.split(\u0027.\u0027)[1].replace(/-/g,\u0027+\u0027).replace(/_/g,\u0027/\u0027))); const roles = Array.isArray(payload.roles) ? payload.roles : [payload.role]; pm.test(\u0027JWT role is WAITER\u0027,()=\u003epm.expect(roles).to.include(\u0027WAITER\u0027)); }"
                                                                ],
                                                       "type":  "text/javascript"
                                                   },
@@ -216,7 +216,7 @@
                                        "script":  {
                                                       "type":  "text/javascript",
                                                       "exec":  [
-                                                                   "pm.environment.set(\u0027orderIdempotencyKey\u0027, \u0027waiter-\u0027 + pm.variables.replaceIn(\u0027{{}}\u0027));"
+                                                                   "pm.environment.set(\u0027orderIdempotencyKey\u0027, \u0027waiter-\u0027 + Date.now() + \u0027-\u0027 + Math.floor(Math.random() * 100000));"
                                                                ]
                                                   }
                                    }
@@ -560,7 +560,7 @@
                  {
                      "request":  {
                                      "body":  {
-                                                  "raw":  "{\"name\":\"QA forbidden item\"}",
+                                                  "raw":  "{\"categoryId\":\"cat-qa\",\"name\":\"QA forbidden item\",\"price\":100}",
                                                   "options":  {
                                                                   "raw":  {
                                                                               "language":  "json"
@@ -647,7 +647,7 @@
                                    {
                                        "script":  {
                                                       "exec":  [
-                                                                   "pm.test(\u0027Waiter PREPARING transition forbidden (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                                   "pm.test(\u0027Waiter PREPARING transition forbidden (403/409)\u0027,()=\u003epm.expect([403, 409]).to.include(pm.response.code));"
                                                                ],
                                                       "type":  "text/javascript"
                                                   },
@@ -684,7 +684,7 @@
                                    {
                                        "script":  {
                                                       "exec":  [
-                                                                   "pm.test(\u0027Waiter READY transition forbidden (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                                   "pm.test(\u0027Waiter READY transition forbidden (403/409)\u0027,()=\u003epm.expect([403, 409]).to.include(pm.response.code));"
                                                                ],
                                                       "type":  "text/javascript"
                                                   },

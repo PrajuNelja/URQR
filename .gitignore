@@ -52,6 +52,11 @@ yarn.lock
 
 # Test reports and generated artifacts
 test-results/
+playwright-report/
+playwright-report-*/
+k6-results/
+newman/*.html
+newman/*.json
 reports/
 surefire-reports/
 failsafe-reports/
