@@ -214,7 +214,7 @@ test.describe('Phase 3: Customer Mobile QR Ordering (360x800)', () => {
     await submitBtn.dblclick();
 
     await expect(page.getByTestId('tracking-step-QUEUED')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/Queued|Order Received|Received/i).first()).toBeVisible({
+    await expect(page.getByText(/Placed|Order Placed/i).first()).toBeVisible({
       timeout: 10000,
     });
     await expect(page.getByText(/Preparing/i).first()).toBeVisible();

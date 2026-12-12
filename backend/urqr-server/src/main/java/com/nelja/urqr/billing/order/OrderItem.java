@@ -12,6 +12,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.util.List;
 import java.math.BigDecimal;
+import java.time.Instant;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -43,6 +44,10 @@ public class OrderItem {
     private BigDecimal taxVat = BigDecimal.ZERO.setScale(2);
     @Column(name = "line_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal lineTotal;
+    @Column(name = "kitchen_status", nullable = false, length = 20)
+    private String kitchenStatus = "QUEUED";
+    @Column(name = "kitchen_updated_at", nullable = false)
+    private Instant kitchenUpdatedAt = Instant.now();
     @Column(name = "customer_note", length = 500)
     private String customerNote;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -83,6 +88,8 @@ public class OrderItem {
         taxSgst = sgst;
         taxVat = vat;
         lineTotal = total;
+        kitchenStatus = "QUEUED";
+        kitchenUpdatedAt = Instant.now();
         this.customerNote = customerNote;
         this.addons = addons == null ? List.of() : List.copyOf(addons);
     }
@@ -99,8 +106,15 @@ public class OrderItem {
     public BigDecimal getTaxSgst() { return taxSgst; }
     public BigDecimal getTaxVat() { return taxVat; }
     public BigDecimal getLineTotal() { return lineTotal; }
+    public String getKitchenStatus() { return kitchenStatus; }
+    public Instant getKitchenUpdatedAt() { return kitchenUpdatedAt; }
     public String getCustomerNote() { return customerNote; }
     public List<String> getAddons() { return addons; }
+
+    public void setKitchenProgress(String status, Instant updatedAt) {
+        kitchenStatus = status == null ? "QUEUED" : status;
+        kitchenUpdatedAt = updatedAt == null ? Instant.now() : updatedAt;
+    }
 
     public void setQuantity(int quantity) {
         if (quantity < 1 || quantity > 999) throw new IllegalArgumentException("Quantity must be between 1 and 999");

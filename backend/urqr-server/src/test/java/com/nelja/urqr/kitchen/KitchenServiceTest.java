@@ -66,8 +66,11 @@ class KitchenServiceTest {
 
         assertEquals(2, tickets.size());
         assertEquals("order-1", tickets.get(0).id());
-        assertEquals(List.of(new KitchenOrderItemDto("item-Soup", "Soup", 1, null, List.of()),
-                        new KitchenOrderItemDto("item-Bread", "Bread", 2, null, List.of())),
+        assertEquals(List.of(
+                        new KitchenOrderItemDto("item-Soup", "Soup", 1, null, List.of(),
+                                KitchenStatus.QUEUED, CREATED_AT.plusSeconds(1)),
+                        new KitchenOrderItemDto("item-Bread", "Bread", 2, null, List.of(),
+                                KitchenStatus.QUEUED, CREATED_AT.plusSeconds(1))),
                 tickets.get(0).items());
         assertEquals(KitchenStatus.PREPARING, tickets.get(1).kitchenStatus());
         assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
@@ -418,6 +421,31 @@ class KitchenServiceTest {
         }
 
         @Override
+        @SuppressWarnings("unchecked")
+        public <T> List<T> queryForList(String sql, Class<T> elementType, Object... args) {
+            if (sql.contains("SELECT kitchen_status")) {
+                return (List<T>) ticketRows.stream()
+                        .filter(row -> args.length < 2 || row.hotelId().equals(args[1]))
+                        .map(TicketRow::kitchenStatus)
+                        .toList();
+            }
+            return List.of();
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T> T queryForObject(String sql, Class<T> requiredType, Object... args) {
+            if (sql.contains("SELECT kitchen_status") && requiredType == String.class) {
+                return (T) ticketRows.stream()
+                        .filter(row -> args.length < 2 || (row.id().equals(args[0]) && row.hotelId().equals(args[1])))
+                        .map(TicketRow::kitchenStatus)
+                        .findFirst()
+                        .orElse(KitchenStatus.QUEUED.name());
+            }
+            return null;
+        }
+
+        @Override
         public int update(String sql, Object... args) {
             updates.add(new UpdateCall(sql, args.clone()));
             return 1;
@@ -426,7 +454,7 @@ class KitchenServiceTest {
         private static CachedRowSet resultSet(List<TicketRow> rows) throws SQLException {
             CachedRowSet result = RowSetProvider.newFactory().createCachedRowSet();
             RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
-            metadata.setColumnCount(18);
+            metadata.setColumnCount(20);
             setColumn(metadata, 1, "id", Types.VARCHAR);
             setColumn(metadata, 2, "order_number", Types.VARCHAR);
             setColumn(metadata, 3, "kitchen_status", Types.VARCHAR);
@@ -443,8 +471,10 @@ class KitchenServiceTest {
             setColumn(metadata, 14, "customer_note", Types.VARCHAR);
             setColumn(metadata, 15, "addons", Types.VARCHAR);
             setColumn(metadata, 16, "kitchen_station", Types.VARCHAR);
-            setColumn(metadata, 17, "order_id", Types.VARCHAR);
-            setColumn(metadata, 18, "round_number", Types.INTEGER);
+            setColumn(metadata, 17, "item_kitchen_status", Types.VARCHAR);
+            setColumn(metadata, 18, "item_kitchen_updated_at", Types.TIMESTAMP);
+            setColumn(metadata, 19, "order_id", Types.VARCHAR);
+            setColumn(metadata, 20, "round_number", Types.INTEGER);
             result.setMetaData(metadata);
             for (TicketRow row : rows) {
                 result.moveToInsertRow();
@@ -465,8 +495,11 @@ class KitchenServiceTest {
                 putString(result, 14, row.customerNote());
                 putString(result, 15, row.addons());
                 putString(result, 16, "ALL");
-                putString(result, 17, row.id());
-                result.updateInt(18, 1);
+                putString(result, 17, row.kitchenStatus());
+                if (row.kitchenUpdatedAt() == null) result.updateNull(18);
+                else result.updateTimestamp(18, Timestamp.from(row.kitchenUpdatedAt()));
+                putString(result, 19, row.id());
+                result.updateInt(20, 1);
                 result.insertRow();
             }
             result.moveToCurrentRow();

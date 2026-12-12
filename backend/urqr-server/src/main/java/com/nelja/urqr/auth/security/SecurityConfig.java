@@ -77,7 +77,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/menu/**")
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
-                        .hasAnyRole("MANAGER", "CASHIER", "COOK")
+                        .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
                                 "/api/v1/public/orders/*")
                         .permitAll()
