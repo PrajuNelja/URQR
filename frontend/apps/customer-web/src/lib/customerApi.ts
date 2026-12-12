@@ -73,6 +73,29 @@ export type SubmitOrderFeedbackResponse = z.infer<
   typeof SubmitOrderFeedbackResponseSchema
 >;
 
+export const CreateCustomerServiceRequestSchema = z
+  .object({
+    requestType: z.enum(["WAITER_CALL", "BILL_SETTLEMENT"]),
+    message: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export type CreateCustomerServiceRequest = z.infer<
+  typeof CreateCustomerServiceRequestSchema
+>;
+
+export const CustomerServiceRequestResponseSchema = z.object({
+  id: z.string().min(1),
+  tableCode: z.string().min(1),
+  tableLabel: z.string().min(1),
+  requestType: z.enum(["WAITER_CALL", "BILL_SETTLEMENT"]),
+  message: z.string(),
+  status: z.enum(["OPEN", "ATTENDED"]),
+  createdAt: z.string().min(1),
+});
+export type CustomerServiceRequestResponse = z.infer<
+  typeof CustomerServiceRequestResponseSchema
+>;
+
 export const PublicOrderTrackingExtendedSchema =
   PublicOrderTrackingResponseSchema.extend({
     status: z.string().nullable().optional(),
@@ -629,6 +652,33 @@ export async function fetchPublicMenu(
       },
     );
     return PublicMenuResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+/**
+ * `POST /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests`
+ * Queues a customer call or bill request for the hotel's waiter team.
+ */
+export async function createCustomerServiceRequest(
+  hotelCode: string,
+  tableCode: string,
+  payload: CreateCustomerServiceRequest,
+  signal?: AbortSignal,
+): Promise<CustomerServiceRequestResponse> {
+  const cleanHotel = hotelCode.trim();
+  const cleanTable = tableCode.trim();
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable);
+
+  try {
+    const body = CreateCustomerServiceRequestSchema.parse(payload);
+    const response = await publicApiClient.post<unknown>(
+      `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
+      body,
+      { params: qrToken ? { qr_token: qrToken } : undefined, signal },
+    );
+    return CustomerServiceRequestResponseSchema.parse(response.data);
   } catch (error) {
     throw mapCustomerApiError(error);
   }

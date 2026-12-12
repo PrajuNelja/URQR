@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { CartPage } from "../pages/CartPage";
+import { CustomerAssistancePage } from "../pages/CustomerAssistancePage";
 import { CustomerMenuPage } from "../pages/CustomerMenuPage";
 import { InvalidQrPage } from "../pages/InvalidQrPage";
 import { OrderTrackingPage } from "../pages/OrderTrackingPage";
@@ -23,6 +24,7 @@ import { isValidQrParam, useSessionStore } from "../stores/sessionStore";
 export const CUSTOMER_ROUTES = {
   WELCOME: "/h/$hotelCode/t/$tableCode/welcome",
   MENU: "/h/$hotelCode/t/$tableCode",
+  ASSISTANCE: "/h/$hotelCode/t/$tableCode/assistance",
   CART: "/cart",
   ORDER: "/order/$orderId",
   PAYMENT: "/order/$orderId/payment",
@@ -127,6 +129,17 @@ const menuRoute = createRoute({
   beforeLoad: ({ params, search }) => syncTableRouteSession(params, search),
 });
 
+const assistanceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/h/$hotelCode/t/$tableCode/assistance",
+  validateSearch: (search) => sanitizeMenuSearch(search),
+  component: function AssistanceRouteComponent() {
+    const { hotelCode, tableCode } = assistanceRoute.useParams();
+    return <CustomerAssistancePage hotelCode={hotelCode} tableCode={tableCode} />;
+  },
+  beforeLoad: ({ params, search }) => syncTableRouteSession(params, search),
+});
+
 const cartRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/cart",
@@ -201,6 +214,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   welcomeRoute,
   menuRoute,
+  assistanceRoute,
   cartRoute,
   orderRoute,
   paymentRoute,

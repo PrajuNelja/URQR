@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import type { PublicOrderStatus } from "@urqr/types";
 import {
   ArrowRight,
+  Bell,
   PlusCircle,
   ReceiptText,
   ShoppingBag,
@@ -58,6 +59,7 @@ export function OrderTrackingPage({
 
   const hotelCode = useSessionStore((state) => state.hotelCode);
   const tableCode = useSessionStore((state) => state.tableCode);
+  const qrToken = useSessionStore((state) => state.qrToken);
   const tableLabel = useSessionStore((state) => state.tableLabel);
   const clearSession = useSessionStore((state) => state.clearSession);
   const storedToken = useSessionStore((state) =>
@@ -233,7 +235,23 @@ export function OrderTrackingPage({
                   })
               : undefined
           }
-          rightSlot={liveBadge}
+          rightSlot={
+            <div className="flex items-center gap-2">
+              {liveBadge}
+              {hotelCode && tableCode ? (
+                <Link
+                  to="/h/$hotelCode/t/$tableCode/assistance"
+                  params={{ hotelCode, tableCode }}
+                  search={qrToken ? { qr_token: qrToken } : {}}
+                  aria-label="Call waiter"
+                  data-testid="customer-call-waiter"
+                  className="urqr-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ) : null}
+            </div>
+          }
         />
 
         {!isOnline ? (

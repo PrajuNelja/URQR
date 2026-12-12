@@ -91,6 +91,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/prometheus")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
+                                "/api/v1/public/h/*/t/*/service-requests",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()
