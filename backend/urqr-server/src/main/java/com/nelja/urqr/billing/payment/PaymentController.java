@@ -6,7 +6,7 @@ public class PaymentController {
  private final PosOrderService service;
  private final CurrentHotel tenant;
  public PaymentController(PosOrderService s,CurrentHotel t){service=s;tenant=t;}
- @PostMapping("/orders/{orderId}/payments") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('MANAGER','CASHIER')") public PosOrderService.PaymentView pay(@AuthenticationPrincipal Jwt jwt,@PathVariable String orderId,@Valid @RequestBody PaymentRequest x){return service.recordPayment(tenant.hotelId(jwt),tenant.userId(jwt),orderId,x.method(),x.amount(),x.referenceNo());}
+ @PostMapping("/orders/{orderId}/payments") @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')") public PosOrderService.PaymentView pay(@AuthenticationPrincipal Jwt jwt,@PathVariable String orderId,@Valid @RequestBody PaymentRequest x){return service.recordPayment(tenant.hotelId(jwt),tenant.userId(jwt),orderId,x.method(),x.amount(),x.referenceNo());}
  public record PaymentRequest(@NotNull PaymentMethod method,@NotNull @DecimalMin(value="0.01") @Digits(integer=10,fraction=2) BigDecimal amount,
          @Size(max=120) @Pattern(regexp = "^[A-Za-z0-9_-]+$",
                  message = "Payment reference may contain only letters, numbers, hyphens, or underscores") String referenceNo){}
