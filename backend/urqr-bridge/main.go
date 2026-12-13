@@ -20,6 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -39,6 +40,11 @@ func main() {
 	if err != nil || printerPort <= 0 {
 		printerPort = 9100
 	}
+	httpReadTimeout := getEnvDuration("BRIDGE_HTTP_READ_TIMEOUT", 10*time.Second)
+	httpWriteTimeout := getEnvDuration("BRIDGE_HTTP_WRITE_TIMEOUT", 10*time.Second)
+	httpIdleTimeout := getEnvDuration("BRIDGE_HTTP_IDLE_TIMEOUT", 60*time.Second)
+	shutdownTimeout := getEnvDuration("BRIDGE_SHUTDOWN_TIMEOUT", 10*time.Second)
+	printerMonitorInterval := getEnvDuration("BRIDGE_PRINTER_MONITOR_INTERVAL", 5*time.Second)
 
 	logger.Printf("URQR Bridge initializing...")
 	logger.Printf("HTTP Health/Ready server configured on %s:%s", bindHost, httpPort)
@@ -59,7 +65,7 @@ func main() {
 
 	// 2. Printer auto-reconnect and health monitoring loop
 	stopMonitor := make(chan struct{})
-	go runPrinterMonitor(printerHost, printerPort, wsServer, logger, stopMonitor)
+	go runPrinterMonitor(printerHost, printerPort, wsServer, logger, stopMonitor, printerMonitorInterval)
 
 	// 3. HTTP Server (/health, /ready, /status)
 	mux := http.NewServeMux()
@@ -78,9 +84,9 @@ func main() {
 	httpServer := &http.Server{
 		Addr:         bindHost + ":" + httpPort,
 		Handler:      mux,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		ReadTimeout:  httpReadTimeout,
+		WriteTimeout: httpWriteTimeout,
+		IdleTimeout:  httpIdleTimeout,
 	}
 
 	quit := make(chan os.Signal, 1)
@@ -103,7 +109,7 @@ func main() {
 
 	close(stopMonitor)
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 
 	if err := wsServer.Stop(shutdownCtx); err != nil {
@@ -116,8 +122,11 @@ func main() {
 	logger.Println("Bridge stopped cleanly.")
 }
 
-func runPrinterMonitor(host string, port int, wsServer *ws.Server, logger *log.Logger, stopCh <-chan struct{}) {
-	ticker := time.NewTicker(5 * time.Second)
+func runPrinterMonitor(host string, port int, wsServer *ws.Server, logger *log.Logger, stopCh <-chan struct{}, interval time.Duration) {
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	var activePrinter printer.Printer
@@ -213,6 +222,20 @@ func bridgeSpoolDirectory() string {
 func getEnv(key, fallback string) string {
 	if val := os.Getenv(key); val != "" {
 		return val
+	}
+	return fallback
+}
+
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	if parsed, err := time.ParseDuration(raw); err == nil && parsed > 0 {
+		return parsed
+	}
+	if seconds, err := strconv.Atoi(raw); err == nil && seconds > 0 {
+		return time.Duration(seconds) * time.Second
 	}
 	return fallback
 }

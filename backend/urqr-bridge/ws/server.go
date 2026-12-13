@@ -44,7 +44,31 @@ type Server struct {
 	PrintDispatcher func(data []byte) (time.Duration, error)
 }
 
-// isAllowedWSOrigin restricts WebSocket upgrades to local POS origins, Tauri, and native clients.
+const (
+	wsHTTPReadTimeout    = 15 * time.Second
+	wsHTTPWriteTimeout   = 15 * time.Second
+	wsCloseWriteTimeout  = 1 * time.Second
+	wsSpoolRetryInterval = 5 * time.Second
+	wsWriteTimeout       = 2 * time.Second
+	wsReadTimeout        = 120 * time.Second
+)
+
+var allowedWSHosts = map[string]bool{
+	"localhost":             true,
+	"127.0.0.1":             true,
+	"::1":                   true,
+	"tauri.localhost":       true,
+	"neljatech.in":          true,
+	"www.neljatech.in":      true,
+	"order.neljatech.in":    true,
+	"pos.neljatech.in":      true,
+	"waiter.neljatech.in":   true,
+	"kitchen.neljatech.in":  true,
+	"admin.neljatech.in":    true,
+}
+
+// isAllowedWSOrigin restricts WebSocket upgrades to local POS origins, the
+// deployed neljatech.in portals, Tauri, and native clients.
 func isAllowedWSOrigin(r *http.Request) bool {
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if origin == "" {
@@ -54,11 +78,14 @@ func isAllowedWSOrigin(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	if u.Scheme == "tauri" {
+	switch strings.ToLower(u.Scheme) {
+	case "tauri":
 		return true
+	case "http", "https":
+		return allowedWSHosts[strings.ToLower(u.Hostname())]
+	default:
+		return false
 	}
-	host := strings.ToLower(u.Hostname())
-	return host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "tauri.localhost"
 }
 
 // NewServer initializes a WebSocket server for the specified address (e.g. ":9101").
@@ -103,8 +130,8 @@ func (s *Server) Start() error {
 	s.listener = ln
 	s.server = &http.Server{
 		Handler:      mux,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
+		ReadTimeout:  wsHTTPReadTimeout,
+		WriteTimeout: wsHTTPWriteTimeout,
 	}
 
 	go func() {
@@ -153,7 +180,7 @@ func (s *Server) Stop(ctx context.Context) error {
 		_ = conn.WriteControl(
 			websocket.CloseMessage,
 			websocket.FormatCloseMessage(websocket.CloseNormalClosure, "server shutdown"),
-			time.Now().Add(1*time.Second),
+			time.Now().Add(wsCloseWriteTimeout),
 		)
 		_ = conn.Close()
 	}
@@ -257,7 +284,7 @@ func (s *Server) wakeSpool() {
 
 func (s *Server) runSpool(ctx context.Context) {
 	defer close(s.spoolDone)
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(wsSpoolRetryInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -312,7 +339,7 @@ func (s *Server) writeMessage(conn *websocket.Conn, messageType int, data []byte
 		mu.Lock()
 		defer mu.Unlock()
 	}
-	_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 	return conn.WriteMessage(messageType, data)
 }
 
@@ -321,7 +348,7 @@ func (s *Server) writeJSON(conn *websocket.Conn, v any) error {
 		mu.Lock()
 		defer mu.Unlock()
 	}
-	_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 	return conn.WriteJSON(v)
 }
 
@@ -346,7 +373,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	s.clientMu.Unlock()
 
 	// Send initial status event before any BroadcastStatus can write to this conn
-	_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	_ = conn.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
 	_ = conn.WriteJSON(NewStatusEvent(initialStatus, "Connected to URQR Bridge"))
 	writeMu.Unlock()
 
@@ -363,7 +390,6 @@ func (s *Server) readLoop(conn *websocket.Conn) {
 	}()
 
 	conn.SetReadLimit(512 * 1024) // 512KB max payload
-	const wsReadTimeout = 120 * time.Second
 	_ = conn.SetReadDeadline(time.Now().Add(wsReadTimeout))
 	conn.SetPongHandler(func(string) error {
 		return conn.SetReadDeadline(time.Now().Add(wsReadTimeout))

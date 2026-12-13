@@ -139,7 +139,12 @@ class MenuItemControllerTest {
                 new CatalogProductDto("BEVTES0002", CATEGORY_ID, "Tea", new BigDecimal("2.50"), false,
                         BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO)));
 
-        List<MenuItemController.ItemDto> result = (List<MenuItemController.ItemDto>) controller.list(jwt, CATEGORY_ID, true, null, null, null);
+        Object rawResult = controller.list(jwt, CATEGORY_ID, true, null, null, null);
+        assertTrue(rawResult instanceof List<?>);
+        List<?> rawItems = (List<?>) rawResult;
+        List<MenuItemController.ItemDto> result = rawItems.stream()
+                .map(MenuItemController.ItemDto.class::cast)
+                .toList();
 
         assertEquals(1, result.size());
         assertEquals("Coffee", result.getFirst().name());

@@ -11,8 +11,8 @@ import com.nelja.urqr.billing.order.PosOrderService;
 import com.nelja.urqr.billing.outbox.OutboxWriter;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.net.URI;
 import java.net.ServerSocket;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -63,10 +63,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.BindMode;
-import org.testcontainers.containers.FixedHostPortGenericContainer;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -92,7 +91,7 @@ class UrqrServerApplicationTests {
     private static final KeyPair TEST_RSA_KEY_PAIR = generateRsaKeyPair();
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18.7-alpine")
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.7-alpine")
             .withDatabaseName("urqr")
             .withUsername("urqr")
             .withPassword("test-migration-password");
@@ -102,8 +101,9 @@ class UrqrServerApplicationTests {
             .withExposedPorts(6379);
 
     @Container
-    private static final FixedHostPortGenericContainer<?> CENTRIFUGO =
-            new FixedHostPortGenericContainer<>("centrifugo/centrifugo:v6.10.3")
+    private static final FixedPortContainer CENTRIFUGO =
+            new FixedPortContainer("centrifugo/centrifugo:v6.10.3",
+                    CENTRIFUGO_API_HOST_PORT, CENTRIFUGO_ADMIN_HOST_PORT)
             .withFileSystemBind(Path.of("..", "..", "infrastructure", "docker", "centrifugo", "config.json")
                     .toAbsolutePath().normalize().toString(), "/centrifugo/config.json", BindMode.READ_ONLY)
             .withCommand("centrifugo", "--config=/centrifugo/config.json")
@@ -111,8 +111,6 @@ class UrqrServerApplicationTests {
             .withEnv("CENTRIFUGO_HTTP_API_KEY", CENTRIFUGO_API_KEY)
             .withEnv("CENTRIFUGO_ADMIN_PASSWORD", "test-centrifugo-admin-password")
             .withEnv("CENTRIFUGO_ADMIN_SECRET", "test-centrifugo-admin-secret")
-            .withFixedExposedPort(CENTRIFUGO_API_HOST_PORT, 8000)
-            .withFixedExposedPort(CENTRIFUGO_ADMIN_HOST_PORT, 9000)
             .waitingFor(Wait.forHttp("/health").forPort(9000).forStatusCode(200));
 
     @Autowired
@@ -162,6 +160,8 @@ class UrqrServerApplicationTests {
         registry.add("REDIS_URL", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379) + "/0");
         registry.add("CENTRIFUGO_API_URL", () -> "http://" + CENTRIFUGO.getHost() + ":"
                 + CENTRIFUGO.getMappedPort(8000) + "/api");
+        registry.add("CENTRIFUGO_ADMIN_URL", () -> "http://" + CENTRIFUGO.getHost() + ":"
+                + CENTRIFUGO.getMappedPort(9000));
         registry.add("CENTRIFUGO_API_KEY", () -> CENTRIFUGO_API_KEY);
         registry.add("CENTRIFUGO_TOKEN_SECRET", () -> CENTRIFUGO_TOKEN_SECRET);
         registry.add("OUTBOX_ENABLED", () -> "true");
@@ -1324,6 +1324,14 @@ class UrqrServerApplicationTests {
         if (logs.length() > 3000) logs = logs.substring(logs.length() - 3000);
         throw new AssertionError("Centrifugo did not become healthy after restart: state="
                 + info.getState().getStatus() + ", logs=" + logs, lastFailure);
+    }
+
+    private static final class FixedPortContainer extends GenericContainer<FixedPortContainer> {
+        private FixedPortContainer(String image, int apiHostPort, int adminHostPort) {
+            super(image);
+            addFixedExposedPort(apiHostPort, 8000);
+            addFixedExposedPort(adminHostPort, 9000);
+        }
     }
 
     private static int findFreeHostPort(int excludedPort) {

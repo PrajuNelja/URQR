@@ -109,12 +109,14 @@ describe("KitchenBoardPage", () => {
     };
 
     const onUpdateStatus = vi.fn().mockResolvedValue(undefined);
+    const onUpdateItemStatus = vi.fn().mockResolvedValue(undefined);
 
     render(
       <KitchenBoardPage
         enableRealtime={false}
         initialTickets={[order]}
         onUpdateStatus={onUpdateStatus}
+        onUpdateItemStatus={onUpdateItemStatus}
       />,
     );
 
@@ -136,9 +138,10 @@ describe("KitchenBoardPage", () => {
     });
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
+    expect(onUpdateItemStatus).toHaveBeenCalledWith("t-multi", "i-pasta", "PREPARING");
     expect(onUpdateStatus).not.toHaveBeenCalled();
 
-    // Advance Classic Caesar Salad -> all items now PREPARING, persists ticket transition
+    // Advance Classic Caesar Salad -> all items now PREPARING, persists the second per-item transition
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Preparing — Classic Caesar Salad" }),
@@ -146,7 +149,9 @@ describe("KitchenBoardPage", () => {
     });
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("0");
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("2");
-    expect(onUpdateStatus).toHaveBeenCalledWith("t-multi", "PREPARING");
+    expect(onUpdateItemStatus).toHaveBeenCalledWith("t-multi", "i-salad", "PREPARING");
+    expect(onUpdateItemStatus).toHaveBeenCalledTimes(2);
+    expect(onUpdateStatus).not.toHaveBeenCalled();
   });
 
   it("renders item quantities (2x, 1x, 3x), add-ons below items, and timer threshold severities", () => {
@@ -388,7 +393,7 @@ describe("KitchenBoardPage", () => {
       items: [{ id: "i-409", name: "Truffle Soup", quantity: 1 }],
     };
 
-    const onUpdateStatus = vi.fn().mockRejectedValue(
+    const onUpdateItemStatus = vi.fn().mockRejectedValue(
       Object.assign(new Error("Conflict"), { response: { status: 409 } }),
     );
 
@@ -396,7 +401,7 @@ describe("KitchenBoardPage", () => {
       <KitchenBoardPage
         enableRealtime={false}
         initialTickets={[ticket]}
-        onUpdateStatus={onUpdateStatus}
+        onUpdateItemStatus={onUpdateItemStatus}
       />,
     );
 
@@ -415,7 +420,7 @@ describe("KitchenBoardPage", () => {
     expect(screen.queryByTestId("kitchen-error-banner")).toBeNull();
   });
 
-  it("shows KitchenSkeleton while fetching kitchen orders on mount, transitions via updateKitchenStatus, and resyncs on reconnect", async () => {
+  it("shows KitchenSkeleton while fetching kitchen orders on mount, transitions via updateKitchenItemStatus, and resyncs on reconnect", async () => {
     const nowIso = new Date().toISOString();
     const fetchedTicket: KitchenDisplayTicket = {
       id: "ord-live-1",
@@ -439,10 +444,11 @@ describe("KitchenBoardPage", () => {
       .mockResolvedValue([fetchedTicket]);
 
     const updateSpy = vi
-      .spyOn(kitchenApi, "updateKitchenStatus")
+      .spyOn(kitchenApi, "updateKitchenItemStatus")
       .mockResolvedValue({
         ...fetchedTicket,
         kitchenStatus: "PREPARING",
+        items: [{ ...fetchedTicket.items[0], kitchenStatus: "PREPARING" }],
       });
 
     useAuthStore.setState({
@@ -470,7 +476,7 @@ describe("KitchenBoardPage", () => {
     });
 
     await waitFor(() => {
-      expect(updateSpy).toHaveBeenCalledWith("ord-live-1", "PREPARING");
+      expect(updateSpy).toHaveBeenCalledWith("ord-live-1", "item-5001", "PREPARING");
       expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
     });
 

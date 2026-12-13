@@ -253,7 +253,10 @@ export function WaiterOrderSheet({
     [existingOrder, kitchenTicketsQuery.data, orderId],
   );
 
-  const tableOrders = tableOrdersQuery.data ?? [];
+  const tableOrders = useMemo(
+    () => tableOrdersQuery.data ?? [],
+    [tableOrdersQuery.data],
+  );
   const tableOrderIds = useMemo(
     () => new Set([orderId, ...tableOrders.map((order) => order.id)].filter(Boolean)),
     [orderId, tableOrders],

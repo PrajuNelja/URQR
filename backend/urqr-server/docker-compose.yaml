@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: urqr
       POSTGRES_USER: urqr
-      POSTGRES_PASSWORD: NeljaTeck
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${DB_PASSWORD:?Set DB_PASSWORD in backend/urqr-server/.env}}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
     volumes:
@@ -36,10 +36,10 @@ services:
     image: centrifugo/centrifugo:v6.10.3
     command: ["centrifugo", "--config=/centrifugo/config.json"]
     environment:
-      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET:-urqr-local-token-secret-change-me}
-      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:-urqr-local-api-key-change-me}
-      CENTRIFUGO_ADMIN_PASSWORD: ${CENTRIFUGO_ADMIN_PASSWORD:-urqr-local-admin-password-change-me}
-      CENTRIFUGO_ADMIN_SECRET: ${CENTRIFUGO_ADMIN_SECRET:-urqr-local-admin-secret-change-me}
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_TOKEN_SECRET:?Set CENTRIFUGO_TOKEN_SECRET in backend/urqr-server/.env}
+      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?Set CENTRIFUGO_API_KEY in backend/urqr-server/.env}
+      CENTRIFUGO_ADMIN_PASSWORD: ${CENTRIFUGO_ADMIN_PASSWORD:?Set CENTRIFUGO_ADMIN_PASSWORD in backend/urqr-server/.env}
+      CENTRIFUGO_ADMIN_SECRET: ${CENTRIFUGO_ADMIN_SECRET:?Set CENTRIFUGO_ADMIN_SECRET in backend/urqr-server/.env}
     volumes:
       - ../../infrastructure/docker/centrifugo/config.json:/centrifugo/config.json:ro
     ports:
@@ -72,8 +72,9 @@ services:
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?Set PLATFORM_ADMIN_PASSWORD in backend/urqr-server/.env}
       REDIS_URL: redis://redis:6379/0
       CENTRIFUGO_API_URL: http://centrifugo:8000/api
-      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:-urqr-local-api-key-change-me}
-      CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET:-urqr-local-token-secret-change-me}
+      CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY:?Set CENTRIFUGO_API_KEY in backend/urqr-server/.env}
+      CENTRIFUGO_TOKEN_SECRET: ${CENTRIFUGO_TOKEN_SECRET:?Set CENTRIFUGO_TOKEN_SECRET in backend/urqr-server/.env}
+      CENTRIFUGO_ADMIN_URL: http://centrifugo:9000
       CENTRIFUGO_TOKEN_TTL_SECONDS: ${CENTRIFUGO_TOKEN_TTL_SECONDS:-300}
       IDEMPOTENCY_RESPONSE_TTL_SECONDS: ${IDEMPOTENCY_RESPONSE_TTL_SECONDS:-86400}
       OUTBOX_ENABLED: "${OUTBOX_ENABLED:-true}"

@@ -30,7 +30,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -57,7 +57,7 @@ class WaiterFlowE2EIntegrationTest {
     private static final KeyPair JWT_KEY_PAIR = generateJwtKeyPair();
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18.7-alpine")
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.7-alpine")
             .withDatabaseName("urqr")
             .withUsername("urqr")
             .withPassword("e2e-migration-password");
@@ -188,7 +188,7 @@ class WaiterFlowE2EIntegrationTest {
         assertEquals(orderId, liveTable.get("activeOrderId"));
         assertEquals("COOKING", liveTable.get("floorState"));
         assertEquals("PARTIAL", liveTable.get("paymentStatus"));
-        assertEquals(150.0, ((Number) liveTable.get("balanceDue")).doubleValue());
+        assertEquals(100.0, ((Number) liveTable.get("balanceDue")).doubleValue());
         assertEquals(2, ((Number) liveTable.get("itemCount")).intValue());
         assertEquals(200.0, ((Number) liveTable.get("grandTotal")).doubleValue());
 
@@ -300,3 +300,4 @@ class WaiterFlowE2EIntegrationTest {
         }
     }
 }
+

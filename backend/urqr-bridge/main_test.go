@@ -47,6 +47,23 @@ func TestReadyHandlerReportsReadyWithPrinter(t *testing.T) {
 	}
 }
 
+func TestGetEnvDuration(t *testing.T) {
+	t.Setenv("BRIDGE_TEST_DURATION", "250ms")
+	if got := getEnvDuration("BRIDGE_TEST_DURATION", time.Second); got != 250*time.Millisecond {
+		t.Fatalf("expected parsed duration 250ms, got %v", got)
+	}
+
+	t.Setenv("BRIDGE_TEST_DURATION", "3")
+	if got := getEnvDuration("BRIDGE_TEST_DURATION", time.Second); got != 3*time.Second {
+		t.Fatalf("expected whole-second duration 3s, got %v", got)
+	}
+
+	t.Setenv("BRIDGE_TEST_DURATION", "not-a-duration")
+	if got := getEnvDuration("BRIDGE_TEST_DURATION", 7*time.Second); got != 7*time.Second {
+		t.Fatalf("expected fallback 7s, got %v", got)
+	}
+}
+
 type readinessPrinter struct{}
 
 func (readinessPrinter) Send([]byte) (time.Duration, error) { return 0, nil }

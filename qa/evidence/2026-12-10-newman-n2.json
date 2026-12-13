@@ -1482,7 +1482,7 @@
       },
       {
         "type": "any",
-        "value": "NeljaTech2026",
+        "value": "REDACTED",
         "key": "platformAdminPassword"
       },
       {
@@ -1731,7 +1731,7 @@
           "method": "POST",
           "body": {
             "mode": "raw",
-            "raw": "{\"username\":\"platform-admin\",\"password\":\"NeljaTech2026\"}",
+            "raw": "{\"username\":\"platform-admin\",\"password\":\"REDACTED\"}",
             "options": {
               "raw": {
                 "language": "json"

@@ -18,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
@@ -108,6 +109,46 @@ class KitchenControllerTest {
     }
 
     @Test
+    void updateItemStatusUsesAuthenticatedHotelAndCookIdentity() {
+        KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.PREPARING);
+        when(kitchen.updateItemStatus(HOTEL_ID, COOK_ID, "order-1", "item-1", KitchenStatus.PREPARING, "COOK"))
+                .thenReturn(ticket);
+
+        KitchenOrderTicketDto result = controller.updateItemStatus(jwt, "order-1", "item-1",
+                new UpdateKitchenStatusRequest(KitchenStatus.PREPARING));
+
+        assertSame(ticket, result);
+        verify(kitchen).updateItemStatus(HOTEL_ID, COOK_ID, "order-1", "item-1", KitchenStatus.PREPARING, "COOK");
+    }
+
+    @Test
+    void updateItemStatusPropagatesConflictForInvalidTransition() {
+        ResponseStatusException conflict = new ResponseStatusException(HttpStatus.CONFLICT,
+                "Kitchen item status must advance one step from QUEUED");
+        when(kitchen.updateItemStatus(HOTEL_ID, COOK_ID, "order-1", "item-1", KitchenStatus.READY, "COOK"))
+                .thenThrow(conflict);
+
+        ResponseStatusException actual = assertThrows(ResponseStatusException.class,
+                () -> controller.updateItemStatus(jwt, "order-1", "item-1", new UpdateKitchenStatusRequest(KitchenStatus.READY)));
+
+        assertSame(conflict, actual);
+        assertEquals(HttpStatus.CONFLICT, actual.getStatusCode());
+        verify(kitchen).updateItemStatus(HOTEL_ID, COOK_ID, "order-1", "item-1", KitchenStatus.READY, "COOK");
+    }
+
+    @Test
+    void updateItemStatusPassesWaiterRoleToServiceForTheReadyToServedGate() {
+        when(currentHotel.role(jwt)).thenReturn("WAITER");
+        KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.SERVED);
+        when(kitchen.updateItemStatus(HOTEL_ID, COOK_ID, "order-1", "item-1", KitchenStatus.SERVED, "WAITER"))
+                .thenReturn(ticket);
+
+        assertSame(ticket, controller.updateItemStatus(jwt, "order-1", "item-1",
+                new UpdateKitchenStatusRequest(KitchenStatus.SERVED)));
+        verify(kitchen).updateItemStatus(HOTEL_ID, COOK_ID, "order-1", "item-1", KitchenStatus.SERVED, "WAITER");
+    }
+
+    @Test
     void endpointsRetainSwaggerPathsAndRoleRequirements() throws ReflectiveOperationException {
         var listMethod = KitchenController.class.getMethod("list", Jwt.class, String.class,
                 Integer.class, Integer.class);
@@ -128,6 +169,18 @@ class KitchenControllerTest {
         assertEquals("/{ticketId}/status", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
                 .getAnnotation(PatchMapping.class).value()[0]);
+    }
+
+    @Test
+    void itemStatusEndpointRetainsSwaggerPathAndRoleRequirements() throws ReflectiveOperationException {
+        var updateItemMethod = KitchenController.class.getMethod("updateItemStatus", Jwt.class, String.class, String.class, UpdateKitchenStatusRequest.class);
+        assertEquals("hasAnyRole('COOK','WAITER')", updateItemMethod
+                .getAnnotation(PreAuthorize.class).value());
+        assertEquals("/{ticketId}/items/{itemId}/status", updateItemMethod
+                .getAnnotation(PatchMapping.class).value()[0]);
+        // @PathVariable without explicit value uses parameter name
+        assertEquals("", updateItemMethod.getParameters()[1].getAnnotation(PathVariable.class).value());
+        assertEquals("", updateItemMethod.getParameters()[2].getAnnotation(PathVariable.class).value());
     }
 
     private static KitchenOrderTicketDto ticket(String id, KitchenStatus status) {

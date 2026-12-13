@@ -168,6 +168,11 @@ export interface UseKitchenBoardOptions {
     ticketId: string,
     nextStatus: KitchenStatus,
   ) => Promise<KitchenDisplayTicket | void>;
+  onUpdateItemStatus?: (
+    ticketId: string,
+    itemId: string,
+    nextStatus: KitchenStatus,
+  ) => Promise<KitchenDisplayTicket | void>;
 }
 
 export interface KitchenBoardGroups {
@@ -237,6 +242,7 @@ export function useKitchenBoard({
   enableApi,
   onFetchOrders,
   onUpdateStatus,
+  onUpdateItemStatus,
 }: UseKitchenBoardOptions = {}) {
   const accessToken = useAuthStore((state) => state.accessToken);
   const tenantId = useAuthStore((state) => state.tenantId);
@@ -337,6 +343,8 @@ export function useKitchenBoard({
   const resolvedFetchOrders = onFetchOrders ?? (shouldUseLiveApi ? liveFetchWithFallback : undefined);
   const resolvedUpdateStatus =
     onUpdateStatus ?? (enableApi ?? Boolean(accessToken) ? liveUpdateWithFallback : undefined);
+  const resolvedUpdateItemStatus =
+    onUpdateItemStatus ?? (shouldUseLiveApi ? updateKitchenItemStatus : undefined);
 
   const [tickets, setTickets] = useState<KitchenDisplayTicket[]>(
     initialTickets ?? [],
@@ -839,7 +847,7 @@ export function useKitchenBoard({
       }
 
       const targetItem = ticket.items[targetIndex];
-      if (!targetItem || (shouldUseLiveApi && !targetItem.id)) {
+      if (!targetItem || (resolvedUpdateItemStatus && !targetItem.id)) {
         setErrorMessage(`Cannot update ${targetItem?.name ?? "item"}: the kitchen API did not provide an item ID.`);
         return false;
       }
@@ -867,14 +875,25 @@ export function useKitchenBoard({
         ...prev,
         [ticketId]: updatedStages,
       }));
-      if (!shouldUseLiveApi) {
+      if (!resolvedUpdateItemStatus) {
         const label =
           nextStage === "PREPARING"
             ? "Preparing"
             : nextStage === "READY"
               ? "Ready"
               : "Served";
-        showToast(`${targetItem.name} (#${ticket.orderNumber}) → ${label}`);
+        if (nextStage === "SERVED") {
+          lastCompletedRef.current = {
+            ticket,
+            itemKey,
+            itemName: targetItem.name,
+            previousItemStages: currentStages,
+          };
+        }
+        showToast(
+          `${targetItem.name} (#${ticket.orderNumber}) → ${label}`,
+          nextStage === "SERVED",
+        );
         return true;
       }
       inFlightRef.current.add(ticketId);
@@ -883,28 +902,41 @@ export function useKitchenBoard({
       );
 
       try {
-        const persisted = await updateKitchenItemStatus(
+        const persisted = await resolvedUpdateItemStatus(
           ticketId,
           targetItem.id!,
           nextStage,
         );
-        const nextTickets = ticketsRef.current.map((current) =>
-          current.id === ticketId ? persisted : current,
-        );
-        ticketsRef.current = nextTickets;
-        setTickets(nextTickets);
-        setItemStagesByTicket((prev) => {
-          const next = { ...prev };
-          delete next[ticketId];
-          return next;
-        });
+        if (persisted) {
+          const nextTickets = ticketsRef.current.map((current) =>
+            current.id === ticketId ? persisted : current,
+          );
+          ticketsRef.current = nextTickets;
+          setTickets(nextTickets);
+          setItemStagesByTicket((prev) => {
+            const next = { ...prev };
+            delete next[ticketId];
+            return next;
+          });
+        }
         const label =
           nextStage === "PREPARING"
             ? "Preparing"
             : nextStage === "READY"
               ? "Ready"
               : "Served";
-        showToast(`${targetItem.name} (#${ticket.orderNumber}) → ${label}`);
+        if (nextStage === "SERVED") {
+          lastCompletedRef.current = {
+            ticket,
+            itemKey,
+            itemName: targetItem.name,
+            previousItemStages: currentStages,
+          };
+        }
+        showToast(
+          `${targetItem.name} (#${ticket.orderNumber}) → ${label}`,
+          nextStage === "SERVED",
+        );
         return true;
       } catch (error) {
         const nextTickets = ticketsRef.current.map((current) =>
@@ -928,7 +960,7 @@ export function useKitchenBoard({
         setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
       }
     },
-    [guardKitchenAction, shouldUseLiveApi, showToast],
+    [guardKitchenAction, resolvedUpdateItemStatus, showToast],
   );
 
   const undoLastCompleted = useCallback(() => {

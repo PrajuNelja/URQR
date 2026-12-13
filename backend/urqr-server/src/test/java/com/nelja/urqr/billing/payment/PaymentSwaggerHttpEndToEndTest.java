@@ -32,7 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -47,7 +47,7 @@ class PaymentSwaggerHttpEndToEndTest {
     private static final KeyPair JWT_KEYS = generateKeyPair();
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18.7-alpine")
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.7-alpine")
             .withDatabaseName("urqr")
             .withUsername("urqr")
             .withPassword("temporary-migration-password");
@@ -225,7 +225,12 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals(105.00, cancelledReceipt.path("refundedAmount").asDouble(), 0.001);
         assertEquals(105.00, cancelledReceipt.path("snapshot").path("grandTotal").asDouble(), 0.001);
 
-        String salesDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString();
+        java.time.ZoneId ist = java.time.ZoneId.of("Asia/Kolkata");
+        java.time.LocalDate businessDate = java.time.LocalTime.now(ist)
+                        .isBefore(java.time.LocalTime.of(4, 0))
+                ? java.time.LocalDate.now(ist).minusDays(1)
+                : java.time.LocalDate.now(ist);
+        String salesDate = businessDate.toString();
         JsonNode dailySales = getJson(base, "/api/v1/reports/daily-sales?date=" + salesDate, managerToken);
         assertEquals(2, dailySales.path("cancelledOrders").asInt());
         assertEquals(145.00, dailySales.path("refundedAmount").asDouble(), 0.001);

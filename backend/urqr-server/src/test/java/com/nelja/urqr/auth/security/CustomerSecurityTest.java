@@ -24,7 +24,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -108,7 +108,7 @@ class CustomerSecurityTest {
         doAnswer(invocation -> {
             @SuppressWarnings("unchecked") List<String> keys = invocation.getArgument(1);
             return keys.get(0).contains(":table:") ? 2L : 1L;
-        }).when(redis).execute(any(DefaultRedisScript.class), anyList(), any());
+        }).when(redis).execute(org.mockito.ArgumentMatchers.<RedisScript<Long>>any(), anyList(), any());
         PublicApiRateLimitFilter filter = new PublicApiRateLimitFilter(redis, 10, 1, 60);
         MockHttpServletRequest request = new MockHttpServletRequest("POST",
                 "/api/v1/public/h/" + HOTEL + "/t/TABLE-1/orders");
