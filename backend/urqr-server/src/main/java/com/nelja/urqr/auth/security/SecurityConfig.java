@@ -77,7 +77,10 @@ public class SecurityConfig {
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/pay/**")
                         .hasAnyRole("MANAGER", "CASHIER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/cancel", "/api/v1/cancel/**")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/cancel",
+                                "/api/v1/orders/*/items/*/cancel")
+                        .hasAnyRole("MANAGER", "WAITER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/cancel/**")
                         .hasRole("MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/reports/feedback")
                         .hasAnyRole("MANAGER", "PLATFORM_ADMIN")

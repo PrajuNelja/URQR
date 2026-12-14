@@ -62,7 +62,8 @@ public class TableService {
                                      AND p.refund_status = 'NONE'
                               ), 0), 0) AS balance_due,
                               (SELECT COALESCE(SUM(i.quantity), 0) FROM order_item i
-                                WHERE i.hotel_id = o.hotel_id AND i.order_id = o.id) AS item_count,
+                                WHERE i.hotel_id = o.hotel_id AND i.order_id = o.id
+                                  AND i.kitchen_status <> 'CANCELLED') AS item_count,
                               o.updated_at
                          FROM pos_order o
                         WHERE o.hotel_id = t.hotel_id AND o.table_id = t.id

@@ -196,7 +196,7 @@ public class CustomerPublicApiService {
         String status = customerVisibleStatus(order.orderStatus(), order.kitchenStatus());
         record OrderItemTaxRow(OrderItemResponse item, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal discount) {}
         List<OrderItemTaxRow> rows = jdbc.query("""
-                SELECT id, menu_item_id, name_snapshot, price_snapshot, quantity, customer_note,
+                SELECT id, menu_item_id, name_snapshot, price_snapshot, quantity, customer_note, kitchen_status,
                        line_total, addons::text AS addons,
                        tax_cgst, tax_sgst, tax_vat, discount_amount
                   FROM order_item
@@ -206,8 +206,8 @@ public class CustomerPublicApiService {
                 new OrderItemResponse(rs.getString("id"), rs.getString("menu_item_id"),
                         rs.getString("name_snapshot"), rs.getInt("quantity"),
                         toPaise(rs.getBigDecimal("price_snapshot")), toPaise(rs.getBigDecimal("line_total")),
-                        rs.getString("customer_note"),
-                        readAddons(rs.getString("addons"))),
+                        rs.getString("customer_note"), readAddons(rs.getString("addons")),
+                        rs.getString("kitchen_status")),
                 nonNullAmount(rs.getBigDecimal("tax_cgst")),
                 nonNullAmount(rs.getBigDecimal("tax_sgst")),
                 nonNullAmount(rs.getBigDecimal("tax_vat")),
@@ -219,6 +219,7 @@ public class CustomerPublicApiService {
         BigDecimal discountTotal = BigDecimal.ZERO;
         for (OrderItemTaxRow r : rows) {
             items.add(r.item());
+            if ("CANCELLED".equals(r.item().kitchenStatus())) continue;
             cgstTotal = cgstTotal.add(r.cgst());
             sgstTotal = sgstTotal.add(r.sgst());
             vatTotal = vatTotal.add(r.vat());
@@ -424,7 +425,7 @@ public class CustomerPublicApiService {
     private static String customerVisibleStatus(String orderStatus, String kitchenStatus) {
         if ("CANCELLED".equals(orderStatus)) return "CANCELLED";
         return switch (kitchenStatus == null ? "" : kitchenStatus) {
-            case "QUEUED", "PREPARING", "READY", "SERVED" -> kitchenStatus;
+            case "QUEUED", "PREPARING", "READY", "SERVED", "CANCELLED" -> kitchenStatus;
             default -> "QUEUED";
         };
     }
@@ -470,7 +471,12 @@ public class CustomerPublicApiService {
     public record OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
             String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt) { }
     public record OrderItemResponse(String id, String menuItemId, String name, int quantity,
-            long unitPricePaise, long lineTotalPaise, String notes, List<String> addons) { }
+            long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus) {
+        public OrderItemResponse(String id, String menuItemId, String name, int quantity,
+                long unitPricePaise, long lineTotalPaise, String notes, List<String> addons) {
+            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons, "QUEUED");
+        }
+    }
     public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
             List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
             Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,

@@ -48,6 +48,10 @@ public class OrderItem {
     private String kitchenStatus = "QUEUED";
     @Column(name = "kitchen_updated_at", nullable = false)
     private Instant kitchenUpdatedAt = Instant.now();
+    @Column(name = "cancel_reason", length = 500)
+    private String cancelReason;
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
     @Column(name = "customer_note", length = 500)
     private String customerNote;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -108,12 +112,35 @@ public class OrderItem {
     public BigDecimal getLineTotal() { return lineTotal; }
     public String getKitchenStatus() { return kitchenStatus; }
     public Instant getKitchenUpdatedAt() { return kitchenUpdatedAt; }
+    public String getCancelReason() { return cancelReason; }
+    public Instant getCancelledAt() { return cancelledAt; }
     public String getCustomerNote() { return customerNote; }
     public List<String> getAddons() { return addons; }
 
     public void setKitchenProgress(String status, Instant updatedAt) {
+        if ("CANCELLED".equals(status)) {
+            kitchenStatus = "QUEUED";
+            kitchenUpdatedAt = Instant.now();
+            return;
+        }
         kitchenStatus = status == null ? "QUEUED" : status;
         kitchenUpdatedAt = updatedAt == null ? Instant.now() : updatedAt;
+    }
+
+    public void cancel(String reason, Instant at) {
+        if ("CANCELLED".equals(kitchenStatus)) {
+            throw new IllegalStateException("Order item is already cancelled");
+        }
+        if ("SERVED".equals(kitchenStatus)) {
+            throw new IllegalStateException("A served order item cannot be cancelled");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Cancellation reason is required");
+        }
+        kitchenStatus = "CANCELLED";
+        kitchenUpdatedAt = at;
+        cancelReason = reason.trim();
+        cancelledAt = at;
     }
 
     public void setQuantity(int quantity) {

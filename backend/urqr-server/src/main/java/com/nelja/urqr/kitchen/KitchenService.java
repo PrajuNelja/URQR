@@ -49,7 +49,8 @@ public class KitchenService {
               LEFT JOIN menu_item m ON m.hotel_id = i.hotel_id AND m.id = i.menu_item_id
               LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
              WHERE o.hotel_id = ? AND o.status <> 'CANCELLED'
-               AND (i.id IS NULL OR i.quantity > COALESCE(addon_items.quantity, 0))
+               AND (i.id IS NULL OR (i.kitchen_status <> 'CANCELLED'
+                    AND i.quantity > COALESCE(addon_items.quantity, 0)))
             """;
 
     private final JdbcTemplate jdbc;
@@ -392,7 +393,7 @@ public class KitchenService {
 
     private List<KitchenOrderTicketDto> orderTickets(String hotelId, String orderId, String station) {
         String filter = orderId == null
-                ? " AND o.kitchen_status <> 'SERVED'"
+                ? " AND o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
                 : " AND o.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
@@ -416,7 +417,7 @@ public class KitchenService {
 
     private List<KitchenOrderTicketDto> addonTickets(String hotelId, String ticketId, String station) {
         String ticketFilter = ticketId == null
-                ? " AND ticket.kitchen_status <> 'SERVED'"
+                ? " AND ticket.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
                 : " AND ticket.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
@@ -443,6 +444,7 @@ public class KitchenService {
                     ON dining_table.hotel_id = order_row.hotel_id AND dining_table.id = order_row.table_id
                  WHERE ticket.hotel_id = ?
                    AND order_row.status <> 'CANCELLED'
+                   AND (ticket_item.id IS NULL OR ticket_item.kitchen_status <> 'CANCELLED')
                 """ + ticketFilter + stationFilter
                 + " ORDER BY ticket.created_at, ticket.id, ticket_item.id";
         return jdbc.query(sql, statement -> {
@@ -528,8 +530,8 @@ public class KitchenService {
         jdbc.update("""
                 UPDATE pos_order order_row
                    SET kitchen_status = COALESCE((
-                           SELECT CASE
-                                    WHEN COUNT(*) = 0 THEN NULL
+               SELECT CASE
+                        WHEN COUNT(*) = 0 THEN 'CANCELLED'
                                     WHEN BOOL_AND(statuses.kitchen_status = 'SERVED') THEN 'SERVED'
                                     WHEN BOOL_OR(statuses.kitchen_status = 'QUEUED') THEN 'QUEUED'
                                     WHEN BOOL_OR(statuses.kitchen_status = 'PREPARING') THEN 'PREPARING'
@@ -538,13 +540,15 @@ public class KitchenService {
                              FROM (
                                     SELECT item.kitchen_status
                                       FROM order_item item
-                                     WHERE item.hotel_id = ? AND item.order_id = ?
+                                       WHERE item.hotel_id = ? AND item.order_id = ?
+                                         AND item.kitchen_status <> 'CANCELLED'
                                     UNION ALL
                                     SELECT item.kitchen_status
                                       FROM kitchen_addon_ticket_item item
                                       JOIN kitchen_addon_ticket ticket
                                         ON ticket.hotel_id = item.hotel_id AND ticket.id = item.ticket_id
-                                     WHERE ticket.hotel_id = ? AND ticket.order_id = ?
+                                       WHERE ticket.hotel_id = ? AND ticket.order_id = ?
+                                         AND item.kitchen_status <> 'CANCELLED'
                                   ) statuses
                        ), order_row.kitchen_status),
                        kitchen_updated_at = ?
@@ -573,7 +577,8 @@ public class KitchenService {
 
     private KitchenStatus readOrderTicketKitchenStatus(String hotelId, String orderId, String fallbackStatus) {
         List<String> statuses = jdbc.queryForList("""
-                SELECT kitchen_status FROM order_item WHERE hotel_id = ? AND order_id = ?
+                SELECT kitchen_status FROM order_item
+                 WHERE hotel_id = ? AND order_id = ? AND kitchen_status <> 'CANCELLED'
                 """, String.class, hotelId, orderId);
         return aggregateStatusValues(statuses,
                 parseKitchenStatus(fallbackStatus, "Order has an invalid kitchen state"));
@@ -583,9 +588,11 @@ public class KitchenService {
         jdbc.update("""
                 UPDATE kitchen_addon_ticket ticket
                    SET kitchen_status = COALESCE((
-                           SELECT CASE
-                                    WHEN COUNT(*) = 0 THEN NULL
-                                    WHEN BOOL_AND(item.kitchen_status = 'SERVED') THEN 'SERVED'
+               SELECT CASE
+                        WHEN COUNT(*) = 0 THEN 'CANCELLED'
+                        WHEN BOOL_AND(item.kitchen_status IN ('SERVED', 'CANCELLED')) THEN
+                             CASE WHEN BOOL_OR(item.kitchen_status = 'SERVED')
+                                  THEN 'SERVED' ELSE 'CANCELLED' END
                                     WHEN BOOL_OR(item.kitchen_status = 'QUEUED') THEN 'QUEUED'
                                     WHEN BOOL_OR(item.kitchen_status = 'PREPARING') THEN 'PREPARING'
                                     ELSE 'READY'
@@ -600,7 +607,9 @@ public class KitchenService {
 
     private static KitchenStatus aggregateStatusValues(List<String> statuses, KitchenStatus fallback) {
         if (statuses.isEmpty()) return fallback;
-        List<KitchenStatus> parsed = statuses.stream().map(KitchenStatus::valueOf).toList();
+        List<KitchenStatus> parsed = statuses.stream().map(KitchenStatus::valueOf)
+                .filter(status -> status != KitchenStatus.CANCELLED).toList();
+        if (parsed.isEmpty()) return KitchenStatus.CANCELLED;
         if (parsed.stream().allMatch(status -> status == KitchenStatus.SERVED)) return KitchenStatus.SERVED;
         if (parsed.contains(KitchenStatus.QUEUED)) return KitchenStatus.QUEUED;
         if (parsed.contains(KitchenStatus.PREPARING)) return KitchenStatus.PREPARING;
@@ -619,7 +628,7 @@ public class KitchenService {
     private static KitchenStatus aggregateTicketItems(List<KitchenOrderItemDto> items, KitchenStatus fallback) {
         if (items.isEmpty()) return fallback;
         List<String> statuses = items.stream().map(KitchenOrderItemDto::kitchenStatus)
-                .filter(status -> status != null).map(Enum::name).toList();
+                .filter(status -> status != null && status != KitchenStatus.CANCELLED).map(Enum::name).toList();
         return aggregateStatusValues(statuses, fallback);
     }
 
