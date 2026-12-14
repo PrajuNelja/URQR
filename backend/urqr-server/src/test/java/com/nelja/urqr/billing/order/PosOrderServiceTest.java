@@ -306,7 +306,7 @@ class PosOrderServiceTest {
         verify(orders).save(order);
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("ORDER_CANCELLED"), eq("Order"), eq(orderId.toString()), any(), any());
         org.mockito.ArgumentCaptor<java.util.Map<String, ?>> payloadCaptor =
-                org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+                org.mockito.ArgumentCaptor.captor();
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_STATUS_CHANGED"), eq("Order"), eq(orderId),
                 payloadCaptor.capture());
         assertEquals(orderId, payloadCaptor.getValue().get("orderId"));
@@ -563,7 +563,7 @@ class PosOrderServiceTest {
         assertEquals("CARD", receiptCaptor.getValue().getSnapshot().get("paymentMethod"));
         assertEquals(false, receiptCaptor.getValue().getSnapshot().get("openCashDrawer"));
         org.mockito.ArgumentCaptor<java.util.Map<String, ?>> payloadCaptor =
-                org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+                org.mockito.ArgumentCaptor.captor();
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), payloadCaptor.capture());
         assertEquals("CARD", payloadCaptor.getValue().get("paymentMethod"));
         assertEquals(false, payloadCaptor.getValue().get("openCashDrawer"));
@@ -652,7 +652,7 @@ class PosOrderServiceTest {
         assertEquals(false, receiptCaptor.getValue().getSnapshot().get("openCashDrawer"));
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<java.util.Map<String, ?>> payloadCaptor =
-                org.mockito.ArgumentCaptor.forClass(java.util.Map.class);
+                org.mockito.ArgumentCaptor.captor();
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), payloadCaptor.capture());
         assertEquals("UPI", payloadCaptor.getValue().get("paymentMethod"));
         assertEquals(false, payloadCaptor.getValue().get("openCashDrawer"));

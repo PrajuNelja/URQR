@@ -102,7 +102,7 @@ public class OrderIdempotencyFilter extends OncePerRequestFilter {
 
         byte[] requestBody = request.getInputStream().readNBytes(MAX_REQUEST_BYTES + 1);
         if (requestBody.length > MAX_REQUEST_BYTES) {
-            writeError(response, request, HttpStatus.PAYLOAD_TOO_LARGE, "REQUEST_TOO_LARGE",
+            writeError(response, request, HttpStatus.CONTENT_TOO_LARGE, "REQUEST_TOO_LARGE",
                     "The order request body exceeds the supported size");
             return;
         }

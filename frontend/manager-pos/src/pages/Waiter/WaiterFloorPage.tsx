@@ -4,7 +4,6 @@ import {
   BellRing,
   BookOpen,
   Check,
-  CheckCircle2,
   ChefHat,
   ChevronRight,
   Clock,
@@ -26,6 +25,7 @@ import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 import { evaluateKitchenTimer } from "../Kitchen/Hooks/kitchenTimer";
+import { updateKitchenItemStatus } from "../Kitchen/kitchenApi";
 import { useKitchenRealtime } from "../Kitchen/Hooks/useKitchenRealtime";
 import { useCentrifugo } from "../Table_Management/Hooks/useCentrifugo";
 import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
@@ -48,6 +48,7 @@ import {
   WAITER_LIVE_TABLES_KEY,
   WAITER_KITCHEN_TICKETS_KEY,
   WAITER_ORDER_DETAIL_KEY,
+  WAITER_TABLE_ORDERS_KEY,
   WAITER_READY_TICKETS_KEY,
   WAITER_CUSTOMER_CALLS_KEY,
   attendCustomerCall,
@@ -55,7 +56,7 @@ import {
   fetchCustomerCalls,
   fetchLiveTables,
   fetchReadyKitchenTickets,
-  markOrderServed,
+  getReadyKitchenItems,
   type LiveTableStatusDto,
   type WaiterKitchenTicket,
 } from "./waiterApi";
@@ -158,6 +159,7 @@ export function WaiterFloorPage({
     void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
+    void queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_CUSTOMER_CALLS_KEY });
   }, [queryClient]);
 
@@ -212,7 +214,7 @@ export function WaiterFloorPage({
   const liveTablesQuery = useQuery({
     queryKey: [...WAITER_LIVE_TABLES_KEY, tenantId ?? "anon"],
     queryFn: ({ signal }) => fetchLiveTables(signal),
-    refetchInterval: realtimeEnabled && !isRealtimeConnected ? 10_000 : false,
+    refetchInterval: realtimeEnabled ? 2_000 : false,
   });
 
   const readyTicketsQuery = useQuery({
@@ -228,7 +230,7 @@ export function WaiterFloorPage({
         throw err;
       }
     },
-    refetchInterval: realtimeEnabled && !isRealtimeConnected ? 10_000 : false,
+    refetchInterval: realtimeEnabled ? 2_000 : false,
   });
 
   const customerCallsQuery = useQuery({
@@ -262,7 +264,7 @@ export function WaiterFloorPage({
     const byOrderId = new Map<string, WaiterKitchenTicket>();
 
     for (const ticket of readyTicketsQuery.data ?? []) {
-      if (ticket.kitchenStatus === "READY") {
+      if (getReadyKitchenItems(ticket).length > 0) {
         byOrderId.set(ticket.id, ticket);
       }
     }
@@ -283,18 +285,30 @@ export function WaiterFloorPage({
           orderSource: table.orderSource,
           tableCode: table.tableCode,
           tableLabel: table.tableLabel,
-          items: table.items.map((line, index) => ({
-            id: line.id ?? `${table.orderId}-${index}`,
+          items: table.items.map((line) => ({
+            ...(line.id ? { id: line.id } : {}),
             menuItemId: line.menuItemId ?? undefined,
             name: line.name,
             quantity: line.quantity,
+            kitchenStatus: "READY" as const,
           })),
         });
       }
     }
 
-    return Array.from(byOrderId.values());
+    return Array.from(byOrderId.values()).filter(
+      (ticket) => getReadyKitchenItems(ticket).length > 0,
+    );
   }, [liveTables, readyTicketsQuery.data]);
+
+  const readyItemCount = useMemo(
+    () =>
+      readyTickets.reduce(
+        (count, ticket) => count + getReadyKitchenItems(ticket).length,
+        0,
+      ),
+    [readyTickets],
+  );
 
   const updateChairConfig = useCallback(
     (
@@ -433,34 +447,78 @@ export function WaiterFloorPage({
     const prevCount = prevReadyCountRef.current;
     if (
       prevCount !== null &&
-      readyTickets.length > prevCount &&
+      readyItemCount > prevCount &&
       soundEnabled
     ) {
       playReadyChime();
     }
-    prevReadyCountRef.current = readyTickets.length;
-  }, [liveTablesQuery.isPending, readyTickets.length, soundEnabled]);
+    prevReadyCountRef.current = readyItemCount;
+  }, [liveTablesQuery.isPending, readyItemCount, soundEnabled]);
 
-  const markServedMutation = useMutation({
-    mutationFn: (orderId: string) => markOrderServed(orderId),
-    onSuccess: async (ticket) => {
+  const serveReadyItemMutation = useMutation({
+    mutationFn: ({ ticketId, itemId }: { ticketId: string; itemId: string }) =>
+      updateKitchenItemStatus(ticketId, itemId, "SERVED"),
+    onSuccess: async (updatedTicket, variables) => {
+      const updateMatchingTicket = (tickets?: WaiterKitchenTicket[]) =>
+        tickets?.map((currentTicket) => {
+          const sameTicket =
+            currentTicket.id === variables.ticketId ||
+            currentTicket.id === updatedTicket.id ||
+            Boolean(
+              updatedTicket.orderId &&
+                currentTicket.orderId === updatedTicket.orderId,
+            ) ||
+            currentTicket.orderNumber === updatedTicket.orderNumber;
+          if (!sameTicket) return currentTicket;
+
+          return {
+            ...currentTicket,
+            kitchenStatus: updatedTicket.kitchenStatus,
+            kitchenUpdatedAt: updatedTicket.kitchenUpdatedAt,
+            items: currentTicket.items.map((item) => {
+              const savedItem = updatedTicket.items.find(
+                (candidate) => candidate.id === item.id,
+              );
+              if (item.id !== variables.itemId) {
+                return savedItem ? { ...item, ...savedItem } : item;
+              }
+              return {
+                ...item,
+                ...savedItem,
+                kitchenStatus: savedItem?.kitchenStatus ?? "SERVED",
+              };
+            }),
+          };
+        });
+      queryClient.setQueriesData<WaiterKitchenTicket[]>(
+        { queryKey: WAITER_KITCHEN_TICKETS_KEY },
+        updateMatchingTicket,
+      );
+      queryClient.setQueriesData<WaiterKitchenTicket[]>(
+        { queryKey: WAITER_READY_TICKETS_KEY },
+        (tickets) =>
+          updateMatchingTicket(tickets)?.filter(
+            (currentTicket) => getReadyKitchenItems(currentTicket).length > 0,
+          ),
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
       ]);
       setToastMessage({
         kind: "success",
-        text: `Order #${ticket.orderNumber} marked Served — Bill Due.`,
+        text: "Ready item marked Served.",
       });
-      setActiveTab("tables");
     },
     onError: (err) => {
       setToastMessage({
         kind: "error",
         text: extractWaiterApiErrorMessage(
           err,
-          "Unable to mark order as served.",
+          "Unable to mark item as served.",
         ),
       });
     },
@@ -720,12 +778,12 @@ export function WaiterFloorPage({
                         className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums ${
                           activeTab === "ready"
                             ? "bg-[#2A7B46] text-[#FFFDF9] md:bg-[#2A7B46]"
-                            : readyTickets.length > 0
+                            : readyItemCount > 0
                               ? "bg-[#2A7B46] text-[#FFFDF9]"
                               : "bg-[#FAF3E6] text-[#78695B] border border-[#E6DEC8]"
                         }`}
                       >
-                        {readyTickets.length}
+                        {readyItemCount}
                       </span>
                     </div>
                   </button>
@@ -1071,7 +1129,7 @@ export function WaiterFloorPage({
                       Kitchen Pickup Queue (READY &rarr; SERVED)
                     </h3>
                     <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
-                      1-tap <strong>Mark Served</strong> clears the order from Kitchen&rsquo;s READY column live.
+                      Serve each ready item separately. The other items in an order stay in their current kitchen state.
                     </p>
                   </div>
                   <span className="text-xs font-bold text-[#2A7B46] bg-[#EEF7F0] border border-[#CBE3D1] px-3 py-1.5 rounded-xl self-start sm:self-center shrink-0">
@@ -1100,15 +1158,12 @@ export function WaiterFloorPage({
                       No dishes waiting at the pass
                     </p>
                     <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
-                      Orders marked READY by the kitchen appear here automatically for 1-tap pickup.
+                      Items marked READY by the kitchen appear here automatically with an individual Serve action.
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px] items-stretch">
+                  <div className="grid auto-rows-fr grid-cols-1 items-stretch gap-[16px] sm:grid-cols-2 lg:grid-cols-3">
                     {readyTickets.map((ticket) => {
-                      const isMutating =
-                        markServedMutation.isPending &&
-                        markServedMutation.variables === ticket.id;
                       const tableBadge =
                         ticket.tableCode ?? ticket.tableNumber ?? "Counter";
                       const sourceMeta = getOrderSourceMeta(
@@ -1118,14 +1173,15 @@ export function WaiterFloorPage({
                         ticket.createdAt,
                         nowMs,
                       );
+                      const readyItems = getReadyKitchenItems(ticket);
 
                       return (
                         <article
                           key={ticket.id}
                           data-testid={`waiter-ready-card-${ticket.id}`}
-                          className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-[16px] border-2 border-[#2A7B46] flex flex-col justify-between gap-3.5 shadow-xs"
+                          className="flex h-[320px] w-full min-w-0 flex-col gap-3.5 overflow-hidden rounded-2xl border-2 border-[#2A7B46] bg-[#FFFDF9] p-[16px] shadow-xs dark:bg-[#251D17]"
                         >
-                          <div className="space-y-2.5">
+                          <div className="flex min-h-0 flex-1 flex-col gap-2.5">
                             <header className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
@@ -1160,30 +1216,62 @@ export function WaiterFloorPage({
                               </div>
                             </header>
 
-                            <ul className="space-y-1">
-                              {ticket.items.map((item, idx) => (
+                            <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+                              {readyItems.map((item, idx) => {
+                                const isServingItem =
+                                  serveReadyItemMutation.isPending &&
+                                  serveReadyItemMutation.variables?.ticketId ===
+                                    ticket.id &&
+                                  serveReadyItemMutation.variables?.itemId ===
+                                    item.id;
+                                return (
                                 <li
                                   key={item.id ?? `${ticket.id}-${idx}`}
-                                  className="text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]"
+                                  className="flex items-center justify-between gap-3 rounded-xl bg-[#FAF3E6] p-3 text-sm font-extrabold text-[#2B1F17] dark:bg-[#2E241C] dark:text-[#F5EEE0]"
                                 >
+                                  <div className="min-w-0 flex-1">
                                   {item.quantity}× {item.name}
                                   {item.notes && (
                                     <p className="text-xs text-[#8A5634] font-medium">
                                       Note: {item.notes}
                                     </p>
                                   )}
+                                  </div>
+                                  {item.id ? (
+                                    <button
+                                      type="button"
+                                      data-testid={`waiter-ready-serve-item-${item.id}`}
+                                      aria-label={`Serve ${item.name}`}
+                                      title={`Serve ${item.name}`}
+                                      disabled={serveReadyItemMutation.isPending}
+                                      onClick={() =>
+                                        serveReadyItemMutation.mutate({
+                                          ticketId: ticket.id,
+                                          itemId: item.id!,
+                                        })
+                                      }
+                                      className="shrink-0 rounded-lg bg-[#2A7B46] px-3 py-2 text-xs font-extrabold text-[#FFFDF9] transition hover:bg-[#23663A] disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                      {isServingItem ? "Serving..." : "Serve"}
+                                    </button>
+                                  ) : (
+                                    <span className="shrink-0 text-[10px] font-semibold text-[#78695B]">
+                                      No item reference
+                                    </span>
+                                  )}
                                 </li>
-                              ))}
+                                );
+                              })}
                             </ul>
 
                             {ticket.notes && (
-                              <p className="text-xs text-[#8A5634] font-medium">
+                              <p className="line-clamp-2 shrink-0 text-xs font-medium text-[#8A5634]">
                                 Note: {ticket.notes}
                               </p>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-2 pt-1">
+                          <div className="mt-auto flex shrink-0 items-center gap-2 pt-1">
                             {ticket.tableCode && (
                               <button
                                 type="button"
@@ -1200,29 +1288,6 @@ export function WaiterFloorPage({
                               </button>
                             )}
 
-                            <Button
-                              type="button"
-                              variant="primary"
-                              fullWidth
-                              data-testid="waiter-mark-served-btn"
-                              disabled={
-                                isMutating || markServedMutation.isPending
-                              }
-                              isLoading={isMutating}
-                              onClick={() =>
-                                markServedMutation.mutate(ticket.id)
-                              }
-                              leftIcon={
-                                <CheckCircle2
-                                  size={16}
-                                  className="w-[16px] h-[16px]"
-                                  aria-hidden="true"
-                                />
-                              }
-                              className="!py-2.5 !min-h-[42px] !rounded-xl !bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46] !text-[#FFFDF9] !text-xs !font-extrabold"
-                            >
-                              {isMutating ? "Marking Served..." : "Mark Served"}
-                            </Button>
                           </div>
                         </article>
                       );

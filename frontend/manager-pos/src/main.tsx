@@ -118,9 +118,13 @@ export function configureGlobalQueryClient(client: QueryClient = queryClient): Q
 configureGlobalQueryClient(queryClient);
 
 async function enableMocking() {
+  const configuredApiMode = import.meta.env.VITE_API_MODE?.trim().toLowerCase();
+  const useMockBackend =
+    configuredApiMode === "mock" ||
+    (configuredApiMode !== "live" && import.meta.env.VITE_ENABLE_MOCKS === "true");
   const enableMSW =
     import.meta.env.DEV &&
-    import.meta.env.VITE_ENABLE_MOCKS === "true" &&
+    useMockBackend &&
     !isTauriRuntime();
 
   if (enableMSW) {

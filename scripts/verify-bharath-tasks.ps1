@@ -1,6 +1,7 @@
 param(
   [switch]$IncludeLiveBridge,
   [switch]$IncludeK6,
+  [switch]$IncludeLiveNeljaTech,
   [string]$OutBin = ""
 )
 
@@ -68,6 +69,49 @@ if ($IncludeK6) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   } finally {
     Pop-Location
+  }
+}
+
+if ($IncludeLiveNeljaTech) {
+  Write-Host "`n=== 4. Live neljatech.in Frontend Smoke (order + pos) ===" -ForegroundColor Cyan
+  $liveUrls = @("https://order.neljatech.in", "https://pos.neljatech.in")
+  foreach ($url in $liveUrls) {
+    try {
+      $r = Invoke-RestMethod -Uri $url -TimeoutSec 15 -ErrorAction Stop
+      Write-Host "PASS: $url -> HTTP 200 (frontend reachable)" -ForegroundColor Green
+    } catch {
+      Write-Host "FAIL: $url -> $($_.Exception.Message)" -ForegroundColor Red
+      exit 1
+    }
+  }
+
+  # Verify customer QR menu path resolves (Phase 3 customer flow)
+  $menuUrl = "https://order.neljatech.in/h/a0000000-0000-0000-0000-000000000001/t/T01?qr_token=8f9056fe-ca1c-4b76-9ec3-793bb69bf2cb"
+  try {
+    $r = Invoke-RestMethod -Uri $menuUrl -TimeoutSec 15 -ErrorAction Stop
+    Write-Host "PASS: Customer QR menu path reachable on order.neljatech.in" -ForegroundColor Green
+  } catch {
+    Write-Host "FAIL: Customer QR menu path on order.neljatech.in -> $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+  }
+
+  # Verify backend API endpoints exist on live domains (expect 401/403, not connection refused)
+  $apiUrls = @(
+    "https://order.neljatech.in/api/v1/actuator/health/liveness",
+    "https://pos.neljatech.in/api/v1/actuator/health/liveness"
+  )
+  foreach ($url in $apiUrls) {
+    try {
+      $r = Invoke-RestMethod -Uri $url -TimeoutSec 15 -ErrorAction Stop
+      Write-Host "PASS: $url -> HTTP $($r.StatusCode)" -ForegroundColor Green
+    } catch {
+      if ($_.Exception.Response.StatusCode.value__ -in @(401, 403)) {
+        Write-Host "PASS: $url -> HTTP $($_.Exception.Response.StatusCode.value__) (endpoint exists, auth required)" -ForegroundColor Green
+      } else {
+        Write-Host "FAIL: $url -> $($_.Exception.Message)" -ForegroundColor Red
+        exit 1
+      }
+    }
   }
 }
 

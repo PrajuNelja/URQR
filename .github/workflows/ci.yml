@@ -69,21 +69,33 @@ jobs:
         if: steps.check-frontend.outputs.has_pkg == 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: TypeScript type-check
+      - name: TypeScript type-check (manager-pos, customer-web, admin-web)
         if: steps.check-frontend.outputs.has_pkg == 'true'
-        run: pnpm run typecheck || pnpm exec tsc --noEmit
+        run: |
+          pnpm run typecheck
+          pnpm --filter customer-web run typecheck
+          pnpm --filter admin-web run typecheck
 
-      - name: Lint
+      - name: Lint (manager-pos, customer-web, admin-web)
         if: steps.check-frontend.outputs.has_pkg == 'true'
-        run: pnpm run lint
+        run: |
+          pnpm run lint
+          pnpm --filter customer-web run lint
+          pnpm --filter admin-web run lint
 
-      - name: Unit tests (manager-pos & customer-web)
+      - name: Unit tests (manager-pos, customer-web, admin-web)
         if: steps.check-frontend.outputs.has_pkg == 'true'
         run: |
           pnpm run test:run --maxWorkers=1
-          if [ -d apps/customer-web ]; then
-            pnpm --config.verify-deps-before-run=false --filter customer-web test:run --maxWorkers=1
-          fi
+          pnpm --config.verify-deps-before-run=false --filter customer-web test:run --maxWorkers=1
+          pnpm --config.verify-deps-before-run=false --filter admin-web test:run --maxWorkers=1
+
+      - name: Production build (manager-pos, customer-web, admin-web)
+        if: steps.check-frontend.outputs.has_pkg == 'true'
+        run: |
+          pnpm run build
+          pnpm --filter customer-web run build
+          pnpm --filter admin-web run build
 
   # ===========================================================================
   # Job 2 — Backend: Maven clean test (Spring Boot / Java 21)
@@ -157,7 +169,7 @@ jobs:
           printf 'JWT_PRIVATE_KEY=%s\n' "$jwt_private_key" >> "$GITHUB_ENV"
           printf 'JWT_PUBLIC_KEY=%s\n' "$jwt_public_key" >> "$GITHUB_ENV"
       - name: Run tests
-        run: ./mvnw clean test -B -Dspring.profiles.active=test || mvn clean test -B -Dspring.profiles.active=test
+        run: ./mvnw clean test -B -Dspring.profiles.active=test
         env:
           MAVEN_OPTS: "-Xmx1g"
 
@@ -197,10 +209,10 @@ jobs:
           go mod tidy
           go mod verify
 
-      - name: Tidy check (no uncommitted go.sum changes)
+      - name: Tidy check (no uncommitted go.mod/go.sum changes)
         run: |
-          go mod tidy || true
-          git diff --exit-code go.mod || true
+          go mod tidy
+          git diff --exit-code go.mod go.sum
 
       - name: Vet
         run: go vet ./...
@@ -256,11 +268,11 @@ jobs:
     steps:
       - name: Check all jobs passed
         run: |
-          if [[ "${{ needs['frontend-lint'].result }}"         == "failure" ||
-                "${{ needs['backend-test'].result }}"          == "failure" ||
-                "${{ needs['bridge-verify'].result }}"         == "failure" ||
-                "${{ needs['docker-compose-verify'].result }}" == "failure" ]]; then
-            echo "One or more CI jobs failed. Blocking merge."
+          if [[ "${{ needs['frontend-lint'].result }}"         != "success" ||
+                "${{ needs['backend-test'].result }}"          != "success" ||
+                "${{ needs['bridge-verify'].result }}"         != "success" ||
+                "${{ needs['docker-compose-verify'].result }}" != "success" ]]; then
+            echo "One or more CI jobs did not succeed. Blocking merge."
             exit 1
           fi
           echo "========================================"

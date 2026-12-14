@@ -418,81 +418,81 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     );
   });
 
-  it("appends items to an occupied table by merging existing + new quantities into PATCH /orders/{id}", async () => {
+  it("creates a new order round for an occupied table with only the newly added items", async () => {
     const tables = makeLiveTables();
+    const existingOrder = {
+      id: "ord-2",
+      orderNumber: "ORD-2002",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "POS",
+      tableCode: "T02",
+      kitchenStatus: "PREPARING",
+      subtotal: 480,
+      discountTotal: 0,
+      taxTotal: 24,
+      grandTotal: 504,
+      createdBy: "u-waiter",
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      items: [
+        {
+          id: "line-1",
+          menuItemId: "MENU-1",
+          name: "Paneer Butter Masala",
+          price: 240,
+          quantity: 2,
+          discount: 0,
+          cgst: 12,
+          sgst: 12,
+          vat: 0,
+          lineTotal: 504,
+        },
+      ],
+    };
 
     vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
       if (url === "/tables/live") return { data: tables };
       if (url === "/menu/items/all") return { data: SAMPLE_MENU_ITEMS };
       if (url === "/kitchen/orders") return { data: [] };
-      if (url === "/orders/ord-2") {
+      if (url === "/orders") {
         return {
           data: {
-            id: "ord-2",
-            orderNumber: "ORD-2002",
-            status: "OPEN",
-            paymentStatus: "UNPAID",
-            orderSource: "POS",
-            tableCode: "T02",
-            kitchenStatus: "PREPARING",
-            subtotal: 480,
-            discountTotal: 0,
-            taxTotal: 24,
-            grandTotal: 504,
-            createdBy: "u-waiter",
-            createdAt: TIMESTAMP,
-            updatedAt: TIMESTAMP,
-            items: [
-              {
-                id: "line-1",
-                menuItemId: "MENU-1",
-                name: "Paneer Butter Masala",
-                price: 240,
-                quantity: 2,
-                discount: 0,
-                cgst: 12,
-                sgst: 12,
-                vat: 0,
-                lineTotal: 504,
-              },
-            ],
+            content: [existingOrder],
+            totalPages: 1,
+            totalElements: 1,
+            number: 0,
+            size: 100,
           },
         };
       }
+      if (url === "/orders/ord-2") return { data: existingOrder };
       throw new Error(`Unexpected GET ${url}`);
     });
 
-    const patchSpy = vi.spyOn(apiClient, "patch").mockResolvedValue({
+    const postSpy = vi.spyOn(apiClient, "post").mockResolvedValue({
       data: {
-        id: "ord-2",
-        orderNumber: "ORD-2002",
-        status: "OPEN",
-        paymentStatus: "UNPAID",
-        orderSource: "POS",
-        tableCode: "T02",
-        kitchenStatus: "PREPARING",
-        subtotal: 810,
-        discountTotal: 0,
-        taxTotal: 40.5,
-        grandTotal: 850.5,
-        createdBy: "u-waiter",
-        createdAt: TIMESTAMP,
-        updatedAt: TIMESTAMP,
+        ...existingOrder,
+        id: "ord-2-round-1",
+        orderNumber: "ORD-2002-R1",
+        subtotal: 330,
+        taxTotal: 16.5,
+        grandTotal: 346.5,
         items: [
           {
-            id: "line-1",
+            id: "line-2",
             menuItemId: "MENU-1",
             name: "Paneer Butter Masala",
             price: 240,
-            quantity: 3,
+            quantity: 1,
             discount: 0,
-            cgst: 18,
-            sgst: 18,
+            cgst: 12,
+            sgst: 12,
             vat: 0,
-            lineTotal: 756,
+            lineTotal: 264,
           },
           {
-            id: "line-2",
+            id: "line-3",
             menuItemId: "MENU-3",
             name: "Fresh Lime Soda",
             price: 90,
@@ -533,23 +533,34 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
 
-    // Add 1 more Paneer Butter Masala (existing 2 + new 1 = 3) and 1 Fresh Lime Soda
+    // Add 1 more Paneer Butter Masala and 1 Fresh Lime Soda as a new KOT round
     fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-1"));
     fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-3"));
 
     fireEvent.click(within(menuView).getByTestId("waiter-submit-order-btn"));
 
     await waitFor(() => {
-      expect(patchSpy).toHaveBeenCalledWith("/orders/ord-2", {
-        items: [
-          { menuItemId: "MENU-1", quantity: 3 },
-          { menuItemId: "MENU-3", quantity: 1 },
-        ],
-      });
+      expect(postSpy).toHaveBeenCalledWith(
+        "/orders",
+        {
+          orderType: "DINE_IN",
+          tableCode: "T02",
+          items: [
+            { menuItemId: "MENU-1", quantity: 1 },
+            { menuItemId: "MENU-3", quantity: 1 },
+          ],
+          payments: [],
+        },
+        {
+          headers: {
+            "Idempotency-Key": expect.any(String),
+          },
+        },
+      );
     });
   });
 
-  it("switches to Ready to Serve tab and calls PATCH /kitchen/orders/{id}/status with SERVED (disabled while mutating)", async () => {
+  it("switches to Ready to Serve tab and calls PATCH kitchen item status with SERVED (disabled while mutating)", async () => {
     let tables = makeLiveTables();
     let readyTickets: waiterApi.WaiterKitchenTicket[] = [
       {
@@ -560,7 +571,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
         orderSource: "QR_CUSTOMER",
         tableCode: "T03",
         tableLabel: "Booth 3",
-        items: [{ id: "k-1", name: "Butter Chicken", quantity: 1 }],
+        items: [{ id: "k-1", name: "Butter Chicken", quantity: 1, kitchenStatus: "READY" }],
       },
     ];
 
@@ -593,14 +604,14 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(readyCard.textContent).toContain("Butter Chicken");
 
     const markServedBtn = screen.getByTestId(
-      "waiter-mark-served-btn",
+      "waiter-ready-serve-item-k-1",
     ) as HTMLButtonElement;
     fireEvent.click(markServedBtn);
 
     await waitFor(() => expect(markServedBtn.disabled).toBe(true));
-    expect(patchSpy).toHaveBeenCalledWith("/kitchen/orders/ord-3/status", {
-      kitchenStatus: "SERVED",
-    });
+    expect(patchSpy).toHaveBeenCalledTimes(1);
+    expect(patchSpy.mock.calls[0]?.[0]).toBe("/kitchen/orders/ord-3/items/k-1/status");
+    expect(patchSpy.mock.calls[0]?.[1]).toEqual({ kitchenStatus: "SERVED" });
 
     readyTickets = [];
     tables = tables.map((t) =>
@@ -616,9 +627,11 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
         kitchenStatus: "SERVED",
         createdAt: TIMESTAMP,
         tableCode: "T03",
-        items: [{ id: "k-1", name: "Butter Chicken", quantity: 1 }],
+        items: [{ id: "k-1", name: "Butter Chicken", quantity: 1, kitchenStatus: "SERVED" }],
       },
     });
+
+    fireEvent.click(screen.getByTestId("waiter-tab-tables"));
 
     await waitFor(() => {
       expect(screen.getByTestId("waiter-table-card-T03").textContent).toContain(
@@ -755,44 +768,52 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
 
   it("renders Customer Calls tab & enables Receive Payment ONLY after SERVED (settling via POST /orders/{id}/payments)", async () => {
     let tables = makeLiveTables();
+    const servedOrder = {
+      id: "ord-4",
+      orderNumber: "ORD-2004",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "POS",
+      tableCode: "T04",
+      kitchenStatus: "SERVED",
+      subtotal: 90,
+      discountTotal: 0,
+      taxTotal: 4.5,
+      grandTotal: 94.5,
+      createdBy: "u-waiter",
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      items: [
+        {
+          id: "line-4",
+          menuItemId: "MENU-3",
+          name: "Fresh Lime Soda",
+          price: 90,
+          quantity: 1,
+          discount: 0,
+          cgst: 2.25,
+          sgst: 2.25,
+          vat: 0,
+          lineTotal: 94.5,
+        },
+      ],
+    };
 
     vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
       if (url === "/tables/live") return { data: tables };
       if (url === "/kitchen/orders") return { data: [] };
-      if (url === "/orders/ord-4") {
+      if (url === "/orders") {
         return {
           data: {
-            id: "ord-4",
-            orderNumber: "ORD-2004",
-            status: "OPEN",
-            paymentStatus: "UNPAID",
-            orderSource: "POS",
-            tableCode: "T04",
-            kitchenStatus: "SERVED",
-            subtotal: 90,
-            discountTotal: 0,
-            taxTotal: 4.5,
-            grandTotal: 94.5,
-            createdBy: "u-waiter",
-            createdAt: TIMESTAMP,
-            updatedAt: TIMESTAMP,
-            items: [
-              {
-                id: "line-4",
-                menuItemId: "MENU-3",
-                name: "Fresh Lime Soda",
-                price: 90,
-                quantity: 1,
-                discount: 0,
-                cgst: 2.25,
-                sgst: 2.25,
-                vat: 0,
-                lineTotal: 94.5,
-              },
-            ],
+            content: [servedOrder],
+            totalPages: 1,
+            totalElements: 1,
+            number: 0,
+            size: 100,
           },
         };
       }
+      if (url === "/orders/ord-4") return { data: servedOrder };
       throw new Error(`Unexpected GET ${url}`);
     });
 

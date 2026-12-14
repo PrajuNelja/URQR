@@ -205,11 +205,12 @@ test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () =
       const markServedBtn = page
         .locator('[data-testid^="waiter-ready-ticket-"], [data-testid^="waiter-ready-card-"], article, li')
         .filter({ hasText: orderNumber })
-        .getByTestId('waiter-mark-served-btn')
+        .locator('[data-testid^="waiter-ready-serve-item-"]')
         .first();
       await expect(markServedBtn).toBeVisible({ timeout: 10000 });
       await markServedBtn.click();
 
+      await page.getByTestId('waiter-tab-tables').click();
       await expect(tableCard).toContainText(/Bill Due/i, { timeout: 15000 });
       await expect(ticketCard.getByRole('button', { name: /Mark Ready|Ready/i })).toHaveCount(0, {
         timeout: 10000,

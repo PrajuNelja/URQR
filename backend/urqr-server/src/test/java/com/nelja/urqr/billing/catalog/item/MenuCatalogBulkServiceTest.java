@@ -84,7 +84,7 @@ class MenuCatalogBulkServiceTest {
         for (int item = 1; item <= 105; item++) {
             csv.append("Food,Dish Name ").append(item).append(",12.50,2.50,2.50,true,HOT_KITCHEN\r\n");
         }
-        ArgumentCaptor<Iterable<MenuItem>> savedItems = ArgumentCaptor.forClass(Iterable.class);
+        ArgumentCaptor<Iterable<MenuItem>> savedItems = ArgumentCaptor.captor();
 
         MenuCatalogBulkService.ImportResponse result = service.importCsv("HOTEL1", "MANAGER1", csv.toString());
 

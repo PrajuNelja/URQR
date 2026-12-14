@@ -32,6 +32,7 @@ class PublicRateLimitFilterTest {
     private Map<String, AtomicInteger> counters;
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
         redis = mock(StringRedisTemplate.class);
         counters = new ConcurrentHashMap<>();
@@ -128,6 +129,7 @@ class PublicRateLimitFilterTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void failsOpenOnRedisOutageWhenConfiguredForDevelopment() throws Exception {
         when(redis.execute(any(DefaultRedisScript.class), anyList(), any()))
                 .thenThrow(new DataRetrievalFailureException("simulated Redis outage"));
@@ -141,6 +143,7 @@ class PublicRateLimitFilterTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void failsClosedOnRedisOutageWhenConfiguredForProduction() throws Exception {
         when(redis.execute(any(DefaultRedisScript.class), anyList(), any()))
                 .thenThrow(new DataRetrievalFailureException("simulated Redis outage"));

@@ -1,15 +1,27 @@
 ﻿param(
     [string]$BackendBaseUrl = "http://127.0.0.1:8080",
+    [switch]$IncludeLiveNeljaTech,
     [int]$MaxAttempts = 5,
     [int]$RetryDelaySeconds = 3
 )
 
 $ErrorActionPreference = "Stop"
 
+$liveNeljaTechUrls = @(
+    "https://order.neljatech.in/actuator/health/liveness",
+    "https://order.neljatech.in/actuator/health/readiness",
+    "https://pos.neljatech.in/actuator/health/liveness",
+    "https://pos.neljatech.in/actuator/health/readiness"
+)
+
 $probes = @(
     "$BackendBaseUrl/actuator/health/liveness",
     "$BackendBaseUrl/actuator/health/readiness"
 )
+
+if ($IncludeLiveNeljaTech) {
+  $probes = $probes + $liveNeljaTechUrls
+}
 
 Write-Host "`n========== URQR BACKEND PREFLIGHT ==========" -ForegroundColor Cyan
 

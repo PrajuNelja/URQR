@@ -340,6 +340,7 @@ public class PosOrderService {
         Payment payment;
         try {
             payment = payments.save(new Payment(ids.nextPaymentId(hotelId, method), hotelId, orderId, method, amount, normalizedRef));
+            payments.flush();
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
             throw conflict("Payment reference number already recorded");
         }
@@ -521,6 +522,7 @@ public class PosOrderService {
             try {
                 saved = payments.save(new Payment(ids.nextPaymentId(hotelId, input.method()), hotelId, order.getId(),
                         input.method(), input.amount(), normalizedRef));
+                payments.flush();
             } catch (org.springframework.dao.DataIntegrityViolationException ex) {
                 throw conflict("Payment reference number already recorded");
             }

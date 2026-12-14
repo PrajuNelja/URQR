@@ -43,6 +43,11 @@ export interface KitchenBoardPageProps {
     ticketId: string,
     nextStatus: KitchenStatus,
   ) => Promise<KitchenDisplayTicket | void>;
+  onUpdateItemStatus?: (
+    ticketId: string,
+    itemId: string,
+    nextStatus: KitchenStatus,
+  ) => Promise<KitchenDisplayTicket | void>;
   onReconnectSync?: () => void;
   enableRealtime?: boolean;
   enableApi?: boolean;
@@ -63,6 +68,7 @@ export function KitchenBoardPage({
   errorMessage: externalErrorMessage = null,
   onFetchOrders,
   onUpdateStatus,
+  onUpdateItemStatus,
   onReconnectSync,
   enableRealtime = true,
   enableApi,
@@ -109,6 +115,7 @@ export function KitchenBoardPage({
     enableApi,
     onFetchOrders,
     onUpdateStatus,
+    onUpdateItemStatus,
   });
 
   const handleReconnect = useCallback(() => {
