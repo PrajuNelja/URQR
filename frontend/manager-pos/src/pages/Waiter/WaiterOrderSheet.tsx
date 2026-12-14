@@ -1158,7 +1158,7 @@ export function WaiterOrderSheet({
         </div>
 
         {/* Fixed Drawer Footer */}
-        <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-[16px] sm:px-5 py-3.5 space-y-2">
+        <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-[16px] sm:px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2">
           {submitError && (
             <p
               role="alert"
