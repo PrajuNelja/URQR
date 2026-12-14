@@ -224,7 +224,7 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     });
   });
 
-  it("retains already-ordered items in CartPage & combines rounds on OrderTrackingPage without prices inside CTA buttons", async () => {
+  it("keeps the cart focused on new items and combines rounds on OrderTrackingPage without prices inside CTA buttons", async () => {
     useSessionStore.getState().setTableSession({
       hotelCode: "GRANDHORIZON",
       tableCode: "T04",
@@ -258,10 +258,8 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
 
     renderAt(["/cart"]);
 
-    await waitFor(() => {
-      expect(screen.getByTestId("active-table-orders-card")).toBeInTheDocument();
-    });
-    expect(screen.getByText("Ghee Roast Masala Dosa")).toBeInTheDocument();
+    expect(screen.queryByTestId("active-table-orders-card")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ghee Roast Masala Dosa")).not.toBeInTheDocument();
     expect(screen.getByText("Crispy Paneer 65")).toBeInTheDocument();
 
     const placeOrderBtn = await screen.findByRole("button", {

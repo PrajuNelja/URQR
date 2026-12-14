@@ -13,6 +13,7 @@ const STATUS_BADGE_MAP: Record<string, string> = {
   PREPARING: "bg-[var(--urqr-success-bg)] text-[var(--urqr-on-success-container)]",
   READY: "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]",
   SERVED: "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]",
+  CANCELLED: "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]",
 };
 
 /**
@@ -79,39 +80,42 @@ export function StitchActiveOrdersCard({
 
       <ul className="flex flex-col gap-1.5 border-t border-dashed border-[var(--urqr-border)] pt-2">
         {entries.flatMap((entry) =>
-          entry.order.items.map((item, idx) => (
-            <li
-              key={`${entry.order.orderId}-${item.id ?? item.menuItemId}-${idx}`}
-              className="flex items-center justify-between gap-2 text-[12px]"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                <Utensils
-                  className="h-3 w-3 shrink-0 text-[var(--urqr-primary)]"
-                  aria-hidden="true"
-                />
-                <span className="inline-flex h-4 min-w-[20px] shrink-0 items-center justify-center rounded bg-[var(--urqr-surface-alt)] px-1 font-[var(--urqr-font-mono)] text-[10px] font-bold tabular-nums text-[var(--urqr-text)]">
-                  {item.quantity}×
-                </span>
-                <span className="truncate font-medium text-[var(--urqr-text)]">
-                  {item.name}
-                </span>
-              </div>
+          entry.order.items.map((item, idx) => {
+            const itemStatus = item.kitchenStatus ?? entry.order.kitchenStatus;
+            return (
+              <li
+                key={`${entry.order.orderId}-${item.id ?? item.menuItemId}-${idx}`}
+                className="flex items-center justify-between gap-2 text-[12px]"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <Utensils
+                    className="h-3 w-3 shrink-0 text-[var(--urqr-primary)]"
+                    aria-hidden="true"
+                  />
+                  <span className="inline-flex h-4 min-w-[20px] shrink-0 items-center justify-center rounded bg-[var(--urqr-surface-alt)] px-1 font-[var(--urqr-font-mono)] text-[10px] font-bold tabular-nums text-[var(--urqr-text)]">
+                    {item.quantity}×
+                  </span>
+                  <span className="truncate font-medium text-[var(--urqr-text)]">
+                    {item.name}
+                  </span>
+                </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                    STATUS_BADGE_MAP[entry.order.kitchenStatus] ??
-                    "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-muted)]"
-                  }`}
-                >
-                  {entry.order.kitchenStatus}
-                </span>
-                <span className="font-[var(--urqr-font-mono)] text-[11px] font-semibold tabular-nums text-[var(--urqr-text)]">
-                  {formatINR(getOrderLineBasePaise(item))}
-                </span>
-              </div>
-            </li>
-          )),
+                <div className="grid w-[9.125rem] shrink-0 grid-cols-[4.5rem_4.25rem] items-center gap-1.5">
+                  <span
+                    className={`inline-flex w-[4.5rem] shrink-0 justify-center whitespace-nowrap rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none ${
+                      STATUS_BADGE_MAP[itemStatus] ??
+                      "bg-[var(--urqr-surface-high)] text-[var(--urqr-text-muted)]"
+                    }`}
+                  >
+                    {itemStatus}
+                  </span>
+                  <span className="w-full text-right font-[var(--urqr-font-mono)] text-[11px] font-semibold tabular-nums text-[var(--urqr-text)]">
+                    {formatINR(getOrderLineBasePaise(item))}
+                  </span>
+                </div>
+              </li>
+            );
+          }),
         )}
       </ul>
 
