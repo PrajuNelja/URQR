@@ -36,6 +36,11 @@ public class HotelService {
     }
 
     @Transactional(readOnly = true)
+    public String getChairCode(String hotelId) {
+        return activeHotel(hotelId).getChairCode();
+    }
+
+    @Transactional(readOnly = true)
     public HotelSettings getSettings(String hotelId) {
         Hotel hotel = activeHotel(hotelId);
         Map<String, Object> details = hotel.getReceiptDetails();
@@ -92,6 +97,32 @@ public class HotelService {
         validateReceiptDetails(receiptDetails);
         try{hotel.update(name,currency,timezone,cutoff,receiptDetails);}catch(RuntimeException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid hotel configuration");}
         return HotelResponse.from(hotels.save(hotel), defaultUpiId);
+    }
+
+    @Transactional
+    public String setChairCodeOnce(String hotelId, String requestedCode) {
+        Hotel hotel = activeHotel(hotelId);
+        String code = requestedCode == null ? "" : requestedCode.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!code.matches("[A-Z]{3}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chair code must be exactly three letters");
+        }
+        if (hotel.getChairCode() != null) {
+            if (hotel.getChairCode().equals(code)) return code;
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Hotel chair code cannot be changed after it is set");
+        }
+        if (hotels.existsByChairCode(code)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chair code is already used by another hotel");
+        }
+        try {
+            hotel.setChairCodeOnce(code);
+            hotels.saveAndFlush(hotel);
+            return code;
+        } catch (org.springframework.dao.DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chair code is already used by another hotel", exception);
+        }
     }
 
     private static void validateReceiptDetails(Map<String, Object> receiptDetails) {

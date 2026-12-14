@@ -68,9 +68,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/kitchen/**")
                         .hasAnyRole("MANAGER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables")
-                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
+                        .hasAnyRole("MANAGER", "CASHIER")
                         .requestMatchers("/api/v1/tables/**")
-                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
+                        .hasAnyRole("MANAGER", "CASHIER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders")
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/payments")
@@ -91,12 +91,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
                         .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
-                                "/api/v1/public/orders/*")
+                                "/api/v1/public/c/*/menu", "/api/v1/public/orders/*")
                         .permitAll()
                         .requestMatchers("/actuator/prometheus")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
                                 "/api/v1/public/h/*/t/*/service-requests",
+                                "/api/v1/public/c/*/orders",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()

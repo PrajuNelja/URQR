@@ -1,0 +1,238 @@
+package com.nelja.urqr.billing.table;
+
+import com.nelja.urqr.auth.access.role.Role;
+import com.nelja.urqr.auth.access.role.RoleRepository;
+import com.nelja.urqr.auth.access.user.StaffUser;
+import com.nelja.urqr.auth.access.user.StaffUserRepository;
+import com.nelja.urqr.auth.hotel.Hotel;
+import com.nelja.urqr.auth.hotel.HotelRepository;
+import com.nelja.urqr.auth.security.HotelRlsContext;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
+
+@Service
+public class ChairService {
+    private static final int MAX_BULK_SIZE = 500;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final DiningChairRepository chairs;
+    private final DiningTableRepository tables;
+    private final HotelRepository hotels;
+    private final StaffUserRepository users;
+    private final RoleRepository roles;
+    private final HotelRlsContext rls;
+
+    public ChairService(DiningChairRepository chairs, DiningTableRepository tables, HotelRepository hotels,
+            StaffUserRepository users, RoleRepository roles, HotelRlsContext rls) {
+        this.chairs = chairs;
+        this.tables = tables;
+        this.hotels = hotels;
+        this.users = users;
+        this.roles = roles;
+        this.rls = rls;
+    }
+
+    @Transactional
+    public List<ChairResponse> createBulk(String hotelId, String tableId, BulkCreateRequest request) {
+        rls.bindHotel(hotelId);
+        if (request == null || request.section() == null || !request.section().trim().matches("[A-Za-z]")) {
+            throw bad("Section must be one letter A-Z");
+        }
+        String section = request.section().trim().toUpperCase(Locale.ROOT);
+        if (request.firstNumber() < 1 || request.lastNumber() < request.firstNumber()
+                || request.lastNumber() > 99_999
+                || (long) request.lastNumber() - request.firstNumber() + 1 > MAX_BULK_SIZE) {
+            throw bad("Chair range must be ascending, within 1..99999, and at most 500 chairs");
+        }
+        Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE")
+                .orElseThrow(() -> missing("Hotel not found"));
+        if (hotel.getChairCode() == null) {
+            throw conflict("Set the hotel's three-letter chair code before creating chairs");
+        }
+        DiningTable table = tables.findByIdAndHotelId(tableId, hotelId)
+                .filter(DiningTable::isActive)
+                .orElseThrow(() -> missing("Active dining table not found"));
+
+        List<DiningChair> created = new ArrayList<>();
+        java.util.Map<String, String> qrSecrets = new java.util.HashMap<>();
+        for (int number = request.firstNumber(); number <= request.lastNumber(); number++) {
+            String chairCode = hotel.getChairCode() + section + number;
+            if (chairs.existsByHotelIdAndChairCode(hotelId, chairCode)) {
+                throw conflict("Chair code already exists: " + chairCode);
+            }
+            String secret = newSecret();
+            qrSecrets.put(chairCode, secret);
+            created.add(new DiningChair(UUID.randomUUID().toString(), hotelId, tableId, chairCode,
+                    section, number, hashSecret(secret)));
+        }
+        try {
+            return chairs.saveAllAndFlush(created).stream()
+                    .map(chair -> response(chair, table, qrUrl(chair, qrSecrets.get(chair.getChairCode())))).toList();
+        } catch (DataIntegrityViolationException exception) {
+            throw conflict("One or more chair codes already exist");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChairResponse> list(String hotelId) {
+        rls.bindHotel(hotelId);
+        return chairs.findAllByHotelIdOrderByChairCodeAsc(hotelId).stream()
+                .map(chair -> response(chair, table(chair, hotelId), null)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChairResponse> assignedTo(String hotelId, String waiterId) {
+        rls.bindHotel(hotelId);
+        return chairs.findAllByHotelIdAndAssignedWaiterIdAndActiveTrueOrderByChairCodeAsc(hotelId, waiterId).stream()
+                .map(chair -> response(chair, table(chair, hotelId), null)).toList();
+    }
+
+    @Transactional
+    public ChairResponse rotateQr(String hotelId, String chairCode) {
+        rls.bindHotel(hotelId);
+        DiningChair chair = chair(hotelId, chairCode);
+        String secret = newSecret();
+        chair.rotateQrTokenHash(hashSecret(secret));
+        try {
+            chairs.saveAndFlush(chair);
+        } catch (DataIntegrityViolationException exception) {
+            throw conflict("Could not regenerate chair QR token");
+        }
+        return response(chair, table(chair, hotelId), qrUrl(chair, secret));
+    }
+
+    @Transactional
+    public ChairResponse assign(String hotelId, String chairCode, String waiterId) {
+        rls.bindHotel(hotelId);
+        DiningChair chair = chair(hotelId, chairCode);
+        if (!chair.isActive()) throw conflict("An inactive chair cannot be assigned");
+        if (waiterId != null) validateWaiter(hotelId, waiterId);
+        chair.assignTo(waiterId);
+        return response(chairs.save(chair), table(chair, hotelId), null);
+    }
+
+    @Transactional
+    public List<ChairResponse> assignRange(String hotelId, RangeAssignmentRequest request) {
+        rls.bindHotel(hotelId);
+        List<String> codes = expandRange(request.fromChairCode(), request.toChairCode());
+        List<DiningChair> rows = chairs.findAllByHotelIdAndChairCodeInOrderByChairCodeAsc(hotelId, codes);
+        if (rows.size() != codes.size() || rows.stream().anyMatch(chair -> !chair.isActive())) {
+            throw missing("The chair range contains a missing or inactive chair");
+        }
+        if (request.waiterId() != null) validateWaiter(hotelId, request.waiterId());
+        rows.forEach(chair -> chair.assignTo(request.waiterId()));
+        return chairs.saveAllAndFlush(rows).stream()
+                .map(chair -> response(chair, table(chair, hotelId), null)).toList();
+    }
+
+    @Transactional
+    public ChairResponse setActive(String hotelId, String chairCode, boolean active) {
+        rls.bindHotel(hotelId);
+        DiningChair chair = chair(hotelId, chairCode);
+        chair.setActive(active);
+        if (!active) chair.assignTo(null);
+        return response(chairs.save(chair), table(chair, hotelId), null);
+    }
+
+    private void validateWaiter(String hotelId, String waiterId) {
+        StaffUser waiter = users.findByIdAndHotelId(waiterId, hotelId)
+                .filter(StaffUser::isActive)
+                .orElseThrow(() -> missing("Active waiter not found"));
+        Role role = roles.findByIdAndHotelId(waiter.getRoleId(), hotelId)
+                .orElseThrow(() -> conflict("Waiter role is not configured"));
+        if (!"WAITER".equals(role.getName())) throw bad("Chairs can only be assigned to WAITER users");
+    }
+
+    private DiningChair chair(String hotelId, String chairCode) {
+        if (chairCode == null || !chairCode.trim().toUpperCase(Locale.ROOT).matches("[A-Z]{4}[1-9][0-9]{0,4}")) {
+            throw missing("Chair not found");
+        }
+        return chairs.findByHotelIdAndChairCode(hotelId, chairCode.trim().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> missing("Chair not found"));
+    }
+
+    private DiningTable table(DiningChair chair, String hotelId) {
+        return tables.findByIdAndHotelId(chair.getDiningTableId(), hotelId)
+                .orElseThrow(() -> missing("Chair table not found"));
+    }
+
+    private static List<String> expandRange(String from, String to) {
+        ParsedCode start = parseCode(from);
+        ParsedCode end = parseCode(to);
+        if (!start.prefix().equals(end.prefix()) || end.number() < start.number()
+                || (long) end.number() - start.number() + 1 > MAX_BULK_SIZE) {
+            throw bad("Assignment range must use one hotel section and contain at most 500 chairs");
+        }
+        List<String> codes = new ArrayList<>();
+        for (int number = start.number(); number <= end.number(); number++) {
+            codes.add(start.prefix() + number);
+        }
+        return codes;
+    }
+
+    private static ParsedCode parseCode(String value) {
+        if (value == null) throw bad("Both range chair codes are required");
+        String code = value.trim().toUpperCase(Locale.ROOT);
+        if (!code.matches("[A-Z]{4}[1-9][0-9]{0,4}")) throw bad("Chair code has an invalid format");
+        int numberStart = 4;
+        return new ParsedCode(code.substring(0, numberStart), Integer.parseInt(code.substring(numberStart)));
+    }
+
+    private static ChairResponse response(DiningChair chair, DiningTable table, String qrUrl) {
+        return new ChairResponse(chair.getId(), chair.getChairCode(), chair.getDiningTableId(), table.getTableCode(),
+                table.getLabel(), chair.isActive(), chair.getAssignedWaiterId(), qrUrl,
+                chair.getCreatedAt(), chair.getUpdatedAt());
+    }
+
+    private static String qrUrl(DiningChair chair, String secret) {
+        return UriComponentsBuilder.fromPath("/order").pathSegment(chair.getChairCode())
+                .queryParam("t", secret).build().encode(StandardCharsets.UTF_8).toUriString();
+    }
+
+    private static String newSecret() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static String hashSecret(String secret) {
+        try {
+            return java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(secret.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    }
+
+    private static ResponseStatusException bad(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    private static ResponseStatusException conflict(String message) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    }
+
+    private static ResponseStatusException missing(String message) {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
+    }
+
+    private record ParsedCode(String prefix, int number) { }
+    public record BulkCreateRequest(String section, int firstNumber, int lastNumber) { }
+    public record RangeAssignmentRequest(String fromChairCode, String toChairCode, String waiterId) { }
+    public record ChairResponse(String id, String chairCode, String tableId, String tableCode, String tableLabel,
+            boolean active, String assignedWaiterId, String qrUrl, Instant createdAt, Instant updatedAt) { }
+}

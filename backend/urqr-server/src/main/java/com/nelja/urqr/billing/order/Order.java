@@ -63,6 +63,8 @@ public class Order {
     private String orderSource = "POS";
     @Column(name = "table_id", length = 96)
     private String tableId;
+    @Column(name = "chair_id", length = 96)
+    private String chairId;
     @Column(name = "customer_name", length = 120)
     private String customerName;
     @Column(name = "customer_phone", length = 32)
@@ -71,10 +73,16 @@ public class Order {
     private String kitchenStatus = "QUEUED";
     @Transient
     private String tableCode;
+    @Transient
+    private String chairCode;
     @Column(name = "cancel_reason", length = 500)
     private String cancelReason;
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
+    @Column(name = "cancelled_by", length = 96)
+    private String cancelledBy;
+    @Column(name = "cancelled_from_status", length = 20)
+    private String cancelledFromStatus;
     @Column(name = "refund_confirmed_by", length = 96)
     private String refundConfirmedBy;
     @Column(name = "refund_confirmed_at")
@@ -111,11 +119,15 @@ public class Order {
     public String getOrderSource() { return orderSource; }
     public String getTableId() { return tableId; }
     public String getTableCode() { return tableCode; }
+    public String getChairId() { return chairId; }
+    public String getChairCode() { return chairCode; }
     public String getCustomerName() { return customerName; }
     public String getCustomerPhone() { return customerPhone; }
     public String getKitchenStatus() { return kitchenStatus; }
     public String getCancelReason() { return cancelReason; }
     public Instant getCancelledAt() { return cancelledAt; }
+    public String getCancelledBy() { return cancelledBy; }
+    public String getCancelledFromStatus() { return cancelledFromStatus; }
     public String getRefundConfirmedBy() { return refundConfirmedBy; }
     public Instant getRefundConfirmedAt() { return refundConfirmedAt; }
     public Instant getCreatedAt() { return createdAt; }
@@ -139,6 +151,17 @@ public class Order {
     void setDiningTable(String tableId, String tableCode) {
         this.tableId = tableId;
         this.tableCode = tableCode;
+    }
+
+    void setDiningChair(String chairId, String chairCode, String tableId, String tableCode) {
+        this.chairId = chairId;
+        this.chairCode = chairCode;
+        setDiningTable(tableId, tableCode);
+    }
+
+    public void recordCancellation(String userId, String previousStatus) {
+        cancelledBy = userId;
+        cancelledFromStatus = previousStatus;
     }
 
     void setOrderSource(String orderSource) { this.orderSource = orderSource; }

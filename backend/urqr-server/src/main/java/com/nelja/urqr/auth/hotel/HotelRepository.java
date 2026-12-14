@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface HotelRepository extends JpaRepository<Hotel, String> {
     Optional<Hotel> findByIdAndStatus(String hotelId, String status);
+    Optional<Hotel> findByChairCodeAndStatus(String chairCode, String status);
+    boolean existsByChairCode(String chairCode);
 
     @Query(value = """
             select h from Hotel h

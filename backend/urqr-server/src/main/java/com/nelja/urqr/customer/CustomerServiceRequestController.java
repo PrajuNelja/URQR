@@ -1,6 +1,7 @@
 package com.nelja.urqr.customer;
 
 import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.auth.security.TableOrderingFeature;
 import com.nelja.urqr.customer.CustomerServiceRequestService.CreateServiceRequest;
 import com.nelja.urqr.customer.CustomerServiceRequestService.ServiceRequestResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,10 +27,18 @@ public class CustomerServiceRequestController {
 
     private final CustomerServiceRequestService requests;
     private final CurrentHotel currentHotel;
+    private final TableOrderingFeature tableOrdering;
 
-    public CustomerServiceRequestController(CustomerServiceRequestService requests, CurrentHotel currentHotel) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public CustomerServiceRequestController(CustomerServiceRequestService requests, CurrentHotel currentHotel,
+            TableOrderingFeature tableOrdering) {
         this.requests = requests;
         this.currentHotel = currentHotel;
+        this.tableOrdering = tableOrdering;
+    }
+
+    public CustomerServiceRequestController(CustomerServiceRequestService requests, CurrentHotel currentHotel) {
+        this(requests, currentHotel, new TableOrderingFeature(true));
     }
 
     @PostMapping("/public/h/{hotelCode}/t/{tableCode}/service-requests")
@@ -38,6 +47,7 @@ public class CustomerServiceRequestController {
     public ServiceRequestResponse create(@PathVariable String hotelCode, @PathVariable String tableCode,
             @RequestParam(name = "qr_token", required = false) String qrToken,
             @Valid @RequestBody CreateServiceRequest request) {
+        tableOrdering.requireEnabled();
         return requests.create(hotelCode, tableCode, qrToken, request);
     }
 

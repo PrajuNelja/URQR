@@ -35,6 +35,10 @@ public class KitchenController {
             @RequestParam(value = "station", required = false) String station,
             @RequestParam(value = "page", required = false) Integer page,
             @RequestParam(value = "size", required = false) Integer size) {
+        String role = currentHotel.role(jwt);
+        if ("WAITER".equalsIgnoreCase(role) || "ROLE_WAITER".equalsIgnoreCase(role)) {
+            return kitchen.listForWaiter(currentHotel.hotelId(jwt), currentHotel.userId(jwt), station, page, size);
+        }
         if (page == null && size == null) {
             return kitchen.list(currentHotel.hotelId(jwt), station);
         }

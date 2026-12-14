@@ -28,7 +28,7 @@ public class KitchenService {
     private static final String TICKET_SELECT = """
             SELECT o.id, o.id AS order_id, 1 AS round_number,
                    o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
-                   o.order_source, o.customer_name, t.table_code, t.label AS table_label,
+                   o.order_source, o.customer_name, t.table_code, t.label AS table_label, c.chair_code,
                    NULL::text AS notes, i.id AS item_id, i.name_snapshot,
                    (i.quantity - COALESCE(addon_items.quantity, 0)) AS quantity,
                    i.customer_note, i.addons::text AS addons, m.kitchen_station,
@@ -48,6 +48,7 @@ public class KitchenService {
               ) addon_items ON TRUE
               LEFT JOIN menu_item m ON m.hotel_id = i.hotel_id AND m.id = i.menu_item_id
               LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
+              LEFT JOIN dining_chair c ON c.hotel_id = o.hotel_id AND c.id = o.chair_id
              WHERE o.hotel_id = ? AND o.status <> 'CANCELLED'
                AND (i.id IS NULL OR (i.kitchen_status <> 'CANCELLED'
                     AND i.quantity > COALESCE(addon_items.quantity, 0)))
@@ -87,6 +88,27 @@ public class KitchenService {
         return pagedTickets(hotelId, station, page, size);
     }
 
+    @Transactional(readOnly = true)
+    public List<KitchenOrderTicketDto> listForWaiter(String hotelId, String waiterId,
+            String requestedStation, Integer page, Integer size) {
+        String station = normalizeStation(requestedStation);
+        List<String> assignedCodes = jdbc.queryForList("""
+                SELECT chair_code FROM dining_chair
+                 WHERE hotel_id = ? AND assigned_waiter_id = ? AND active = TRUE
+                """, String.class, hotelId, waiterId);
+        List<KitchenOrderTicketDto> all = tickets(hotelId, station).stream()
+                .filter(ticket -> ticket.chairCode() != null && assignedCodes.contains(ticket.chairCode())).toList();
+        if (page == null && size == null) return all;
+        int pageNumber = page == null ? 0 : page;
+        int pageSize = size == null ? 200 : size;
+        if (pageNumber < 0 || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid kitchen page or page size");
+        }
+        long start = (long) pageNumber * pageSize;
+        if (start >= all.size()) return List.of();
+        return List.copyOf(all.subList((int) start, Math.min((int) start + pageSize, all.size())));
+    }
+
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String ticketId,
@@ -98,6 +120,10 @@ public class KitchenService {
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String ticketId,
             KitchenStatus targetStatus, String callerRole) {
+        if (isWaiter(callerRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Waiters must advance one assigned order item at a time");
+        }
         List<String> addonOrderIds = jdbc.queryForList("""
                 SELECT order_id FROM kitchen_addon_ticket WHERE id = ? AND hotel_id = ?
                 """, String.class, ticketId, hotelId);
@@ -106,6 +132,7 @@ public class KitchenService {
             if (parentOrder == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found");
             }
+            assertWaiterAssigned(hotelId, userId, callerRole, parentOrder.id());
             List<LockedAddonTicket> addonRows = jdbc.query("""
                     SELECT ticket.id, ticket.order_id, order_row.order_number,
                            order_row.status AS order_status, ticket.kitchen_status, order_row.order_source
@@ -125,6 +152,7 @@ public class KitchenService {
 
         LockedOrder order = lockOrder(hotelId, ticketId);
         if (order == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found");
+        assertWaiterAssigned(hotelId, userId, callerRole, order.id());
         if ("CANCELLED".equals(order.orderStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A cancelled order cannot be moved through the kitchen workflow");
@@ -196,6 +224,7 @@ public class KitchenService {
         if (parentOrder == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found");
         }
+        assertWaiterAssigned(hotelId, userId, callerRole, parentOrderId);
         if ("CANCELLED".equals(parentOrder.orderStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "An item from a cancelled order cannot be moved through the kitchen workflow");
@@ -257,7 +286,14 @@ public class KitchenService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Kitchen item status must advance one step from " + current);
         }
-        authorizeTransition(callerRole, current, targetStatus);
+        if (isWaiter(callerRole)) {
+            if (current != KitchenStatus.READY || targetStatus != KitchenStatus.SERVED) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Waiters may only mark an assigned READY item as SERVED");
+            }
+        } else {
+            authorizeTransition(callerRole, current, targetStatus);
+        }
 
         Instant changedAt = Instant.now();
         if (item.addonTicket()) {
@@ -361,6 +397,21 @@ public class KitchenService {
         return "WAITER".equals(normalized) || "ROLE_WAITER".equals(normalized);
     }
 
+    private void assertWaiterAssigned(String hotelId, String userId, String callerRole, String orderId) {
+        if (!isWaiter(callerRole)) return;
+        List<String> assignments = jdbc.query("""
+                SELECT chair.assigned_waiter_id
+                  FROM pos_order o
+                  JOIN dining_chair chair ON chair.hotel_id = o.hotel_id AND chair.id = o.chair_id
+                 WHERE o.hotel_id = ? AND o.id = ? AND chair.active = TRUE
+                 FOR SHARE OF chair
+                """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), hotelId, orderId);
+        if (assignments.isEmpty() || !userId.equals(assignments.getFirst())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Order chair is not assigned to this waiter");
+        }
+    }
+
     private static boolean isCook(String role) {
         if (role == null) return false;
         String normalized = role.trim().toUpperCase(java.util.Locale.ROOT);
@@ -373,11 +424,8 @@ public class KitchenService {
                     "A caller role is required to update kitchen order status");
         }
         if (isWaiter(callerRole)) {
-            if (current != KitchenStatus.READY || target != KitchenStatus.SERVED) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Waiters may only move kitchen orders from READY to SERVED");
-            }
-            return;
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Waiters must advance items individually from READY to SERVED");
         }
         if (isCook(callerRole)) {
             if ((current == KitchenStatus.QUEUED && target == KitchenStatus.PREPARING)
@@ -426,7 +474,7 @@ public class KitchenService {
                 SELECT ticket.id, ticket.order_id, ticket.round_number,
                        order_row.order_number, ticket.kitchen_status, ticket.created_at,
                        ticket.kitchen_updated_at, order_row.order_source, order_row.customer_name,
-                       dining_table.table_code, dining_table.label AS table_label,
+                       dining_table.table_code, dining_table.label AS table_label, dining_chair.chair_code,
                        'Additional items'::text AS notes, ticket_item.id AS item_id,
                        ticket_item.name_snapshot, ticket_item.quantity,
                        ticket_item.customer_note, ticket_item.addons::text AS addons,
@@ -442,6 +490,8 @@ public class KitchenService {
                     ON menu.hotel_id = ticket_item.hotel_id AND menu.id = ticket_item.menu_item_id
                   LEFT JOIN dining_table
                     ON dining_table.hotel_id = order_row.hotel_id AND dining_table.id = order_row.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = order_row.hotel_id AND dining_chair.id = order_row.chair_id
                  WHERE ticket.hotel_id = ?
                    AND order_row.status <> 'CANCELLED'
                    AND (ticket_item.id IS NULL OR ticket_item.kitchen_status <> 'CANCELLED')
@@ -489,7 +539,7 @@ public class KitchenService {
                         KitchenStatus.valueOf(rs.getString("kitchen_status")),
                         instant(rs, "created_at"), instant(rs, "kitchen_updated_at"), rs.getString("notes"),
                         rs.getString("order_source"), rs.getString("table_code"),
-                        rs.getString("table_label"), rs.getString("customer_name"));
+                        rs.getString("table_label"), rs.getString("customer_name"), rs.getString("chair_code"));
             }
             String itemName = rs.getString("name_snapshot");
             if (itemName != null) {
@@ -509,13 +559,25 @@ public class KitchenService {
 
     private void enqueueKitchenEvent(String hotelId, String orderId, String eventType, Map<String, ?> payload) {
         try {
+            Map<String, Object> eventPayload = new java.util.LinkedHashMap<>();
+            if (payload != null) payload.forEach(eventPayload::put);
+            if (!eventPayload.containsKey("chairCode")) {
+                List<String> codes = jdbc.query("""
+                        SELECT chair.chair_code
+                          FROM pos_order order_row
+                          JOIN dining_chair chair
+                            ON chair.hotel_id = order_row.hotel_id AND chair.id = order_row.chair_id
+                         WHERE order_row.hotel_id = ? AND order_row.id = ?
+                        """, (rs, rowNum) -> rs.getString(1), hotelId, orderId);
+                if (!codes.isEmpty()) eventPayload.put("chairCode", codes.getFirst());
+            }
             jdbc.update("""
                     INSERT INTO outbox_events
                       (event_id, hotel_id, aggregate_type, aggregate_id, event_type, payload,
                        state, attempts, next_attempt_at, created_at, updated_at)
                     VALUES (?, ?, 'Order', ?, ?, ?::jsonb, 'PENDING', 0,
                             clock_timestamp(), clock_timestamp(), clock_timestamp())
-                    """, UUID.randomUUID(), hotelId, orderId, eventType, objectMapper.writeValueAsString(payload));
+                    """, UUID.randomUUID(), hotelId, orderId, eventType, objectMapper.writeValueAsString(eventPayload));
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Kitchen event could not be serialized", exception);
         }
@@ -662,12 +724,13 @@ public class KitchenService {
         private final String tableCode;
         private final String tableLabel;
         private final String customerName;
+        private final String chairCode;
         private final List<KitchenOrderItemDto> items = new ArrayList<>();
 
         private TicketBuilder(String ticketId, String orderId, int roundNumber, String orderNumber,
                 KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt,
                 String notes, String orderSource, String tableCode,
-                String tableLabel, String customerName) {
+                String tableLabel, String customerName, String chairCode) {
             this.ticketId = ticketId;
             this.orderId = orderId;
             this.roundNumber = roundNumber;
@@ -680,6 +743,7 @@ public class KitchenService {
             this.tableCode = tableCode;
             this.tableLabel = tableLabel;
             this.customerName = customerName;
+            this.chairCode = chairCode;
         }
 
         private List<KitchenOrderItemDto> items() { return items; }
@@ -690,7 +754,7 @@ public class KitchenService {
             return new KitchenOrderTicketDto(ticketId, orderNumber, List.copyOf(items), notes,
                     aggregateTicketItems(items, kitchenStatus),
                     createdAt, kitchenUpdatedAt, orderSource, tableCode, tableLabel, customerName,
-                    orderId, roundNumber);
+                    orderId, roundNumber, chairCode);
         }
     }
 
