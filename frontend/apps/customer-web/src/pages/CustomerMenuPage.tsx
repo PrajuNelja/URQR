@@ -38,7 +38,6 @@ export function CustomerMenuPage({
 
   const items = useCartStore((state) => state.items);
   const addItem = useCartStore((state) => state.addItem);
-  const incrementItem = useCartStore((state) => state.incrementItem);
   const decrementItem = useCartStore((state) => state.decrementItem);
 
   const setTableMetadata = useSessionStore((state) => state.setTableMetadata);
@@ -389,8 +388,6 @@ export function CustomerMenuPage({
                       item={item}
                       qtyInCart={getCartQuantityForMenuItem(item.id)}
                       onOpenDetail={setSelectedItem}
-                      onQuickAdd={(target) => addItem(target)}
-                      onIncrement={(id) => incrementItem(id)}
                       onDecrement={(id) => decrementItem(id)}
                     />
                   ))}
