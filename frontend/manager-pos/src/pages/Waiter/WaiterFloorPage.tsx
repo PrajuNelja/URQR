@@ -296,9 +296,21 @@ export function WaiterFloorPage({
       }
     }
 
-    return Array.from(byOrderId.values()).filter(
-      (ticket) => getReadyKitchenItems(ticket).length > 0,
-    );
+    const readyAt = (ticket: WaiterKitchenTicket) => {
+      const itemTimes = getReadyKitchenItems(ticket)
+        .map((item) => Date.parse(item.kitchenUpdatedAt ?? ""))
+        .filter(Number.isFinite);
+      const ticketTime = Date.parse(ticket.kitchenUpdatedAt ?? ticket.createdAt);
+      return itemTimes.length > 0
+        ? Math.max(...itemTimes)
+        : Number.isFinite(ticketTime)
+          ? ticketTime
+          : 0;
+    };
+
+    return Array.from(byOrderId.values())
+      .filter((ticket) => getReadyKitchenItems(ticket).length > 0)
+      .sort((left, right) => readyAt(right) - readyAt(left));
   }, [liveTables, readyTicketsQuery.data]);
 
   const readyItemCount = useMemo(
@@ -334,9 +346,12 @@ export function WaiterFloorPage({
     (tableCode: string, delta: number) => {
       updateChairConfig(tableCode, (curr) => {
         const chairs = Math.max(2, Math.min(12, curr.chairs + delta));
+        const occupiedChairIndexes = (curr.occupiedChairIndexes ?? [])
+          .filter((index) => index < chairs);
         return {
           chairs,
-          occupiedChairs: Math.min(curr.occupiedChairs, chairs),
+          occupiedChairIndexes,
+          occupiedChairs: occupiedChairIndexes.length,
         };
       });
     },
@@ -347,8 +362,13 @@ export function WaiterFloorPage({
     (tableCode: string, chairIndex: number) => {
       updateChairConfig(tableCode, (curr) => ({
         chairs: curr.chairs,
-        occupiedChairs:
-          chairIndex < curr.occupiedChairs ? chairIndex : chairIndex + 1,
+        occupiedChairIndexes: (curr.occupiedChairIndexes ?? [])
+          .includes(chairIndex)
+          ? (curr.occupiedChairIndexes ?? []).filter((index) => index !== chairIndex)
+          : [...(curr.occupiedChairIndexes ?? []), chairIndex].sort((a, b) => a - b),
+        occupiedChairs: (curr.occupiedChairIndexes ?? []).includes(chairIndex)
+          ? Math.max(0, curr.occupiedChairs - 1)
+          : Math.min(curr.chairs, curr.occupiedChairs + 1),
       }));
     },
     [updateChairConfig],
@@ -359,6 +379,7 @@ export function WaiterFloorPage({
       updateChairConfig(tableCode, (curr) => ({
         chairs: curr.chairs,
         occupiedChairs: 0,
+        occupiedChairIndexes: [],
       }));
     },
     [updateChairConfig],
@@ -1018,7 +1039,8 @@ export function WaiterFloorPage({
                                   <span
                                     key={idx}
                                     className={`h-1.5 flex-1 max-w-[20px] rounded-full transition ${
-                                      idx < occupiedChairs
+                                      (chairMap[table.tableCode]?.occupiedChairIndexes ??
+                                        Array.from({ length: occupiedChairs }, (_, index) => index)).includes(idx)
                                         ? "bg-[#8A5634] dark:bg-[#B07C54]"
                                         : "bg-[#E6DEC8] dark:bg-[#43352A]"
                                     }`}
@@ -1069,7 +1091,8 @@ export function WaiterFloorPage({
                                     <span
                                       key={idx}
                                       className={`h-1.5 flex-1 max-w-[20px] rounded-full transition ${
-                                        seatIndex < occupiedChairs
+                                    (chairMap[table.tableCode]?.occupiedChairIndexes ??
+                                      Array.from({ length: occupiedChairs }, (_, index) => index)).includes(seatIndex)
                                           ? "bg-[#8A5634] dark:bg-[#B07C54]"
                                           : "bg-[#E6DEC8] dark:bg-[#43352A]"
                                       }`}
@@ -1173,7 +1196,21 @@ export function WaiterFloorPage({
                         ticket.createdAt,
                         nowMs,
                       );
-                      const readyItems = getReadyKitchenItems(ticket);
+                      const readyItems = [...getReadyKitchenItems(ticket)].sort(
+                        (left, right) => {
+                          const leftTime = Date.parse(
+                            left.kitchenUpdatedAt ??
+                              ticket.kitchenUpdatedAt ??
+                              ticket.createdAt,
+                          );
+                          const rightTime = Date.parse(
+                            right.kitchenUpdatedAt ??
+                              ticket.kitchenUpdatedAt ??
+                              ticket.createdAt,
+                          );
+                          return rightTime - leftTime;
+                        },
+                      );
 
                       return (
                         <article
@@ -1424,6 +1461,7 @@ export function WaiterFloorPage({
       {/* 3. SLIDE-OVER TABLE DRAWER */}
       <WaiterOrderSheet
         table={selectedTable}
+        liveTables={liveTables}
         chairs={
           selectedTable
             ? resolveTableChairConfig(
@@ -1441,6 +1479,15 @@ export function WaiterFloorPage({
                 chairMap,
               ).occupiedChairs
             : 0
+        }
+        occupiedChairIndexes={
+          selectedTable
+            ? resolveTableChairConfig(
+                selectedTable.tableCode,
+                selectedTable.floorState,
+                chairMap,
+              ).occupiedChairIndexes
+            : []
         }
         activeCall={
           selectedTable ? (callsByTableCode.get(selectedTable.tableCode) ?? null) : null

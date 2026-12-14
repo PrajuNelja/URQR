@@ -158,9 +158,7 @@ export function CartPage() {
         {/* Dedicated Stitch Cart Header */}
         <StitchCartHeader
           subtitle={`${displayTable} · ${itemCountLabel}`}
-          showClear={items.length > 0}
           onBack={handleBackToMenu}
-          onClear={clearCart}
         />
 
         {!isOnline ? (

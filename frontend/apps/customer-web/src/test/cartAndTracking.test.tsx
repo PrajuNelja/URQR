@@ -81,6 +81,7 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     expect(screen.getByTestId("cart-cgst")).toHaveTextContent("7.00");
     expect(screen.getByTestId("cart-sgst")).toHaveTextContent("7.00");
     expect(screen.getByTestId("cart-total")).toHaveTextContent("294.00");
+    expect(screen.queryByRole("button", { name: /clear/i })).not.toBeInTheDocument();
 
     // Guest Details card removed from CartPage for clarity
     expect(screen.queryByText(/Guest Details/i)).not.toBeInTheDocument();
@@ -147,6 +148,12 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     const created = await customerApi.createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
+    const trackedOrder = await customerApi.fetchPublicOrder(
+      created.orderId,
+      created.trackingToken,
+    );
+    const trackedItemId = trackedOrder.items[0].id;
+    expect(trackedItemId).toBeTruthy();
 
     let capturedOnStatusChange:
       | ((event: realtimeClient.PublicOrderStatusEvent) => void)
@@ -186,6 +193,23 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
         "step",
       );
     });
+
+    act(() => {
+      capturedOnStatusChange?.({
+        eventId: "evt-item-ready",
+        orderId: created.orderId,
+        itemId: trackedItemId,
+        itemKitchenStatus: "READY",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${trackedItemId}`)).toHaveTextContent("Ready");
+    });
+    expect(screen.getByTestId("tracking-step-PREPARING")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
 
     act(() => {
       capturedOnStatusChange?.({

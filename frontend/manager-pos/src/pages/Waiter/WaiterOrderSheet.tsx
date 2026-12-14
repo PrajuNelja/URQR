@@ -48,43 +48,12 @@ function orderBalanceDue(order: OrderView): number {
   return Math.round(due * 100) / 100;
 }
 
-type ServedLineSummary = {
-  orderId: string;
-  orderNumber: string;
-  line: Pick<OrderView["items"][number], "id" | "name">;
-  servedQuantity: number;
-};
-
-function servedLinesStorageKey(tableCode: string): string {
-  return `urqr:waiter-served-lines:${encodeURIComponent(tableCode.trim().toLocaleLowerCase())}`;
-}
-
-function readServedLinesFromStorage(storageKey: string): ServedLineSummary[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(storageKey) ?? "[]");
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (entry): entry is ServedLineSummary =>
-        typeof entry === "object" &&
-        entry !== null &&
-        typeof entry.orderId === "string" &&
-        typeof entry.orderNumber === "string" &&
-        typeof entry.servedQuantity === "number" &&
-        Number.isFinite(entry.servedQuantity) &&
-        entry.servedQuantity > 0 &&
-        typeof entry.line?.id === "string" &&
-        typeof entry.line?.name === "string",
-    );
-  } catch {
-    return [];
-  }
-}
-
 export interface WaiterOrderSheetProps {
   table: LiveTableStatusDto | null;
+  liveTables?: LiveTableStatusDto[];
   chairs?: number;
   occupiedChairs?: number;
+  occupiedChairIndexes?: number[];
   activeCall?: CustomerCallItem | null;
   onClose: () => void;
   onOpenFullMenu?: (tableCode: string) => void;
@@ -128,10 +97,18 @@ function kitchenStatusClassName(status: WaiterKitchenTicket["kitchenStatus"]): s
   }
 }
 
+function ticketHasServedItems(ticket: WaiterKitchenTicket): boolean {
+  return ticket.items.some(
+    (item) => (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED",
+  );
+}
+
 export function WaiterOrderSheet({
   table,
+  liveTables = [],
   chairs = 4,
   occupiedChairs = 0,
+  occupiedChairIndexes = [],
   activeCall = null,
   onClose,
   onOpenFullMenu,
@@ -142,29 +119,25 @@ export function WaiterOrderSheet({
   onOrderSuccess,
 }: WaiterOrderSheetProps) {
   const queryClient = useQueryClient();
+  const seatedChairIndexes = useMemo(
+    () => new Set(
+      occupiedChairIndexes.length > 0
+        ? occupiedChairIndexes
+        : Array.from({ length: occupiedChairs }, (_, index) => index),
+    ),
+    [occupiedChairIndexes, occupiedChairs],
+  );
 
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [activeTableSessionKey, setActiveTableSessionKey] = useState<string | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showServedOrderPicker, setShowServedOrderPicker] = useState(false);
+  const [paymentOrderIds, setPaymentOrderIds] = useState<string[]>([]);
   const [paymentMode, setPaymentMode] = useState<PaymentSettlementMode>("UPI");
-  const [selectedPaymentOrderId, setSelectedPaymentOrderId] = useState("ALL");
+  const [servedTicketHistory, setServedTicketHistory] = useState<WaiterKitchenTicket[]>([]);
   const [cashTendered, setCashTendered] = useState<string>("");
   const [paymentRef, setPaymentRef] = useState<string>("");
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [servedLinesByTable, setServedLinesByTable] = useState<
-    Record<string, ServedLineSummary[]>
-  >({});
-  const servedLinesCacheKey = table?.tableCode
-    ? servedLinesStorageKey(table.tableCode)
-    : null;
-  const cachedServedLines = useMemo(() => {
-    if (!servedLinesCacheKey) return [];
-    if (Object.prototype.hasOwnProperty.call(servedLinesByTable, servedLinesCacheKey)) {
-      return servedLinesByTable[servedLinesCacheKey] ?? [];
-    }
-    return readServedLinesFromStorage(servedLinesCacheKey);
-  }, [servedLinesByTable, servedLinesCacheKey]);
-
   const payIdempotencyRef = useRef(
     new Map<string, { signature: string; key: string }>(),
   );
@@ -177,12 +150,28 @@ export function WaiterOrderSheet({
     payIdempotencyRef.current.clear();
   }, [currentSessionKey]);
 
+  useEffect(() => {
+    const freeTableCodes = new Set(
+      liveTables
+        .filter((liveTable) => liveTable.floorState === "FREE")
+        .map((liveTable) => liveTable.tableCode.trim().toLocaleLowerCase()),
+    );
+    if (freeTableCodes.size === 0) return;
+    setServedTicketHistory((current) =>
+      current.filter((ticket) => {
+        const tableCode = (ticket.tableCode ?? ticket.tableNumber)?.trim().toLocaleLowerCase();
+        return !tableCode || !freeTableCodes.has(tableCode);
+      }),
+    );
+  }, [liveTables]);
+
   if (currentSessionKey !== activeTableSessionKey) {
     setActiveTableSessionKey(currentSessionKey);
     setSubmitError(null);
     setShowPaymentModal(false);
+    setShowServedOrderPicker(false);
+    setPaymentOrderIds([]);
     setPaymentMode("UPI");
-    setSelectedPaymentOrderId("ALL");
     setCashTendered("");
     setPaymentRef("");
     setPaymentError(null);
@@ -257,37 +246,6 @@ export function WaiterOrderSheet({
     () => tableOrdersQuery.data ?? [],
     [tableOrdersQuery.data],
   );
-  const tableOrderIds = useMemo(
-    () => new Set([orderId, ...tableOrders.map((order) => order.id)].filter(Boolean)),
-    [orderId, tableOrders],
-  );
-  const tableOrderNumbers = useMemo(
-    () =>
-      new Set(
-        [
-          existingOrder?.orderNumber,
-          table?.orderNumber,
-          ...tableOrders.map((order) => order.orderNumber),
-        ]
-          .filter((value): value is string => Boolean(value))
-          .map((value) => value.trim().toLocaleLowerCase()),
-      ),
-    [existingOrder?.orderNumber, table?.orderNumber, tableOrders],
-  );
-  const tableKitchenTickets = useMemo(
-    () =>
-      (kitchenTicketsQuery.data ?? []).filter((ticket) => {
-        const ticketOrderId = ticket.orderId ?? ticket.id;
-        const tableCode = table?.tableCode.trim().toLocaleLowerCase();
-        return (
-          Boolean(tableCode && ticket.tableCode?.trim().toLocaleLowerCase() === tableCode) ||
-          Boolean(tableCode && ticket.tableNumber?.trim().toLocaleLowerCase() === tableCode) ||
-          tableOrderIds.has(ticketOrderId) ||
-          tableOrderNumbers.has(ticket.orderNumber.trim().toLocaleLowerCase())
-        );
-      }),
-    [kitchenTicketsQuery.data, table?.tableCode, tableOrderIds, tableOrderNumbers],
-  );
   const outstandingOrders = useMemo(
     () =>
       (tableOrdersQuery.isSuccess ? tableOrders : []).filter(
@@ -295,32 +253,143 @@ export function WaiterOrderSheet({
       ),
     [tableOrders, tableOrdersQuery.isSuccess],
   );
-  const outstandingTableTotal = useMemo(
+  const hasOutstandingTableBalance = outstandingOrders.length > 0;
+  const tableOrderIds = useMemo(
     () =>
-      Math.round(
-        outstandingOrders.reduce((total, order) => total + orderBalanceDue(order), 0) *
-          100,
-      ) / 100,
-    [outstandingOrders],
+      new Set(
+        (tableOrdersQuery.isSuccess
+          ? outstandingOrders.map((order) => order.id)
+          : [orderId]
+        ).filter((value): value is string => Boolean(value)),
+      ),
+    [orderId, outstandingOrders, tableOrdersQuery.isSuccess],
   );
-  const selectedPaymentOrders = useMemo(
+  const tableOrderNumbers = useMemo(
     () =>
-      selectedPaymentOrderId === "ALL"
-        ? outstandingOrders
-        : outstandingOrders.filter((order) => order.id === selectedPaymentOrderId),
-    [outstandingOrders, selectedPaymentOrderId],
+      new Set(
+        (tableOrdersQuery.isSuccess
+          ? outstandingOrders.map((order) => order.orderNumber)
+          : [existingOrder?.orderNumber, table?.orderNumber]
+        )
+          .filter((value): value is string => Boolean(value))
+          .map((value) => value.trim().toLocaleLowerCase()),
+      ),
+    [existingOrder?.orderNumber, outstandingOrders, table?.orderNumber, tableOrdersQuery.isSuccess],
   );
-  const selectedPaymentTotal = useMemo(
-    () =>
-      Math.round(
-        selectedPaymentOrders.reduce(
-          (total, order) => total + orderBalanceDue(order),
-          0,
-        ) * 100,
-      ) / 100,
-    [selectedPaymentOrders],
-  );
+  const tableKitchenTickets = useMemo(() => {
+    const belongsToOutstandingOrder = (ticket: WaiterKitchenTicket) => {
+      const ticketOrderId = ticket.orderId ?? ticket.id;
+      return (
+        tableOrderIds.has(ticketOrderId) ||
+        tableOrderNumbers.has(ticket.orderNumber.trim().toLocaleLowerCase())
+      );
+    };
+    const isForTable = (ticket: WaiterKitchenTicket) => {
+      const ticketOrderId = ticket.orderId ?? ticket.id;
+      const tableCode = table?.tableCode.trim().toLocaleLowerCase();
+      return (
+        Boolean(tableCode && ticket.tableCode?.trim().toLocaleLowerCase() === tableCode) ||
+        Boolean(tableCode && ticket.tableNumber?.trim().toLocaleLowerCase() === tableCode) ||
+        tableOrderIds.has(ticketOrderId) ||
+        tableOrderNumbers.has(ticket.orderNumber.trim().toLocaleLowerCase())
+      );
+    };
+    const ticketsById = new Map<string, WaiterKitchenTicket>();
+    for (const ticket of servedTicketHistory) {
+      if (
+        isForTable(ticket) &&
+        ticketHasServedItems(ticket) &&
+        (!tableOrdersQuery.isSuccess || belongsToOutstandingOrder(ticket))
+      ) {
+        ticketsById.set(ticket.id, ticket);
+      }
+    }
+    for (const ticket of kitchenTicketsQuery.data ?? []) {
+      if (
+        isForTable(ticket) &&
+        (!tableOrdersQuery.isSuccess || belongsToOutstandingOrder(ticket))
+      ) {
+        ticketsById.set(ticket.id, ticket);
+      }
+    }
+    if (tableOrdersQuery.isSuccess) {
+      for (const order of outstandingOrders) {
+        if (order.kitchenStatus !== "SERVED" || order.items.length === 0) continue;
+        const hasOrderTickets = Array.from(ticketsById.values()).some(
+          (ticket) =>
+            (ticket.orderId ?? ticket.id) === order.id ||
+            ticket.orderNumber === order.orderNumber,
+        );
+        if (hasOrderTickets) continue;
 
+        const ticketId = `served-order-${order.id}`;
+        ticketsById.set(ticketId, {
+          id: ticketId,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          kitchenStatus: "SERVED",
+          createdAt: order.createdAt,
+          kitchenUpdatedAt: order.updatedAt,
+          orderSource: order.orderSource ?? null,
+          tableCode: order.tableCode ?? table?.tableCode ?? null,
+          tableLabel: order.tableLabel ?? null,
+          items: order.items.map((item) => ({
+            id: item.id,
+            menuItemId: item.menuItemId,
+            name: item.name,
+            quantity: item.quantity,
+            kitchenStatus: "SERVED",
+          })),
+        });
+      }
+    }
+    const tickets = Array.from(ticketsById.values());
+    if (tableOrdersQuery.isSuccess && !hasOutstandingTableBalance) {
+      return tickets.filter((ticket) => !ticketHasServedItems(ticket));
+    }
+    return tickets;
+  }, [
+    hasOutstandingTableBalance,
+    kitchenTicketsQuery.data,
+    servedTicketHistory,
+    table?.tableCode,
+    tableOrdersQuery.isSuccess,
+    tableOrderIds,
+    tableOrderNumbers,
+  ]);
+  const groupedKitchenOrders = useMemo(() => {
+    const groups = new Map<
+      string,
+      { orderId: string; orderNumber: string; tickets: WaiterKitchenTicket[] }
+    >();
+
+    for (const ticket of tableKitchenTickets) {
+      const key = ticket.orderId ?? ticket.id;
+      const group = groups.get(key);
+      if (group) {
+        group.tickets.push(ticket);
+      } else {
+        groups.set(key, {
+          orderId: key,
+          orderNumber: ticket.orderNumber,
+          tickets: [ticket],
+        });
+      }
+    }
+
+    return Array.from(groups.values())
+      .map((group) => ({
+        ...group,
+        tickets: [...group.tickets].sort((left, right) => {
+          return left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
+        }),
+      }))
+      .sort((left, right) => {
+        const leftCreatedAt = left.tickets[0]?.createdAt ?? "";
+        const rightCreatedAt = right.tickets[0]?.createdAt ?? "";
+        return leftCreatedAt.localeCompare(rightCreatedAt);
+      });
+  }, [tableKitchenTickets]);
   const orderIsServed = (order: OrderView) => {
     const orderTickets = tableKitchenTickets.filter(
       (ticket) =>
@@ -328,156 +397,79 @@ export function WaiterOrderSheet({
         ticket.orderNumber === order.orderNumber,
     );
     if (orderTickets.length > 0) {
-      return orderTickets.every((ticket) => ticket.kitchenStatus === "SERVED");
+      return orderTickets.every(
+        (ticket) =>
+          ticket.items.length > 0 &&
+          ticket.items.every(
+            (item) => (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED",
+          ),
+      );
     }
     return order.kitchenStatus === "SERVED" ||
       (order.id === orderId && resolvedKitchenStatus === "SERVED");
   };
 
-  const allOutstandingOrdersServed =
-    outstandingOrders.length > 0 && outstandingOrders.every(orderIsServed);
+  const servedOutstandingOrders = outstandingOrders.filter(orderIsServed);
+  const servedOutstandingOrderCount = servedOutstandingOrders.length;
+  const paymentOrders = outstandingOrders.filter((order) =>
+    paymentOrderIds.includes(order.id),
+  );
+  const selectedServedOrders = servedOutstandingOrders.filter((order) =>
+    paymentOrderIds.includes(order.id),
+  );
+  const selectedServedTotal = selectedServedOrders.reduce(
+    (total, order) => total + orderBalanceDue(order),
+    0,
+  );
+  const paymentTotal = paymentOrders.reduce(
+    (total, order) => total + orderBalanceDue(order),
+    0,
+  );
+  const paymentSubtotal = paymentOrders.reduce(
+    (total, order) => total + order.subtotal,
+    0,
+  );
+  const paymentTaxTotal = paymentOrders.reduce(
+    (total, order) => total + order.taxTotal,
+    0,
+  );
 
-  const previouslyServedLines = useMemo<ServedLineSummary[]>(() => {
-    if (outstandingOrders.length === 0) return [];
+  const openPaymentForOrder = (selectedOrderId: string) => {
+    setPaymentOrderIds([selectedOrderId]);
+    setPaymentError(null);
+    setCashTendered("");
+    setPaymentRef("");
+    setShowServedOrderPicker(false);
+    setShowPaymentModal(true);
+  };
 
-    const knownTableOrders = new Map<string, OrderView>();
-    for (const order of [...tableOrders, ...(existingOrder ? [existingOrder] : [])]) {
-      knownTableOrders.set(order.id, order);
-    }
+  const openServedOrderPayments = () => {
+    if (servedOutstandingOrders.length === 0) return;
+    setPaymentOrderIds([]);
+    setPaymentError(null);
+    setShowServedOrderPicker(true);
+  };
 
-    return [...knownTableOrders.values()].flatMap((order) => {
-      const orderTickets = tableKitchenTickets.filter(
-        (ticket) =>
-          (ticket.orderId ?? ticket.id) === order.id ||
-          ticket.orderNumber === order.orderNumber,
-      );
+  const togglePaymentOrder = (selectedOrderId: string) => {
+    setPaymentOrderIds((current) =>
+      current.includes(selectedOrderId)
+        ? current.filter((orderId) => orderId !== selectedOrderId)
+        : [...current, selectedOrderId],
+    );
+  };
 
-      return order.items
-        .map((line) => {
-          const matchingItems = orderTickets.flatMap((ticket) =>
-            ticket.items
-              .filter((item) => item.id === line.id)
-              .map((item) => ({ item, ticket })),
-          );
-          const menuItemMatches = line.menuItemId
-            ? orderTickets.flatMap((ticket) =>
-                ticket.items
-                  .filter((item) => item.menuItemId === line.menuItemId)
-                  .map((item) => ({ item, ticket })),
-              )
-            : [];
-          const items = matchingItems.length > 0
-            ? matchingItems
-            : menuItemMatches.length > 0
-              ? menuItemMatches
-              : orderTickets.flatMap((ticket) =>
-                ticket.items
-                  .filter(
-                    (item) =>
-                      item.name.trim().toLocaleLowerCase() ===
-                      line.name.trim().toLocaleLowerCase(),
-                  )
-                  .map((item) => ({ item, ticket })),
-              );
-          const representedQuantity = items.reduce(
-            (total, { item }) => total + item.quantity,
-            0,
-          );
-          const explicitlyServedQuantity = items.reduce(
-            (total, { item, ticket }) =>
-              total +
-              ((item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED"
-                ? item.quantity
-                : 0),
-            0,
-          );
-          const orderWasServed =
-            orderTickets.length === 0 && order.kitchenStatus === "SERVED";
-          const servedQuantity = orderWasServed
-            ? line.quantity
-            : Math.min(
-                line.quantity,
-                explicitlyServedQuantity +
-                  Math.max(0, line.quantity - representedQuantity),
-              );
-
-          return {
-            orderId: order.id,
-            line,
-            orderNumber: order.orderNumber,
-            servedQuantity,
-          };
-        })
-        .filter(({ servedQuantity }) => servedQuantity > 0);
-    });
-  }, [existingOrder, outstandingOrders.length, tableKitchenTickets, tableOrders]);
-
-  useEffect(() => {
-    if (!servedLinesCacheKey || !tableOrdersQuery.isSuccess) return;
-    if (outstandingOrders.length === 0) {
-      queueMicrotask(() => {
-        setServedLinesByTable((cached) => ({
-          ...cached,
-          [servedLinesCacheKey]: [],
-        }));
-      });
-      try {
-        window.localStorage.removeItem(servedLinesCacheKey);
-      } catch {
-        // The table view still works when browser storage is unavailable.
-      }
-      return;
-    }
-    if (previouslyServedLines.length === 0) return;
-
-    queueMicrotask(() => {
-      setServedLinesByTable((cached) => {
-      const merged = new Map(
-        (cached[servedLinesCacheKey] ?? []).map((entry) => [
-          `${entry.orderId}:${entry.line.id}`,
-          entry,
-        ]),
-      );
-      for (const entry of previouslyServedLines) {
-        const key = `${entry.orderId}:${entry.line.id}`;
-        const current = merged.get(key);
-        if (!current || entry.servedQuantity > current.servedQuantity) {
-          merged.set(key, entry);
-        }
-      }
-      const next = [...merged.values()];
-      try {
-        window.localStorage.setItem(servedLinesCacheKey, JSON.stringify(next));
-      } catch {
-        // Keep the in-memory table state even when browser storage is unavailable.
-      }
-      return { ...cached, [servedLinesCacheKey]: next };
-      });
-    });
-  }, [
-    outstandingOrders.length,
-    previouslyServedLines,
-    servedLinesCacheKey,
-    tableOrdersQuery.isSuccess,
-  ]);
-
-  const servedLinesToDisplay = useMemo(() => {
-    if (tableOrdersQuery.isSuccess && outstandingOrders.length === 0) return [];
-    const merged = new Map<string, ServedLineSummary>();
-    for (const entry of [...cachedServedLines, ...previouslyServedLines]) {
-      const key = `${entry.orderId}:${entry.line.id}`;
-      const current = merged.get(key);
-      if (!current || entry.servedQuantity > current.servedQuantity) {
-        merged.set(key, entry);
-      }
-    }
-    return [...merged.values()];
-  }, [
-    cachedServedLines,
-    outstandingOrders.length,
-    previouslyServedLines,
-    tableOrdersQuery.isSuccess,
-  ]);
+  const continueWithSelectedOrders = () => {
+    const selectedServedOrderIds = paymentOrderIds.filter((selectedOrderId) =>
+      servedOutstandingOrders.some((order) => order.id === selectedOrderId),
+    );
+    if (selectedServedOrderIds.length === 0) return;
+    setPaymentOrderIds(selectedServedOrderIds);
+    setPaymentError(null);
+    setCashTendered("");
+    setPaymentRef("");
+    setShowServedOrderPicker(false);
+    setShowPaymentModal(true);
+  };
 
   const invalidateFloorQueries = async () => {
     await Promise.all([
@@ -497,10 +489,26 @@ export function WaiterOrderSheet({
     ]);
   };
 
+  const rememberServedTickets = (tickets: WaiterKitchenTicket[]) => {
+    const servedTickets = tickets.filter(ticketHasServedItems);
+    if (servedTickets.length === 0) return;
+    setServedTicketHistory((current) => {
+      const byId = new Map(current.map((ticket) => [ticket.id, ticket]));
+      for (const ticket of servedTickets) {
+        byId.set(ticket.id, {
+          ...ticket,
+          tableCode: ticket.tableCode ?? table?.tableCode ?? null,
+        });
+      }
+      return Array.from(byId.values());
+    });
+  };
+
   const serveItemMutation = useMutation({
     mutationFn: ({ ticketId, itemId }: { ticketId: string; itemId: string }) =>
       updateKitchenItemStatus(ticketId, itemId, "SERVED"),
     onSuccess: async (ticket, variables) => {
+      rememberServedTickets([ticket]);
       queryClient.setQueriesData<WaiterKitchenTicket[]>(
         { queryKey: WAITER_KITCHEN_TICKETS_KEY },
         (tickets) =>
@@ -520,6 +528,43 @@ export function WaiterOrderSheet({
     },
   });
 
+  const serveAllMutation = useMutation({
+    mutationFn: async (request: {
+      orderNumber: string;
+      items: Array<{ ticketId: string; itemId: string }>;
+    }) => {
+      const updatedTickets = new Map<string, WaiterKitchenTicket>();
+      for (const item of request.items) {
+        const updatedTicket = await updateKitchenItemStatus(
+          item.ticketId,
+          item.itemId,
+          "SERVED",
+        );
+        updatedTickets.set(updatedTicket.id, updatedTicket);
+      }
+      return Array.from(updatedTickets.values());
+    },
+    onSuccess: async (updatedTickets, request) => {
+      rememberServedTickets(updatedTickets);
+      const updatedById = new Map(updatedTickets.map((ticket) => [ticket.id, ticket]));
+      queryClient.setQueriesData<WaiterKitchenTicket[]>(
+        { queryKey: WAITER_KITCHEN_TICKETS_KEY },
+        (tickets) =>
+          tickets?.map((ticket) => updatedById.get(ticket.id) ?? ticket),
+      );
+      setSubmitError(null);
+      await invalidateFloorQueries();
+      onOrderSuccess?.(
+        `All ${request.items.length} ready item(s) served for order #${request.orderNumber}.`,
+      );
+    },
+    onError: (err) => {
+      setSubmitError(
+        extractWaiterApiErrorMessage(err, "Failed to serve all ready items."),
+      );
+    },
+  });
+
   const displayOrderNumber = existingOrder?.orderNumber ?? table?.orderNumber ?? null;
   const displayGrandTotal = existingOrder?.grandTotal ?? table?.grandTotal ?? 0;
   const displaySubtotal = existingOrder?.subtotal;
@@ -527,18 +572,25 @@ export function WaiterOrderSheet({
 
   const recordPaymentMutation = useMutation({
     mutationFn: async () => {
-      if (!table || selectedPaymentOrders.length === 0) {
-        throw new Error("No unpaid order is selected for settlement.");
+      const orders = paymentOrders;
+      if (!table || orders.length === 0) {
+        throw new Error("Select at least one unpaid order for payment.");
       }
-      if (paymentMode === "CASH" && Number(cashTendered) < selectedPaymentTotal) {
+      if (orders.some((order) => !orderIsServed(order))) {
+        throw new Error("Every item in each selected order must be served before payment.");
+      }
+      const dueTotal = orders.reduce(
+        (total, order) => total + orderBalanceDue(order),
+        0,
+      );
+      if (paymentMode === "CASH" && Number(cashTendered) < dueTotal) {
         throw new Error("Cash tendered is less than the amount due.");
       }
       const trimmedRef = paymentRef.trim() || undefined;
-      let referenceAssigned = false;
-      for (const order of selectedPaymentOrders) {
+      const settlements = [];
+      for (const order of orders) {
         const due = orderBalanceDue(order);
-        const referenceForOrder = referenceAssigned ? undefined : trimmedRef;
-        const signature = `pay:${order.id}:${paymentMode}:${due}:${referenceForOrder ?? ""}`;
+        const signature = `pay:${order.id}:${paymentMode}:${due}:${trimmedRef ?? ""}`;
         const cached = payIdempotencyRef.current.get(order.id);
         const idempotency =
           cached?.signature === signature
@@ -553,38 +605,77 @@ export function WaiterOrderSheet({
           paymentMode,
           idempotency.key,
           due,
-          referenceForOrder,
+          trimmedRef,
         );
-        if (trimmedRef) referenceAssigned = true;
+        settlements.push({ orderId: order.id, orderNumber: order.orderNumber, amount: due });
       }
-      return selectedPaymentTotal;
+      return { settlements, amount: dueTotal };
     },
-    onSuccess: async (settledTotal) => {
-      payIdempotencyRef.current.clear();
+    onSuccess: async (settlement) => {
+      const settledOrderIds = new Set(
+        settlement.settlements.map((order) => order.orderId),
+      );
+      const settledOrderNumbers = new Set(
+        settlement.settlements.map((order) => order.orderNumber),
+      );
+      for (const order of settlement.settlements) {
+        payIdempotencyRef.current.delete(order.orderId);
+      }
       setPaymentError(null);
       setShowPaymentModal(false);
-      const settledEveryOpenBalance =
-        selectedPaymentOrderId === "ALL" ||
-        selectedPaymentTotal >= outstandingTableTotal;
-      if (settledEveryOpenBalance && servedLinesCacheKey) {
-        setServedLinesByTable((cached) => ({
-          ...cached,
-          [servedLinesCacheKey]: [],
-        }));
-        try {
-          window.localStorage.removeItem(servedLinesCacheKey);
-        } catch {
-          // Clearing the optional cache must not block a successful payment.
-        }
-      }
-      if (table && settledEveryOpenBalance) {
-        onVacateTable?.(table.tableCode);
+      setShowServedOrderPicker(false);
+      setPaymentOrderIds([]);
+      setCashTendered("");
+      setPaymentRef("");
+      const settledLastOutstandingOrder = outstandingOrders.every(
+        (order) => settledOrderIds.has(order.id),
+      );
+      if (table) {
+        const normalizedTableCode = table.tableCode.trim().toLocaleLowerCase();
+        setServedTicketHistory((current) =>
+          current.filter((ticket) => {
+            const belongsToPaidOrder = settledOrderIds.has(ticket.orderId ?? ticket.id) ||
+              (ticket.orderNumber !== undefined && settledOrderNumbers.has(ticket.orderNumber));
+            const ticketTableCode = (ticket.tableCode ?? ticket.tableNumber)
+              ?.trim()
+              .toLocaleLowerCase();
+            return !belongsToPaidOrder &&
+              (!settledLastOutstandingOrder || ticketTableCode !== normalizedTableCode);
+          }),
+        );
+        queryClient.setQueryData<OrderView[]>(
+          [...WAITER_TABLE_ORDERS_KEY, table.tableCode],
+          (current) =>
+            current?.map((order) =>
+              settledOrderIds.has(order.id)
+                ? {
+                    ...order,
+                    paymentStatus: "PAID",
+                    paidAmount: order.grandTotal,
+                    balanceDue: 0,
+                  }
+                : order,
+            ),
+        );
+        queryClient.setQueriesData<WaiterKitchenTicket[]>(
+          { queryKey: WAITER_KITCHEN_TICKETS_KEY },
+          (current) =>
+            current?.filter(
+              (ticket) =>
+                !settledOrderIds.has(ticket.orderId ?? ticket.id) &&
+                (ticket.orderNumber === undefined || !settledOrderNumbers.has(ticket.orderNumber)),
+            ),
+        );
+        if (settledLastOutstandingOrder) onVacateTable?.(table.tableCode);
       }
       await invalidateFloorQueries();
+      const settledOrderDescription = settlement.settlements
+        .map((order) => `#${order.orderNumber}`)
+        .join(", ");
       onOrderSuccess?.(
-        `Payment received (${formatInr(settledTotal)}) via ${paymentMode} for ${selectedPaymentOrders.length} order(s).`,
+        `Payment received (${formatInr(settlement.amount)}) via ${paymentMode} for order${settlement.settlements.length === 1 ? "" : "s"} ${settledOrderDescription}.`,
       );
-      if (settledEveryOpenBalance) onClose();
+      if (settledLastOutstandingOrder) onClose();
     },
     onError: (err) => {
       const message = extractWaiterApiErrorMessage(
@@ -610,45 +701,39 @@ export function WaiterOrderSheet({
     return null;
   }
 
-  const hasCookingRound = tableKitchenTickets.some(
+  const hasCookingOrders = tableKitchenTickets.some(
     (ticket) => ticket.kitchenStatus === "QUEUED" || ticket.kitchenStatus === "PREPARING",
   );
-  const hasReadyRound = tableKitchenTickets.some(
+  const hasReadyOrders = tableKitchenTickets.some(
     (ticket) => ticket.kitchenStatus === "READY",
   );
-  const sheetFloorState = hasCookingRound
+  const sheetFloorState = hasCookingOrders
     ? "COOKING"
-    : hasReadyRound
+    : hasReadyOrders
       ? "READY"
       : table.floorState;
   const stateMeta = FLOOR_STATE_META[sheetFloorState];
   const sourceMeta = getOrderSourceMeta(
     existingOrder?.orderSource ?? table.orderSource,
   );
-  const isBusy = serveItemMutation.isPending || recordPaymentMutation.isPending;
-  const isServed = Boolean(
-    outstandingOrders.length > 0
-      ? allOutstandingOrdersServed
-      : orderId &&
-          resolvedKitchenStatus === "SERVED" &&
-          kitchenTicketsQuery.isSuccess &&
-          currentOrderTickets.length === 0,
-  );
+  const isBusy =
+    serveItemMutation.isPending ||
+    serveAllMutation.isPending ||
+    recordPaymentMutation.isPending;
   const isPaid =
     tableOrdersQuery.isSuccess &&
     tableOrders.length > 0 &&
     outstandingOrders.length === 0;
-  const canReceivePayment = Boolean(
-    tableOrdersQuery.isSuccess &&
-      outstandingOrders.length > 0 &&
-      isServed &&
-      !isBusy,
-  );
   const parsedCash = Number(cashTendered) || 0;
-  const cashChange = Math.max(0, parsedCash - selectedPaymentTotal);
-  const cashShort = Math.max(0, selectedPaymentTotal - parsedCash);
+  const cashChange = Math.max(0, parsedCash - paymentTotal);
+  const cashShort = Math.max(0, paymentTotal - parsedCash);
   const itemCount = existingLines.reduce((sum, line) => sum + line.quantity, 0);
 
+  const shouldShowExistingLines =
+    existingLines.length > 0 &&
+    currentOrderTickets.length === 0 &&
+    resolvedKitchenStatus !== "SERVED" &&
+    (kitchenTicketsQuery.isSuccess || kitchenTicketsQuery.isError);
   const renderLineKitchenBadge = () => {
     switch (resolvedKitchenStatus) {
       case "QUEUED":
@@ -826,7 +911,7 @@ export function WaiterOrderSheet({
 
             <div className="flex flex-wrap gap-2">
               {Array.from({ length: chairs }, (_, idx) => {
-                const isSeated = idx < occupiedChairs;
+                const isSeated = seatedChairIndexes.has(idx);
                 return (
                   <button
                     key={idx}
@@ -834,7 +919,7 @@ export function WaiterOrderSheet({
                     data-testid={`waiter-chair-btn-${idx + 1}`}
                     aria-pressed={isSeated}
                     onClick={() => onToggleChairSeat?.(table.tableCode, idx)}
-                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                    className={`min-h-11 px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                       isSeated
                         ? "bg-[#8A5634] border-[#8A5634] text-[#FFFDF9]"
                         : "bg-[#FFFDF9] dark:bg-[#251D17] border-[#E6DEC8] dark:border-[#43352A] text-[#2B1F17] dark:text-[#F5EEE0] hover:border-[#8A5634]"
@@ -883,8 +968,7 @@ export function WaiterOrderSheet({
             {isOccupied &&
             (orderDetailQuery.isPending || tableOrdersQuery.isPending) &&
             existingLines.length === 0 &&
-            tableKitchenTickets.length === 0 &&
-            servedLinesToDisplay.length === 0 ? (
+            groupedKitchenOrders.length === 0 ? (
               <div className="flex flex-col gap-2 animate-pulse" role="status">
                 <div className="h-[48px] rounded-2xl bg-[#FAF3E6]" />
                 <div className="h-[48px] rounded-2xl bg-[#FAF3E6]" />
@@ -893,126 +977,109 @@ export function WaiterOrderSheet({
               orderDetailQuery.isError &&
               tableOrdersQuery.isError &&
               existingLines.length === 0 &&
-              tableKitchenTickets.length === 0 &&
-              servedLinesToDisplay.length === 0 ? (
+              groupedKitchenOrders.length === 0 ? (
               <p className="text-xs font-semibold text-[#C53939]">
                 {extractWaiterApiErrorMessage(
                   orderDetailQuery.error,
                   "Unable to load existing order items.",
                 )}
               </p>
-            ) : (!isOccupied && servedLinesToDisplay.length === 0) ||
-              (existingLines.length === 0 &&
-                tableKitchenTickets.length === 0 &&
-                servedLinesToDisplay.length === 0) ? (
-              <div className="p-6 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-center space-y-1.5">
-                <p className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                  No dishes ordered yet
-                </p>
-                <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
-                  Tap &ldquo;+ Add Items&rdquo; to open the menu and send a KOT to the kitchen.
-                </p>
-              </div>
-            ) :
-              kitchenTicketsQuery.isSuccess &&
-              (tableKitchenTickets.length > 0 || servedLinesToDisplay.length > 0) ? (
+            ) : groupedKitchenOrders.length > 0 ? (
               <div className="space-y-2">
-                {servedLinesToDisplay.map(({ line, orderNumber, servedQuantity }) => (
-                  <div
-                    key={`served-${orderNumber}-${line.id}`}
-                    className="list-none p-3 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
-                        <span className="font-mono shrink-0">{servedQuantity}×</span>
-                        <span className="truncate">{line.name}</span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
-                        Served · #{orderNumber} · payment pending
-                      </p>
-                    </div>
-                    <span className="shrink-0 px-2.5 py-1 rounded-lg bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1] text-[11px] font-bold">Served</span>
-                  </div>
-                ))}
-                {tableKitchenTickets.map((ticket) => {
-                  const activeItems = ticket.items.filter(
-                    (item) =>
-                      (item.kitchenStatus ?? ticket.kitchenStatus) !== "SERVED",
+                {groupedKitchenOrders.map((group) => {
+                  const groupOrder = outstandingOrders.find(
+                    (order) =>
+                      order.id === group.orderId ||
+                      order.orderNumber === group.orderNumber,
                   );
-                  if (activeItems.length === 0) return null;
-
+                  const groupOrderIsServed = Boolean(
+                    groupOrder && orderIsServed(groupOrder),
+                  );
+                  const unservedItems = group.tickets.flatMap((ticket) =>
+                    ticket.items
+                      .filter((item) => (item.kitchenStatus ?? ticket.kitchenStatus) !== "SERVED")
+                      .map((item) => ({ ticket, item })),
+                  );
+                  const allUnservedItemsReady = unservedItems.length > 0 && unservedItems.every(
+                    ({ ticket, item }) => Boolean(item.id) && (item.kitchenStatus ?? ticket.kitchenStatus) === "READY",
+                  );
                   return (
-                    <section
-                      key={ticket.id}
-                      data-testid={`waiter-kitchen-round-${ticket.id}`}
-                      className="p-3 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] space-y-2"
-                    >
+                    <section key={group.orderId} data-testid={`waiter-kitchen-order-${group.orderId}`} className="space-y-2 rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] p-3 dark:border-[#43352A] dark:bg-[#2E241C]">
                       <header className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
-                          #{ticket.orderNumber} · Round {ticket.roundNumber ?? 1}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${kitchenStatusClassName(ticket.kitchenStatus)}`}>
-                            {kitchenStatusLabel(ticket.kitchenStatus)}
-                          </span>
+                        <span className="min-w-0 truncate text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">Order #{group.orderNumber}</span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {groupOrder && (
+                            <button
+                              type="button"
+                              data-testid={`waiter-order-payment-btn-${groupOrder.id}`}
+                              disabled={!groupOrderIsServed || isBusy}
+                              onClick={() => openPaymentForOrder(groupOrder.id)}
+                              className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[10px] font-extrabold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                                groupOrderIsServed
+                                  ? "bg-[#2A7B46] text-[#FFFDF9] hover:bg-[#23663A]"
+                                  : "border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
+                              }`}
+                            >
+                              <Wallet size={14} aria-hidden="true" />
+                              {groupOrderIsServed
+                                ? `Pay ${formatInr(orderBalanceDue(groupOrder))}`
+                                : "Pay after served"}
+                            </button>
+                          )}
+                          {allUnservedItemsReady && (
+                            <button type="button" data-testid={`waiter-serve-all-${group.orderId}`} disabled={isBusy} onClick={() => serveAllMutation.mutate({
+                              orderNumber: group.orderNumber,
+                              items: unservedItems.map(({ ticket, item }) => ({ ticketId: ticket.id, itemId: item.id! })),
+                            })} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#2A7B46] px-3 py-1.5 text-[10px] font-extrabold text-[#FFFDF9] transition hover:bg-[#23663A] disabled:opacity-60">
+                              <CheckCheck size={14} aria-hidden="true" />
+                              {serveAllMutation.isPending && serveAllMutation.variables?.orderNumber === group.orderNumber ? "Serving all..." : "Serve All"}
+                            </button>
+                          )}
                         </div>
                       </header>
-                      <ul className="space-y-1.5">
-                        {activeItems.map((item, index) => {
-                          const itemStatus = item.kitchenStatus ?? ticket.kitchenStatus;
-                          const isServingItem =
-                            serveItemMutation.isPending &&
-                            serveItemMutation.variables?.ticketId === ticket.id &&
-                            serveItemMutation.variables?.itemId === item.id;
-                          return (
-                          <li key={item.id ?? `${ticket.id}-item-${index}`} className="flex items-center justify-between gap-2 text-xs">
-                            <span className="min-w-0 font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
-                              {item.quantity}× {item.name}
-                            </span>
-                            <span className="shrink-0 flex items-center gap-2">
-                              <span className={`text-[10px] font-semibold ${itemStatus === "SERVED" ? "text-[#2A7B46]" : "text-[#78695B] dark:text-[#BFAEA0]"}`}>
-                                {kitchenStatusLabel(itemStatus)}
-                              </span>
-                              {itemStatus === "READY" && item.id && (
-                                <button
-                                  type="button"
-                                  data-testid={`waiter-serve-item-${item.id}`}
-                                  disabled={isBusy}
-                                  onClick={() =>
-                                    serveItemMutation.mutate({
-                                      ticketId: ticket.id,
-                                      itemId: item.id!,
-                                    })
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-[#2A7B46] hover:bg-[#23663A] text-[#FFFDF9] text-[10px] font-extrabold transition disabled:opacity-60"
-                                >
-                                  {isServingItem ? "Serving..." : "Serve"}
-                                </button>
-                              )}
-                            </span>
-                          </li>
-                          );
-                        })}
-                      </ul>
+                      <div className="space-y-2">
+                        {group.tickets.map((ticket) => (
+                          <section key={ticket.id} data-testid={`waiter-kitchen-ticket-${ticket.id}`} className="space-y-2 rounded-xl border border-[#E6DEC8] bg-[#FFFDF9]/75 p-2.5 dark:border-[#43352A] dark:bg-[#251D17]/60">
+                            <header className="flex items-center justify-between gap-2">
+                              <span className={"rounded-lg border px-2 py-0.5 text-[10px] font-bold " + kitchenStatusClassName(ticket.kitchenStatus)}>{kitchenStatusLabel(ticket.kitchenStatus)}</span>
+                            </header>
+                            <ul className="space-y-1.5">
+                              {ticket.items.map((item, index) => {
+                                const itemStatus = item.kitchenStatus ?? ticket.kitchenStatus;
+                                const isServingItem = serveItemMutation.isPending && serveItemMutation.variables?.ticketId === ticket.id && serveItemMutation.variables?.itemId === item.id;
+                                return (
+                                  <li key={item.id ?? ticket.id + "-item-" + index} className="flex items-center justify-between gap-2 text-xs">
+                                    <span className={`min-w-0 font-extrabold ${itemStatus === "SERVED" ? "text-[#78695B] dark:text-[#BFAEA0]" : "text-[#2B1F17] dark:text-[#F5EEE0]"}`}>{item.quantity}× {item.name}</span>
+                                    <span className="flex shrink-0 items-center gap-2">
+                                      <span className="text-[10px] font-semibold text-[#78695B] dark:text-[#BFAEA0]">{kitchenStatusLabel(itemStatus)}</span>
+                                      {itemStatus === "READY" && item.id && !allUnservedItemsReady && (
+                                        <button type="button" data-testid={"waiter-serve-item-" + item.id} disabled={isBusy} onClick={() => serveItemMutation.mutate({ ticketId: ticket.id, itemId: item.id! })} className="rounded-lg bg-[#2A7B46] px-2.5 py-1 text-[10px] font-extrabold text-[#FFFDF9] transition hover:bg-[#23663A] disabled:opacity-60">{isServingItem ? "Serving..." : "Serve"}</button>
+                                      )}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </section>
+                        ))}
+                      </div>
                     </section>
                   );
                 })}
               </div>
-            ) : (
+            ) : shouldShowExistingLines ? (
               <ul className="space-y-2">
                 {existingLines.map((line) => (
                   <li
                     key={line.id}
-                    className="p-3 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-3"
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] p-3 dark:border-[#43352A] dark:bg-[#2E241C]"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
-                        <span className="font-mono shrink-0">
-                          {line.quantity}×
-                        </span>
+                        <span className="shrink-0 font-mono">{line.quantity}×</span>
                         <span className="truncate">{line.name}</span>
                       </div>
-                      <p className="mt-0.5 text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] tabular-nums">
+                      <p className="mt-0.5 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] tabular-nums">
                         {formatInr(line.lineTotal)}
                       </p>
                     </div>
@@ -1020,8 +1087,18 @@ export function WaiterOrderSheet({
                   </li>
                 ))}
               </ul>
+            ) : (
+              <div className="space-y-1.5 rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] p-6 text-center dark:border-[#43352A] dark:bg-[#2E241C]">
+                <p className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
+                  {isOccupied ? "No kitchen tickets available" : "No dishes ordered yet"}
+                </p>
+                <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
+                  {isOccupied
+                    ? "Kitchen tickets will appear here when the server returns them."
+                    : "Tap “+ Add Items” to open the menu and send a KOT to the kitchen."}
+                </p>
+              </div>
             )}
-
             {/* Dark Espresso KOT Summary Box */}
             <div className="p-[16px] bg-[#2B1F17] text-[#FFFDF9] flex flex-wrap items-center justify-between gap-3 rounded-2xl">
               <div>
@@ -1069,10 +1146,10 @@ export function WaiterOrderSheet({
                   aria-hidden="true"
                 />
                 <span>
-                  {isServed
-                    ? "All Items Served"
+                  {servedOutstandingOrderCount > 0
+                    ? `${servedOutstandingOrderCount} order(s) ready for payment`
                     : currentOrderTickets.length > 0
-                      ? `${currentOrderTickets.length} kitchen round(s) active`
+                      ? `${currentOrderTickets.length} kitchen order update(s) active`
                       : "Kitchen status syncing"}
                 </span>
               </div>
@@ -1096,7 +1173,9 @@ export function WaiterOrderSheet({
             <>
               <p
                 className={`text-[11px] font-semibold flex items-center gap-1.5 ${
-                  isPaid || isServed ? "text-[#2A7B46]" : "text-[#B56E18]"
+                  isPaid || servedOutstandingOrderCount > 0
+                    ? "text-[#2A7B46]"
+                    : "text-[#B56E18]"
                 }`}
               >
                 <Info
@@ -1109,9 +1188,9 @@ export function WaiterOrderSheet({
                     ? "Order payment settled."
                     : tableOrdersQuery.isError
                       ? "Could not load all open orders."
-                      : isServed
-                        ? "All items served. Ready to receive payment settlement."
-                        : "Wait until all open orders for this table are served to enable payment settlement."}
+                      : servedOutstandingOrderCount > 0
+                        ? `${servedOutstandingOrderCount} order(s) are fully served. Use the payment option below to choose one or more orders.`
+                        : "Payment is available for an order after every item in that order is served."}
                 </span>
                 {tableOrdersQuery.isError && (
                   <button
@@ -1123,31 +1202,25 @@ export function WaiterOrderSheet({
                   </button>
                 )}
               </p>
-
               <button
                 type="button"
-                data-testid="waiter-receive-payment-btn"
-                disabled={!canReceivePayment}
-                onClick={() => {
-                  setPaymentError(null);
-                  setShowPaymentModal(true);
-                }}
-                className={`w-full min-h-[46px] py-3 px-[16px] rounded-xl font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition ${
-                  canReceivePayment
-                    ? "bg-[#2A7B46] hover:bg-[#23663A] text-[#FFFDF9] shadow-sm cursor-pointer"
-                    : "bg-[#E6DEC8] dark:bg-[#382A20] text-[#78695B] dark:text-[#9E8E7E] border border-[#D7CBB5] dark:border-[#43352A] cursor-not-allowed"
+                data-testid="waiter-bottom-order-payment-btn"
+                disabled={
+                  !tableOrdersQuery.isSuccess ||
+                  servedOutstandingOrderCount === 0 ||
+                  isBusy
+                }
+                onClick={openServedOrderPayments}
+                className={`inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-extrabold transition sm:text-sm ${
+                  servedOutstandingOrderCount > 0 && !isBusy
+                    ? "bg-[#2A7B46] text-[#FFFDF9] shadow-sm hover:bg-[#23663A]"
+                    : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
                 }`}
               >
-                <Wallet
-                  size={16}
-                  className="w-[16px] h-[16px] shrink-0"
-                  aria-hidden="true"
-                />
-                <span>
-                  {isPaid
-                    ? "Paid"
-                    : `Receive Payment (${formatInr(outstandingTableTotal)})`}
-                </span>
+                <Wallet size={16} aria-hidden="true" />
+                {servedOutstandingOrderCount > 0
+                  ? `Choose Order Payment (${servedOutstandingOrderCount} served)`
+                  : "Payment available after an order is served"}
               </button>
             </>
           ) : (
@@ -1185,8 +1258,81 @@ export function WaiterOrderSheet({
         </footer>
       </aside>
 
+      {showServedOrderPicker && servedOutstandingOrders.length > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose orders for payment"
+          data-testid="waiter-served-order-picker"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B1F17]/55 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E6DEC8] bg-[#FFFDF9] shadow-2xl dark:border-[#43352A] dark:bg-[#251D17]">
+            <header className="flex items-center justify-between gap-3 border-b border-[#E6DEC8] bg-[#FAF3E6] px-5 py-4 dark:border-[#43352A] dark:bg-[#2E241C]">
+              <div>
+                <h3 className="text-lg font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                  Choose Served Orders
+                </h3>
+                <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                  Select one or more fully served orders. Their amounts will be combined.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowServedOrderPicker(false);
+                  setPaymentOrderIds([]);
+                }}
+                aria-label="Close served order payment choices"
+                className="rounded-xl border border-[#E6DEC8] bg-[#FFFDF9] p-2 text-[#78695B] hover:text-[#2B1F17] dark:border-[#43352A] dark:bg-[#251D17] dark:text-[#F5EEE0]"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </header>
+            <div className="space-y-2 p-4">
+              {servedOutstandingOrders.map((order) => (
+                <label
+                  key={order.id}
+                  data-testid={`waiter-select-payment-order-${order.id}`}
+                  className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6DEC8] bg-[#FAF3E6] px-4 py-3 text-left transition hover:border-[#8A5634] hover:bg-[#F5ECE4] dark:border-[#43352A] dark:bg-[#2E241C] dark:hover:bg-[#382A20]"
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={paymentOrderIds.includes(order.id)}
+                      onChange={() => togglePaymentOrder(order.id)}
+                      aria-label={`Select order #${order.orderNumber}`}
+                      className="h-4 w-4 shrink-0 accent-[#2A7B46]"
+                    />
+                    <span className="truncate text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                      Order #{order.orderNumber}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-sm font-bold text-[#2A7B46]">
+                    {formatInr(orderBalanceDue(order))}
+                  </span>
+                </label>
+              ))}
+            </div>
+            <footer className="flex items-center justify-between gap-3 border-t border-[#E6DEC8] bg-[#FAF3E6] px-4 py-4 dark:border-[#43352A] dark:bg-[#2E241C]">
+              <p className="text-xs font-bold text-[#78695B] dark:text-[#BFAEA0]">
+                Selected total <span className="ml-1 font-mono text-sm text-[#2A7B46]">{formatInr(selectedServedTotal)}</span>
+              </p>
+              <button
+                type="button"
+                data-testid="waiter-continue-selected-payment-orders"
+                disabled={selectedServedOrders.length === 0}
+                onClick={continueWithSelectedOrders}
+                className="min-h-11 shrink-0 rounded-xl bg-[#2A7B46] px-4 py-2 text-xs font-extrabold text-[#FFFDF9] transition hover:bg-[#23663A] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Continue ({selectedServedOrders.length})
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
+
       {/* Payment Settlement Modal (Enabled ONLY after SERVED) */}
-      {showPaymentModal && selectedPaymentOrders.length > 0 && (
+      {showPaymentModal && paymentOrders.length > 0 && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1203,14 +1349,17 @@ export function WaiterOrderSheet({
                 </h3>
                 <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] truncate">
                   {table.tableCode} •{" "}
-                  {selectedPaymentOrderId === "ALL"
-                    ? `All ${selectedPaymentOrders.length} unpaid order(s)`
-                    : `#${selectedPaymentOrders[0]?.orderNumber ?? displayOrderNumber ?? "Open KOT"}`}
+                  {paymentOrders.length === 1
+                    ? `#${paymentOrders[0].orderNumber}`
+                    : `${paymentOrders.length} orders selected`}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowPaymentModal(false)}
+                onClick={() => {
+                  setShowPaymentModal(false);
+                  setPaymentOrderIds([]);
+                }}
                 aria-label="Close payment settlement modal"
                 className="p-2 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-[#78695B] hover:text-[#2B1F17] cursor-pointer"
               >
@@ -1220,65 +1369,24 @@ export function WaiterOrderSheet({
 
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="space-y-[16px] p-5">
-              {outstandingOrders.length > 1 && (
-                <section aria-label="Choose orders to settle" className="space-y-2">
-                  <p className="text-xs font-bold text-[#78695B] dark:text-[#BFAEA0]">
-                    Payment scope
-                  </p>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={selectedPaymentOrderId === "ALL"}
-                    data-testid="waiter-pay-all-orders"
-                    onClick={() => {
-                      setSelectedPaymentOrderId("ALL");
-                      setPaymentError(null);
-                    }}
-                    className={`w-full p-3 rounded-xl border text-left flex items-center justify-between gap-2 text-xs font-bold ${
-                      selectedPaymentOrderId === "ALL"
-                        ? "border-2 border-[#8A5634] bg-[#F5ECE4] dark:bg-[#382A20]"
-                        : "border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C]"
-                    }`}
-                  >
-                    <span>All unpaid orders</span>
-                    <span className="font-mono">{formatInr(outstandingTableTotal)}</span>
-                  </button>
-                  {outstandingOrders.map((order) => (
-                    <button
-                      key={order.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selectedPaymentOrderId === order.id}
-                      data-testid={`waiter-pay-order-${order.id}`}
-                      onClick={() => {
-                        setSelectedPaymentOrderId(order.id);
-                        setPaymentError(null);
-                      }}
-                      className={`w-full p-3 rounded-xl border text-left flex items-center justify-between gap-2 text-xs ${
-                        selectedPaymentOrderId === order.id
-                          ? "border-2 border-[#8A5634] bg-[#F5ECE4] dark:bg-[#382A20]"
-                          : "border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C]"
-                      }`}
-                    >
-                      <span className="font-bold">#{order.orderNumber}</span>
-                      <span className="font-mono">{formatInr(orderBalanceDue(order))}</span>
-                    </button>
-                  ))}
-                </section>
-              )}
+              <p className="text-xs font-semibold text-[#78695B] dark:text-[#BFAEA0]">
+                {paymentOrders.length === 1
+                  ? `This payment settles only order #${paymentOrders[0].orderNumber}.`
+                  : `This payment settles only the ${paymentOrders.length} selected orders: ${paymentOrders.map((order) => `#${order.orderNumber}`).join(", ")}.`}
+              </p>
 
               {/* Total Payable Hero Box */}
               <div className="p-[16px] rounded-2xl bg-[#2B1F17] text-[#FFFDF9] flex items-center justify-between gap-3">
                 <div>
                   <span className="text-xs text-[#D7CBB5]">Total Payable</span>
                   <div className="text-2xl font-extrabold font-mono text-[#FEF6E7] tabular-nums">
-                    {formatInr(selectedPaymentTotal)}
+                    {formatInr(paymentTotal)}
                   </div>
                 </div>
-                {selectedPaymentOrders.length > 0 && (
+                {outstandingOrders.length > 0 && (
                   <div className="text-right text-[11px] font-mono text-[#D7CBB5] tabular-nums">
-                    <p>Sub {formatInr(selectedPaymentOrders.reduce((sum, order) => sum + order.subtotal, 0))}</p>
-                    <p>Tax {formatInr(selectedPaymentOrders.reduce((sum, order) => sum + order.taxTotal, 0))}</p>
+                    <p>Sub {formatInr(paymentSubtotal)}</p>
+                    <p>Tax {formatInr(paymentTaxTotal)}</p>
                   </div>
                 )}
               </div>
@@ -1331,11 +1439,11 @@ export function WaiterOrderSheet({
                   <div className="w-[96px] h-[96px] mx-auto bg-[#FFFDF9] rounded-2xl border border-[#E6DEC8] flex flex-col items-center justify-center gap-1 text-[#8A5634]">
                     <QrCode size={42} className="w-[42px] h-[42px]" aria-hidden="true" />
                     <span className="text-[10px] font-mono font-bold">
-                      {formatInr(selectedPaymentTotal)}
+                    {formatInr(paymentTotal)}
                     </span>
                   </div>
                   <p className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                    Show QR to customer for {formatInr(selectedPaymentTotal)}
+                    Show QR to customer for {formatInr(paymentTotal)}
                   </p>
                   <input
                     type="text"
@@ -1364,13 +1472,13 @@ export function WaiterOrderSheet({
                       step="1"
                       value={cashTendered}
                       onChange={(e) => setCashTendered(e.target.value)}
-                      placeholder={String(Math.ceil(selectedPaymentTotal))}
+                    placeholder={String(Math.ceil(paymentTotal))}
                       className="w-full px-3 py-2 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
                     />
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {[
-                      { label: "Exact", val: selectedPaymentTotal },
+                    { label: "Exact", val: paymentTotal },
                       { label: "₹500", val: 500 },
                       { label: "₹1,000", val: 1000 },
                       { label: "₹2,000", val: 2000 },
@@ -1444,7 +1552,11 @@ export function WaiterOrderSheet({
                 variant="primary"
                 fullWidth
                 data-testid="waiter-confirm-payment-btn"
-                disabled={recordPaymentMutation.isPending}
+                disabled={
+                  recordPaymentMutation.isPending ||
+                  paymentOrders.length === 0 ||
+                  paymentOrders.some((order) => !orderIsServed(order))
+                }
                 isLoading={recordPaymentMutation.isPending}
                 onClick={() => recordPaymentMutation.mutate()}
                 leftIcon={
@@ -1458,7 +1570,7 @@ export function WaiterOrderSheet({
               >
                 {recordPaymentMutation.isPending
                   ? "Recording Settlement..."
-                  : `Confirm & Record Payment (${formatInr(selectedPaymentTotal)})`}
+                  : `Confirm ${paymentOrders.length === 1 ? "Order" : `${paymentOrders.length} Orders`} Payment (${formatInr(paymentTotal)})`}
               </Button>
             </footer>
           </div>
