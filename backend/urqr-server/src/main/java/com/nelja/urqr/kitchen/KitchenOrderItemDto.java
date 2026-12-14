@@ -12,7 +12,7 @@ public record KitchenOrderItemDto(
         int quantity,
         @JsonInclude(JsonInclude.Include.ALWAYS) String notes,
         @JsonInclude(JsonInclude.Include.ALWAYS) List<String> addons,
-        @Schema(description = "Persisted state for this item: QUEUED, PREPARING, READY, or SERVED")
+        @Schema(description = "Persisted state for this item: QUEUED, PREPARING, READY, SERVED, or CANCELLED")
         KitchenStatus kitchenStatus,
         @Schema(description = "Time this item's kitchen status was last changed")
         Instant kitchenUpdatedAt) {

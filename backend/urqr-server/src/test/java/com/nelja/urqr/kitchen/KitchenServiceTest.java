@@ -82,7 +82,7 @@ class KitchenServiceTest {
         assertTrue(jdbc.lastTicketSql.contains("t.table_code"));
         assertTrue(jdbc.lastTicketSql.contains("t.label AS table_label"));
         assertTrue(jdbc.lastTicketSql.contains("o.customer_name"));
-        assertTrue(jdbc.lastTicketSql.contains("o.kitchen_status <> 'SERVED'"));
+        assertTrue(jdbc.lastTicketSql.contains("o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"));
         assertTrue(jdbc.lastTicketSql.contains("ORDER BY o.created_at, o.id, i.id"));
     }
 

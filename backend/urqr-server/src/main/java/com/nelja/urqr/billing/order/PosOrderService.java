@@ -14,6 +14,7 @@ import com.nelja.urqr.billing.payment.PaymentRepository;
 import com.nelja.urqr.billing.receipt.Receipt;
 import com.nelja.urqr.billing.receipt.ReceiptRepository;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -189,8 +190,11 @@ public class PosOrderService {
         if (payments.sumAmount(hotelId, id).signum() > 0) {
             throw conflict("An order with payments cannot be edited");
         }
-        Map<String, Integer> previousQuantities = quantityByOrderLines(
-                lines.findAllByHotelIdAndOrderIdOrderById(hotelId, id));
+        List<OrderItem> existingLines = lines.findAllByHotelIdAndOrderIdOrderById(hotelId, id);
+        if (existingLines.stream().anyMatch(line -> "CANCELLED".equals(line.getKitchenStatus()))) {
+            throw conflict("An order with cancelled items cannot be edited");
+        }
+        Map<String, Integer> previousQuantities = quantityByOrderLines(existingLines);
         Map<String, Integer> requestedQuantities = quantityByInputs(inputs);
         Map<String, Integer> addedQuantities = positiveQuantityDeltas(requestedQuantities, previousQuantities);
         replaceLines(order, hotelId, inputs);
@@ -232,12 +236,27 @@ public class PosOrderService {
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView cancel(String hotelId, String userId, String id, String reason, boolean refundConfirmed) {
+        return cancelInternal(hotelId, userId, id, reason, refundConfirmed, false);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public OrderView cancelByWaiter(String hotelId, String userId, String id, String reason) {
+        return cancelInternal(hotelId, userId, id, reason, false, true);
+    }
+
+    private OrderView cancelInternal(String hotelId, String userId, String id, String reason,
+            boolean refundConfirmed, boolean waiterCancellation) {
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
         String kitchenStatus = jdbc.queryForObject(
                 "SELECT kitchen_status FROM pos_order WHERE id = ? AND hotel_id = ? FOR UPDATE",
                 String.class, id, hotelId);
         OrderStatus previousStatus = order.getStatus();
-        if (order.getStatus() != OrderStatus.OPEN && order.getStatus() != OrderStatus.COMPLETED) {
+        if (waiterCancellation && order.getStatus() != OrderStatus.OPEN) {
+            throw conflict("Waiters may only cancel open, unpaid orders");
+        }
+        if (!waiterCancellation && order.getStatus() != OrderStatus.OPEN
+                && order.getStatus() != OrderStatus.COMPLETED) {
             throw conflict("Only open or completed orders can be cancelled");
         }
         if (reason == null || reason.isBlank()) {
@@ -260,7 +279,16 @@ public class PosOrderService {
             throw conflict("An order with previously refunded payment rows cannot be cancelled again");
         }
 
-        if (orderPayments.isEmpty()) {
+        if (waiterCancellation) {
+            if (order.getPaymentStatus() != PaymentStatus.UNPAID || !orderPayments.isEmpty()
+                    || recordedTotal.signum() != 0) {
+                throw conflict("Waiters may only cancel unpaid orders; a manager must handle payment refunds");
+            }
+            if (refundConfirmed) {
+                throw bad("Waiter cancellation cannot confirm a refund");
+            }
+            order.cancel(reason);
+        } else if (orderPayments.isEmpty()) {
             if (order.getStatus() != OrderStatus.OPEN || order.getPaymentStatus() != PaymentStatus.UNPAID) {
                 throw conflict("Order payment state does not match its payment records");
             }
@@ -307,7 +335,8 @@ public class PosOrderService {
         audit.record(hotelId, userId, "ORDER_CANCELLED", "Order", id.toString(), previousStatus.name(), afterStatus);
         outbox.enqueue(hotelId, "ORDER_STATUS_CHANGED", "Order", id,
                 Map.of("orderId", id, "status", OrderStatus.CANCELLED.name(), "reason", reason.trim()));
-        if ("PREPARING".equals(kitchenStatus) || "READY".equals(kitchenStatus)) {
+        if ("QUEUED".equals(kitchenStatus) || "PREPARING".equals(kitchenStatus)
+                || "READY".equals(kitchenStatus)) {
             outbox.enqueue(hotelId, "KITCHEN_ORDER_CANCELLED", "Order", id,
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
                             "kitchenStatus", kitchenStatus, "reason", reason.trim()));
@@ -319,6 +348,169 @@ public class PosOrderService {
                             "updatedAt", order.getUpdatedAt().toString()));
         }
         return get(hotelId, id);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public OrderView cancelItem(String hotelId, String userId, String orderId, String itemId, String reason) {
+        Order order = orders.findForUpdate(orderId, hotelId)
+                .orElseThrow(() -> missing("Order not found"));
+        if (order.getStatus() != OrderStatus.OPEN || order.getPaymentStatus() != PaymentStatus.UNPAID
+                || payments.sumAmount(hotelId, orderId).signum() != 0) {
+            throw conflict("Order items can only be cancelled on open, unpaid orders");
+        }
+        if (reason == null || reason.isBlank()) throw bad("Cancellation reason is required");
+
+        OrderItem item = lines.findForUpdate(itemId, hotelId, orderId)
+                .orElseThrow(() -> missing("Order item not found"));
+        if ("CANCELLED".equals(item.getKitchenStatus())) {
+            throw conflict("Order item is already cancelled");
+        }
+        if ("SERVED".equals(item.getKitchenStatus())) {
+            throw conflict("A served order item cannot be cancelled");
+        }
+        String previousItemStatus = item.getKitchenStatus();
+        Boolean servedAddonExists = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                      FROM kitchen_addon_ticket_item item
+                      JOIN kitchen_addon_ticket ticket
+                        ON ticket.hotel_id = item.hotel_id AND ticket.id = item.ticket_id
+                     WHERE ticket.hotel_id = ? AND ticket.order_id = ?
+                       AND item.menu_item_id = ? AND item.kitchen_status = 'SERVED'
+                )
+                """, Boolean.class, hotelId, orderId, item.getMenuItemId());
+        if (Boolean.TRUE.equals(servedAddonExists)) {
+            throw conflict("An order item with already served additional quantities cannot be cancelled");
+        }
+
+        Instant cancelledAt = Instant.now();
+        item.cancel(reason, cancelledAt);
+        lines.save(item);
+        jdbc.update("""
+                UPDATE kitchen_addon_ticket_item item
+                   SET kitchen_status = 'CANCELLED', cancel_reason = ?, cancelled_at = ?,
+                       kitchen_updated_at = ?
+                  FROM kitchen_addon_ticket ticket
+                 WHERE ticket.hotel_id = item.hotel_id AND ticket.id = item.ticket_id
+                   AND ticket.hotel_id = ? AND ticket.order_id = ?
+                   AND item.menu_item_id = ? AND item.kitchen_status <> 'CANCELLED'
+                """, reason.trim(), Timestamp.from(cancelledAt), Timestamp.from(cancelledAt),
+                hotelId, orderId, item.getMenuItemId());
+        refreshCancelledAddonTicketSummaries(hotelId, orderId, cancelledAt);
+
+        List<OrderItem> orderItems = lines.findAllByHotelIdAndOrderIdOrderById(hotelId, orderId);
+        BigDecimal subtotal = BigDecimal.ZERO.setScale(2);
+        BigDecimal discounts = BigDecimal.ZERO.setScale(2);
+        BigDecimal taxes = BigDecimal.ZERO.setScale(2);
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        int activeItems = 0;
+        for (OrderItem orderItem : orderItems) {
+            if ("CANCELLED".equals(orderItem.getKitchenStatus())) continue;
+            activeItems++;
+            subtotal = subtotal.add(orderItem.getPriceSnapshot()
+                    .multiply(BigDecimal.valueOf(orderItem.getQuantity())).setScale(2));
+            discounts = discounts.add(orderItem.getDiscountAmount());
+            taxes = taxes.add(orderItem.getTaxCgst()).add(orderItem.getTaxSgst()).add(orderItem.getTaxVat());
+            total = total.add(orderItem.getLineTotal());
+        }
+
+        KitchenStatusSnapshot kitchen = refreshKitchenSummaryAfterItemCancellation(hotelId, orderId, cancelledAt);
+        order.setKitchenStatus(kitchen.status());
+        if (activeItems == 0) {
+            order.setTotals(subtotal, discounts, taxes, total);
+            order.cancel(reason);
+            order.setKitchenStatus("CANCELLED");
+        } else {
+            order.setTotals(subtotal, discounts, taxes, total);
+        }
+        orders.save(order);
+
+        audit.record(hotelId, userId, "ORDER_ITEM_CANCELLED", "OrderItem", itemId,
+                previousItemStatus, "CANCELLED: " + reason.trim());
+        outbox.enqueue(hotelId, "ORDER_ITEM_CANCELLED", "Order", orderId,
+                Map.of("orderId", orderId, "itemId", itemId, "itemName", item.getNameSnapshot(),
+                        "itemKitchenStatus", "CANCELLED", "reason", reason.trim(),
+                        "kitchenStatus", order.getKitchenStatus(), "updatedAt", cancelledAt.toString()));
+        outbox.enqueue(hotelId, "KITCHEN_STATUS_CHANGED", "Order", orderId,
+                Map.of("orderId", orderId, "ticketId", orderId, "parentOrderId", orderId,
+                        "itemId", itemId, "orderNumber", order.getOrderNumber(),
+                        "previousKitchenStatus", previousItemStatus, "itemKitchenStatus", "CANCELLED",
+                        "kitchenStatus", order.getKitchenStatus(), "orderKitchenStatus", order.getKitchenStatus(),
+                        "kitchenUpdatedAt", cancelledAt.toString()));
+        outbox.enqueue(hotelId, "ORDER_UPDATED", "Order", orderId,
+                Map.of("orderId", orderId, "grandTotal", order.getGrandTotal(),
+                        "subtotal", order.getSubtotal(), "taxTotal", order.getTaxTotal(),
+                        "discountTotal", order.getDiscountTotal(), "updatedAt", order.getUpdatedAt().toString()));
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            audit.record(hotelId, userId, "ORDER_CANCELLED", "Order", orderId,
+                    OrderStatus.OPEN.name(), "CANCELLED: all order items cancelled");
+            outbox.enqueue(hotelId, "ORDER_STATUS_CHANGED", "Order", orderId,
+                    Map.of("orderId", orderId, "status", OrderStatus.CANCELLED.name(),
+                            "reason", "All order items cancelled"));
+        }
+        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+            outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", orderId,
+                    Map.of("orderId", orderId, "orderNumber", order.getOrderNumber(),
+                            "status", order.getStatus() == OrderStatus.CANCELLED
+                                    ? "CANCELLED" : order.getKitchenStatus(),
+                            "kitchenStatus", order.getKitchenStatus(),
+                            "paymentStatus", order.getPaymentStatus().name(),
+                            "updatedAt", order.getUpdatedAt().toString()));
+        }
+        return get(hotelId, orderId);
+    }
+
+    private void refreshCancelledAddonTicketSummaries(String hotelId, String orderId, Instant changedAt) {
+        jdbc.update("""
+                UPDATE kitchen_addon_ticket ticket
+                   SET kitchen_status = COALESCE((
+                           SELECT CASE
+                                    WHEN COUNT(*) = 0 THEN 'CANCELLED'
+                                    WHEN BOOL_AND(item.kitchen_status IN ('SERVED', 'CANCELLED')) THEN
+                                         CASE WHEN BOOL_OR(item.kitchen_status = 'SERVED')
+                                              THEN 'SERVED' ELSE 'CANCELLED' END
+                                    WHEN BOOL_OR(item.kitchen_status = 'QUEUED') THEN 'QUEUED'
+                                    WHEN BOOL_OR(item.kitchen_status = 'PREPARING') THEN 'PREPARING'
+                                    ELSE 'READY'
+                                  END
+                             FROM kitchen_addon_ticket_item item
+                            WHERE item.hotel_id = ticket.hotel_id AND item.ticket_id = ticket.id
+                       ), 'CANCELLED'),
+                       kitchen_updated_at = ?
+                 WHERE ticket.hotel_id = ? AND ticket.order_id = ?
+                """, Timestamp.from(changedAt), hotelId, orderId);
+    }
+
+    private KitchenStatusSnapshot refreshKitchenSummaryAfterItemCancellation(
+            String hotelId, String orderId, Instant changedAt) {
+        String summary = jdbc.queryForObject("""
+                SELECT CASE
+                         WHEN COUNT(*) = 0 THEN 'CANCELLED'
+                         WHEN BOOL_AND(statuses.kitchen_status = 'SERVED') THEN 'SERVED'
+                         WHEN BOOL_OR(statuses.kitchen_status = 'QUEUED') THEN 'QUEUED'
+                         WHEN BOOL_OR(statuses.kitchen_status = 'PREPARING') THEN 'PREPARING'
+                         ELSE 'READY'
+                       END
+                  FROM (
+                       SELECT item.kitchen_status
+                         FROM order_item item
+                        WHERE item.hotel_id = ? AND item.order_id = ? AND item.kitchen_status <> 'CANCELLED'
+                       UNION ALL
+                       SELECT item.kitchen_status
+                         FROM kitchen_addon_ticket_item item
+                         JOIN kitchen_addon_ticket ticket
+                           ON ticket.hotel_id = item.hotel_id AND ticket.id = item.ticket_id
+                        WHERE ticket.hotel_id = ? AND ticket.order_id = ?
+                          AND item.kitchen_status <> 'CANCELLED'
+                  ) statuses
+                """, String.class, hotelId, orderId, hotelId, orderId);
+        KitchenStatusSnapshot result = new KitchenStatusSnapshot(summary);
+        jdbc.update("""
+                UPDATE pos_order SET kitchen_status = ?, kitchen_updated_at = ?, updated_at = ?
+                 WHERE hotel_id = ? AND id = ?
+                """, summary, Timestamp.from(changedAt), Timestamp.from(changedAt), hotelId, orderId);
+        return result;
     }
 
     @Transactional(readOnly = true)
@@ -696,7 +888,8 @@ public class PosOrderService {
                 order.getUpdatedAt(), eventId,
                 items.stream().map(item -> new LineView(item.getId(), item.getMenuItemId(), item.getNameSnapshot(),
                         item.getPriceSnapshot(), item.getQuantity(), item.getDiscountAmount(), item.getTaxCgst(),
-                        item.getTaxSgst(), item.getTaxVat(), item.getLineTotal())).toList(), openCashDrawer,
+                        item.getTaxSgst(), item.getTaxVat(), item.getLineTotal(), item.getKitchenStatus(),
+                        item.getCancelReason(), item.getCancelledAt())).toList(), openCashDrawer,
                 order.getRefundStatus(), order.getRefundedAmount(), order.getTableId(), tableCode,
                 order.getOrderSource(), order.getKitchenStatus(), order.getCustomerName(), order.getCustomerPhone(),
                 paidAmount, balanceDue);
@@ -718,7 +911,14 @@ public class PosOrderService {
     private record KitchenAddonTicket(String id, int roundNumber, Instant createdAt) { }
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
-            BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal) { }
+            BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal,
+            String kitchenStatus, String cancelReason, Instant cancelledAt) {
+        public LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
+                BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal) {
+            this(id, menuItemId, name, price, quantity, discount, cgst, sgst, vat, lineTotal,
+                    "QUEUED", null, null);
+        }
+    }
     public record OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
             String paymentMethod,
             BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
@@ -752,5 +952,6 @@ public class PosOrderService {
     public record PaymentView(String id, String orderId, PaymentMethod method, BigDecimal amount,
             String referenceNo, Instant createdAt, PaymentStatus paymentStatus, boolean openCashDrawer) { }
     private record CalculatedTotals(BigDecimal subtotal, BigDecimal discount, BigDecimal tax, BigDecimal total) { }
+    private record KitchenStatusSnapshot(String status) { }
     private record PaymentSummary(String paymentMethod, List<String> paymentMethods, boolean openCashDrawer) { }
 }

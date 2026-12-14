@@ -131,6 +131,11 @@ public class Order {
 
     public void setPaymentStatus(PaymentStatus status) { paymentStatus = status; }
 
+    public void setKitchenStatus(String status) {
+        kitchenStatus = status;
+        updatedAt = Instant.now();
+    }
+
     void setDiningTable(String tableId, String tableCode) {
         this.tableId = tableId;
         this.tableCode = tableCode;
