@@ -12,6 +12,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.List;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +55,10 @@ public class CentrifugoTokenService {
     }
 
     public TokenPair issueCredentials(String hotelId, String userId, String role) {
+        return issueCredentials(hotelId, userId, role, List.of());
+    }
+
+    public TokenPair issueCredentials(String hotelId, String userId, String role, List<String> assignedChairCodes) {
         if (hotelId == null || userId == null) {
             throw new IllegalArgumentException("Hotel and user IDs are required for realtime credentials");
         }
@@ -67,13 +72,20 @@ public class CentrifugoTokenService {
         Instant expiresAt = issuedAt.plus(tokenTtl);
         String subject = userId;
         String normalizedRole = normalizeRole(role);
-        boolean orderAccess = "MANAGER".equals(normalizedRole) || "CASHIER".equals(normalizedRole)
-                || "WAITER".equals(normalizedRole);
-        boolean kitchenAccess = "MANAGER".equals(normalizedRole) || "COOK".equals(normalizedRole)
-                || "WAITER".equals(normalizedRole);
+        boolean waiter = "WAITER".equals(normalizedRole);
+        boolean orderAccess = "MANAGER".equals(normalizedRole) || "CASHIER".equals(normalizedRole);
+        boolean catalogAccess = orderAccess || waiter;
+        boolean kitchenAccess = "MANAGER".equals(normalizedRole) || "COOK".equals(normalizedRole);
         String ordersChannel = orderAccess ? CentrifugoChannels.orders(hotelId) : null;
-        String catalogChannel = orderAccess ? CentrifugoChannels.catalog(hotelId) : null;
+        String catalogChannel = catalogAccess ? CentrifugoChannels.catalog(hotelId) : null;
         String kitchenChannel = kitchenAccess ? CentrifugoChannels.kitchen(hotelId) : null;
+        List<ChairSubscription> chairSubscriptions = waiter && assignedChairCodes != null
+                ? assignedChairCodes.stream().distinct().sorted().map(chairCode -> {
+                    String channel = CentrifugoChannels.chair(hotelId, chairCode);
+                    return new ChairSubscription(chairCode,
+                            signSubscription(subject, channel, issuedAt, expiresAt, secret), channel);
+                }).toList()
+                : List.of();
 
         Map<String, Object> connectionClaims = new LinkedHashMap<>();
         connectionClaims.put("sub", subject);
@@ -87,7 +99,7 @@ public class CentrifugoTokenService {
                 catalogChannel == null ? null : signSubscription(subject, catalogChannel, issuedAt, expiresAt, secret),
                 catalogChannel,
                 kitchenChannel == null ? null : signSubscription(subject, kitchenChannel, issuedAt, expiresAt, secret),
-                kitchenChannel, expiresAt);
+                kitchenChannel, expiresAt, chairSubscriptions);
     }
 
     /** Issues a read-only subscription credential for one verified customer order channel. */
@@ -167,7 +179,16 @@ public class CentrifugoTokenService {
 
     public record TokenPair(String connectionToken, String subscriptionToken, String channel,
             String catalogSubscriptionToken, String catalogChannel, String kitchenSubscriptionToken,
-            String kitchenChannel, Instant expiresAt) { }
+            String kitchenChannel, Instant expiresAt, List<ChairSubscription> chairSubscriptions) {
+        public TokenPair(String connectionToken, String subscriptionToken, String channel,
+                String catalogSubscriptionToken, String catalogChannel, String kitchenSubscriptionToken,
+                String kitchenChannel, Instant expiresAt) {
+            this(connectionToken, subscriptionToken, channel, catalogSubscriptionToken, catalogChannel,
+                    kitchenSubscriptionToken, kitchenChannel, expiresAt, List.of());
+        }
+    }
+
+    public record ChairSubscription(String chairCode, String subscriptionToken, String channel) { }
 
     public record GuestOrderToken(String connectionToken, String subscriptionToken, String channel,
             Instant expiresAt) { }

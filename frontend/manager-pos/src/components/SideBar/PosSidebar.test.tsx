@@ -115,10 +115,10 @@ describe("PosSidebar manager identity badge", () => {
     expect(screen.getByRole("link", { name: /^Menu$/i }).getAttribute("href")).toBe("/pos/menu");
     expect(screen.getByRole("link", { name: /^Kitchen$/i }).getAttribute("href")).toBe("/kitchen");
     expect(screen.getByRole("link", { name: /^Tables$/i }).getAttribute("href")).toBe("/pos/tables");
-    expect(screen.queryByRole("link", { name: /^Waiter Floor$/i })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Waiter Floor$/i }).getAttribute("href")).toBe("/waiter");
   });
 
-  it("shows Tables for CASHIER and keeps Waiter Floor outside manager sidebar", () => {
+  it("shows Tables for CASHIER and Waiter Floor only for MANAGER", () => {
     useAuthStore.setState({
       user: { id: "u-cashier-1", name: "Cashier", role: "ROLE_CASHIER" },
       tenantId: "hotel-uuid-1",
@@ -139,7 +139,7 @@ describe("PosSidebar manager identity badge", () => {
         <PosSidebar />
       </QueryClientProvider>,
     );
-    expect(screen.queryByRole("link", { name: /^Waiter Floor$/i })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Waiter Floor$/i }).getAttribute("href")).toBe("/waiter");
   });
 
   it("keeps waiter navigation limited to the waiter shell and logout", () => {

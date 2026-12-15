@@ -49,11 +49,12 @@ public class CustomerPaymentService {
     private final GuestPaymentSettlement paymentSettlement;
     private final HotelRepository hotels;
     private final PaymentGatewayClient paymentGateway;
+    private final CustomerGroupedPaymentService groupedPayments;
     private final Duration intentTtl;
 
     public CustomerPaymentService(PublicTableTokenService tokens, HotelRlsContext rls, JdbcTemplate jdbc,
             StringRedisTemplate redis, ObjectMapper objectMapper, GuestPaymentSettlement paymentSettlement,
-            HotelRepository hotels, PaymentGatewayClient paymentGateway,
+            HotelRepository hotels, PaymentGatewayClient paymentGateway, CustomerGroupedPaymentService groupedPayments,
             @Value("${app.payment.intent-ttl-seconds:604800}") long intentTtlSeconds) {
         if (intentTtlSeconds < 60 || intentTtlSeconds > 2_592_000) {
             throw new IllegalArgumentException("Payment intent TTL must be from 60 to 2592000 seconds");
@@ -66,6 +67,7 @@ public class CustomerPaymentService {
         this.paymentSettlement = paymentSettlement;
         this.hotels = hotels;
         this.paymentGateway = paymentGateway;
+        this.groupedPayments = groupedPayments;
         this.intentTtl = Duration.ofSeconds(intentTtlSeconds);
     }
 
@@ -94,8 +96,14 @@ public class CustomerPaymentService {
                     && (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus()))) {
                 throw conflict("Payment intents are available only for unpaid open orders");
             }
+            if (!"CAPTURED".equals(cached.status())) {
+                groupedPayments.assertOrderNotReserved(hotelId, orderId, cached.intentId());
+                groupedPayments.reserveSingleIntent(hotelId, orderId, cached.intentId());
+            }
             return existingIntent(cached, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
         }
+
+        groupedPayments.assertOrderNotReserved(hotelId, orderId, null);
 
         if (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())) {
             throw conflict("Payment intents are available only for unpaid open orders");
@@ -116,7 +124,26 @@ public class CustomerPaymentService {
                 providerLink.providerTransactionId(), providerLink.paymentUrl());
         String stored = storeIntent(idempotencyRedisKey, candidate);
         PaymentIntentRecord selected = decodeIntent(stored);
+        groupedPayments.reserveSingleIntent(hotelId, orderId, selected.intentId());
         return existingIntent(selected, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
+    }
+
+    @Transactional
+    public CustomerGroupedPaymentService.GroupPaymentResponse createGroupedPaymentIntent(
+            List<CustomerGroupedPaymentService.OrderTrackingToken> orders, String idempotencyKey, String method) {
+        return groupedPayments.createPaymentIntent(orders, idempotencyKey, method);
+    }
+
+    @Transactional
+    public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentStatus(
+            String orderId, String trackingToken, String groupId) {
+        return groupedPayments.status(orderId, trackingToken, groupId);
+    }
+
+    @Transactional
+    public CustomerGroupedPaymentService.GroupPaymentResponse confirmGroupedCash(
+            String hotelId, String userId, String callerRole, String groupId) {
+        return groupedPayments.confirmCash(hotelId, userId, callerRole, groupId);
     }
 
     @Transactional(readOnly = true)
@@ -147,6 +174,8 @@ public class CustomerPaymentService {
     @Transactional
     public WebhookResult capture(PaymentEvent event) {
         validateCapturedEvent(event);
+        WebhookResult grouped = groupedPayments.captureIfGrouped(event);
+        if (grouped != null) return grouped;
         PaymentIntentRecord intent = resolveEventIntent(event);
         if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
         validateIntentEvent(event, intent);
@@ -183,6 +212,7 @@ public class CustomerPaymentService {
             throw conflict("Captured amount does not match the open order balance");
         }
 
+        groupedPayments.releaseSingleIntentForCapture(intent.hotelId(), intent.orderId(), intent.intentId());
         paymentSettlement.settle(intent.hotelId(), intent.orderId(), method,
                 BigDecimal.valueOf(event.amountPaise(), 2), event.providerPaymentId());
         scheduleIntentUpdate(withStatus(intent, "CAPTURED"), event.providerPaymentId());
@@ -192,6 +222,8 @@ public class CustomerPaymentService {
     @Transactional
     public WebhookResult paymentFailed(PaymentEvent event) {
         validateProviderEvent(event, "PAYMENT_FAILED");
+        WebhookResult grouped = groupedPayments.paymentFailedIfGrouped(event);
+        if (grouped != null) return grouped;
         PaymentIntentRecord intent = resolveEventIntent(event);
         if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
         validateIntentEvent(event, intent);
@@ -206,6 +238,8 @@ public class CustomerPaymentService {
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public WebhookResult refund(PaymentEvent event) {
         validateProviderEvent(event, "REFUNDED");
+        WebhookResult grouped = groupedPayments.refundIfGrouped(event);
+        if (grouped != null) return grouped;
         PaymentIntentRecord intent = resolveEventIntent(event);
         if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
         validateIntentEvent(event, intent);

@@ -1,0 +1,102 @@
+package com.nelja.urqr.billing.table;
+
+import com.nelja.urqr.auth.security.CurrentHotel;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1")
+@SecurityRequirement(name = "bearerAuth")
+public class ChairController {
+    private final ChairService chairs;
+    private final CurrentHotel currentHotel;
+
+    public ChairController(ChairService chairs, CurrentHotel currentHotel) {
+        this.chairs = chairs;
+        this.currentHotel = currentHotel;
+    }
+
+    @PostMapping("/tables/{tableId}/chairs/bulk")
+    @PreAuthorize("hasRole('MANAGER')")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create QR chairs in bulk under a dining table",
+            description = "Each new chair includes a one-time QR URL with a random secret.")
+    public java.util.List<ChairService.ChairResponse> createBulk(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable String tableId, @Valid @RequestBody BulkCreateRequest request) {
+        return chairs.createBulk(currentHotel.hotelId(jwt), tableId,
+                new ChairService.BulkCreateRequest(request.section(), request.firstNumber(), request.lastNumber()));
+    }
+
+    @GetMapping("/chairs")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "List hotel chairs without exposing QR secrets")
+    public java.util.List<ChairService.ChairResponse> list(@AuthenticationPrincipal Jwt jwt) {
+        return chairs.list(currentHotel.hotelId(jwt));
+    }
+
+    @GetMapping("/chairs/assigned")
+    @PreAuthorize("hasRole('WAITER')")
+    @Operation(summary = "List active chairs assigned to the signed-in waiter")
+    public java.util.List<ChairService.ChairResponse> assigned(@AuthenticationPrincipal Jwt jwt) {
+        return chairs.assignedTo(currentHotel.hotelId(jwt), currentHotel.userId(jwt));
+    }
+
+    @PostMapping("/chairs/assignments")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Assign or unassign a continuous chair-code range")
+    public java.util.List<ChairService.ChairResponse> assignRange(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody RangeAssignmentRequest request) {
+        return chairs.assignRange(currentHotel.hotelId(jwt), new ChairService.RangeAssignmentRequest(
+                request.fromChairCode(), request.toChairCode(), request.waiterId()));
+    }
+
+    @PutMapping("/chairs/{chairCode}/assignment")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Assign one chair to a waiter or clear its assignment")
+    public ChairService.ChairResponse assign(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode,
+            @RequestBody AssignmentRequest request) {
+        return chairs.assign(currentHotel.hotelId(jwt), chairCode, request == null ? null : request.waiterId());
+    }
+
+    @PostMapping("/chairs/{chairCode}/rotate-qr")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Regenerate the chair secret and its QR URL")
+    public ChairService.ChairResponse rotateQr(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode) {
+        return chairs.rotateQr(currentHotel.hotelId(jwt), chairCode);
+    }
+
+    @PatchMapping("/chairs/{chairCode}/status")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Activate or deactivate a chair")
+    public ChairService.ChairResponse setStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode,
+            @Valid @RequestBody ChairStatusRequest request) {
+        return chairs.setActive(currentHotel.hotelId(jwt), chairCode, request.active());
+    }
+
+    public record BulkCreateRequest(@NotBlank @Pattern(regexp = "[A-Za-z]") String section,
+            @Min(1) @Max(99_999) int firstNumber, @Min(1) @Max(99_999) int lastNumber) { }
+    public record RangeAssignmentRequest(@NotBlank @Pattern(regexp = "[A-Za-z]{4}[1-9][0-9]{0,4}")
+            String fromChairCode, @NotBlank @Pattern(regexp = "[A-Za-z]{4}[1-9][0-9]{0,4}") String toChairCode,
+            String waiterId) { }
+    public record AssignmentRequest(String waiterId) { }
+    public record ChairStatusRequest(@NotNull Boolean active) { }
+}

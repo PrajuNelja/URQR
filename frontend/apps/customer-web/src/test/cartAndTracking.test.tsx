@@ -81,6 +81,7 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     expect(screen.getByTestId("cart-cgst")).toHaveTextContent("7.00");
     expect(screen.getByTestId("cart-sgst")).toHaveTextContent("7.00");
     expect(screen.getByTestId("cart-total")).toHaveTextContent("294.00");
+    expect(screen.queryByRole("button", { name: /clear/i })).not.toBeInTheDocument();
 
     // Guest Details card removed from CartPage for clarity
     expect(screen.queryByText(/Guest Details/i)).not.toBeInTheDocument();
@@ -147,6 +148,12 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     const created = await customerApi.createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
+    const trackedOrder = await customerApi.fetchPublicOrder(
+      created.orderId,
+      created.trackingToken,
+    );
+    const trackedItemId = trackedOrder.items[0].id;
+    expect(trackedItemId).toBeTruthy();
 
     let capturedOnStatusChange:
       | ((event: realtimeClient.PublicOrderStatusEvent) => void)
@@ -189,6 +196,23 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
 
     act(() => {
       capturedOnStatusChange?.({
+        eventId: "evt-item-ready",
+        orderId: created.orderId,
+        itemId: trackedItemId,
+        itemKitchenStatus: "READY",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${trackedItemId}`)).toHaveTextContent("Ready");
+    });
+    expect(screen.getByTestId("tracking-step-PREPARING")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+
+    act(() => {
+      capturedOnStatusChange?.({
         eventId: "evt-cancel",
         orderId: created.orderId,
         kitchenStatus: "CANCELLED",
@@ -200,7 +224,7 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     });
   });
 
-  it("retains already-ordered items in CartPage & combines rounds on OrderTrackingPage without prices inside CTA buttons", async () => {
+  it("keeps the cart focused on new items and combines rounds on OrderTrackingPage without prices inside CTA buttons", async () => {
     useSessionStore.getState().setTableSession({
       hotelCode: "GRANDHORIZON",
       tableCode: "T04",
@@ -234,11 +258,9 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
 
     renderAt(["/cart"]);
 
-    await waitFor(() => {
-      expect(screen.getByTestId("active-table-orders-card")).toBeInTheDocument();
-    });
-    expect(screen.getByText("Ghee Roast Masala Dosa")).toBeInTheDocument();
-    expect(screen.getByText("Crispy Paneer 65")).toBeInTheDocument();
+    await screen.findByText("Crispy Paneer 65");
+    expect(screen.queryByTestId("active-table-orders-card")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ghee Roast Masala Dosa")).not.toBeInTheDocument();
 
     const placeOrderBtn = await screen.findByRole("button", {
       name: /^Place Order$/i,

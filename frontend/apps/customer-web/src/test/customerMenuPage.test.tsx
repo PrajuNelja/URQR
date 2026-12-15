@@ -105,7 +105,7 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     expect(screen.getByText("Malabar Chicken Biryani")).toBeInTheDocument();
   });
 
-  it("adds items via quick Add and ItemDetailSheet customization, showing StickyCartBar", async () => {
+  it("opens ItemDetailSheet from Add and adds customized items to StickyCartBar", async () => {
     renderMenuRoute();
 
     await waitFor(() => {
@@ -117,6 +117,14 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     fireEvent.click(
       screen.getByRole("button", { name: "Add Ghee Roast Masala Dosa" }),
     );
+    expect(screen.getByTestId("item-detail-sheet")).toBeVisible();
+    fireEvent.click(screen.getByLabelText("Extra Ghee"));
+    fireEvent.click(screen.getByRole("button", { name: /Add ·/i }));
+
+    await waitFor(() => {
+      expect(useCartStore.getState().items).toHaveLength(1);
+    });
+    expect(useCartStore.getState().items[0].addons).toEqual(["Extra Ghee"]);
     expect(screen.getByTestId("sticky-cart-bar")).toBeInTheDocument();
     expect(screen.getByText("1 item")).toBeInTheDocument();
 

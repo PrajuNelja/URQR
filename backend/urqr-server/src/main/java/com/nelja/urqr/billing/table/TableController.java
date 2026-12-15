@@ -36,14 +36,14 @@ public class TableController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER')")
     @Operation(summary = "List dining tables for the authenticated hotel")
     public List<TableService.TableResponse> list(@AuthenticationPrincipal Jwt jwt) {
         return service.list(currentHotel.hotelId(jwt));
     }
 
     @GetMapping("/live")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER')")
     @Operation(summary = "List active dining tables with their latest live order status")
     public List<TableService.LiveTableStatusDto> live(@AuthenticationPrincipal Jwt jwt) {
         return service.live(currentHotel.hotelId(jwt));

@@ -28,6 +28,9 @@ public class Hotel {
     @Column(nullable = false, length = 3)
     private String currencyCode;
 
+    @Column(name = "chair_code", length = 3)
+    private String chairCode;
+
     @Column(nullable = false, length = 64)
     private String timezone;
 
@@ -87,6 +90,15 @@ public class Hotel {
     public String getId() { return id; }
     public String getName() { return name; }
     public String getCurrencyCode() { return currencyCode; }
+    public String getChairCode() { return chairCode; }
+    public void setChairCodeOnce(String chairCode) {
+        String normalized = requireText(chairCode, "chairCode").toUpperCase(java.util.Locale.ROOT);
+        if (!normalized.matches("[A-Z]{3}")) throw new IllegalArgumentException("Chair code must be three letters");
+        if (this.chairCode != null && !this.chairCode.equals(normalized)) {
+            throw new IllegalStateException("Hotel chair code cannot be changed after it is set");
+        }
+        this.chairCode = normalized;
+    }
     public String getTimezone() { return timezone; }
     public LocalTime getDayCutoff() { return dayCutoff; }
     public String getStatus() { return status; }

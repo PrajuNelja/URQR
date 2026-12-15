@@ -8,8 +8,6 @@ export interface StitchMenuCardProps {
   item: PublicMenuItem;
   qtyInCart: number;
   onOpenDetail: (item: PublicMenuItem) => void;
-  onQuickAdd: (item: PublicMenuItem) => void;
-  onIncrement: (menuItemId: string) => void;
   onDecrement: (menuItemId: string) => void;
 }
 
@@ -21,8 +19,6 @@ export function StitchMenuCard({
   item,
   qtyInCart,
   onOpenDetail,
-  onQuickAdd,
-  onIncrement,
   onDecrement,
 }: StitchMenuCardProps) {
   return (
@@ -94,13 +90,13 @@ export function StitchMenuCard({
             quantity={qtyInCart}
             qtyTestId={`menu-qty-${item.id}`}
             onDecrement={() => onDecrement(item.id)}
-            onIncrement={() => onIncrement(item.id)}
+            onIncrement={() => onOpenDetail(item)}
           />
         ) : (
           <button
             type="button"
             aria-label={`Add ${item.name}`}
-            onClick={() => onQuickAdd(item)}
+            onClick={() => onOpenDetail(item)}
             className="urqr-focus inline-flex shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-full bg-[var(--urqr-primary)] px-2.5 py-1 text-[11px] font-medium leading-[16px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
           >
             <Plus className="h-3 w-3" aria-hidden="true" />

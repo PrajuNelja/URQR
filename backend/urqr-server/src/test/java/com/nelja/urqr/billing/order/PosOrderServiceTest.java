@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -44,6 +45,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
 class PosOrderServiceTest {
@@ -110,7 +112,6 @@ class PosOrderServiceTest {
     void createOrderCalculatesTotalsAndPersistsSuccessfully() {
         when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
         when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
-
         OrderItem lineItem = new OrderItem("OIGRA202611280001001", HOTEL_ID, "GRA202611280001", ITEM_ID, "Masala Dosa",
                 new BigDecimal("120.00"), 2, BigDecimal.ZERO, new BigDecimal("6.00"),
                 new BigDecimal("6.00"), BigDecimal.ZERO, new BigDecimal("252.00"));
@@ -220,6 +221,8 @@ class PosOrderServiceTest {
     void createOrderWithFullInitialPaymentReturnsSelectedMethod(PaymentMethod method) {
         when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
         when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, "GRA202611280001"))
+                .thenReturn(List.of(paymentLine("GRA202611280001", new BigDecimal("126.00"))));
 
         // 1 item @ 120 + 5% tax (6.00) = 126.00
         List<PosOrderService.LineInput> inputs = List.of(new PosOrderService.LineInput(ITEM_ID, 1));
@@ -272,6 +275,8 @@ class PosOrderServiceTest {
     void createOrderWithPartialInitialPaymentSetsStatusPartial() {
         when(menu.findAllForOrderUpdate(HOTEL_ID, Set.of(ITEM_ID))).thenReturn(List.of(menuItem));
         when(categories.findAllActiveForOrderUpdate(HOTEL_ID, Set.of(CATEGORY_ID))).thenReturn(List.of(menuCategory));
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, "GRA202611280001"))
+                .thenReturn(List.of(paymentLine("GRA202611280001", new BigDecimal("126.00"))));
 
         List<PosOrderService.LineInput> inputs = List.of(new PosOrderService.LineInput(ITEM_ID, 1));
         List<PosOrderService.PaymentInput> paymentsList = List.of(
@@ -458,6 +463,96 @@ class PosOrderServiceTest {
     }
 
     @Test
+    void waiterCannotCancelWholeOrderAfterKitchenStartsAnItem() {
+        String orderId = "GRA202612140001";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        OrderItem item = new OrderItem("OI-" + orderId, HOTEL_ID, orderId, ITEM_ID, "Masala Dosa",
+                new BigDecimal("120.00"), 1, BigDecimal.ZERO, new BigDecimal("3.00"),
+                new BigDecimal("3.00"), BigDecimal.ZERO, new BigDecimal("126.00"));
+        item.setKitchenProgress("PREPARING", java.time.Instant.now());
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        org.mockito.Mockito.doReturn(List.of()).when(jdbc)
+                .query(contains("active_customer_payment_id"), any(RowMapper.class), eq(HOTEL_ID), eq(orderId));
+        when(jdbc.queryForObject(contains("SELECT kitchen_status"), eq(String.class), eq(orderId), eq(HOTEL_ID)))
+                .thenReturn("PREPARING");
+        when(jdbc.query(contains("FOR SHARE OF c"), org.mockito.ArgumentMatchers.<RowMapper<String>>any(),
+                eq(HOTEL_ID), eq(orderId))).thenReturn(List.of(USER_ID));
+        when(lines.findAllForUpdate(HOTEL_ID, orderId)).thenReturn(List.of(item));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.cancelByWaiter(HOTEL_ID, USER_ID, orderId, "Guest changed their mind"));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals("PREPARING", item.getKitchenStatus());
+        verify(payments, org.mockito.Mockito.never())
+                .findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId);
+    }
+
+    @Test
+    void waiterCannotCancelAnItemAfterKitchenStartsPreparingIt() {
+        String orderId = "GRA202612140002";
+        String itemId = "OI-" + orderId;
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        OrderItem item = new OrderItem(itemId, HOTEL_ID, orderId, ITEM_ID, "Masala Dosa",
+                new BigDecimal("120.00"), 1, BigDecimal.ZERO, new BigDecimal("3.00"),
+                new BigDecimal("3.00"), BigDecimal.ZERO, new BigDecimal("126.00"));
+        item.setKitchenProgress("PREPARING", java.time.Instant.now());
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        org.mockito.Mockito.doReturn(List.of()).when(jdbc)
+                .query(contains("active_customer_payment_id"), any(RowMapper.class), eq(HOTEL_ID), eq(orderId));
+        when(jdbc.query(contains("FOR SHARE OF c"), org.mockito.ArgumentMatchers.<RowMapper<String>>any(),
+                eq(HOTEL_ID), eq(orderId))).thenReturn(List.of(USER_ID));
+        when(lines.findForUpdate(itemId, HOTEL_ID, orderId)).thenReturn(Optional.of(item));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.cancelItem(HOTEL_ID, USER_ID, "WAITER", orderId, itemId, "Guest changed their mind"));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals("PREPARING", item.getKitchenStatus());
+    }
+
+    @Test
+    void selectedItemPaymentAllocatesItsBalanceAndRejectsASecondCharge() {
+        String orderId = "GRA202612140003";
+        String paidItemId = "OI-" + orderId + "-1";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("100.00"));
+        OrderItem paidItem = new OrderItem(paidItemId, HOTEL_ID, orderId, ITEM_ID, "Masala Dosa",
+                new BigDecimal("50.00"), 1, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, new BigDecimal("50.00"));
+        List<Payment> paymentRows = new java.util.ArrayList<>();
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(lines.findForUpdate(paidItemId, HOTEL_ID, orderId)).thenReturn(Optional.of(paidItem));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenAnswer(invocation -> List.copyOf(paymentRows));
+        when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment payment = invocation.getArgument(0);
+            ReflectionTestUtils.setField(payment, "id", "ITEM-PAYMENT-" + orderId);
+            paymentRows.add(payment);
+            return payment;
+        });
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenAnswer(invocation -> paymentRows.stream()
+                .map(Payment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
+        when(jdbc.queryForObject(contains("payment_row.order_id = ?"), eq(BigDecimal.class),
+                eq(HOTEL_ID), eq(orderId))).thenReturn(BigDecimal.ZERO, new BigDecimal("50.00"));
+        when(jdbc.queryForObject(contains("allocation.order_item_id = ?"), eq(BigDecimal.class),
+                eq(HOTEL_ID), eq(paidItemId))).thenReturn(BigDecimal.ZERO, new BigDecimal("50.00"));
+
+        PosOrderService.PaymentView payment = service.recordItemsPayment(HOTEL_ID, USER_ID, "MANAGER", orderId,
+                List.of(paidItemId), PaymentMethod.CASH, "ITEM-REF-1");
+
+        assertEquals(new BigDecimal("50.00"), payment.amount());
+        assertEquals(PaymentStatus.PARTIAL, payment.paymentStatus());
+        ResponseStatusException duplicate = assertThrows(ResponseStatusException.class,
+                () -> service.recordItemsPayment(HOTEL_ID, USER_ID, "MANAGER", orderId,
+                        List.of(paidItemId), PaymentMethod.CASH, "ITEM-REF-2"));
+        assertEquals(HttpStatus.CONFLICT, duplicate.getStatusCode());
+        verify(payments).save(any(Payment.class));
+    }
+
+    @Test
     void recordPaymentCompletesOrderOnFullBalance() {
         String orderId = "GRA202611280003";
         Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
@@ -466,6 +561,8 @@ class PosOrderServiceTest {
 
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, orderId))
+                .thenReturn(List.of(paymentLine(orderId, new BigDecimal("105.00"))));
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
             Payment p = invocation.getArgument(0);
             ReflectionTestUtils.setField(p, "id", "UPIGRA20261128001");
@@ -494,6 +591,8 @@ class PosOrderServiceTest {
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, orderId))
+                .thenReturn(List.of(paymentLine(orderId, new BigDecimal("105.00"))));
         when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
                 .thenReturn(List.of(new Payment("PAY-QR", HOTEL_ID, orderId, PaymentMethod.UPI,
                         new BigDecimal("105.00"), "UPI-REF")));
@@ -520,6 +619,8 @@ class PosOrderServiceTest {
 
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, orderId))
+                .thenReturn(List.of(paymentLine(orderId, new BigDecimal("105.00"))));
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
             Payment payment = invocation.getArgument(0);
             ReflectionTestUtils.setField(payment, "id", method.name() + "-PAYMENT-1");
@@ -544,6 +645,8 @@ class PosOrderServiceTest {
                 new BigDecimal("100.00"), "CARD-REF");
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, orderId))
+                .thenReturn(List.of(paymentLine(orderId, new BigDecimal("100.00"))));
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
             Payment saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", card.getId());
@@ -577,6 +680,8 @@ class PosOrderServiceTest {
         order.setTotals(new BigDecimal("50.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("50.00"));
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, orderId))
+                .thenReturn(List.of(paymentLine(orderId, new BigDecimal("50.00"))));
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
             Payment saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", "CASHGRA20261128006");
@@ -610,7 +715,8 @@ class PosOrderServiceTest {
     @EnumSource(PaymentMethod.class)
     void createWithInitialPaymentRecordsPaymentAuditEntry(PaymentMethod method) {
         when(ids.nextPaymentId(HOTEL_ID, method)).thenReturn(method.name() + "GRA20261128009");
-        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, "GRA202611280001")).thenReturn(List.of());
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, "GRA202611280001"))
+                .thenReturn(List.of(paymentLine("GRA202611280001", new BigDecimal("126.00"))));
 
         service.create(HOTEL_ID, USER_ID,
                 List.of(new PosOrderService.LineInput(ITEM_ID, 1)),
@@ -632,6 +738,8 @@ class PosOrderServiceTest {
                 new BigDecimal("100.00"), "UPI-REF");
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
+        when(lines.findAllByHotelIdAndOrderIdOrderById(HOTEL_ID, orderId))
+                .thenReturn(List.of(paymentLine(orderId, new BigDecimal("100.00"))));
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
             Payment saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", upi.getId());
@@ -656,5 +764,10 @@ class PosOrderServiceTest {
         verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_PAID"), eq("Order"), eq(orderId), payloadCaptor.capture());
         assertEquals("UPI", payloadCaptor.getValue().get("paymentMethod"));
         assertEquals(false, payloadCaptor.getValue().get("openCashDrawer"));
+    }
+
+    private static OrderItem paymentLine(String orderId, BigDecimal total) {
+        return new OrderItem("OI-" + orderId, HOTEL_ID, orderId, ITEM_ID, "Test item", total,
+                1, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, total);
     }
 }

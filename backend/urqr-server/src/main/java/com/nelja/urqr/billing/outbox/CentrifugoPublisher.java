@@ -40,13 +40,9 @@ public class CentrifugoPublisher {
             throw new IllegalStateException("CENTRIFUGO_API_KEY is required to publish outbox events");
         }
 
-        List<Map<String, Object>> commands = events.stream()
-                .map(event -> Map.<String, Object>of("publish", Map.of(
-                        "channel", channel(event),
-                        "data", publication(event),
-                        // Centrifugo suppresses duplicates if the outbox worker retries after a crash.
-                        "idempotency_key", event.eventId().toString())))
-                .toList();
+        List<List<Map<String, Object>>> eventCommands = events.stream()
+                .map(CentrifugoPublisher::commandsFor).toList();
+        List<Map<String, Object>> commands = eventCommands.stream().flatMap(List::stream).toList();
 
         Map<?, ?> response = client.post()
                 .contentType(MediaType.APPLICATION_JSON)
@@ -59,23 +55,46 @@ public class CentrifugoPublisher {
         if (response.get("error") != null) {
             throw new IllegalStateException("Centrifugo rejected the batch: " + response.get("error"));
         }
-        if (!(response.get("replies") instanceof List<?> replies) || replies.size() != events.size()) {
+        if (!(response.get("replies") instanceof List<?> replies) || replies.size() != commands.size()) {
             throw new IllegalStateException("Centrifugo returned an invalid batch response");
         }
 
-        List<Throwable> failures = new ArrayList<>(replies.size());
-        for (Object item : replies) {
-            if (!(item instanceof Map<?, ?> reply)) {
-                failures.add(new IllegalStateException("Centrifugo returned an invalid batch item"));
-            } else if (reply.get("error") != null) {
-                failures.add(new IllegalStateException("Centrifugo rejected publication: " + reply.get("error")));
-            } else if (!reply.containsKey("publish")) {
-                failures.add(new IllegalStateException("Centrifugo returned no publish result"));
-            } else {
-                failures.add(null);
+        List<Throwable> failures = new ArrayList<>(events.size());
+        int replyIndex = 0;
+        for (List<Map<String, Object>> eventBatch : eventCommands) {
+            Throwable eventFailure = null;
+            for (int commandIndex = 0; commandIndex < eventBatch.size(); commandIndex++, replyIndex++) {
+                Object item = replies.get(replyIndex);
+                if (!(item instanceof Map<?, ?> reply)) {
+                    eventFailure = new IllegalStateException("Centrifugo returned an invalid batch item");
+                } else if (reply.get("error") != null) {
+                    eventFailure = new IllegalStateException("Centrifugo rejected publication: " + reply.get("error"));
+                } else if (!reply.containsKey("publish")) {
+                    eventFailure = new IllegalStateException("Centrifugo returned no publish result");
+                }
             }
+            failures.add(eventFailure);
         }
         return failures;
+    }
+
+    private static List<Map<String, Object>> commandsFor(OutboxTransactionService.PendingEvent event) {
+        List<Map<String, Object>> commands = new ArrayList<>(2);
+        commands.add(command(event, channel(event), event.eventId().toString()));
+        Object rawChairCode = event.payload().get("chairCode");
+        if (rawChairCode instanceof String chairCode && chairCode.matches("[A-Z]{4}[1-9][0-9]{0,4}")) {
+            commands.add(command(event, CentrifugoChannels.chair(event.hotelId(), chairCode),
+                    event.eventId() + ":chair:" + chairCode));
+        }
+        return commands;
+    }
+
+    private static Map<String, Object> command(OutboxTransactionService.PendingEvent event,
+            String channel, String idempotencyKey) {
+        return Map.of("publish", Map.of(
+                "channel", channel,
+                "data", publication(event),
+                "idempotency_key", idempotencyKey));
     }
 
     private static Map<String, Object> publication(OutboxTransactionService.PendingEvent event) {

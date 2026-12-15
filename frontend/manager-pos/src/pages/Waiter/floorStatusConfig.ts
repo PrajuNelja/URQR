@@ -176,6 +176,7 @@ export function getPaymentStatusBadge(
 export interface TableChairConfig {
   chairs: number;
   occupiedChairs: number;
+  occupiedChairIndexes?: number[];
 }
 
 export interface CustomerCallItem {
@@ -208,15 +209,23 @@ export function loadTableChairMap(
     const result: Record<string, TableChairConfig> = {};
     for (const [code, entry] of Object.entries(parsed)) {
       if (!entry || typeof entry !== "object") continue;
-      const e = entry as { chairs?: unknown; occupiedChairs?: unknown };
+      const e = entry as {
+        chairs?: unknown;
+        occupiedChairs?: unknown;
+        occupiedChairIndexes?: unknown;
+      };
       const chairsRaw = typeof e.chairs === "number" ? e.chairs : DEFAULT_TABLE_CHAIRS;
       const chairs = Math.max(
         MIN_TABLE_CHAIRS,
         Math.min(MAX_TABLE_CHAIRS, Math.round(chairsRaw)),
       );
       const occRaw = typeof e.occupiedChairs === "number" ? e.occupiedChairs : 0;
-      const occupiedChairs = Math.max(0, Math.min(chairs, Math.round(occRaw)));
-      result[code] = { chairs, occupiedChairs };
+      const indexes = Array.isArray(e.occupiedChairIndexes)
+        ? [...new Set(e.occupiedChairIndexes.filter((value): value is number =>
+            typeof value === "number" && Number.isInteger(value) && value >= 0 && value < chairs,
+          ))].sort((a, b) => a - b)
+        : Array.from({ length: Math.max(0, Math.min(chairs, Math.round(occRaw))) }, (_, index) => index);
+      result[code] = { chairs, occupiedChairs: indexes.length, occupiedChairIndexes: indexes };
     }
     return result;
   } catch {
@@ -250,15 +259,20 @@ export function resolveTableChairConfig(
     : DEFAULT_TABLE_CHAIRS;
 
   if (stored) {
+    const indexes = stored.occupiedChairIndexes ??
+      Array.from({ length: Math.max(0, Math.min(chairs, stored.occupiedChairs)) }, (_, index) => index);
+    const validIndexes = indexes.filter((index) => index >= 0 && index < chairs);
     return {
       chairs,
-      occupiedChairs: Math.max(0, Math.min(chairs, stored.occupiedChairs)),
+      occupiedChairs: validIndexes.length,
+      occupiedChairIndexes: validIndexes,
     };
   }
 
   return {
     chairs,
     occupiedChairs: floorState === "FREE" ? 0 : Math.min(chairs, 2),
+    occupiedChairIndexes: floorState === "FREE" ? [] : [0, 1],
   };
 }
 

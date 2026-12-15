@@ -40,7 +40,8 @@ class PaymentControllerTest {
 
         when(tenant.hotelId(jwt)).thenReturn(hotelId);
         when(tenant.userId(jwt)).thenReturn(userId);
-        when(service.recordPayment(hotelId, userId, orderId, method, amount, ref)).thenReturn(expected);
+        when(tenant.role(jwt)).thenReturn("MANAGER");
+        when(service.recordPayment(hotelId, userId, "MANAGER", orderId, method, amount, ref)).thenReturn(expected);
 
         PosOrderService.PaymentView actual = controller.pay(jwt, orderId,
                 new PaymentController.PaymentRequest(method, amount, ref));
@@ -48,6 +49,6 @@ class PaymentControllerTest {
         assertEquals(method, actual.method());
         assertEquals(expectedDrawer, actual.openCashDrawer());
         assertEquals(PaymentStatus.PAID, actual.paymentStatus());
-        verify(service).recordPayment(hotelId, userId, orderId, method, amount, ref);
+        verify(service).recordPayment(hotelId, userId, "MANAGER", orderId, method, amount, ref);
     }
 }

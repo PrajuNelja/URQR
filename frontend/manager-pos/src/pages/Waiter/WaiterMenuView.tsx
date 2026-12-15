@@ -69,10 +69,6 @@ export function WaiterMenuView({
     [tables, targetTableCode],
   );
 
-  const isOccupied = Boolean(
-    selectedTable?.orderId && selectedTable.floorState !== "FREE",
-  );
-
   const menuQuery = useQuery({
     queryKey: WAITER_MENU_ITEMS_KEY,
     staleTime: 60_000,
@@ -150,11 +146,12 @@ export function WaiterMenuView({
   const submitMutation = useMutation({
     mutationFn: async () => {
       if (!selectedTable) throw new Error("Select a target table first.");
-      const items = selectedEntries.map(([menuItemId, quantity]) => ({
+      const addedItems = selectedEntries.map(([menuItemId, quantity]) => ({
         menuItemId,
         quantity,
       }));
-      const signature = `menu-create:${selectedTable.tableCode}:${JSON.stringify(items)}`;
+
+      const signature = `menu-create:${selectedTable.tableCode}:${JSON.stringify(addedItems)}`;
       if (
         !idempotencyRef.current ||
         idempotencyRef.current.signature !== signature
@@ -164,15 +161,16 @@ export function WaiterMenuView({
           key: buildIdempotencyKey(`waiter-${selectedTable.tableCode}`),
         };
       }
-      return createWaiterOrder(
+      const savedOrder = await createWaiterOrder(
         {
           orderType: "DINE_IN",
           tableCode: selectedTable.tableCode,
-          items,
+          items: addedItems,
           payments: [],
         },
         idempotencyRef.current.key,
       );
+      return savedOrder;
     },
     onSuccess: async (savedOrder) => {
       idempotencyRef.current = null;
@@ -185,7 +183,7 @@ export function WaiterMenuView({
         queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
       ]);
       onOrderSuccess(
-        `${isOccupied ? "New order round" : "Order"} sent to Kitchen for ${selectedTable?.tableCode ?? ""} (#${savedOrder.orderNumber})!`,
+        `Order #${savedOrder.orderNumber} sent to Kitchen for ${selectedTable?.tableCode ?? "the table"}.`,
       );
       onBackToFloor();
     },
@@ -473,9 +471,7 @@ export function WaiterMenuView({
                 KOT Order Basket
               </h3>
               <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
-                {isOccupied && selectedTable?.orderNumber
-                  ? `Appending to #${selectedTable.orderNumber}`
-                  : "Fires directly to Kitchen QUEUED"}
+                Creates a new order ID and sends it to Kitchen
               </p>
             </div>
             {selectedEntries.length > 0 && (
@@ -536,12 +532,6 @@ export function WaiterMenuView({
             </div>
           </div>
 
-          {isOccupied && selectedTable && (
-            <p className="rounded-xl bg-[#FAF3E6] border border-[#E6DEC8] p-2.5 text-[11px] font-semibold text-[#78695B]">
-              This submission creates a separate order round for {selectedTable.tableCode}.
-            </p>
-          )}
-
           <button
             type="button"
             data-testid="waiter-submit-order-btn"
@@ -557,9 +547,7 @@ export function WaiterMenuView({
             <span>
               {submitMutation.isPending
                 ? "Sending..."
-                : isOccupied
-                  ? "Send New Round to Kitchen"
-                  : "Send Order to Kitchen"}
+                : "Send New Order to Kitchen"}
             </span>
           </button>
         </aside>

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.auth.security.TableOrderingFeature;
 import com.nelja.urqr.billing.payment.PaymentMethod;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,6 +35,7 @@ class OrderControllerTest {
 
     @Mock private PosOrderService service;
     @Mock private CurrentHotel tenant;
+    @Mock private TableOrderingFeature tableOrdering;
 
     @InjectMocks private OrderController controller;
 
@@ -59,13 +61,15 @@ class OrderControllerTest {
     void createDelegatesToServiceWithTenantHotelAndUser() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(tenant.userId(jwt)).thenReturn(USER_ID);
-        when(service.create(eq(HOTEL_ID), eq(USER_ID), any(), any(), eq("T1"), eq("DINE_IN")))
+        when(tenant.role(jwt)).thenReturn("MANAGER");
+        when(service.create(eq(HOTEL_ID), eq(USER_ID), any(), any(), eq(null), eq("DINE_IN"), eq("HTLA1"),
+                eq("MANAGER")))
                 .thenReturn(orderView);
 
         OrderController.OrderRequest request = new OrderController.OrderRequest(
                 List.of(new OrderController.LineRequest(ITEM_ID, 1)),
                 List.of(new OrderController.PaymentRequest(PaymentMethod.CASH, new BigDecimal("105.00"), "CASH-1")),
-                "T1", "DINE_IN"
+                null, "DINE_IN", "HTLA1"
         );
 
         PosOrderService.OrderView result = controller.create("checkout-test-key", jwt, request);
@@ -73,7 +77,8 @@ class OrderControllerTest {
         assertNotNull(result);
         assertEquals(ORDER_ID, result.id());
         assertEquals("ORD-" + ORDER_ID, result.orderNumber());
-        verify(service).create(eq(HOTEL_ID), eq(USER_ID), any(), any(), eq("T1"), eq("DINE_IN"));
+        verify(service).create(eq(HOTEL_ID), eq(USER_ID), any(), any(), eq(null), eq("DINE_IN"), eq("HTLA1"),
+                eq("MANAGER"));
     }
 
     @Test

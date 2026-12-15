@@ -296,9 +296,21 @@ export function WaiterFloorPage({
       }
     }
 
-    return Array.from(byOrderId.values()).filter(
-      (ticket) => getReadyKitchenItems(ticket).length > 0,
-    );
+    const readyAt = (ticket: WaiterKitchenTicket) => {
+      const itemTimes = getReadyKitchenItems(ticket)
+        .map((item) => Date.parse(item.kitchenUpdatedAt ?? ""))
+        .filter(Number.isFinite);
+      const ticketTime = Date.parse(ticket.kitchenUpdatedAt ?? ticket.createdAt);
+      return itemTimes.length > 0
+        ? Math.max(...itemTimes)
+        : Number.isFinite(ticketTime)
+          ? ticketTime
+          : 0;
+    };
+
+    return Array.from(byOrderId.values())
+      .filter((ticket) => getReadyKitchenItems(ticket).length > 0)
+      .sort((left, right) => readyAt(right) - readyAt(left));
   }, [liveTables, readyTicketsQuery.data]);
 
   const readyItemCount = useMemo(
@@ -334,9 +346,12 @@ export function WaiterFloorPage({
     (tableCode: string, delta: number) => {
       updateChairConfig(tableCode, (curr) => {
         const chairs = Math.max(2, Math.min(12, curr.chairs + delta));
+        const occupiedChairIndexes = (curr.occupiedChairIndexes ?? [])
+          .filter((index) => index < chairs);
         return {
           chairs,
-          occupiedChairs: Math.min(curr.occupiedChairs, chairs),
+          occupiedChairIndexes,
+          occupiedChairs: occupiedChairIndexes.length,
         };
       });
     },
@@ -347,8 +362,13 @@ export function WaiterFloorPage({
     (tableCode: string, chairIndex: number) => {
       updateChairConfig(tableCode, (curr) => ({
         chairs: curr.chairs,
-        occupiedChairs:
-          chairIndex < curr.occupiedChairs ? chairIndex : chairIndex + 1,
+        occupiedChairIndexes: (curr.occupiedChairIndexes ?? [])
+          .includes(chairIndex)
+          ? (curr.occupiedChairIndexes ?? []).filter((index) => index !== chairIndex)
+          : [...(curr.occupiedChairIndexes ?? []), chairIndex].sort((a, b) => a - b),
+        occupiedChairs: (curr.occupiedChairIndexes ?? []).includes(chairIndex)
+          ? Math.max(0, curr.occupiedChairs - 1)
+          : Math.min(curr.chairs, curr.occupiedChairs + 1),
       }));
     },
     [updateChairConfig],
@@ -359,6 +379,7 @@ export function WaiterFloorPage({
       updateChairConfig(tableCode, (curr) => ({
         chairs: curr.chairs,
         occupiedChairs: 0,
+        occupiedChairIndexes: [],
       }));
     },
     [updateChairConfig],
@@ -673,7 +694,7 @@ export function WaiterFloorPage({
       </header>
 
       {/* 2. MAIN WORKSPACE */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-[24px] lg:px-[32px] pt-[16px] sm:pt-[20px] pb-[84px] md:pb-[24px] space-y-[14px] sm:space-y-[16px] min-w-0">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-[24px] lg:px-[32px] pt-[16px] sm:pt-[20px] pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-[24px] space-y-[14px] sm:space-y-[16px] min-w-0">
         {toastMessage && (
           <div
             role="status"
@@ -735,27 +756,25 @@ export function WaiterFloorPage({
                 <div
                   role="tablist"
                   aria-label="Waiter workspace views"
-                  className="fixed bottom-0 inset-x-0 z-30 bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-t border-[#E6DEC8] dark:border-[#43352A] px-2.5 pt-1.5 pb-2 grid grid-cols-3 gap-1.5 shadow-[0_-4px_16px_rgba(43,31,23,0.06)] md:static md:z-auto md:inset-auto md:inline-flex md:items-center md:p-1 md:rounded-2xl md:border md:border-[#E6DEC8] md:dark:border-[#43352A] md:bg-[#FFFDF9] md:shadow-none md:gap-1"
+                  className="fixed bottom-0 inset-x-2 z-30 grid grid-cols-3 items-center gap-1 rounded-t-2xl border border-b-0 border-[#E6DEC8] bg-[#FFFDF9]/95 px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(43,31,23,0.08)] backdrop-blur-md dark:border-[#43352A] dark:bg-[#251D17]/95 md:static md:z-auto md:inset-auto md:inline-flex md:items-center md:gap-1 md:rounded-2xl md:border-b md:p-1 md:shadow-none"
                 >
                   <button
                     type="button"
                     role="tab"
                     data-testid="waiter-tab-tables"
+                    aria-label={`Tables (${liveTables.length})`}
                     aria-selected={activeTab === "tables"}
                     onClick={() => setActiveTab("tables")}
-                    className={`px-3 py-2 rounded-xl text-[11px] sm:text-sm transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 whitespace-nowrap cursor-pointer ${
+                    className={`flex min-h-[44px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[10px] leading-none transition md:w-auto md:flex-row md:gap-1.5 md:px-3 md:py-2 md:text-sm md:leading-normal ${
                       activeTab === "tables"
                         ? "font-bold bg-[#F5ECE4] text-[#8A5634] md:bg-[#8A5634] md:text-[#FFFDF9]"
                         : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
                     }`}
                   >
                     <LayoutGrid size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
-                    <span>
-                      Live Tables (
-                      <span className="font-mono tabular-nums">
-                        {liveTables.length}
-                      </span>
-                      )
+                    <span className="md:hidden">Tables ({liveTables.length})</span>
+                    <span className="hidden md:inline">
+                      Live Tables (<span className="font-mono tabular-nums">{liveTables.length}</span>)
                     </span>
                   </button>
 
@@ -763,16 +782,18 @@ export function WaiterFloorPage({
                     type="button"
                     role="tab"
                     data-testid="waiter-tab-ready"
+                    aria-label={`Ready to Serve (${readyItemCount})`}
                     aria-selected={activeTab === "ready"}
                     onClick={() => setActiveTab("ready")}
-                    className={`px-3 py-2 rounded-xl text-[11px] sm:text-sm transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 whitespace-nowrap cursor-pointer ${
+                    className={`flex min-h-[44px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[10px] leading-none transition md:w-auto md:flex-row md:gap-1.5 md:px-3 md:py-2 md:text-sm md:leading-normal ${
                       activeTab === "ready"
                         ? "font-bold bg-[#EEF7F0] text-[#2A7B46] md:bg-[#8A5634] md:text-[#FFFDF9]"
                         : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
                     }`}
                   >
-                    <div className="inline-flex items-center gap-1.5">
-                      <ChefHat size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
+                    <ChefHat size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
+                    <span className="md:hidden">Ready</span>
+                    <span className="hidden md:inline-flex md:items-center md:gap-1.5">
                       <span>Ready to Serve</span>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums ${
@@ -785,22 +806,32 @@ export function WaiterFloorPage({
                       >
                         {readyItemCount}
                       </span>
-                    </div>
+                    </span>
                   </button>
 
                   <button
                     type="button"
                     role="tab"
                     data-testid="waiter-tab-calls"
+                    aria-label={`Customer Calls (${customerCalls.length})`}
                     aria-selected={activeTab === "calls"}
                     onClick={() => setActiveTab("calls")}
-                    className={`px-3 py-2 rounded-xl text-[11px] sm:text-sm transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 whitespace-nowrap cursor-pointer ${
+                    className={`flex min-h-[44px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[10px] leading-none transition md:w-auto md:flex-row md:gap-1.5 md:px-3 md:py-2 md:text-sm md:leading-normal ${
                       activeTab === "calls"
                         ? "font-bold bg-[#FDF1F0] text-[#C53939] md:bg-[#8A5634] md:text-[#FFFDF9]"
                         : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
                     }`}
                   >
-                    <div className="inline-flex items-center gap-1.5">
+                    <span className="relative md:hidden">
+                      <BellRing size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
+                      {customerCalls.length > 0 && (
+                        <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C53939] px-1 text-[10px] font-extrabold leading-none text-[#FFFDF9]">
+                          {customerCalls.length}
+                        </span>
+                      )}
+                    </span>
+                    <span className="md:hidden">Calls</span>
+                    <span className="hidden md:inline-flex md:items-center md:gap-1.5">
                       <BellRing size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
                       <span>Customer Calls</span>
                       <span
@@ -814,7 +845,7 @@ export function WaiterFloorPage({
                       >
                         {customerCalls.length}
                       </span>
-                    </div>
+                    </span>
                   </button>
                 </div>
 
@@ -1018,7 +1049,8 @@ export function WaiterFloorPage({
                                   <span
                                     key={idx}
                                     className={`h-1.5 flex-1 max-w-[20px] rounded-full transition ${
-                                      idx < occupiedChairs
+                                      (chairMap[table.tableCode]?.occupiedChairIndexes ??
+                                        Array.from({ length: occupiedChairs }, (_, index) => index)).includes(idx)
                                         ? "bg-[#8A5634] dark:bg-[#B07C54]"
                                         : "bg-[#E6DEC8] dark:bg-[#43352A]"
                                     }`}
@@ -1069,7 +1101,8 @@ export function WaiterFloorPage({
                                     <span
                                       key={idx}
                                       className={`h-1.5 flex-1 max-w-[20px] rounded-full transition ${
-                                        seatIndex < occupiedChairs
+                                    (chairMap[table.tableCode]?.occupiedChairIndexes ??
+                                      Array.from({ length: occupiedChairs }, (_, index) => index)).includes(seatIndex)
                                           ? "bg-[#8A5634] dark:bg-[#B07C54]"
                                           : "bg-[#E6DEC8] dark:bg-[#43352A]"
                                       }`}
@@ -1173,7 +1206,21 @@ export function WaiterFloorPage({
                         ticket.createdAt,
                         nowMs,
                       );
-                      const readyItems = getReadyKitchenItems(ticket);
+                      const readyItems = [...getReadyKitchenItems(ticket)].sort(
+                        (left, right) => {
+                          const leftTime = Date.parse(
+                            left.kitchenUpdatedAt ??
+                              ticket.kitchenUpdatedAt ??
+                              ticket.createdAt,
+                          );
+                          const rightTime = Date.parse(
+                            right.kitchenUpdatedAt ??
+                              ticket.kitchenUpdatedAt ??
+                              ticket.createdAt,
+                          );
+                          return rightTime - leftTime;
+                        },
+                      );
 
                       return (
                         <article
@@ -1424,6 +1471,7 @@ export function WaiterFloorPage({
       {/* 3. SLIDE-OVER TABLE DRAWER */}
       <WaiterOrderSheet
         table={selectedTable}
+        liveTables={liveTables}
         chairs={
           selectedTable
             ? resolveTableChairConfig(
@@ -1441,6 +1489,15 @@ export function WaiterFloorPage({
                 chairMap,
               ).occupiedChairs
             : 0
+        }
+        occupiedChairIndexes={
+          selectedTable
+            ? resolveTableChairConfig(
+                selectedTable.tableCode,
+                selectedTable.floorState,
+                chairMap,
+              ).occupiedChairIndexes
+            : []
         }
         activeCall={
           selectedTable ? (callsByTableCode.get(selectedTable.tableCode) ?? null) : null

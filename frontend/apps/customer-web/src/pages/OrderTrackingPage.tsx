@@ -114,12 +114,27 @@ export function OrderTrackingPage({
                   ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
                   ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
                   ...(event.paymentMode ? { paymentMode: event.paymentMode } : {}),
+                  ...(event.itemId && event.itemKitchenStatus
+                    ? {
+                        items: prev.items.map((item) =>
+                          item.id === event.itemId
+                            ? {
+                                ...item,
+                                kitchenStatus: event.itemKitchenStatus,
+                                kitchenUpdatedAt: event.updatedAt ?? item.kitchenUpdatedAt,
+                              }
+                            : item,
+                        ),
+                      }
+                    : {}),
                   kitchenUpdatedAt: event.updatedAt ?? prev.kitchenUpdatedAt,
                   updatedAt: event.updatedAt ?? prev.updatedAt,
                 }
               : prev,
         );
-        if (event.kitchenStatus) {
+        if (event.itemId && event.itemKitchenStatus) {
+          setStatusAnnouncement(`Item status updated to ${event.itemKitchenStatus}.`);
+        } else if (event.kitchenStatus) {
           setStatusAnnouncement(`Order status updated to ${event.kitchenStatus}.`);
         } else if (event.paymentStatus) {
           setStatusAnnouncement(`Payment status updated to ${event.paymentStatus}.`);
@@ -360,7 +375,7 @@ export function OrderTrackingPage({
                       <StitchOrderItemCard
                         key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
                         item={item}
-                        kitchenStatus={trackedOrder.kitchenStatus}
+                        kitchenStatus={item.kitchenStatus ?? trackedOrder.kitchenStatus}
                         orderNumberTag={
                           hasMultipleTableOrders
                             ? trackedOrder.orderNumber

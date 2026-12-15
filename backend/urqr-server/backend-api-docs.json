@@ -1,1 +1,5881 @@
-{"openapi":"3.1.0","info":{"title":"URQR Hotel POS API","description":"Multi-hotel point-of-sale API. Hotel scope is taken from the authenticated JWT.","version":"v1"},"servers":[{"url":"http://localhost:8080","description":"Generated server url"}],"paths":{"/api/v1/users":{"get":{"tags":["staff-user-controller"],"operationId":"list","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/UserDto"}}}}}},"security":[{"bearerAuth":[]}]},"post":{"tags":["staff-user-controller"],"operationId":"create","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreateUser"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/UserDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/roles":{"get":{"tags":["role-controller"],"operationId":"list_1","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/RoleDto"}}}}}},"security":[{"bearerAuth":[]}]},"post":{"tags":["role-controller"],"operationId":"create_1","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/RoleRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/RoleDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/platform/hotels":{"get":{"tags":["platform-hotel-controller"],"summary":"List provisioned hotels","operationId":"list_2","parameters":[{"name":"pageable","in":"query","required":true,"schema":{"$ref":"#/components/schemas/Pageable"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PageHotelResponse"}}}}},"security":[{"bearerAuth":[]}]},"post":{"tags":["platform-hotel-controller"],"summary":"Create a hotel and its first Manager account","operationId":"create_2","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreateHotelRequest"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/CreateHotelResponse"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/platform/hotels/{hotelId}/users":{"post":{"tags":["platform-hotel-staff-controller"],"summary":"Add a Manager or Cashier account to one active hotel","operationId":"create_3","parameters":[{"name":"hotelId","in":"path","required":true,"schema":{"type":"string"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreatePlatformStaffUserRequest"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PlatformStaffUserResponse"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/platform/auth/refresh":{"post":{"tags":["platform-admin-auth-controller"],"operationId":"refresh","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/RefreshRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/LoginResponse"}}}}}}},"/api/v1/platform/auth/login":{"post":{"tags":["platform-admin-auth-controller"],"operationId":"login","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/LoginRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/LoginResponse"}}}}}}},"/api/v1/orders":{"get":{"tags":["order-controller"],"operationId":"list_3","parameters":[{"name":"status","in":"query","required":false,"schema":{"type":"string","enum":["OPEN","COMPLETED","CANCELLED"]}},{"name":"from","in":"query","required":false,"schema":{"type":"string","format":"date-time"}},{"name":"to","in":"query","required":false,"schema":{"type":"string","format":"date-time"}},{"name":"p","in":"query","required":true,"schema":{"$ref":"#/components/schemas/Pageable"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PageOrderView"}}}}},"security":[{"bearerAuth":[]}]},"post":{"tags":["order-controller"],"operationId":"create_4","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/OrderRequest"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/OrderView"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/orders/{orderId}/payments":{"post":{"tags":["payment-controller"],"operationId":"pay","parameters":[{"name":"orderId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PaymentRequest"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PaymentView"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/orders/{id}/cancel":{"post":{"tags":["order-controller"],"operationId":"cancel","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CancelRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/OrderView"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/menu/items":{"get":{"tags":["menu-item-controller"],"operationId":"list_4","parameters":[{"name":"categoryId","in":"query","required":false,"schema":{"type":"string","format":"uuid"}},{"name":"available","in":"query","required":false,"schema":{"type":"boolean","default":true}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/ItemDto"}}}}}},"security":[{"bearerAuth":[]}]},"post":{"tags":["menu-item-controller"],"operationId":"create_5","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ItemRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ItemDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/menu/categories":{"get":{"tags":["menu-category-controller"],"operationId":"list_5","parameters":[{"name":"activeOnly","in":"query","required":false,"schema":{"type":"boolean","default":true}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/CategoryDto"}}}}}},"security":[{"bearerAuth":[]}]},"post":{"tags":["menu-category-controller"],"operationId":"create_6","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CategoryRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/CategoryDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/auth/refresh":{"post":{"tags":["auth-controller"],"operationId":"refresh_1","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/RefreshRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/LoginResponse"}}}}}}},"/api/v1/auth/login":{"post":{"tags":["auth-controller"],"operationId":"login_1","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/LoginRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/LoginResponse"}}}}}}},"/api/v1/users/{id}":{"get":{"tags":["staff-user-controller"],"operationId":"get","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/UserDto"}}}}},"security":[{"bearerAuth":[]}]},"patch":{"tags":["staff-user-controller"],"operationId":"update","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/UpdateUser"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/UserDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/users/{id}/status":{"patch":{"tags":["staff-user-controller"],"operationId":"status","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Status"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/UserDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/roles/{id}":{"patch":{"tags":["role-controller"],"operationId":"rename","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/RoleRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/RoleDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/platform/hotels/{hotelId}/status":{"patch":{"tags":["platform-hotel-controller"],"summary":"Activate or deactivate a hotel","operationId":"status_1","parameters":[{"name":"hotelId","in":"path","required":true,"schema":{"type":"string"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/HotelStatusRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/HotelResponse"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/orders/{id}":{"get":{"tags":["order-controller"],"operationId":"get_1","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/OrderView"}}}}},"security":[{"bearerAuth":[]}]},"patch":{"tags":["order-controller"],"operationId":"update_1","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/OrderRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/OrderView"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/menu/items/{id}":{"get":{"tags":["menu-item-controller"],"operationId":"get_2","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ItemDto"}}}}},"security":[{"bearerAuth":[]}]},"delete":{"tags":["menu-item-controller"],"operationId":"deactivate","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"204":{"description":"No Content"}},"security":[{"bearerAuth":[]}]},"patch":{"tags":["menu-item-controller"],"operationId":"update_2","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ItemRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ItemDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/menu/items/{id}/availability":{"patch":{"tags":["menu-item-controller"],"operationId":"availability","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AvailabilityRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ItemDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/menu/categories/{id}":{"get":{"tags":["menu-category-controller"],"summary":"Get one menu category for the authenticated hotel","operationId":"get_3","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/CategoryDto"}}}}},"security":[{"bearerAuth":[]}]},"delete":{"tags":["menu-category-controller"],"summary":"Deactivate a menu category without removing historical references","operationId":"deactivate_1","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"204":{"description":"No Content"},"409":{"description":"Conflict when active menu items still reference the category."}},"security":[{"bearerAuth":[]}]},"patch":{"tags":["menu-category-controller"],"operationId":"update_3","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CategoryRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/CategoryDto"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/menu/categories/{id}/status":{"patch":{"tags":["menu-category-controller"],"operationId":"status_2","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/StatusRequest"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/CategoryDto"}}}},"409":{"description":"Conflict when active menu items still reference the category."}},"security":[{"bearerAuth":[]}]}},"/api/v1/hotel":{"get":{"tags":["hotel-controller"],"operationId":"get_4","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/HotelResponse"}}}}},"security":[{"bearerAuth":[]}]},"patch":{"tags":["hotel-controller"],"operationId":"update_4","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/HotelUpdate"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/HotelResponse"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/reports/daily-sales":{"get":{"tags":["daily-sales-controller"],"operationId":"report","parameters":[{"name":"date","in":"query","required":true,"schema":{"type":"string","format":"date"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/Report"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/receipts/{receiptNumber}":{"get":{"tags":["receipt-controller"],"operationId":"byNumber","parameters":[{"name":"receiptNumber","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ReceiptView"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/realtime/token":{"get":{"tags":["realtime-token-controller"],"operationId":"renew","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/RealtimeTokenResponse"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/orders/{orderId}/receipt":{"get":{"tags":["receipt-controller"],"operationId":"forOrder","parameters":[{"name":"orderId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ReceiptView"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/orders/{id}/bill":{"get":{"tags":["order-controller"],"operationId":"bill","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/OrderView"}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/menu/items/all":{"get":{"tags":["menu-item-controller"],"summary":"List active menu items across all active categories, including unavailable items","description":"Items with available=false are returned for visibility but cannot be added to an order. A Manager can change availability through PATCH /api/v1/menu/items/{id}/availability.","operationId":"listAll","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/AllItemDto"}}}}}},"security":[{"bearerAuth":[]}]}},"/api/v1/audit":{"get":{"tags":["audit-controller"],"operationId":"list_6","parameters":[{"name":"pageable","in":"query","required":true,"schema":{"$ref":"#/components/schemas/Pageable"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PageAuditDto"}}}}},"security":[{"bearerAuth":[]}]}}},"components":{"schemas":{"CreateUser":{"type":"object","properties":{"username":{"type":"string","format":"email","maxLength":254,"minLength":0},"password":{"type":"string","minLength":1},"roleId":{"type":"string","format":"uuid"}},"required":["password","roleId","username"]},"UserDto":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"username":{"type":"string"},"status":{"type":"string"},"roleId":{"type":"string","format":"uuid"},"role":{"type":"string"},"createdAt":{"type":"string","format":"date-time"}}},"RoleRequest":{"type":"object","properties":{"name":{"type":"string","maxLength":50,"minLength":0}},"required":["name"]},"RoleDto":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"}}},"CreateHotelRequest":{"type":"object","properties":{"hotelName":{"type":"string","maxLength":160,"minLength":0},"currency":{"type":"string","maxLength":3,"minLength":3},"timezone":{"type":"string","minLength":1},"dayCutoff":{"type":"string","format":"time-local"},"receiptDetails":{"type":"object","additionalProperties":{}},"managerUsername":{"type":"string","format":"email","description":"Email address used as the globally unique Manager login username","maxLength":254,"minLength":0},"managerPassword":{"type":"string","maxLength":72,"minLength":8},"countryCode":{"type":"string","description":"ISO 3166-1 alpha-2 country code used in hotelId","minLength":1,"pattern":"[A-Za-z]{2}"},"stateCode":{"type":"string","description":"State or region code used in hotelId","minLength":1,"pattern":"[A-Za-z0-9]{1,8}"}},"required":["countryCode","currency","dayCutoff","hotelName","managerPassword","managerUsername","stateCode","timezone"]},"CreateHotelResponse":{"type":"object","properties":{"hotelId":{"type":"string"},"managerUserId":{"type":"string","format":"uuid"},"managerUsername":{"type":"string"}}},"CreatePlatformStaffUserRequest":{"type":"object","properties":{"username":{"type":"string","format":"email","description":"Email address used as the globally unique staff login username","maxLength":254,"minLength":0},"password":{"type":"string","maxLength":72,"minLength":12},"role":{"type":"string","description":"Only Manager and Cashier are provisionable here","enum":["MANAGER","CASHIER"]}},"required":["password","role","username"]},"PlatformStaffUserResponse":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"hotelId":{"type":"string"},"username":{"type":"string"},"role":{"type":"string"},"status":{"type":"string"},"createdAt":{"type":"string","format":"date-time"}}},"RefreshRequest":{"type":"object","properties":{"refreshToken":{"type":"string","minLength":1}},"required":["refreshToken"]},"LoginResponse":{"type":"object","properties":{"accessToken":{"type":"string"},"tokenType":{"type":"string"},"expiresAt":{"type":"string","format":"date-time"},"refreshToken":{"type":"string"},"refreshExpiresAt":{"type":"string","format":"date-time"},"username":{"type":"string"},"role":{"type":"string"}}},"LoginRequest":{"type":"object","properties":{"username":{"type":"string","minLength":1},"password":{"type":"string","minLength":1}},"required":["password","username"]},"LineRequest":{"type":"object","properties":{"menuItemId":{"type":"string","format":"uuid"},"quantity":{"type":"integer","format":"int32","maximum":999,"minimum":1}},"required":["menuItemId"]},"OrderRequest":{"type":"object","properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/LineRequest"},"maxItems":100,"minItems":0},"payments":{"type":"array","items":{"$ref":"#/components/schemas/PaymentRequest"}}},"required":["items"]},"PaymentRequest":{"type":"object","properties":{"method":{"type":"string","enum":["CASH","UPI","CARD"]},"amount":{"type":"number","minimum":0.01},"reference":{"type":"string","maxLength":120,"minLength":0}},"required":["amount","method"]},"LineView":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"menuItemId":{"type":"string","format":"uuid"},"name":{"type":"string"},"price":{"type":"number"},"quantity":{"type":"integer","format":"int32"},"discount":{"type":"number"},"cgst":{"type":"number"},"sgst":{"type":"number"},"vat":{"type":"number"},"lineTotal":{"type":"number"}}},"OrderView":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"orderNumber":{"type":"string"},"status":{"type":"string","enum":["OPEN","COMPLETED","CANCELLED"]},"paymentStatus":{"type":"string","enum":["UNPAID","PARTIAL","PAID"]},"subtotal":{"type":"number"},"discountTotal":{"type":"number"},"taxTotal":{"type":"number"},"grandTotal":{"type":"number"},"createdBy":{"type":"string","format":"uuid"},"cancelReason":{"type":"string"},"createdAt":{"type":"string","format":"date-time"},"updatedAt":{"type":"string","format":"date-time"},"eventId":{"type":"string","format":"uuid"},"items":{"type":"array","items":{"$ref":"#/components/schemas/LineView"}},"openCashDrawer":{"type":"boolean","description":"True when this checkout included a cash tender."},"cancelledAt":{"type":"string","format":"date-time"}}},"PaymentView":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"orderId":{"type":"string","format":"uuid"},"method":{"type":"string","enum":["CASH","UPI","CARD"]},"amount":{"type":"number"},"referenceNo":{"type":"string"},"createdAt":{"type":"string","format":"date-time"},"paymentStatus":{"type":"string","enum":["UNPAID","PARTIAL","PAID"]},"openCashDrawer":{"type":"boolean","description":"True when this payment method is CASH."}}},"CancelRequest":{"type":"object","properties":{"reason":{"type":"string","maxLength":500,"minLength":0}},"required":["reason"]},"ItemRequest":{"type":"object","properties":{"categoryId":{"type":"string","format":"uuid"},"name":{"type":"string","maxLength":160,"minLength":0},"price":{"type":"number","minimum":0.01},"discountPercent":{"type":"number","maximum":100.0,"minimum":0.0},"cgstRate":{"type":"number","maximum":100.0,"minimum":0.0},"sgstRate":{"type":"number","maximum":100.0,"minimum":0.0},"vatRate":{"type":"number","maximum":100.0,"minimum":0.0}},"required":["categoryId","name","price"]},"ItemDto":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"categoryId":{"type":"string","format":"uuid"},"name":{"type":"string"},"price":{"type":"number"},"available":{"type":"boolean"},"discountPercent":{"type":"number"},"cgstRate":{"type":"number"},"sgstRate":{"type":"number"},"vatRate":{"type":"number"}}},"CategoryRequest":{"type":"object","properties":{"name":{"type":"string","maxLength":120,"minLength":0}},"required":["name"]},"CategoryDto":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"active":{"type":"boolean"}}},"UpdateUser":{"type":"object","properties":{"roleId":{"type":"string","format":"uuid"},"password":{"type":"string"}}},"Status":{"type":"object","properties":{"active":{"type":"boolean"}}},"HotelStatusRequest":{"type":"object","properties":{"active":{"type":"boolean"}},"required":["active"]},"HotelResponse":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"currencyCode":{"type":"string"},"timezone":{"type":"string"},"dayCutoff":{"type":"string","format":"time-local"},"receiptDetails":{"type":"object","additionalProperties":{}},"status":{"type":"string"},"createdAt":{"type":"string","format":"date-time"}}},"AvailabilityRequest":{"type":"object","properties":{"available":{"type":"boolean"}}},"StatusRequest":{"type":"object","properties":{"active":{"type":"boolean"}}},"HotelUpdate":{"type":"object","properties":{"name":{"type":"string","maxLength":160,"minLength":0},"currency":{"type":"string","maxLength":3,"minLength":3},"timezone":{"type":"string","minLength":1},"dayCutoff":{"type":"string","format":"time-local"},"receiptDetails":{"type":"object","additionalProperties":{}}},"required":["currency","dayCutoff","name","timezone"]},"Report":{"type":"object","properties":{"businessDate":{"type":"string","format":"date"},"currency":{"type":"string"},"startsAt":{"type":"string","format":"date-time"},"endsAt":{"type":"string","format":"date-time"},"totalPayments":{"type":"number"},"ordersWithPayments":{"type":"integer","format":"int64"}}},"ReceiptView":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"receiptNumber":{"type":"string"},"orderId":{"type":"string","format":"uuid"},"snapshot":{"type":"object","additionalProperties":{}},"createdAt":{"type":"string","format":"date-time"},"paymentMethod":{"type":["string","null"],"enum":["CASH","UPI","CARD","MIXED",null],"description":"Single method, or MIXED when the order was split across methods."},"openCashDrawer":{"type":"boolean","description":"True when any payment on this order used CASH."}}},"RealtimeTokenResponse":{"type":"object","properties":{"connectionToken":{"type":"string"},"subscriptionToken":{"type":"string"},"channel":{"type":"string"},"expiresAt":{"type":"string","format":"date-time"},"catalogSubscriptionToken":{"type":"string"},"catalogChannel":{"type":"string"}}},"Pageable":{"type":"object","properties":{"page":{"type":"integer","format":"int32","minimum":0},"size":{"type":"integer","format":"int32","minimum":1},"sort":{"type":"array","items":{"type":"string"}}}},"PageHotelResponse":{"type":"object","properties":{"totalPages":{"type":"integer","format":"int32"},"totalElements":{"type":"integer","format":"int64"},"size":{"type":"integer","format":"int32"},"content":{"type":"array","items":{"$ref":"#/components/schemas/HotelResponse"}},"number":{"type":"integer","format":"int32"},"sort":{"$ref":"#/components/schemas/SortObject"},"pageable":{"$ref":"#/components/schemas/PageableObject"},"numberOfElements":{"type":"integer","format":"int32"},"first":{"type":"boolean"},"last":{"type":"boolean"},"empty":{"type":"boolean"}}},"PageableObject":{"type":"object","properties":{"offset":{"type":"integer","format":"int64"},"paged":{"type":"boolean"},"pageNumber":{"type":"integer","format":"int32"},"pageSize":{"type":"integer","format":"int32"},"sort":{"$ref":"#/components/schemas/SortObject"},"unpaged":{"type":"boolean"}}},"SortObject":{"type":"object","properties":{"empty":{"type":"boolean"},"sorted":{"type":"boolean"},"unsorted":{"type":"boolean"}}},"PageOrderView":{"type":"object","properties":{"totalPages":{"type":"integer","format":"int32"},"totalElements":{"type":"integer","format":"int64"},"size":{"type":"integer","format":"int32"},"content":{"type":"array","items":{"$ref":"#/components/schemas/OrderView"}},"number":{"type":"integer","format":"int32"},"sort":{"$ref":"#/components/schemas/SortObject"},"pageable":{"$ref":"#/components/schemas/PageableObject"},"numberOfElements":{"type":"integer","format":"int32"},"first":{"type":"boolean"},"last":{"type":"boolean"},"empty":{"type":"boolean"}}},"AllItemDto":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"categoryId":{"type":"string","format":"uuid"},"categoryName":{"type":"string"},"name":{"type":"string"},"price":{"type":"number"},"available":{"type":"boolean"},"discountPercent":{"type":"number"},"cgstRate":{"type":"number"},"sgstRate":{"type":"number"},"vatRate":{"type":"number"}}},"AuditDto":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"userId":{"type":"string","format":"uuid"},"action":{"type":"string"},"entity":{"type":"string"},"entityId":{"type":"string"},"oldValue":{"type":"string"},"newValue":{"type":"string"},"createdAt":{"type":"string","format":"date-time"}}},"PageAuditDto":{"type":"object","properties":{"totalPages":{"type":"integer","format":"int32"},"totalElements":{"type":"integer","format":"int64"},"size":{"type":"integer","format":"int32"},"content":{"type":"array","items":{"$ref":"#/components/schemas/AuditDto"}},"number":{"type":"integer","format":"int32"},"sort":{"$ref":"#/components/schemas/SortObject"},"pageable":{"$ref":"#/components/schemas/PageableObject"},"numberOfElements":{"type":"integer","format":"int32"},"first":{"type":"boolean"},"last":{"type":"boolean"},"empty":{"type":"boolean"}}}},"securitySchemes":{"bearerAuth":{"type":"http","scheme":"bearer","bearerFormat":"JWT"}}}}
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "URQR Hotel POS API",
+    "description" : "Multi-hotel point-of-sale API. Hotel scope is taken from the authenticated JWT.",
+    "version" : "v1"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "paths" : {
+    "/api/v1/chairs/{chairCode}/assignment" : {
+      "put" : {
+        "tags" : [ "chair-controller" ],
+        "summary" : "Assign one chair to a waiter or clear its assignment",
+        "operationId" : "assign",
+        "parameters" : [ {
+          "name" : "chairCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssignmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChairResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/webhooks/payments" : {
+      "post" : {
+        "tags" : [ "payment-webhook-controller" ],
+        "summary" : "Handle HMAC-signed Razorpay capture, failure, or refund events",
+        "operationId" : "receive",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string",
+                "format" : "byte"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WebhookResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users" : {
+      "get" : {
+        "tags" : [ "staff-user-controller" ],
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/UserDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "staff-user-controller" ],
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateUser"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/tables" : {
+      "get" : {
+        "tags" : [ "table-controller" ],
+        "summary" : "List dining tables for the authenticated hotel",
+        "operationId" : "list_1",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/TableResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "table-controller" ],
+        "summary" : "Create a dining table and its customer QR URL",
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateTableRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TableResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/tables/{tableId}/chairs/bulk" : {
+      "post" : {
+        "tags" : [ "chair-controller" ],
+        "summary" : "Create QR chairs in bulk under a dining table",
+        "description" : "Each new chair includes a one-time QR URL with a random secret.",
+        "operationId" : "createBulk",
+        "parameters" : [ {
+          "name" : "tableId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BulkCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ChairResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/tables/{id}/rotate-qr" : {
+      "post" : {
+        "tags" : [ "table-controller" ],
+        "summary" : "Rotate a dining table QR token",
+        "operationId" : "rotateQr",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TableResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/roles" : {
+      "get" : {
+        "tags" : [ "role-controller" ],
+        "operationId" : "list_2",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/RoleDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "role-controller" ],
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RoleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RoleDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/public/realtime/token" : {
+      "post" : {
+        "tags" : [ "realtime-token-controller" ],
+        "summary" : "Issue a read-only Centrifugo subscription for one customer order",
+        "operationId" : "customerOrderToken",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PublicTokenRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicRealtimeTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/orders/{orderId}/payment-intent" : {
+      "post" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Create an idempotent UPI or card payment intent for a tracked QR order",
+        "operationId" : "paymentIntent",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "token",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PaymentIntentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentIntentResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/orders/{orderId}/feedback" : {
+      "post" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Save or update guest feedback for a tracked QR order",
+        "operationId" : "feedback",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "token",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FeedbackSavedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests" : {
+      "post" : {
+        "tags" : [ "customer-service-request-controller" ],
+        "summary" : "Send a customer assistance or bill request to the waiter queue",
+        "operationId" : "create_3",
+        "parameters" : [ {
+          "name" : "hotelCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "tableCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "qr_token",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateServiceRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/h/{hotelCode}/t/{tableCode}/orders" : {
+      "post" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Create an idempotent customer QR order",
+        "operationId" : "createOrder",
+        "parameters" : [ {
+          "name" : "hotelCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "tableCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "qr_token",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderCreatedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/c/{chairCode}/orders" : {
+      "post" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Create an idempotent public QR order for one chair",
+        "operationId" : "createChairOrder",
+        "parameters" : [ {
+          "name" : "chairCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "t",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderCreatedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/outbox/{id}/retry" : {
+      "post" : {
+        "tags" : [ "platform-telemetry-controller" ],
+        "summary" : "Reset and retry a dead-letter outbox event",
+        "operationId" : "retry",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/hotels" : {
+      "get" : {
+        "tags" : [ "platform-hotel-controller" ],
+        "summary" : "Search hotels with table and today's order counts",
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "name" : "search",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageHotelSummary"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "platform-hotel-controller" ],
+        "summary" : "Atomically onboard a hotel and its default staff roles",
+        "operationId" : "create_4",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateHotelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreateHotelResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/hotels/{hotelId}/users" : {
+      "post" : {
+        "tags" : [ "platform-hotel-staff-controller" ],
+        "summary" : "Add a Manager or Cashier account to one active hotel",
+        "operationId" : "create_5",
+        "parameters" : [ {
+          "name" : "hotelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreatePlatformStaffUserRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlatformStaffUserResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/hotel-groups" : {
+      "get" : {
+        "tags" : [ "platform-hotel-group-controller" ],
+        "summary" : "List hotel groups and their hotel counts",
+        "operationId" : "list_4",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/GroupResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "platform-hotel-group-controller" ],
+        "summary" : "Create a multi-hotel group",
+        "operationId" : "create_6",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GroupResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/hotel-groups/{groupId}/hotels/{hotelId}" : {
+      "post" : {
+        "tags" : [ "platform-hotel-group-controller" ],
+        "summary" : "Link a hotel to a group",
+        "operationId" : "link",
+        "parameters" : [ {
+          "name" : "groupId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "hotelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HotelLinkResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "platform-hotel-group-controller" ],
+        "summary" : "Remove a hotel from a group",
+        "operationId" : "unlink",
+        "parameters" : [ {
+          "name" : "groupId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "hotelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/auth/refresh" : {
+      "post" : {
+        "tags" : [ "platform-admin-auth-controller" ],
+        "operationId" : "refresh",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/auth/login" : {
+      "post" : {
+        "tags" : [ "platform-admin-auth-controller" ],
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders" : {
+      "get" : {
+        "tags" : [ "order-controller" ],
+        "operationId" : "list_5",
+        "parameters" : [ {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "OPEN", "COMPLETED", "CANCELLED" ]
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "p",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageOrderView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "order-controller" ],
+        "operationId" : "create_7",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Unique key for this checkout; reuse only when retrying the same request.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/orders/{orderId}/payments" : {
+      "post" : {
+        "tags" : [ "payment-controller" ],
+        "summary" : "Record a whole-order payment or an amount toward the open balance",
+        "operationId" : "pay",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/orders/{orderId}/payments/items" : {
+      "post" : {
+        "tags" : [ "payment-controller" ],
+        "summary" : "Pay the remaining balances of selected order items",
+        "description" : "The amount is calculated by the server. Cancelled or fully paid items cannot be selected.",
+        "operationId" : "payItems",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ItemPaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/orders/{id}/items/{itemId}/cancel" : {
+      "post" : {
+        "tags" : [ "order-controller" ],
+        "operationId" : "cancelItem",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "itemId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ItemCancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/orders/{id}/cancel" : {
+      "post" : {
+        "tags" : [ "order-controller" ],
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/items" : {
+      "get" : {
+        "tags" : [ "menu-item-controller" ],
+        "operationId" : "list_6",
+        "parameters" : [ {
+          "name" : "categoryId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "available",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        }, {
+          "name" : "search",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "menu-item-controller" ],
+        "operationId" : "create_8",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/items/import-csv" : {
+      "post" : {
+        "tags" : [ "menu-item-controller" ],
+        "summary" : "Validate and atomically import menu items from CSV",
+        "operationId" : "importCsv",
+        "requestBody" : {
+          "content" : {
+            "text/csv" : {
+              "schema" : {
+                "type" : "string"
+              }
+            },
+            "text/plain" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ImportResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/categories" : {
+      "get" : {
+        "tags" : [ "menu-category-controller" ],
+        "operationId" : "list_7",
+        "parameters" : [ {
+          "name" : "activeOnly",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : true
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/CategoryDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "menu-category-controller" ],
+        "operationId" : "create_9",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/hotel/chair-code" : {
+      "get" : {
+        "tags" : [ "hotel-controller" ],
+        "operationId" : "chairCode",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChairCodeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "hotel-controller" ],
+        "operationId" : "setChairCode",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChairCodeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChairCodeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/devices/heartbeat" : {
+      "post" : {
+        "tags" : [ "device-controller" ],
+        "summary" : "Record terminal or bridge health for the authenticated hotel",
+        "operationId" : "heartbeat",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HeartbeatRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceHeartbeat"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/chairs/{chairCode}/rotate-qr" : {
+      "post" : {
+        "tags" : [ "chair-controller" ],
+        "summary" : "Regenerate the chair secret and its QR URL",
+        "operationId" : "rotateQr_1",
+        "parameters" : [ {
+          "name" : "chairCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChairResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/chairs/assignments" : {
+      "post" : {
+        "tags" : [ "chair-controller" ],
+        "summary" : "Assign or unassign a continuous chair-code range",
+        "operationId" : "assignRange",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RangeAssignmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ChairResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/auth/refresh" : {
+      "post" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "refresh_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefreshRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout" : {
+      "post" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "logout",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LogoutRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/auth/login" : {
+      "post" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "login_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waiter/customer-calls/{requestId}/attend" : {
+      "patch" : {
+        "tags" : [ "customer-service-request-controller" ],
+        "summary" : "Mark a customer table call as attended",
+        "operationId" : "attend",
+        "parameters" : [ {
+          "name" : "requestId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ServiceRequestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}" : {
+      "get" : {
+        "tags" : [ "staff-user-controller" ],
+        "operationId" : "get",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "patch" : {
+        "tags" : [ "staff-user-controller" ],
+        "operationId" : "update",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateUser"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/users/{id}/status" : {
+      "patch" : {
+        "tags" : [ "staff-user-controller" ],
+        "operationId" : "status",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Status"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/tables/{id}/status" : {
+      "patch" : {
+        "tags" : [ "table-controller" ],
+        "summary" : "Activate or deactivate a dining table",
+        "operationId" : "setStatus",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TableResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/roles/{id}" : {
+      "patch" : {
+        "tags" : [ "role-controller" ],
+        "operationId" : "rename",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RoleRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RoleDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/hotels/{hotelId}/status" : {
+      "patch" : {
+        "tags" : [ "platform-hotel-controller" ],
+        "summary" : "Activate or deactivate a hotel",
+        "operationId" : "status_1",
+        "parameters" : [ {
+          "name" : "hotelId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HotelStatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HotelResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/hotel-groups/{groupId}" : {
+      "patch" : {
+        "tags" : [ "platform-hotel-group-controller" ],
+        "summary" : "Activate or suspend a hotel group",
+        "operationId" : "updateStatus",
+        "parameters" : [ {
+          "name" : "groupId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GroupResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/orders/{id}" : {
+      "get" : {
+        "tags" : [ "order-controller" ],
+        "operationId" : "get_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "patch" : {
+        "tags" : [ "order-controller" ],
+        "operationId" : "update_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/items/{id}" : {
+      "get" : {
+        "tags" : [ "menu-item-controller" ],
+        "operationId" : "get_2",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "menu-item-controller" ],
+        "operationId" : "deactivate",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "patch" : {
+        "tags" : [ "menu-item-controller" ],
+        "operationId" : "update_2",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/items/{id}/availability" : {
+      "patch" : {
+        "tags" : [ "menu-item-controller" ],
+        "operationId" : "availability",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AvailabilityRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ItemDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/items/availability" : {
+      "patch" : {
+        "tags" : [ "menu-item-controller" ],
+        "summary" : "Change availability for multiple menu items atomically",
+        "operationId" : "availabilityBatch",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BatchAvailabilityRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AvailabilityResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/categories/{id}" : {
+      "get" : {
+        "tags" : [ "menu-category-controller" ],
+        "summary" : "Get one menu category for the authenticated hotel",
+        "operationId" : "get_3",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "menu-category-controller" ],
+        "summary" : "Deactivate a menu category without removing historical references",
+        "operationId" : "deactivate_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "patch" : {
+        "tags" : [ "menu-category-controller" ],
+        "operationId" : "update_3",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/categories/{id}/status" : {
+      "patch" : {
+        "tags" : [ "menu-category-controller" ],
+        "operationId" : "status_2",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/kitchen/orders/{ticketId}/status" : {
+      "patch" : {
+        "tags" : [ "kitchen-controller" ],
+        "operationId" : "updateStatus_1",
+        "parameters" : [ {
+          "name" : "ticketId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateKitchenStatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KitchenOrderTicketDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/kitchen/orders/{ticketId}/items/{itemId}/status" : {
+      "patch" : {
+        "tags" : [ "kitchen-controller" ],
+        "summary" : "Advance one kitchen item",
+        "description" : "COOK advances QUEUED to PREPARING to READY. WAITER advances READY to SERVED.",
+        "operationId" : "updateItemStatus",
+        "parameters" : [ {
+          "name" : "ticketId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "itemId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateKitchenStatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KitchenOrderTicketDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/hotel" : {
+      "get" : {
+        "tags" : [ "hotel-controller" ],
+        "operationId" : "get_4",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HotelResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "patch" : {
+        "tags" : [ "hotel-controller" ],
+        "operationId" : "update_4",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HotelUpdate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HotelResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/hotel/{id}" : {
+      "get" : {
+        "tags" : [ "hotel-controller" ],
+        "operationId" : "getSettings",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HotelSettings"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      },
+      "patch" : {
+        "tags" : [ "hotel-controller" ],
+        "operationId" : "updateSettings",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HotelSettingsPatch"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HotelSettings"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/chairs/{chairCode}/status" : {
+      "patch" : {
+        "tags" : [ "chair-controller" ],
+        "summary" : "Activate or deactivate a chair",
+        "operationId" : "setStatus_1",
+        "parameters" : [ {
+          "name" : "chairCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChairStatusRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChairResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/waiter/customer-calls" : {
+      "get" : {
+        "tags" : [ "customer-service-request-controller" ],
+        "summary" : "List active customer table calls for the signed-in hotel",
+        "operationId" : "activeCalls",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ServiceRequestResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tables/qr-batch" : {
+      "get" : {
+        "tags" : [ "table-controller" ],
+        "summary" : "Return printable customer QR paths for all hotel tables",
+        "operationId" : "qrBatch",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/QrBatchItem"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/tables/live" : {
+      "get" : {
+        "tags" : [ "table-controller" ],
+        "summary" : "List active dining tables with their latest live order status",
+        "operationId" : "live",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/LiveTableStatusDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/reports/feedback" : {
+      "get" : {
+        "tags" : [ "daily-sales-controller" ],
+        "operationId" : "feedback_1",
+        "parameters" : [ {
+          "name" : "hotelId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FeedbackReport"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/reports/daily-sales" : {
+      "get" : {
+        "tags" : [ "daily-sales-controller" ],
+        "operationId" : "report",
+        "parameters" : [ {
+          "name" : "date",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Report"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/reports/daily-sales/export" : {
+      "get" : {
+        "tags" : [ "daily-sales-controller" ],
+        "summary" : "Export a daily sales report as a tax-ready CSV",
+        "operationId" : "export",
+        "parameters" : [ {
+          "name" : "date",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "name" : "format",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "csv"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "text/csv" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/receipts/{receiptNumber}" : {
+      "get" : {
+        "tags" : [ "receipt-controller" ],
+        "operationId" : "byNumber",
+        "parameters" : [ {
+          "name" : "receiptNumber",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/realtime/token" : {
+      "get" : {
+        "tags" : [ "realtime-token-controller" ],
+        "operationId" : "renew",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RealtimeTokenResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/public/orders/{orderId}" : {
+      "get" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Get sanitized order status using the customer tracking token",
+        "operationId" : "orderStatus",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "token",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/h/{hotelCode}/t/{tableCode}/menu" : {
+      "get" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Get the active customer menu for one hotel table",
+        "operationId" : "menu",
+        "parameters" : [ {
+          "name" : "hotelCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "tableCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "qr_token",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MenuResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/c/{chairCode}/menu" : {
+      "get" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Get the active public menu for one QR chair",
+        "operationId" : "chairMenu",
+        "parameters" : [ {
+          "name" : "chairCode",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "t",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MenuResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/telemetry" : {
+      "get" : {
+        "tags" : [ "platform-telemetry-controller" ],
+        "summary" : "View outbox and device fleet health",
+        "operationId" : "telemetry",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Telemetry"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/audit-records" : {
+      "get" : {
+        "tags" : [ "platform-audit-controller" ],
+        "summary" : "Search hotel and platform audit records",
+        "operationId" : "list_8",
+        "parameters" : [ {
+          "name" : "hotelId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "action",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "entityType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagePlatformAuditDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/platform/analytics/overview" : {
+      "get" : {
+        "tags" : [ "platform-analytics-controller" ],
+        "summary" : "View cross-hotel sales, tables, and bridge status",
+        "operationId" : "overview",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Overview"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/orders/{orderId}/receipt" : {
+      "get" : {
+        "tags" : [ "receipt-controller" ],
+        "operationId" : "forOrder",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReceiptView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/orders/{id}/bill" : {
+      "get" : {
+        "tags" : [ "order-controller" ],
+        "operationId" : "bill",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/items/export-csv" : {
+      "get" : {
+        "tags" : [ "menu-item-controller" ],
+        "summary" : "Export the authenticated hotel's active menu catalog",
+        "operationId" : "exportCsv",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "text/csv" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/menu/items/all" : {
+      "get" : {
+        "tags" : [ "menu-item-controller" ],
+        "summary" : "List active menu items across all active categories, including unavailable items",
+        "description" : "Items with available=false are returned for visibility but cannot be added to an order. A Manager can change availability through PATCH /api/v1/menu/items/{id}/availability.",
+        "operationId" : "listAll",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/AllItemDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/kitchen/orders" : {
+      "get" : {
+        "tags" : [ "kitchen-controller" ],
+        "operationId" : "list_9",
+        "parameters" : [ {
+          "name" : "station",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/KitchenOrderTicketDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/devices" : {
+      "get" : {
+        "tags" : [ "device-controller" ],
+        "summary" : "List device and bridge health for the current hotel or platform",
+        "operationId" : "list_10",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeviceHeartbeat"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/chairs" : {
+      "get" : {
+        "tags" : [ "chair-controller" ],
+        "summary" : "List hotel chairs without exposing QR secrets",
+        "operationId" : "list_11",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ChairResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/chairs/assigned" : {
+      "get" : {
+        "tags" : [ "chair-controller" ],
+        "summary" : "List active chairs assigned to the signed-in waiter",
+        "operationId" : "assigned",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/ChairResponse"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/auth/branding" : {
+      "get" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "branding",
+        "parameters" : [ {
+          "name" : "username",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/HotelBranding"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit" : {
+      "get" : {
+        "tags" : [ "audit-controller" ],
+        "operationId" : "list_12",
+        "parameters" : [ {
+          "name" : "pageable",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/Pageable"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageAuditDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/audit-records" : {
+      "get" : {
+        "tags" : [ "audit-record-controller" ],
+        "summary" : "Search audit records for the authenticated hotel",
+        "operationId" : "list_13",
+        "parameters" : [ {
+          "name" : "action",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "entityType",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageAuditDto"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "bearerAuth" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/public/orders/group-payment-intent" : {
+      "post" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Create an idempotent payment for selected customer orders on one table",
+        "operationId" : "groupedPaymentIntent",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        } ],
+        "requestBody" : {
+          "content" : { "application/json" : { "schema" : { "$ref" : "#/components/schemas/GroupPaymentIntentRequest" } } },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/GroupPaymentResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/public/orders/{orderId}/group-payment-intents/{intentId}" : {
+      "get" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Poll a grouped payment using an included order tracking token",
+        "operationId" : "groupedPaymentStatus",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        }, {
+          "name" : "intentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        }, {
+          "name" : "token",
+          "in" : "query",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/GroupPaymentResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/group-payment-intents/{intentId}/cash-confirmation" : {
+      "post" : {
+        "tags" : [ "grouped-payment-staff-controller" ],
+        "summary" : "Confirm cash received for every order in a grouped customer payment",
+        "operationId" : "confirmCash",
+        "parameters" : [ {
+          "name" : "intentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/GroupPaymentResponse" } } }
+          }
+        },
+        "security" : [ { "bearerAuth" : [ ] } ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "AssignmentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "waiterId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ChairResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "chairCode" : {
+            "type" : "string"
+          },
+          "tableId" : {
+            "type" : "string"
+          },
+          "tableCode" : {
+            "type" : "string"
+          },
+          "tableLabel" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "assignedWaiterId" : {
+            "type" : "string"
+          },
+          "qrUrl" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "WebhookResult" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "duplicate" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "CreateUser" : {
+        "type" : "object",
+        "properties" : {
+          "username" : {
+            "type" : "string",
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "roleId" : {
+            "type" : "string"
+          },
+          "kitchenStation" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "password", "roleId", "username" ]
+      },
+      "UserDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "roleId" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "kitchenStation" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "CreateTableRequest" : {
+        "type" : "object",
+        "properties" : {
+          "tableCode" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0,
+            "pattern" : "[A-Za-z0-9][A-Za-z0-9_-]*"
+          },
+          "label" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "label", "tableCode" ]
+      },
+      "TableResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "hotelCode" : {
+            "type" : "string"
+          },
+          "tableCode" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "qrUrl" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "BulkCreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "section" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "[A-Za-z]"
+          },
+          "firstNumber" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 99999,
+            "minimum" : 1
+          },
+          "lastNumber" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 99999,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "section" ]
+      },
+      "RoleRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "name" ]
+      },
+      "RoleDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PublicTokenRequest" : {
+        "type" : "object",
+        "properties" : {
+          "orderId" : {
+            "type" : "string",
+            "maxLength" : 96,
+            "minLength" : 0
+          },
+          "trackingToken" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "orderId", "trackingToken" ]
+      },
+      "PublicRealtimeTokenResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectionToken" : {
+            "type" : "string"
+          },
+          "subscriptionToken" : {
+            "type" : "string"
+          },
+          "channel" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PaymentIntentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "method" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "UPI|CARD"
+          }
+        },
+        "required" : [ "method" ]
+      },
+      "PaymentIntentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "intentId" : {
+            "type" : "string"
+          },
+          "orderId" : {
+            "type" : "string"
+          },
+          "amountPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "upiUrl" : {
+            "type" : "string"
+          },
+          "paymentUrl" : {
+            "type" : "string"
+          },
+          "providerTransactionId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FeedbackRequest" : {
+        "type" : "object",
+        "properties" : {
+          "rating" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 5,
+            "minimum" : 1
+          },
+          "tags" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 40,
+              "minLength" : 0
+            },
+            "maxItems" : 20,
+            "minItems" : 0
+          }
+        }
+      },
+      "FeedbackSavedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "saved" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "CreateServiceRequest" : {
+        "type" : "object",
+        "properties" : {
+          "requestType" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "WAITER_CALL|BILL_SETTLEMENT"
+          },
+          "message" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "message", "requestType" ]
+      },
+      "ServiceRequestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "tableCode" : {
+            "type" : "string"
+          },
+          "tableLabel" : {
+            "type" : "string"
+          },
+          "requestType" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "CreateOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderLineRequest"
+            },
+            "maxItems" : 100,
+            "minItems" : 0
+          },
+          "customerName" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0
+          },
+          "customerPhone" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0,
+            "pattern" : "[0-9+(). -]{5,32}"
+          }
+        },
+        "required" : [ "items" ]
+      },
+      "OrderLineRequest" : {
+        "type" : "object",
+        "properties" : {
+          "menuItemId" : {
+            "type" : "string",
+            "maxLength" : 96,
+            "minLength" : 0,
+            "pattern" : "[A-Za-z0-9_-]+"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 1
+          },
+          "notes" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "addons" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 80,
+              "minLength" : 0
+            },
+            "maxItems" : 20,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "menuItemId" ]
+      },
+      "OrderCreatedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "orderId" : {
+            "type" : "string"
+          },
+          "orderNumber" : {
+            "type" : "string"
+          },
+          "trackingToken" : {
+            "type" : "string"
+          },
+          "kitchenStatus" : {
+            "type" : "string"
+          },
+          "subtotalPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "taxPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "chairCode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "eventId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "hotelId" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "attempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "nextAttemptAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "CreateHotelRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 160,
+            "minLength" : 0
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "Unique hotel code and primary hotel ID",
+            "minLength" : 1,
+            "pattern" : "[A-Za-z0-9][A-Za-z0-9_-]{2,63}"
+          },
+          "timezone" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "currency" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "[A-Za-z]{3}"
+          },
+          "managerUsername" : {
+            "type" : "string",
+            "format" : "email",
+            "description" : "Email address used as the globally unique Manager login username",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "managerPassword" : {
+            "type" : "string",
+            "maxLength" : 72,
+            "minLength" : 8
+          }
+        },
+        "required" : [ "code", "currency", "managerPassword", "managerUsername", "name", "timezone" ]
+      },
+      "CreateHotelResponse" : {
+        "type" : "object",
+        "properties" : {
+          "hotelId" : {
+            "type" : "string"
+          },
+          "managerUserId" : {
+            "type" : "string"
+          },
+          "roleIds" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "CreatePlatformStaffUserRequest" : {
+        "type" : "object",
+        "properties" : {
+          "username" : {
+            "type" : "string",
+            "format" : "email",
+            "description" : "Email address used as the globally unique staff login username",
+            "maxLength" : 254,
+            "minLength" : 0
+          },
+          "password" : {
+            "type" : "string",
+            "maxLength" : 72,
+            "minLength" : 12
+          },
+          "role" : {
+            "type" : "string",
+            "description" : "Only Manager and Cashier are provisionable here",
+            "enum" : [ "MANAGER", "CASHIER" ]
+          }
+        },
+        "required" : [ "password", "role", "username" ]
+      },
+      "PlatformStaffUserResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "hotelId" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "CreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "name" ]
+      },
+      "GroupResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "hotelCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "HotelLinkResponse" : {
+        "type" : "object",
+        "properties" : {
+          "groupId" : {
+            "type" : "string"
+          },
+          "hotelId" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RefreshRequest" : {
+        "type" : "object",
+        "properties" : {
+          "refreshToken" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "refreshToken" ]
+      },
+      "LoginResponse" : {
+        "type" : "object",
+        "properties" : {
+          "accessToken" : {
+            "type" : "string"
+          },
+          "tokenType" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "refreshToken" : {
+            "type" : "string"
+          },
+          "refreshExpiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "username" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LoginRequest" : {
+        "type" : "object",
+        "properties" : {
+          "username" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "password" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [ "password", "username" ]
+      },
+      "LineRequest" : {
+        "type" : "object",
+        "properties" : {
+          "menuItemId" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "^[A-Za-z0-9_-]+$"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 1
+          }
+        },
+        "required" : [ "menuItemId" ]
+      },
+      "OrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LineRequest"
+            },
+            "maxItems" : 100,
+            "minItems" : 0
+          },
+          "payments" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentRequest"
+            }
+          },
+          "tableCode" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0
+          },
+          "orderType" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0
+          },
+          "chairCode" : {
+            "type" : "string",
+            "pattern" : "[A-Za-z]{4}[1-9][0-9]{0,4}"
+          }
+        },
+        "required" : [ "items" ]
+      },
+      "PaymentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "UPI", "CARD" ]
+          },
+          "amount" : {
+            "type" : "number",
+            "minimum" : 0.01
+          },
+          "reference" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required" : [ "amount", "method" ]
+      },
+      "LineView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "menuItemId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "price" : {
+            "type" : "number"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "discount" : {
+            "type" : "number"
+          },
+          "cgst" : {
+            "type" : "number"
+          },
+          "sgst" : {
+            "type" : "number"
+          },
+          "vat" : {
+            "type" : "number"
+          },
+          "lineTotal" : {
+            "type" : "number"
+          },
+          "kitchenStatus" : {
+            "type" : "string"
+          },
+          "cancelReason" : {
+            "type" : "string"
+          },
+          "cancelledAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "cancelledBy" : {
+            "type" : "string"
+          },
+          "cancelledFromStatus" : {
+            "type" : "string"
+          }
+        }
+      },
+      "OrderView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "orderNumber" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "OPEN", "COMPLETED", "CANCELLED" ]
+          },
+          "paymentStatus" : {
+            "type" : "string",
+            "enum" : [ "UNPAID", "PARTIAL", "PAID" ]
+          },
+          "paymentMethod" : {
+            "type" : "string"
+          },
+          "subtotal" : {
+            "type" : "number"
+          },
+          "discountTotal" : {
+            "type" : "number"
+          },
+          "taxTotal" : {
+            "type" : "number"
+          },
+          "grandTotal" : {
+            "type" : "number"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "cancelReason" : {
+            "type" : "string"
+          },
+          "cancelledAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "eventId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LineView"
+            }
+          },
+          "openCashDrawer" : {
+            "type" : "boolean"
+          },
+          "refundStatus" : {
+            "type" : "string",
+            "enum" : [ "NONE", "REFUNDED" ]
+          },
+          "refundedAmount" : {
+            "type" : "number"
+          },
+          "tableId" : {
+            "type" : "string"
+          },
+          "tableCode" : {
+            "type" : "string"
+          },
+          "orderSource" : {
+            "type" : "string"
+          },
+          "kitchenStatus" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "customerPhone" : {
+            "type" : "string"
+          },
+          "paidAmount" : {
+            "type" : "number"
+          },
+          "balanceDue" : {
+            "type" : "number"
+          },
+          "chairCode" : {
+            "type" : "string"
+          },
+          "cancelledBy" : {
+            "type" : "string"
+          },
+          "cancelledFromStatus" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PaymentView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "orderId" : {
+            "type" : "string"
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "UPI", "CARD" ]
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "referenceNo" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "paymentStatus" : {
+            "type" : "string",
+            "enum" : [ "UNPAID", "PARTIAL", "PAID" ]
+          },
+          "openCashDrawer" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ItemPaymentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "itemIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "maxLength" : 96,
+              "minLength" : 0
+            },
+            "maxItems" : 100,
+            "minItems" : 0
+          },
+          "method" : {
+            "type" : "string",
+            "enum" : [ "CASH", "UPI", "CARD" ]
+          },
+          "referenceNo" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required" : [ "itemIds", "method" ]
+      },
+      "ItemCancelRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "reason" ]
+      },
+      "CancelRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "refundConfirmed" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "reason" ]
+      },
+      "ItemRequest" : {
+        "type" : "object",
+        "properties" : {
+          "categoryId" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "^[A-Za-z0-9_-]+$"
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 160,
+            "minLength" : 0,
+            "pattern" : "^(?=(?:.*\\p{L}){3,})[\\p{L}\\p{N} .,&'()/+_-]+$"
+          },
+          "price" : {
+            "type" : "number",
+            "minimum" : 0.01
+          },
+          "discountPercent" : {
+            "type" : "number",
+            "maximum" : 100.0,
+            "minimum" : 0.0
+          },
+          "cgstRate" : {
+            "type" : "number",
+            "maximum" : 100.0,
+            "minimum" : 0.0
+          },
+          "sgstRate" : {
+            "type" : "number",
+            "maximum" : 100.0,
+            "minimum" : 0.0
+          },
+          "vatRate" : {
+            "type" : "number",
+            "maximum" : 100.0,
+            "minimum" : 0.0
+          },
+          "kitchenStation" : {
+            "type" : "string",
+            "pattern" : "ALL|HOT_KITCHEN|GRILL|BEVERAGES|DESSERTS"
+          }
+        },
+        "required" : [ "categoryId", "name", "price" ]
+      },
+      "ItemDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "categoryId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "price" : {
+            "type" : "number"
+          },
+          "available" : {
+            "type" : "boolean"
+          },
+          "discountPercent" : {
+            "type" : "number"
+          },
+          "cgstRate" : {
+            "type" : "number"
+          },
+          "sgstRate" : {
+            "type" : "number"
+          },
+          "vatRate" : {
+            "type" : "number"
+          },
+          "kitchenStation" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ImportResponse" : {
+        "type" : "object",
+        "properties" : {
+          "imported" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RowError"
+            }
+          }
+        }
+      },
+      "RowError" : {
+        "type" : "object",
+        "properties" : {
+          "row" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "field" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CategoryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 120,
+            "minLength" : 0,
+            "pattern" : "^(?=(?:.*\\p{L}){3,})[\\p{L}\\p{N} .,&'()/+_-]+$"
+          }
+        },
+        "required" : [ "name" ]
+      },
+      "CategoryDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ChairCodeRequest" : {
+        "type" : "object",
+        "properties" : {
+          "chairCode" : {
+            "type" : "string",
+            "maxLength" : 3,
+            "minLength" : 3,
+            "pattern" : "[A-Za-z]{3}"
+          }
+        },
+        "required" : [ "chairCode" ]
+      },
+      "ChairCodeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "chairCode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "HeartbeatRequest" : {
+        "type" : "object",
+        "properties" : {
+          "deviceType" : {
+            "type" : "string",
+            "maxLength" : 32,
+            "minLength" : 0,
+            "pattern" : "[A-Za-z][A-Za-z0-9_-]*"
+          },
+          "label" : {
+            "type" : "string",
+            "maxLength" : 80,
+            "minLength" : 0
+          },
+          "bridgeOnline" : {
+            "type" : "boolean"
+          },
+          "appVersion" : {
+            "type" : "string",
+            "maxLength" : 64,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "bridgeOnline", "deviceType", "label" ]
+      },
+      "DeviceHeartbeat" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "hotelId" : {
+            "type" : "string"
+          },
+          "deviceType" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "bridgeOnline" : {
+            "type" : "boolean"
+          },
+          "appVersion" : {
+            "type" : "string"
+          },
+          "lastSeenAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "RangeAssignmentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "fromChairCode" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "[A-Za-z]{4}[1-9][0-9]{0,4}"
+          },
+          "toChairCode" : {
+            "type" : "string",
+            "minLength" : 1,
+            "pattern" : "[A-Za-z]{4}[1-9][0-9]{0,4}"
+          },
+          "waiterId" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "fromChairCode", "toChairCode" ]
+      },
+      "HotelBranding" : {
+        "type" : "object",
+        "properties" : {
+          "matched" : {
+            "type" : "boolean"
+          },
+          "hotelId" : {
+            "type" : "string"
+          },
+          "brand" : {
+            "type" : "string"
+          },
+          "headline" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "highlights" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "LogoutRequest" : {
+        "type" : "object",
+        "properties" : {
+          "refreshToken" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UpdateUser" : {
+        "type" : "object",
+        "properties" : {
+          "roleId" : {
+            "type" : "string"
+          },
+          "password" : {
+            "type" : "string"
+          },
+          "kitchenStation" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Status" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "StatusRequest" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "active" ]
+      },
+      "HotelStatusRequest" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "active" ]
+      },
+      "HotelResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "currencyCode" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "dayCutoff" : {
+            "type" : "string",
+            "format" : "time-local"
+          },
+          "receiptDetails" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "upiId" : {
+            "type" : "string"
+          },
+          "branding" : {
+            "$ref" : "#/components/schemas/HotelBranding"
+          }
+        }
+      },
+      "AvailabilityRequest" : {
+        "type" : "object",
+        "properties" : {
+          "available" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "available" ]
+      },
+      "BatchAvailabilityRequest" : {
+        "type" : "object",
+        "properties" : {
+          "itemIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "minLength" : 1
+            },
+            "maxItems" : 1000,
+            "minItems" : 0
+          },
+          "available" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "available", "itemIds" ]
+      },
+      "AvailabilityResponse" : {
+        "type" : "object",
+        "properties" : {
+          "updated" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "available" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "UpdateKitchenStatusRequest" : {
+        "type" : "object",
+        "properties" : {
+          "kitchenStatus" : {
+            "type" : "string",
+            "enum" : [ "QUEUED", "PREPARING", "READY", "SERVED", "CANCELLED" ]
+          }
+        },
+        "required" : [ "kitchenStatus" ]
+      },
+      "KitchenOrderItemDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "addons" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "kitchenStatus" : {
+            "type" : "string",
+            "description" : "Persisted state for this item: QUEUED, PREPARING, READY, SERVED, or CANCELLED",
+            "enum" : [ "QUEUED", "PREPARING", "READY", "SERVED", "CANCELLED" ]
+          },
+          "kitchenUpdatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Time this item's kitchen status was last changed"
+          }
+        }
+      },
+      "KitchenOrderTicketDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "orderNumber" : {
+            "type" : "string"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/KitchenOrderItemDto"
+            }
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "kitchenStatus" : {
+            "type" : "string",
+            "enum" : [ "QUEUED", "PREPARING", "READY", "SERVED", "CANCELLED" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "kitchenUpdatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "orderSource" : {
+            "type" : "string"
+          },
+          "tableCode" : {
+            "type" : "string"
+          },
+          "tableLabel" : {
+            "type" : "string"
+          },
+          "customerName" : {
+            "type" : "string"
+          },
+          "orderId" : {
+            "type" : "string"
+          },
+          "roundNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "chairCode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "HotelUpdate" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 160,
+            "minLength" : 0
+          },
+          "currency" : {
+            "type" : "string",
+            "maxLength" : 3,
+            "minLength" : 3
+          },
+          "timezone" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "dayCutoff" : {
+            "type" : "string",
+            "format" : "time-local"
+          },
+          "receiptDetails" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          }
+        },
+        "required" : [ "currency", "dayCutoff", "name", "timezone" ]
+      },
+      "HotelSettingsPatch" : {
+        "type" : "object",
+        "description" : "Only supplied fields are updated; tax rates must be between 0 and 28 percent",
+        "properties" : {
+          "cgstRate" : {
+            "type" : "number",
+            "maximum" : 28.0,
+            "minimum" : 0.0
+          },
+          "sgstRate" : {
+            "type" : "number",
+            "maximum" : 28.0,
+            "minimum" : 0.0
+          },
+          "vatRate" : {
+            "type" : "number",
+            "maximum" : 28.0,
+            "minimum" : 0.0
+          },
+          "receiptHeader" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "receiptFooter" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          },
+          "selfCheckoutEnabled" : {
+            "type" : "boolean"
+          },
+          "payAtCounterEnabled" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "HotelSettings" : {
+        "type" : "object",
+        "properties" : {
+          "hotelId" : {
+            "type" : "string"
+          },
+          "cgstRate" : {
+            "type" : "number"
+          },
+          "sgstRate" : {
+            "type" : "number"
+          },
+          "vatRate" : {
+            "type" : "number"
+          },
+          "receiptHeader" : {
+            "type" : "string"
+          },
+          "receiptFooter" : {
+            "type" : "string"
+          },
+          "selfCheckoutEnabled" : {
+            "type" : "boolean"
+          },
+          "payAtCounterEnabled" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ChairStatusRequest" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "active" ]
+      },
+      "QrBatchItem" : {
+        "type" : "object",
+        "properties" : {
+          "tableCode" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "qrToken" : {
+            "type" : "string"
+          },
+          "customerPath" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LiveTableStatusDto" : {
+        "type" : "object",
+        "properties" : {
+          "tableId" : {
+            "type" : "string"
+          },
+          "tableCode" : {
+            "type" : "string"
+          },
+          "tableLabel" : {
+            "type" : "string"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "floorState" : {
+            "type" : "string"
+          },
+          "activeOrderId" : {
+            "type" : "string"
+          },
+          "orderNumber" : {
+            "type" : "string"
+          },
+          "orderSource" : {
+            "type" : "string"
+          },
+          "kitchenStatus" : {
+            "type" : "string"
+          },
+          "paymentStatus" : {
+            "type" : "string"
+          },
+          "itemCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "grandTotal" : {
+            "type" : "number"
+          },
+          "balanceDue" : {
+            "type" : "number"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "FeedbackReport" : {
+        "type" : "object",
+        "properties" : {
+          "totalFeedback" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "averageRating" : {
+            "type" : "number"
+          },
+          "ratingCounts" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "tagCounts" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "hotelId" : {
+            "type" : "string"
+          },
+          "allHotels" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "PaymentBreakdownItem" : {
+        "type" : "object",
+        "properties" : {
+          "method" : {
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "orderCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Report" : {
+        "type" : "object",
+        "properties" : {
+          "businessDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "startsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "totalPayments" : {
+            "type" : "number"
+          },
+          "ordersWithPayments" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "paymentBreakdown" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PaymentBreakdownItem"
+            }
+          },
+          "cancelledOrders" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "refundedAmount" : {
+            "type" : "number"
+          },
+          "totalTaxCollected" : {
+            "type" : "number"
+          },
+          "cgst" : {
+            "type" : "number"
+          },
+          "sgst" : {
+            "type" : "number"
+          },
+          "vat" : {
+            "type" : "number"
+          }
+        }
+      },
+      "ReceiptView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "receiptNumber" : {
+            "type" : "string"
+          },
+          "orderId" : {
+            "type" : "string"
+          },
+          "snapshot" : {
+            "type" : "object",
+            "additionalProperties" : { }
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "paymentMethod" : {
+            "type" : "string"
+          },
+          "openCashDrawer" : {
+            "type" : "boolean"
+          },
+          "orderStatus" : {
+            "type" : "string",
+            "enum" : [ "OPEN", "COMPLETED", "CANCELLED" ]
+          },
+          "refundStatus" : {
+            "type" : "string",
+            "enum" : [ "NONE", "REFUNDED" ]
+          },
+          "refundedAmount" : {
+            "type" : "number"
+          }
+        }
+      },
+      "ChairSubscription" : {
+        "type" : "object",
+        "properties" : {
+          "chairCode" : {
+            "type" : "string"
+          },
+          "subscriptionToken" : {
+            "type" : "string"
+          },
+          "channel" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RealtimeTokenResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connectionToken" : {
+            "type" : "string"
+          },
+          "subscriptionToken" : {
+            "type" : "string"
+          },
+          "channel" : {
+            "type" : "string"
+          },
+          "catalogSubscriptionToken" : {
+            "type" : "string"
+          },
+          "catalogChannel" : {
+            "type" : "string"
+          },
+          "kitchenSubscriptionToken" : {
+            "type" : "string"
+          },
+          "kitchenChannel" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "chairSubscriptions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ChairSubscription"
+            }
+          }
+        }
+      },
+      "OrderItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "menuItemId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unitPricePaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lineTotalPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "addons" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "kitchenStatus" : {
+            "type" : "string"
+          }
+        }
+      },
+      "OrderStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "orderId" : {
+            "type" : "string"
+          },
+          "orderNumber" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "kitchenStatus" : {
+            "type" : "string"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderItemResponse"
+            }
+          },
+          "subtotalPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "taxPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "hotelName" : {
+            "type" : "string"
+          },
+          "tableCode" : {
+            "type" : "string"
+          },
+          "tableLabel" : {
+            "type" : "string"
+          },
+          "paymentStatus" : {
+            "type" : "string"
+          },
+          "paymentMethod" : {
+            "type" : "string"
+          },
+          "receiptNumber" : {
+            "type" : "string"
+          },
+          "receiptCreatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "cgstPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sgstPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "vatPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "discountPaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "hotelGstin" : {
+            "type" : "string"
+          },
+          "hotelAddress" : {
+            "type" : "string"
+          },
+          "hotelPhone" : {
+            "type" : "string"
+          },
+          "chairCode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CategoryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MenuItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "categoryId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pricePaise" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "cgstRate" : {
+            "type" : "number"
+          },
+          "sgstRate" : {
+            "type" : "number"
+          },
+          "available" : {
+            "type" : "boolean"
+          },
+          "veg" : {
+            "type" : "boolean"
+          },
+          "description" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MenuResponse" : {
+        "type" : "object",
+        "properties" : {
+          "hotelName" : {
+            "type" : "string"
+          },
+          "hotelCode" : {
+            "type" : "string"
+          },
+          "tableCode" : {
+            "type" : "string"
+          },
+          "tableLabel" : {
+            "type" : "string"
+          },
+          "categories" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CategoryResponse"
+            }
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MenuItemResponse"
+            }
+          },
+          "chairCode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "HotelDeviceCounts" : {
+        "type" : "object",
+        "properties" : {
+          "hotelId" : {
+            "type" : "string"
+          },
+          "onlineDevices" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "offlineDevices" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Telemetry" : {
+        "type" : "object",
+        "properties" : {
+          "pendingOutbox" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "failedOutbox" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "deadLetterOutbox" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "hotelsOnline" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "bridgesOnline" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "bridgesOffline" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "hotelDevices" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HotelDeviceCounts"
+            }
+          }
+        }
+      },
+      "HotelSummary" : {
+        "type" : "object",
+        "properties" : {
+          "hotelId" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "currencyCode" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "activeTableCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "todayOrderCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PageHotelSummary" : {
+        "type" : "object",
+        "properties" : {
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/HotelSummary"
+            }
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sort" : {
+            "$ref" : "#/components/schemas/SortObject"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
+          },
+          "empty" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "PageableObject" : {
+        "type" : "object",
+        "properties" : {
+          "offset" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "paged" : {
+            "type" : "boolean"
+          },
+          "pageNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sort" : {
+            "$ref" : "#/components/schemas/SortObject"
+          },
+          "unpaged" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "SortObject" : {
+        "type" : "object",
+        "properties" : {
+          "empty" : {
+            "type" : "boolean"
+          },
+          "sorted" : {
+            "type" : "boolean"
+          },
+          "unsorted" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "PagePlatformAuditDto" : {
+        "type" : "object",
+        "properties" : {
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlatformAuditDto"
+            }
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sort" : {
+            "$ref" : "#/components/schemas/SortObject"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
+          },
+          "empty" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "PlatformAuditDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "hotelId" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string"
+          },
+          "action" : {
+            "type" : "string"
+          },
+          "entity" : {
+            "type" : "string"
+          },
+          "entityId" : {
+            "type" : "string"
+          },
+          "oldValue" : {
+            "type" : "string"
+          },
+          "newValue" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "Overview" : {
+        "type" : "object",
+        "properties" : {
+          "orderCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "grossSales" : {
+            "type" : "number"
+          },
+          "activeTables" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "onlineBridges" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Pageable" : {
+        "type" : "object",
+        "properties" : {
+          "page" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 0
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          },
+          "sort" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "PageOrderView" : {
+        "type" : "object",
+        "properties" : {
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderView"
+            }
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sort" : {
+            "$ref" : "#/components/schemas/SortObject"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
+          },
+          "empty" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "AllItemDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "categoryId" : {
+            "type" : "string"
+          },
+          "categoryName" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "price" : {
+            "type" : "number"
+          },
+          "available" : {
+            "type" : "boolean"
+          },
+          "discountPercent" : {
+            "type" : "number"
+          },
+          "cgstRate" : {
+            "type" : "number"
+          },
+          "sgstRate" : {
+            "type" : "number"
+          },
+          "vatRate" : {
+            "type" : "number"
+          },
+          "kitchenStation" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AuditDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string"
+          },
+          "action" : {
+            "type" : "string"
+          },
+          "entity" : {
+            "type" : "string"
+          },
+          "entityId" : {
+            "type" : "string"
+          },
+          "oldValue" : {
+            "type" : "string"
+          },
+          "newValue" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PageAuditDto" : {
+        "type" : "object",
+        "properties" : {
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AuditDto"
+            }
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sort" : {
+            "$ref" : "#/components/schemas/SortObject"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/PageableObject"
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
+          },
+          "empty" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "GroupPaymentOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "orderId" : { "type" : "string" },
+          "token" : { "type" : "string" }
+        },
+        "required" : [ "orderId", "token" ]
+      },
+      "GroupPaymentIntentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "orders" : {
+            "type" : "array",
+            "items" : { "$ref" : "#/components/schemas/GroupPaymentOrderRequest" },
+            "minItems" : 2,
+            "maxItems" : 20
+          },
+          "method" : { "type" : "string", "enum" : [ "CASH", "UPI", "CARD" ] }
+        },
+        "required" : [ "orders", "method" ]
+      },
+      "GroupPaymentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "intentId" : { "type" : "string" },
+          "orderIds" : { "type" : "array", "items" : { "type" : "string" } },
+          "amountPaise" : { "type" : "integer", "format" : "int64" },
+          "currency" : { "type" : "string" },
+          "method" : { "type" : "string" },
+          "status" : { "type" : "string" },
+          "paymentUrl" : { "type" : "string", "nullable" : true },
+          "upiUrl" : { "type" : "string", "nullable" : true },
+          "providerTransactionId" : { "type" : "string", "nullable" : true },
+          "expiresAt" : { "type" : "string", "format" : "date-time" }
+        },
+        "required" : [ "intentId", "orderIds", "amountPaise", "currency", "method", "status", "expiresAt" ]
+      }
+    },
+    "securitySchemes" : {
+      "bearerAuth" : {
+        "type" : "http",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}
