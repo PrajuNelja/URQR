@@ -64,9 +64,18 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const trackingToken = searchToken ?? storedToken ?? "";
   const [breakdownOpen, setBreakdownOpen] = useState(true);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([orderId]);
+  const [prevOrderId, setPrevOrderId] = useState(orderId);
+  if (prevOrderId !== orderId) {
+    setPrevOrderId(orderId);
+    setSelectedOrderIds([orderId]);
+  }
   const [method, setMethod] = useState<CustomerPaymentMethod>(storedMethod);
-  const [paymentIntent, setPaymentIntent] =
-    useState<PublicPaymentIntentResponse | null>(null);
+  const [paymentIntentState, setPaymentIntentState] = useState<{
+    orderId: string;
+    intent: PublicPaymentIntentResponse;
+  } | null>(null);
+  const paymentIntent =
+    paymentIntentState?.orderId === orderId ? paymentIntentState.intent : null;
   const idempotencyKeysRef = useRef<
     Partial<Record<PublicPaymentIntentMethod, string>>
   >({});
@@ -90,15 +99,10 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   });
 
   const paymentCandidates = [
-    ...(order &&
-    order.kitchenStatus !== "CANCELLED" &&
-    order.paymentStatus?.toUpperCase() !== "PARTIAL" &&
-    !isOrderSettledPaid(order)
+    ...(order && order.kitchenStatus !== "CANCELLED" && !isOrderSettledPaid(order)
       ? [{ order, trackingToken }]
       : []),
-    ...otherUnpaidOrders.filter(
-      (entry) => entry.order.paymentStatus?.toUpperCase() !== "PARTIAL",
-    ),
+    ...otherUnpaidOrders,
   ];
   const selectedPaymentOrders = paymentCandidates.filter((entry) =>
     selectedOrderIds.includes(entry.order.orderId),
@@ -130,10 +134,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
         : paymentCandidates.map((entry) => entry.order.orderId),
     );
   };
-
-  useEffect(() => {
-    setSelectedOrderIds([orderId]);
-  }, [orderId]);
 
   useEffect(() => {
     if (!orderId || !trackingToken) return;
@@ -182,7 +182,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       ) {
         delete idempotencyKeysRef.current[intent.method];
       }
-      setPaymentIntent(intent);
+      setPaymentIntentState({ orderId, intent });
       setPaymentSelection(intent.method);
       if (normalizedStatus === "CAPTURED" || normalizedStatus === "PAID") {
         markOrderSettled(orderId);
@@ -273,7 +273,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const resetIntentMutation = intentMutation.reset;
 
   useEffect(() => {
-    setPaymentIntent(null);
     idempotencyKeysRef.current = {};
     resetIntentMutation();
   }, [orderId, resetIntentMutation]);
@@ -292,7 +291,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       nextMethod === "CASH" ||
       (paymentIntent && paymentIntent.method !== nextMethod)
     ) {
-      setPaymentIntent(null);
+      setPaymentIntentState(null);
     }
   };
 

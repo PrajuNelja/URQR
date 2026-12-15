@@ -146,10 +146,13 @@ class PaymentSwaggerHttpEndToEndTest {
         String itemId = item.path("id").asText();
         assertTrue(getJson(base, "/api/v1/menu/items", managerToken).toString().contains(itemId));
 
+        ChairQr chairQr = createChairQr(base, managerToken, "QR" + suffix.replace("-", ""),
+                "Task 4 QR Table");
+
         for (String method : List.of("CASH", "CARD", "UPI")) {
             JsonNode order = postJson(base, "/api/v1/orders", managerToken, Map.of(
                     "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)),
-                    "payments", List.of()), 201);
+                    "payments", List.of(), "chairCode", chairQr.chairCode()), 201);
             String orderId = order.path("id").asText();
             assertTrue(order.path("paymentMethod").isNull());
             assertEquals("UNPAID", order.path("paymentStatus").asText());
@@ -170,7 +173,8 @@ class PaymentSwaggerHttpEndToEndTest {
 
         String hotelId = provisioned.path("hotelId").asText();
         JsonNode partialOrder = postJson(base, "/api/v1/orders", managerToken,
-                Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+                Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)),
+                        "chairCode", chairQr.chairCode()), 201);
         String partialOrderId = partialOrder.path("id").asText();
         JsonNode partialPayment = postJson(base, "/api/v1/orders/" + partialOrderId + "/payments", managerToken,
                 Map.of("method", "UPI", "amount", new BigDecimal("40.00"), "referenceNo", "PARTIAL-UPI-" + suffix),
@@ -196,7 +200,8 @@ class PaymentSwaggerHttpEndToEndTest {
                 409);
 
         JsonNode paidOrder = postJson(base, "/api/v1/orders", managerToken,
-                Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+                Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)),
+                        "chairCode", chairQr.chairCode()), 201);
         String paidOrderId = paidOrder.path("id").asText();
         postJson(base, "/api/v1/orders/" + paidOrderId + "/payments", managerToken,
                 Map.of("method", "CARD", "amount", new BigDecimal("105.00"), "referenceNo", "PAID-CARD-" + suffix),
@@ -236,10 +241,6 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals(145.00, dailySales.path("refundedAmount").asDouble(), 0.001);
         assertEquals(315.00, dailySales.path("totalPayments").asDouble(), 0.001);
 
-        String tableCode = "QR" + suffix.replace("-", "");
-        JsonNode createdTable = postJson(base, "/api/v1/tables", managerToken,
-                Map.of("tableCode", tableCode, "label", "Task 4 QR Table"), 201);
-        String qrToken = extractQrToken(createdTable.path("qrUrl").asText());
         JsonNode cookRole = postJson(base, "/api/v1/roles", managerToken, Map.of("name", "COOK"), 200);
         String cookUsername = "payment-e2e-cook-" + suffix + "@example.test";
         String cookPassword = "CookPassword#2026";
@@ -249,7 +250,7 @@ class PaymentSwaggerHttpEndToEndTest {
         String cookToken = postJson(base, "/api/v1/auth/login", null,
                 Map.of("username", cookUsername, "password", cookPassword), 200).path("accessToken").asText();
 
-        String qrOrdersPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/orders?qr_token=" + qrToken;
+        String qrOrdersPath = chairQr.orderPath();
         JsonNode qrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "Task 4 Guest",
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1,
@@ -335,11 +336,9 @@ class PaymentSwaggerHttpEndToEndTest {
                 "cgstRate", new BigDecimal("2.50"),
                 "sgstRate", new BigDecimal("2.50"),
                 "vatRate", BigDecimal.ZERO), 200).path("id").asText();
-        String tableCode = "FB" + suffix.replace("-", "");
-        JsonNode fbTable = postJson(base, "/api/v1/tables", managerToken,
-                Map.of("tableCode", tableCode, "label", "Payment Feedback Table"), 201);
-        String fbQrToken = extractQrToken(fbTable.path("qrUrl").asText());
-        String qrOrdersPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/orders?qr_token=" + fbQrToken;
+        ChairQr chairQr = createChairQr(base, managerToken, "FB" + suffix.replace("-", ""),
+                "Payment Feedback Table");
+        String qrOrdersPath = chairQr.orderPath();
 
         JsonNode upiQrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "UPI Guest",
@@ -562,7 +561,7 @@ class PaymentSwaggerHttpEndToEndTest {
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
         if (token != null) request.header("Authorization", "Bearer " + token);
         if ("/api/v1/orders".equals(path)
-                || path.startsWith("/api/v1/public/h/") && path.contains("/orders")) {
+                || path.startsWith("/api/v1/public/c/") && path.contains("/orders")) {
             request.header("Idempotency-Key", "payment-swagger-e2e-" + UUID.randomUUID());
         }
         HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -640,11 +639,35 @@ class PaymentSwaggerHttpEndToEndTest {
         }
     }
 
-    private static String extractQrToken(String qrUrl) {
-        int idx = qrUrl.indexOf("qr_token=");
-        assertTrue(idx >= 0, "qrUrl should include qr_token query parameter: " + qrUrl);
-        return qrUrl.substring(idx + "qr_token=".length());
+    private ChairQr createChairQr(URI base, String managerToken, String tableCode, String tableLabel)
+            throws Exception {
+        postJson(base, "/api/v1/hotel/chair-code", managerToken,
+                Map.of("chairCode", randomChairPrefix()), 200);
+        JsonNode table = postJson(base, "/api/v1/tables", managerToken,
+                Map.of("tableCode", tableCode, "label", tableLabel), 201);
+        JsonNode chairs = postJson(base, "/api/v1/tables/" + table.path("id").asText() + "/chairs/bulk",
+                managerToken, Map.of("section", "A", "firstNumber", 1, "lastNumber", 1), 201);
+        JsonNode chair = chairs.get(0);
+        String chairCode = chair.path("chairCode").asText();
+        String token = extractQrToken(chair.path("qrUrl").asText());
+        return new ChairQr(chairCode, "/api/v1/public/c/" + chairCode + "/orders?t=" + token);
     }
+
+    private static String extractQrToken(String qrUrl) {
+        int idx = qrUrl.indexOf("?t=");
+        assertTrue(idx >= 0, "Chair qrUrl should include t query parameter: " + qrUrl);
+        return qrUrl.substring(idx + "?t=".length());
+    }
+
+    private static String randomChairPrefix() {
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        String hex = UUID.randomUUID().toString().replace("-", "");
+        return new String(new char[] {alphabet.charAt(Character.digit(hex.charAt(0), 16)),
+                alphabet.charAt(Character.digit(hex.charAt(1), 16)),
+                alphabet.charAt(Character.digit(hex.charAt(2), 16))});
+    }
+
+    private record ChairQr(String chairCode, String orderPath) { }
 
     private static String encode(byte[] key) {
         return Base64.getEncoder().encodeToString(key);

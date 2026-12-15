@@ -75,16 +75,23 @@ class CentrifugoTokenServiceTest {
     }
 
     @Test
-    void waiterReceivesOrderCatalogAndKitchenSubscriptions() throws Exception {
+    void waiterReceivesOnlyAssignedChairAndCatalogSubscriptions() throws Exception {
         String hotelId = UUID.randomUUID().toString();
 
-        CentrifugoTokenService.TokenPair pair = service.issueCredentials(hotelId, "WAIT001", "WAITER");
+        CentrifugoTokenService.TokenPair pair = service.issueCredentials(hotelId, "WAIT001", "WAITER",
+                java.util.List.of("ROYA2", "ROYA1"));
 
-        assertEquals("hotel:" + hotelId + ":orders", pair.channel());
+        assertEquals(null, pair.channel());
         assertEquals("hotel:" + hotelId + ":catalog", pair.catalogChannel());
-        assertEquals("hotel:" + hotelId + ":kitchen", pair.kitchenChannel());
-        assertEquals(pair.channel(), decodeAndVerify(pair.subscriptionToken()).claims().get("channel"));
-        assertEquals(pair.kitchenChannel(), decodeAndVerify(pair.kitchenSubscriptionToken()).claims().get("channel"));
+        assertEquals(null, pair.kitchenChannel());
+        assertEquals(null, pair.subscriptionToken());
+        assertEquals(null, pair.kitchenSubscriptionToken());
+        assertEquals(java.util.List.of("ROYA1", "ROYA2"),
+                pair.chairSubscriptions().stream().map(CentrifugoTokenService.ChairSubscription::chairCode).toList());
+        for (CentrifugoTokenService.ChairSubscription subscription : pair.chairSubscriptions()) {
+            assertEquals("hotel:" + hotelId + ":chair:" + subscription.chairCode(), subscription.channel());
+            assertEquals(subscription.channel(), decodeAndVerify(subscription.subscriptionToken()).claims().get("channel"));
+        }
     }
 
     private DecodedJwt decodeAndVerify(String token) throws Exception {

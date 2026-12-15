@@ -6,4 +6,7 @@ import java.math.BigDecimal;
 public interface GuestPaymentSettlement {
 
     void settle(String hotelId, String orderId, String method, BigDecimal amount, String providerPaymentId);
+
+    void settleWithStaff(String hotelId, String userId, String callerRole, String orderId,
+            String method, BigDecimal amount, String referenceNo);
 }

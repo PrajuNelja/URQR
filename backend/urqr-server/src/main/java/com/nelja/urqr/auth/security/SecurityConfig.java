@@ -3,6 +3,7 @@ package com.nelja.urqr.auth.security;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +22,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -50,6 +53,10 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, CorsConfigurationSource corsConfigurationSource)
             throws Exception {
+        DefaultBearerTokenResolver defaultBearerTokenResolver = new DefaultBearerTokenResolver();
+        BearerTokenResolver bearerTokenResolver = request -> isCredentialEndpoint(request)
+                ? null
+                : defaultBearerTokenResolver.resolve(request);
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -61,9 +68,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/kitchen/**")
                         .hasAnyRole("MANAGER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables")
-                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
+                        .hasAnyRole("MANAGER", "CASHIER")
                         .requestMatchers("/api/v1/tables/**")
-                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
+                        .hasAnyRole("MANAGER", "CASHIER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders")
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/payments")
@@ -84,12 +91,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
                         .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
-                                "/api/v1/public/orders/*")
+                                "/api/v1/public/c/*/menu", "/api/v1/public/orders/*")
                         .permitAll()
                         .requestMatchers("/actuator/prometheus")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
                                 "/api/v1/public/h/*/t/*/service-requests",
+                                "/api/v1/public/c/*/orders",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()
@@ -101,11 +109,22 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
-                .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)))
+                .oauth2ResourceServer(oauth -> oauth
+                        .bearerTokenResolver(bearerTokenResolver)
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtConverter)))
                 .addFilterAfter(tenantFilter, org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(orderIdempotencyFilter, AuthorizationFilter.class)
                 .addFilterAfter(publicRateLimitFilter, AuthorizationFilter.class)
                 .build();
+    }
+
+    private static boolean isCredentialEndpoint(HttpServletRequest request) {
+        if (!HttpMethod.POST.matches(request.getMethod())) return false;
+        return switch (request.getServletPath()) {
+            case "/api/v1/auth/login", "/api/v1/auth/refresh",
+                    "/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh" -> true;
+            default -> false;
+        };
     }
 
     @Bean

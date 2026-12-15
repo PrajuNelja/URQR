@@ -39,5 +39,29 @@ public interface OrderRepository extends JpaRepository<Order, String> {
 
     Page<Order> findAllByHotelId(String hotel, Pageable pageable);
 
+    @Query(value = """
+            SELECT o.* FROM pos_order o
+             WHERE o.hotel_id = :hotel
+               AND EXISTS (SELECT 1 FROM dining_chair c
+                            WHERE c.hotel_id = o.hotel_id AND c.id = o.chair_id
+                              AND c.assigned_waiter_id = :waiter AND c.active = TRUE)
+               AND (CAST(:status AS varchar) IS NULL OR o.status = CAST(:status AS varchar))
+               AND (CAST(:from AS timestamptz) IS NULL OR o.created_at >= CAST(:from AS timestamptz))
+               AND (CAST(:to AS timestamptz) IS NULL OR o.created_at < CAST(:to AS timestamptz))
+            """,
+            countQuery = """
+            SELECT count(*) FROM pos_order o
+             WHERE o.hotel_id = :hotel
+               AND EXISTS (SELECT 1 FROM dining_chair c
+                            WHERE c.hotel_id = o.hotel_id AND c.id = o.chair_id
+                              AND c.assigned_waiter_id = :waiter AND c.active = TRUE)
+               AND (CAST(:status AS varchar) IS NULL OR o.status = CAST(:status AS varchar))
+               AND (CAST(:from AS timestamptz) IS NULL OR o.created_at >= CAST(:from AS timestamptz))
+               AND (CAST(:to AS timestamptz) IS NULL OR o.created_at < CAST(:to AS timestamptz))
+            """, nativeQuery = true)
+    Page<Order> searchForWaiter(@Param("hotel") String hotel, @Param("waiter") String waiter,
+            @Param("status") String status, @Param("from") Instant from, @Param("to") Instant to,
+            Pageable pageable);
+
     long countByHotelId(String hotel);
 }

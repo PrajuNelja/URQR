@@ -139,7 +139,7 @@ describe("PosSidebar manager identity badge", () => {
         <PosSidebar />
       </QueryClientProvider>,
     );
-    expect(screen.getByRole("link", { name: /^Waiter Floor$/i })).toBeDefined();
+    expect(screen.getByRole("link", { name: /^Waiter Floor$/i }).getAttribute("href")).toBe("/waiter");
   });
 
   it("keeps waiter navigation limited to the waiter shell and logout", () => {

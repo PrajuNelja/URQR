@@ -258,9 +258,9 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
 
     renderAt(["/cart"]);
 
+    await screen.findByText("Crispy Paneer 65");
     expect(screen.queryByTestId("active-table-orders-card")).not.toBeInTheDocument();
     expect(screen.queryByText("Ghee Roast Masala Dosa")).not.toBeInTheDocument();
-    expect(screen.getByText("Crispy Paneer 65")).toBeInTheDocument();
 
     const placeOrderBtn = await screen.findByRole("button", {
       name: /^Place Order$/i,

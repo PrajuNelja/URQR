@@ -119,7 +119,7 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     );
     expect(screen.getByTestId("item-detail-sheet")).toBeVisible();
     fireEvent.click(screen.getByLabelText("Extra Ghee"));
-    fireEvent.click(screen.getByRole("button", { name: /Add Â·/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add ·/i }));
 
     await waitFor(() => {
       expect(useCartStore.getState().items).toHaveLength(1);

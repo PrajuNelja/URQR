@@ -2,6 +2,8 @@ package com.nelja.urqr.auth.security;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.Operation;
+import com.nelja.urqr.common.realtime.WaiterChairSubscriptionProvider;
+import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -23,17 +25,24 @@ public class RealtimeTokenController {
     private final CurrentHotel currentHotel;
     private final CentrifugoTokenService tokens;
     private final PublicTableTokenService publicTableTokens;
+    private final WaiterChairSubscriptionProvider chairs;
 
     @Autowired
     public RealtimeTokenController(CurrentHotel currentHotel, CentrifugoTokenService tokens,
-            PublicTableTokenService publicTableTokens) {
+            PublicTableTokenService publicTableTokens, WaiterChairSubscriptionProvider chairs) {
         this.currentHotel = currentHotel;
         this.tokens = tokens;
         this.publicTableTokens = publicTableTokens;
+        this.chairs = chairs;
     }
 
     RealtimeTokenController(CurrentHotel currentHotel, CentrifugoTokenService tokens) {
-        this(currentHotel, tokens, null);
+        this(currentHotel, tokens, null, null);
+    }
+
+    RealtimeTokenController(CurrentHotel currentHotel, CentrifugoTokenService tokens,
+            PublicTableTokenService publicTableTokens) {
+        this(currentHotel, tokens, publicTableTokens, null);
     }
 
     @GetMapping("/api/v1/realtime/token")
@@ -43,10 +52,15 @@ public class RealtimeTokenController {
         String hotelId = currentHotel.hotelId(jwt);
         String userId = currentHotel.userId(jwt);
         String role = currentHotel.role(jwt);
-        CentrifugoTokenService.TokenPair pair = tokens.issueCredentials(hotelId, userId, role);
+        List<String> assignedChairCodes = isWaiter(role) && chairs != null
+                ? chairs.activeAssignedChairCodes(hotelId, userId)
+                : List.of();
+        CentrifugoTokenService.TokenPair pair = isWaiter(role)
+                ? tokens.issueCredentials(hotelId, userId, role, assignedChairCodes)
+                : tokens.issueCredentials(hotelId, userId, role);
         return new RealtimeTokenResponse(pair.connectionToken(), pair.subscriptionToken(), pair.channel(),
                 pair.catalogSubscriptionToken(), pair.catalogChannel(), pair.kitchenSubscriptionToken(),
-                pair.kitchenChannel(), pair.expiresAt());
+                pair.kitchenChannel(), pair.expiresAt(), pair.chairSubscriptions());
     }
 
     @PostMapping("/api/v1/public/realtime/token")
@@ -61,10 +75,22 @@ public class RealtimeTokenController {
 
     public record RealtimeTokenResponse(String connectionToken, String subscriptionToken,
             String channel, String catalogSubscriptionToken, String catalogChannel,
-            String kitchenSubscriptionToken, String kitchenChannel, Instant expiresAt) { }
+            String kitchenSubscriptionToken, String kitchenChannel, Instant expiresAt,
+            List<CentrifugoTokenService.ChairSubscription> chairSubscriptions) {
+        public RealtimeTokenResponse(String connectionToken, String subscriptionToken,
+                String channel, String catalogSubscriptionToken, String catalogChannel,
+                String kitchenSubscriptionToken, String kitchenChannel, Instant expiresAt) {
+            this(connectionToken, subscriptionToken, channel, catalogSubscriptionToken, catalogChannel,
+                    kitchenSubscriptionToken, kitchenChannel, expiresAt, List.of());
+        }
+    }
 
     public record PublicTokenRequest(@NotBlank @Size(max = 96) String orderId,
             @NotBlank @Size(max = 2048) String trackingToken) { }
     public record PublicRealtimeTokenResponse(String connectionToken, String subscriptionToken, String channel,
             Instant expiresAt) { }
+
+    private static boolean isWaiter(String role) {
+        return role != null && ("WAITER".equalsIgnoreCase(role) || "ROLE_WAITER".equalsIgnoreCase(role));
+    }
 }

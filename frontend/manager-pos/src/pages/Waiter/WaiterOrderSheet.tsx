@@ -150,20 +150,24 @@ export function WaiterOrderSheet({
     payIdempotencyRef.current.clear();
   }, [currentSessionKey]);
 
-  useEffect(() => {
-    const freeTableCodes = new Set(
-      liveTables
-        .filter((liveTable) => liveTable.floorState === "FREE")
-        .map((liveTable) => liveTable.tableCode.trim().toLocaleLowerCase()),
-    );
-    if (freeTableCodes.size === 0) return;
-    setServedTicketHistory((current) =>
-      current.filter((ticket) => {
-        const tableCode = (ticket.tableCode ?? ticket.tableNumber)?.trim().toLocaleLowerCase();
-        return !tableCode || !freeTableCodes.has(tableCode);
-      }),
-    );
-  }, [liveTables]);
+  const [prevFreeTableSignature, setPrevFreeTableSignature] = useState<string | null>(null);
+  const freeTableSignature = liveTables
+    .filter((liveTable) => liveTable.floorState === "FREE")
+    .map((liveTable) => liveTable.tableCode.trim().toLocaleLowerCase())
+    .sort()
+    .join(",");
+  if (freeTableSignature !== prevFreeTableSignature) {
+    setPrevFreeTableSignature(freeTableSignature);
+    if (freeTableSignature.length > 0) {
+      const freeTableCodes = new Set(freeTableSignature.split(","));
+      setServedTicketHistory((current) =>
+        current.filter((ticket) => {
+          const tableCode = (ticket.tableCode ?? ticket.tableNumber)?.trim().toLocaleLowerCase();
+          return !tableCode || !freeTableCodes.has(tableCode);
+        }),
+      );
+    }
+  }
 
   if (currentSessionKey !== activeTableSessionKey) {
     setActiveTableSessionKey(currentSessionKey);
@@ -351,6 +355,7 @@ export function WaiterOrderSheet({
   }, [
     hasOutstandingTableBalance,
     kitchenTicketsQuery.data,
+    outstandingOrders,
     servedTicketHistory,
     table?.tableCode,
     tableOrdersQuery.isSuccess,

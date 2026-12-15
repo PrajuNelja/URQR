@@ -17,6 +17,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.sql.Connection;
@@ -197,6 +199,12 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$.paths['/api/v1/users'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/users'].post").exists()).andReturn();
         JsonNode document = objectMapper.readTree(response.getResponse().getContentAsString());
+        if (Boolean.getBoolean("urqr.export-openapi")) {
+            Files.writeString(Path.of("backend-api-docs.json"),
+                    objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(document)
+                            + System.lineSeparator(),
+                    StandardCharsets.UTF_8);
+        }
         assertTrue(document.at("/components/schemas/PaymentRequest/properties/method/enum").toString()
                 .contains("CARD"));
         assertEquals("boolean", document.at("/components/schemas/OrderView/properties/openCashDrawer/type").asText());
@@ -449,6 +457,7 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isCreated());
         String managerToken = loginStaff(managerUsername, managerPassword);
         String managerAuth = "Bearer " + managerToken;
+        String chairCode = createTestChair(managerAuth, "KITCHEN" + suffix.replace("-", ""), "Kitchen workflow");
 
         MvcResult cookRole = mockMvc.perform(post("/api/v1/roles").header("Authorization", managerAuth)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -471,11 +480,17 @@ class UrqrServerApplicationTests {
         String waiterRoleId = objectMapper.readTree(waiterRole.getResponse().getContentAsString()).path("id").asText();
         String waiterUsername = "kitchen-waiter-" + suffix + "@example.test";
         String waiterPassword = "WaiterPassword#2026";
-        mockMvc.perform(post("/api/v1/users").header("Authorization", managerAuth)
+        MvcResult waiterCreated = mockMvc.perform(post("/api/v1/users").header("Authorization", managerAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("username", waiterUsername,
                                 "password", waiterPassword, "roleId", waiterRoleId))))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated()).andReturn();
+        String waiterId = objectMapper.readTree(waiterCreated.getResponse().getContentAsString()).path("id").asText();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                "/api/v1/chairs/{chairCode}/assignment", chairCode)
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("waiterId", waiterId))))
+                .andExpect(status().isOk());
         String waiterAuth = "Bearer " + loginStaff(waiterUsername, waiterPassword);
 
         MvcResult category = mockMvc.perform(post("/api/v1/menu/categories").header("Authorization", managerAuth)
@@ -490,11 +505,14 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isOk()).andReturn();
         String itemId = objectMapper.readTree(menuItem.getResponse().getContentAsString()).path("id").asText();
 
-        String firstOrder = createKitchenTestOrder(managerAuth, itemId, "kitchen-first-" + suffix);
-        mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", managerAuth))
+        String firstOrder = createKitchenTestOrder(managerAuth, itemId, "kitchen-first-" + suffix, chairCode);
+        MvcResult managerTickets = mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", managerAuth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(firstOrder))
-                .andExpect(jsonPath("$[0].kitchenStatus").value("QUEUED"));
+                .andExpect(jsonPath("$[0].kitchenStatus").value("QUEUED"))
+                .andReturn();
+        String firstItemId = objectMapper.readTree(managerTickets.getResponse().getContentAsString())
+                .get(0).path("items").get(0).path("id").asText();
         mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
                         .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "PREPARING"))))
@@ -511,37 +529,37 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$[0].kitchenUpdatedAt").isNotEmpty());
         assertEquals(1, countOutboxEvents(hotelId, "KITCHEN_ORDER_CREATED"));
 
-        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/items/{itemId}/status", firstOrder, firstItemId)
                         .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "READY"))))
                 .andExpect(status().isConflict());
-        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/items/{itemId}/status", firstOrder, firstItemId)
                         .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("status", "PREPARING"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.kitchenStatus").value("PREPARING"))
                 .andExpect(jsonPath("$.kitchenUpdatedAt").isNotEmpty());
-        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/items/{itemId}/status", firstOrder, firstItemId)
                         .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
                 .andExpect(status().isConflict());
-        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/items/{itemId}/status", firstOrder, firstItemId)
                         .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "READY"))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.kitchenStatus").value("READY"));
-        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].kitchenStatus").value("READY"));
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/items/{itemId}/status", firstOrder, firstItemId)
                         .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", firstOrder)
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/items/{itemId}/status", firstOrder, firstItemId)
                         .header("Authorization", waiterAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.kitchenStatus").value("SERVED"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].kitchenStatus").value("SERVED"));
         mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", cookAuth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         assertEquals(3, countOutboxEvents(hotelId, "KITCHEN_STATUS_CHANGED"));
 
-        String cancelledOrder = createKitchenTestOrder(managerAuth, itemId, "kitchen-cancel-" + suffix);
+        String cancelledOrder = createKitchenTestOrder(managerAuth, itemId, "kitchen-cancel-" + suffix, chairCode);
         mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", cancelledOrder)
                         .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "PREPARING"))))
@@ -581,6 +599,7 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isCreated());
         String managerToken = loginStaff(managerUsername, managerPassword);
         String auth = "Bearer " + managerToken;
+        String chairCode = createTestChair(auth, "CHECKOUT" + suffix.replace("-", ""), "Catalog checkout");
 
         MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
@@ -649,7 +668,8 @@ class UrqrServerApplicationTests {
         mockMvc.perform(get("/api/v1/menu/items").param("available", "false").header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].available").value(false));
         String unavailableOrderBody = objectMapper.writeValueAsString(Map.of(
-                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of()));
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of(),
+                "chairCode", chairCode));
         int orderCountBeforeUnavailableAttempt = countOrders(hotelId);
         int createdEventsBeforeUnavailableAttempt = countOutboxEvents(hotelId, "ORDER_CREATED");
         MvcResult unavailableOrder = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
@@ -667,7 +687,8 @@ class UrqrServerApplicationTests {
         assertEquals(6, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
 
         Map<String, Object> lines = Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)));
-        String cardBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+        String cardBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "chairCode", chairCode,
+                "payments", List.of(
                 Map.of("method", "CARD", "amount", new BigDecimal("105.00"), "reference", "CARD-DAY8"))));
         String cardKey = "day78-card-" + suffix;
         MvcResult cardOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
@@ -680,7 +701,8 @@ class UrqrServerApplicationTests {
         mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON).content(cardBody))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(cardOrderId));
-        String changedTenderBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+        String changedTenderBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"),
+                "chairCode", chairCode, "payments", List.of(
                 Map.of("method", "UPI", "amount", new BigDecimal("105.00"), "reference", "UPI-DAY8"))));
         mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON)
@@ -701,7 +723,8 @@ class UrqrServerApplicationTests {
         assertEquals(false, cardPaidEvent.path("openCashDrawer").asBoolean());
 
         // Verify the standalone UPI payment response and persisted receipt fields.
-        String upiBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of()));
+        String upiBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(),
+                "chairCode", chairCode));
         MvcResult upiOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", "day78-upi-" + suffix).contentType(MediaType.APPLICATION_JSON)
                         .content(upiBody))
@@ -726,7 +749,8 @@ class UrqrServerApplicationTests {
         assertEquals("UPI", upiPaidEvent.path("paymentMethod").asText());
         assertEquals(false, upiPaidEvent.path("openCashDrawer").asBoolean());
 
-        String cashBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+        String cashBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "chairCode", chairCode,
+                "payments", List.of(
                 Map.of("method", "CASH", "amount", new BigDecimal("105.00"), "reference", "CASH-DAY8"))));
         MvcResult cashOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", "day78-cash-" + suffix).contentType(MediaType.APPLICATION_JSON)
@@ -741,7 +765,8 @@ class UrqrServerApplicationTests {
         assertEquals("CASH", cashPaidEvent.path("paymentMethod").asText());
         assertEquals(true, cashPaidEvent.path("openCashDrawer").asBoolean());
 
-        String mixedBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(
+        String mixedBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "chairCode", chairCode,
+                "payments", List.of(
                 Map.of("method", "CASH", "amount", new BigDecimal("50.00"), "reference", "CASH-SPLIT"),
                 Map.of("method", "UPI", "amount", new BigDecimal("55.00"), "reference", "UPI-SPLIT"))));
         MvcResult mixedOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
@@ -775,7 +800,7 @@ class UrqrServerApplicationTests {
         assertTrue(countOutboxEvents(hotelId, "CATALOG_UPDATED") >= 6);
 
         String offlineReplayBody = objectMapper.writeValueAsString(Map.of(
-                "items", lines.get("items"), "payments", List.of()));
+                "items", lines.get("items"), "payments", List.of(), "chairCode", chairCode));
         List<String> offlineReplayOrderIds = new ArrayList<>();
         for (int sequence = 0; sequence < 10; sequence++) {
             String idempotencyKey = "day11-offline-" + suffix + "-" + sequence;
@@ -830,7 +855,8 @@ class UrqrServerApplicationTests {
         return objectMapper.readTree(result.getResponse().getContentAsString()).path("accessToken").asText();
     }
 
-    private String createKitchenTestOrder(String authorization, String menuItemId, String idempotencyKey)
+    private String createKitchenTestOrder(String authorization, String menuItemId, String idempotencyKey,
+            String chairCode)
             throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/orders")
                         .header("Authorization", authorization)
@@ -838,10 +864,36 @@ class UrqrServerApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "items", List.of(Map.of("menuItemId", menuItemId, "quantity", 1)),
-                                "payments", List.of()))))
+                                "payments", List.of(), "chairCode", chairCode))))
                 .andExpect(status().isCreated())
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).path("id").asText();
+    }
+
+    private String createTestChair(String authorization, String tableCode, String tableLabel) throws Exception {
+        mockMvc.perform(post("/api/v1/hotel/chair-code").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCode", randomChairPrefix()))))
+                .andExpect(status().isOk());
+        MvcResult table = mockMvc.perform(post("/api/v1/tables").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("tableCode", tableCode, "label", tableLabel))))
+                .andExpect(status().isCreated()).andReturn();
+        String tableId = objectMapper.readTree(table.getResponse().getContentAsString()).path("id").asText();
+        MvcResult chairs = mockMvc.perform(post("/api/v1/tables/{tableId}/chairs/bulk", tableId)
+                        .header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "section", "A", "firstNumber", 1, "lastNumber", 1))))
+                .andExpect(status().isCreated()).andReturn();
+        return objectMapper.readTree(chairs.getResponse().getContentAsString()).get(0).path("chairCode").asText();
+    }
+
+    private static String randomChairPrefix() {
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        String hex = UUID.randomUUID().toString().replace("-", "");
+        return new String(new char[] {alphabet.charAt(Character.digit(hex.charAt(0), 16)),
+                alphabet.charAt(Character.digit(hex.charAt(1), 16)),
+                alphabet.charAt(Character.digit(hex.charAt(2), 16))});
     }
 
     private static int countPayments(String hotelId, String orderId, String method) throws Exception {
@@ -1161,6 +1213,7 @@ class UrqrServerApplicationTests {
                                 "password", managerPassword, "role", "MANAGER"))))
                 .andExpect(status().isCreated());
         String auth = "Bearer " + loginStaff(managerUsername, managerPassword);
+        String chairCode = createTestChair(auth, "RESTART" + suffix.replace("-", ""), "Restart workflow");
 
         MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
@@ -1188,7 +1241,8 @@ class UrqrServerApplicationTests {
             restartRequired = true;
 
             String orderBody = objectMapper.writeValueAsString(Map.of(
-                    "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of()));
+                    "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)), "payments", List.of(),
+                    "chairCode", chairCode));
             MvcResult createdOrder = mockMvc.perform(post("/api/v1/orders")
                             .header("Authorization", auth)
                             .header("Idempotency-Key", "centrifugo-restart-" + UUID.randomUUID())

@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,6 +46,22 @@ public class HotelController {
     @PreAuthorize("hasAnyRole('MANAGER','CASHIER')")
     public HotelResponse get(@AuthenticationPrincipal Jwt jwt) {
         return hotels.getCurrentHotel(tenant.hotelId(jwt));
+    }
+
+    @GetMapping("/chair-code")
+    @PreAuthorize("hasRole('MANAGER')")
+    public ChairCodeResponse chairCode(@AuthenticationPrincipal Jwt jwt) {
+        return new ChairCodeResponse(hotels.getChairCode(tenant.hotelId(jwt)));
+    }
+
+    @PostMapping("/chair-code")
+    @PreAuthorize("hasRole('MANAGER')")
+    public ChairCodeResponse setChairCode(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody ChairCodeRequest request) {
+        String hotelId = tenant.hotelId(jwt);
+        String code = hotels.setChairCodeOnce(hotelId, request.chairCode());
+        audit.record(hotelId, tenant.userId(jwt), "HOTEL_CHAIR_CODE_SET", "Hotel", hotelId, null, code);
+        return new ChairCodeResponse(code);
     }
 
     @PatchMapping
@@ -87,4 +104,8 @@ public class HotelController {
             @NotBlank String timezone,
             @NotNull LocalTime dayCutoff,
             Map<String, Object> receiptDetails) { }
+
+    public record ChairCodeRequest(@NotBlank @Size(min = 3, max = 3)
+            @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z]{3}") String chairCode) { }
+    public record ChairCodeResponse(String chairCode) { }
 }

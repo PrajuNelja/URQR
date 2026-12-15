@@ -5,6 +5,7 @@ import com.nelja.urqr.customer.CustomerPublicApiService.MenuResponse;
 import com.nelja.urqr.customer.CustomerPublicApiService.OrderCreatedResponse;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
+import com.nelja.urqr.auth.security.TableOrderingFeature;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +14,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -42,17 +45,19 @@ public class CustomerPublicApiController {
     private final HotelRlsContext rls;
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
+    private final TableOrderingFeature tableOrdering;
 
     @Autowired
     public CustomerPublicApiController(CustomerPublicApiService customerApi, CustomerPaymentService customerPayments,
             PublicTableTokenService trackingTokens, HotelRlsContext rls, JdbcTemplate jdbc,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper, TableOrderingFeature tableOrdering) {
         this.customerApi = customerApi;
         this.customerPayments = customerPayments;
         this.trackingTokens = trackingTokens;
         this.rls = rls;
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
+        this.tableOrdering = tableOrdering;
     }
 
     /** Kept for the controller's isolated menu/order contract tests. */
@@ -63,13 +68,22 @@ public class CustomerPublicApiController {
         this.rls = null;
         this.jdbc = null;
         this.objectMapper = null;
+        this.tableOrdering = new TableOrderingFeature(true);
     }
 
     @GetMapping("/h/{hotelCode}/t/{tableCode}/menu")
     @Operation(summary = "Get the active customer menu for one hotel table")
     public MenuResponse menu(@PathVariable String hotelCode, @PathVariable String tableCode,
             @org.springframework.web.bind.annotation.RequestParam(name = "qr_token", required = false) String qrToken) {
+        tableOrdering.requireEnabled();
         return customerApi.menu(hotelCode, tableCode, qrToken);
+    }
+
+    @GetMapping("/c/{chairCode}/menu")
+    @Operation(summary = "Get the active public menu for one QR chair")
+    public MenuResponse chairMenu(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret) {
+        return customerApi.chairMenu(chairCode, secret);
     }
 
     @PostMapping("/h/{hotelCode}/t/{tableCode}/orders")
@@ -79,7 +93,18 @@ public class CustomerPublicApiController {
             @org.springframework.web.bind.annotation.RequestParam(name = "qr_token", required = false) String qrToken,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody CreateOrderRequest request) {
+        tableOrdering.requireEnabled();
         return customerApi.createOrder(hotelCode, tableCode, qrToken, idempotencyKey, request);
+    }
+
+    @PostMapping("/c/{chairCode}/orders")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create an idempotent public QR order for one chair")
+    public OrderCreatedResponse createChairOrder(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody CreateOrderRequest request) {
+        return customerApi.createChairOrder(chairCode, secret, idempotencyKey, request);
     }
 
     @GetMapping("/orders/{orderId}")
@@ -95,7 +120,7 @@ public class CustomerPublicApiController {
                 payment == null ? null : payment.paymentStatus(), payment == null ? null : payment.paymentMethod(),
                 payment == null ? null : payment.receiptNumber(), payment == null ? null : payment.receiptCreatedAt(),
                 order.cgstPaise(), order.sgstPaise(), order.vatPaise(), order.discountPaise(),
-                order.hotelGstin(), order.hotelAddress(), order.hotelPhone());
+                order.hotelGstin(), order.hotelAddress(), order.hotelPhone(), order.chairCode());
     }
 
     @PostMapping("/orders/{orderId}/payment-intent")
@@ -105,6 +130,26 @@ public class CustomerPublicApiController {
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody PaymentIntentRequest request) {
         return customerPayments.createPaymentIntent(orderId, trackingToken, idempotencyKey, request.method());
+    }
+
+    @PostMapping("/orders/group-payment-intent")
+    @Operation(summary = "Create one idempotent payment for selected customer orders on the same table",
+            description = "The server verifies every order tracking token and calculates the combined total. "
+                    + "CASH returns AWAITING_CASH for a staff confirmation; UPI and CARD return one hosted payment link.")
+    public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentIntent(
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody GroupPaymentIntentRequest request) {
+        List<CustomerGroupedPaymentService.OrderTrackingToken> orders = request.orders().stream()
+                .map(order -> new CustomerGroupedPaymentService.OrderTrackingToken(order.orderId(), order.token()))
+                .toList();
+        return customerPayments.createGroupedPaymentIntent(orders, idempotencyKey, request.method());
+    }
+
+    @GetMapping("/orders/{orderId}/group-payment-intents/{intentId}")
+    @Operation(summary = "Poll a grouped customer payment using one included order tracking token")
+    public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentStatus(
+            @PathVariable String orderId, @PathVariable String intentId, @RequestParam("token") String token) {
+        return customerPayments.groupedPaymentStatus(orderId, token, intentId);
     }
 
     @PostMapping("/orders/{orderId}/feedback")
@@ -158,6 +203,11 @@ public class CustomerPublicApiController {
     }
 
     public record PaymentIntentRequest(@NotBlank @Pattern(regexp = "UPI|CARD") String method) { }
+    public record GroupPaymentOrderRequest(@NotBlank @Size(max = 96) String orderId,
+            @NotBlank @Size(max = 2048) String token) { }
+    public record GroupPaymentIntentRequest(@NotEmpty @Size(min = 2, max = 20)
+            List<@NotNull @Valid GroupPaymentOrderRequest> orders,
+            @NotBlank @Pattern(regexp = "CASH|UPI|CARD") String method) { }
     public record FeedbackRequest(@Min(1) @Max(5) int rating,
             @Size(max = 20) List<@Size(max = 40) String> tags) { }
     public record FeedbackSavedResponse(boolean saved) { }
@@ -166,7 +216,7 @@ public class CustomerPublicApiController {
             long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
             String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
             Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
-            String hotelGstin, String hotelAddress, String hotelPhone) {
+            String hotelGstin, String hotelAddress, String hotelPhone, String chairCode) {
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
                 long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
@@ -174,7 +224,7 @@ public class CustomerPublicApiController {
                 Instant receiptCreatedAt) {
             this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise, totalPaise,
                     createdAt, updatedAt, hotelName, tableCode, tableLabel, paymentStatus, paymentMethod,
-                    receiptNumber, receiptCreatedAt, null, null, null, null, null, null, null);
+                    receiptNumber, receiptCreatedAt, null, null, null, null, null, null, null, null);
         }
     }
 

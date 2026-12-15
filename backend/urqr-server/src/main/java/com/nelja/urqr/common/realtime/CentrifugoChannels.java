@@ -17,6 +17,13 @@ public final class CentrifugoChannels {
         return "hotel:" + hotelId + ":kitchen";
     }
 
+    public static String chair(String hotelId, String chairCode) {
+        if (hotelId == null || hotelId.isBlank() || chairCode == null || chairCode.isBlank()) {
+            throw new IllegalArgumentException("Hotel ID and chair code are required");
+        }
+        return "hotel:" + hotelId + ":chair:" + chairCode;
+    }
+
     public static String orderChannel(String hotelId, String orderId) {
         return "hotel:" + hotelId + ":order:" + orderId;
     }
