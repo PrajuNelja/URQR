@@ -7,7 +7,6 @@ import {
   CheckCheck,
   CreditCard,
   Info,
-  Minus,
   Plus,
   QrCode,
   Smartphone,
@@ -20,11 +19,7 @@ import { Button } from "../../components/Buttons/Button";
 import { recordPayment } from "../Table_Management/Components/Billing/orderApi";
 import { formatInr, type OrderView } from "../Table_Management/Types/Orders";
 import { updateKitchenItemStatus } from "../Kitchen/kitchenApi";
-import {
-  FLOOR_STATE_META,
-  getOrderSourceMeta,
-  type CustomerCallItem,
-} from "./floorStatusConfig";
+import type { CustomerCallItem } from "./floorStatusConfig";
 import {
   WAITER_KITCHEN_TICKETS_KEY,
   WAITER_LIVE_TABLES_KEY,
@@ -88,7 +83,6 @@ export interface WaiterOrderSheetProps {
   activeCall?: CustomerCallItem | null;
   onClose: () => void;
   onOpenFullMenu?: (tableCode: string) => void;
-  onAdjustChairs?: (tableCode: string, delta: number) => void;
   onToggleChairSeat?: (tableCode: string, chairIndex: number) => void;
   onVacateTable?: (tableCode: string) => void;
   onAttendCall?: (callId: string) => void;
@@ -135,7 +129,6 @@ export function WaiterOrderSheet({
   activeCall = null,
   onClose,
   onOpenFullMenu,
-  onAdjustChairs,
   onToggleChairSeat,
   onVacateTable,
   onAttendCall,
@@ -610,21 +603,6 @@ export function WaiterOrderSheet({
     return null;
   }
 
-  const hasCookingRound = tableKitchenTickets.some(
-    (ticket) => ticket.kitchenStatus === "QUEUED" || ticket.kitchenStatus === "PREPARING",
-  );
-  const hasReadyRound = tableKitchenTickets.some(
-    (ticket) => ticket.kitchenStatus === "READY",
-  );
-  const sheetFloorState = hasCookingRound
-    ? "COOKING"
-    : hasReadyRound
-      ? "READY"
-      : table.floorState;
-  const stateMeta = FLOOR_STATE_META[sheetFloorState];
-  const sourceMeta = getOrderSourceMeta(
-    existingOrder?.orderSource ?? table.orderSource,
-  );
   const isBusy = serveItemMutation.isPending || recordPaymentMutation.isPending;
   const isServed = Boolean(
     outstandingOrders.length > 0
@@ -703,38 +681,15 @@ export function WaiterOrderSheet({
         </div>
 
         {/* Fixed Drawer Header */}
-        <header className="shrink-0 px-[16px] sm:px-5 py-3.5 sm:py-[16px] border-b border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] flex items-center justify-between gap-2">
+        <header className="shrink-0 px-[16px] sm:px-5 py-3 border-b border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base sm:text-xl font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                {table.tableLabel && table.tableLabel !== table.tableCode
-                  ? `${table.tableLabel} (${table.tableCode})`
-                  : table.tableCode}
-              </h2>
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${stateMeta.badgeClass}`}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${stateMeta.dotClass}`} />
-                {stateMeta.label}
-              </span>
-              {sourceMeta && (
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase ${sourceMeta.badgeClass}`}
-                >
-                  {sourceMeta.label}
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-xs text-[#78695B] dark:text-[#BFAEA0] truncate">
-              {table.tableLabel} •{" "}
-              <span className="font-mono font-semibold tabular-nums">
-                {occupiedChairs}/{chairs}
-              </span>{" "}
-              Seated
-              {displayOrderNumber ? ` • #${displayOrderNumber}` : ""}
-            </p>
+            <h2
+              className="truncate whitespace-nowrap text-base sm:text-xl font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+              title={`Table ${table.tableCode}`}
+            >
+              {table.tableCode}
+            </h2>
           </div>
-
           <button
             type="button"
             onClick={onClose}
@@ -780,48 +735,28 @@ export function WaiterOrderSheet({
 
           {/* Section A: Chair Occupancy & Setup (Synced Live with Floor Card Pips) */}
           <section
-            aria-label="Chair occupancy and setup"
+            aria-label="Table chairs"
             data-testid="waiter-chair-setup"
             className="p-3.5 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] space-y-3"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                  Chair Occupancy &amp; Setup
-                </h3>
-                <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
-                  Tap chairs to seat or clear guests
-                </p>
-              </div>
-
-              <div className="flex items-center gap-1.5 bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] rounded-xl px-2 py-1 shrink-0">
-                <button
-                  type="button"
-                  data-testid="waiter-chairs-dec-btn"
-                  aria-label="Decrease chair capacity"
-                  onClick={() => onAdjustChairs?.(table.tableCode, -1)}
-                  disabled={chairs <= 2}
-                  className="w-[26px] h-[26px] rounded-lg hover:bg-[#FAF3E6] dark:hover:bg-[#2E241C] text-[#2B1F17] dark:text-[#F5EEE0] font-bold text-sm flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <h3
+                  aria-label="Table chairs"
+                  className="min-w-0 truncate whitespace-nowrap text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
                 >
-                  <Minus size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
-                </button>
+                  Chairs
+                </h3>
                 <span
                   data-testid="waiter-chairs-count-label"
-                  className="text-xs font-bold px-1.5 text-[#2B1F17] dark:text-[#F5EEE0] font-mono tabular-nums"
+                  className="shrink-0 text-xs font-semibold text-[#78695B] dark:text-[#BFAEA0] font-mono tabular-nums"
                 >
-                  {chairs} Chairs
+                  {chairs} chairs
                 </span>
-                <button
-                  type="button"
-                  data-testid="waiter-chairs-inc-btn"
-                  aria-label="Increase chair capacity"
-                  onClick={() => onAdjustChairs?.(table.tableCode, 1)}
-                  disabled={chairs >= 12}
-                  className="w-[26px] h-[26px] rounded-lg hover:bg-[#FAF3E6] dark:hover:bg-[#2E241C] text-[#2B1F17] dark:text-[#F5EEE0] font-bold text-sm flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <Plus size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
-                </button>
               </div>
+              <p className="mt-1 text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
+                Tap chairs to seat or clear guests
+              </p>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -854,18 +789,16 @@ export function WaiterOrderSheet({
             </div>
           </section>
 
-          {/* Section B: Active Order & Kitchen Pipeline */}
+          {/* Section B: Active Order & Kitchen */}
           <section aria-label="Current table order" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                  Active Order &amp; Kitchen Pipeline
-                </h3>
-                <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
-                  Strict RBAC: Waiter can only transition{" "}
-                  <strong>READY &rarr; SERVED</strong>.
-                </p>
-              </div>
+              <h3
+                aria-label="Active Order & Kitchen Pipeline"
+                className="min-w-0 truncate whitespace-nowrap text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+              >
+                <span className="sm:hidden">Active order &amp; kitchen</span>
+                <span className="hidden sm:inline">Active Order &amp; Kitchen Pipeline</span>
+              </h3>
 
               {canEditOrder && onOpenFullMenu && (
                 <button
@@ -879,6 +812,9 @@ export function WaiterOrderSheet({
                 </button>
               )}
             </div>
+            <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0]">
+              Waiter can serve items after the kitchen marks them ready.
+            </p>
 
             {isOccupied &&
             (orderDetailQuery.isPending || tableOrdersQuery.isPending) &&

@@ -220,6 +220,7 @@ export const WaiterMenuItemSchema = z.object({
   categoryId: z.string().min(1),
   categoryName: z.string().nullable().optional(),
   name: z.string().min(1),
+  imageUrl: z.string().nullable().optional(),
   price: z.preprocess((value) => {
     if (typeof value === "string") return Number(value);
     return value;
