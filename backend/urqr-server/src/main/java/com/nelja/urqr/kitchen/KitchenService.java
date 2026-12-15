@@ -26,6 +26,16 @@ public class KitchenService {
     private static final int MAX_PAGE_SIZE = 1000;
 
     private static final String TICKET_SELECT = """
+            WITH addon_items AS (
+                SELECT ticket.hotel_id, ticket.order_id, ticket_item.menu_item_id,
+                       SUM(ticket_item.quantity)::integer AS quantity
+                  FROM kitchen_addon_ticket ticket
+                  JOIN kitchen_addon_ticket_item ticket_item
+                    ON ticket_item.hotel_id = ticket.hotel_id
+                   AND ticket_item.ticket_id = ticket.id
+                 WHERE ticket.hotel_id = ?
+                 GROUP BY ticket.hotel_id, ticket.order_id, ticket_item.menu_item_id
+            )
             SELECT o.id, o.id AS order_id, 1 AS round_number,
                    o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
                    o.order_source, o.customer_name, t.table_code, t.label AS table_label, c.chair_code,
@@ -36,16 +46,10 @@ public class KitchenService {
                    i.kitchen_updated_at AS item_kitchen_updated_at
               FROM pos_order o
               LEFT JOIN order_item i ON i.hotel_id = o.hotel_id AND i.order_id = o.id
-              LEFT JOIN LATERAL (
-                  SELECT COALESCE(SUM(ticket_item.quantity), 0)::integer AS quantity
-                    FROM kitchen_addon_ticket ticket
-                    JOIN kitchen_addon_ticket_item ticket_item
-                      ON ticket_item.hotel_id = ticket.hotel_id
-                     AND ticket_item.ticket_id = ticket.id
-                   WHERE ticket.hotel_id = o.hotel_id
-                     AND ticket.order_id = o.id
-                     AND ticket_item.menu_item_id = i.menu_item_id
-              ) addon_items ON TRUE
+              LEFT JOIN addon_items
+                ON addon_items.hotel_id = o.hotel_id
+               AND addon_items.order_id = o.id
+               AND addon_items.menu_item_id = i.menu_item_id
               LEFT JOIN menu_item m ON m.hotel_id = i.hotel_id AND m.id = i.menu_item_id
               LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
               LEFT JOIN dining_chair c ON c.hotel_id = o.hotel_id AND c.id = o.chair_id
@@ -449,7 +453,8 @@ public class KitchenService {
         String sql = TICKET_SELECT + filter + stationFilter + " ORDER BY o.created_at, o.id, i.id";
         return jdbc.query(sql, statement -> {
             statement.setString(1, hotelId);
-            int parameter = 2;
+            statement.setString(2, hotelId);
+            int parameter = 3;
             if (orderId != null) statement.setString(parameter++, orderId);
             if (!stationFilter.isEmpty()) statement.setString(parameter, station);
         }, this::collectTickets);

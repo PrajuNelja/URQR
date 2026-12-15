@@ -7,6 +7,7 @@ import com.nelja.urqr.auth.access.user.StaffUserRepository;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.common.realtime.WaiterChairSubscriptionProvider;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.MessageDigest;
@@ -25,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
-public class ChairService {
+public class ChairService implements WaiterChairSubscriptionProvider {
     private static final int MAX_BULK_SIZE = 500;
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -99,6 +100,14 @@ public class ChairService {
         rls.bindHotel(hotelId);
         return chairs.findAllByHotelIdAndAssignedWaiterIdAndActiveTrueOrderByChairCodeAsc(hotelId, waiterId).stream()
                 .map(chair -> response(chair, table(chair, hotelId), null)).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> activeAssignedChairCodes(String hotelId, String waiterId) {
+        rls.bindHotel(hotelId);
+        return chairs.findAllByHotelIdAndAssignedWaiterIdAndActiveTrueOrderByChairCodeAsc(hotelId, waiterId).stream()
+                .map(DiningChair::getChairCode).toList();
     }
 
     @Transactional

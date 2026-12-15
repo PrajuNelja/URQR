@@ -73,7 +73,7 @@ class KitchenServiceTest {
                                 KitchenStatus.QUEUED, CREATED_AT.plusSeconds(1))),
                 tickets.get(0).items());
         assertEquals(KitchenStatus.PREPARING, tickets.get(1).kitchenStatus());
-        assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
+        assertEquals(HOTEL_A, jdbc.ticketBindings.get(2));
         assertTrue(jdbc.lastTicketSql.contains("WHERE o.hotel_id = ?"));
         assertTrue(jdbc.lastTicketSql.contains("o.status <> 'CANCELLED'"));
         assertTrue(jdbc.lastTicketSql.contains("i.customer_note"));
@@ -94,7 +94,7 @@ class KitchenServiceTest {
         List<KitchenOrderTicketDto> tickets = service.list(HOTEL_A);
 
         assertTrue(tickets.isEmpty());
-        assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
+        assertEquals(HOTEL_A, jdbc.ticketBindings.get(2));
     }
 
     @Test
@@ -104,8 +104,8 @@ class KitchenServiceTest {
         service.list(HOTEL_A, "hot_kitchen");
 
         assertTrue(jdbc.lastTicketSql.contains("m.kitchen_station = ? OR m.kitchen_station = 'ALL'"));
-        assertEquals(HOTEL_A, jdbc.ticketBindings.get(1));
-        assertEquals("HOT_KITCHEN", jdbc.ticketBindings.get(2));
+        assertEquals(HOTEL_A, jdbc.ticketBindings.get(2));
+        assertEquals("HOT_KITCHEN", jdbc.ticketBindings.get(3));
     }
 
     @Test
@@ -406,8 +406,8 @@ class KitchenServiceTest {
             try {
                 setter.setValues(statement);
                 ticketBindings = Map.copyOf(params);
-                String hotelId = params.get(1);
-                String orderId = sql.contains("AND o.id = ?") ? params.get(2) : null;
+                String hotelId = params.get(2);
+                String orderId = sql.contains("AND o.id = ?") ? params.get(3) : null;
                 List<TicketRow> rows = ticketRows.stream()
                         .filter(row -> row.hotelId().equals(hotelId))
                         .filter(row -> orderId == null || row.id().equals(orderId))

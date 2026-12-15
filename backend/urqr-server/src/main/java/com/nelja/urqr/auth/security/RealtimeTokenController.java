@@ -2,7 +2,7 @@ package com.nelja.urqr.auth.security;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.Operation;
-import com.nelja.urqr.billing.table.ChairService;
+import com.nelja.urqr.common.realtime.WaiterChairSubscriptionProvider;
 import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -25,11 +25,11 @@ public class RealtimeTokenController {
     private final CurrentHotel currentHotel;
     private final CentrifugoTokenService tokens;
     private final PublicTableTokenService publicTableTokens;
-    private final ChairService chairs;
+    private final WaiterChairSubscriptionProvider chairs;
 
     @Autowired
     public RealtimeTokenController(CurrentHotel currentHotel, CentrifugoTokenService tokens,
-            PublicTableTokenService publicTableTokens, ChairService chairs) {
+            PublicTableTokenService publicTableTokens, WaiterChairSubscriptionProvider chairs) {
         this.currentHotel = currentHotel;
         this.tokens = tokens;
         this.publicTableTokens = publicTableTokens;
@@ -53,7 +53,7 @@ public class RealtimeTokenController {
         String userId = currentHotel.userId(jwt);
         String role = currentHotel.role(jwt);
         List<String> assignedChairCodes = isWaiter(role) && chairs != null
-                ? chairs.assignedTo(hotelId, userId).stream().map(ChairService.ChairResponse::chairCode).toList()
+                ? chairs.activeAssignedChairCodes(hotelId, userId)
                 : List.of();
         CentrifugoTokenService.TokenPair pair = isWaiter(role)
                 ? tokens.issueCredentials(hotelId, userId, role, assignedChairCodes)

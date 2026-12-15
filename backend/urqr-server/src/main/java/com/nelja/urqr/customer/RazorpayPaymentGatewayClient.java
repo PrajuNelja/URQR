@@ -50,7 +50,9 @@ public class RazorpayPaymentGatewayClient implements PaymentGatewayClient {
                 "amount", request.amountPaise(),
                 "currency", request.currency().toUpperCase(java.util.Locale.ROOT),
                 "accept_partial", false,
-                "description", "URQR order " + request.orderId(),
+                "description", request.orderIds().size() > 1
+                        ? "URQR table payment for " + request.orderIds().size() + " orders"
+                        : "URQR order " + request.orderId(),
                 "reference_id", request.intentId(),
                 "upi_link", "UPI".equals(request.method()),
                 "reminder_enable", false,
