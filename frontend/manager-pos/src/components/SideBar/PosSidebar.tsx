@@ -1,11 +1,7 @@
 // src/components/SideBar/PosSidebar.tsx
 import "../../Styles/PosNavigation.css";
 import { useEffect, useState } from "react";
-<<<<<<< Updated upstream
-import { ChefHat, LayoutGrid, UtensilsCrossed } from "lucide-react";
-=======
 import { ChefHat, LayoutGrid, Utensils, UtensilsCrossed } from "lucide-react";
->>>>>>> Stashed changes
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
