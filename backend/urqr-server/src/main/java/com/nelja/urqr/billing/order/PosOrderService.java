@@ -1044,25 +1044,28 @@ public class PosOrderService {
 
     private void assertNoActiveGroupedPayment(String hotelId, String orderId) {
         List<GroupPaymentReservation> reservations = jdbc.query("""
-                SELECT o.active_customer_payment_group_id, payment_group.status, payment_group.expires_at
+                SELECT o.active_customer_payment_id,
+                       COALESCE(o.active_customer_payment_expires_at, payment_group.expires_at) AS expires_at,
+                       payment_group.status
                   FROM pos_order o
                   LEFT JOIN customer_payment_group payment_group
                     ON payment_group.hotel_id = o.hotel_id
-                   AND payment_group.id = o.active_customer_payment_group_id
+                   AND payment_group.id = o.active_customer_payment_id
                  WHERE o.hotel_id = ? AND o.id = ?
                 """, (rs, rowNum) -> {
             Timestamp expiry = rs.getTimestamp("expires_at");
-            return new GroupPaymentReservation(rs.getString("active_customer_payment_group_id"),
+            return new GroupPaymentReservation(rs.getString("active_customer_payment_id"),
                     rs.getString("status"), expiry == null ? null : expiry.toInstant());
         }, hotelId, orderId);
         if (reservations.isEmpty()) throw missing("Order not found");
         GroupPaymentReservation reservation = reservations.getFirst();
         if (reservation.groupId() == null) return;
-        boolean pending = List.of("PENDING", "PAYMENT_FAILED", "AWAITING_CASH").contains(reservation.status());
+        boolean groupedPending = List.of("PENDING", "PAYMENT_FAILED", "AWAITING_CASH").contains(reservation.status());
+        boolean pending = reservation.status() == null || groupedPending;
         if (pending && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now())) {
-            throw conflict("Order is reserved by an active grouped customer payment");
+            throw conflict("Order is reserved by an active customer payment intent");
         }
-        if (pending) {
+        if (groupedPending) {
             jdbc.update("""
                     UPDATE customer_payment_group
                        SET status = 'EXPIRED', updated_at = clock_timestamp()
@@ -1071,8 +1074,8 @@ public class PosOrderService {
         }
         jdbc.update("""
                 UPDATE pos_order
-                   SET active_customer_payment_group_id = NULL
-                 WHERE hotel_id = ? AND active_customer_payment_group_id = ?
+                   SET active_customer_payment_id = NULL, active_customer_payment_expires_at = NULL
+                 WHERE hotel_id = ? AND active_customer_payment_id = ?
                 """, hotelId, reservation.groupId());
     }
 

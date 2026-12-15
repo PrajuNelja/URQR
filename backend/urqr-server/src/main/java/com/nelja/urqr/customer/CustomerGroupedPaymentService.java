@@ -91,7 +91,7 @@ public class CustomerGroupedPaymentService {
         String diningTableId = null;
         long amountPaise = 0;
         for (OrderForCreation order : orders) {
-            releaseExpiredReservationIfNeeded(hotelId, order.orderId(), order.activeGroupId());
+            releaseExpiredReservationIfNeeded(hotelId, order.orderId());
             if (!"QR_CUSTOMER".equals(order.orderSource()) || !"OPEN".equals(order.status())
                     || !"UNPAID".equals(order.paymentStatus()) || order.tableId() == null) {
                 throw conflict("Every selected order must be an unpaid, open customer order");
@@ -150,9 +150,9 @@ public class CustomerGroupedPaymentService {
                     toPaise(order.grandTotal()), paymentReference);
             int reserved = jdbc.update("""
                     UPDATE pos_order
-                       SET active_customer_payment_group_id = ?
-                     WHERE hotel_id = ? AND id = ? AND active_customer_payment_group_id IS NULL
-                    """, groupId, hotelId, order.orderId());
+                       SET active_customer_payment_id = ?, active_customer_payment_expires_at = ?
+                     WHERE hotel_id = ? AND id = ? AND active_customer_payment_id IS NULL
+                    """, groupId, Timestamp.from(expiresAt), hotelId, order.orderId());
             if (reserved != 1) throw conflict("A selected order was reserved by another payment");
         }
         return response(loadGroup(hotelId, groupId, false));
@@ -172,7 +172,7 @@ public class CustomerGroupedPaymentService {
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public GroupPaymentResponse confirmCash(String hotelId, String userId, String callerRole, String groupId) {
         rls.bindHotel(hotelId);
-        GroupPayment observed = loadGroup(hotelId, groupId, false);
+        loadGroup(hotelId, groupId, false);
         List<String> orderIds = memberOrderIds(hotelId, groupId);
         lockOrders(hotelId, orderIds);
         GroupPayment group = loadGroup(hotelId, groupId, true);
@@ -183,7 +183,7 @@ public class CustomerGroupedPaymentService {
         }
         if (!group.expiresAt().isAfter(Instant.now())) {
             expireGroup(group);
-            throw conflict("This grouped cash payment has expired");
+            return response(loadGroup(hotelId, groupId, false));
         }
         List<GroupOrder> orders = lockAndLoadGroupOrders(hotelId, groupId);
         validateOrdersForSettlement(group, orders, true);
@@ -228,7 +228,6 @@ public class CustomerGroupedPaymentService {
         }
         rejectReusedProviderPaymentId(event.providerPaymentId(), group);
         if (!group.expiresAt().isAfter(Instant.now())) {
-            expireGroup(group);
             throw conflict("Grouped payment intent has expired");
         }
         List<GroupOrder> orders = lockAndLoadGroupOrders(group.hotelId(), group.id());
@@ -344,28 +343,62 @@ public class CustomerGroupedPaymentService {
 
     /** Prevent the legacy single-order intent path from competing with a live grouped intent. */
     @Transactional
-    public void assertOrderNotReserved(String hotelId, String orderId) {
+    public void assertOrderNotReserved(String hotelId, String orderId, String allowedPaymentId) {
         List<GroupPaymentReservation> reservations = jdbc.query("""
-                SELECT o.active_customer_payment_group_id, payment_group.status, payment_group.expires_at
+                SELECT o.active_customer_payment_id,
+                       COALESCE(o.active_customer_payment_expires_at, payment_group.expires_at) AS expires_at,
+                       payment_group.status
                   FROM pos_order o
                   LEFT JOIN customer_payment_group payment_group
                     ON payment_group.hotel_id = o.hotel_id
-                   AND payment_group.id = o.active_customer_payment_group_id
+                   AND payment_group.id = o.active_customer_payment_id
                  WHERE o.hotel_id = ? AND o.id = ?
                  FOR UPDATE OF o
                 """, (rs, row) -> {
             Timestamp expiry = rs.getTimestamp("expires_at");
-            return new GroupPaymentReservation(rs.getString("active_customer_payment_group_id"),
+            return new GroupPaymentReservation(rs.getString("active_customer_payment_id"),
                     rs.getString("status"), expiry == null ? null : expiry.toInstant());
         }, hotelId, orderId);
         if (reservations.isEmpty()) throw notFound();
         GroupPaymentReservation reservation = reservations.getFirst();
         if (reservation.groupId() == null) return;
-        if (PENDING_STATUSES.contains(reservation.status()) && reservation.expiresAt() != null
-                && reservation.expiresAt().isAfter(Instant.now())) {
+        if (reservation.groupId().equals(allowedPaymentId)) return;
+        boolean live = (reservation.status() == null || PENDING_STATUSES.contains(reservation.status()))
+                && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now());
+        if (live) {
             throw conflict("Order is reserved by an active grouped customer payment");
         }
         releaseReservation(hotelId, reservation.groupId(), PENDING_STATUSES.contains(reservation.status()));
+    }
+
+    @Transactional
+    public void reserveSingleIntent(String hotelId, String orderId, String intentId) {
+        int updated = jdbc.update("""
+                UPDATE pos_order
+                   SET active_customer_payment_id = ?, active_customer_payment_expires_at = ?
+                 WHERE hotel_id = ? AND id = ?
+                   AND (active_customer_payment_id IS NULL OR active_customer_payment_id = ?)
+                """, intentId, Timestamp.from(Instant.now().plus(intentTtl)), hotelId, orderId, intentId);
+        if (updated != 1) throw conflict("Order is reserved by another customer payment intent");
+    }
+
+    @Transactional
+    public void releaseSingleIntentForCapture(String hotelId, String orderId, String intentId) {
+        List<String> activeIds = jdbc.query("""
+                SELECT active_customer_payment_id FROM pos_order
+                 WHERE hotel_id = ? AND id = ? FOR UPDATE
+                """, (rs, row) -> rs.getString("active_customer_payment_id"), hotelId, orderId);
+        if (activeIds.isEmpty()) throw notFound();
+        String activeId = activeIds.getFirst();
+        if (activeId == null) return; // Existing intents created before reservation support.
+        if (!activeId.equals(intentId)) {
+            throw conflict("Order is reserved by another customer payment intent");
+        }
+        jdbc.update("""
+                UPDATE pos_order
+                   SET active_customer_payment_id = NULL, active_customer_payment_expires_at = NULL
+                 WHERE hotel_id = ? AND id = ? AND active_customer_payment_id = ?
+                """, hotelId, orderId, intentId);
     }
 
     private GroupPaymentResponse replay(GroupPayment group, String requestDigest) {
@@ -393,13 +426,30 @@ public class CustomerGroupedPaymentService {
         return current;
     }
 
-    private void releaseExpiredReservationIfNeeded(String hotelId, String orderId, String groupId) {
-        if (groupId == null) return;
-        GroupPayment group = loadGroup(hotelId, groupId, true);
-        if (PENDING_STATUSES.contains(group.status()) && group.expiresAt().isAfter(Instant.now())) {
-            throw conflict("Order is reserved by an active grouped customer payment");
+    private void releaseExpiredReservationIfNeeded(String hotelId, String orderId) {
+        List<GroupPaymentReservation> reservations = jdbc.query("""
+                SELECT o.active_customer_payment_id,
+                       COALESCE(o.active_customer_payment_expires_at, payment_group.expires_at) AS expires_at,
+                       payment_group.status
+                  FROM pos_order o
+                  LEFT JOIN customer_payment_group payment_group
+                    ON payment_group.hotel_id = o.hotel_id
+                   AND payment_group.id = o.active_customer_payment_id
+                 WHERE o.hotel_id = ? AND o.id = ?
+                """, (rs, row) -> {
+            Timestamp expiry = rs.getTimestamp("expires_at");
+            return new GroupPaymentReservation(rs.getString("active_customer_payment_id"),
+                    rs.getString("status"), expiry == null ? null : expiry.toInstant());
+        }, hotelId, orderId);
+        if (reservations.isEmpty()) throw notFound();
+        GroupPaymentReservation reservation = reservations.getFirst();
+        if (reservation.groupId() == null) return;
+        boolean pending = reservation.status() == null || PENDING_STATUSES.contains(reservation.status());
+        if (pending && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now())) {
+            throw conflict("Order is reserved by an active customer payment intent");
         }
-        releaseReservation(hotelId, groupId, PENDING_STATUSES.contains(group.status()));
+        releaseReservation(hotelId, reservation.groupId(), reservation.status() != null
+                && PENDING_STATUSES.contains(reservation.status()));
     }
 
     private void releaseReservation(String hotelId, String groupId, boolean expired) {
@@ -425,8 +475,8 @@ public class CustomerGroupedPaymentService {
     private void clearReservations(String hotelId, String groupId) {
         jdbc.update("""
                 UPDATE pos_order
-                   SET active_customer_payment_group_id = NULL
-                 WHERE hotel_id = ? AND active_customer_payment_group_id = ?
+                   SET active_customer_payment_id = NULL, active_customer_payment_expires_at = NULL
+                 WHERE hotel_id = ? AND active_customer_payment_id = ?
                 """, hotelId, groupId);
     }
 
@@ -437,7 +487,7 @@ public class CustomerGroupedPaymentService {
         for (int index = 0; index < orderIds.size(); index++) arguments[index + 1] = orderIds.get(index);
         return jdbc.query("""
                 SELECT id, table_id, order_source, status, payment_status, grand_total,
-                       active_customer_payment_group_id
+                       active_customer_payment_id, active_customer_payment_expires_at
                   FROM pos_order
                  WHERE hotel_id = ? AND id IN (%s)
                  ORDER BY id
@@ -445,7 +495,9 @@ public class CustomerGroupedPaymentService {
                 """.formatted(placeholders), (rs, row) -> new OrderForCreation(rs.getString("id"),
                 rs.getString("table_id"), rs.getString("order_source"), rs.getString("status"),
                 rs.getString("payment_status"), rs.getBigDecimal("grand_total"),
-                rs.getString("active_customer_payment_group_id")), arguments);
+                rs.getString("active_customer_payment_id"),
+                rs.getTimestamp("active_customer_payment_expires_at") == null ? null
+                        : rs.getTimestamp("active_customer_payment_expires_at").toInstant()), arguments);
     }
 
     private List<GroupOrder> lockAndLoadGroupOrders(String hotelId, String groupId) {
@@ -456,7 +508,7 @@ public class CustomerGroupedPaymentService {
         return jdbc.query("""
                 SELECT order_row.id AS order_id, order_row.table_id, order_row.order_source,
                        order_row.status, order_row.payment_status, order_row.grand_total,
-                       order_row.active_customer_payment_group_id, member.amount_paise,
+                       order_row.active_customer_payment_id, member.amount_paise,
                        member.payment_reference_no
                   FROM customer_payment_group_order member
                   JOIN pos_order order_row ON order_row.hotel_id = member.hotel_id AND order_row.id = member.order_id
@@ -465,7 +517,7 @@ public class CustomerGroupedPaymentService {
                 """ + (forUpdate ? " FOR UPDATE OF order_row" : ""), (rs, row) -> new GroupOrder(
                 rs.getString("order_id"), rs.getString("table_id"), rs.getString("order_source"),
                 rs.getString("status"), rs.getString("payment_status"), rs.getBigDecimal("grand_total"),
-                rs.getString("active_customer_payment_group_id"), rs.getLong("amount_paise"),
+                rs.getString("active_customer_payment_id"), rs.getLong("amount_paise"),
                 rs.getString("payment_reference_no")), hotelId, groupId);
     }
 
@@ -476,7 +528,7 @@ public class CustomerGroupedPaymentService {
             if (!group.diningTableId().equals(order.tableId()) || !"QR_CUSTOMER".equals(order.orderSource())
                     || !"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())
                     || toPaise(order.grandTotal()) != order.amountPaise()
-                    || (requireReservation && !group.id().equals(order.activeGroupId()))) {
+                    || (requireReservation && !group.id().equals(order.activePaymentId()))) {
                 throw conflict("A grouped payment order changed or is no longer eligible for payment");
             }
             total = addPaise(total, order.amountPaise());
@@ -690,9 +742,9 @@ public class CustomerGroupedPaymentService {
             String requestDigest, long amountPaise, String currency, String method, String status,
             String providerTransactionId, String providerPaymentId, String paymentUrl, Instant expiresAt) { }
     private record OrderForCreation(String orderId, String tableId, String orderSource, String status,
-            String paymentStatus, BigDecimal grandTotal, String activeGroupId) { }
+            String paymentStatus, BigDecimal grandTotal, String activePaymentId, Instant activePaymentExpiresAt) { }
     private record GroupOrder(String orderId, String tableId, String orderSource, String status,
-            String paymentStatus, BigDecimal grandTotal, String activeGroupId, long amountPaise,
+            String paymentStatus, BigDecimal grandTotal, String activePaymentId, long amountPaise,
             String paymentReference) { }
     private record GroupPaymentReservation(String groupId, String status, Instant expiresAt) { }
     private record GroupPaymentRow(String orderId, String paymentReference, String method,

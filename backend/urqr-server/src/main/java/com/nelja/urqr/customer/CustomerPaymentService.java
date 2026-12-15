@@ -82,7 +82,6 @@ public class CustomerPaymentService {
         String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
         rls.bindHotel(hotelId);
         OrderPaymentState order = loadOrderState(hotelId, orderId, true);
-        groupedPayments.assertOrderNotReserved(hotelId, orderId);
         if (!"QR_CUSTOMER".equals(order.orderSource())) throw notFound();
         long amountPaise = toPaise(order.grandTotal());
         if (amountPaise <= 0) throw conflict("A zero-value order does not need a payment intent");
@@ -97,8 +96,14 @@ public class CustomerPaymentService {
                     && (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus()))) {
                 throw conflict("Payment intents are available only for unpaid open orders");
             }
+            if (!"CAPTURED".equals(cached.status())) {
+                groupedPayments.assertOrderNotReserved(hotelId, orderId, cached.intentId());
+                groupedPayments.reserveSingleIntent(hotelId, orderId, cached.intentId());
+            }
             return existingIntent(cached, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
         }
+
+        groupedPayments.assertOrderNotReserved(hotelId, orderId, null);
 
         if (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())) {
             throw conflict("Payment intents are available only for unpaid open orders");
@@ -119,6 +124,7 @@ public class CustomerPaymentService {
                 providerLink.providerTransactionId(), providerLink.paymentUrl());
         String stored = storeIntent(idempotencyRedisKey, candidate);
         PaymentIntentRecord selected = decodeIntent(stored);
+        groupedPayments.reserveSingleIntent(hotelId, orderId, selected.intentId());
         return existingIntent(selected, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
     }
 
@@ -128,7 +134,7 @@ public class CustomerPaymentService {
         return groupedPayments.createPaymentIntent(orders, idempotencyKey, method);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentStatus(
             String orderId, String trackingToken, String groupId) {
         return groupedPayments.status(orderId, trackingToken, groupId);
@@ -206,6 +212,7 @@ public class CustomerPaymentService {
             throw conflict("Captured amount does not match the open order balance");
         }
 
+        groupedPayments.releaseSingleIntentForCapture(intent.hotelId(), intent.orderId(), intent.intentId());
         paymentSettlement.settle(intent.hotelId(), intent.orderId(), method,
                 BigDecimal.valueOf(event.amountPaise(), 2), event.providerPaymentId());
         scheduleIntentUpdate(withStatus(intent, "CAPTURED"), event.providerPaymentId());

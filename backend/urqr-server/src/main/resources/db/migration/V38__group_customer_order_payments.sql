@@ -68,10 +68,11 @@ CREATE POLICY hotel_isolation ON customer_payment_group_order
                 OR current_setting('app.platform_admin', true) = 'true');
 GRANT SELECT, INSERT, UPDATE ON customer_payment_group_order TO urqr_app;
 
-ALTER TABLE pos_order ADD COLUMN active_customer_payment_group_id VARCHAR(96);
-ALTER TABLE pos_order ADD CONSTRAINT fk_pos_order_active_customer_payment_group
-    FOREIGN KEY (hotel_id, active_customer_payment_group_id)
-    REFERENCES customer_payment_group (hotel_id, id) ON DELETE RESTRICT;
-CREATE INDEX ix_pos_order_active_customer_payment_group
-    ON pos_order (hotel_id, active_customer_payment_group_id)
-    WHERE active_customer_payment_group_id IS NOT NULL;
+-- This reservation covers grouped intents and legacy single-order intents so the
+-- two payment flows cannot compete for the same unpaid order.
+ALTER TABLE pos_order
+    ADD COLUMN active_customer_payment_id VARCHAR(96),
+    ADD COLUMN active_customer_payment_expires_at TIMESTAMPTZ;
+CREATE INDEX ix_pos_order_active_customer_payment
+    ON pos_order (hotel_id, active_customer_payment_id)
+    WHERE active_customer_payment_id IS NOT NULL;
