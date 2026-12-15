@@ -220,6 +220,7 @@ public class PosOrderService {
         String normalizedOrderType = normalizeOrderType(orderType);
         String tableId = resolveTableId(hotelId, normalizedTableCode);
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        assertNoActiveGroupedPayment(hotelId, id);
         editable(order);
         if (payments.sumAmount(hotelId, id).signum() > 0) {
             throw conflict("An order with payments cannot be edited");
@@ -282,6 +283,7 @@ public class PosOrderService {
     private OrderView cancelInternal(String hotelId, String userId, String id, String reason,
             boolean refundConfirmed, boolean waiterCancellation) {
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        assertNoActiveGroupedPayment(hotelId, id);
         String kitchenStatus = jdbc.queryForObject(
                 "SELECT kitchen_status FROM pos_order WHERE id = ? AND hotel_id = ? FOR UPDATE",
                 String.class, id, hotelId);
@@ -413,6 +415,7 @@ public class PosOrderService {
             String orderId, String itemId, String reason) {
         Order order = orders.findForUpdate(orderId, hotelId)
                 .orElseThrow(() -> missing("Order not found"));
+        assertNoActiveGroupedPayment(hotelId, orderId);
         boolean waiter = "WAITER".equalsIgnoreCase(roleName(callerRole));
         if (!waiter && !"MANAGER".equalsIgnoreCase(roleName(callerRole))) {
             throw forbidden("Only a waiter or manager can cancel an order item");
@@ -599,6 +602,7 @@ public class PosOrderService {
     public PaymentView recordPayment(String hotelId, String userId, String callerRole, String orderId,
             PaymentMethod method, BigDecimal amount, String reference) {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
+        assertNoActiveGroupedPayment(hotelId, orderId);
         assertOrderAccess(hotelId, userId, callerRole, orderId);
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
         money(amount, "Payment amount");
@@ -648,6 +652,7 @@ public class PosOrderService {
     public PaymentView recordItemsPayment(String hotelId, String userId, String callerRole, String orderId,
             List<String> itemIds, PaymentMethod method, String reference) {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
+        assertNoActiveGroupedPayment(hotelId, orderId);
         assertOrderAccess(hotelId, userId, callerRole, orderId);
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
         if (itemIds == null || itemIds.isEmpty() || itemIds.size() > 100
@@ -1037,6 +1042,40 @@ public class PosOrderService {
         return found.stream().findFirst().orElseThrow(() -> bad("Chair was not found or is inactive"));
     }
 
+    private void assertNoActiveGroupedPayment(String hotelId, String orderId) {
+        List<GroupPaymentReservation> reservations = jdbc.query("""
+                SELECT o.active_customer_payment_group_id, payment_group.status, payment_group.expires_at
+                  FROM pos_order o
+                  LEFT JOIN customer_payment_group payment_group
+                    ON payment_group.hotel_id = o.hotel_id
+                   AND payment_group.id = o.active_customer_payment_group_id
+                 WHERE o.hotel_id = ? AND o.id = ?
+                """, (rs, rowNum) -> {
+            Timestamp expiry = rs.getTimestamp("expires_at");
+            return new GroupPaymentReservation(rs.getString("active_customer_payment_group_id"),
+                    rs.getString("status"), expiry == null ? null : expiry.toInstant());
+        }, hotelId, orderId);
+        if (reservations.isEmpty()) throw missing("Order not found");
+        GroupPaymentReservation reservation = reservations.getFirst();
+        if (reservation.groupId() == null) return;
+        boolean pending = List.of("PENDING", "PAYMENT_FAILED", "AWAITING_CASH").contains(reservation.status());
+        if (pending && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now())) {
+            throw conflict("Order is reserved by an active grouped customer payment");
+        }
+        if (pending) {
+            jdbc.update("""
+                    UPDATE customer_payment_group
+                       SET status = 'EXPIRED', updated_at = clock_timestamp()
+                     WHERE hotel_id = ? AND id = ? AND status IN ('PENDING', 'PAYMENT_FAILED', 'AWAITING_CASH')
+                    """, hotelId, reservation.groupId());
+        }
+        jdbc.update("""
+                UPDATE pos_order
+                   SET active_customer_payment_group_id = NULL
+                 WHERE hotel_id = ? AND active_customer_payment_group_id = ?
+                """, hotelId, reservation.groupId());
+    }
+
     @Transactional
     public void assertOrderAccess(String hotelId, String userId, String callerRole, String orderId) {
         if (!"WAITER".equalsIgnoreCase(roleName(callerRole))) return;
@@ -1182,6 +1221,7 @@ public class PosOrderService {
     private record KitchenAddonTicket(String id, int roundNumber, Instant createdAt) { }
     private record ChairContext(String id, String chairCode, String tableId, String tableCode,
             String assignedWaiterId) { }
+    private record GroupPaymentReservation(String groupId, String status, Instant expiresAt) { }
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal,
