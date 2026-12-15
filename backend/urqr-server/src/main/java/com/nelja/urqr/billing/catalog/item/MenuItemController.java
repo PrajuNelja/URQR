@@ -28,6 +28,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import com.nelja.urqr.billing.catalog.item.MenuItemAddonService.AddonOptionRequest;
 
 @RestController
 @RequestMapping("/api/v1/menu/items") @Transactional @SecurityRequirement(name="bearerAuth")
@@ -40,9 +41,13 @@ public class MenuItemController {
     private final BusinessIdGenerator ids;
     private final OutboxWriter outbox;
     private final MenuCatalogBulkService bulk;
+    private final MenuItemAddonService addons;
 
-    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories, CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox, MenuCatalogBulkService bulk) {
-        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit; this.ids=ids; this.outbox=outbox; this.bulk=bulk;
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
+            CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
+            MenuCatalogBulkService bulk, MenuItemAddonService addons) {
+        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit;
+        this.ids=ids; this.outbox=outbox; this.bulk=bulk; this.addons=addons;
     }
 
     @PostMapping @PreAuthorize("hasRole('MANAGER')")
@@ -53,6 +58,7 @@ public class MenuItemController {
         MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),name,request.price());
         item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
         applyStation(item, request.kitchenStation());
+        applyImageUrl(item, request.imageUrl());
         try {
             item=items.save(item);
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
@@ -78,7 +84,8 @@ public class MenuItemController {
 
         List<ItemDto> products = catalog.get(hotel).stream()
                 .map(item -> new ItemDto(item.id(), item.categoryId(), item.name(), item.price(), item.available(),
-                        item.discountPercent(), item.cgstRate(), item.sgstRate(), item.vatRate(), item.kitchenStation()))
+                        item.discountPercent(), item.cgstRate(), item.sgstRate(), item.vatRate(), item.kitchenStation(),
+                        item.imageUrl()))
                 .filter(item -> categoryId == null || item.categoryId().equals(categoryId))
                 .filter(item -> available == null || item.available() == available)
                 .filter(item -> search == null || search.isBlank()
@@ -116,7 +123,8 @@ public class MenuItemController {
         return items.findAllActiveWithCategory(hotel).stream()
                 .map(item -> new AllItemDto(item.getId(), item.getCategoryId(), item.getCategoryName(),
                         item.getName(), item.getPrice(), item.isAvailable(), item.getDiscountPercent(),
-                        item.getCgstRate(), item.getSgstRate(), item.getVatRate(), item.getKitchenStation()))
+                        item.getCgstRate(), item.getSgstRate(), item.getVatRate(), item.getKitchenStation(),
+                        item.getImageUrl()))
                 .toList();
     }
 
@@ -134,6 +142,7 @@ public class MenuItemController {
         BigDecimal discount = request.discountPercent() != null ? request.discountPercent() : item.getDiscountPercent();
         item.update(request.categoryId(),name,request.price(),cgst,sgst,vat,discount);
         applyStation(item, request.kitchenStation());
+        if (request.imageUrl() != null) applyImageUrl(item, request.imageUrl());
         try {
             items.save(item);
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
@@ -186,6 +195,34 @@ public class MenuItemController {
         }
     }
 
+    @GetMapping("/{id}/addons")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "List add-on options configured for one menu item")
+    public List<MenuItemAddonService.AddonOptionDto> addons(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable String id) {
+        return addons.listForItem(tenant.hotelId(jwt), id);
+    }
+
+    @PutMapping("/{id}/addons")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "Replace the add-on options configured for one menu item")
+    public List<MenuItemAddonService.AddonOptionDto> replaceAddons(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable String id, @Valid @RequestBody AddonOptionsRequest request) {
+        String hotel = tenant.hotelId(jwt);
+        MenuItem item = find(id, hotel);
+        try {
+            List<MenuItemAddonService.AddonOptionDto> saved = addons.replaceForItem(hotel, id, request.addons());
+            audit.record(hotel, tenant.userId(jwt), "MENU_ITEM_ADDONS_CHANGED", "MenuItem", id,
+                    null, Integer.toString(saved.size()) + " add-on options");
+            enqueueCatalogUpdated(item, "MENU_ITEM_ADDONS_CHANGED");
+            catalog.evictAfterCommit(hotel);
+            return saved;
+        } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Add-on options must have unique names for this menu item", conflict);
+        }
+    }
+
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasRole('MANAGER')")
     public void deactivate(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);item.deactivate();items.save(item);audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_DEACTIVATED","MenuItem",id,null,item.getName());enqueueCatalogUpdated(item, "MENU_ITEM_DEACTIVATED");catalog.evictAfterCommit(hotel);}
 
@@ -206,12 +243,18 @@ public class MenuItemController {
 
     private MenuItem find(String id,String hotel){return items.findByIdAndHotelIdAndActiveTrue(id,hotel).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Menu item not found"));}
     private MenuCategory requireCategory(String id,String hotel){return categories.findByIdAndHotelId(id,hotel).filter(c->c.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"Active category not found in this hotel"));}
-    private static ItemDto dto(MenuItem item){return new ItemDto(item.getId(),item.getCategoryId(),item.getName(),item.getPrice(),item.isAvailable(),item.getDiscountPercent(),item.getCgstRate(),item.getSgstRate(),item.getVatRate(),item.getKitchenStation());}
+    private static ItemDto dto(MenuItem item){return new ItemDto(item.getId(),item.getCategoryId(),item.getName(),item.getPrice(),item.isAvailable(),item.getDiscountPercent(),item.getCgstRate(),item.getSgstRate(),item.getVatRate(),item.getKitchenStation(),item.getImageUrl());}
     private static void applyStation(MenuItem item, String station) {
         if (station == null) return;
         try { item.setKitchenStation(station); }
         catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station", invalid);
+        }
+    }
+    private static void applyImageUrl(MenuItem item, String imageUrl) {
+        try { item.setImageUrl(imageUrl); }
+        catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage(), invalid);
         }
     }
     public record ItemRequest(
@@ -227,25 +270,34 @@ public class MenuItemController {
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal cgstRate,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal sgstRate,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal vatRate,
-            @Pattern(regexp = "ALL|HOT_KITCHEN|GRILL|BEVERAGES|DESSERTS") String kitchenStation) {
-        public ItemRequest(String categoryId,String name,BigDecimal price){this(categoryId,name,price,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,null);}
+            @Pattern(regexp = "ALL|HOT_KITCHEN|GRILL|BEVERAGES|DESSERTS") String kitchenStation,
+            @Size(max = 2048) String imageUrl) {
+        public ItemRequest(String categoryId,String name,BigDecimal price){this(categoryId,name,price,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,null,null);}
         public ItemRequest(String categoryId,String name,BigDecimal price,BigDecimal discountPercent,
                 BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){
-            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,null);
+            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,null,null);
+        }
+        public ItemRequest(String categoryId,String name,BigDecimal price,BigDecimal discountPercent,
+                BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation){
+            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,null);
         }
     }
+    public record AddonOptionsRequest(
+            @NotNull @jakarta.validation.constraints.Size(max = 40)
+            List<@Valid AddonOptionRequest> addons) { }
     public record AvailabilityRequest(@NotNull Boolean available){}
     public record BatchAvailabilityRequest(
             @jakarta.validation.constraints.NotEmpty
             @jakarta.validation.constraints.Size(max = 1000)
             List<@NotBlank String> itemIds,
             @NotNull Boolean available) { }
-    public record ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation){
-        public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,"ALL");}
+    public record ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation,String imageUrl){
+        public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,"ALL",null);}
+        public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,null);}
     }
     public record PagedItems(List<ItemDto> items, int page, int size, int totalElements, int totalPages) { }
     public record AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
             boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
-            BigDecimal vatRate, String kitchenStation) { }
+            BigDecimal vatRate, String kitchenStation, String imageUrl) { }
 }
 

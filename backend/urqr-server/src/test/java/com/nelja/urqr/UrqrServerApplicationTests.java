@@ -457,7 +457,7 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isCreated());
         String managerToken = loginStaff(managerUsername, managerPassword);
         String managerAuth = "Bearer " + managerToken;
-        String chairCode = createTestChair(managerAuth, "KITCHEN" + suffix.replace("-", ""), "Kitchen workflow");
+        String chairCode = createTestChair(managerAuth);
 
         MvcResult cookRole = mockMvc.perform(post("/api/v1/roles").header("Authorization", managerAuth)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -578,6 +578,123 @@ class UrqrServerApplicationTests {
     }
 
     @Test
+    void menuImagesAndConfiguredAddonsFlowFromManagerSetupThroughCustomerOrdering() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String managerUsername = "menu-addon-manager-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", managerUsername,
+                                "password", managerPassword, "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String managerAuth = "Bearer " + loginStaff(managerUsername, managerPassword);
+
+        MvcResult categoryResult = mockMvc.perform(post("/api/v1/menu/categories")
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Addon E2E Menu"))))
+                .andExpect(status().isOk()).andReturn();
+        String categoryId = objectMapper.readTree(categoryResult.getResponse().getContentAsString())
+                .path("id").asText();
+        Map<String, Object> menuItemRequest = Map.of("categoryId", categoryId, "name", "Addon E2E Tea",
+                "price", new BigDecimal("20.00"), "discountPercent", BigDecimal.ZERO,
+                "cgstRate", new BigDecimal("2.50"), "sgstRate", new BigDecimal("2.50"),
+                "vatRate", BigDecimal.ZERO, "imageUrl", "https://cdn.example.test/menu/tea.jpg");
+        MvcResult itemResult = mockMvc.perform(post("/api/v1/menu/items").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(menuItemRequest)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrl")
+                        .value("https://cdn.example.test/menu/tea.jpg")).andReturn();
+        String itemId = objectMapper.readTree(itemResult.getResponse().getContentAsString()).path("id").asText();
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                "/api/v1/menu/items/{id}/addons", itemId)
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("addons", List.of(
+                                Map.of("name", "Extra Ghee", "priceDelta", new BigDecimal("5.00"),
+                                        "available", true, "sortOrder", 0),
+                                Map.of("name", "Less Sugar", "priceDelta", BigDecimal.ZERO,
+                                        "available", true, "sortOrder", 1))))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Extra Ghee"))
+                .andExpect(jsonPath("$[0].priceDelta").value(5.0));
+        mockMvc.perform(get("/api/v1/menu/items/{id}/addons", itemId).header("Authorization", managerAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[1].name").value("Less Sugar"));
+
+        String tableId = "E2E-TABLE-" + suffix;
+        String tableCode = "E2E" + suffix.substring(0, 4);
+        String qrToken = UUID.randomUUID().toString();
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement insert = owner.prepareStatement("""
+                        INSERT INTO dining_table (id, hotel_id, table_code, label, qr_token, active)
+                        VALUES (?, ?, ?, ?, ?, TRUE)
+                        """)) {
+            insert.setString(1, tableId);
+            insert.setString(2, hotelId);
+            insert.setString(3, tableCode);
+            insert.setString(4, "Addon E2E Table");
+            insert.setString(5, qrToken);
+            insert.executeUpdate();
+        }
+
+        String menuPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/menu";
+        mockMvc.perform(get(menuPath).param("qr_token", qrToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].imageUrl").value("https://cdn.example.test/menu/tea.jpg"))
+                .andExpect(jsonPath("$.items[0].addons[0].name").value("Extra Ghee"))
+                .andExpect(jsonPath("$.items[0].addons[0].priceDeltaPaise").value(500));
+
+        MvcResult orderResult = mockMvc.perform(post("/api/v1/public/h/{hotelCode}/t/{tableCode}/orders",
+                                hotelId, tableCode)
+                        .param("qr_token", qrToken)
+                        .header("Idempotency-Key", "addon-e2e-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("items", List.of(Map.of(
+                                "menuItemId", itemId, "quantity", 2, "addons", List.of("Extra Ghee")))))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.subtotalPaise").value(5_000))
+                .andExpect(jsonPath("$.taxPaise").value(250))
+                .andExpect(jsonPath("$.totalPaise").value(5_250))
+                .andReturn();
+        JsonNode createdOrder = objectMapper.readTree(orderResult.getResponse().getContentAsString());
+        String orderId = createdOrder.path("orderId").asText();
+        String trackingToken = createdOrder.path("trackingToken").asText();
+        mockMvc.perform(get("/api/v1/public/orders/{orderId}", orderId).param("token", trackingToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].addons[0]").value("Extra Ghee"))
+                .andExpect(jsonPath("$.items[0].lineTotalPaise").value(5_250));
+
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement("""
+                        SELECT oa.name_snapshot, oa.unit_price_snapshot, oa.quantity
+                          FROM order_item_addon oa
+                          JOIN order_item oi ON oi.hotel_id = oa.hotel_id AND oi.id = oa.order_item_id
+                         WHERE oi.hotel_id = ? AND oi.order_id = ?
+                        """)) {
+            query.setString(1, hotelId);
+            query.setString(2, orderId);
+            try (var row = query.executeQuery()) {
+                assertTrue(row.next(), "Configured add-on snapshot should be persisted with the order item");
+                assertEquals("Extra Ghee", row.getString("name_snapshot"));
+                assertEquals(new BigDecimal("5.00"), row.getBigDecimal("unit_price_snapshot"));
+                assertEquals(2, row.getInt("quantity"));
+                assertTrue(!row.next(), "Only the selected add-on should be stored");
+            }
+        }
+    }
+
+    @Test
     void catalogCheckoutPaymentReceiptAndOutboxWorkEndToEnd() throws Exception {
         String hotelId = UUID.randomUUID().toString();
         insertHotelWithStaffRoles(hotelId);
@@ -599,7 +716,7 @@ class UrqrServerApplicationTests {
                 .andExpect(status().isCreated());
         String managerToken = loginStaff(managerUsername, managerPassword);
         String auth = "Bearer " + managerToken;
-        String chairCode = createTestChair(auth, "CHECKOUT" + suffix.replace("-", ""), "Catalog checkout");
+        String chairCode = createTestChair(auth);
 
         MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
@@ -870,17 +987,12 @@ class UrqrServerApplicationTests {
         return objectMapper.readTree(result.getResponse().getContentAsString()).path("id").asText();
     }
 
-    private String createTestChair(String authorization, String tableCode, String tableLabel) throws Exception {
+    private String createTestChair(String authorization) throws Exception {
         mockMvc.perform(post("/api/v1/hotel/chair-code").header("Authorization", authorization)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("chairCode", randomChairPrefix()))))
                 .andExpect(status().isOk());
-        MvcResult table = mockMvc.perform(post("/api/v1/tables").header("Authorization", authorization)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("tableCode", tableCode, "label", tableLabel))))
-                .andExpect(status().isCreated()).andReturn();
-        String tableId = objectMapper.readTree(table.getResponse().getContentAsString()).path("id").asText();
-        MvcResult chairs = mockMvc.perform(post("/api/v1/tables/{tableId}/chairs/bulk", tableId)
+        MvcResult chairs = mockMvc.perform(post("/api/v1/chairs/bulk")
                         .header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "section", "A", "firstNumber", 1, "lastNumber", 1))))
@@ -1213,7 +1325,7 @@ class UrqrServerApplicationTests {
                                 "password", managerPassword, "role", "MANAGER"))))
                 .andExpect(status().isCreated());
         String auth = "Bearer " + loginStaff(managerUsername, managerPassword);
-        String chairCode = createTestChair(auth, "RESTART" + suffix.replace("-", ""), "Restart workflow");
+        String chairCode = createTestChair(auth);
 
         MvcResult categoryCreated = mockMvc.perform(post("/api/v1/menu/categories")
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)

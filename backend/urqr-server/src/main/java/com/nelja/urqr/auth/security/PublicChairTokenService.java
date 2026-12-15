@@ -40,15 +40,12 @@ public class PublicChairTokenService {
         rls.bindHotel(hotel.getId());
         String secretHash = hashSecret(secret);
         List<ResolvedChair> found = jdbc.query("""
-                SELECT c.id AS chair_id, c.chair_code, c.dining_table_id AS table_id,
-                       t.table_code, t.label AS table_label
+                SELECT c.id AS chair_id, c.chair_code
                   FROM dining_chair c
-                  JOIN dining_table t ON t.hotel_id = c.hotel_id AND t.id = c.dining_table_id
                  WHERE c.hotel_id = ? AND c.chair_code = ? AND c.qr_token_hash = ?
-                   AND c.active = TRUE AND t.active = TRUE
+                   AND c.active = TRUE
                 """, (rs, rowNum) -> new ResolvedChair(hotel.getId(), rs.getString("chair_id"),
-                rs.getString("chair_code"), rs.getString("table_id"), rs.getString("table_code"),
-                rs.getString("table_label")), hotel.getId(), code, secretHash);
+                rs.getString("chair_code")), hotel.getId(), code, secretHash);
         return found.stream().findFirst().orElseThrow(PublicChairTokenService::chairNotFound);
     }
 
@@ -65,6 +62,5 @@ public class PublicChairTokenService {
         }
     }
 
-    public record ResolvedChair(String hotelId, String chairId, String chairCode,
-            String tableId, String tableCode, String tableLabel) { }
+    public record ResolvedChair(String hotelId, String chairId, String chairCode) { }
 }

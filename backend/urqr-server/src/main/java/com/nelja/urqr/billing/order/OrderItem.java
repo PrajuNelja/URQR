@@ -17,10 +17,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
-@Table(name = "order_item",
-        uniqueConstraints = @jakarta.persistence.UniqueConstraint(name = "uk_order_item_hotel_id",
-                columnNames = {"hotel_id", "id"}),
-        indexes = @Index(name = "ix_order_item_hotel_order", columnList = "hotel_id,order_id"))
+@Table(name = "order_item", indexes = @Index(name = "ix_order_item_hotel_order", columnList = "hotel_id,order_id"))
 public class OrderItem {
 
     @Id @Column(length=96)
@@ -55,10 +52,6 @@ public class OrderItem {
     private String cancelReason;
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
-    @Column(name = "cancelled_by", length = 96)
-    private String cancelledBy;
-    @Column(name = "cancelled_from_status", length = 20)
-    private String cancelledFromStatus;
     @Column(name = "customer_note", length = 500)
     private String customerNote;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -121,8 +114,6 @@ public class OrderItem {
     public Instant getKitchenUpdatedAt() { return kitchenUpdatedAt; }
     public String getCancelReason() { return cancelReason; }
     public Instant getCancelledAt() { return cancelledAt; }
-    public String getCancelledBy() { return cancelledBy; }
-    public String getCancelledFromStatus() { return cancelledFromStatus; }
     public String getCustomerNote() { return customerNote; }
     public List<String> getAddons() { return addons; }
 
@@ -137,18 +128,15 @@ public class OrderItem {
     }
 
     public void cancel(String reason, Instant at) {
-        cancel(reason, null, at);
-    }
-
-    public void cancel(String reason, String userId, Instant at) {
         if ("CANCELLED".equals(kitchenStatus)) {
             throw new IllegalStateException("Order item is already cancelled");
+        }
+        if ("SERVED".equals(kitchenStatus)) {
+            throw new IllegalStateException("A served order item cannot be cancelled");
         }
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("Cancellation reason is required");
         }
-        cancelledFromStatus = kitchenStatus;
-        cancelledBy = userId;
         kitchenStatus = "CANCELLED";
         kitchenUpdatedAt = at;
         cancelReason = reason.trim();

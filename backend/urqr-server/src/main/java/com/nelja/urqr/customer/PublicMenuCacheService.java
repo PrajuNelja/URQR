@@ -41,7 +41,7 @@ public class PublicMenuCacheService {
                 rs.getString("id"), rs.getString("name")), hotel.getId());
         List<CustomerPublicApiService.MenuItemResponse> items = jdbc.query("""
                 SELECT i.id, i.category_id, i.name, i.price, i.available, i.is_vegetarian, i.description,
-                       i.cgst_rate, i.sgst_rate
+                       i.cgst_rate, i.sgst_rate, i.image_url
                   FROM menu_item i
                   JOIN menu_category c ON c.hotel_id = i.hotel_id AND c.id = i.category_id
                  WHERE i.hotel_id = ? AND i.active = TRUE AND c.active = TRUE
@@ -50,7 +50,34 @@ public class PublicMenuCacheService {
                 rs.getString("id"), rs.getString("category_id"), rs.getString("name"),
                 toPaise(rs.getBigDecimal("price")), rs.getBigDecimal("cgst_rate"),
                 rs.getBigDecimal("sgst_rate"), rs.getBoolean("available"),
-                rs.getBoolean("is_vegetarian"), rs.getString("description")), hotel.getId());
+                rs.getBoolean("is_vegetarian"), rs.getString("description"),
+                rs.getString("image_url"), List.of()), hotel.getId());
+        if (!items.isEmpty()) {
+            String placeholders = String.join(",", java.util.Collections.nCopies(items.size(), "?"));
+            List<Object> parameters = new java.util.ArrayList<>();
+            parameters.add(hotel.getId());
+            List<String> itemIds = items.stream().map(CustomerPublicApiService.MenuItemResponse::id).toList();
+            parameters.addAll(itemIds);
+            java.util.Map<String, List<CustomerPublicApiService.MenuAddonResponse>> addonsByItem = new java.util.HashMap<>();
+            jdbc.query("""
+                    SELECT menu_item_id, id, name, price_delta, sort_order
+                      FROM menu_item_addon
+                     WHERE hotel_id = ? AND menu_item_id IN (%s)
+                       AND active = TRUE AND available = TRUE
+                     ORDER BY menu_item_id, sort_order, name, id
+                    """.formatted(placeholders), (rs, row) -> {
+                String itemId = rs.getString("menu_item_id");
+                addonsByItem.computeIfAbsent(itemId, ignored -> new java.util.ArrayList<>()).add(
+                        new CustomerPublicApiService.MenuAddonResponse(rs.getString("id"),
+                                rs.getString("name"), toPaise(rs.getBigDecimal("price_delta")), true,
+                                rs.getInt("sort_order")));
+                return itemId;
+            }, parameters.toArray());
+            items = items.stream().map(item -> new CustomerPublicApiService.MenuItemResponse(
+                    item.id(), item.categoryId(), item.name(), item.pricePaise(), item.cgstRate(), item.sgstRate(),
+                    item.available(), item.veg(), item.description(), item.imageUrl(),
+                    List.copyOf(addonsByItem.getOrDefault(item.id(), List.of())))).toList();
+        }
         return new MenuSnapshot(hotel.getName(), categories, items);
     }
 
