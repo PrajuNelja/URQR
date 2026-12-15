@@ -1,7 +1,11 @@
 // src/components/SideBar/PosSidebar.tsx
 import "../../Styles/PosNavigation.css";
 import { useEffect, useState } from "react";
+<<<<<<< Updated upstream
 import { ChefHat, LayoutGrid, UtensilsCrossed } from "lucide-react";
+=======
+import { ChefHat, LayoutGrid, Utensils, UtensilsCrossed } from "lucide-react";
+>>>>>>> Stashed changes
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
@@ -184,6 +188,19 @@ export function PosSidebar({
             >
               <UtensilsCrossed size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
               <span>Menu</span>
+            </Link>
+          )}
+          {isManager && (
+            <Link
+              className="dashboard-nav-link"
+              to="/waiter"
+              aria-label="Waiter Floor"
+              title="Waiter Floor"
+              activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+              activeOptions={{ exact: true, includeSearch: false }}
+            >
+              <Utensils size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>Waiter Floor</span>
             </Link>
           )}
           {canAccessKitchen && (
