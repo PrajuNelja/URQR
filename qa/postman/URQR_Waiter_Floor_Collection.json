@@ -544,12 +544,12 @@
                                                     }
                                                 ]
                                  },
-                     "name":  "16 - Waiter Cancel Forbidden",
+                     "name":  "16 - Waiter Cancel Paid Order Conflict",
                      "event":  [
                                    {
                                        "script":  {
                                                       "exec":  [
-                                                                   "pm.test(\u0027Waiter cannot cancel order (403)\u0027,()=\u003epm.response.to.have.status(403));"
+                                                                   "pm.test(\u0027Waiter cannot cancel paid order (409)\u0027,()=\u003epm.response.to.have.status(409));"
                                                                ],
                                                       "type":  "text/javascript"
                                                   },
