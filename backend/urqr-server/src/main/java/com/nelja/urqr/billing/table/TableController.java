@@ -44,7 +44,9 @@ public class TableController {
 
     @GetMapping("/live")
     @PreAuthorize("hasAnyRole('MANAGER','CASHIER')")
-    @Operation(summary = "List active dining tables with their latest live order status")
+    @Operation(summary = "List active dining tables with their latest live order status",
+            description = "Managers and cashiers can read the full active table floor for their authenticated hotel. "
+                    + "Waiter floor status is provided by GET /api/v1/chairs/live.")
     public List<TableService.LiveTableStatusDto> live(@AuthenticationPrincipal Jwt jwt) {
         return service.live(currentHotel.hotelId(jwt));
     }

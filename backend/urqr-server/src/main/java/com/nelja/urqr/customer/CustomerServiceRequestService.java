@@ -1,6 +1,7 @@
 package com.nelja.urqr.customer;
 
 import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.auth.security.PublicChairTokenService;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -19,13 +20,22 @@ public class CustomerServiceRequestService {
 
     private final JdbcTemplate jdbc;
     private final PublicTableTokenService tableTokens;
+    private final PublicChairTokenService chairTokens;
     private final HotelRlsContext rls;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
-            HotelRlsContext rls) {
+            PublicChairTokenService chairTokens, HotelRlsContext rls) {
         this.jdbc = jdbc;
         this.tableTokens = tableTokens;
+        this.chairTokens = chairTokens;
         this.rls = rls;
+    }
+
+    /** Compatibility constructor for table-scoped service tests and legacy table ordering. */
+    public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
+            HotelRlsContext rls) {
+        this(jdbc, tableTokens, null, rls);
     }
 
     @Transactional
@@ -57,8 +67,44 @@ public class CustomerServiceRequestService {
                 VALUES (?, ?, ?, ?, ?, 'OPEN', ?)
                 """, id, table.hotelId(), table.tableId(), request.requestType(),
                 request.message().trim(), Timestamp.from(createdAt));
-        return new ServiceRequestResponse(id, table.tableCode(), table.tableLabel(), request.requestType(),
+        return new ServiceRequestResponse(id, table.tableCode(), table.tableLabel(), null, request.requestType(),
                 request.message().trim(), "OPEN", createdAt);
+    }
+
+    @Transactional
+    public ServiceRequestResponse createForChair(String chairCode, String qrToken,
+            CreateServiceRequest request) {
+        validateRequest(request);
+        if (chairTokens == null) {
+            throw new IllegalStateException("Chair QR service is not configured");
+        }
+        PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrToken);
+        rls.bindHotel(chair.hotelId());
+
+        if ("BILL_SETTLEMENT".equals(request.requestType())) {
+            Boolean allOrdersServed = jdbc.queryForObject("""
+                    SELECT COUNT(*) > 0
+                           AND COALESCE(BOOL_AND(kitchen_status = 'SERVED'), FALSE)
+                      FROM pos_order
+                     WHERE hotel_id = ? AND chair_id = ? AND order_source = 'QR_CUSTOMER'
+                       AND status <> 'CANCELLED'
+                    """, Boolean.class, chair.hotelId(), chair.chairId());
+            if (!Boolean.TRUE.equals(allOrdersServed)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Bill settlement can be requested after all chair orders are served");
+            }
+        }
+
+        String id = UUID.randomUUID().toString();
+        Instant createdAt = Instant.now();
+        jdbc.update("""
+                INSERT INTO customer_service_request
+                    (id, hotel_id, table_id, chair_id, request_type, message, status, created_at)
+                VALUES (?, ?, NULL, ?, ?, ?, 'OPEN', ?)
+                """, id, chair.hotelId(), chair.chairId(), request.requestType(),
+                request.message().trim(), Timestamp.from(createdAt));
+        return new ServiceRequestResponse(id, null, chair.chairCode(), chair.chairCode(),
+                request.requestType(), request.message().trim(), "OPEN", createdAt);
     }
 
     @Transactional(readOnly = true)
@@ -66,10 +112,13 @@ public class CustomerServiceRequestService {
         rls.bindHotel(hotelId);
         return jdbc.query("""
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
                        call.request_type, call.message, call.status, call.created_at
                   FROM customer_service_request call
-                  JOIN dining_table
+                  LEFT JOIN dining_table
                     ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
                  WHERE call.hotel_id = ? AND call.status = 'OPEN'
                  ORDER BY call.created_at, call.id
                 """, (rs, rowNum) -> toResponse(rs), hotelId);
@@ -89,10 +138,13 @@ public class CustomerServiceRequestService {
         }
         return jdbc.query("""
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
                        call.request_type, call.message, call.status, call.created_at
                   FROM customer_service_request call
-                  JOIN dining_table
+                  LEFT JOIN dining_table
                     ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
                  WHERE call.hotel_id = ? AND call.id = ?
                 """, rs -> rs.next() ? toResponse(rs) : null, hotelId, requestId);
     }
@@ -100,8 +152,10 @@ public class CustomerServiceRequestService {
     private static ServiceRequestResponse toResponse(ResultSet rs) throws SQLException {
         String tableCode = rs.getString("table_code");
         String tableLabel = rs.getString("table_label");
-        return new ServiceRequestResponse(rs.getString("id"), tableCode,
-                tableLabel == null || tableLabel.isBlank() ? tableCode : tableLabel,
+        String chairCode = rs.getString("chair_code");
+        String label = tableLabel == null || tableLabel.isBlank()
+                ? (chairCode == null ? tableCode : chairCode) : tableLabel;
+        return new ServiceRequestResponse(rs.getString("id"), tableCode, label, chairCode,
                 rs.getString("request_type"), rs.getString("message"), rs.getString("status"),
                 rs.getTimestamp("created_at").toInstant());
     }
@@ -124,6 +178,6 @@ public class CustomerServiceRequestService {
             @jakarta.validation.constraints.NotBlank
             @jakarta.validation.constraints.Size(max = 500) String message) { }
 
-    public record ServiceRequestResponse(String id, String tableCode, String tableLabel,
+    public record ServiceRequestResponse(String id, String tableCode, String tableLabel, String chairCode,
             String requestType, String message, String status, Instant createdAt) { }
 }

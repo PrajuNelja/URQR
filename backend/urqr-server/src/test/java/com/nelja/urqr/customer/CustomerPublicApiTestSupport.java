@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -139,6 +140,13 @@ final class CustomerPublicApiTestSupport {
                         Object value = row.get(args[0]);
                         return value == null ? null : value.toString();
                     }
+                    if ("getObject".equals(name)) {
+                        Object value = row.get(args[0]);
+                        if (args.length > 1 && args[1] == UUID.class && value instanceof String text) {
+                            return UUID.fromString(text);
+                        }
+                        return value;
+                    }
                     if ("getBigDecimal".equals(name)) return (BigDecimal) row.get(args[0]);
                     if ("getTimestamp".equals(name)) return (Timestamp) row.get(args[0]);
                     if ("getBoolean".equals(name)) return Boolean.TRUE.equals(row.get(args[0]));
@@ -159,6 +167,7 @@ final class CustomerPublicApiTestSupport {
         Map<String, Object> idempotencyRow;
         Map<String, Object> orderRow;
         List<Map<String, Object>> itemRows = List.of();
+        List<Map<String, Object>> addonRows = List.of();
 
         RecordingJdbcTemplate() {
             super(Mockito.mock(DataSource.class));
@@ -169,6 +178,9 @@ final class CustomerPublicApiTestSupport {
             queries.add(sql);
             if (timeline != null) timeline.add("jdbc-query");
             try {
+                if (sql.contains("FROM menu_item_addon")) {
+                    return addonRows.stream().map(row -> apply(rowMapper, row)).toList();
+                }
                 if (sql.contains("idempotency_key_hash")) {
                     return map(rowMapper, idempotencyRow);
                 }

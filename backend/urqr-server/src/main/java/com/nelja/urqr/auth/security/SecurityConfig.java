@@ -69,6 +69,10 @@ public class SecurityConfig {
                         .hasAnyRole("MANAGER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables")
                         .hasAnyRole("MANAGER", "CASHIER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/tables/live")
+                        .hasAnyRole("MANAGER", "CASHIER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/chairs/live")
+                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers("/api/v1/tables/**")
                         .hasAnyRole("MANAGER", "CASHIER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders")
@@ -98,6 +102,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
                                 "/api/v1/public/h/*/t/*/service-requests",
                                 "/api/v1/public/c/*/orders",
+                                "/api/v1/public/c/*/service-requests",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()

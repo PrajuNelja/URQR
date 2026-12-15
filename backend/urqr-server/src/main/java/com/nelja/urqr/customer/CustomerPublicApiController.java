@@ -2,6 +2,7 @@ package com.nelja.urqr.customer;
 
 import com.nelja.urqr.customer.CustomerPublicApiService.CreateOrderRequest;
 import com.nelja.urqr.customer.CustomerPublicApiService.MenuResponse;
+import com.nelja.urqr.customer.CustomerPublicApiService.ChairMenuResponse;
 import com.nelja.urqr.customer.CustomerPublicApiService.OrderCreatedResponse;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
@@ -81,7 +82,7 @@ public class CustomerPublicApiController {
 
     @GetMapping("/c/{chairCode}/menu")
     @Operation(summary = "Get the active public menu for one QR chair")
-    public MenuResponse chairMenu(@PathVariable String chairCode,
+    public ChairMenuResponse chairMenu(@PathVariable String chairCode,
             @RequestParam(name = "t", required = false) String secret) {
         return customerApi.chairMenu(chairCode, secret);
     }
@@ -133,7 +134,7 @@ public class CustomerPublicApiController {
     }
 
     @PostMapping("/orders/group-payment-intent")
-    @Operation(summary = "Create one idempotent payment for selected customer orders on the same table",
+    @Operation(summary = "Create one idempotent payment for selected customer orders at one chair or legacy table",
             description = "The server verifies every order tracking token and calculates the combined total. "
                     + "CASH returns AWAITING_CASH for a staff confirmation; UPI and CARD return one hosted payment link.")
     public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentIntent(

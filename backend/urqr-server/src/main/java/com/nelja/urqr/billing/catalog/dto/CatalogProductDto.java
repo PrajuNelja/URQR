@@ -13,9 +13,17 @@ public record CatalogProductDto(
         BigDecimal cgstRate,
         BigDecimal sgstRate,
         BigDecimal vatRate,
-        String kitchenStation) {
+        String kitchenStation,
+        String imageUrl) {
     public CatalogProductDto(String id, String categoryId, String name, BigDecimal price, boolean available,
             BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate) {
-        this(id, categoryId, name, price, available, discountPercent, cgstRate, sgstRate, vatRate, "ALL");
+        this(id, categoryId, name, price, available, discountPercent, cgstRate, sgstRate, vatRate, "ALL", null);
+    }
+
+    public CatalogProductDto(String id, String categoryId, String name, BigDecimal price, boolean available,
+            BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
+            String kitchenStation) {
+        this(id, categoryId, name, price, available, discountPercent, cgstRate, sgstRate, vatRate,
+                kitchenStation, null);
     }
 }

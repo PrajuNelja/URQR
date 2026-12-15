@@ -56,14 +56,14 @@ class PublicChairTokenServiceTest {
         when(hotel.getId()).thenReturn(hotelId);
         when(hotels.findByChairCodeAndStatus("ROY", "ACTIVE")).thenReturn(Optional.of(hotel));
         PublicChairTokenService.ResolvedChair resolved = new PublicChairTokenService.ResolvedChair(
-                hotelId, "chair-1", "ROYA1", "table-1", "T1", "Table 1");
+                hotelId, "chair-1", "ROYA1");
         when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<PublicChairTokenService.ResolvedChair>>any(),
                 eq(hotelId), eq("ROYA1"), eq(secretHash))).thenReturn(List.of(resolved));
 
         PublicChairTokenService.ResolvedChair actual = service.resolveChair("roya1", secret);
 
         assertEquals("ROYA1", actual.chairCode());
-        assertEquals("table-1", actual.tableId());
+        assertEquals("chair-1", actual.chairId());
         verify(rls).bindHotel(hotelId);
         verify(jdbc).query(anyString(), ArgumentMatchers.<RowMapper<PublicChairTokenService.ResolvedChair>>any(),
                 eq(hotelId), eq("ROYA1"), eq(secretHash));

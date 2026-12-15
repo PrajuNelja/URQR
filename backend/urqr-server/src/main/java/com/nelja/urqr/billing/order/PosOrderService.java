@@ -102,13 +102,9 @@ public class PosOrderService {
             if (chair == null) throw forbidden("Waiters must create orders for an assigned chair");
             assertChairAssignment(hotelId, userId, chair.id());
         }
-        if (chair != null) {
-            tableId = chair.tableId();
-            normalizedTableCode = chair.tableCode();
-        }
         String orderId = ids.nextOrderId(hotelId);
         Order newOrder = new Order(orderId, hotelId, userId, "ORD-" + orderId);
-        if (chair != null) newOrder.setDiningChair(chair.id(), chair.chairCode(), tableId, normalizedTableCode);
+        if (chair != null) newOrder.setDiningChair(chair.id(), chair.chairCode());
         else if (normalizedTableCode != null) newOrder.setDiningTable(tableId, normalizedTableCode);
         Order order = orders.save(newOrder);
         orders.flush();
@@ -220,6 +216,9 @@ public class PosOrderService {
         String normalizedOrderType = normalizeOrderType(orderType);
         String tableId = resolveTableId(hotelId, normalizedTableCode);
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        if (order.getChairId() != null && normalizedTableCode != null) {
+            throw bad("Chair orders are independent of dining tables");
+        }
         assertNoActiveGroupedPayment(hotelId, id, true);
         editable(order);
         if (payments.sumAmount(hotelId, id).signum() > 0) {
@@ -1031,14 +1030,11 @@ public class PosOrderService {
     private ChairContext resolveChair(String hotelId, String chairCode) {
         if (chairCode == null) return null;
         List<ChairContext> found = jdbc.query("""
-                SELECT c.id, c.chair_code, c.dining_table_id AS table_id, t.table_code,
-                       c.assigned_waiter_id
+                SELECT c.id, c.chair_code, c.assigned_waiter_id
                   FROM dining_chair c
-                  JOIN dining_table t ON t.hotel_id = c.hotel_id AND t.id = c.dining_table_id
-                 WHERE c.hotel_id = ? AND c.chair_code = ? AND c.active = TRUE AND t.active = TRUE
+                 WHERE c.hotel_id = ? AND c.chair_code = ? AND c.active = TRUE
                 """, (rs, rowNum) -> new ChairContext(rs.getString("id"), rs.getString("chair_code"),
-                rs.getString("table_id"), rs.getString("table_code"), rs.getString("assigned_waiter_id")),
-                hotelId, chairCode);
+                rs.getString("assigned_waiter_id")), hotelId, chairCode);
         return found.stream().findFirst().orElseThrow(() -> bad("Chair was not found or is inactive"));
     }
 
@@ -1231,8 +1227,7 @@ public class PosOrderService {
 
     public record LineInput(String menuItemId, int quantity) { }
     private record KitchenAddonTicket(String id, int roundNumber, Instant createdAt) { }
-    private record ChairContext(String id, String chairCode, String tableId, String tableCode,
-            String assignedWaiterId) { }
+    private record ChairContext(String id, String chairCode, String assignedWaiterId) { }
     private record GroupPaymentReservation(String groupId, String status, Instant expiresAt) { }
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,

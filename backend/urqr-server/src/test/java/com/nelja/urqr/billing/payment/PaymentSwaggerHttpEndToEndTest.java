@@ -146,8 +146,7 @@ class PaymentSwaggerHttpEndToEndTest {
         String itemId = item.path("id").asText();
         assertTrue(getJson(base, "/api/v1/menu/items", managerToken).toString().contains(itemId));
 
-        ChairQr chairQr = createChairQr(base, managerToken, "QR" + suffix.replace("-", ""),
-                "Task 4 QR Table");
+        ChairQr chairQr = createChairQr(base, managerToken);
 
         for (String method : List.of("CASH", "CARD", "UPI")) {
             JsonNode order = postJson(base, "/api/v1/orders", managerToken, Map.of(
@@ -336,8 +335,7 @@ class PaymentSwaggerHttpEndToEndTest {
                 "cgstRate", new BigDecimal("2.50"),
                 "sgstRate", new BigDecimal("2.50"),
                 "vatRate", BigDecimal.ZERO), 200).path("id").asText();
-        ChairQr chairQr = createChairQr(base, managerToken, "FB" + suffix.replace("-", ""),
-                "Payment Feedback Table");
+        ChairQr chairQr = createChairQr(base, managerToken);
         String qrOrdersPath = chairQr.orderPath();
 
         JsonNode upiQrOrder = postJson(base, qrOrdersPath, null, Map.of(
@@ -639,13 +637,10 @@ class PaymentSwaggerHttpEndToEndTest {
         }
     }
 
-    private ChairQr createChairQr(URI base, String managerToken, String tableCode, String tableLabel)
-            throws Exception {
+    private ChairQr createChairQr(URI base, String managerToken) throws Exception {
         postJson(base, "/api/v1/hotel/chair-code", managerToken,
                 Map.of("chairCode", randomChairPrefix()), 200);
-        JsonNode table = postJson(base, "/api/v1/tables", managerToken,
-                Map.of("tableCode", tableCode, "label", tableLabel), 201);
-        JsonNode chairs = postJson(base, "/api/v1/tables/" + table.path("id").asText() + "/chairs/bulk",
+        JsonNode chairs = postJson(base, "/api/v1/chairs/bulk",
                 managerToken, Map.of("section", "A", "firstNumber", 1, "lastNumber", 1), 201);
         JsonNode chair = chairs.get(0);
         String chairCode = chair.path("chairCode").asText();

@@ -18,12 +18,26 @@ public class MenuItem {
  @Column(name="vat_rate",nullable=false,precision=5,scale=2) private BigDecimal vatRate=BigDecimal.ZERO;
  @Column(name="discount_percent",nullable=false,precision=5,scale=2) private BigDecimal discountPercent=BigDecimal.ZERO;
  @Column(name="kitchen_station",nullable=false,length=32) private String kitchenStation="ALL";
+ @Column(name="image_url",length=2048) private String imageUrl;
  @Column(name="is_vegetarian",nullable=false) private boolean vegetarian;
  @ManyToOne(fetch=FetchType.LAZY) @JoinColumns({@JoinColumn(name="hotel_id",referencedColumnName="hotel_id",insertable=false,updatable=false),@JoinColumn(name="category_id",referencedColumnName="id",insertable=false,updatable=false)}) private MenuCategory category;
  protected MenuItem(){} public MenuItem(String id,String h,String c,String n,BigDecimal p){this.id=id;hotelId=h;categoryId=c;update(c,n,p);}
  public String getId(){return id;} public String getHotelId(){return hotelId;} public String getCategoryId(){return categoryId;} public String getCategoryName(){return category==null?null:category.getName();} public String getName(){return name;} public BigDecimal getPrice(){return price;} public boolean isAvailable(){return available&&active;}
  public BigDecimal getCgstRate(){return cgstRate;} public BigDecimal getSgstRate(){return sgstRate;} public BigDecimal getVatRate(){return vatRate;} public BigDecimal getDiscountPercent(){return discountPercent;}
  public String getKitchenStation(){return kitchenStation;}
+ public String getImageUrl(){return imageUrl;}
+ public void setImageUrl(String value){
+  if(value==null){imageUrl=null;return;}
+  String normalized=value.trim();
+  if(normalized.isEmpty()){imageUrl=null;return;}
+  if(normalized.length()>2048||normalized.chars().anyMatch(Character::isISOControl))throw new IllegalArgumentException("Image URL is invalid");
+  try{
+   java.net.URI uri=java.net.URI.create(normalized);
+   if(uri.isAbsolute()&&(!java.util.Set.of("http","https").contains(uri.getScheme().toLowerCase(java.util.Locale.ROOT))||uri.getHost()==null))throw new IllegalArgumentException("Image URL must use HTTP or HTTPS");
+   if(!uri.isAbsolute()&&normalized.contains(":"))throw new IllegalArgumentException("Image URL path is invalid");
+  }catch(IllegalArgumentException invalid){throw new IllegalArgumentException("Image URL is invalid",invalid);}
+  imageUrl=normalized;
+ }
  public boolean isVegetarian(){return vegetarian;}
  public void setVegetarian(boolean vegetarian){this.vegetarian=vegetarian;}
  public void setKitchenStation(String station){

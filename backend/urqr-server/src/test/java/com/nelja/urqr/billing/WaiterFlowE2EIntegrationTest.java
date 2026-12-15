@@ -130,10 +130,10 @@ class WaiterFlowE2EIntegrationTest {
                 VALUES (?, ?, 'T1', 'Table 1', ?, true)
                 """, TABLE_ID, HOTEL_ID, UUID.randomUUID().toString());
         ownerJdbc.update("""
-                INSERT INTO dining_chair (id, hotel_id, dining_table_id, chair_code, section_code,
+                INSERT INTO dining_chair (id, hotel_id, chair_code, section_code,
                     chair_number, qr_token_hash, assigned_waiter_id, active, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'A', 1, ?, ?, true, now(), now())
-                """, CHAIR_ID, HOTEL_ID, TABLE_ID, CHAIR_CODE, sha256(CHAIR_SECRET), WAITER_ID);
+                VALUES (?, ?, ?, 'A', 1, ?, ?, true, now(), now())
+                """, CHAIR_ID, HOTEL_ID, CHAIR_CODE, sha256(CHAIR_SECRET), WAITER_ID);
 
         waiterToken = jwtService.issue(new StaffPrincipal(WAITER_ID, HOTEL_ID, "waiter-e2e",
                 PASSWORD_HASH_UNUSED, "WAITER", true));
@@ -162,10 +162,12 @@ class WaiterFlowE2EIntegrationTest {
         HttpResponse<String> apiDocs = send("GET", "/v3/api-docs", null, null, null);
         assertEquals(200, apiDocs.statusCode(), apiDocs.body());
         assertTrue(apiDocs.body().contains("/api/v1/tables/live"));
+        assertTrue(apiDocs.body().contains("/api/v1/chairs/live"));
         assertTrue(apiDocs.body().contains("/api/v1/chairs/assigned"));
 
-        HttpResponse<String> initialTables = send("GET", "/api/v1/tables/live", waiterToken, null, null);
-        assertEquals(403, initialTables.statusCode());
+        HttpResponse<String> initialChairs = send("GET", "/api/v1/chairs/live", waiterToken, null, null);
+        assertEquals(200, initialChairs.statusCode(), initialChairs.body());
+        assertEquals(CHAIR_ID, jsonList(initialChairs.body()).getFirst().get("chairId"));
         HttpResponse<String> assignedChairs = send("GET", "/api/v1/chairs/assigned", waiterToken, null, null);
         assertEquals(200, assignedChairs.statusCode());
         assertEquals(CHAIR_CODE, jsonList(assignedChairs.body()).getFirst().get("chairCode"));
@@ -185,7 +187,9 @@ class WaiterFlowE2EIntegrationTest {
         String orderId = (String) createdOrder.get("id");
         assertNotNull(orderId);
         assertEquals(CHAIR_CODE, createdOrder.get("chairCode"));
-        assertEquals("T1", createdOrder.get("tableCode"));
+        assertNull(createdOrder.get("tableCode"));
+        assertNull(ownerJdbc.queryForObject(
+                "SELECT table_id FROM pos_order WHERE id = ? AND hotel_id = ?", String.class, orderId, HOTEL_ID));
         String orderItemId = (String) ((Map<String, Object>) ((List<?>) createdOrder.get("items")).getFirst()).get("id");
         assertEquals("DINE_IN", ownerJdbc.queryForObject(
                 "SELECT order_type FROM pos_order WHERE id = ? AND hotel_id = ?", String.class, orderId, HOTEL_ID));
@@ -268,7 +272,7 @@ class WaiterFlowE2EIntegrationTest {
                     idempotency_key_hash, idempotency_request_hash, order_type)
                 VALUES (?, ?, 'ORD-QR-E2E-01', 'OPEN', 'UNPAID', 100, 0, 0, 100, ?, ?, ?,
                     'QR_CUSTOMER', ?, ?, 'Guest', repeat('a', 64), repeat('b', 64), repeat('c', 64), 'DINE_IN')
-                """, QR_ORDER_ID, HOTEL_ID, WAITER_ID, Timestamp.from(createdAt), Timestamp.from(createdAt), TABLE_ID, CHAIR_ID);
+                """, QR_ORDER_ID, HOTEL_ID, WAITER_ID, Timestamp.from(createdAt), Timestamp.from(createdAt), null, CHAIR_ID);
         ownerJdbc.update("""
                 INSERT INTO order_item (id, hotel_id, order_id, menu_item_id, name_snapshot,
                     price_snapshot, quantity, line_total, customer_note, addons)
