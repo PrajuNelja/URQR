@@ -1,0 +1,387 @@
+import { Armchair, ArrowLeft, BellRing, CheckCheck, Wallet } from "lucide-react";
+
+import { formatInr } from "../../Table_Management/Types/Orders";
+import {
+  FLOOR_STATE_META,
+  getOrderSourceMeta,
+} from "../Config/WaiterTabletFloorStatusConfig";
+import {
+  WAITER_BUTTON_SIZES,
+  WAITER_ICON_SIZES,
+  WAITER_THEME,
+  WAITER_TYPOGRAPHY,
+} from "../Config/WaiterTabletThemeConfig";
+import { useWaiterTabletOrderSheet } from "../Hooks/useWaiterTabletOrderSheet";
+import type {
+  PaymentSettlementMode,
+  WaiterOrderSheetProps,
+} from "../Types/waiterTablet.types";
+import { WaiterMenuView } from "./WaiterTabletMenuView";
+import { WaiterTabletOrderPipeline } from "./WaiterTabletOrderPipeline";
+import { WaiterTabletPaymentPanel } from "./WaiterTabletPaymentPanel";
+
+export type { PaymentSettlementMode, WaiterOrderSheetProps };
+
+export function WaiterOrderSheet({
+  table,
+  liveTables = [],
+  occupiedChairs = 0,
+  activeCall = null,
+  onClose,
+  onVacateTable,
+  onAttendCall,
+  onOrderSuccess,
+  onOrderError,
+}: WaiterOrderSheetProps) {
+  const state = useWaiterTabletOrderSheet({
+    table,
+    liveTables,
+    onClose,
+    onVacateTable,
+    onOrderSuccess,
+  });
+
+  if (!table) {
+    return null;
+  }
+
+  const hasCookingOrders = state.tableKitchenTickets.some(
+    (ticket) =>
+      ticket.kitchenStatus === "QUEUED" || ticket.kitchenStatus === "PREPARING",
+  );
+  const hasReadyOrders = state.tableKitchenTickets.some(
+    (ticket) => ticket.kitchenStatus === "READY",
+  );
+  const sheetFloorState = hasCookingOrders
+    ? "COOKING"
+    : hasReadyOrders
+      ? "READY"
+      : table.floorState;
+  const stateMeta = FLOOR_STATE_META[sheetFloorState];
+  const sourceMeta = getOrderSourceMeta(
+    state.existingOrder?.orderSource ?? table.orderSource,
+  );
+  const isBusy =
+    state.serveItemMutation.isPending ||
+    state.serveAllMutation.isPending ||
+    state.recordPaymentMutation.isPending;
+  const isPaid =
+    state.tableOrdersQuery.isSuccess &&
+    (state.tableOrdersQuery.data?.length ?? 0) > 0 &&
+    state.outstandingOrders.length === 0;
+  const parsedCash = Number(state.cashTendered) || 0;
+  const cashChange = Math.max(0, parsedCash - state.paymentTotal);
+  const cashShort = Math.max(0, state.paymentTotal - parsedCash);
+  const itemCount = state.existingLines.reduce((sum, line) => sum + line.quantity, 0);
+  const displayOrderNumber =
+    state.existingOrder?.orderNumber ?? table.orderNumber ?? null;
+  const displayGrandTotal = state.existingOrder?.grandTotal ?? table.grandTotal ?? 0;
+
+  const shouldShowExistingLines =
+    state.existingLines.length > 0 &&
+    state.currentOrderTickets.length === 0 &&
+    state.resolvedKitchenStatus !== "SERVED" &&
+    (state.kitchenTicketsQuery.isSuccess || state.kitchenTicketsQuery.isError);
+
+  const renderLineKitchenBadge = () => {
+    switch (state.resolvedKitchenStatus) {
+      case "QUEUED":
+        return (
+          <span className="px-2.5 py-1 rounded-lg bg-[#FFFDF9] dark:bg-[#251D17] text-[#78695B] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-bold">
+            Queued in Kitchen
+          </span>
+        );
+      case "PREPARING":
+        return (
+          <span className="px-2.5 py-1 rounded-lg bg-[#FEF6E7] text-[#B56E18] border border-[#F3D9A4] text-[11px] font-bold">
+            Cooking
+          </span>
+        );
+      case "READY":
+        return (
+          <span className="px-2.5 py-1 rounded-lg bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1] text-[11px] font-bold">
+            Ready
+          </span>
+        );
+      case "SERVED":
+        return (
+          <span className="px-2.5 py-1 rounded-lg bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1] text-[11px] font-bold">
+            Served ✓
+          </span>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <section
+      data-testid="waiter-order-sheet"
+      aria-label={`Chair workspace for ${table.tableCode}`}
+      className="space-y-4 min-w-0"
+    >
+      {/* Top Bar: Back to Floor + Chair Summary */}
+      <div className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close table order sheet"
+            className="px-3.5 py-2 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+          >
+            <ArrowLeft size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+            <span>Floor</span>
+          </button>
+
+          <div className="flex items-center gap-3 min-w-0">
+            <span
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                activeCall
+                  ? "bg-[#FDF1F0] border-[#C53939] text-[#C53939]"
+                  : stateMeta.tabletopClass
+              }`}
+            >
+              <Armchair size={20} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base sm:text-xl font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
+                  Chair {table.tableCode}
+                </h2>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${stateMeta.badgeClass}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${stateMeta.dotClass}`} />
+                  {stateMeta.label}
+                </span>
+                {sourceMeta && (
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase ${sourceMeta.badgeClass}`}
+                  >
+                    {sourceMeta.label}
+                  </span>
+                )}
+              </div>
+              {displayOrderNumber && (
+                <p className="mt-0.5 text-xs font-mono text-[#78695B] dark:text-[#BFAEA0] truncate">
+                  #{displayOrderNumber}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2-Column Split Workspace */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-start md:items-stretch md:h-[calc(100dvh-152px)] md:min-h-[420px]">
+        {/* LEFT COLUMN */}
+        <div className="md:col-span-5 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col md:h-full">
+          <div className="p-4 sm:p-5 flex flex-col gap-5 md:flex-1 md:min-h-0 md:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            {activeCall && (
+              <section
+                aria-label="Active customer assistance call"
+                className="p-3.5 rounded-2xl bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-[32px] h-[32px] rounded-xl bg-[#C53939] text-[#FFFDF9] flex items-center justify-center shrink-0">
+                    <BellRing size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#C53939]">
+                      Customer Call • {activeCall.timestamp}
+                    </p>
+                    <p className="text-xs text-[#2B1F17] font-semibold mt-0.5 break-words">
+                      {activeCall.message}
+                    </p>
+                  </div>
+                </div>
+                {onAttendCall && (
+                  <button
+                    type="button"
+                    onClick={() => onAttendCall(activeCall.id)}
+                    className="px-3 py-1.5 rounded-xl bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9] text-xs font-bold shrink-0 cursor-pointer transition"
+                  >
+                    Attend Call
+                  </button>
+                )}
+              </section>
+            )}
+
+            <WaiterTabletOrderPipeline
+              isOccupied={state.isOccupied}
+              isLoading={
+                state.orderDetailQuery.isPending || state.tableOrdersQuery.isPending
+              }
+              isError={
+                state.orderDetailQuery.isError && state.tableOrdersQuery.isError
+              }
+              error={state.orderDetailQuery.error}
+              groupedKitchenOrders={state.groupedKitchenOrders}
+              existingLines={state.existingLines}
+              shouldShowExistingLines={shouldShowExistingLines}
+              isBusy={isBusy}
+              servingVariable={state.serveItemMutation.variables}
+              servingAllOrderNumber={state.serveAllMutation.variables?.orderNumber}
+              isServingItem={state.serveItemMutation.isPending}
+              isServingAll={state.serveAllMutation.isPending}
+              onServeItem={(ticketId, itemId) =>
+                state.serveItemMutation.mutate({ ticketId, itemId })
+              }
+              onServeAll={(orderNumber, items) =>
+                state.serveAllMutation.mutate({ orderNumber, items })
+              }
+              renderLineKitchenBadge={renderLineKitchenBadge}
+            />
+          </div>
+
+          <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-[16px] sm:px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2.5">
+            {/* Sticky Bill & Order ID Summary Box */}
+            <div className={`p-3.5 flex flex-wrap items-center justify-between gap-2.5 ${WAITER_THEME.summaryDarkBox}`}>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-[#D7CBB5]">
+                    {state.isOccupied
+                      ? `${displayOrderNumber ? `#${displayOrderNumber}` : "Active"} • ${itemCount} item(s)`
+                      : "No Active Order"}
+                  </span>
+                  {state.isOccupied && state.resolvedPaymentStatus && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                        isPaid
+                          ? "bg-[#EEF7F0] text-[#2A7B46]"
+                          : "bg-[#FEF6E7] text-[#B56E18]"
+                      }`}
+                    >
+                      {state.resolvedPaymentStatus}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                  <span className={WAITER_TYPOGRAPHY.priceLg}>
+                    {formatInr(state.isOccupied ? displayGrandTotal : 0)}
+                  </span>
+                  {state.isOccupied &&
+                    state.existingOrder?.subtotal !== undefined &&
+                    state.existingOrder?.taxTotal !== undefined && (
+                      <span className="text-[11px] font-mono text-[#D7CBB5] tabular-nums">
+                        (Sub {formatInr(state.existingOrder.subtotal)} + Tax{" "}
+                        {formatInr(state.existingOrder.taxTotal)})
+                      </span>
+                    )}
+                </div>
+              </div>
+
+              {(state.allTableOrdersServed || state.currentOrderTickets.length > 0) && (
+                <div
+                  data-testid="waiter-order-delivery-state"
+                  aria-live="polite"
+                  className="px-3 py-2 rounded-xl bg-[#4A3B31] text-[#D7CBB5] text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <CheckCheck size={15} className="w-[15px] h-[15px]" aria-hidden="true" />
+                  <span>
+                    {state.allTableOrdersServed
+                      ? `All ${state.outstandingOrders.length} order(s) ready for payment`
+                      : `${state.currentOrderTickets.length} kitchen order update(s) active`}
+                  </span>
+                </div>
+              )}
+            </div>
+            {state.submitError && (
+              <p
+                role="alert"
+                data-testid="waiter-order-error"
+                className={WAITER_THEME.errorBanner}
+              >
+                {state.submitError}
+              </p>
+            )}
+
+            {state.isOccupied ? (
+              <button
+                type="button"
+                data-testid="waiter-bottom-order-payment-btn"
+                disabled={
+                  !state.tableOrdersQuery.isSuccess ||
+                  !state.allTableOrdersServed ||
+                  isBusy
+                }
+                onClick={state.openCompleteTablePayment}
+                className={`${WAITER_BUTTON_SIZES.primaryFull} ${
+                  state.allTableOrdersServed && !isBusy
+                    ? `${WAITER_THEME.successBtn} shadow-sm`
+                    : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
+                }`}
+              >
+                <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                {state.allTableOrdersServed ? "Payment" : "Payment Pending"}
+              </button>
+            ) : (
+              occupiedChairs > 0 &&
+              onVacateTable && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    data-testid="waiter-vacate-table-btn"
+                    onClick={() => onVacateTable(table.tableCode)}
+                    className="py-2.5 px-[16px] rounded-xl bg-[#FFFDF9] hover:bg-[#F5ECE4] dark:bg-[#251D17] text-[#78695B] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A] font-bold text-xs sm:text-sm transition cursor-pointer shrink-0"
+                  >
+                    Vacate
+                  </button>
+                </div>
+              )
+            )}
+          </footer>
+        </div>
+
+        {/* RIGHT COLUMN: Default Add Items Screen OR Payment Methods Screen */}
+        <div className="md:col-span-7 min-w-0 md:h-full md:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          {state.showPaymentModal && state.paymentOrders.length > 0 ? (
+            <WaiterTabletPaymentPanel
+              tableCode={table.tableCode}
+              paymentOrders={state.paymentOrders}
+              paymentTotal={state.paymentTotal}
+              paymentSubtotal={state.paymentSubtotal}
+              paymentTaxTotal={state.paymentTaxTotal}
+              hasOutstandingOrders={state.outstandingOrders.length > 0}
+              paymentMode={state.paymentMode}
+              onPaymentModeChange={(mode) => {
+                state.setPaymentMode(mode);
+                state.setPaymentError(null);
+              }}
+              paymentRef={state.paymentRef}
+              onPaymentRefChange={state.setPaymentRef}
+              cashTendered={state.cashTendered}
+              onCashTenderedChange={state.setCashTendered}
+              cashShort={cashShort}
+              cashChange={cashChange}
+              paymentError={state.paymentError}
+              isSubmitting={state.recordPaymentMutation.isPending}
+              canConfirm={
+                state.paymentOrders.length > 0 &&
+                !state.paymentOrders.some((order) => !state.orderIsServed(order))
+              }
+              onBack={() => {
+                state.setShowPaymentModal(false);
+                state.setPaymentOrderIds([]);
+              }}
+              onConfirm={() => state.recordPaymentMutation.mutate()}
+            />
+          ) : (
+            <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] px-4 sm:px-5 pb-4 sm:pb-5 pt-0 dark:border-[#43352A] dark:bg-[#251D17]">
+              <WaiterMenuView
+                embedded
+                tables={liveTables.length > 0 ? liveTables : [table]}
+                initialTableCode={table.tableCode}
+                onBackToFloor={onClose}
+                onOrderSuccess={(msg) => onOrderSuccess?.(msg)}
+                onOrderError={(msg) => onOrderError?.(msg)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default WaiterOrderSheet;

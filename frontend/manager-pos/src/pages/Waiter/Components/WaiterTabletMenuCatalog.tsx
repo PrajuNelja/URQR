@@ -1,0 +1,377 @@
+import {
+  Filter,
+  Minus,
+  Plus,
+  Search,
+  ShoppingCart,
+  UtensilsCrossed,
+  X,
+} from "lucide-react";
+
+import { formatInr } from "../../Table_Management/Types/Orders";
+import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
+import {
+  WAITER_BUTTON_SIZES,
+  WAITER_ICON_SIZES,
+} from "../Config/WaiterTabletThemeConfig";
+import { extractWaiterApiErrorMessage } from "../Services/WaiterTabletApi";
+import type { VegFilterMode, WaiterMenuItem } from "../Types/waiterTablet.types";
+
+export interface WaiterTabletMenuCatalogProps {
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
+  vegFilter: VegFilterMode;
+  onVegFilterChange: (mode: VegFilterMode) => void;
+  showFilterMenu: boolean;
+  onToggleFilterMenu: () => void;
+  onCloseFilterMenu: () => void;
+  totalSelectedCount: number;
+  onOpenCart: () => void;
+  categories: Array<{ id: string; name: string }>;
+  activeCategoryId: string;
+  onSelectCategory: (id: string) => void;
+  filteredItems: WaiterMenuItem[];
+  draftQtyByItemId: Record<string, number>;
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  isSubmitting: boolean;
+  onRetry: () => void;
+  onUpdateQty: (item: WaiterMenuItem, delta: number) => void;
+}
+
+function renderDietaryIcon(mode: VegFilterMode) {
+  if (mode === "all") {
+    return (
+      <Filter
+        size={18}
+        className="w-[18px] h-[18px] shrink-0"
+        aria-hidden="true"
+      />
+    );
+  }
+  const isVeg = mode === "veg";
+  return (
+    <span
+      aria-hidden="true"
+      className={`w-[18px] h-[18px] rounded-[4px] border-[1.5px] flex items-center justify-center shrink-0 bg-[#FFFDF9] ${
+        isVeg ? "border-[#2A7B46]" : "border-[#C53939]"
+      }`}
+    >
+      <span
+        className={`w-2.5 h-2.5 rounded-full ${
+          isVeg ? "bg-[#2A7B46]" : "bg-[#C53939]"
+        }`}
+      />
+    </span>
+  );
+}
+
+function isMenuItemVeg(item: WaiterMenuItem): boolean {
+  if (typeof item.veg === "boolean") return item.veg;
+  if (typeof item.isVeg === "boolean") return item.isVeg;
+  return inferDietaryTags(item.name, item.categoryName ?? undefined).includes("veg");
+}
+
+export function WaiterTabletMenuCatalog({
+  searchQuery,
+  onSearchChange,
+  vegFilter,
+  onVegFilterChange,
+  showFilterMenu,
+  onToggleFilterMenu,
+  onCloseFilterMenu,
+  totalSelectedCount,
+  onOpenCart,
+  categories,
+  activeCategoryId,
+  onSelectCategory,
+  filteredItems,
+  draftQtyByItemId,
+  isPending,
+  isError,
+  error,
+  isSubmitting,
+  onRetry,
+  onUpdateQty,
+}: WaiterTabletMenuCatalogProps) {
+  return (
+    <div className="space-y-3.5 min-w-0">
+      {/* Sticky Search + Dietary Filter Icon + Cart Icon + Category Rail */}
+      <div className="sticky top-0 z-20 bg-[#FFFDF9] dark:bg-[#251D17] pt-4 sm:pt-5 pb-3 space-y-3">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search
+              size={16}
+              className="pointer-events-none w-[16px] h-[16px] text-[#78695B] absolute left-3 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Search dishes..."
+              aria-label="Search menu dishes"
+              className="w-full pl-9 pr-[32px] py-2.5 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] text-xs sm:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634]"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                aria-label="Clear dish search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#78695B] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={onToggleFilterMenu}
+              aria-label="Filter dietary options"
+              aria-expanded={showFilterMenu}
+              title={
+                vegFilter === "veg"
+                  ? "Dietary filter: Veg"
+                  : vegFilter === "nonveg"
+                    ? "Dietary filter: Non-Veg"
+                    : "Filter Veg / Non-Veg"
+              }
+              className={`${WAITER_BUTTON_SIZES.iconSquare} ${
+                vegFilter === "veg"
+                  ? "bg-[#EEF7F0] border-[#2A7B46] text-[#2A7B46]"
+                  : vegFilter === "nonveg"
+                    ? "bg-[#FDF1F0] border-[#C53939] text-[#C53939]"
+                    : "bg-[#FAF3E6] dark:bg-[#2E241C] border-[#E6DEC8] dark:border-[#43352A] text-[#2B1F17] dark:text-[#F5EEE0] hover:bg-[#F5ECE4]"
+              }`}
+            >
+              {renderDietaryIcon(vegFilter)}
+            </button>
+
+            {showFilterMenu && (
+              <div
+                role="group"
+                aria-label="Dietary filter"
+                className="absolute right-0 mt-1.5 z-20 w-36 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] shadow-lg p-1 space-y-0.5"
+              >
+                {(
+                  [
+                    { key: "all", label: "All" },
+                    { key: "veg", label: "Veg" },
+                    { key: "nonveg", label: "Non-Veg" },
+                  ] as const
+                ).map((opt) => {
+                  const active = vegFilter === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        onVegFilterChange(opt.key);
+                        onCloseFilterMenu();
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs inline-flex items-center gap-2 transition cursor-pointer ${
+                        active
+                          ? "font-bold bg-[#8A5634] text-[#FFFDF9]"
+                          : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:bg-[#FAF3E6] hover:text-[#2B1F17]"
+                      }`}
+                    >
+                      {renderDietaryIcon(opt.key)}
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            data-testid="waiter-menu-cart-btn"
+            onClick={onOpenCart}
+            aria-label={`Open KOT order basket (${totalSelectedCount})`}
+            title="Open KOT Order Basket"
+            className={`relative ${WAITER_BUTTON_SIZES.iconSquare} ${
+              totalSelectedCount > 0
+                ? "bg-[#8A5634] border-[#8A5634] text-[#FFFDF9]"
+                : "bg-[#FAF3E6] dark:bg-[#2E241C] border-[#E6DEC8] dark:border-[#43352A] text-[#2B1F17] dark:text-[#F5EEE0] hover:bg-[#F5ECE4]"
+            }`}
+          >
+            <ShoppingCart
+              size={WAITER_ICON_SIZES.md}
+              className="w-[18px] h-[18px] shrink-0"
+              aria-hidden="true"
+            />
+            {totalSelectedCount > 0 && (
+              <span
+                data-testid="waiter-menu-cart-count"
+                className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#2A7B46] text-[#FFFDF9] text-[10px] font-extrabold font-mono flex items-center justify-center leading-none"
+              >
+                {totalSelectedCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Menu categories"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              role="tab"
+              aria-selected={activeCategoryId === cat.id}
+              onClick={() => onSelectCategory(cat.id)}
+              className={`px-3.5 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                activeCategoryId === cat.id
+                  ? "bg-[#8A5634] border-[#8A5634] text-[#FFFDF9] shadow-xs"
+                  : "bg-[#FAF3E6] dark:bg-[#2E241C] border-[#E6DEC8] dark:border-[#43352A] text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17] hover:border-[#D7CBB5]"
+              }`}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {isPending ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-pulse">
+          {[0, 1, 2, 3, 4, 5].map((idx) => (
+            <div
+              key={idx}
+              className="h-[96px] rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9]"
+            />
+          ))}
+        </div>
+      ) : isError ? (
+        <div className="rounded-2xl border border-[#F2C9C6] bg-[#FFFDF9] p-6 text-center space-y-2">
+          <p className="text-xs font-bold text-[#C53939]">
+            {extractWaiterApiErrorMessage(error, "Unable to load live menu catalog.")}
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="px-[16px] py-2 rounded-xl bg-[#8A5634] text-[#FFFDF9] text-xs font-bold cursor-pointer"
+          >
+            Retry Menu
+          </button>
+        </div>
+      ) : filteredItems.length === 0 ? (
+        <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-[32px] text-center text-xs font-medium text-[#78695B]">
+          No dishes match your search or filter.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {filteredItems.map((item) => {
+            const qty = draftQtyByItemId[item.id] ?? 0;
+            const veg = isMenuItemVeg(item);
+            const soldOut = !item.available;
+
+            return (
+              <div
+                key={item.id}
+                className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-3 border flex items-center justify-between gap-2.5 transition ${
+                  qty > 0
+                    ? "border-[#8A5634] shadow-xs"
+                    : soldOut
+                      ? "border-[#E6DEC8] opacity-60"
+                      : "border-[#E6DEC8] dark:border-[#43352A]"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  {item.imageUrl ? (
+                    <img
+                      src={item.imageUrl}
+                      alt={item.name}
+                      className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
+                    />
+                  ) : (
+                    <div className="w-14 h-14 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center shrink-0 text-[#8A5634]">
+                      <UtensilsCrossed size={18} aria-hidden="true" />
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        aria-label={veg ? "Vegetarian" : "Non-vegetarian"}
+                        className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
+                          veg ? "border-[#2A7B46]" : "border-[#C53939]"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            veg ? "bg-[#2A7B46]" : "bg-[#C53939]"
+                          }`}
+                        />
+                      </span>
+                      <h4 className="text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
+                        {item.name}
+                      </h4>
+                    </div>
+                    <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0] mt-0.5 truncate">
+                      {item.categoryName ?? "Menu"}
+                      {soldOut ? " • Sold Out" : ""}
+                    </p>
+                    <p className="text-xs sm:text-sm font-extrabold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 font-mono tabular-nums">
+                      {formatInr(item.price)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {qty > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        data-testid={`waiter-qty-dec-${item.id}`}
+                        onClick={() => onUpdateQty(item, -1)}
+                        aria-label={`Decrease ${item.name}`}
+                        disabled={isSubmitting}
+                        className="w-[30px] h-[30px] rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Minus size={13} aria-hidden="true" />
+                      </button>
+                      <span
+                        data-testid={`waiter-qty-val-${item.id}`}
+                        className="w-5 text-center text-xs font-extrabold font-mono text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums"
+                      >
+                        {qty}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`waiter-qty-inc-${item.id}`}
+                        onClick={() => onUpdateQty(item, 1)}
+                        aria-label={`Increase ${item.name}`}
+                        disabled={soldOut || isSubmitting}
+                        className="w-[30px] h-[30px] rounded-xl bg-[#8A5634] text-[#FFFDF9] font-bold inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid={`waiter-menu-item-${item.id}`}
+                      disabled={soldOut || isSubmitting}
+                      onClick={() => onUpdateQty(item, 1)}
+                      className="px-3 py-2 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#8A5634] text-[#2B1F17] dark:text-[#F5EEE0] hover:text-[#FFFDF9] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      + Add
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
