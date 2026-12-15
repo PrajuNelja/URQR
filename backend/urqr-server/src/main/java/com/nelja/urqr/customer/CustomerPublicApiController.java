@@ -14,6 +14,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -130,6 +132,26 @@ public class CustomerPublicApiController {
         return customerPayments.createPaymentIntent(orderId, trackingToken, idempotencyKey, request.method());
     }
 
+    @PostMapping("/orders/group-payment-intent")
+    @Operation(summary = "Create one idempotent payment for selected customer orders on the same table",
+            description = "The server verifies every order tracking token and calculates the combined total. "
+                    + "CASH returns AWAITING_CASH for a staff confirmation; UPI and CARD return one hosted payment link.")
+    public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentIntent(
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody GroupPaymentIntentRequest request) {
+        List<CustomerGroupedPaymentService.OrderTrackingToken> orders = request.orders().stream()
+                .map(order -> new CustomerGroupedPaymentService.OrderTrackingToken(order.orderId(), order.token()))
+                .toList();
+        return customerPayments.createGroupedPaymentIntent(orders, idempotencyKey, request.method());
+    }
+
+    @GetMapping("/orders/{orderId}/group-payment-intents/{intentId}")
+    @Operation(summary = "Poll a grouped customer payment using one included order tracking token")
+    public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentStatus(
+            @PathVariable String orderId, @PathVariable String intentId, @RequestParam("token") String token) {
+        return customerPayments.groupedPaymentStatus(orderId, token, intentId);
+    }
+
     @PostMapping("/orders/{orderId}/feedback")
     @Operation(summary = "Save or update guest feedback for a tracked QR order")
     @Transactional
@@ -181,6 +203,11 @@ public class CustomerPublicApiController {
     }
 
     public record PaymentIntentRequest(@NotBlank @Pattern(regexp = "UPI|CARD") String method) { }
+    public record GroupPaymentOrderRequest(@NotBlank @Size(max = 96) String orderId,
+            @NotBlank @Size(max = 2048) String token) { }
+    public record GroupPaymentIntentRequest(@NotEmpty @Size(min = 2, max = 20)
+            List<@NotNull @Valid GroupPaymentOrderRequest> orders,
+            @NotBlank @Pattern(regexp = "CASH|UPI|CARD") String method) { }
     public record FeedbackRequest(@Min(1) @Max(5) int rating,
             @Size(max = 20) List<@Size(max = 40) String> tags) { }
     public record FeedbackSavedResponse(boolean saved) { }

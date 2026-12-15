@@ -49,11 +49,12 @@ public class CustomerPaymentService {
     private final GuestPaymentSettlement paymentSettlement;
     private final HotelRepository hotels;
     private final PaymentGatewayClient paymentGateway;
+    private final CustomerGroupedPaymentService groupedPayments;
     private final Duration intentTtl;
 
     public CustomerPaymentService(PublicTableTokenService tokens, HotelRlsContext rls, JdbcTemplate jdbc,
             StringRedisTemplate redis, ObjectMapper objectMapper, GuestPaymentSettlement paymentSettlement,
-            HotelRepository hotels, PaymentGatewayClient paymentGateway,
+            HotelRepository hotels, PaymentGatewayClient paymentGateway, CustomerGroupedPaymentService groupedPayments,
             @Value("${app.payment.intent-ttl-seconds:604800}") long intentTtlSeconds) {
         if (intentTtlSeconds < 60 || intentTtlSeconds > 2_592_000) {
             throw new IllegalArgumentException("Payment intent TTL must be from 60 to 2592000 seconds");
@@ -66,6 +67,7 @@ public class CustomerPaymentService {
         this.paymentSettlement = paymentSettlement;
         this.hotels = hotels;
         this.paymentGateway = paymentGateway;
+        this.groupedPayments = groupedPayments;
         this.intentTtl = Duration.ofSeconds(intentTtlSeconds);
     }
 
@@ -80,6 +82,7 @@ public class CustomerPaymentService {
         String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
         rls.bindHotel(hotelId);
         OrderPaymentState order = loadOrderState(hotelId, orderId, true);
+        groupedPayments.assertOrderNotReserved(hotelId, orderId);
         if (!"QR_CUSTOMER".equals(order.orderSource())) throw notFound();
         long amountPaise = toPaise(order.grandTotal());
         if (amountPaise <= 0) throw conflict("A zero-value order does not need a payment intent");
@@ -119,6 +122,24 @@ public class CustomerPaymentService {
         return existingIntent(selected, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
     }
 
+    @Transactional
+    public CustomerGroupedPaymentService.GroupPaymentResponse createGroupedPaymentIntent(
+            List<CustomerGroupedPaymentService.OrderTrackingToken> orders, String idempotencyKey, String method) {
+        return groupedPayments.createPaymentIntent(orders, idempotencyKey, method);
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentStatus(
+            String orderId, String trackingToken, String groupId) {
+        return groupedPayments.status(orderId, trackingToken, groupId);
+    }
+
+    @Transactional
+    public CustomerGroupedPaymentService.GroupPaymentResponse confirmGroupedCash(
+            String hotelId, String userId, String callerRole, String groupId) {
+        return groupedPayments.confirmCash(hotelId, userId, callerRole, groupId);
+    }
+
     @Transactional(readOnly = true)
     public OrderPaymentDetails orderPaymentDetails(String orderId, String trackingToken) {
         String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
@@ -147,6 +168,8 @@ public class CustomerPaymentService {
     @Transactional
     public WebhookResult capture(PaymentEvent event) {
         validateCapturedEvent(event);
+        WebhookResult grouped = groupedPayments.captureIfGrouped(event);
+        if (grouped != null) return grouped;
         PaymentIntentRecord intent = resolveEventIntent(event);
         if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
         validateIntentEvent(event, intent);
@@ -192,6 +215,8 @@ public class CustomerPaymentService {
     @Transactional
     public WebhookResult paymentFailed(PaymentEvent event) {
         validateProviderEvent(event, "PAYMENT_FAILED");
+        WebhookResult grouped = groupedPayments.paymentFailedIfGrouped(event);
+        if (grouped != null) return grouped;
         PaymentIntentRecord intent = resolveEventIntent(event);
         if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
         validateIntentEvent(event, intent);
@@ -206,6 +231,8 @@ public class CustomerPaymentService {
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public WebhookResult refund(PaymentEvent event) {
         validateProviderEvent(event, "REFUNDED");
+        WebhookResult grouped = groupedPayments.refundIfGrouped(event);
+        if (grouped != null) return grouped;
         PaymentIntentRecord intent = resolveEventIntent(event);
         if (intent == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment intent not found");
         validateIntentEvent(event, intent);
