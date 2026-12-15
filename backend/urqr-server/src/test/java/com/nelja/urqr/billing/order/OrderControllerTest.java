@@ -126,7 +126,7 @@ class OrderControllerTest {
                         .value());
         var cancel = OrderController.class.getMethod("cancel", Jwt.class, String.class,
                 OrderController.CancelRequest.class);
-        assertEquals("hasRole('MANAGER')",
+        assertEquals("hasAnyRole('MANAGER','WAITER')",
                 cancel.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value());
     }
 
@@ -155,10 +155,10 @@ class OrderControllerTest {
     }
 
     @Test
-    void cancelRequiresManagerRole() throws NoSuchMethodException {
+    void cancelAllowsManagerAndWaiterRoles() throws NoSuchMethodException {
         var method = OrderController.class.getMethod("cancel", Jwt.class, String.class, OrderController.CancelRequest.class);
         var preAuthorize = method.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
         assertNotNull(preAuthorize);
-        assertEquals("hasRole('MANAGER')", preAuthorize.value());
+        assertEquals("hasAnyRole('MANAGER','WAITER')", preAuthorize.value());
     }
 }

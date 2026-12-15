@@ -177,7 +177,8 @@ class WaiterFlowE2EIntegrationTest {
         assertEquals(201, waiterPayment.statusCode(), waiterPayment.body());
         HttpResponse<String> waiterCancel = send("POST", "/api/v1/orders/" + orderId + "/cancel", waiterToken,
                 Map.of("reason", "Waiter cancellation must be denied"), null);
-        assertEquals(403, waiterCancel.statusCode());
+        assertEquals(409, waiterCancel.statusCode(),
+                "Waiter cancellation reaches the endpoint but cannot refund a partially paid order");
 
         HttpResponse<String> partialPayment = send("POST", "/api/v1/orders/" + orderId + "/payments", cashierToken,
                 Map.of("method", "CASH", "amount", 50, "referenceNo", "E2E-PARTIAL"), null);

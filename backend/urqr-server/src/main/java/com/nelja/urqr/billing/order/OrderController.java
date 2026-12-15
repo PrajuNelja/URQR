@@ -24,8 +24,19 @@ public class OrderController {
  @GetMapping("/{id}") public PosOrderService.OrderView get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.get(tenant.hotelId(jwt),id);}
  @PatchMapping("/{id}") public PosOrderService.OrderView update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody OrderRequest x){return service.update(tenant.hotelId(jwt),tenant.userId(jwt),id,x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),x.tableCode(),x.orderType());}
  @PostMapping("/{id}/cancel")
- @PreAuthorize("hasRole('MANAGER')")
- public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){return service.cancel(tenant.hotelId(jwt),tenant.userId(jwt),id,x.reason(),Boolean.TRUE.equals(x.refundConfirmed()));}
+ @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
+ public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){
+     String hotelId=tenant.hotelId(jwt), userId=tenant.userId(jwt), role=tenant.role(jwt);
+     if(isWaiter(role))return service.cancelByWaiter(hotelId,userId,id,x.reason());
+     return service.cancel(hotelId,userId,id,x.reason(),Boolean.TRUE.equals(x.refundConfirmed()));
+ }
+ @PostMapping("/{id}/items/{itemId}/cancel")
+ @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
+ public PosOrderService.OrderView cancelItem(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,
+         @PathVariable String itemId,@Valid @RequestBody ItemCancelRequest x){
+     return service.cancelItem(tenant.hotelId(jwt),tenant.userId(jwt),id,itemId,x.reason());
+ }
+ private static boolean isWaiter(String role){return role!=null&&("WAITER".equalsIgnoreCase(role)||"ROLE_WAITER".equalsIgnoreCase(role));}
  @GetMapping("/{id}/bill") public PosOrderService.OrderView bill(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.bill(tenant.hotelId(jwt),id);}
  public record OrderRequest(@NotEmpty @Size(max=100) List<@Valid LineRequest> items,List<@Valid PaymentRequest> payments,
          @Size(max=32) String tableCode,@Size(max=32) String orderType){
@@ -44,4 +55,5 @@ public class OrderController {
  public record CancelRequest(@NotBlank @Size(max=500)String reason, Boolean refundConfirmed){
      public CancelRequest(String reason){this(reason,null);}
  }
+ public record ItemCancelRequest(@NotBlank @Size(max=500)String reason){}
 }

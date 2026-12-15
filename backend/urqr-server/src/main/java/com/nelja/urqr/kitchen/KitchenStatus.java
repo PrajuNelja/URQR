@@ -9,9 +9,12 @@ public enum KitchenStatus {
     /** Kitchen work is complete; the line is waiting for waiter pickup. */
     READY,
     /** The waiter has delivered this line to the diner. */
-    SERVED;
+    SERVED,
+    /** A manager or waiter cancelled this line before it was served. */
+    CANCELLED;
 
     public boolean canTransitionTo(KitchenStatus target) {
-        return target != null && ordinal() + 1 == target.ordinal();
+        return target != null && this != SERVED && this != CANCELLED
+                && target != CANCELLED && ordinal() + 1 == target.ordinal();
     }
 }
