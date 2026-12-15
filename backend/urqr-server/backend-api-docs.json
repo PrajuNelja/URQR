@@ -3291,6 +3291,78 @@
           "bearerAuth" : [ ]
         } ]
       }
+    },
+    "/api/v1/public/orders/group-payment-intent" : {
+      "post" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Create an idempotent payment for selected customer orders on one table",
+        "operationId" : "groupedPaymentIntent",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        } ],
+        "requestBody" : {
+          "content" : { "application/json" : { "schema" : { "$ref" : "#/components/schemas/GroupPaymentIntentRequest" } } },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/GroupPaymentResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/public/orders/{orderId}/group-payment-intents/{intentId}" : {
+      "get" : {
+        "tags" : [ "customer-public-api-controller" ],
+        "summary" : "Poll a grouped payment using an included order tracking token",
+        "operationId" : "groupedPaymentStatus",
+        "parameters" : [ {
+          "name" : "orderId",
+          "in" : "path",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        }, {
+          "name" : "intentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        }, {
+          "name" : "token",
+          "in" : "query",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/GroupPaymentResponse" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/group-payment-intents/{intentId}/cash-confirmation" : {
+      "post" : {
+        "tags" : [ "grouped-payment-staff-controller" ],
+        "summary" : "Confirm cash received for every order in a grouped customer payment",
+        "operationId" : "confirmCash",
+        "parameters" : [ {
+          "name" : "intentId",
+          "in" : "path",
+          "required" : true,
+          "schema" : { "type" : "string" }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : { "*/*" : { "schema" : { "$ref" : "#/components/schemas/GroupPaymentResponse" } } }
+          }
+        },
+        "security" : [ { "bearerAuth" : [ ] } ]
+      }
     }
   },
   "components" : {
@@ -5759,6 +5831,43 @@
             "type" : "boolean"
           }
         }
+      },
+      "GroupPaymentOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "orderId" : { "type" : "string" },
+          "token" : { "type" : "string" }
+        },
+        "required" : [ "orderId", "token" ]
+      },
+      "GroupPaymentIntentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "orders" : {
+            "type" : "array",
+            "items" : { "$ref" : "#/components/schemas/GroupPaymentOrderRequest" },
+            "minItems" : 2,
+            "maxItems" : 20
+          },
+          "method" : { "type" : "string", "enum" : [ "CASH", "UPI", "CARD" ] }
+        },
+        "required" : [ "orders", "method" ]
+      },
+      "GroupPaymentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "intentId" : { "type" : "string" },
+          "orderIds" : { "type" : "array", "items" : { "type" : "string" } },
+          "amountPaise" : { "type" : "integer", "format" : "int64" },
+          "currency" : { "type" : "string" },
+          "method" : { "type" : "string" },
+          "status" : { "type" : "string" },
+          "paymentUrl" : { "type" : "string", "nullable" : true },
+          "upiUrl" : { "type" : "string", "nullable" : true },
+          "providerTransactionId" : { "type" : "string", "nullable" : true },
+          "expiresAt" : { "type" : "string", "format" : "date-time" }
+        },
+        "required" : [ "intentId", "orderIds", "amountPaise", "currency", "method", "status", "expiresAt" ]
       }
     },
     "securitySchemes" : {

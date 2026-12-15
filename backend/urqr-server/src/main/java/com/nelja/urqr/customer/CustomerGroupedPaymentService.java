@@ -656,7 +656,7 @@ public class CustomerGroupedPaymentService {
             String eventMethod = switch (event.method().trim().toUpperCase(Locale.ROOT)) {
                 case "UPI" -> "UPI";
                 case "CARD" -> "CARD";
-                default -> group.method();
+                default -> throw conflict("Payment event method is not supported for a grouped intent");
             };
             if (!eventMethod.equals(group.method())) throw conflict("Payment event method does not match the intent");
         }
@@ -665,7 +665,7 @@ public class CustomerGroupedPaymentService {
     private GroupPaymentResponse response(GroupPayment group) {
         return new GroupPaymentResponse(group.id(), memberOrderIds(group.hotelId(), group.id()),
                 group.amountPaise(), group.currency(), group.method(), group.status(), group.paymentUrl(),
-                "UPI".equals(group.method()) ? group.paymentUrl() : null, group.providerTransactionId(),
+                null, group.providerTransactionId(),
                 group.expiresAt());
     }
 

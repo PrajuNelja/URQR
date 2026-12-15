@@ -46,7 +46,7 @@ public class RazorpayPaymentGatewayClient implements PaymentGatewayClient {
         }
 
         long expiry = java.time.Instant.now().plus(java.time.Duration.ofDays(7)).getEpochSecond();
-        Map<String, Object> payload = Map.of(
+        Map<String, Object> payload = new java.util.HashMap<>(Map.of(
                 "amount", request.amountPaise(),
                 "currency", request.currency().toUpperCase(java.util.Locale.ROOT),
                 "accept_partial", false,
@@ -58,7 +58,11 @@ public class RazorpayPaymentGatewayClient implements PaymentGatewayClient {
                 "reminder_enable", false,
                 "expire_by", expiry,
                 "notes", Map.of("urqr_intent_id", request.intentId(),
-                        "urqr_order_id", request.orderId(), "urqr_hotel_id", request.hotelId()));
+                        "urqr_order_id", request.orderId(), "urqr_hotel_id", request.hotelId())));
+        if ("CARD".equals(request.method())) {
+            payload.put("options", Map.of("checkout", Map.of("method",
+                    Map.of("card", 1, "netbanking", 0, "upi", 0, "wallet", 0))));
+        }
 
         RazorpayLinkResponse response;
         try {
