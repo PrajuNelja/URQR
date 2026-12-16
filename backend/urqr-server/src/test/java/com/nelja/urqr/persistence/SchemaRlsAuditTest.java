@@ -114,6 +114,47 @@ class SchemaRlsAuditTest {
     }
 
     @Test
+    void runtimeRoleCanOnlyReadMessagesAddressedToItsHotel() throws Exception {
+        String hotelA = "PLATFORMMSG_A";
+        String hotelB = "PLATFORMMSG_B";
+        String messageA = "d54a0a32-d8be-47bd-a1f6-78977d6c6049";
+        String messageB = "0b736d64-c71c-4231-891c-455ad17884dc";
+        try (Connection owner = ownerConnection(); Statement statement = owner.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO hotel (id,name,currency_code,timezone,day_cutoff,status,created_at)
+                    VALUES ('PLATFORMMSG_A','Platform Message A','INR','Asia/Kolkata','00:00','ACTIVE',now()),
+                           ('PLATFORMMSG_B','Platform Message B','INR','Asia/Kolkata','00:00','ACTIVE',now())
+                    ON CONFLICT (id) DO NOTHING
+                    """);
+            statement.executeUpdate("""
+                    INSERT INTO platform_message
+                        (id,subject,body,category,audience,created_by,created_at)
+                    VALUES ('d54a0a32-d8be-47bd-a1f6-78977d6c6049', 'For A', 'A body',
+                            'GENERAL', 'SELECTED', 'platform-admin', now()),
+                           ('0b736d64-c71c-4231-891c-455ad17884dc', 'For B', 'B body',
+                            'OFFER', 'SELECTED', 'platform-admin', now())
+                    ON CONFLICT (id) DO NOTHING
+                    """);
+            statement.executeUpdate("""
+                    INSERT INTO platform_message_recipient (message_id, hotel_id)
+                    VALUES ('d54a0a32-d8be-47bd-a1f6-78977d6c6049', 'PLATFORMMSG_A'),
+                           ('0b736d64-c71c-4231-891c-455ad17884dc', 'PLATFORMMSG_B')
+                    ON CONFLICT DO NOTHING
+                    """);
+        }
+        try (Connection app = appConnection(); Statement statement = app.createStatement()) {
+            app.setAutoCommit(false);
+            statement.execute("SELECT set_config('app.hotel_id', '" + hotelA + "', true)");
+            statement.execute("SELECT set_config('app.platform_admin', 'false', true)");
+            assertEquals(1, count(statement, "SELECT count(*) FROM platform_message_recipient"));
+            assertEquals(1, count(statement, "SELECT count(*) FROM platform_message"));
+            assertEquals(0, count(statement,
+                    "SELECT count(*) FROM platform_message WHERE id = '" + messageB + "'"));
+            app.commit();
+        }
+    }
+
+    @Test
     void runtimeRoleCannotReadAnotherHotelsAuditRecords() throws Exception {
         String hotelA = "RLSAUDIT_A";
         String hotelB = "RLSAUDIT_B";
