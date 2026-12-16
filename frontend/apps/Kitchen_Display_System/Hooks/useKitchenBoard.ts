@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useKitchenRealtime } from "./useKitchenRealtime";
+import {
+  KITCHEN_FALLBACK_POLL_INTERVAL_MS,
+  KITCHEN_RECONCILE_INTERVAL_MS,
+  getTicketErrorMessage,
+  playKitchenChime,
+} from "../Config/kitchenConfig";
+import type { KitchenTicket, KitchenStatus } from "../Types/kitchen";
+import * as kitchenService from "../Services/kitchenService";
+
+type ToastType = "success" | "info" | "warning";
+
+export function useKitchenBoard(
+  enabled: boolean,
+  showToast: (message: string, type?: ToastType) => void,
+  soundEnabled: boolean,
+) {
+  const [tickets, setTickets] = useState<KitchenTicket[]>([]);
+  const [isLoading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [isRealtimeConnected, setRealtimeConnected] = useState(false);
+  const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(() => new Set());
+  const [now, setNow] = useState(Date.now());
+  const currentTickets = useRef(tickets);
+  const requestInFlight = useRef(false);
+  const refreshQueued = useRef(false);
+  const queuedRefreshTimer = useRef<number | undefined>(undefined);
+  const boardActive = useRef(false);
+  currentTickets.current = tickets;
+
+  const refresh = useCallback(async (signal?: AbortSignal, queueIfInFlight = false) => {
+    if (signal?.aborted) return;
+    if (requestInFlight.current) {
+      if (queueIfInFlight) refreshQueued.current = true;
+      return;
+    }
+    requestInFlight.current = true;
+    setLoading(currentTickets.current.length === 0);
+    try {
+      const next = await kitchenService.fetchKitchenOrders(signal);
+      if (signal?.aborted) return;
+      setTickets(next);
+      setError("");
+    } catch (fetchError) {
+      if (!signal?.aborted) setError(getTicketErrorMessage(fetchError));
+    } finally {
+      requestInFlight.current = false;
+      if (!signal?.aborted) setLoading(false);
+      if (refreshQueued.current) {
+        refreshQueued.current = false;
+        queuedRefreshTimer.current = window.setTimeout(() => {
+          queuedRefreshTimer.current = undefined;
+          if (boardActive.current) void refresh();
+        }, 0);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) {
+      setTickets([]);
+      setError("");
+      setLoading(false);
+      setRealtimeConnected(false);
+      boardActive.current = false;
+      return;
+    }
+    boardActive.current = true;
+    const controller = new AbortController();
+    void refresh(controller.signal, true);
+    const clockId = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      boardActive.current = false;
+      controller.abort();
+      window.clearInterval(clockId);
+      refreshQueued.current = false;
+      if (queuedRefreshTimer.current !== undefined) {
+        window.clearTimeout(queuedRefreshTimer.current);
+        queuedRefreshTimer.current = undefined;
+      }
+    };
+  }, [enabled, refresh]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const interval = isRealtimeConnected
+      ? KITCHEN_RECONCILE_INTERVAL_MS
+      : KITCHEN_FALLBACK_POLL_INTERVAL_MS;
+    const pollId = window.setInterval(() => void refresh(), interval);
+    return () => window.clearInterval(pollId);
+  }, [enabled, isRealtimeConnected, refresh]);
+
+  const onRealtimeEvent = useCallback(() => {
+    void refresh(undefined, true);
+  }, [refresh]);
+
+  // The connection hook owns connection lifecycle; its callback is kept stable to avoid reconnect loops.
+  const { isRealtimeConnected: realtimeConnected } = useKitchenRealtime(enabled, onRealtimeEvent);
+  useEffect(() => setRealtimeConnected(realtimeConnected), [realtimeConnected]);
+
+  const replaceTicket = useCallback((updated: KitchenTicket) => {
+    setTickets((current) => {
+      const next = current.filter((ticket) => ticket.id !== updated.id);
+      if (updated.items.some((item) => item.kitchenStatus !== "SERVED" && item.kitchenStatus !== "CANCELLED")) {
+        next.unshift(updated);
+      }
+      return next;
+    });
+  }, []);
+
+  const withUpdatingKey = useCallback(async (
+    key: string,
+    action: () => Promise<KitchenTicket>,
+    successMessage: string,
+  ) => {
+    setUpdatingKeys((current) => new Set(current).add(key));
+    try {
+      const updated = await action();
+      replaceTicket(updated);
+      setError("");
+      if (soundEnabled) playKitchenChime();
+      showToast(successMessage, "success");
+      return true;
+    } catch (actionError) {
+      const message = getTicketErrorMessage(actionError);
+      showToast(message, "warning");
+      if (message.toLowerCase().includes("changed")) void refresh();
+      return false;
+    } finally {
+      setUpdatingKeys((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+    }
+  }, [refresh, replaceTicket, showToast, soundEnabled]);
+
+  const advanceItem = useCallback(async (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => {
+    const item = ticket.items.find((candidate) => candidate.id === itemId);
+    if (!item || !item.id) return;
+    const key = ticket.id + ":" + itemId;
+    return withUpdatingKey(
+      key,
+      () => kitchenService.updateKitchenItemStatus(ticket.id, itemId, target),
+      item.name + " moved to " + target.toLowerCase(),
+    );
+  }, [withUpdatingKey]);
+
+  const advanceTicket = useCallback(async (ticket: KitchenTicket, from: KitchenStatus, target: KitchenStatus) => {
+    const eligible = ticket.items.filter((item) => item.kitchenStatus === from && Boolean(item.id));
+    if (!eligible.length) return;
+    const key = ticket.id + ":bulk";
+    setUpdatingKeys((current) => new Set(current).add(key));
+    try {
+      // For a homogeneous ticket use the backend's ticket-level transition. Mixed tickets
+      // advance only the items shown in this lane, so sibling lane items keep their status.
+      const liveItems = ticket.items.filter((item) => item.kitchenStatus !== "SERVED" && item.kitchenStatus !== "CANCELLED");
+      let updated = ticket;
+      if (liveItems.length === eligible.length) {
+        updated = await kitchenService.updateKitchenTicketStatus(ticket.id, target);
+      } else {
+        for (const item of eligible) {
+          if (!item.id) continue;
+          updated = await kitchenService.updateKitchenItemStatus(ticket.id, item.id, target);
+          replaceTicket(updated);
+        }
+      }
+      replaceTicket(updated);
+      if (soundEnabled) playKitchenChime();
+      showToast("All " + from.toLowerCase() + " items moved to " + target.toLowerCase(), "success");
+      return true;
+    } catch (actionError) {
+      showToast(getTicketErrorMessage(actionError), "warning");
+      void refresh();
+      return false;
+    } finally {
+      setUpdatingKeys((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+    }
+  }, [refresh, replaceTicket, showToast, soundEnabled]);
+
+  const activeCount = tickets.filter((ticket) =>
+    ticket.items.some((item) =>
+      item.kitchenStatus === "QUEUED" ||
+      item.kitchenStatus === "PREPARING" ||
+      item.kitchenStatus === "READY",
+    ),
+  ).length;
+
+  return {
+    tickets,
+    isLoading,
+    error,
+    isRealtimeConnected,
+    activeCount,
+    now,
+    updatingKeys,
+    refresh: () => void refresh(undefined, true),
+    advanceItem,
+    advanceTicket,
+  };
+}
+

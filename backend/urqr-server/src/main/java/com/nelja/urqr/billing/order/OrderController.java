@@ -25,9 +25,11 @@ public class OrderController {
      String role=tenant.role(jwt);
      if(x.tableCode()!=null&&!tableOrdering.enabled())tableOrdering.requireEnabled();
      if(x.tableCode()!=null&&x.chairCode()!=null)throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"Use chairCode or tableCode, not both");
-     if(x.tableCode()==null&&x.chairCode()==null&&isDineIn(x.orderType()))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"Dine-in orders require chairCode; table-level ordering is unavailable");
+     String orderType=x.orderType();
+     if(x.tableCode()==null&&x.chairCode()==null&&!isWaiter(role)&&isDineIn(orderType))orderType="TAKEAWAY";
+     if(x.tableCode()==null&&x.chairCode()==null&&isDineIn(orderType))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"Dine-in orders require an assigned chair");
      List<PosOrderService.PaymentInput> payments=x.payments()==null?List.of():x.payments().stream().map(p->new PosOrderService.PaymentInput(p.method(),p.amount(),p.reference())).toList();
-     return service.create(tenant.hotelId(jwt),tenant.userId(jwt),x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),payments,x.tableCode(),x.orderType(),x.chairCode(),role);
+     return service.create(tenant.hotelId(jwt),tenant.userId(jwt),x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),payments,x.tableCode(),orderType,x.chairCode(),role);
  }
  @GetMapping public Page<PosOrderService.OrderView> list(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false)OrderStatus status,@RequestParam(required=false)java.time.Instant from,@RequestParam(required=false)java.time.Instant to,@PageableDefault(size=20,sort="createdAt",direction=Sort.Direction.DESC) Pageable p){if(from!=null&&to!=null&&!from.isBefore(to))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"from must be before to");Pageable pageable=PageRequest.of(p.getPageNumber(),Math.max(1,Math.min(p.getPageSize(),100)),p.getSort());String role=tenant.role(jwt);return isWaiter(role)?service.listForWaiter(tenant.hotelId(jwt),tenant.userId(jwt),status,from,to,pageable):service.list(tenant.hotelId(jwt),status,from,to,pageable);}
  @GetMapping("/{id}") public PosOrderService.OrderView get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);service.assertOrderAccess(hotel,tenant.userId(jwt),tenant.role(jwt),id);return service.get(hotel,id);}
