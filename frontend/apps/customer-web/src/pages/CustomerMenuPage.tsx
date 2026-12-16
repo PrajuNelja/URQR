@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import type { PublicMenuItem } from "@urqr/types";
@@ -18,6 +18,7 @@ import { StitchStickyCartFooter } from "../components/stitch/StitchStickyCartFoo
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
+import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
 import { useSessionStore } from "../stores/sessionStore";
 
@@ -33,7 +34,26 @@ export function CustomerMenuPage({
   const isOnline = useOnlineStatus();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategoryId, setActiveCategoryId] = useState<string>("all");
-  const [vegOnly, setVegOnly] = useState(false);
+  const [foodFilter, setFoodFilter] = useState<"all" | "veg" | "non-veg">("all");
+  const [isFoodFilterOpen, setIsFoodFilterOpen] = useState(false);
+  const foodFilterRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: PointerEvent) => {
+      if (
+        foodFilterRef.current &&
+        !foodFilterRef.current.contains(event.target as Node)
+      ) {
+        setIsFoodFilterOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsideClick);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+    };
+  }, []);
   const [selectedItem, setSelectedItem] = useState<PublicMenuItem | null>(null);
 
   const items = useCartStore((state) => state.items);
@@ -47,6 +67,23 @@ export function CustomerMenuPage({
   const clearCart = useCartStore((state) => state.clearCart);
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
+
+  const { activeOrders } = useActiveTableOrders(hotelCode, tableCode);
+
+  const previousOrderQuantities = useMemo(() => {
+    const quantities = new Map<string, number>();
+
+    for (const { order } of activeOrders) {
+      for (const orderItem of order.items) {
+        quantities.set(
+          orderItem.menuItemId,
+          (quantities.get(orderItem.menuItemId) ?? 0) + orderItem.quantity,
+        );
+      }
+    }
+
+    return quantities;
+  }, [activeOrders]);
 
   const {
     data: menu,
@@ -80,7 +117,10 @@ export function CustomerMenuPage({
       if (activeCategoryId !== "all" && item.categoryId !== activeCategoryId) {
         return false;
       }
-      if (vegOnly && !item.veg) {
+      if (foodFilter === "veg" && !item.veg) {
+        return false;
+      }
+      if (foodFilter === "non-veg" && item.veg) {
         return false;
       }
       if (needle) {
@@ -91,7 +131,7 @@ export function CustomerMenuPage({
       }
       return true;
     });
-  }, [menu, activeCategoryId, vegOnly, searchQuery]);
+  }, [menu, activeCategoryId, foodFilter, searchQuery]);
 
   const isExpiredOrInvalidQr =
     isError &&
@@ -301,38 +341,131 @@ export function CustomerMenuPage({
                       ) : null}
                     </div>
 
-                    <button
-                      type="button"
-                      aria-pressed={vegOnly}
-                      onClick={() => setVegOnly((prev) => !prev)}
-                      className={`urqr-focus inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                        vegOnly
-                          ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
-                          : "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-alt)]"
-                      }`}
-                    >
-                      <svg
-                        width="12"
-                        height="12"
-                        viewBox="0 0 12 12"
-                        fill="none"
-                        aria-hidden="true"
-                        className="shrink-0"
-                      >
-                        <rect
-                          x="1"
-                          y="1"
-                          width="10"
-                          height="10"
-                          rx="2"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          className="text-[var(--urqr-veg)]"
-                        />
-                        <circle cx="6" cy="6" r="2.75" fill="currentColor" className="text-[var(--urqr-veg)]" />
-                      </svg>
-                      <span>Veg</span>
-                    </button>
+                    <div ref={foodFilterRef} className="relative shrink-0">
+  <button
+    type="button"
+    aria-label="Food filter"
+    aria-haspopup="menu"
+    aria-expanded={isFoodFilterOpen}
+    aria-controls="customer-food-filter-menu"
+    onClick={() => setIsFoodFilterOpen((open) => !open)}
+    className={`urqr-focus inline-flex ${foodFilter === "all" ? "h-[38px] w-[38px]" : "h-[34px] w-[34px]"} shrink-0 items-center justify-center rounded-xl border transition-colors ${
+      foodFilter === "veg"
+        ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
+        : foodFilter === "non-veg"
+          ? "border-[var(--urqr-nonveg)] bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
+          : "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-alt)]"
+    }`}
+  >
+    {foodFilter === "all" ? (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <path d="M4 6H20 M7 12H17 M10 18H14" />
+      </svg>
+    ) : (
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+      >
+        <rect
+          x="3"
+          y="3"
+          width="18"
+          height="18"
+          rx="4"
+          stroke="currentColor"
+          strokeWidth="2"
+        />
+        <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+      </svg>
+    )}
+  </button>
+
+  {isFoodFilterOpen ? (
+    <div
+      id="customer-food-filter-menu"
+      role="menu"
+      aria-label="Filter dishes"
+      className="absolute right-0 top-full z-50 mt-2 w-[144px] rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-0.5 shadow-xl"
+    >
+      {([
+        { value: "all", label: "All" },
+        { value: "veg", label: "Veg" },
+        { value: "non-veg", label: "Non-Veg" },
+      ] as const).map((option) => {
+        const selected = foodFilter === option.value;
+
+        const indicatorColor =
+          option.value === "veg"
+            ? "border-[var(--urqr-veg)] text-[var(--urqr-veg)]"
+            : option.value === "non-veg"
+              ? "border-[var(--urqr-nonveg)] text-[var(--urqr-nonveg)]"
+              : "border-[var(--urqr-primary)] text-[var(--urqr-primary)]";
+
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="menuitemradio"
+            aria-checked={selected}
+            onClick={() => {
+              setFoodFilter(option.value);
+              setIsFoodFilterOpen(false);
+            }}
+            className={`flex min-h-8 w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-xs transition-colors ${
+              selected
+                ? "bg-[var(--urqr-surface-alt)] font-semibold text-[var(--urqr-text)]"
+                : "text-[var(--urqr-text-secondary)] hover:bg-[var(--urqr-surface-alt)]"
+            }`}
+          >
+            <span
+              className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border ${indicatorColor}`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  option.value === "all"
+                    ? "bg-[var(--urqr-primary)]"
+                    : option.value === "veg"
+                      ? "bg-[var(--urqr-veg)]"
+                      : "bg-[var(--urqr-nonveg)]"
+                }`}
+              />
+            </span>
+
+            <span className="flex-1">{option.label}</span>
+
+            {selected ? (
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 12l5 5L20 7" />
+              </svg>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  ) : null}
+</div>
                   </form>
                 </div>
 
@@ -374,7 +507,7 @@ export function CustomerMenuPage({
                   onAction={() => {
                     setSearchQuery("");
                     setActiveCategoryId("all");
-                    setVegOnly(false);
+                    setFoodFilter("all");
                   }}
                 />
               ) : (
@@ -387,6 +520,7 @@ export function CustomerMenuPage({
                       key={item.id}
                       item={item}
                       qtyInCart={getCartQuantityForMenuItem(item.id)}
+                      previousOrderQuantity={previousOrderQuantities.get(item.id) ?? 0}
                       onOpenDetail={setSelectedItem}
                       onDecrement={(id) => decrementItem(id)}
                     />

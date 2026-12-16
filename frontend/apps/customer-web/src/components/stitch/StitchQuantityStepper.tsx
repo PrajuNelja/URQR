@@ -4,6 +4,7 @@ export interface StitchQuantityStepperProps {
   itemName: string;
   quantity: number;
   onDecrement: () => void;
+  decrementDisabled?: boolean;
   onIncrement: () => void;
   qtyTestId?: string;
   variant?: "menu-pill" | "cart-box";
@@ -17,6 +18,7 @@ export function StitchQuantityStepper({
   itemName,
   quantity,
   onDecrement,
+  decrementDisabled = false,
   onIncrement,
   qtyTestId,
   variant = "cart-box",
@@ -32,6 +34,7 @@ export function StitchQuantityStepper({
           type="button"
           aria-label={`Decrease ${itemName}`}
           onClick={onDecrement}
+          disabled={decrementDisabled}
           className="urqr-focus inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
         >
           <Minus className="h-2.5 w-2.5" aria-hidden="true" />

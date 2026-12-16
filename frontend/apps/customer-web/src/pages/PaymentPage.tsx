@@ -30,6 +30,8 @@ import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
   createIdempotencyKey,
   createPublicPaymentIntent,
+  createGroupedPublicPaymentIntent,
+  type GroupPaymentIntentResponse,
   fetchPublicOrder,
   isCustomerApiError,
   type PublicOrderTrackingExtended,
@@ -76,6 +78,9 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   } | null>(null);
   const paymentIntent =
     paymentIntentState?.orderId === orderId ? paymentIntentState.intent : null;
+  const [groupPaymentIntent, setGroupPaymentIntent] =
+    useState<GroupPaymentIntentResponse | null>(null);
+  const groupIdempotencyKeyRef = useRef<string | null>(null);
   const idempotencyKeysRef = useRef<
     Partial<Record<PublicPaymentIntentMethod, string>>
   >({});
@@ -198,6 +203,29 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     },
   });
 
+  const groupedIntentMutation = useMutation({
+    mutationFn: async (selectedMethod: "CASH" | "UPI" | "CARD") => {
+      const key = groupIdempotencyKeyRef.current ?? createIdempotencyKey();
+      groupIdempotencyKeyRef.current = key;
+
+      return createGroupedPublicPaymentIntent(
+        selectedPaymentOrders.map((entry) => ({
+          orderId: entry.order.orderId,
+          trackingToken: entry.trackingToken,
+        })),
+        selectedMethod,
+        key,
+      );
+    },
+    onSuccess: (intent) => {
+      setGroupPaymentIntent(intent);
+      setPaymentSelection(intent.method);
+    },
+    onError: () => {
+      groupIdempotencyKeyRef.current = null;
+    },
+  });
+
   useEffect(() => {
     if (isOrderSettledPaid(order)) {
       const serverMode = order?.paymentMethod ?? order?.paymentMode;
@@ -223,12 +251,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
 
   const displayTable =
     order?.tableLabel || (tableCode ? `Table ${tableCode}` : "Table");
-  const cgstPaise = order
-    ? (order.cgstPaise ?? Math.round(order.taxPaise / 2))
-    : 0;
-  const sgstPaise = order
-    ? (order.sgstPaise ?? order.taxPaise - cgstPaise)
-    : 0;
 
   const intentStatus = paymentIntent?.status?.toUpperCase() ?? "";
   const isIntentTerminalFailure =
@@ -242,14 +264,15 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     paymentIntent?.method === method &&
     !isIntentTerminalFailure;
 
-  const isPaymentBusy = intentMutation.isPending;
+  const isPaymentBusy =
+    intentMutation.isPending || groupedIntentMutation.isPending;
   const checkoutLinkHref =
     paymentIntent?.upiUri ??
     paymentIntent?.upiUrl ??
     paymentIntent?.paymentUrl ??
     null;
 
-  const ctaLabel = intentMutation.isPending
+  const ctaLabel = isPaymentBusy
     ? "Starting Payment..."
     : method === "CASH"
       ? "Pay at Counter (Cash)"
@@ -287,6 +310,9 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     }
     setMethod(nextMethod);
     intentMutation.reset();
+    groupedIntentMutation.reset();
+    setGroupPaymentIntent(null);
+    groupIdempotencyKeyRef.current = null;
     if (
       nextMethod === "CASH" ||
       (paymentIntent && paymentIntent.method !== nextMethod)
@@ -296,9 +322,15 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   };
 
   const handleConfirm = () => {
-    if (isPaymentBusy) return;
-    if (selectedPaymentOrders.length !== 1) return;
+    if (isPaymentBusy || selectedPaymentOrders.length === 0) return;
+
+    if (selectedPaymentOrders.length > 1) {
+      groupedIntentMutation.mutate(method);
+      return;
+    }
+
     const selected = selectedPaymentOrders[0];
+
     if (selected.order.orderId !== orderId) {
       void navigate({
         to: "/order/$orderId/payment",
@@ -307,6 +339,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       });
       return;
     }
+
     if (method === "CASH") {
       setPaymentSelection("CASH");
       void navigate({
@@ -316,10 +349,12 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       });
       return;
     }
+
     if (isIntentOpenForMethod) {
       void refetch();
       return;
     }
+
     intentMutation.mutate(method);
   };
 
@@ -353,7 +388,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
             data-testid="confirm-payment-btn"
             disabled={
               isPaymentBusy ||
-              selectedPaymentOrders.length !== 1 ||
+              selectedPaymentOrders.length === 0 ||
+              selectedPaymentOrders.length > 20 ||
               selectedCurrentOrderCancelled
             }
             onClick={handleConfirm}
@@ -369,13 +405,9 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
             <span>
               {selectedPaymentOrders.length === 0
                 ? "Select an order"
-                : selectedPaymentOrders.length > 1
-                  ? `Selected total ${formatINR(selectedTotalPaise)}`
-                  : selectedPaymentOrders[0].order.orderId !== orderId
-                    ? `Open order #${selectedPaymentOrders[0].order.orderNumber} (${formatINR(selectedTotalPaise)})`
-                    : selectedCurrentOrderCancelled
-                      ? "Order Cancelled"
-                      : `${ctaLabel} · ${formatINR(selectedTotalPaise)}`}
+                : selectedCurrentOrderCancelled
+                  ? "Order Cancelled"
+                  : ctaLabel}
             </span>
             {!intentMutation.isPending && !selectedCurrentOrderCancelled ? (
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -433,13 +465,31 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           ) : null}
 
           <BillTaxBreakdownCard
-            subtotalPaise={order.subtotalPaise}
-            cgstPaise={cgstPaise}
-            sgstPaise={sgstPaise}
-            taxPaise={order.taxPaise}
-            totalPaise={order.totalPaise}
-            items={order.items}
-            orderNumber={order.orderNumber}
+            subtotalPaise={selectedPaymentOrders.reduce(
+              (sum, entry) => sum + entry.order.subtotalPaise,
+              0,
+            )}
+            cgstPaise={selectedPaymentOrders.reduce(
+              (sum, entry) =>
+                sum + (entry.order.cgstPaise ?? Math.round(entry.order.taxPaise / 2)),
+              0,
+            )}
+            sgstPaise={selectedPaymentOrders.reduce(
+              (sum, entry) => {
+                const cgst = entry.order.cgstPaise ?? Math.round(entry.order.taxPaise / 2);
+                return sum + (entry.order.sgstPaise ?? entry.order.taxPaise - cgst);
+              },
+              0,
+            )}
+            taxPaise={selectedPaymentOrders.reduce(
+              (sum, entry) => sum + entry.order.taxPaise,
+              0,
+            )}
+            totalPaise={selectedTotalPaise}
+            items={selectedPaymentOrders.flatMap((entry) => entry.order.items)}
+            orderNumber={selectedPaymentOrders
+              .map((entry) => entry.order.orderNumber)
+              .join(", ")}
             expanded={breakdownOpen}
             onToggle={() => setBreakdownOpen((prev) => !prev)}
           />
@@ -510,7 +560,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                         </span>
                         <span className="truncate font-semibold text-[var(--urqr-text)]">
                           Order #{entry.order.orderNumber}
-                          {entry.order.orderId === orderId ? " (this order)" : ""}
                         </span>
                       </span>
                       <span className="shrink-0 font-[var(--urqr-font-mono)] font-semibold tabular-nums text-[var(--urqr-text)]">
@@ -532,15 +581,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   {formatINR(selectedTotalPaise)}
                 </span>
               </div>
-              {selectedPaymentOrders.length > 1 ? (
-                <p
-                  role="status"
-                  data-testid="combined-payment-unavailable"
-                  className="rounded-lg bg-[var(--urqr-surface)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--urqr-text-muted)]"
-                >
-                  Combined payment for multiple orders needs a server payment endpoint. Select one order to continue checkout.
-                </p>
-              ) : null}
             </section>
           ) : null}
 
@@ -651,6 +691,41 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                 </button>
               </div>
             ) : null}
+              {groupPaymentIntent ? (
+                <div
+                  data-testid="group-payment-intent-panel"
+                  className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)]/50 p-3.5 text-xs text-[var(--urqr-text)]"
+                >
+                  <strong>
+                    {groupPaymentIntent.method === "CASH"
+                      ? "Cash payment awaiting staff confirmation"
+                      : groupPaymentIntent.method === "UPI"
+                        ? "Complete grouped UPI payment"
+                        : "Complete grouped Card payment"}
+                  </strong>
+                  <span>
+                    {groupPaymentIntent.orderIds.length} orders �{" "}
+                    {formatINR(groupPaymentIntent.amountPaise)}
+                  </span>
+                  {groupPaymentIntent.upiUrl || groupPaymentIntent.paymentUrl ? (
+                    <a
+                      href={groupPaymentIntent.upiUrl || groupPaymentIntent.paymentUrl || undefined}
+                      target={
+                        (groupPaymentIntent.upiUrl || groupPaymentIntent.paymentUrl || "").startsWith("http")
+                          ? "_blank"
+                          : undefined
+                      }
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[40px] items-center justify-center rounded-full bg-[var(--urqr-primary)] px-4 py-2 font-semibold text-[var(--urqr-on-primary)]"
+                    >
+                      {groupPaymentIntent.method === "UPI"
+                        ? "Open UPI App"
+                        : "Open Payment Checkout"}
+                    </a>
+                  ) : null}
+                  <span>Payment status: {groupPaymentIntent.status}</span>
+                </div>
+              ) : null}
           </section>
         </>
       ) : null}

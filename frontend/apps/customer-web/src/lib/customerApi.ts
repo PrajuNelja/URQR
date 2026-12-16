@@ -1,4 +1,4 @@
-import axios from "axios";
+﻿import axios from "axios";
 import { z } from "zod";
 import {
   CreatePublicOrderRequestSchema,
@@ -54,6 +54,23 @@ export const PublicPaymentIntentResponseSchema = z.object({
 });
 export type PublicPaymentIntentResponse = z.infer<
   typeof PublicPaymentIntentResponseSchema
+>;
+
+export const GroupPaymentIntentResponseSchema = z.object({
+  intentId: z.string().min(1),
+  orderIds: z.array(z.string()),
+  amountPaise: z.number().int().nonnegative(),
+  currency: z.string().min(1).default("INR"),
+  method: z.enum(["CASH", "UPI", "CARD"]),
+  status: z.string().min(1),
+  paymentUrl: z.string().nullable().optional(),
+  upiUrl: z.string().nullable().optional(),
+  providerTransactionId: z.string().nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
+});
+
+export type GroupPaymentIntentResponse = z.infer<
+  typeof GroupPaymentIntentResponseSchema
 >;
 
 export const SubmitOrderFeedbackRequestSchema = z
@@ -1029,6 +1046,46 @@ export async function createPublicPaymentIntent(
       },
     );
     return PublicPaymentIntentResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+/**
+ * `POST /api/v1/public/orders/group-payment-intent`
+ */
+export async function createGroupedPublicPaymentIntent(
+  orders: Array<{ orderId: string; trackingToken: string }>,
+  method: "CASH" | "UPI" | "CARD",
+  idempotencyKey = createIdempotencyKey(),
+): Promise<GroupPaymentIntentResponse> {
+  try {
+    if (orders.length < 2 || orders.length > 20 ||
+        orders.some((order) => !order.orderId.trim() || !order.trackingToken.trim())) {
+      throw new CustomerApiError({
+        code: "BAD_REQUEST",
+        status: 400,
+        message: "Select 2 to 20 valid orders with tracking tokens.",
+      });
+    }
+
+    const response = await publicApiClient.post<unknown>(
+      "/public/orders/group-payment-intent",
+      {
+        orders: orders.map((order) => ({
+          orderId: order.orderId.trim(),
+          token: order.trackingToken.trim(),
+        })),
+        method,
+      },
+      {
+        headers: {
+          "Idempotency-Key": idempotencyKey,
+        },
+      },
+    );
+
+    return GroupPaymentIntentResponseSchema.parse(response.data);
   } catch (error) {
     throw mapCustomerApiError(error);
   }

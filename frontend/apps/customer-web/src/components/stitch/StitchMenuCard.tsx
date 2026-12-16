@@ -7,6 +7,7 @@ import { StitchQuantityStepper } from "./StitchQuantityStepper";
 export interface StitchMenuCardProps {
   item: PublicMenuItem;
   qtyInCart: number;
+  previousOrderQuantity?: number;
   onOpenDetail: (item: PublicMenuItem) => void;
   onDecrement: (menuItemId: string) => void;
 }
@@ -18,9 +19,12 @@ export interface StitchMenuCardProps {
 export function StitchMenuCard({
   item,
   qtyInCart,
+  previousOrderQuantity = 0,
   onOpenDetail,
   onDecrement,
 }: StitchMenuCardProps) {
+  const displayedQuantity = previousOrderQuantity + qtyInCart;
+
   return (
     <li
       data-testid={`menu-item-${item.id}`}
@@ -83,13 +87,16 @@ export function StitchMenuCard({
             <Ban className="h-3 w-3" aria-hidden="true" />
             <span>Sold Out</span>
           </button>
-        ) : qtyInCart > 0 ? (
+        ) : displayedQuantity > 0 ? (
           <StitchQuantityStepper
             variant="menu-pill"
             itemName={item.name}
-            quantity={qtyInCart}
+            quantity={displayedQuantity}
             qtyTestId={`menu-qty-${item.id}`}
-            onDecrement={() => onDecrement(item.id)}
+            decrementDisabled={qtyInCart <= 0}
+            onDecrement={() => {
+              if (qtyInCart > 0) onDecrement(item.id);
+            }}
             onIncrement={() => onOpenDetail(item)}
           />
         ) : (
