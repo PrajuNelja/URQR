@@ -82,7 +82,8 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     });
 
     // Veg filter hides non-veg Malabar Chicken Biryani
-    fireEvent.click(screen.getByRole("button", { name: /^Veg$/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Food filter" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Veg" }));
     expect(
       screen.queryByText("Malabar Chicken Biryani"),
     ).not.toBeInTheDocument();
@@ -119,7 +120,7 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     );
     expect(screen.getByTestId("item-detail-sheet")).toBeVisible();
     fireEvent.click(screen.getByLabelText("Extra Ghee"));
-    fireEvent.click(screen.getByRole("button", { name: /Add ·/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add\s*₹/i }));
 
     await waitFor(() => {
       expect(useCartStore.getState().items).toHaveLength(1);
@@ -141,7 +142,7 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     fireEvent.click(screen.getByRole("button", { name: "Increase sheet quantity" }));
     expect(screen.getByTestId("sheet-quantity-value")).toHaveTextContent("2");
 
-    fireEvent.click(screen.getByRole("button", { name: /Add ·/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add\s*₹/i }));
 
     await waitFor(() => {
       expect(useCartStore.getState().items).toHaveLength(2);

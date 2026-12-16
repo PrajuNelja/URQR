@@ -210,8 +210,7 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(firstOrderButton).toHaveAttribute("aria-pressed", "true");
     expect(secondOrderButton).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("selected-payment-total")).toHaveTextContent("210.00");
-    expect(screen.getByTestId("combined-payment-unavailable")).toBeInTheDocument();
-    expect(screen.getByTestId("confirm-payment-btn")).toBeDisabled();
+    expect(screen.getByTestId("confirm-payment-btn")).toBeEnabled();
 
     fireEvent.click(firstOrderButton);
     expect(screen.getByTestId("selected-payment-total")).toHaveTextContent("63.00");
