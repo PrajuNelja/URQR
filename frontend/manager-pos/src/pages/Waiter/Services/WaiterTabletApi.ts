@@ -163,13 +163,13 @@ function buildFallbackLiveChairs(
         updatedAt: activeOrder?.updatedAt ?? chair.updatedAt ?? null,
         items: activeOrder
           ? activeOrder.items.map((line) => ({
-              id: line.id,
-              menuItemId: line.menuItemId ?? null,
-              name: line.name,
-              quantity: line.quantity,
-              price: line.price,
-              lineTotal: line.lineTotal,
-            }))
+            id: line.id,
+            menuItemId: line.menuItemId ?? null,
+            name: line.name,
+            quantity: line.quantity,
+            price: line.price,
+            lineTotal: line.lineTotal,
+          }))
           : [],
       };
     });
@@ -358,7 +358,7 @@ export async function fetchOpenTableOrders(
     (order) =>
       order.status === "OPEN" &&
       (order.chairCode ?? order.tableCode)?.trim().toLocaleLowerCase() ===
-        cleanTableCode.toLocaleLowerCase(),
+      cleanTableCode.toLocaleLowerCase(),
   );
 }
 
