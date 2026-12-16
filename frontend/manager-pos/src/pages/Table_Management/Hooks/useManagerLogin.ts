@@ -218,7 +218,14 @@ export const useManagerLogin = () => {
         const serverMessage = responseData?.message ? String(responseData.message) : "";
         const serverCode = responseData?.code ? String(responseData.code) : "";
 
-        if (status === 423 || serverCode === "ACCOUNT_LOCKED" || /lock/i.test(serverMessage)) {
+        if (serverCode === "HOTEL_SUBSCRIPTION_INACTIVE") {
+          errorMessage = serverMessage || "Your subscription has expired, so access is paused. Please renew to continue. For details, contact NelejaTech To Renew.";
+          form.setValue("password", "", {
+            shouldValidate: false,
+            shouldDirty: false,
+            shouldTouch: false,
+          });
+        } else if (status === 423 || serverCode === "ACCOUNT_LOCKED" || /lock/i.test(serverMessage)) {
           errorMessage = "Account is locked. Please contact your system administrator.";
           form.setValue("password", "", {
             shouldValidate: false,
