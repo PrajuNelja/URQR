@@ -186,6 +186,10 @@ public class PosOrderService {
         String normalizedOrderType = normalizeOrderType(orderType);
         String tableId = resolveTableId(hotelId, normalizedTableCode);
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        if (order.getChairId() != null && normalizedTableCode != null) {
+            throw bad("Chair orders are independent of dining tables");
+        }
+        assertNoActiveGroupedPayment(hotelId, id, false);
         editable(order);
         if (payments.sumAmount(hotelId, id).signum() > 0) {
             throw conflict("An order with payments cannot be edited");
@@ -248,12 +252,19 @@ public class PosOrderService {
     private OrderView cancelInternal(String hotelId, String userId, String id, String reason,
             boolean refundConfirmed, boolean waiterCancellation) {
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        assertNoActiveGroupedPayment(hotelId, id, true);
         String kitchenStatus = jdbc.queryForObject(
                 "SELECT kitchen_status FROM pos_order WHERE id = ? AND hotel_id = ? FOR UPDATE",
                 String.class, id, hotelId);
+        List<OrderItem> lockedItems = lines.findAllForUpdate(hotelId, id);
         OrderStatus previousStatus = order.getStatus();
         if (waiterCancellation && order.getStatus() != OrderStatus.OPEN) {
             throw conflict("Waiters may only cancel open, unpaid orders");
+        }
+        if (waiterCancellation && (lockedItems.isEmpty() || lockedItems.stream()
+                .filter(item -> !"CANCELLED".equals(item.getKitchenStatus()))
+                .anyMatch(item -> !"QUEUED".equals(item.getKitchenStatus())))) {
+            throw conflict("Waiters can cancel an order only while every active item is QUEUED");
         }
         if (!waiterCancellation && order.getStatus() != OrderStatus.OPEN
                 && order.getStatus() != OrderStatus.COMPLETED) {
@@ -353,8 +364,17 @@ public class PosOrderService {
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView cancelItem(String hotelId, String userId, String orderId, String itemId, String reason) {
+        return cancelItem(hotelId, userId, null, orderId, itemId, reason);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public OrderView cancelItem(String hotelId, String userId, String callerRole, String orderId,
+            String itemId, String reason) {
         Order order = orders.findForUpdate(orderId, hotelId)
                 .orElseThrow(() -> missing("Order not found"));
+        boolean waiterCancellation = callerRole != null
+                && ("WAITER".equalsIgnoreCase(callerRole) || "ROLE_WAITER".equalsIgnoreCase(callerRole));
         if (order.getStatus() != OrderStatus.OPEN || order.getPaymentStatus() != PaymentStatus.UNPAID
                 || payments.sumAmount(hotelId, orderId).signum() != 0) {
             throw conflict("Order items can only be cancelled on open, unpaid orders");
@@ -368,6 +388,9 @@ public class PosOrderService {
         }
         if ("SERVED".equals(item.getKitchenStatus())) {
             throw conflict("A served order item cannot be cancelled");
+        }
+        if (waiterCancellation && !"QUEUED".equals(item.getKitchenStatus())) {
+            throw conflict("Waiters can cancel an item only while it is QUEUED");
         }
         String previousItemStatus = item.getKitchenStatus();
         Boolean servedAddonExists = jdbc.queryForObject("""
@@ -518,7 +541,7 @@ public class PosOrderService {
 
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
-    public PaymentView recordPayment(String hotelId, String userId, String orderId,
+    public PaymentView recordPayment(String hotelId, String userId, String callerRole, String orderId,
             PaymentMethod method, BigDecimal amount, String reference) {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
@@ -558,6 +581,82 @@ public class PosOrderService {
                 method + " " + amount.toPlainString());
         outbox.enqueue(hotelId, "PAYMENT_RECORDED", "Order", orderId,
                 Map.of("orderId", orderId, "paymentId", payment.getId(), "amount", amount,
+                        "method", method.name(), "paymentStatus", order.getPaymentStatus().name()));
+        return new PaymentView(payment.getId(), orderId, payment.getMethod(), payment.getAmount(),
+                payment.getReferenceNo(), payment.getCreatedAt(), order.getPaymentStatus(), method == PaymentMethod.CASH);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public PaymentView recordItemsPayment(String hotelId, String userId, String callerRole, String orderId,
+            List<String> itemIds, PaymentMethod method, String reference) {
+        Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
+        if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
+        if (itemIds == null || itemIds.isEmpty()) throw bad("At least one order item is required");
+        String normalizedRef = normalizeAndCheckReference(hotelId, reference);
+
+        List<Map.Entry<OrderItem, BigDecimal>> allocations = new java.util.ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        for (String itemId : itemIds) {
+            OrderItem item = lines.findForUpdate(itemId, hotelId, orderId)
+                    .orElseThrow(() -> missing("Order item not found: " + itemId));
+            if ("CANCELLED".equals(item.getKitchenStatus())) {
+                throw conflict("Cancelled order item cannot be paid: " + itemId);
+            }
+            BigDecimal alreadyAllocated = jdbc.queryForObject("""
+                    SELECT COALESCE(SUM(allocation.amount), 0)
+                      FROM payment_item_allocation allocation
+                      JOIN payment payment_row ON payment_row.hotel_id = allocation.hotel_id
+                           AND payment_row.id = allocation.payment_id
+                     WHERE allocation.hotel_id = ? AND allocation.order_item_id = ?
+                       AND payment_row.refund_status = 'NONE'
+                    """, BigDecimal.class, hotelId, itemId);
+            BigDecimal itemBalance = item.getLineTotal().subtract(
+                    alreadyAllocated == null ? BigDecimal.ZERO.setScale(2) : alreadyAllocated);
+            if (itemBalance.signum() <= 0) {
+                throw conflict("Order item is already paid: " + itemId);
+            }
+            allocations.add(Map.entry(item, itemBalance));
+            total = total.add(itemBalance);
+        }
+        if (total.signum() <= 0) throw bad("No outstanding amount for selected items");
+
+        BigDecimal paid = payments.sumAmount(hotelId, orderId);
+        BigDecimal outstanding = order.getGrandTotal().subtract(paid);
+        if (total.compareTo(outstanding) > 0) {
+            throw bad("Payment exceeds the outstanding order balance of " + outstanding.toPlainString());
+        }
+
+        Payment payment;
+        try {
+            payment = payments.save(new Payment(ids.nextPaymentId(hotelId, method), hotelId, orderId, method, total, normalizedRef));
+            payments.flush();
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw conflict("Payment reference number already recorded");
+        }
+        for (Map.Entry<OrderItem, BigDecimal> entry : allocations) {
+            jdbc.update("""
+                    INSERT INTO payment_item_allocation (hotel_id, payment_id, order_item_id, amount)
+                    VALUES (?, ?, ?, ?)
+                    """, hotelId, payment.getId(), entry.getKey().getId(), entry.getValue());
+        }
+
+        BigDecimal newPaid = paid.add(total);
+        if (newPaid.compareTo(order.getGrandTotal()) >= 0) {
+            order.setPaymentStatus(PaymentStatus.PAID);
+            order.complete();
+            orders.save(order);
+            saveReceipt(hotelId, order);
+            enqueueOrderPaid(hotelId, order);
+        } else {
+            order.setPaymentStatus(PaymentStatus.PARTIAL);
+            orders.save(order);
+        }
+
+        audit.record(hotelId, userId, "PAYMENT_RECORDED", "Payment", payment.getId().toString(), null,
+                method + " " + total.toPlainString());
+        outbox.enqueue(hotelId, "PAYMENT_RECORDED", "Order", orderId,
+                Map.of("orderId", orderId, "paymentId", payment.getId(), "amount", total,
                         "method", method.name(), "paymentStatus", order.getPaymentStatus().name()));
         return new PaymentView(payment.getId(), orderId, payment.getMethod(), payment.getAmount(),
                 payment.getReferenceNo(), payment.getCreatedAt(), order.getPaymentStatus(), method == PaymentMethod.CASH);
@@ -819,6 +918,17 @@ public class PosOrderService {
         return tableIds.getFirst();
     }
 
+    private ChairContext resolveChair(String hotelId, String chairCode) {
+        if (chairCode == null) return null;
+        List<ChairContext> found = jdbc.query("""
+                SELECT c.id, c.chair_code, c.assigned_waiter_id
+                  FROM dining_chair c
+                 WHERE c.hotel_id = ? AND c.chair_code = ? AND c.active = TRUE
+                """, (rs, rowNum) -> new ChairContext(rs.getString("id"), rs.getString("chair_code"),
+                rs.getString("assigned_waiter_id")), hotelId, chairCode);
+        return found.stream().findFirst().orElseThrow(() -> bad("Chair was not found or is inactive"));
+    }
+
     private static String normalizeTableCode(String tableCode) {
         if (tableCode == null) return null;
         String normalized = tableCode.trim();
@@ -909,6 +1019,8 @@ public class PosOrderService {
 
     public record LineInput(String menuItemId, int quantity) { }
     private record KitchenAddonTicket(String id, int roundNumber, Instant createdAt) { }
+    private record ChairContext(String id, String chairCode, String assignedWaiterId) { }
+    private record GroupPaymentReservation(String groupId, String status, Instant expiresAt) { }
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal,
@@ -953,5 +1065,45 @@ public class PosOrderService {
             String referenceNo, Instant createdAt, PaymentStatus paymentStatus, boolean openCashDrawer) { }
     private record CalculatedTotals(BigDecimal subtotal, BigDecimal discount, BigDecimal tax, BigDecimal total) { }
     private record KitchenStatusSnapshot(String status) { }
+    private void assertNoActiveGroupedPayment(String hotelId, String orderId, boolean releaseSingleIntent) {
+        List<GroupPaymentReservation> reservations = jdbc.query("""
+                SELECT o.active_customer_payment_id,
+                       COALESCE(o.active_customer_payment_expires_at, payment_group.expires_at) AS expires_at,
+                       payment_group.status
+                  FROM pos_order o
+                  LEFT JOIN customer_payment_group payment_group
+                    ON payment_group.hotel_id = o.hotel_id
+                   AND payment_group.id = o.active_customer_payment_id
+                 WHERE o.hotel_id = ? AND o.id = ?
+                """, (rs, rowNum) -> {
+            Timestamp expiry = rs.getTimestamp("expires_at");
+            return new GroupPaymentReservation(rs.getString("active_customer_payment_id"),
+                    rs.getString("status"), expiry == null ? null : expiry.toInstant());
+        }, hotelId, orderId);
+        if (reservations.isEmpty()) return;
+        GroupPaymentReservation reservation = reservations.getFirst();
+        if (reservation.groupId() == null) return;
+        String status = reservation.status();
+        boolean groupedPending = "PENDING".equals(status)
+                || "PAYMENT_FAILED".equals(status)
+                || "AWAITING_CASH".equals(status);
+        boolean pending = (status == null && !releaseSingleIntent) || groupedPending;
+        if (pending && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now())) {
+            throw conflict("Order is reserved by an active customer payment intent");
+        }
+        if (groupedPending) {
+            jdbc.update("""
+                    UPDATE customer_payment_group
+                       SET status = 'EXPIRED', updated_at = clock_timestamp()
+                     WHERE hotel_id = ? AND id = ? AND status IN ('PENDING', 'PAYMENT_FAILED', 'AWAITING_CASH')
+                    """, hotelId, reservation.groupId());
+        }
+        jdbc.update("""
+                UPDATE pos_order
+                   SET active_customer_payment_id = NULL, active_customer_payment_expires_at = NULL
+                 WHERE hotel_id = ? AND active_customer_payment_id = ?
+                """, hotelId, reservation.groupId());
+    }
+
     private record PaymentSummary(String paymentMethod, List<String> paymentMethods, boolean openCashDrawer) { }
 }

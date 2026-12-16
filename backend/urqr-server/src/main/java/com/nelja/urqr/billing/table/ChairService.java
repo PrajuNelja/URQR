@@ -8,6 +8,7 @@ import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.common.realtime.WaiterChairSubscriptionProvider;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.MessageDigest;
@@ -20,6 +21,8 @@ import java.util.Locale;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -31,24 +34,24 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final DiningChairRepository chairs;
-    private final DiningTableRepository tables;
     private final HotelRepository hotels;
     private final StaffUserRepository users;
     private final RoleRepository roles;
     private final HotelRlsContext rls;
+    private final JdbcTemplate jdbc;
 
-    public ChairService(DiningChairRepository chairs, DiningTableRepository tables, HotelRepository hotels,
-            StaffUserRepository users, RoleRepository roles, HotelRlsContext rls) {
+    public ChairService(DiningChairRepository chairs, HotelRepository hotels,
+            StaffUserRepository users, RoleRepository roles, HotelRlsContext rls, JdbcTemplate jdbc) {
         this.chairs = chairs;
-        this.tables = tables;
         this.hotels = hotels;
         this.users = users;
         this.roles = roles;
         this.rls = rls;
+        this.jdbc = jdbc;
     }
 
     @Transactional
-    public List<ChairResponse> createBulk(String hotelId, String tableId, BulkCreateRequest request) {
+    public List<ChairResponse> createBulk(String hotelId, BulkCreateRequest request) {
         rls.bindHotel(hotelId);
         if (request == null || request.section() == null || !request.section().trim().matches("[A-Za-z]")) {
             throw bad("Section must be one letter A-Z");
@@ -64,10 +67,6 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         if (hotel.getChairCode() == null) {
             throw conflict("Set the hotel's three-letter chair code before creating chairs");
         }
-        DiningTable table = tables.findByIdAndHotelId(tableId, hotelId)
-                .filter(DiningTable::isActive)
-                .orElseThrow(() -> missing("Active dining table not found"));
-
         List<DiningChair> created = new ArrayList<>();
         java.util.Map<String, String> qrSecrets = new java.util.HashMap<>();
         for (int number = request.firstNumber(); number <= request.lastNumber(); number++) {
@@ -77,12 +76,12 @@ public class ChairService implements WaiterChairSubscriptionProvider {
             }
             String secret = newSecret();
             qrSecrets.put(chairCode, secret);
-            created.add(new DiningChair(UUID.randomUUID().toString(), hotelId, tableId, chairCode,
+            created.add(new DiningChair(UUID.randomUUID().toString(), hotelId, chairCode,
                     section, number, hashSecret(secret)));
         }
         try {
             return chairs.saveAllAndFlush(created).stream()
-                    .map(chair -> response(chair, table, qrUrl(chair, qrSecrets.get(chair.getChairCode())))).toList();
+                    .map(chair -> response(chair, qrUrl(chair, qrSecrets.get(chair.getChairCode())))).toList();
         } catch (DataIntegrityViolationException exception) {
             throw conflict("One or more chair codes already exist");
         }
@@ -92,15 +91,78 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     public List<ChairResponse> list(String hotelId) {
         rls.bindHotel(hotelId);
         return chairs.findAllByHotelIdOrderByChairCodeAsc(hotelId).stream()
-                .map(chair -> response(chair, table(chair, hotelId), null)).toList();
+                .map(chair -> response(chair, null)).toList();
     }
 
     @Transactional(readOnly = true)
     public List<ChairResponse> assignedTo(String hotelId, String waiterId) {
         rls.bindHotel(hotelId);
         return chairs.findAllByHotelIdAndAssignedWaiterIdAndActiveTrueOrderByChairCodeAsc(hotelId, waiterId).stream()
-                .map(chair -> response(chair, table(chair, hotelId), null)).toList();
+                .map(chair -> response(chair, null)).toList();
     }
+
+    @Transactional(readOnly = true)
+    public List<LiveChairStatusDto> live(String hotelId) {
+        return live(hotelId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<LiveChairStatusDto> liveForWaiter(String hotelId, String waiterId) {
+        if (waiterId == null || waiterId.isBlank()) {
+            throw bad("Waiter identity is required to read assigned chairs");
+        }
+        return live(hotelId, waiterId);
+    }
+
+    private List<LiveChairStatusDto> live(String hotelId, String waiterId) {
+        rls.bindHotel(hotelId);
+        return jdbc.query("""
+                SELECT c.id AS chair_id, c.chair_code, c.active,
+                       CASE
+                         WHEN active_order.id IS NULL THEN 'FREE'
+                         WHEN active_order.kitchen_status = 'READY' THEN 'READY'
+                         WHEN active_order.kitchen_status IN ('QUEUED', 'PREPARING') THEN 'COOKING'
+                         WHEN active_order.balance_due > 0 THEN 'BILL_DUE'
+                         ELSE 'FREE'
+                       END AS floor_state,
+                       active_order.id AS active_order_id, active_order.order_number,
+                       active_order.order_source, active_order.kitchen_status,
+                       active_order.payment_status,
+                       COALESCE(active_order.item_count, 0) AS item_count,
+                       active_order.grand_total, active_order.balance_due,
+                       COALESCE(active_order.updated_at, c.updated_at) AS updated_at
+                  FROM dining_chair c
+                  LEFT JOIN LATERAL (
+                       SELECT o.id, o.order_number, o.order_source, o.kitchen_status,
+                              o.payment_status, o.grand_total,
+                              GREATEST(o.grand_total - COALESCE((
+                                  SELECT SUM(p.amount) FROM payment p
+                                   WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id
+                                     AND p.refund_status = 'NONE'
+                              ), 0), 0) AS balance_due,
+                              (SELECT COALESCE(SUM(i.quantity), 0) FROM order_item i
+                                WHERE i.hotel_id = o.hotel_id AND i.order_id = o.id
+                                  AND i.kitchen_status <> 'CANCELLED') AS item_count,
+                              o.updated_at
+                         FROM pos_order o
+                        WHERE o.hotel_id = c.hotel_id AND o.chair_id = c.id
+                          AND o.status <> 'CANCELLED'
+                          AND (o.status = 'OPEN' OR o.payment_status <> 'PAID')
+                        ORDER BY o.created_at DESC, o.id DESC
+                        LIMIT 1
+                  ) active_order ON TRUE
+                 WHERE c.hotel_id = ? AND c.active = TRUE
+                   AND (CAST(? AS VARCHAR) IS NULL OR c.assigned_waiter_id = ?)
+                 ORDER BY c.chair_code
+                """, LIVE_CHAIR_STATUS_MAPPER, hotelId, waiterId, waiterId);
+    }
+
+    private static final RowMapper<LiveChairStatusDto> LIVE_CHAIR_STATUS_MAPPER = (rs, rowNum) ->
+            new LiveChairStatusDto(rs.getString("chair_id"), rs.getString("chair_code"),
+                    rs.getBoolean("active"), rs.getString("floor_state"), rs.getString("active_order_id"),
+                    rs.getString("order_number"), rs.getString("order_source"), rs.getString("kitchen_status"),
+                    rs.getString("payment_status"), rs.getInt("item_count"), rs.getBigDecimal("grand_total"),
+                    rs.getBigDecimal("balance_due"), rs.getTimestamp("updated_at").toInstant());
 
     @Override
     @Transactional(readOnly = true)
@@ -121,7 +183,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         } catch (DataIntegrityViolationException exception) {
             throw conflict("Could not regenerate chair QR token");
         }
-        return response(chair, table(chair, hotelId), qrUrl(chair, secret));
+        return response(chair, qrUrl(chair, secret));
     }
 
     @Transactional
@@ -131,7 +193,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         if (!chair.isActive()) throw conflict("An inactive chair cannot be assigned");
         if (waiterId != null) validateWaiter(hotelId, waiterId);
         chair.assignTo(waiterId);
-        return response(chairs.save(chair), table(chair, hotelId), null);
+        return response(chairs.save(chair), null);
     }
 
     @Transactional
@@ -145,7 +207,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         if (request.waiterId() != null) validateWaiter(hotelId, request.waiterId());
         rows.forEach(chair -> chair.assignTo(request.waiterId()));
         return chairs.saveAllAndFlush(rows).stream()
-                .map(chair -> response(chair, table(chair, hotelId), null)).toList();
+                .map(chair -> response(chair, null)).toList();
     }
 
     @Transactional
@@ -154,7 +216,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         DiningChair chair = chair(hotelId, chairCode);
         chair.setActive(active);
         if (!active) chair.assignTo(null);
-        return response(chairs.save(chair), table(chair, hotelId), null);
+        return response(chairs.save(chair), null);
     }
 
     private void validateWaiter(String hotelId, String waiterId) {
@@ -172,11 +234,6 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         }
         return chairs.findByHotelIdAndChairCode(hotelId, chairCode.trim().toUpperCase(Locale.ROOT))
                 .orElseThrow(() -> missing("Chair not found"));
-    }
-
-    private DiningTable table(DiningChair chair, String hotelId) {
-        return tables.findByIdAndHotelId(chair.getDiningTableId(), hotelId)
-                .orElseThrow(() -> missing("Chair table not found"));
     }
 
     private static List<String> expandRange(String from, String to) {
@@ -201,9 +258,8 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         return new ParsedCode(code.substring(0, numberStart), Integer.parseInt(code.substring(numberStart)));
     }
 
-    private static ChairResponse response(DiningChair chair, DiningTable table, String qrUrl) {
-        return new ChairResponse(chair.getId(), chair.getChairCode(), chair.getDiningTableId(), table.getTableCode(),
-                table.getLabel(), chair.isActive(), chair.getAssignedWaiterId(), qrUrl,
+    private static ChairResponse response(DiningChair chair, String qrUrl) {
+        return new ChairResponse(chair.getId(), chair.getChairCode(), chair.isActive(), chair.getAssignedWaiterId(), qrUrl,
                 chair.getCreatedAt(), chair.getUpdatedAt());
     }
 
@@ -240,8 +296,11 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     }
 
     private record ParsedCode(String prefix, int number) { }
+    public record LiveChairStatusDto(String chairId, String chairCode, boolean active, String floorState,
+            String activeOrderId, String orderNumber, String orderSource, String kitchenStatus,
+            String paymentStatus, int itemCount, BigDecimal grandTotal, BigDecimal balanceDue, Instant updatedAt) { }
     public record BulkCreateRequest(String section, int firstNumber, int lastNumber) { }
     public record RangeAssignmentRequest(String fromChairCode, String toChairCode, String waiterId) { }
-    public record ChairResponse(String id, String chairCode, String tableId, String tableCode, String tableLabel,
-            boolean active, String assignedWaiterId, String qrUrl, Instant createdAt, Instant updatedAt) { }
+    public record ChairResponse(String id, String chairCode, boolean active, String assignedWaiterId,
+            String qrUrl, Instant createdAt, Instant updatedAt) { }
 }

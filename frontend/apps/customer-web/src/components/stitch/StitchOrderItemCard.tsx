@@ -82,6 +82,7 @@ export function StitchOrderItemCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span
+            data-testid={`order-item-status-${item.id ?? item.menuItemId}`}
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium leading-none ${
               kitchenStatus === "CANCELLED"
                 ? "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"

@@ -57,7 +57,8 @@ class TableServiceTest {
                 "QR_CUSTOMER", "READY", "PARTIAL", 3, new BigDecimal("500.00"),
                 new BigDecimal("100.00"), updatedAt);
         when(jdbc.query(contains("LEFT JOIN LATERAL"),
-                org.mockito.ArgumentMatchers.<RowMapper<TableService.LiveTableStatusDto>>any(), eq(HOTEL_ID)))
+                org.mockito.ArgumentMatchers.<RowMapper<TableService.LiveTableStatusDto>>any(),
+                eq(HOTEL_ID)))
                 .thenReturn(List.of(expected));
 
         List<TableService.LiveTableStatusDto> result = service.live(HOTEL_ID);
@@ -65,7 +66,8 @@ class TableServiceTest {
         verify(rls).bindHotel(HOTEL_ID);
         assertEquals(List.of(expected), result);
         verify(jdbc).query(contains("o.status = 'OPEN' OR o.payment_status <> 'PAID'"),
-                org.mockito.ArgumentMatchers.<RowMapper<TableService.LiveTableStatusDto>>any(), eq(HOTEL_ID));
+                org.mockito.ArgumentMatchers.<RowMapper<TableService.LiveTableStatusDto>>any(),
+                eq(HOTEL_ID));
     }
 
     @Test

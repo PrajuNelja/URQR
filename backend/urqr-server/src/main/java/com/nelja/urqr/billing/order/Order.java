@@ -153,10 +153,9 @@ public class Order {
         this.tableCode = tableCode;
     }
 
-    void setDiningChair(String chairId, String chairCode, String tableId, String tableCode) {
+    void setDiningChair(String chairId, String chairCode) {
         this.chairId = chairId;
         this.chairCode = chairCode;
-        setDiningTable(tableId, tableCode);
     }
 
     public void recordCancellation(String userId, String previousStatus) {

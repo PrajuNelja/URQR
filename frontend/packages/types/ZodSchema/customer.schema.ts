@@ -92,6 +92,8 @@ export const PublicOrderTrackedItemSchema = z.object({
   quantity: z.number().int().positive(),
   unitPricePaise: z.number().int().nonnegative(),
   lineTotalPaise: z.number().int().nonnegative(),
+  kitchenStatus: PublicOrderStatusSchema.optional(),
+  kitchenUpdatedAt: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   addons: z.array(z.string()).nullable().optional(),
 });

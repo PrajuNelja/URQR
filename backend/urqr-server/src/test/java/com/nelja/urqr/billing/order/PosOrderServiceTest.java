@@ -472,10 +472,10 @@ class PosOrderServiceTest {
         item.setKitchenProgress("PREPARING", java.time.Instant.now());
 
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        org.mockito.Mockito.doReturn(List.of()).when(jdbc)
+                .query(contains("active_customer_payment_id"), any(RowMapper.class), eq(HOTEL_ID), eq(orderId));
         when(jdbc.queryForObject(contains("SELECT kitchen_status"), eq(String.class), eq(orderId), eq(HOTEL_ID)))
                 .thenReturn("PREPARING");
-        when(jdbc.query(contains("FOR SHARE OF c"), org.mockito.ArgumentMatchers.<RowMapper<String>>any(),
-                eq(HOTEL_ID), eq(orderId))).thenReturn(List.of(USER_ID));
         when(lines.findAllForUpdate(HOTEL_ID, orderId)).thenReturn(List.of(item));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
@@ -497,9 +497,8 @@ class PosOrderServiceTest {
                 new BigDecimal("3.00"), BigDecimal.ZERO, new BigDecimal("126.00"));
         item.setKitchenProgress("PREPARING", java.time.Instant.now());
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
-        when(jdbc.query(contains("FOR SHARE OF c"), org.mockito.ArgumentMatchers.<RowMapper<String>>any(),
-                eq(HOTEL_ID), eq(orderId))).thenReturn(List.of(USER_ID));
         when(lines.findForUpdate(itemId, HOTEL_ID, orderId)).thenReturn(Optional.of(item));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(BigDecimal.ZERO);
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> service.cancelItem(HOTEL_ID, USER_ID, "WAITER", orderId, itemId, "Guest changed their mind"));
@@ -521,8 +520,6 @@ class PosOrderServiceTest {
 
         when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
         when(lines.findForUpdate(paidItemId, HOTEL_ID, orderId)).thenReturn(Optional.of(paidItem));
-        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
-                .thenAnswer(invocation -> List.copyOf(paymentRows));
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> {
             Payment payment = invocation.getArgument(0);
             ReflectionTestUtils.setField(payment, "id", "ITEM-PAYMENT-" + orderId);
@@ -531,8 +528,6 @@ class PosOrderServiceTest {
         });
         when(payments.sumAmount(HOTEL_ID, orderId)).thenAnswer(invocation -> paymentRows.stream()
                 .map(Payment::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
-        when(jdbc.queryForObject(contains("payment_row.order_id = ?"), eq(BigDecimal.class),
-                eq(HOTEL_ID), eq(orderId))).thenReturn(BigDecimal.ZERO, new BigDecimal("50.00"));
         when(jdbc.queryForObject(contains("allocation.order_item_id = ?"), eq(BigDecimal.class),
                 eq(HOTEL_ID), eq(paidItemId))).thenReturn(BigDecimal.ZERO, new BigDecimal("50.00"));
 
@@ -565,7 +560,7 @@ class PosOrderServiceTest {
             return p;
         });
 
-        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, orderId,
+        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, "MANAGER", orderId,
                 PaymentMethod.UPI, new BigDecimal("105.00"), "UPI-REF");
 
         assertNotNull(paymentView);
@@ -593,7 +588,7 @@ class PosOrderServiceTest {
                 .thenReturn(List.of(new Payment("PAY-QR", HOTEL_ID, orderId, PaymentMethod.UPI,
                         new BigDecimal("105.00"), "UPI-REF")));
 
-        service.recordPayment(HOTEL_ID, USER_ID, orderId, PaymentMethod.UPI,
+        service.recordPayment(HOTEL_ID, USER_ID, "MANAGER", orderId, PaymentMethod.UPI,
                 new BigDecimal("105.00"), "UPI-REF");
 
         @SuppressWarnings("unchecked")
@@ -623,7 +618,7 @@ class PosOrderServiceTest {
             return payment;
         });
 
-        service.recordPayment(HOTEL_ID, USER_ID, orderId, method, new BigDecimal("105.00"), "TEST-REF");
+        service.recordPayment(HOTEL_ID, USER_ID, "MANAGER", orderId, method, new BigDecimal("105.00"), "TEST-REF");
 
         ArgumentCaptor<String> auditValue = ArgumentCaptor.forClass(String.class);
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("PAYMENT_RECORDED"), eq("Payment"), any(),
@@ -651,7 +646,7 @@ class PosOrderServiceTest {
         when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
                 .thenReturn(List.of(card));
 
-        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, orderId,
+        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, "MANAGER", orderId,
                 PaymentMethod.CARD, new BigDecimal("100.00"), "CARD-REF");
 
         assertEquals(PaymentMethod.CARD, paymentView.method());
@@ -684,7 +679,7 @@ class PosOrderServiceTest {
             return saved;
         });
 
-        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, orderId,
+        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, "MANAGER", orderId,
                 PaymentMethod.CASH, new BigDecimal("50.00"), "CASH-REF");
 
         assertEquals(true, paymentView.openCashDrawer());
@@ -702,7 +697,7 @@ class PosOrderServiceTest {
         when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(new BigDecimal("100.00"));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.recordPayment(HOTEL_ID, USER_ID, orderId, PaymentMethod.CASH,
+                () -> service.recordPayment(HOTEL_ID, USER_ID, "MANAGER", orderId, PaymentMethod.CASH,
                         new BigDecimal("10.00"), "REF"));
         assertEquals(400, ex.getStatusCode().value());
     }
@@ -744,7 +739,7 @@ class PosOrderServiceTest {
         when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
                 .thenReturn(List.of(upi));
 
-        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, orderId,
+        PosOrderService.PaymentView paymentView = service.recordPayment(HOTEL_ID, USER_ID, "MANAGER", orderId,
                 PaymentMethod.UPI, new BigDecimal("100.00"), "UPI-REF");
 
         assertEquals(PaymentMethod.UPI, paymentView.method());

@@ -162,6 +162,73 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(screen.getByText("Receipt shared")).toBeInTheDocument();
   });
 
+  it("selects multiple unpaid table orders and shows the combined amount", async () => {
+    useSessionStore.getState().setTableSession({
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      hotelName: "Grand Horizon Hotel & Restaurant",
+      tableLabel: "Table 04",
+    });
+    const firstOrder = await createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: firstOrder.orderId,
+      orderNumber: firstOrder.orderNumber,
+      trackingToken: firstOrder.trackingToken,
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      createdAt: firstOrder.createdAt,
+    });
+    const secondOrder = await createPublicOrder("GRANDHORIZON", "T04", {
+      items: [{ menuItemId: "MENUGRA0002", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: secondOrder.orderId,
+      orderNumber: secondOrder.orderNumber,
+      trackingToken: secondOrder.trackingToken,
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      createdAt: secondOrder.createdAt,
+    });
+    const intentSpy = vi.spyOn(customerApi, "createPublicPaymentIntent");
+
+    renderWithQuery([
+      `/order/${secondOrder.orderId}/payment?token=${secondOrder.trackingToken}`,
+    ]);
+
+    const firstOrderButton = await screen.findByTestId(
+      `select-payment-order-${firstOrder.orderId}`,
+    );
+    const secondOrderButton = screen.getByTestId(
+      `select-payment-order-${secondOrder.orderId}`,
+    );
+    expect(secondOrderButton).toHaveAttribute("aria-pressed", "true");
+    expect(firstOrderButton).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(screen.getByTestId("select-all-payment-orders"));
+    expect(firstOrderButton).toHaveAttribute("aria-pressed", "true");
+    expect(secondOrderButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("selected-payment-total")).toHaveTextContent("210.00");
+    expect(screen.getByTestId("combined-payment-unavailable")).toBeInTheDocument();
+    expect(screen.getByTestId("confirm-payment-btn")).toBeDisabled();
+
+    fireEvent.click(firstOrderButton);
+    expect(screen.getByTestId("selected-payment-total")).toHaveTextContent("63.00");
+    expect(screen.getByTestId("confirm-payment-btn")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-intent-panel")).toBeInTheDocument();
+    });
+    expect(intentSpy).toHaveBeenCalledWith(
+      secondOrder.orderId,
+      secondOrder.trackingToken,
+      { method: "UPI" },
+      expect.any(String),
+    );
+  });
+
   it("CASH routes to Pay at Counter without self-confirm bypass until cashier collects", async () => {
     const created = await createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],

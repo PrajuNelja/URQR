@@ -34,17 +34,20 @@ public class KitchenController {
     public List<KitchenOrderTicketDto> list(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(value = "station", required = false) String station,
             @RequestParam(value = "page", required = false) Integer page,
-            @RequestParam(value = "size", required = false) Integer size) {
+            @RequestParam(value = "size", required = false) Integer size,
+            @RequestParam(value = "includeServed", required = false) Boolean includeServed) {
+        boolean servedIncluded = includeServed != null && includeServed;
         String role = currentHotel.role(jwt);
         if ("WAITER".equalsIgnoreCase(role) || "ROLE_WAITER".equalsIgnoreCase(role)) {
-            return kitchen.listForWaiter(currentHotel.hotelId(jwt), currentHotel.userId(jwt), station, page, size);
+            return kitchen.listForWaiter(currentHotel.hotelId(jwt), currentHotel.userId(jwt), station, page, size,
+                    servedIncluded);
         }
         if (page == null && size == null) {
-            return kitchen.list(currentHotel.hotelId(jwt), station);
+            return kitchen.list(currentHotel.hotelId(jwt), station, servedIncluded);
         }
         return kitchen.list(currentHotel.hotelId(jwt), station,
                 page == null ? 0 : page,
-                size == null ? 200 : size);
+                size == null ? 200 : size, servedIncluded);
     }
 
     @PatchMapping("/{ticketId}/status")

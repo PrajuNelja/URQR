@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   ExternalLink,
   Loader2,
   Lock,
@@ -62,9 +63,19 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
 
   const trackingToken = searchToken ?? storedToken ?? "";
   const [breakdownOpen, setBreakdownOpen] = useState(true);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([orderId]);
+  const [prevOrderId, setPrevOrderId] = useState(orderId);
+  if (prevOrderId !== orderId) {
+    setPrevOrderId(orderId);
+    setSelectedOrderIds([orderId]);
+  }
   const [method, setMethod] = useState<CustomerPaymentMethod>(storedMethod);
-  const [paymentIntent, setPaymentIntent] =
-    useState<PublicPaymentIntentResponse | null>(null);
+  const [paymentIntentState, setPaymentIntentState] = useState<{
+    orderId: string;
+    intent: PublicPaymentIntentResponse;
+  } | null>(null);
+  const paymentIntent =
+    paymentIntentState?.orderId === orderId ? paymentIntentState.intent : null;
   const idempotencyKeysRef = useRef<
     Partial<Record<PublicPaymentIntentMethod, string>>
   >({});
@@ -86,6 +97,43 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     enabled: Boolean(orderId && trackingToken),
     refetchInterval: paymentIntent?.status === "PENDING" ? 4000 : false,
   });
+
+  const paymentCandidates = [
+    ...(order && order.kitchenStatus !== "CANCELLED" && !isOrderSettledPaid(order)
+      ? [{ order, trackingToken }]
+      : []),
+    ...otherUnpaidOrders,
+  ];
+  const selectedPaymentOrders = paymentCandidates.filter((entry) =>
+    selectedOrderIds.includes(entry.order.orderId),
+  );
+  const selectedCurrentOrderCancelled =
+    selectedPaymentOrders.length === 1 &&
+    selectedPaymentOrders[0].order.orderId === orderId &&
+    order?.kitchenStatus === "CANCELLED";
+  const selectedTotalPaise = selectedPaymentOrders.reduce(
+    (total, entry) => total + entry.order.totalPaise,
+    0,
+  );
+  const toggleOrderSelection = (selectedId: string) => {
+    setSelectedOrderIds((current) =>
+      current.includes(selectedId)
+        ? current.filter((id) => id !== selectedId)
+        : [...current, selectedId],
+    );
+  };
+  const allOrdersSelected =
+    paymentCandidates.length > 0 &&
+    paymentCandidates.every((entry) =>
+      selectedOrderIds.includes(entry.order.orderId),
+    );
+  const toggleAllOrders = () => {
+    setSelectedOrderIds(
+      allOrdersSelected
+        ? []
+        : paymentCandidates.map((entry) => entry.order.orderId),
+    );
+  };
 
   useEffect(() => {
     if (!orderId || !trackingToken) return;
@@ -134,7 +182,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       ) {
         delete idempotencyKeysRef.current[intent.method];
       }
-      setPaymentIntent(intent);
+      setPaymentIntentState({ orderId, intent });
       setPaymentSelection(intent.method);
       if (normalizedStatus === "CAPTURED" || normalizedStatus === "PAID") {
         markOrderSettled(orderId);
@@ -220,6 +268,15 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           ? UpiQrIcon
           : CardPaymentIcon;
 
+  const paymentSelectionLocked =
+    isPaymentBusy || paymentIntent?.status.toUpperCase() === "PENDING";
+  const resetIntentMutation = intentMutation.reset;
+
+  useEffect(() => {
+    idempotencyKeysRef.current = {};
+    resetIntentMutation();
+  }, [orderId, resetIntentMutation]);
+
   const handleSelectMethod = (nextMethod: CustomerPaymentMethod) => {
     if (
       paymentIntent &&
@@ -234,12 +291,22 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       nextMethod === "CASH" ||
       (paymentIntent && paymentIntent.method !== nextMethod)
     ) {
-      setPaymentIntent(null);
+      setPaymentIntentState(null);
     }
   };
 
   const handleConfirm = () => {
     if (isPaymentBusy) return;
+    if (selectedPaymentOrders.length !== 1) return;
+    const selected = selectedPaymentOrders[0];
+    if (selected.order.orderId !== orderId) {
+      void navigate({
+        to: "/order/$orderId/payment",
+        params: { orderId: selected.order.orderId },
+        search: selected.trackingToken ? { token: selected.trackingToken } : {},
+      });
+      return;
+    }
     if (method === "CASH") {
       setPaymentSelection("CASH");
       void navigate({
@@ -284,23 +351,33 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           <button
             type="button"
             data-testid="confirm-payment-btn"
-            disabled={isPaymentBusy || order.kitchenStatus === "CANCELLED"}
+            disabled={
+              isPaymentBusy ||
+              selectedPaymentOrders.length !== 1 ||
+              selectedCurrentOrderCancelled
+            }
             onClick={handleConfirm}
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors duration-100 hover:bg-[var(--urqr-primary-active)] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {isPaymentBusy ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : order.kitchenStatus === "CANCELLED" ? (
+            ) : selectedCurrentOrderCancelled ? (
               <XCircle className="h-4 w-4" aria-hidden="true" />
             ) : (
               <CtaIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
             <span>
-              {order.kitchenStatus === "CANCELLED"
-                ? "Order Cancelled"
-                : ctaLabel}
+              {selectedPaymentOrders.length === 0
+                ? "Select an order"
+                : selectedPaymentOrders.length > 1
+                  ? `Selected total ${formatINR(selectedTotalPaise)}`
+                  : selectedPaymentOrders[0].order.orderId !== orderId
+                    ? `Open order #${selectedPaymentOrders[0].order.orderNumber} (${formatINR(selectedTotalPaise)})`
+                    : selectedCurrentOrderCancelled
+                      ? "Order Cancelled"
+                      : `${ctaLabel} · ${formatINR(selectedTotalPaise)}`}
             </span>
-            {!intentMutation.isPending && order.kitchenStatus !== "CANCELLED" ? (
+            {!intentMutation.isPending && !selectedCurrentOrderCancelled ? (
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             ) : null}
           </button>
@@ -367,36 +444,103 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
             onToggle={() => setBreakdownOpen((prev) => !prev)}
           />
 
-          {otherUnpaidOrders.length > 0 ? (
+          {paymentCandidates.length > 0 ? (
             <section
-              aria-label="Other open orders on table"
+              aria-label="Select orders for payment"
               className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-3 text-xs"
             >
-              <span className="font-semibold text-[var(--urqr-text)]">
-                Other unpaid orders at {displayTable}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {otherUnpaidOrders.map((entry) => (
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-semibold text-[var(--urqr-text)]">
+                  Orders at {displayTable}
+                </span>
+                {paymentCandidates.length > 1 ? (
                   <button
-                    key={entry.order.orderId}
                     type="button"
-                    onClick={() =>
-                      void navigate({
-                        to: "/order/$orderId/payment",
-                        params: { orderId: entry.order.orderId },
-                        search: entry.trackingToken
-                          ? { token: entry.trackingToken }
-                          : {},
-                      })
-                    }
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1 font-[var(--urqr-font-mono)] text-[11px] font-semibold text-[var(--urqr-primary-active)] hover:bg-[var(--urqr-surface-container)]"
+                    data-testid="select-all-payment-orders"
+                    aria-pressed={allOrdersSelected}
+                    disabled={paymentSelectionLocked}
+                    onClick={toggleAllOrders}
+                    className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1 font-semibold text-[var(--urqr-primary-active)] hover:bg-[var(--urqr-surface-container)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <span>
-                      #{entry.order.orderNumber} · {formatINR(entry.order.totalPaise)}
+                    <span
+                      className={`flex h-4 w-4 items-center justify-center rounded border ${
+                        allOrdersSelected
+                          ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary)] text-white"
+                          : "border-[var(--urqr-border)]"
+                      }`}
+                    >
+                      {allOrdersSelected ? (
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                      ) : null}
                     </span>
+                    Select all
                   </button>
-                ))}
+                ) : null}
               </div>
+              <div className="flex flex-col gap-1.5">
+                {paymentCandidates.map((entry) => {
+                  const isSelected = selectedOrderIds.includes(
+                    entry.order.orderId,
+                  );
+                  return (
+                    <button
+                      key={entry.order.orderId}
+                      type="button"
+                      data-testid={`select-payment-order-${entry.order.orderId}`}
+                      aria-pressed={isSelected}
+                      disabled={paymentSelectionLocked}
+                      onClick={() => toggleOrderSelection(entry.order.orderId)}
+                      className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-[10px] border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                        isSelected
+                          ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary-container)]"
+                          : "border-[var(--urqr-border)] bg-[var(--urqr-surface)] hover:bg-[var(--urqr-surface-container)]"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                            isSelected
+                              ? "border-[var(--urqr-primary)] bg-[var(--urqr-primary)] text-white"
+                              : "border-[var(--urqr-border)]"
+                          }`}
+                        >
+                          {isSelected ? (
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                          ) : null}
+                        </span>
+                        <span className="truncate font-semibold text-[var(--urqr-text)]">
+                          Order #{entry.order.orderNumber}
+                          {entry.order.orderId === orderId ? " (this order)" : ""}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-[var(--urqr-font-mono)] font-semibold tabular-nums text-[var(--urqr-text)]">
+                        {formatINR(entry.order.totalPaise)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-[var(--urqr-border)] pt-2 font-semibold text-[var(--urqr-text)]">
+                <span>
+                  Selected amount ({selectedPaymentOrders.length}{" "}
+                  {selectedPaymentOrders.length === 1 ? "order" : "orders"})
+                </span>
+                <span
+                  data-testid="selected-payment-total"
+                  className="shrink-0 font-[var(--urqr-font-mono)] tabular-nums"
+                >
+                  {formatINR(selectedTotalPaise)}
+                </span>
+              </div>
+              {selectedPaymentOrders.length > 1 ? (
+                <p
+                  role="status"
+                  data-testid="combined-payment-unavailable"
+                  className="rounded-lg bg-[var(--urqr-surface)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--urqr-text-muted)]"
+                >
+                  Combined payment for multiple orders needs a server payment endpoint. Select one order to continue checkout.
+                </p>
+              ) : null}
             </section>
           ) : null}
 

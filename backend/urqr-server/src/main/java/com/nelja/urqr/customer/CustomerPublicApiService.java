@@ -23,7 +23,11 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -85,12 +89,12 @@ public class CustomerPublicApiService {
     }
 
     @Transactional(readOnly = true)
-    public MenuResponse chairMenu(String chairCode, String qrSecret) {
+    public ChairMenuResponse chairMenu(String chairCode, String qrSecret) {
         if (chairTokens == null) throw new IllegalStateException("Public chair ordering is not configured");
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
         PublicMenuCacheService.MenuSnapshot menu = publicMenus.forHotel(chair.hotelId());
-        return new MenuResponse(menu.hotelName(), chair.hotelId(), chair.tableCode(), chair.tableLabel(),
-                menu.categories(), menu.items(), chair.chairCode());
+        return new ChairMenuResponse(menu.hotelName(), chair.hotelId(), chair.chairCode(),
+                menu.categories(), menu.items());
     }
 
     @Transactional
@@ -107,8 +111,8 @@ public class CustomerPublicApiService {
         validateCreateRequest(idempotencyKey, request);
         if (chairTokens == null) throw new IllegalStateException("Public chair ordering is not configured");
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
-        return createOrderFor(chair.hotelId(), chair.tableId(), chair.chairId(), chair.chairCode(),
-                chair.tableCode(), idempotencyKey, request);
+        return createOrderFor(chair.hotelId(), null, chair.chairId(), chair.chairCode(),
+                null, idempotencyKey, request);
     }
 
     private OrderCreatedResponse createOrderFor(String hotelId, String tableId, String chairId,
@@ -147,6 +151,7 @@ public class CustomerPublicApiService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "One or more menu items are currently unavailable");
         }
+        Map<String, List<ConfiguredAddon>> configuredAddons = loadConfiguredAddons(hotel.getId(), uniqueItemIds);
 
         List<CalculatedLine> lines = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO.setScale(2);
@@ -155,7 +160,8 @@ public class CustomerPublicApiService {
         BigDecimal grandTotal = BigDecimal.ZERO.setScale(2);
         for (OrderLineRequest input : request.items()) {
             MenuItem item = menu.get(input.menuItemId());
-            CalculatedLine line = calculate(item, input.quantity(), input.notes(), input.addons());
+            List<AddonSelection> selectedAddons = resolveAddons(item.id(), input.addons(), configuredAddons);
+            CalculatedLine line = calculate(item, input.quantity(), input.notes(), selectedAddons);
             lines.add(line);
             subtotal = subtotal.add(line.gross());
             discountTotal = discountTotal.add(line.discount());
@@ -203,9 +209,15 @@ public class CustomerPublicApiService {
                 "orderNumber", orderNumber, "grandTotal", grandTotal, "currency", hotel.getCurrencyCode(),
                 "itemCount", lines.size(), "customerOrder", true,
                 "chairCode", chairCode == null ? "" : chairCode));
-        enqueue(hotel.getId(), orderId, "KITCHEN_ORDER_CREATED", Map.of("orderId", orderId,
-                "orderNumber", orderNumber, "kitchenStatus", "QUEUED", "createdAt", createdAt.toString(),
-                "tableCode", tableCode, "chairCode", chairCode == null ? "" : chairCode, "items", eventItems));
+        Map<String, Object> kitchenPayload = new LinkedHashMap<>();
+        kitchenPayload.put("orderId", orderId);
+        kitchenPayload.put("orderNumber", orderNumber);
+        kitchenPayload.put("kitchenStatus", "QUEUED");
+        kitchenPayload.put("createdAt", createdAt.toString());
+        if (tableCode != null) kitchenPayload.put("tableCode", tableCode);
+        if (chairCode != null) kitchenPayload.put("chairCode", chairCode);
+        kitchenPayload.put("items", eventItems);
+        enqueue(hotel.getId(), orderId, "KITCHEN_ORDER_CREATED", kitchenPayload);
         enqueue(hotel.getId(), orderId, "CUSTOMER_ORDER_CREATED", Map.of("orderId", orderId,
                 "orderNumber", orderNumber, "status", "QUEUED", "kitchenStatus", "QUEUED",
                 "subtotalPaise", toPaise(subtotal), "taxPaise", toPaise(taxTotal),
@@ -225,6 +237,7 @@ public class CustomerPublicApiService {
         record OrderItemTaxRow(OrderItemResponse item, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal discount) {}
         List<OrderItemTaxRow> rows = jdbc.query("""
                 SELECT id, menu_item_id, name_snapshot, price_snapshot, quantity, customer_note, kitchen_status,
+                       kitchen_updated_at,
                        line_total, addons::text AS addons,
                        tax_cgst, tax_sgst, tax_vat, discount_amount
                   FROM order_item
@@ -235,7 +248,9 @@ public class CustomerPublicApiService {
                         rs.getString("name_snapshot"), rs.getInt("quantity"),
                         toPaise(rs.getBigDecimal("price_snapshot")), toPaise(rs.getBigDecimal("line_total")),
                         rs.getString("customer_note"), readAddons(rs.getString("addons")),
-                        rs.getString("kitchen_status")),
+                        rs.getString("kitchen_status"),
+                        rs.getTimestamp("kitchen_updated_at") == null
+                                ? null : rs.getTimestamp("kitchen_updated_at").toInstant()),
                 nonNullAmount(rs.getBigDecimal("tax_cgst")),
                 nonNullAmount(rs.getBigDecimal("tax_sgst")),
                 nonNullAmount(rs.getBigDecimal("tax_vat")),
@@ -304,6 +319,76 @@ public class CustomerPublicApiService {
         return byId;
     }
 
+    private Map<String, List<ConfiguredAddon>> loadConfiguredAddons(String hotelId, Collection<String> itemIds) {
+        if (itemIds.isEmpty()) return Map.of();
+        String placeholders = String.join(",", java.util.Collections.nCopies(itemIds.size(), "?"));
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(hotelId);
+        parameters.addAll(itemIds);
+        Map<String, List<ConfiguredAddon>> byItem = new HashMap<>();
+        jdbc.query("""
+                SELECT menu_item_id, id, name, price_delta, active, available
+                  FROM menu_item_addon
+                 WHERE hotel_id = ? AND menu_item_id IN (%s)
+                 ORDER BY menu_item_id, active DESC, available DESC, sort_order, id
+                """.formatted(placeholders), (rs, row) -> {
+            String itemId = rs.getString("menu_item_id");
+            byItem.computeIfAbsent(itemId, ignored -> new ArrayList<>()).add(new ConfiguredAddon(
+                    rs.getObject("id", UUID.class), rs.getString("name"), rs.getBigDecimal("price_delta"),
+                    rs.getBoolean("active"), rs.getBoolean("available")));
+            return itemId;
+        }, parameters.toArray());
+        return byItem;
+    }
+
+    private static List<AddonSelection> resolveAddons(String menuItemId, List<String> requested,
+            Map<String, List<ConfiguredAddon>> configuredAddons) {
+        if (requested == null || requested.isEmpty()) return List.of();
+        List<ConfiguredAddon> configured = configuredAddons.get(menuItemId);
+        Set<String> selected = new HashSet<>();
+        List<AddonSelection> resolved = new ArrayList<>(requested.size());
+        for (String raw : requested) {
+            String value = raw.trim();
+            if (configured == null || configured.isEmpty()) {
+                String key = value.toLowerCase(Locale.ROOT);
+                if (!selected.add(key)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "An add-on may be selected only once per item");
+                }
+                // Preserve the old free-text preference contract for items that have never had configured add-ons.
+                resolved.add(new AddonSelection(null, value, BigDecimal.ZERO.setScale(2)));
+                continue;
+            }
+
+            ConfiguredAddon option = findById(configured, value);
+            if (option == null) {
+                option = configured.stream().filter(ConfiguredAddon::active)
+                        .filter(ConfiguredAddon::available)
+                        .filter(candidate -> candidate.name().equalsIgnoreCase(value))
+                        .findFirst().orElse(null);
+            }
+            if (option == null || !option.active() || !option.available()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "One or more selected add-ons are not available for this menu item");
+            }
+            if (!selected.add(option.id().toString())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "An add-on may be selected only once per item");
+            }
+            resolved.add(new AddonSelection(option.id(), option.name(), option.priceDelta()));
+        }
+        return List.copyOf(resolved);
+    }
+
+    private static ConfiguredAddon findById(List<ConfiguredAddon> configured, String value) {
+        try {
+            UUID id = UUID.fromString(value);
+            return configured.stream().filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
+        } catch (IllegalArgumentException notAnId) {
+            return null;
+        }
+    }
+
     private ExistingOrder findByIdempotency(String hotelId, String tableId, String chairId, String keyHash) {
         List<ExistingOrder> rows = jdbc.query("""
                 SELECT id, order_number, created_at, subtotal, tax_total, grand_total,
@@ -341,16 +426,26 @@ public class CustomerPublicApiService {
 
     private void insertOrderLine(String orderId, String hotelId, CalculatedLine line) {
         try {
+            String orderItemId = ids.nextOrderItemId(orderId);
             jdbc.update("""
                     INSERT INTO order_item
                       (id, hotel_id, order_id, menu_item_id, name_snapshot, price_snapshot, quantity,
                        discount_amount, tax_cgst, tax_sgst, tax_vat, line_total, created_at,
                        customer_note, addons)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, clock_timestamp(), ?, ?::jsonb)
-                    """, ids.nextOrderItemId(orderId), hotelId, orderId, line.item().id(), line.item().name(),
+                    """, orderItemId, hotelId, orderId, line.item().id(), line.item().name(),
                     line.item().price(), line.quantity(), line.discount(), line.cgst(), line.sgst(), line.vat(),
                     line.total(), clean(line.notes()), objectMapper.writeValueAsString(
                             line.addons() == null ? List.of() : line.addons()));
+            for (AddonSelection addon : line.addonSelections()) {
+                jdbc.update("""
+                        INSERT INTO order_item_addon
+                          (id, hotel_id, order_item_id, menu_item_addon_id, name_snapshot,
+                           unit_price_snapshot, quantity)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, UUID.randomUUID(), hotelId, orderItemId, addon.id(), addon.name(),
+                        addon.priceDelta(), line.quantity());
+            }
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Customer order add-ons could not be serialized", exception);
         }
@@ -371,16 +466,20 @@ public class CustomerPublicApiService {
         }
     }
 
-    private static CalculatedLine calculate(MenuItem item, int quantity, String notes, List<String> addons) {
-        BigDecimal gross = money(item.price().multiply(BigDecimal.valueOf(quantity)));
+    private static CalculatedLine calculate(MenuItem item, int quantity, String notes,
+            List<AddonSelection> addons) {
+        List<AddonSelection> selected = addons == null ? List.of() : List.copyOf(addons);
+        BigDecimal addonUnitTotal = selected.stream().map(AddonSelection::priceDelta)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal gross = money(item.price().add(addonUnitTotal).multiply(BigDecimal.valueOf(quantity)));
         BigDecimal discount = percent(gross, item.discountPercent());
         BigDecimal taxable = gross.subtract(discount);
         BigDecimal cgst = percent(taxable, item.cgstRate());
         BigDecimal sgst = percent(taxable, item.sgstRate());
         BigDecimal vat = percent(taxable, item.vatRate());
         BigDecimal total = money(taxable.add(cgst).add(sgst).add(vat));
-        return new CalculatedLine(item, quantity, clean(notes), addons == null ? List.of() : List.copyOf(addons),
-                gross, discount, cgst, sgst, vat,
+        return new CalculatedLine(item, quantity, clean(notes),
+                selected.stream().map(AddonSelection::name).toList(), selected, gross, discount, cgst, sgst, vat,
                 cgst.add(sgst).add(vat), total);
     }
 
@@ -475,9 +574,11 @@ public class CustomerPublicApiService {
                     BigDecimal.ZERO, BigDecimal.ZERO);
         }
     }
-    private record CalculatedLine(MenuItem item, int quantity, String notes, List<String> addons, BigDecimal gross,
-            BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal tax,
-            BigDecimal total) { }
+    private record ConfiguredAddon(UUID id, String name, BigDecimal priceDelta, boolean active, boolean available) { }
+    private record AddonSelection(UUID id, String name, BigDecimal priceDelta) { }
+    private record CalculatedLine(MenuItem item, int quantity, String notes, List<String> addons,
+            List<AddonSelection> addonSelections, BigDecimal gross, BigDecimal discount, BigDecimal cgst,
+            BigDecimal sgst, BigDecimal vat, BigDecimal tax, BigDecimal total) { }
     private record ExistingOrder(String id, String orderNumber, Instant createdAt, BigDecimal subtotal,
             BigDecimal taxTotal, BigDecimal total, String trackingTokenHash, String requestHash) { }
     private record CustomerOrder(String id, String orderNumber, String orderStatus, String kitchenStatus,
@@ -492,9 +593,18 @@ public class CustomerPublicApiService {
             this(hotelName, hotelCode, tableCode, tableLabel, categories, items, null);
         }
     }
+    public record ChairMenuResponse(String hotelName, String hotelCode, String chairCode,
+            List<CategoryResponse> categories, List<MenuItemResponse> items) implements java.io.Serializable { }
     public record CategoryResponse(String id, String name) implements java.io.Serializable { }
     public record MenuItemResponse(String id, String categoryId, String name, long pricePaise,
-            BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description)
+            BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description,
+            String imageUrl, List<MenuAddonResponse> addons) implements java.io.Serializable {
+        public MenuItemResponse(String id, String categoryId, String name, long pricePaise,
+                BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description) {
+            this(id, categoryId, name, pricePaise, cgstRate, sgstRate, available, veg, description, null, List.of());
+        }
+    }
+    public record MenuAddonResponse(String id, String name, long priceDeltaPaise, boolean available, int sortOrder)
             implements java.io.Serializable { }
     public record CreateOrderRequest(
             @NotEmpty @Size(max = 100) List<@NotNull @Valid OrderLineRequest> items,
@@ -515,10 +625,16 @@ public class CustomerPublicApiService {
         }
     }
     public record OrderItemResponse(String id, String menuItemId, String name, int quantity,
-            long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus) {
+            long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus,
+            Instant kitchenUpdatedAt) {
         public OrderItemResponse(String id, String menuItemId, String name, int quantity,
                 long unitPricePaise, long lineTotalPaise, String notes, List<String> addons) {
-            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons, "QUEUED");
+            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons, "QUEUED", null);
+        }
+
+        public OrderItemResponse(String id, String menuItemId, String name, int quantity,
+                long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus) {
+            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons, kitchenStatus, null);
         }
     }
     public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,

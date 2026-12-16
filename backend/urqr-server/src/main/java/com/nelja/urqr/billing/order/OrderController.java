@@ -34,7 +34,7 @@ public class OrderController {
  @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
  public PosOrderService.OrderView cancelItem(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,
          @PathVariable String itemId,@Valid @RequestBody ItemCancelRequest x){
-     return service.cancelItem(tenant.hotelId(jwt),tenant.userId(jwt),id,itemId,x.reason());
+     return service.cancelItem(tenant.hotelId(jwt),tenant.userId(jwt),tenant.role(jwt),id,itemId,x.reason());
  }
  private static boolean isWaiter(String role){return role!=null&&("WAITER".equalsIgnoreCase(role)||"ROLE_WAITER".equalsIgnoreCase(role));}
  @GetMapping("/{id}/bill") public PosOrderService.OrderView bill(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.bill(tenant.hotelId(jwt),id);}

@@ -52,20 +52,28 @@ class KitchenControllerTest {
     @Test
     void listUsesAuthenticatedHotelAndReturnsKitchenTickets() {
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
-        when(kitchen.list(HOTEL_ID, null)).thenReturn(List.of(ticket));
+        when(kitchen.list(HOTEL_ID, null, false)).thenReturn(List.of(ticket));
 
-        List<KitchenOrderTicketDto> result = controller.list(jwt, null, null, null);
+        List<KitchenOrderTicketDto> result = controller.list(jwt, null, null, null, null);
 
         assertEquals(List.of(ticket), result);
-        verify(kitchen).list(HOTEL_ID, null);
+        verify(kitchen).list(HOTEL_ID, null, false);
     }
 
     @Test
     void listPassesTheRequestedStation() {
-        when(kitchen.list(HOTEL_ID, "BEVERAGES")).thenReturn(List.of());
+        when(kitchen.list(HOTEL_ID, "BEVERAGES", false)).thenReturn(List.of());
 
-        assertEquals(List.of(), controller.list(jwt, "BEVERAGES", null, null));
-        verify(kitchen).list(HOTEL_ID, "BEVERAGES");
+        assertEquals(List.of(), controller.list(jwt, "BEVERAGES", null, null, null));
+        verify(kitchen).list(HOTEL_ID, "BEVERAGES", false);
+    }
+
+    @Test
+    void listPassesIncludeServedFlag() {
+        when(kitchen.list(HOTEL_ID, null, true)).thenReturn(List.of());
+
+        assertEquals(List.of(), controller.list(jwt, null, null, null, true));
+        verify(kitchen).list(HOTEL_ID, null, true);
     }
 
     @Test
@@ -151,13 +159,13 @@ class KitchenControllerTest {
     @Test
     void endpointsRetainSwaggerPathsAndRoleRequirements() throws ReflectiveOperationException {
         var listMethod = KitchenController.class.getMethod("list", Jwt.class, String.class,
-                Integer.class, Integer.class);
+                Integer.class, Integer.class, Boolean.class);
         assertEquals("/api/v1/kitchen/orders", KitchenController.class
                 .getAnnotation(RequestMapping.class).value()[0]);
         assertEquals("bearerAuth", KitchenController.class
                 .getAnnotation(SecurityRequirement.class).name());
         assertEquals("hasAnyRole('MANAGER','COOK','WAITER')", KitchenController.class
-                .getMethod("list", Jwt.class, String.class, Integer.class, Integer.class)
+                .getMethod("list", Jwt.class, String.class, Integer.class, Integer.class, Boolean.class)
                 .getAnnotation(PreAuthorize.class).value());
         assertEquals("hasAnyRole('COOK','WAITER')", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
@@ -166,6 +174,7 @@ class KitchenControllerTest {
         assertEquals("station", listMethod.getParameters()[1].getAnnotation(RequestParam.class).value());
         assertEquals("page", listMethod.getParameters()[2].getAnnotation(RequestParam.class).value());
         assertEquals("size", listMethod.getParameters()[3].getAnnotation(RequestParam.class).value());
+        assertEquals("includeServed", listMethod.getParameters()[4].getAnnotation(RequestParam.class).value());
         assertEquals("/{ticketId}/status", KitchenController.class
                 .getMethod("updateStatus", Jwt.class, String.class, UpdateKitchenStatusRequest.class)
                 .getAnnotation(PatchMapping.class).value()[0]);

@@ -35,14 +35,14 @@ public class ChairController {
         this.currentHotel = currentHotel;
     }
 
-    @PostMapping("/tables/{tableId}/chairs/bulk")
+    @PostMapping("/chairs/bulk")
     @PreAuthorize("hasRole('MANAGER')")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create QR chairs in bulk under a dining table",
-            description = "Each new chair includes a one-time QR URL with a random secret.")
+    @Operation(summary = "Create standalone QR chairs in bulk",
+            description = "Each new chair is independent of dining tables and includes a one-time QR URL.")
     public java.util.List<ChairService.ChairResponse> createBulk(@AuthenticationPrincipal Jwt jwt,
-            @PathVariable String tableId, @Valid @RequestBody BulkCreateRequest request) {
-        return chairs.createBulk(currentHotel.hotelId(jwt), tableId,
+            @Valid @RequestBody BulkCreateRequest request) {
+        return chairs.createBulk(currentHotel.hotelId(jwt),
                 new ChairService.BulkCreateRequest(request.section(), request.firstNumber(), request.lastNumber()));
     }
 
@@ -58,6 +58,19 @@ public class ChairController {
     @Operation(summary = "List active chairs assigned to the signed-in waiter")
     public java.util.List<ChairService.ChairResponse> assigned(@AuthenticationPrincipal Jwt jwt) {
         return chairs.assignedTo(currentHotel.hotelId(jwt), currentHotel.userId(jwt));
+    }
+
+    @GetMapping("/chairs/live")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @Operation(summary = "List active chairs with their latest live order status",
+            description = "Managers and cashiers can read all active chairs. Waiters see only their assigned "
+                    + "active chairs. Each chair includes the latest open or unpaid order status.")
+    public java.util.List<ChairService.LiveChairStatusDto> live(@AuthenticationPrincipal Jwt jwt) {
+        String hotelId = currentHotel.hotelId(jwt);
+        if ("WAITER".equals(currentHotel.role(jwt))) {
+            return chairs.liveForWaiter(hotelId, currentHotel.userId(jwt));
+        }
+        return chairs.live(hotelId);
     }
 
     @PostMapping("/chairs/assignments")

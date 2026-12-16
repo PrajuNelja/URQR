@@ -51,16 +51,25 @@ public class CustomerServiceRequestController {
         return requests.create(hotelCode, tableCode, qrToken, request);
     }
 
+    @PostMapping("/public/c/{chairCode}/service-requests")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Send a customer assistance or bill request for a chair QR to the waiter queue")
+    public ServiceRequestResponse createForChair(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret,
+            @Valid @RequestBody CreateServiceRequest request) {
+        return requests.createForChair(chairCode, secret, request);
+    }
+
     @GetMapping("/waiter/customer-calls")
     @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
-    @Operation(summary = "List active customer table calls for the signed-in hotel")
+    @Operation(summary = "List active customer table and chair calls for the signed-in hotel")
     public List<ServiceRequestResponse> activeCalls(@AuthenticationPrincipal Jwt jwt) {
         return requests.activeCalls(currentHotel.hotelId(jwt));
     }
 
     @PatchMapping("/waiter/customer-calls/{requestId}/attend")
     @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
-    @Operation(summary = "Mark a customer table call as attended")
+    @Operation(summary = "Mark a customer table or chair call as attended")
     public ServiceRequestResponse attend(@AuthenticationPrincipal Jwt jwt, @PathVariable String requestId) {
         return requests.attend(currentHotel.hotelId(jwt), currentHotel.userId(jwt), requestId);
     }

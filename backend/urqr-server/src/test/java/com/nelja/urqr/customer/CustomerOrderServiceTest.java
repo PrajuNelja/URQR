@@ -10,6 +10,7 @@ import com.nelja.urqr.customer.CustomerPublicApiService.CreateOrderRequest;
 import com.nelja.urqr.customer.CustomerPublicApiTestSupport.UpdateCall;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -56,6 +57,48 @@ class CustomerOrderServiceTest {
                 () -> fixture.service.createOrder(CustomerPublicApiTestSupport.HOTEL_CODE,
                         CustomerPublicApiTestSupport.TABLE_CODE, null, "retry-2",
                         CustomerPublicApiTestSupport.request(List.of())));
+
+        assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
+        assertTrue(fixture.jdbc.updates.isEmpty());
+    }
+
+    @Test
+    void configuredAddonsArePricedAndPersistedAsOrderSnapshots() throws Exception {
+        CustomerPublicApiTestSupport fixture = new CustomerPublicApiTestSupport();
+        fixture.jdbc.menuItem = CustomerPublicApiTestSupport.menuItemRow(true);
+        UUID addonId = UUID.randomUUID();
+        fixture.jdbc.addonRows = List.of(Map.of("menu_item_id", CustomerPublicApiTestSupport.MENU_ITEM_ID,
+                "id", addonId, "name", "Extra Ghee", "price_delta", new java.math.BigDecimal("5.00"),
+                "active", true, "available", true));
+
+        var response = fixture.service.createOrder(CustomerPublicApiTestSupport.HOTEL_CODE,
+                CustomerPublicApiTestSupport.TABLE_CODE, null, "priced-addon-1",
+                CustomerPublicApiTestSupport.request(List.of("Extra Ghee")));
+
+        assertEquals(3_000, response.subtotalPaise());
+        assertEquals(300, response.taxPaise());
+        assertEquals(3_300, response.totalPaise());
+        UpdateCall snapshot = fixture.jdbc.updates.stream()
+                .filter(call -> call.sql().contains("INSERT INTO order_item_addon"))
+                .findFirst().orElseThrow();
+        assertEquals(addonId, snapshot.args()[3]);
+        assertEquals("Extra Ghee", snapshot.args()[4]);
+        assertEquals(new java.math.BigDecimal("5.00"), snapshot.args()[5]);
+        assertEquals(2, snapshot.args()[6]);
+    }
+
+    @Test
+    void configuredAddonRejectsUnknownSelectionsBeforeCreatingAnOrder() {
+        CustomerPublicApiTestSupport fixture = new CustomerPublicApiTestSupport();
+        fixture.jdbc.menuItem = CustomerPublicApiTestSupport.menuItemRow(true);
+        fixture.jdbc.addonRows = List.of(Map.of("menu_item_id", CustomerPublicApiTestSupport.MENU_ITEM_ID,
+                "id", UUID.randomUUID(), "name", "Extra Ghee", "price_delta", new java.math.BigDecimal("5.00"),
+                "active", true, "available", true));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> fixture.service.createOrder(CustomerPublicApiTestSupport.HOTEL_CODE,
+                        CustomerPublicApiTestSupport.TABLE_CODE, null, "invalid-addon-1",
+                        CustomerPublicApiTestSupport.request(List.of("Unconfigured topping"))));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         assertTrue(fixture.jdbc.updates.isEmpty());

@@ -313,7 +313,6 @@ export function WaiterOrderSheet({
       ) / 100,
     [selectedPaymentOrders],
   );
-
   const orderIsServed = (order: OrderView) => {
     const orderTickets = tableKitchenTickets.filter(
       (ticket) =>

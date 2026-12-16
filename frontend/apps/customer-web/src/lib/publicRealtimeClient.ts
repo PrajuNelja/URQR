@@ -20,6 +20,8 @@ export interface PublicOrderStatusEvent {
   eventId?: string;
   orderId: string;
   kitchenStatus?: PublicOrderStatus;
+  itemId?: string;
+  itemKitchenStatus?: PublicOrderStatus;
   paymentStatus?: string;
   paymentMode?: string;
   updatedAt?: string;
@@ -76,8 +78,18 @@ export function parsePublicOrderPublication(
       ? (raw.payload as Record<string, unknown>)
       : raw;
 
-  const statusCandidate = payload.kitchenStatus ?? raw.kitchenStatus ?? payload.status ?? raw.status;
-  const parsedStatus = PublicOrderStatusSchema.safeParse(statusCandidate);
+  const itemIdRaw = payload.itemId ?? raw.itemId ?? payload.orderItemId ?? raw.orderItemId;
+  const itemId = typeof itemIdRaw === "string" && itemIdRaw.trim()
+    ? itemIdRaw.trim()
+    : undefined;
+  const orderStatusCandidate =
+    payload.orderKitchenStatus ?? raw.orderKitchenStatus ??
+    (itemId ? undefined : payload.kitchenStatus ?? raw.kitchenStatus ?? payload.status ?? raw.status);
+  const itemStatusCandidate =
+    payload.itemKitchenStatus ?? raw.itemKitchenStatus ?? payload.itemStatus ?? raw.itemStatus ??
+    (itemId ? payload.kitchenStatus ?? raw.kitchenStatus ?? payload.status ?? raw.status : undefined);
+  const parsedStatus = PublicOrderStatusSchema.safeParse(orderStatusCandidate);
+  const parsedItemStatus = PublicOrderStatusSchema.safeParse(itemStatusCandidate);
 
   const paymentStatusRaw = payload.paymentStatus ?? raw.paymentStatus;
   const paymentStatus =
@@ -95,7 +107,7 @@ export function parsePublicOrderPublication(
       ? paymentModeRaw.trim()
       : undefined;
 
-  if (!parsedStatus.success && !paymentStatus) {
+  if (!parsedStatus.success && !parsedItemStatus.success && !paymentStatus) {
     return null;
   }
 
@@ -127,6 +139,9 @@ export function parsePublicOrderPublication(
     ...(eventId ? { eventId } : {}),
     orderId,
     ...(parsedStatus.success ? { kitchenStatus: parsedStatus.data } : {}),
+    ...(itemId && parsedItemStatus.success
+      ? { itemId, itemKitchenStatus: parsedItemStatus.data }
+      : {}),
     ...(paymentStatus ? { paymentStatus } : {}),
     ...(paymentMode ? { paymentMode } : {}),
     ...(updatedAt ? { updatedAt } : {}),

@@ -75,12 +75,23 @@ public class KitchenService {
 
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation) {
+        return list(hotelId, requestedStation, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation, boolean includeServed) {
         String station = normalizeStation(requestedStation);
-        return tickets(hotelId, station);
+        return tickets(hotelId, station, includeServed);
     }
 
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation, int page, int size) {
+        return list(hotelId, requestedStation, page, size, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation, int page, int size,
+            boolean includeServed) {
         String station = normalizeStation(requestedStation);
         if (page < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater");
@@ -89,7 +100,34 @@ public class KitchenService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Page size must be between 1 and " + MAX_PAGE_SIZE);
         }
-        return pagedTickets(hotelId, station, page, size);
+        return pagedTickets(hotelId, station, includeServed, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KitchenOrderTicketDto> listForWaiter(String hotelId, String waiterId,
+            String requestedStation, Integer page, Integer size, boolean includeServed) {
+        String station = normalizeStation(requestedStation);
+        List<String> assignedCodes = jdbc.queryForList("""
+                SELECT chair_code FROM dining_chair
+                 WHERE hotel_id = ? AND assigned_waiter_id = ? AND active = TRUE
+                """, String.class, hotelId, waiterId);
+        List<KitchenOrderTicketDto> all = tickets(hotelId, station, includeServed).stream()
+                .filter(ticket -> ticket.chairCode() == null || assignedCodes.contains(ticket.chairCode())).toList();
+        if (page == null && size == null) return all;
+        int pageNumber = page == null ? 0 : page;
+        int pageSize = size == null ? 200 : size;
+        if (pageNumber < 0 || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid kitchen page or page size");
+        }
+        long start = (long) pageNumber * pageSize;
+        if (start >= all.size()) return List.of();
+        return List.copyOf(all.subList((int) start, Math.min((int) start + pageSize, all.size())));
+    }
+
+    @Transactional(readOnly = true)
+    public List<KitchenOrderTicketDto> listForWaiter(String hotelId, String waiterId,
+            String requestedStation, Integer page, Integer size) {
+        return listForWaiter(hotelId, waiterId, requestedStation, page, size, false);
     }
 
     @Transactional(readOnly = true)
@@ -197,7 +235,7 @@ public class KitchenService {
                     "updatedAt", changedAt.toString()));
         }
 
-        return orderTickets(hotelId, ticketId, null).stream().findFirst()
+        return orderTickets(hotelId, ticketId, null, false).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order not found"));
     }
 
@@ -317,10 +355,10 @@ public class KitchenService {
         refreshOrderKitchenSummary(hotelId, item.orderId(), changedAt);
         KitchenStatus orderSummary = readOrderKitchenSummary(hotelId, item.orderId());
         KitchenOrderTicketDto updatedTicket = item.addonTicket()
-                ? addonTickets(hotelId, ticketId, null).stream().findFirst()
+                ? addonTickets(hotelId, ticketId, null, false).stream().findFirst()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                                 "Kitchen ticket not found"))
-                : orderTickets(hotelId, item.orderId(), null).stream().findFirst()
+                : orderTickets(hotelId, item.orderId(), null, false).stream().findFirst()
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                                 "Kitchen order not found"));
         String ticketType = item.addonTicket() ? "KitchenAddonTicketItem" : "OrderItem";
@@ -343,6 +381,9 @@ public class KitchenService {
                     "orderNumber", item.orderNumber(),
                     "status", orderSummary.name(),
                     "kitchenStatus", orderSummary.name(),
+                    "orderKitchenStatus", orderSummary.name(),
+                    "itemId", item.itemId(),
+                    "itemKitchenStatus", targetStatus.name(),
                     "updatedAt", changedAt.toString()));
         }
 
@@ -391,7 +432,7 @@ public class KitchenService {
                 "kitchenStatus", targetStatus.name(),
                 "kitchenUpdatedAt", changedAt.toString()));
 
-        return addonTickets(hotelId, ticket.id(), null).stream().findFirst()
+        return addonTickets(hotelId, ticket.id(), null, false).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen ticket not found"));
     }
 
@@ -443,9 +484,12 @@ public class KitchenService {
                 "Only cooks and waiters may update kitchen order status");
     }
 
-    private List<KitchenOrderTicketDto> orderTickets(String hotelId, String orderId, String station) {
+    private List<KitchenOrderTicketDto> orderTickets(String hotelId, String orderId, String station,
+            boolean includeServed) {
         String filter = orderId == null
-                ? " AND o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                ? includeServed
+                        ? " AND o.kitchen_status <> 'CANCELLED'"
+                        : " AND o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
                 : " AND o.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
@@ -460,17 +504,20 @@ public class KitchenService {
         }, this::collectTickets);
     }
 
-    private List<KitchenOrderTicketDto> tickets(String hotelId, String station) {
-        List<KitchenOrderTicketDto> combined = new ArrayList<>(orderTickets(hotelId, null, station));
-        combined.addAll(addonTickets(hotelId, null, station));
+    private List<KitchenOrderTicketDto> tickets(String hotelId, String station, boolean includeServed) {
+        List<KitchenOrderTicketDto> combined = new ArrayList<>(orderTickets(hotelId, null, station, includeServed));
+        combined.addAll(addonTickets(hotelId, null, station, includeServed));
         combined.sort(Comparator.comparing(KitchenOrderTicketDto::createdAt)
                 .thenComparing(KitchenOrderTicketDto::id));
         return combined;
     }
 
-    private List<KitchenOrderTicketDto> addonTickets(String hotelId, String ticketId, String station) {
+    private List<KitchenOrderTicketDto> addonTickets(String hotelId, String ticketId, String station,
+            boolean includeServed) {
         String ticketFilter = ticketId == null
-                ? " AND ticket.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                ? includeServed
+                        ? " AND ticket.kitchen_status <> 'CANCELLED'"
+                        : " AND ticket.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
                 : " AND ticket.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
@@ -510,8 +557,9 @@ public class KitchenService {
         }, this::collectTickets);
     }
 
-    private List<KitchenOrderTicketDto> pagedTickets(String hotelId, String station, int page, int size) {
-        List<KitchenOrderTicketDto> allTickets = tickets(hotelId, station);
+    private List<KitchenOrderTicketDto> pagedTickets(String hotelId, String station, boolean includeServed,
+            int page, int size) {
+        List<KitchenOrderTicketDto> allTickets = tickets(hotelId, station, includeServed);
         long startLong = (long) page * size;
         if (startLong >= allTickets.size()) return List.of();
         int start = (int) startLong;

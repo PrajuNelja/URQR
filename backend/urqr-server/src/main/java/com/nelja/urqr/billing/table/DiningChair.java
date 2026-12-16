@@ -13,11 +13,10 @@ import java.time.Instant;
 @Entity
 @Table(name = "dining_chair", uniqueConstraints = {
         @UniqueConstraint(name = "uk_dining_chair_hotel_code", columnNames = {"hotel_id", "chair_code"}),
-        @UniqueConstraint(name = "uk_dining_chair_table_number",
-                columnNames = {"hotel_id", "dining_table_id", "section_code", "chair_number"})
+        @UniqueConstraint(name = "uk_dining_chair_section_number",
+                columnNames = {"hotel_id", "section_code", "chair_number"})
 }, indexes = {
-        @Index(name = "ix_dining_chair_waiter_active", columnList = "hotel_id,assigned_waiter_id,active,chair_code"),
-        @Index(name = "ix_dining_chair_table_active", columnList = "hotel_id,dining_table_id,active,chair_code")
+        @Index(name = "ix_dining_chair_waiter_active", columnList = "hotel_id,assigned_waiter_id,active,chair_code")
 })
 public class DiningChair {
     @Id
@@ -26,9 +25,6 @@ public class DiningChair {
 
     @Column(name = "hotel_id", nullable = false, length = 64)
     private String hotelId;
-
-    @Column(name = "dining_table_id", nullable = false, length = 96)
-    private String diningTableId;
 
     @Column(name = "chair_code", nullable = false, length = 32)
     private String chairCode;
@@ -56,11 +52,10 @@ public class DiningChair {
 
     protected DiningChair() { }
 
-    public DiningChair(String id, String hotelId, String diningTableId, String chairCode,
+    public DiningChair(String id, String hotelId, String chairCode,
             String sectionCode, int chairNumber, String qrTokenHash) {
         this.id = id;
         this.hotelId = hotelId;
-        this.diningTableId = diningTableId;
         this.chairCode = chairCode;
         this.sectionCode = sectionCode;
         this.chairNumber = chairNumber;
@@ -88,7 +83,6 @@ public class DiningChair {
 
     public String getId() { return id; }
     public String getHotelId() { return hotelId; }
-    public String getDiningTableId() { return diningTableId; }
     public String getChairCode() { return chairCode; }
     public String getSectionCode() { return sectionCode; }
     public int getChairNumber() { return chairNumber; }

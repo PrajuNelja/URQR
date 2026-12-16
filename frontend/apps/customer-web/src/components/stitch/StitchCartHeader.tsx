@@ -1,11 +1,8 @@
 import { ArrowLeft } from "lucide-react";
-import { VoidCartIcon } from "../icons/UrqrCustomerIcons";
 
 export interface StitchCartHeaderProps {
   subtitle: string;
-  showClear: boolean;
   onBack: () => void;
-  onClear: () => void;
 }
 
 /**
@@ -13,9 +10,7 @@ export interface StitchCartHeaderProps {
  */
 export function StitchCartHeader({
   subtitle,
-  showClear,
   onBack,
-  onClear,
 }: StitchCartHeaderProps) {
   return (
     <header className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-bg)]/95 px-4 py-3 backdrop-blur-sm">
@@ -41,16 +36,6 @@ export function StitchCartHeader({
         </div>
       </div>
 
-      {showClear ? (
-        <button
-          type="button"
-          onClick={onClear}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--urqr-error-border)]/70 bg-[var(--urqr-error-bg)]/50 px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-error)] transition-colors hover:bg-[var(--urqr-error-bg)]"
-        >
-          <VoidCartIcon size={14} strokeWidth={1.85} />
-          <span>Clear</span>
-        </button>
-      ) : null}
     </header>
   );
 }

@@ -617,7 +617,12 @@ export async function fetchReadyKitchenTickets(
 export async function fetchKitchenTickets(
   signal?: AbortSignal,
 ): Promise<WaiterKitchenTicket[]> {
-  const response = await apiClient.get<unknown>("/kitchen/orders", { signal });
+  // The waiter table view needs completed ticket history as well as active tickets.
+  // Older server builds ignore this flag and continue returning active tickets only.
+  const response = await apiClient.get<unknown>("/kitchen/orders", {
+    signal,
+    params: { includeServed: true },
+  });
   return WaiterKitchenTicketListSchema.parse(response.data);
 }
 
