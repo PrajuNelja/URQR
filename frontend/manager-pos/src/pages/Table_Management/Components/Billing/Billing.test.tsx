@@ -132,6 +132,8 @@ describe("Billing Phase 3 Task 2 fixes", () => {
       loadConfirmedReceipt: vi.fn().mockResolvedValue(null),
       isReceiptOpen: false,
       setIsReceiptOpen: vi.fn(),
+      selectedAddonIdsByDishId: {},
+      setDishAddons: vi.fn(),
     };
 
     vi.spyOn(useBillingModule, "useBilling").mockImplementation(

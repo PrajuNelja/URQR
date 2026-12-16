@@ -10,6 +10,7 @@ import type { WaiterMenuItem } from "../Types/waiterTablet.types";
 
 export interface WaiterTabletKotBasketProps {
   selectedEntries: Array<[string, number]>;
+  selectedAddonIdsByItemId?: Record<string, string[]>;
   totalSelectedCount: number;
   menuById: Map<string, WaiterMenuItem>;
   basketSubtotal: number;
@@ -25,6 +26,7 @@ export interface WaiterTabletKotBasketProps {
 
 export function WaiterTabletKotBasket({
   selectedEntries,
+  selectedAddonIdsByItemId = {},
   totalSelectedCount,
   menuById,
   basketSubtotal,
@@ -103,6 +105,10 @@ export function WaiterTabletKotBasket({
             {selectedEntries.map(([itemId, qty]) => {
               const item = menuById.get(itemId);
               if (!item) return null;
+              const selectedSet = new Set(selectedAddonIdsByItemId[itemId] ?? []);
+              const chosenAddons = (item.addons ?? []).filter((a) => selectedSet.has(a.id));
+              const addonDelta = chosenAddons.reduce((sum, a) => sum + a.priceDelta, 0);
+              const unitPrice = item.price + addonDelta;
               return (
                 <div
                   key={itemId}
@@ -124,8 +130,13 @@ export function WaiterTabletKotBasket({
                       <p className="text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
                         {item.name}
                       </p>
+                      {chosenAddons.length > 0 ? (
+                        <p className="text-[11px] text-[#8A5634] dark:text-[#E6D8C8] truncate">
+                          + {chosenAddons.map((a) => a.name).join(", ")}
+                        </p>
+                      ) : null}
                       <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
-                        {formatInr(item.price)} × {qty}
+                        {formatInr(unitPrice)} × {qty}
                       </p>
                     </div>
                   </div>
@@ -155,7 +166,7 @@ export function WaiterTabletKotBasket({
                       </button>
                     </div>
                     <span className="min-w-[64px] text-right font-mono text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                      {formatInr(item.price * qty)}
+                      {formatInr(unitPrice * qty)}
                     </span>
                   </div>
                 </div>

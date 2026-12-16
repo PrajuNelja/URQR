@@ -17,6 +17,15 @@ export const PublicMenuCategorySchema = z.object({
 });
 export type PublicMenuCategory = z.infer<typeof PublicMenuCategorySchema>;
 
+export const PublicMenuItemAddonSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  priceDeltaPaise: z.number().int().nonnegative(),
+  available: z.boolean().optional().default(true),
+  sortOrder: z.number().int().nonnegative().optional().default(0),
+});
+export type PublicMenuItemAddon = z.infer<typeof PublicMenuItemAddonSchema>;
+
 export const PublicMenuItemSchema = z.object({
   id: z.string().min(1),
   categoryId: z.string().min(1),
@@ -27,6 +36,8 @@ export const PublicMenuItemSchema = z.object({
   available: z.boolean(),
   veg: z.boolean(),
   description: z.string().nullable().optional(),
+  imageUrl: z.string().nullable().optional(),
+  addons: z.array(PublicMenuItemAddonSchema).optional(),
 });
 export type PublicMenuItem = z.infer<typeof PublicMenuItemSchema>;
 

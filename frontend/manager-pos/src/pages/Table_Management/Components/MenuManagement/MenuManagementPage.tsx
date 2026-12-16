@@ -25,6 +25,7 @@ import {
 import {
   POS_MENU_CATEGORIES_KEY,
   POS_MENU_ITEMS_KEY,
+  invalidateCatalogSync,
   useCatalogSync,
   useMenuMutations,
 } from "../../Hooks/useCatalogSync";
@@ -33,6 +34,7 @@ import {
   CatalogApiError,
   fetchAllItems,
   fetchCategories,
+  replaceItemAddons,
 } from "../Billing/catalogApi";
 import { CategoryDeleteModal } from "./CategoryDeleteModal";
 import { CategoryForm, type CategoryFormValues } from "./CategoryForm";
@@ -243,6 +245,7 @@ export default function MenuManagementPage() {
           cgstRate: item.cgstRate,
           sgstRate: item.sgstRate,
           vatRate: item.vatRate,
+          addons: item.addons,
           ...(localImage ? { imageUrl: localImage } : {}),
         };
       });
@@ -265,6 +268,7 @@ export default function MenuManagementPage() {
           cgstRate: dish.cgstRate,
           sgstRate: dish.sgstRate,
           vatRate: dish.vatRate,
+          addons: dish.addons,
           ...(dish.imageUrl ? { imageUrl: dish.imageUrl } : {}),
         };
       });
@@ -383,6 +387,7 @@ export default function MenuManagementPage() {
         available: editingItem.available,
         discountPercent: editingItem.discountPercent,
         imageUrl: editingItem.imageUrl,
+        addons: editingItem.addons,
       };
     }
     if (selectedCategoryId) {
@@ -599,6 +604,10 @@ export default function MenuManagementPage() {
             available: payload.available,
           });
         }
+        if (payload.addons !== undefined) {
+          await replaceItemAddons(String(updated.id), payload.addons);
+          await invalidateCatalogSync();
+        }
         notification.success(`"${payload.name}" updated.`);
       } else {
         const created = await mutations.createItem.mutateAsync(input);
@@ -613,6 +622,10 @@ export default function MenuManagementPage() {
             id: created.id,
             available: false,
           });
+        }
+        if (payload.addons && payload.addons.length > 0) {
+          await replaceItemAddons(String(created.id), payload.addons);
+          await invalidateCatalogSync();
         }
         notification.success(`"${payload.name}" added to menu.`);
       }

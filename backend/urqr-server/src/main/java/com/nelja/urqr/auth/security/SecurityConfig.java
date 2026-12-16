@@ -180,7 +180,7 @@ public class SecurityConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(allowedOrigins);
-        configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Accept", "Authorization", "Content-Type", "Idempotency-Key",
                 "X-Correlation-ID", "X-Request-Id", "X-Hotel-ID", "X-Tenant-ID"));
         configuration.setExposedHeaders(List.of("X-Correlation-ID", "X-Request-Id"));

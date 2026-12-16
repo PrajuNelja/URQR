@@ -155,6 +155,20 @@ async function fetchCatalog(
       sgstRate: toOptionalNumber(item.sgstRate),
       vatRate: toOptionalNumber(item.vatRate),
       discountPercent: toOptionalNumber(item.discountPercent),
+      addons: Array.isArray(item.addons)
+        ? item.addons
+            .filter(
+              (a): a is Record<string, unknown> =>
+                typeof a === "object" && a !== null && typeof (a as Record<string, unknown>).id === "string" && typeof (a as Record<string, unknown>).name === "string",
+            )
+            .map((a, idx) => ({
+              id: String(a.id),
+              name: String(a.name),
+              priceDelta: toOptionalNumber(a.priceDelta) ?? 0,
+              available: a.available !== false,
+              sortOrder: typeof a.sortOrder === "number" ? a.sortOrder : idx,
+            }))
+        : undefined,
     });
   }
 

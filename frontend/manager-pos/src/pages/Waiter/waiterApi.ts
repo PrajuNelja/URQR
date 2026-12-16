@@ -215,6 +215,17 @@ export const LiveTableStatusListSchema = z.array(LiveTableStatusSchema);
 /**
  * Matches `MenuItemController.AllItemDto` returned by `GET /api/v1/menu/items/all`.
  */
+export const WaiterMenuItemAddonSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  priceDelta: z.preprocess((value) => {
+    if (typeof value === "string") return Number(value);
+    return value;
+  }, z.number().finite().nonnegative()),
+  available: z.boolean().optional().default(true),
+  sortOrder: z.number().int().nonnegative().optional().default(0),
+});
+
 export const WaiterMenuItemSchema = z.object({
   id: z.string().min(1),
   categoryId: z.string().min(1),
@@ -233,6 +244,7 @@ export const WaiterMenuItemSchema = z.object({
   kitchenStation: z.string().nullable().optional(),
   veg: z.boolean().nullable().optional(),
   isVeg: z.boolean().nullable().optional(),
+  addons: z.array(WaiterMenuItemAddonSchema).optional(),
 });
 
 export type WaiterMenuItem = z.infer<typeof WaiterMenuItemSchema>;
@@ -248,6 +260,7 @@ export const WaiterOrderLineInputSchema = z.object({
       "Menu item ID may contain only letters, numbers, hyphens, or underscores",
     ),
   quantity: z.number().int().min(1).max(999),
+  addonIds: z.array(z.string().trim().min(1)).max(40).optional(),
 });
 
 export type WaiterOrderLineInput = z.infer<typeof WaiterOrderLineInputSchema>;

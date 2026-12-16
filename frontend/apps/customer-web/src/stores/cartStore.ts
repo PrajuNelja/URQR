@@ -226,6 +226,11 @@ export const useCartStore = create<CartState>()(
             };
           }
 
+          const addonDeltaPaise = (addons ?? []).reduce((sum, name) => {
+            const match = (item.addons ?? []).find((a) => a.name === name);
+            return sum + (match?.priceDeltaPaise ?? 0);
+          }, 0);
+
           return {
             items: [
               ...state.items,
@@ -233,7 +238,7 @@ export const useCartStore = create<CartState>()(
                 lineKey,
                 menuItemId: item.id,
                 name: item.name,
-                unitPricePaise: item.pricePaise,
+                unitPricePaise: item.pricePaise + addonDeltaPaise,
                 cgstRate: item.cgstRate,
                 sgstRate: item.sgstRate,
                 veg: item.veg,

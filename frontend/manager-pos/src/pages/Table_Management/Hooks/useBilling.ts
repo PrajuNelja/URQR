@@ -102,6 +102,25 @@ export const useBilling = () => {
   // Prevent duplicate checkout submission.
 
   const checkoutLock = useRef(false);
+  const [selectedAddonIdsByDishId, setSelectedAddonIdsByDishId] = useState<
+    Record<string, string[]>
+  >({});
+
+  const setDishAddons = useCallback(
+    (dishId: string | number, addonIds: string[]) => {
+      const key = String(dishId);
+      setSelectedAddonIdsByDishId((prev) => {
+        if (addonIds.length === 0) {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        }
+        return { ...prev, [key]: addonIds };
+      });
+    },
+    [],
+  );
 
   // Preserve payload during checkout retries.
 
@@ -400,6 +419,7 @@ export const useBilling = () => {
     }
 
     setCart({});
+    setSelectedAddonIdsByDishId({});
 
     setCashCollected("");
 
@@ -454,6 +474,7 @@ export const useBilling = () => {
       .holdCurrentCart();
 
     setCart({});
+    setSelectedAddonIdsByDishId({});
 
     setCashCollected("");
   }, [cart]);
@@ -547,8 +568,13 @@ export const useBilling = () => {
       let totalPaise = 0;
 
       for (const { dish, quantity } of items) {
+        const selectedSet = new Set(selectedAddonIdsByDishId[String(dish.id)] ?? []);
+        const addonDelta = (dish.addons ?? []).reduce(
+          (sum, addon) => (selectedSet.has(addon.id) ? sum + addon.priceDelta : sum),
+          0,
+        );
         // Mirror backend OrderCalculationEngine: round each line component HALF_UP to 2 decimals.
-        const grossPaise = Math.round(dish.price * quantity * 100);
+        const grossPaise = Math.round((dish.price + addonDelta) * quantity * 100);
         const discountPaise = Math.round(
           (grossPaise * (dish.discountPercent ?? 0)) / 100
         );
@@ -579,10 +605,14 @@ export const useBilling = () => {
     // SUBTOTAL (legacy/mock dishes without per-item tax rates)
 
     const subtotal = items.reduce(
-      (sum, item) =>
-        sum +
-        item.dish.price *
-          item.quantity,
+      (sum, item) => {
+        const selectedSet = new Set(selectedAddonIdsByDishId[String(item.dish.id)] ?? []);
+        const addonDelta = (item.dish.addons ?? []).reduce(
+          (acc, addon) => (selectedSet.has(addon.id) ? acc + addon.priceDelta : acc),
+          0,
+        );
+        return sum + (item.dish.price + addonDelta) * item.quantity;
+      },
       0
     );
 
@@ -608,7 +638,7 @@ export const useBilling = () => {
       tax,
       total,
     };
-  }, [cart, dishes]);
+  }, [cart, dishes, selectedAddonIdsByDishId]);
 
   // ==========================================
   // CHANGE DUE CALCULATION
@@ -740,14 +770,14 @@ export const useBilling = () => {
 
       const basePayload: OrderPayload = {
         items: totals.items.map(
-          ({ dish, quantity }) => ({
-            // Numeric IDs are currently
-            // used for MSW fixtures.
-
-            menuItemId: String(dish.id),
-
-            quantity,
-          })
+          ({ dish, quantity }) => {
+            const addonIds = selectedAddonIdsByDishId[String(dish.id)];
+            return {
+              menuItemId: String(dish.id),
+              quantity,
+              ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
+            };
+          }
         ),
 
         payments: [
@@ -1055,6 +1085,8 @@ export const useBilling = () => {
     addToCart,
     updateQuantity,
     clearCart,
+    selectedAddonIdsByDishId,
+    setDishAddons,
 
     heldCarts,
     holdCurrentCart,

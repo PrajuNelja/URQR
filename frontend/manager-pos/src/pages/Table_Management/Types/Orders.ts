@@ -35,6 +35,7 @@ export const orderLineViewSchema = z.object({
   sgst: z.number(),
   vat: z.number(),
   lineTotal: z.number(),
+  addons: z.array(z.string()).optional(),
 });
 
 export type OrderLineView = z.infer<typeof orderLineViewSchema>;

@@ -521,7 +521,16 @@ export function CustomerMenuPage({
                       item={item}
                       qtyInCart={getCartQuantityForMenuItem(item.id)}
                       previousOrderQuantity={previousOrderQuantities.get(item.id) ?? 0}
-                      onOpenDetail={setSelectedItem}
+                      onOpenDetail={(target) => {
+                        const hasAvailableAddons = (target.addons ?? []).some(
+                          (addon) => addon.available !== false,
+                        );
+                        if (hasAvailableAddons) {
+                          setSelectedItem(target);
+                        } else if (target.available) {
+                          addItem(target, { quantity: 1 });
+                        }
+                      }}
                       onDecrement={(id) => decrementItem(id)}
                     />
                   ))}

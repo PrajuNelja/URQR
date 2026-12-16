@@ -14,8 +14,9 @@ import { Button } from "../../../../components/Buttons/Button";
 import { OrderTotals } from "../../../../components/Cart/OrderTotals";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
+import { AddonSelectionModal } from "../../../../components/MenuManagement/AddonSelectionModal";
 
-import type { ReceiptData } from "../../Types/billing.types";
+import type { Dish, ReceiptData } from "../../Types/billing.types";
 import { TAX_RATE } from "../../Config/billing.config";
 import { POS_MENU_CATEGORIES_KEY } from "../../Hooks/useCatalogSync";
 import { usePosHotkeys } from "../../Hooks/usePosHotkeys";
@@ -66,6 +67,8 @@ export default function Billing() {
     addToCart,
     updateQuantity,
     clearCart,
+    selectedAddonIdsByDishId,
+    setDishAddons,
 
     heldCarts,
     holdCurrentCart,
@@ -103,6 +106,8 @@ export default function Billing() {
       ""
     );
   });
+
+  const [addonModalDish, setAddonModalDish] = useState<Dish | null>(null);
 
   const chairsQuery = useQuery({
     queryKey: [...LIVE_CHAIRS_KEY, tenantId],
@@ -719,6 +724,20 @@ export default function Billing() {
 
               addToCart={(dishId) => {
                 if (!billingLocked) {
+                  const targetDish = filteredDishes.find(
+                    (d) => String(d.id) === String(dishId),
+                  );
+                  const hasAvailableAddons = (targetDish?.addons ?? []).some(
+                    (a) => a.available !== false,
+                  );
+                  if (
+                    targetDish &&
+                    hasAvailableAddons &&
+                    (cart[dishId] ?? 0) === 0
+                  ) {
+                    setAddonModalDish(targetDish);
+                    return;
+                  }
                   setActiveCartDishId(dishId);
                   addToCart(dishId);
                 }
@@ -1215,6 +1234,28 @@ export default function Billing() {
           setIsReceiptOpen(false);
         }}
         receipt={reprintOpen ? lastCompletedReceipt : receipt}
+      />
+
+      <AddonSelectionModal
+        isOpen={addonModalDish !== null}
+        itemName={addonModalDish?.name ?? ""}
+        basePrice={addonModalDish?.price ?? 0}
+        addons={addonModalDish?.addons ?? []}
+        initialSelectedIds={
+          addonModalDish
+            ? selectedAddonIdsByDishId[String(addonModalDish.id)] ?? []
+            : []
+        }
+        onClose={() => setAddonModalDish(null)}
+        onConfirm={(selectedIds) => {
+          if (!addonModalDish) return;
+          setDishAddons(addonModalDish.id, selectedIds);
+          setActiveCartDishId(addonModalDish.id);
+          if ((cart[addonModalDish.id] ?? 0) === 0) {
+            addToCart(addonModalDish.id);
+          }
+          setAddonModalDish(null);
+        }}
       />
     </>
   );

@@ -9,6 +9,7 @@ export interface OrderPayload {
   items: {
     menuItemId: string;
     quantity: number;
+    addonIds?: string[];
   }[];
 
   payments: {
@@ -37,6 +38,7 @@ export interface OrderLineView {
   sgst: number;
   vat: number;
   lineTotal: number;
+  addons?: string[];
 }
 
 // ==========================================
@@ -113,6 +115,7 @@ export interface ReceiptLineSnapshot {
   sgst: number;
   vat: number;
   lineTotal: number;
+  addons?: string[];
 }
 
 // ==========================================

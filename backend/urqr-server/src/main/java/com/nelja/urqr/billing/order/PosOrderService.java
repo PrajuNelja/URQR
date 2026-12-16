@@ -742,17 +742,31 @@ public class PosOrderService {
         BigDecimal taxes = BigDecimal.ZERO.setScale(2);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         List<OrderItem> newLines = new ArrayList<>();
+        List<PendingOrderItemAddon> pendingAddons = new ArrayList<>();
         for (LineInput input : inputs) {
             MenuItem item = items.get(input.menuItemId());
-            OrderCalculationEngine.LineCalculation line = calculation.calculate(item, input.quantity());
-            OrderItem orderItem = new OrderItem(ids.nextOrderItemId(order.getId()), hotelId, order.getId(), item.getId(),
-                    item.getName(), item.getPrice(), input.quantity(), line.discount(), line.cgst(), line.sgst(),
-                    line.vat(), line.total());
+            List<ResolvedAddon> selectedAddons = resolveAddons(hotelId, item.getId(), input.addonIds());
+            BigDecimal addonUnitDelta = selectedAddons.stream()
+                    .map(ResolvedAddon::priceDelta)
+                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+            List<String> addonNames = selectedAddons.stream()
+                    .map(ResolvedAddon::name)
+                    .toList();
+            OrderCalculationEngine.LineCalculation line = calculation.calculate(item, input.quantity(), addonUnitDelta);
+            String orderItemId = ids.nextOrderItemId(order.getId());
+            OrderItem orderItem = new OrderItem(orderItemId, hotelId, order.getId(), item.getId(),
+                    item.getName(), item.getPrice().add(addonUnitDelta), input.quantity(), line.discount(), line.cgst(),
+                    line.sgst(), line.vat(), line.total(), null, addonNames);
             OrderItem previous = previousLinesByMenuId.get(item.getId());
             if (previous != null) {
                 orderItem.setKitchenProgress(previous.getKitchenStatus(), previous.getKitchenUpdatedAt());
             }
             newLines.add(orderItem);
+            for (ResolvedAddon addon : selectedAddons) {
+                pendingAddons.add(new PendingOrderItemAddon(
+                        UUID.randomUUID(), hotelId, orderItemId, addon.id(), addon.name(),
+                        addon.priceDelta(), input.quantity()));
+            }
             subtotal = subtotal.add(line.gross());
             discounts = discounts.add(line.discount());
             taxes = taxes.add(line.cgst()).add(line.sgst()).add(line.vat());
@@ -760,6 +774,15 @@ public class PosOrderService {
         }
         if (total.precision() > 12) throw bad("Order total exceeds supported amount");
         lines.saveAll(newLines);
+        lines.flush();
+        for (PendingOrderItemAddon addon : pendingAddons) {
+            jdbc.update("""
+                    INSERT INTO order_item_addon
+                        (id, hotel_id, order_item_id, menu_item_addon_id, name_snapshot, unit_price_snapshot, quantity)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, addon.id(), addon.hotelId(), addon.orderItemId(), addon.menuItemAddonId(),
+                    addon.nameSnapshot(), addon.unitPriceSnapshot(), addon.quantity());
+        }
         order.setTotals(subtotal, discounts, taxes, total);
         orders.save(order);
         if (total.signum() == 0) {
@@ -1081,7 +1104,8 @@ public class PosOrderService {
                 items.stream().map(item -> new LineView(item.getId(), item.getMenuItemId(), item.getNameSnapshot(),
                         item.getPriceSnapshot(), item.getQuantity(), item.getDiscountAmount(), item.getTaxCgst(),
                         item.getTaxSgst(), item.getTaxVat(), item.getLineTotal(), item.getKitchenStatus(),
-                        item.getCancelReason(), item.getCancelledAt())).toList(), openCashDrawer,
+                        item.getCancelReason(), item.getCancelledAt(),
+                        item.getAddons() == null ? List.of() : item.getAddons())).toList(), openCashDrawer,
                 order.getRefundStatus(), order.getRefundedAmount(), order.getTableId(), tableCode,
                 order.getOrderSource(), order.getKitchenStatus(), order.getCustomerName(), order.getCustomerPhone(),
                 paidAmount, balanceDue, chairCode);
@@ -1099,18 +1123,68 @@ public class PosOrderService {
         return new ResponseStatusException(HttpStatus.CONFLICT, message);
     }
 
-    public record LineInput(String menuItemId, int quantity) { }
+    private List<ResolvedAddon> resolveAddons(String hotelId, String menuItemId, List<String> rawAddonIds) {
+        if (rawAddonIds == null || rawAddonIds.isEmpty()) return List.of();
+        List<UUID> parsedIds = new ArrayList<>(rawAddonIds.size());
+        Set<UUID> seen = new HashSet<>();
+        for (String raw : rawAddonIds) {
+            if (raw == null || raw.isBlank()) throw bad("Add-on ID must not be blank");
+            UUID parsed;
+            try {
+                parsed = UUID.fromString(raw.trim());
+            } catch (IllegalArgumentException ex) {
+                throw bad("Invalid add-on ID");
+            }
+            if (!seen.add(parsed)) throw bad("Duplicate add-on ID in order line");
+            parsedIds.add(parsed);
+        }
+        String placeholders = parsedIds.stream().map(ignored -> "?").collect(Collectors.joining(","));
+        List<Object> params = new ArrayList<>(2 + parsedIds.size());
+        params.add(hotelId);
+        params.add(menuItemId);
+        params.addAll(parsedIds);
+        List<ResolvedAddon> rows = jdbc.query("""
+                SELECT id, name, price_delta
+                  FROM menu_item_addon
+                 WHERE hotel_id = ?
+                   AND menu_item_id = ?
+                   AND active = TRUE
+                   AND available = TRUE
+                   AND id IN (""" + placeholders + ") ORDER BY sort_order, name, id",
+                (rs, rowNum) -> new ResolvedAddon(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("name"),
+                        rs.getBigDecimal("price_delta")),
+                params.toArray());
+        if (rows.size() != parsedIds.size()) {
+            throw bad("One or more selected add-ons are unavailable for this menu item");
+        }
+        return rows;
+    }
+
+    public record LineInput(String menuItemId, int quantity, List<String> addonIds) {
+        public LineInput(String menuItemId, int quantity) { this(menuItemId, quantity, List.of()); }
+    }
+    private record ResolvedAddon(UUID id, String name, BigDecimal priceDelta) { }
+    private record PendingOrderItemAddon(UUID id, String hotelId, String orderItemId, UUID menuItemAddonId,
+            String nameSnapshot, BigDecimal unitPriceSnapshot, int quantity) { }
     private record KitchenAddonTicket(String id, int roundNumber, Instant createdAt) { }
     private record ChairContext(String id, String chairCode, String assignedWaiterId) { }
     private record GroupPaymentReservation(String groupId, String status, Instant expiresAt) { }
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal,
-            String kitchenStatus, String cancelReason, Instant cancelledAt) {
+            String kitchenStatus, String cancelReason, Instant cancelledAt, List<String> addons) {
+        public LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
+                BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal,
+                String kitchenStatus, String cancelReason, Instant cancelledAt) {
+            this(id, menuItemId, name, price, quantity, discount, cgst, sgst, vat, lineTotal,
+                    kitchenStatus, cancelReason, cancelledAt, List.of());
+        }
         public LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
                 BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal lineTotal) {
             this(id, menuItemId, name, price, quantity, discount, cgst, sgst, vat, lineTotal,
-                    "QUEUED", null, null);
+                    "QUEUED", null, null, List.of());
         }
     }
     public record OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
