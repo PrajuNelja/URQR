@@ -280,7 +280,7 @@ export function ChairsModal({
             Only managers can create chairs, assign waiters, or rotate chair QR codes.
           </p>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_344px] gap-5 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_344px] gap-5 items-stretch lg:min-h-[540px]">
             <div className="flex flex-col gap-4 min-w-0 lg:h-0 lg:min-h-full">
             {/* Bulk Create Chairs Card */}
             <section className="shrink-0 rounded-xl border border-[#E4D8C3] bg-[#FAF3E6] px-5 py-[18px]">
@@ -359,7 +359,7 @@ export function ChairsModal({
               </div>
               <form
                 onSubmit={handleRangeSubmit}
-                className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_164px] gap-3 items-end"
+                className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(118px,1.25fr)_148px] gap-3 items-end"
               >
                 <label className="flex flex-col gap-1.5 min-w-0">
                   <span className="text-[13px] font-semibold text-[#3B2A1E]">

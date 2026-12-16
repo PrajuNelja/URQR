@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { UserPlus, Save } from "lucide-react";
+import { Eye, EyeOff, UserPlus, Save } from "lucide-react";
 
 import { Button } from "../../../../components/Buttons/Button";
 import { PopupModal } from "../../../../components/PopupModal/PopupModal";
@@ -39,12 +39,15 @@ export function StaffFormModal({
   const isEditing = editingUser !== null;
 
   const selectableRoles = useMemo(() => {
-    if (isEditing) return roles;
-    return roles.filter((r) => r.name.toUpperCase() !== "MANAGER");
-  }, [isEditing, roles]);
+    return roles.filter((r) => {
+      const roleName = r.name.toUpperCase();
+      return roleName === "COOK" || roleName === "WAITER";
+    });
+  }, [roles]);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [roleId, setRoleId] = useState("");
   const [kitchenStation, setKitchenStation] = useState<KitchenStation>("ALL");
   const [formError, setFormError] = useState<string | null>(null);
@@ -67,6 +70,7 @@ export function StaffFormModal({
     setPrevDefaultRoleId(defaultRoleId);
     if (isOpen) {
       setFormError(null);
+      setShowPassword(false);
       if (editingUser) {
         setUsername(editingUser.username);
         setPassword("");
@@ -239,21 +243,38 @@ export function StaffFormModal({
           <span className="text-[13px] font-semibold text-[#3B2A1E] dark:text-[#F5EEE0] leading-[1.2]">
             {isEditing ? "New Password (Optional)" : "Password"}
           </span>
-          <input
-            type="password"
-            required={!isEditing}
-            minLength={isEditing ? 12 : 8}
-            disabled={isPending}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={
-              isEditing
-                ? "Leave blank to keep current (min 12 chars)"
-                : "Minimum 8 characters"
-            }
-            aria-label={isEditing ? "New password" : "Password"}
-            className="h-[44px] w-full rounded-[10px] border border-[#D5C5AA] bg-[#FFFDF9] dark:bg-[#1F1813] px-[14px] text-[14px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]/15"
-          />
+          <div className="relative">
+            <input
+              type={showPassword ? "text" : "password"}
+              required={!isEditing}
+              minLength={isEditing ? 12 : 8}
+              disabled={isPending}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={
+                isEditing
+                  ? "Leave blank to keep current (min 12 chars)"
+                  : "Minimum 8 characters"
+              }
+              aria-label={isEditing ? "New password" : "Password"}
+              className="h-[44px] w-full rounded-[10px] border border-[#D5C5AA] bg-[#FFFDF9] dark:bg-[#1F1813] pl-[14px] pr-[44px] text-[14px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]/15"
+            />
+            <button
+              type="button"
+              data-testid="staff-password-toggle"
+              onClick={() => setShowPassword((prev) => !prev)}
+              disabled={isPending}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 !h-[34px] !min-h-[34px] !w-[34px] !min-w-[34px] inline-flex items-center justify-center rounded-lg text-[#7A6A5A] hover:text-[#3B2A1E] hover:bg-[#FAF3E6] cursor-pointer transition-colors"
+            >
+              {showPassword ? (
+                <EyeOff size={17} aria-hidden="true" />
+              ) : (
+                <Eye size={17} aria-hidden="true" />
+              )}
+            </button>
+          </div>
           <span className="text-[12px] text-[#7A6A5A] leading-[1.4]">
             {isEditing
               ? "Changing a staff password immediately signs out their active sessions."

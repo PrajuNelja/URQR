@@ -52,7 +52,9 @@ describe("DashboardBreakdown (#paymentBarsContainer)", () => {
 
     const { container } = render(<DashboardBreakdown summary={zeroSummary} />);
 
-    expect(screen.getByText("₹0.00")).toBeInTheDocument();
+    expect(container.querySelector("#paymentTotalSettledLabel")).toHaveTextContent(
+      "₹0.00",
+    );
     expect(
       screen.getByText("No settled payments for this date range."),
     ).toBeInTheDocument();
@@ -88,7 +90,9 @@ describe("DashboardBreakdown (#paymentBarsContainer)", () => {
 
     const { container } = render(<DashboardBreakdown summary={summary} />);
 
-    expect(screen.getByText("₹378.00")).toBeInTheDocument();
+    expect(container.querySelector("#paymentTotalSettledLabel")).toHaveTextContent(
+      "₹378.00",
+    );
     expect(container.querySelector("#paymentUnavailableNotice")).not.toBeNull();
     expect(container.querySelector('[data-mode="card"]')).toBeNull();
   });

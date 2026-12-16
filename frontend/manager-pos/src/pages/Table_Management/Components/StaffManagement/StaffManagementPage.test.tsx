@@ -98,6 +98,8 @@ describe("StaffManagementPage", () => {
     });
     expect(screen.getByText("cook1@urqr.test")).toBeTruthy();
     expect(screen.getByText("Grill")).toBeTruthy();
+    expect(screen.queryByTestId("staff-edit-btn-usr-1")).toBeNull();
+    expect(screen.getByTestId("staff-edit-btn-usr-2")).toBeTruthy();
 
     // Filter by Cook
     fireEvent.click(screen.getByRole("tab", { name: /Cook \(1\)/i }));
@@ -134,7 +136,14 @@ describe("StaffManagementPage", () => {
     const roleSelect = within(dialog).getByLabelText("Staff role") as HTMLSelectElement;
     const roleOptions = Array.from(roleSelect.options).map((o) => o.text);
     expect(roleOptions).not.toContain("MANAGER");
-    expect(roleOptions).toEqual(["CASHIER", "COOK", "WAITER"]);
+    expect(roleOptions).toEqual(["COOK", "WAITER"]);
+
+    const passwordInput = within(dialog).getByLabelText("Password") as HTMLInputElement;
+    expect(passwordInput.type).toBe("password");
+    fireEvent.click(within(dialog).getByTestId("staff-password-toggle"));
+    expect(passwordInput.type).toBe("text");
+    fireEvent.click(within(dialog).getByTestId("staff-password-toggle"));
+    expect(passwordInput.type).toBe("password");
 
     // Kitchen station appears only when COOK is selected
     expect(within(dialog).queryByLabelText("Kitchen station")).toBeNull();
