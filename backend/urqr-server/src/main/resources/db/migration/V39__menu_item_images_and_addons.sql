@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS order_item_addon (
     CONSTRAINT fk_order_item_addon_item FOREIGN KEY (hotel_id, order_item_id)
         REFERENCES order_item (hotel_id, id) ON DELETE CASCADE,
     CONSTRAINT fk_order_item_addon_option FOREIGN KEY (hotel_id, menu_item_addon_id)
-        REFERENCES menu_item_addon (hotel_id, id) ON DELETE SET NULL,
+        REFERENCES menu_item_addon (hotel_id, id) ON DELETE SET NULL (menu_item_addon_id),
     CONSTRAINT ck_order_item_addon_name_nonblank CHECK (length(btrim(name_snapshot)) > 0),
     CONSTRAINT ck_order_item_addon_price_nonnegative CHECK (unit_price_snapshot >= 0),
     CONSTRAINT ck_order_item_addon_quantity_positive CHECK (quantity > 0)

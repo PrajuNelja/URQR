@@ -90,6 +90,11 @@ public class SecurityConfig {
                         .hasAnyRole("MANAGER", "PLATFORM_ADMIN")
                         .requestMatchers("/api/v1/reports/**", "/api/v1/users/**")
                         .hasRole("MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/menu/items/all")
+                        .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/menu/items/*/availability",
+                                "/api/v1/menu/items/availability")
+                        .hasAnyRole("MANAGER", "COOK")
                         .requestMatchers("/api/v1/menu/**")
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")

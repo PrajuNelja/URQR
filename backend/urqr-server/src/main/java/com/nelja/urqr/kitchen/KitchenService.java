@@ -38,7 +38,7 @@ public class KitchenService {
             )
             SELECT o.id, o.id AS order_id, 1 AS round_number,
                    o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
-                   o.order_source, o.customer_name, t.table_code, t.label AS table_label, c.chair_code,
+                   o.order_source, o.order_type, o.customer_name, t.table_code, t.label AS table_label, c.chair_code,
                    NULL::text AS notes, i.id AS item_id, i.name_snapshot,
                    (i.quantity - COALESCE(addon_items.quantity, 0)) AS quantity,
                    i.customer_note, i.addons::text AS addons, m.kitchen_station,
@@ -468,7 +468,9 @@ public class KitchenService {
         String filter = orderId == null
                 ? includeServed
                         ? " AND o.kitchen_status <> 'CANCELLED'"
-                        : " AND o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                        : " AND EXISTS (SELECT 1 FROM order_item active_item"
+                                + " WHERE active_item.hotel_id = o.hotel_id AND active_item.order_id = o.id"
+                                + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED'))"
                 : " AND o.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
@@ -496,7 +498,10 @@ public class KitchenService {
         String ticketFilter = ticketId == null
                 ? includeServed
                         ? " AND ticket.kitchen_status <> 'CANCELLED'"
-                        : " AND ticket.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                        : " AND EXISTS (SELECT 1 FROM kitchen_addon_ticket_item active_item"
+                                + " WHERE active_item.hotel_id = ticket.hotel_id"
+                                + " AND active_item.ticket_id = ticket.id"
+                                + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED'))"
                 : " AND ticket.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
@@ -504,7 +509,7 @@ public class KitchenService {
         String sql = """
                 SELECT ticket.id, ticket.order_id, ticket.round_number,
                        order_row.order_number, ticket.kitchen_status, ticket.created_at,
-                       ticket.kitchen_updated_at, order_row.order_source, order_row.customer_name,
+                       ticket.kitchen_updated_at, order_row.order_source, order_row.order_type, order_row.customer_name,
                        dining_table.table_code, dining_table.label AS table_label, dining_chair.chair_code,
                        'Additional items'::text AS notes, ticket_item.id AS item_id,
                        ticket_item.name_snapshot, ticket_item.quantity,
@@ -570,7 +575,7 @@ public class KitchenService {
                         rs.getString("order_number"),
                         KitchenStatus.valueOf(rs.getString("kitchen_status")),
                         instant(rs, "created_at"), instant(rs, "kitchen_updated_at"), rs.getString("notes"),
-                        rs.getString("order_source"), rs.getString("table_code"),
+                        rs.getString("order_source"), rs.getString("order_type"), rs.getString("table_code"),
                         rs.getString("table_label"), rs.getString("customer_name"), rs.getString("chair_code"));
             }
             String itemName = rs.getString("name_snapshot");
@@ -753,6 +758,7 @@ public class KitchenService {
         private final Instant kitchenUpdatedAt;
         private final String notes;
         private final String orderSource;
+        private final String orderType;
         private final String tableCode;
         private final String tableLabel;
         private final String customerName;
@@ -761,7 +767,7 @@ public class KitchenService {
 
         private TicketBuilder(String ticketId, String orderId, int roundNumber, String orderNumber,
                 KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt,
-                String notes, String orderSource, String tableCode,
+                String notes, String orderSource, String orderType, String tableCode,
                 String tableLabel, String customerName, String chairCode) {
             this.ticketId = ticketId;
             this.orderId = orderId;
@@ -772,6 +778,7 @@ public class KitchenService {
             this.kitchenUpdatedAt = kitchenUpdatedAt;
             this.notes = notes;
             this.orderSource = orderSource;
+            this.orderType = orderType;
             this.tableCode = tableCode;
             this.tableLabel = tableLabel;
             this.customerName = customerName;
@@ -786,7 +793,7 @@ public class KitchenService {
             return new KitchenOrderTicketDto(ticketId, orderNumber, List.copyOf(items), notes,
                     aggregateTicketItems(items, kitchenStatus),
                     createdAt, kitchenUpdatedAt, orderSource, tableCode, tableLabel, customerName,
-                    orderId, roundNumber, chairCode);
+                    orderId, roundNumber, chairCode, orderType);
         }
     }
 
