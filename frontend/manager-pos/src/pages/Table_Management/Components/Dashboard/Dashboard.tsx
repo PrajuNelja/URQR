@@ -11,7 +11,7 @@ import { DashboardOrdersTable } from "../../../../components/Dashboard/Dashboard
 import { DashboardOrderDrawer } from "../../../../components/Dashboard/DashboardOrderDrawer";
 import { DashboardDateRangeFilter } from "../../../../components/Dashboard/DashboardDateRangeFilter";
 import { downloadDashboardOrdersCsv } from "../../../../components/Dashboard/DashboardOrdersExport";
-import { TablesModal } from "../../../../components/Dashboard/TablesModal";
+import { ChairsModal } from "../../../../components/Dashboard/ChairsModal";
 import {
   OrderCancelModal,
   type OrderCancelPayload,
@@ -129,23 +129,6 @@ export default function Dashboard() {
   }, [summaryQuery.data, computedSummary]);
   const catalogQuery = useCatalogSync();
   const [exporting, setExporting] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const heartbeatLabel = useMemo(() => {
-    if (summaryQuery.isFetching) return "Syncing...";
-    if (!summaryQuery.dataUpdatedAt) return "Waiting for sync";
-    const diffMinutes = Math.max(
-      0,
-      Math.floor((nowMs - summaryQuery.dataUpdatedAt) / 60_000),
-    );
-    if (diffMinutes === 0) return "Updated just now";
-    return `Updated ${diffMinutes}m ago`;
-  }, [nowMs, summaryQuery.dataUpdatedAt, summaryQuery.isFetching]);
 
   // Connect search, keyboard, skeleton, and theme to PosLayout's PosHeader
   const pageHeader = useMemo(() => ({
@@ -330,7 +313,7 @@ export default function Dashboard() {
             </h1>
           </div>
 
-          {/* Right Controls: Date Filter, Heartbeat, Tables & QR, Export */}
+          {/* Right Controls: Date Filter, Chairs & QR, Export */}
           <div className="flex items-center flex-wrap gap-space-sm relative">
             <DashboardDateRangeFilter
               from={from}
@@ -348,16 +331,9 @@ export default function Dashboard() {
                 <span className="material-symbols-outlined text-[18px]">
                   qr_code_2
                 </span>
-                <span>Tables &amp; QR</span>
+                <span>Chairs &amp; QR</span>
               </button>
             )}
-
-            {/* Live Heartbeat Status Badge */}
-            <div className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-[#FFFDF8] border border-[#E4D8C3] shadow-sm font-label-md text-xs text-[#7A6A5A]">
-              <span className="w-2 h-2 rounded-full bg-[#3F6B3A] animate-ping" />
-              <span className="w-2 h-2 -ml-3 rounded-full bg-[#3F6B3A]" />
-              <span>{heartbeatLabel}</span>
-            </div>
 
             {/* Export Report Button */}
             <button
@@ -443,8 +419,8 @@ export default function Dashboard() {
         onCancelClick={(order) => setCancellingOrder(order)}
       />
 
-      {/* ================= TABLES & QR MODAL ================= */}
-      <TablesModal
+      {/* ================= CHAIRS & QR MODAL ================= */}
+      <ChairsModal
         isOpen={tablesModalOpen}
         onClose={() => setTablesModalOpen(false)}
       />

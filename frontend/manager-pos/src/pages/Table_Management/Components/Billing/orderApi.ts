@@ -18,6 +18,7 @@ export interface OrderPayload {
   }[];
 
   tableCode?: string;
+  chairCode?: string;
   orderType?: "DINE_IN" | "TAKEAWAY";
 }
 
@@ -295,6 +296,13 @@ function validateLivePayload(
     !isNonEmptyString(payload.tableCode)
   ) {
     throw new Error("Table code must be a non-empty string.");
+  }
+
+  if (
+    payload.chairCode !== undefined &&
+    !isNonEmptyString(payload.chairCode)
+  ) {
+    throw new Error("Chair code must be a non-empty string.");
   }
 
   if (

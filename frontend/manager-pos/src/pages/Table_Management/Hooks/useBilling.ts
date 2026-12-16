@@ -32,6 +32,7 @@ import {
 import type { Category } from "@urqr/types";
 
 import {
+  MAX_HELD_CARTS,
   useCartStore,
 } from "../../../lib/cartStore";
 
@@ -65,6 +66,7 @@ export type CheckoutResult = boolean | "buffered";
 export interface BillingOrderContext {
   orderType?: "DINE_IN" | "TAKEAWAY";
   tableCode?: string;
+  chairCode?: string;
 }
 
 export const useBilling = () => {
@@ -441,7 +443,8 @@ export const useBilling = () => {
     }
 
     if (
-      Object.keys(cart).length === 0
+      Object.keys(cart).length === 0 ||
+      useCartStore.getState().heldCarts.length >= MAX_HELD_CARTS
     ) {
       return;
     }
@@ -764,6 +767,9 @@ export const useBilling = () => {
               : {}),
             ...(orderContext.tableCode
               ? { tableCode: orderContext.tableCode }
+              : {}),
+            ...(orderContext.chairCode
+              ? { chairCode: orderContext.chairCode }
               : {}),
           } as OrderPayload)
         : basePayload;
