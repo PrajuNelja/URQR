@@ -13,9 +13,12 @@ export interface ActiveCustomerOrder {
   createdAt: string;
 }
 
+export const CHAIR_ROUTE_SENTINEL = "CHAIR";
+
 interface SessionState {
   hotelCode: string | null;
   tableCode: string | null;
+  chairCode: string | null;
   qrToken: string | null;
   hotelName: string | null;
   tableLabel: string | null;
@@ -35,6 +38,10 @@ interface SessionState {
     qrToken?: string | null;
     hotelName?: string;
     tableLabel?: string;
+  }) => boolean;
+  setChairSession: (params: {
+    chairCode: string;
+    qrToken?: string | null;
   }) => boolean;
   setTableMetadata: (hotelName: string, tableLabel: string) => void;
   setActiveOrder: (order: ActiveCustomerOrder) => void;
@@ -94,6 +101,7 @@ export const useSessionStore = create<SessionState>()(
     (set, get) => ({
       hotelCode: null,
       tableCode: null,
+      chairCode: null,
       qrToken: null,
       hotelName: null,
       tableLabel: null,
@@ -138,12 +146,39 @@ export const useSessionStore = create<SessionState>()(
         set({
           hotelCode: nextHotel,
           tableCode: nextTable,
+          chairCode: null,
           qrToken:
             normalizedToken ?? (hasContextChanged ? null : prev.qrToken),
           hotelName:
             hotelName?.trim() || (hasContextChanged ? null : prev.hotelName),
           tableLabel:
             tableLabel?.trim() || (hasContextChanged ? null : prev.tableLabel),
+          activeOrder: hasContextChanged ? null : prev.activeOrder,
+        });
+
+        return hasContextChanged;
+      },
+
+      setChairSession: ({ chairCode, qrToken }) => {
+        const nextChair = normalizeQrCode(chairCode).toUpperCase();
+        if (!isValidQrParam(nextChair)) {
+          return false;
+        }
+        const prev = get();
+        const hasContextChanged =
+          prev.chairCode !== nextChair || prev.hotelCode !== CHAIR_ROUTE_SENTINEL;
+        const normalizedToken =
+          typeof qrToken === "string" && qrToken.trim().length > 0
+            ? qrToken.trim()
+            : undefined;
+
+        set({
+          hotelCode: CHAIR_ROUTE_SENTINEL,
+          tableCode: nextChair,
+          chairCode: nextChair,
+          qrToken: normalizedToken ?? (hasContextChanged ? null : prev.qrToken),
+          hotelName: hasContextChanged ? null : prev.hotelName,
+          tableLabel: `Chair ${nextChair}`,
           activeOrder: hasContextChanged ? null : prev.activeOrder,
         });
 
