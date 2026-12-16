@@ -468,7 +468,8 @@ public class KitchenService {
         String filter = orderId == null
                 ? includeServed
                         ? " AND o.kitchen_status <> 'CANCELLED'"
-                        : " AND EXISTS (SELECT 1 FROM order_item active_item"
+                        : " AND o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                                + " AND EXISTS (SELECT 1 FROM order_item active_item"
                                 + " WHERE active_item.hotel_id = o.hotel_id AND active_item.order_id = o.id"
                                 + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED'))"
                 : " AND o.id = ?";
