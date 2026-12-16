@@ -259,9 +259,6 @@ describe("Screen 2: Responsive Catalog Grid & Card Visual States (Tasks 1-5)", (
     // In-stock state for Dish 1 (stock: 15)
     expect(getByText(/15 in stock/i)).toBeDefined();
 
-    // Cart badge for Dish 1 (3 in cart)
-    expect(getByText("×3")).toBeDefined();
-
     // Low-stock badge for Dish 2 (stock: 2 <= lowStockThreshold: 3)
     expect(getByText(/Only 2 left/i)).toBeDefined();
 

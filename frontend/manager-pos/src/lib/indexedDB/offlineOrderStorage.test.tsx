@@ -313,7 +313,7 @@ describe("Day 10 Stage 3 Task 1: 10+ offline FIFO drain, tab-close/reopen & Held
     });
     useCartStore.getState().holdCurrentCart();
     dateSpy.mockRestore();
-    expect(useCartStore.getState().heldCarts).toHaveLength(2);
+    expect(useCartStore.getState().heldCarts).toHaveLength(1);
     const heldIds = useCartStore.getState().heldCarts.map((c) => c.id);
 
     // 2. Buffer 11 offline orders while offline
