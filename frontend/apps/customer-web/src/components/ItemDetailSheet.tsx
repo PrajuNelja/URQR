@@ -4,13 +4,6 @@ import { Minus, Plus, X } from "lucide-react";
 import { formatINR } from "../lib/money";
 import { MAX_CART_ITEM_QUANTITY } from "../stores/cartStore";
 
-const SUGGESTED_ADDONS = [
-  "Extra Ghee",
-  "Extra Chutney",
-  "Less Spicy",
-  "No Onion / Garlic",
-] as const;
-
 export interface ItemDetailSheetProps {
   item: PublicMenuItem | null;
   onClose: () => void;
@@ -35,6 +28,21 @@ function ItemDetailForm({
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+
+  const addonOptions = (item.addons ?? [])
+    .filter((addon) => addon.available !== false)
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+    .map((addon) => ({
+      key: addon.id,
+      name: addon.name,
+      priceDeltaPaise: addon.priceDeltaPaise,
+    }));
+
+  const selectedAddonDeltaPaise = addonOptions.reduce(
+    (sum, opt) =>
+      selectedAddons.includes(opt.name) ? sum + opt.priceDeltaPaise : sum,
+    0,
+  );
 
   const toggleAddon = (addon: string) => {
     setSelectedAddons((prev) =>
@@ -109,34 +117,43 @@ function ItemDetailForm({
           </p>
         ) : null}
 
-        <fieldset className="flex flex-col gap-2 border-0 p-0">
-          <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--urqr-text-secondary)]">
-            Preferences &amp; Add-ons
-          </legend>
-          <div className="grid grid-cols-2 gap-2">
-            {SUGGESTED_ADDONS.map((addon) => {
-              const checked = selectedAddons.includes(addon);
-              return (
-                <label
-                  key={addon}
-                  className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--urqr-radius-md)] border px-2.5 py-2 text-xs font-medium ${
-                    checked
-                      ? "border-[var(--urqr-primary)] bg-[var(--urqr-accent-soft)] text-[var(--urqr-text)]"
-                      : "border-[var(--urqr-border)] bg-[var(--urqr-surface-elevated)] text-[var(--urqr-text-secondary)]"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleAddon(addon)}
-                    className="h-4 w-4 accent-[var(--urqr-primary)]"
-                  />
-                  <span className="truncate">{addon}</span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+        {addonOptions.length > 0 ? (
+          <fieldset className="flex flex-col gap-2 border-0 p-0">
+            <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--urqr-text-secondary)]">
+              Preferences &amp; Add-ons
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              {addonOptions.map((addon) => {
+                const checked = selectedAddons.includes(addon.name);
+                return (
+                  <label
+                    key={addon.key}
+                    className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-[var(--urqr-radius-md)] border px-2.5 py-2 text-xs font-medium ${
+                      checked
+                        ? "border-[var(--urqr-primary)] bg-[var(--urqr-accent-soft)] text-[var(--urqr-text)]"
+                        : "border-[var(--urqr-border)] bg-[var(--urqr-surface-elevated)] text-[var(--urqr-text-secondary)]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleAddon(addon.name)}
+                        className="h-4 w-4 shrink-0 accent-[var(--urqr-primary)]"
+                      />
+                      <span className="truncate">{addon.name}</span>
+                    </span>
+                    {addon.priceDeltaPaise > 0 ? (
+                      <span className="shrink-0 font-[var(--urqr-font-mono)] text-[11px] font-bold text-[var(--urqr-primary-active)]">
+                        +{formatINR(addon.priceDeltaPaise)}
+                      </span>
+                    ) : null}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        ) : null}
 
         <div className="flex flex-col gap-1.5">
           <label
@@ -198,7 +215,7 @@ function ItemDetailForm({
           className="urqr-focus min-h-[48px] flex-1 rounded-[var(--urqr-radius-md)] bg-[var(--urqr-primary)] px-4 py-2.5 text-sm font-semibold text-[var(--urqr-on-primary)] disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)]"
         >
           {item.available
-            ? `Add · ${formatINR(item.pricePaise * quantity)}`
+            ? `Add · ${formatINR((item.pricePaise + selectedAddonDeltaPaise) * quantity)}`
             : "Sold Out"}
         </button>
       </div>

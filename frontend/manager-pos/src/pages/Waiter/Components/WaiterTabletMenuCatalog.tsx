@@ -32,12 +32,14 @@ export interface WaiterTabletMenuCatalogProps {
   onSelectCategory: (id: string) => void;
   filteredItems: WaiterMenuItem[];
   draftQtyByItemId: Record<string, number>;
+  selectedAddonIdsByItemId?: Record<string, string[]>;
   isPending: boolean;
   isError: boolean;
   error: unknown;
   isSubmitting: boolean;
   onRetry: () => void;
   onUpdateQty: (item: WaiterMenuItem, delta: number) => void;
+  onCustomizeAddons?: (item: WaiterMenuItem) => void;
 }
 
 function renderDietaryIcon(mode: VegFilterMode) {
@@ -88,12 +90,14 @@ export function WaiterTabletMenuCatalog({
   onSelectCategory,
   filteredItems,
   draftQtyByItemId,
+  selectedAddonIdsByItemId = {},
   isPending,
   isError,
   error,
   isSubmitting,
   onRetry,
   onUpdateQty,
+  onCustomizeAddons,
 }: WaiterTabletMenuCatalogProps) {
   return (
     <div className="flex-1 min-h-0 flex flex-col min-w-0">
@@ -333,6 +337,19 @@ export function WaiterTabletMenuCatalog({
                     <p className="text-xs sm:text-sm font-extrabold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 font-mono tabular-nums">
                       {formatInr(item.price)}
                     </p>
+                    {(item.addons ?? []).some((a) => a.available !== false) && onCustomizeAddons ? (
+                      <button
+                        type="button"
+                        data-testid={`waiter-customize-${item.id}`}
+                        disabled={soldOut || isSubmitting}
+                        onClick={() => onCustomizeAddons(item)}
+                        className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-2 py-0.5 text-[10.5px] font-semibold text-[#5C3D26] dark:text-[#E6D8C8] hover:border-[#8A5634] cursor-pointer disabled:opacity-50"
+                      >
+                        {(selectedAddonIdsByItemId[item.id]?.length ?? 0) > 0
+                          ? `Add-ons (${selectedAddonIdsByItemId[item.id].length})`
+                          : "+ Add-ons"}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 

@@ -1,6 +1,14 @@
 import type { ReceiptView } from "../Components/Billing/orderApi";
 import type { ProductItem } from "@urqr/types";
 
+export interface DishAddonOption {
+  id: string;
+  name: string;
+  priceDelta: number;
+  available: boolean;
+  sortOrder: number;
+}
+
 export interface Dish extends ProductItem {
   available?: boolean;
   stock?: number;
@@ -14,6 +22,9 @@ export interface Dish extends ProductItem {
 
   // Product discount
   discountPercent?: number;
+
+  // Optional V39 menu item add-ons
+  addons?: DishAddonOption[];
 }
 
 export interface CartItem {

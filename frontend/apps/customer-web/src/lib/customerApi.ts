@@ -449,6 +449,9 @@ const MOCK_ITEMS = [
     available: true,
     veg: true,
     description: "Crisp fermented crepe roasted in pure ghee with potato masala and three chutneys.",
+    addons: [
+      { id: "mock-addon-ghee", name: "Extra Ghee", priceDeltaPaise: 0, available: true, sortOrder: 0 },
+    ],
   },
   {
     id: "MENUGRA0002",
@@ -471,6 +474,9 @@ const MOCK_ITEMS = [
     available: true,
     veg: true,
     description: "Curry-leaf tempered cottage cheese tossed in crushed peppercorns.",
+    addons: [
+      { id: "mock-addon-spicy", name: "Less Spicy", priceDeltaPaise: 0, available: true, sortOrder: 0 },
+    ],
   },
   {
     id: "MENUGRA0004",

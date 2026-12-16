@@ -9,6 +9,14 @@ export interface ItemFormCategory extends Partial<Category> {
   name?: string;
 }
 
+export interface ItemAddonOptionInput {
+  id?: string;
+  name: string;
+  priceDelta: number;
+  available: boolean;
+  sortOrder: number;
+}
+
 export interface ItemFormInitialValues {
   id?: string | number;
   name?: string;
@@ -25,6 +33,13 @@ export interface ItemFormInitialValues {
   available?: boolean;
   discountPercent?: number;
   imageUrl?: string;
+  addons?: Array<{
+    id: string;
+    name: string;
+    priceDelta: number;
+    available: boolean;
+    sortOrder: number;
+  }>;
 }
 
 export interface ItemFormSubmitPayload {
@@ -38,6 +53,7 @@ export interface ItemFormSubmitPayload {
   available: boolean;
   discountPercent: number;
   imageUrl?: string;
+  addons?: ItemAddonOptionInput[];
 }
 
 /**

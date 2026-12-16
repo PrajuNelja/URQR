@@ -100,6 +100,14 @@ export interface LiveTableStatusDto {
   items: LiveTableLineSummary[];
 }
 
+export interface WaiterMenuItemAddon {
+  id: string;
+  name: string;
+  priceDelta: number;
+  available: boolean;
+  sortOrder: number;
+}
+
 export interface WaiterMenuItem {
   id: string;
   categoryId: string;
@@ -115,11 +123,13 @@ export interface WaiterMenuItem {
   imageUrl?: string | null;
   veg?: boolean | null;
   isVeg?: boolean | null;
+  addons?: WaiterMenuItemAddon[];
 }
 
 export interface WaiterOrderLineInput {
   menuItemId: string;
   quantity: number;
+  addonIds?: string[];
 }
 
 export interface CreateWaiterOrderPayload {
