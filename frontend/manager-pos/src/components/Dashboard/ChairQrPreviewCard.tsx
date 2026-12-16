@@ -159,7 +159,7 @@ export function ChairQrPreviewCard({
           ? `QR sticker preview for ${chairCode}`
           : "QR sticker preview"
       }
-      className="rounded-xl border border-[#E4D8C3] bg-[#FFFDF8] p-4 space-y-3.5"
+      className="flex-1 flex flex-col rounded-xl border border-[#E4D8C3] bg-[#FFFDF8] p-4 space-y-3.5"
     >
       {chairCode && absoluteQrUrl ? (
         <>
@@ -234,7 +234,7 @@ export function ChairQrPreviewCard({
           </div>
         </>
       ) : (
-        <div className="rounded-xl border border-dashed border-[#D5C5AA] bg-[#FAF3E6]/50 p-6 flex flex-col items-center justify-center text-center gap-2.5 min-h-[280px]">
+        <div className="flex-1 rounded-xl border border-dashed border-[#D5C5AA] bg-[#FAF3E6]/50 p-6 flex flex-col items-center justify-center text-center gap-2.5 min-h-[280px]">
           <div className="w-12 h-12 rounded-full bg-white border border-[#E4D8C3] flex items-center justify-center text-[#8B5E3C]">
             <QrCode size={22} aria-hidden="true" />
           </div>

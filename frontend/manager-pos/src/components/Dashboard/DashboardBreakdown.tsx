@@ -25,22 +25,25 @@ interface DashboardBreakdownProps {
 
 const PAYMENT_METHOD_META: Record<
   PaymentMethodCategory,
-  { label: string; color: string; mode: string }
+  { label: string; shortLabel: string; color: string; mode: string }
 > = {
+  CASH: {
+    label: "Cash (Drawer Reconciled)",
+    shortLabel: "Cash",
+    color: "#6E472B",
+    mode: "cash",
+  },
   UPI: {
     label: "UPI (QR / Direct Pay)",
-    color: "#5C3D26",
+    shortLabel: "UPI",
+    color: "#3F6B3A",
     mode: "upi",
   },
   CARD: {
     label: "Card (Credit / Debit Chip)",
-    color: "#8B5E3C",
+    shortLabel: "Card",
+    color: "#B97A3D",
     mode: "card",
-  },
-  CASH: {
-    label: "Cash (Drawer Reconciled)",
-    color: "#A68B75",
-    mode: "cash",
   },
 };
 
@@ -57,7 +60,12 @@ interface TopSellingItem {
   revenue: number;
 }
 
-const BAR_COLORS = ["#5C3D26", "#8B5E3C", "#A68B75", "#7A6A5A", "#D9CDB8"];
+const CATEGORY_COLORS: Record<DishCategoryKey, string> = {
+  mains: "#6E472B",
+  sides: "#B97A3D",
+  beverages: "#3F6B3A",
+  desserts: "#9B5260",
+};
 
 function normalizeDishCategory(rawCategory?: string): DishCategoryKey {
   const normalized = (rawCategory ?? "").trim().toLowerCase();
@@ -79,10 +87,10 @@ const categoryPillsMeta: Array<{
   dotColor?: string;
 }> = [
   { id: "all", label: "All" },
-  { id: "mains", label: "Mains", dotColor: "#5C3D26" },
-  { id: "sides", label: "Sides", dotColor: "#8B5E3C" },
-  { id: "beverages", label: "Beverages", dotColor: "#7A6A5A" },
-  { id: "desserts", label: "Desserts", dotColor: "#D9CDB8" },
+  { id: "mains", label: "Mains", dotColor: CATEGORY_COLORS.mains },
+  { id: "sides", label: "Sides", dotColor: CATEGORY_COLORS.sides },
+  { id: "beverages", label: "Beverages", dotColor: CATEGORY_COLORS.beverages },
+  { id: "desserts", label: "Desserts", dotColor: CATEGORY_COLORS.desserts },
 ];
 
 
@@ -98,7 +106,6 @@ export function DashboardBreakdown({
   onRetryOrders,
 }: DashboardBreakdownProps) {
   const [currentCategory, setCurrentCategory] = useState<ItemCategory>("all");
-  const [hasClickedCategory, setHasClickedCategory] = useState(false);
   const [currentMetric, setCurrentMetric] = useState<ItemMetric>("units");
 
   const categoryByItemId = useMemo(() => {
@@ -147,9 +154,9 @@ export function DashboardBreakdown({
 
   const items = useMemo<TopSellingItem[]>(
     () =>
-      categoryItems.slice(0, 5).map((item, idx) => ({
+      categoryItems.slice(0, 5).map((item) => ({
         ...item,
-        color: BAR_COLORS[idx % BAR_COLORS.length],
+        color: CATEGORY_COLORS[item.category],
       })),
     [categoryItems],
   );
@@ -192,199 +199,267 @@ export function DashboardBreakdown({
     }
   }, [currentMetric, maxValue]);
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg mb-gutter-lg">
-      {/* Left Card: Top 5 Selling Items (Horizontal Bar Graph) */}
-      <div
-        id="topItemsCard"
-        className="bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-space-lg shadow-sm flex flex-col justify-between"
-      >
-        <div>
-          <div className="flex flex-col gap-3 mb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2
-                className="text-2xl font-bold text-[#3B2A1E] tracking-tight"
-                style={{ fontFamily: "Newsreader, Georgia, serif" }}
-              >
-                Top 5 Selling Items
-              </h2>
-              <div className="flex items-center gap-3">
-                <div className="inline-flex items-center p-1 rounded-xl bg-[#FAF3E6] border border-[#E4D8C3]">
-                  <button
-                    type="button"
-                    id="topMetricUnitsBtn"
-                    aria-pressed={currentMetric === "units"}
-                    onClick={() => setCurrentMetric("units")}
-                    className={`px-3 py-1 rounded-lg font-ticket-mono text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer ${
-                      currentMetric === "units"
-                        ? "bg-[#5C3D26] text-[#FFFFFF]"
-                        : "text-[#5C3D26] hover:text-[#3B2A1E]"
-                    }`}
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                  >
-                    <span className="text-[11px]">#</span> Units
-                  </button>
-                  <button
-                    type="button"
-                    id="topMetricRevenueBtn"
-                    aria-pressed={currentMetric === "revenue"}
-                    onClick={() => setCurrentMetric("revenue")}
-                    className={`px-3 py-1 rounded-lg font-ticket-mono text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
-                      currentMetric === "revenue"
-                        ? "bg-[#5C3D26] text-[#FFFFFF]"
-                        : "text-[#5C3D26] hover:text-[#3B2A1E]"
-                    }`}
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                  >
-                    <span className="text-[11px]">₹</span> Revenue
-                  </button>
-                </div>
-                <span
-                  id="topItemsTotalBadge"
-                  className="px-3 py-1 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] font-ticket-mono text-xs font-bold text-[#3B2A1E] shadow-sm transition-all"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  <span id="topItemsUnitsLabel">
-                    {currentMetric === "units"
-                      ? `${totalUnits.toLocaleString("en-IN")} Units Sold`
-                      : `${formatInr(totalRevenue)} Revenue`}
-                  </span>
-                </span>
-              </div>
-            </div>
+  const paymentStats = useMemo(() => {
+    const totalSettled = summary?.grossSalesRevenue ?? 0;
+    const totalOrders = summary?.totalOrderCount ?? 0;
+    const breakdown = summary?.paymentBreakdown ?? [];
+    const breakdownSum = breakdown.reduce(
+      (acc, item) => acc + (Number.isFinite(item.amount) ? item.amount : 0),
+      0,
+    );
+    const denominator = totalSettled > 0 ? totalSettled : breakdownSum;
+    const byMethod = new Map<PaymentMethodCategory, PaymentBreakdownItem>();
+    for (const item of breakdown) {
+      const existing = byMethod.get(item.method);
+      const safeAmount = Number.isFinite(item.amount) ? item.amount : 0;
+      const safeOrders = Number.isFinite(item.orderCount) ? item.orderCount : 0;
+      if (existing) {
+        existing.amount += safeAmount;
+        existing.orderCount += safeOrders;
+      } else {
+        byMethod.set(item.method, {
+          method: item.method,
+          amount: safeAmount,
+          orderCount: safeOrders,
+        });
+      }
+    }
 
-            {/* Dynamic Category Filter Pills */}
-            <div
-              id="topCategoryPillsContainer"
-              role="tablist"
-              aria-label="Catalog Categories"
-              className="p-1.5 rounded-xl bg-[#FAF3E6] border border-[#E4D8C3] flex items-center gap-1.5 overflow-x-auto"
+    const orderedMethods: PaymentMethodCategory[] = ["CASH", "UPI", "CARD"];
+    const rows = orderedMethods.map((method) => {
+      const item = byMethod.get(method) ?? { method, amount: 0, orderCount: 0 };
+      const meta = PAYMENT_METHOD_META[method];
+      const pct =
+        denominator > 0
+          ? Math.min(100, Math.max(0, Math.round((item.amount / denominator) * 100)))
+          : 0;
+      return {
+        method,
+        meta,
+        amount: item.amount,
+        orders: item.orderCount,
+        pct,
+      };
+    });
+
+    const resolvedOrders =
+      totalOrders > 0
+        ? totalOrders
+        : rows.reduce((sum, r) => sum + r.orders, 0);
+    const avgTicket =
+      resolvedOrders > 0 ? (totalSettled > 0 ? totalSettled : breakdownSum) / resolvedOrders : 0;
+    const topRow = [...rows].sort((a, b) => b.amount - a.amount)[0];
+    const topTender =
+      topRow && topRow.amount > 0
+        ? `${topRow.meta.shortLabel} (${topRow.pct}%)`
+        : "—";
+
+    return {
+      totalSettled,
+      resolvedOrders,
+      avgTicket,
+      topTender,
+      rows,
+    };
+  }, [summary]);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch mb-gutter-lg">
+      {/* Left Card: Top 5 Selling Items */}
+      <section
+        id="topItemsCard"
+        aria-labelledby="topItemsTitle"
+        className="bg-[#FFFDF8] border border-[#E4D8C3] rounded-2xl shadow-[0_8px_24px_rgba(59,42,30,0.08),0_1px_3px_rgba(59,42,30,0.05)] flex flex-col overflow-hidden min-w-0"
+      >
+        <header className="px-6 pt-5 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E4D8C3]">
+          <div className="flex flex-col gap-1 min-w-0">
+            <h2
+              id="topItemsTitle"
+              className="text-[18px] font-bold tracking-[-0.015em] text-[#3B2A1E] leading-[1.25]"
             >
-              {categoryPillsMeta.map((pill) => {
-                const isSelected = currentCategory === pill.id;
-                const showTick = isSelected && hasClickedCategory;
-                return (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    data-category={pill.id}
-                    onClick={() => {
-                      setHasClickedCategory(true);
-                      setCurrentCategory(pill.id);
-                    }}
-                    className={`category-pill-btn px-3 py-1 rounded-lg text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap ${
-                      isSelected
-                        ? "bg-[#5C3D26] text-[#FFFFFF] font-bold"
-                        : "bg-[#FFFDF8] border border-[#E4D8C3] text-[#5C3D26] hover:bg-[#FAF3E6] font-medium"
-                    }`}
-                  >
-                    {pill.dotColor && (
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: pill.dotColor }}
-                      />
-                    )}
-                    <span>{pill.label}</span>
-                    {showTick && (
-                      <span
-                        className="material-symbols-outlined text-[14px] check-icon text-white"
-                        style={{ display: "inline-flex" }}
-                      >
-                        check
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+              Top 5 Selling Items
+            </h2>
+          </div>
+          <div
+            id="topItemsTotalBadge"
+            className="bg-[#FAF3E6] border border-[#E4D8C3] rounded-[10px] px-[13px] py-[7px] sm:text-right shrink-0 flex sm:block items-center justify-between"
+          >
+            <span className="block text-[10.5px] font-bold uppercase tracking-[0.05em] text-[#7A6A5A] sm:mb-0.5">
+              {currentMetric === "units" ? "Units Sold" : "Gross Revenue"}
+            </span>
+            <span
+              id="topItemsUnitsLabel"
+              className="block text-[15.5px] font-bold text-[#3B2A1E] tabular-nums leading-[1.2]"
+            >
+              {currentMetric === "units"
+                ? `${totalUnits.toLocaleString("en-IN")} Units Sold`
+                : `${formatInr(totalRevenue)} Revenue`}
+            </span>
+          </div>
+        </header>
+
+        <div className="px-6 py-3 bg-[#FDF9F1] border-b border-[#E4D8C3] flex items-center justify-between gap-3 flex-wrap">
+          <div
+            id="topCategoryPillsContainer"
+            role="tablist"
+            aria-label="Catalog Categories"
+            className="flex items-center gap-1.5 flex-wrap"
+          >
+            {categoryPillsMeta.map((pill) => {
+              const isSelected = currentCategory === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  data-category={pill.id}
+                  onClick={() => setCurrentCategory(pill.id)}
+                  className={`inline-flex items-center gap-1.5 h-[30px] px-[11px] rounded-full border text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    isSelected
+                      ? "bg-[#5C3D26] border-[#5C3D26] text-[#FFFDF8]"
+                      : "bg-[#FFFDF8] border-[#E4D8C3] text-[#7A6A5A] hover:border-[#8B5E3C] hover:text-[#3B2A1E]"
+                  }`}
+                >
+                  {pill.dotColor && (
+                    <span
+                      className={`w-[7px] h-[7px] rounded-full shrink-0 ${
+                        isSelected ? "ring-[1.5px] ring-[#FFFDF8]/70" : ""
+                      }`}
+                      style={{ backgroundColor: pill.dotColor }}
+                    />
+                  )}
+                  <span>{pill.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Horizontal Bars List */}
-          <div className="flex flex-col gap-5" id="topItemsBarsContainer">
-            {ordersLoading ? (
-              <div className="flex flex-col gap-4 animate-pulse" aria-busy="true">
-                {[1, 2, 3].map((idx) => (
-                  <div key={idx} className="flex flex-col gap-2">
-                    <div className="h-4 bg-[#FAF3E6] rounded w-2/3" />
-                    <div className="h-4 bg-[#FAF3E6] rounded-full w-full" />
-                  </div>
-                ))}
-              </div>
-            ) : ordersError ? (
-              <div
-                className="p-6 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
-                id="topItemsErrorNotice"
-                role="alert"
-              >
-                <span className="material-symbols-outlined text-2xl text-[#B91C1C]">
-                  error_outline
-                </span>
-                <span className="text-xs text-[#B91C1C] font-semibold">
-                  {ordersError}
-                </span>
-                {onRetryOrders && (
-                  <button
-                    type="button"
-                    onClick={onRetryOrders}
-                    className="mt-1 px-3 py-1 bg-[#5C3D26] text-[#FFFFFF] rounded text-xs font-bold hover:bg-[#3B2A1E] transition-all cursor-pointer"
-                  >
-                    Retry
-                  </button>
-                )}
-              </div>
-            ) : items.length === 0 ? (
-              <div
-                className="p-6 rounded-lg bg-[#FAF3E6] border border-dashed border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
-                id="topItemsEmptyNotice"
-              >
-                <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
-                  restaurant_menu
-                </span>
-                <span className="text-xs text-[#7A6A5A] font-semibold">
-                  No items sold in this category for the selected date range.
-                </span>
-              </div>
-            ) : (
-              items.map((item, idx) => {
+          <div
+            className="inline-flex items-center bg-[#FAF3E6] border border-[#E4D8C3] rounded-lg p-0.5 gap-0.5"
+            role="group"
+            aria-label="Sort metric"
+          >
+            <button
+              type="button"
+              id="topMetricUnitsBtn"
+              aria-pressed={currentMetric === "units"}
+              onClick={() => setCurrentMetric("units")}
+              className={`px-2.5 py-[5px] rounded-[6px] text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                currentMetric === "units"
+                  ? "bg-[#5C3D26] text-[#FFFDF8]"
+                  : "text-[#7A6A5A] hover:text-[#3B2A1E]"
+              }`}
+            >
+              # Units
+            </button>
+            <button
+              type="button"
+              id="topMetricRevenueBtn"
+              aria-pressed={currentMetric === "revenue"}
+              onClick={() => setCurrentMetric("revenue")}
+              className={`px-2.5 py-[5px] rounded-[6px] text-[12px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                currentMetric === "revenue"
+                  ? "bg-[#5C3D26] text-[#FFFDF8]"
+                  : "text-[#7A6A5A] hover:text-[#3B2A1E]"
+              }`}
+            >
+              ₹ Revenue
+            </button>
+          </div>
+        </div>
+
+        <div className="px-6 pt-5 pb-[22px] flex flex-col gap-[18px] flex-1" id="topItemsBarsContainer">
+          {ordersLoading ? (
+            <div className="flex flex-col gap-4 animate-pulse" aria-busy="true">
+              {[1, 2, 3].map((idx) => (
+                <div key={idx} className="flex flex-col gap-2">
+                  <div className="h-4 bg-[#FAF3E6] rounded w-2/3" />
+                  <div className="h-2.5 bg-[#EFE7D8] rounded-full w-full" />
+                </div>
+              ))}
+            </div>
+          ) : ordersError ? (
+            <div
+              className="p-6 rounded-[10px] bg-[#FAF3E6] border border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2 my-auto"
+              id="topItemsErrorNotice"
+              role="alert"
+            >
+              <span className="material-symbols-outlined text-2xl text-[#B91C1C]">
+                error_outline
+              </span>
+              <span className="text-xs text-[#B91C1C] font-semibold">
+                {ordersError}
+              </span>
+              {onRetryOrders && (
+                <button
+                  type="button"
+                  onClick={onRetryOrders}
+                  className="mt-1 px-3 py-1 bg-[#5C3D26] text-[#FFFFFF] rounded text-xs font-bold hover:bg-[#3B2A1E] transition-all cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          ) : items.length === 0 ? (
+            <div
+              className="p-7 rounded-[10px] bg-[#FAF3E6] border border-dashed border-[#D5C5AA] text-center flex flex-col items-center justify-center gap-2 my-auto"
+              id="topItemsEmptyNotice"
+            >
+              <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
+                restaurant_menu
+              </span>
+              <span className="text-[13.5px] text-[#7A6A5A]">
+                No items sold in this category for the selected date range.
+              </span>
+            </div>
+          ) : (
+            <>
+              {items.map((item, idx) => {
                 const metricVal =
                   currentMetric === "units" ? item.units : item.revenue;
                 const pct = Math.min(
                   100,
                   Math.max(8, (metricVal / axisInfo.axisMax) * 100),
                 );
+                const primaryLabel =
+                  currentMetric === "units"
+                    ? `${item.units} ${item.units === 1 ? "unit" : "units"}`
+                    : formatInr(item.revenue);
+                const secondaryLabel =
+                  currentMetric === "units"
+                    ? formatInr(item.revenue)
+                    : `${item.units} ${item.units === 1 ? "unit" : "units"}`;
 
                 return (
                   <div
                     key={item.id}
-                    className="flex flex-col gap-2 transition-all duration-300"
+                    className="flex flex-col gap-2"
                     style={{
                       animation: `fadeInRow 0.25s ease ${idx * 40}ms forwards`,
                     }}
                   >
-                    <div className="flex items-center justify-between text-sm gap-2">
-                      <span className="font-bold text-[#3B2A1E] flex items-center gap-2 min-w-0">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="truncate">{item.name}</span>
-                      </span>
-                      <div
-                        className="flex items-center font-ticket-mono shrink-0"
-                        style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                      >
-                        <span className="font-bold text-[#3B2A1E] text-base tabular-nums">
-                          {currentMetric === "units"
-                            ? `${item.units} ${item.units === 1 ? "unit" : "units"}`
-                            : formatInr(item.revenue)}
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-center">
+                      <div className="flex items-center gap-[9px] min-w-0">
+                        <span className="w-[22px] h-[22px] rounded-[6px] bg-[#FAF3E6] border border-[#E4D8C3] text-[11px] font-bold text-[#7A6A5A] inline-flex items-center justify-center shrink-0 tabular-nums">
+                          {idx + 1}
+                        </span>
+                        <span className="text-[14px] font-semibold text-[#3B2A1E] truncate">
+                          {item.name}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-[minmax(68px,auto)_minmax(76px,auto)] gap-2.5 items-baseline text-right tabular-nums shrink-0">
+                        <span className="text-[14px] font-bold text-[#3B2A1E]">
+                          {primaryLabel}
+                        </span>
+                        <span className="text-[12.5px] font-medium text-[#7A6A5A]">
+                          {secondaryLabel}
                         </span>
                       </div>
                     </div>
-                    <div className="w-full bg-[#FAF3E6] border border-[#E4D8C3]/50 rounded-full h-3 overflow-hidden">
+                    <div className="w-full h-2.5 bg-[#EFE7D8] rounded-full overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-all duration-500 ease-out"
+                        className="h-full rounded-full transition-[width] duration-300 ease-out"
                         style={{
                           backgroundColor: item.color,
                           width: `${pct.toFixed(1)}%`,
@@ -393,218 +468,218 @@ export function DashboardBreakdown({
                     </div>
                   </div>
                 );
-              })
-            )}
-          </div>
-        </div>
+              })}
 
-        {/* Graph axis ticks */}
-        <div
-          id="topItemsAxisTicks"
-          className="flex justify-between items-center text-xs font-ticket-mono text-[#7A6A5A] pt-5 border-t border-[#E4D8C3] mt-5"
-          style={{ fontFamily: "'JetBrains Mono', monospace" }}
-        >
-          <span>0</span>
-          <span id="axisTick1">{axisInfo.tick1}</span>
-          <span id="axisTick2">{axisInfo.tick2}</span>
-          <span id="axisTickMax">{axisInfo.tickMax}</span>
-        </div>
-      </div>
-
-      {/* Right Card: Payment Method Distribution (Horizontal Progress Tracks) */}
-      <div
-        id="paymentMethodsCard"
-        className="bg-[#FFFDF8] border border-[#E4D8C3] rounded-xl p-space-lg shadow-sm flex flex-col justify-between min-w-0 overflow-hidden"
-      >
-        <div className="min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-space-sm">
-            <div className="flex items-center gap-2 min-w-0">
-              <h3
-                className="text-xl font-bold text-[#3B2A1E] truncate"
-                style={{ fontFamily: "Newsreader, Georgia, serif" }}
+              <div
+                id="topItemsAxisTicks"
+                className="mt-auto pt-2.5 border-t border-dashed border-[#E4D8C3] flex items-center justify-between text-[11.5px] font-medium text-[#9A8B7A] tabular-nums"
               >
-                Payment Methods
-              </h3>
-            </div>
-            <span
-              id="paymentTotalBadge"
-              className="px-2.5 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] font-ticket-mono text-xs font-bold text-[#3B2A1E] transition-all shrink-0"
-              style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                <span>0</span>
+                <span id="axisTick1">{axisInfo.tick1}</span>
+                <span id="axisTick2">{axisInfo.tick2}</span>
+                <span id="axisTickMax">{axisInfo.tickMax}</span>
+              </div>
+            </>
+          )}
+        </div>
+
+        <footer className="bg-[#FAF3E6] border-t border-[#E4D8C3] px-6 py-3 flex items-center justify-between gap-3 flex-wrap text-[12.5px] text-[#7A6A5A] tabular-nums">
+          <span>
+            Showing:{" "}
+            <strong className="text-[#3B2A1E] font-semibold">
+              {items.length} {items.length === 1 ? "item" : "items"}
+            </strong>
+          </span>
+          <span>
+            Category Revenue:{" "}
+            <strong className="text-[#3B2A1E] font-semibold">
+              {formatInr(totalRevenue)}
+            </strong>
+          </span>
+        </footer>
+      </section>
+
+      {/* Right Card: Payment Methods */}
+      <section
+        id="paymentMethodsCard"
+        aria-labelledby="pmTitle"
+        className="bg-[#FFFDF8] border border-[#E4D8C3] rounded-2xl shadow-[0_8px_24px_rgba(59,42,30,0.08),0_1px_3px_rgba(59,42,30,0.05)] flex flex-col overflow-hidden min-w-0"
+      >
+        <header className="px-6 pt-5 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E4D8C3]">
+          <div className="flex flex-col gap-1 min-w-0">
+            <h2
+              id="pmTitle"
+              className="text-[18px] font-bold tracking-[-0.015em] text-[#3B2A1E] leading-[1.25]"
             >
-              <span id="paymentTotalSettledLabel">
-                {isLoading
-                  ? "..."
-                  : summary
-                    ? formatInr(summary.grossSalesRevenue ?? 0)
-                    : "—"}
-              </span>{" "}
+              Payment Methods
+            </h2>
+          </div>
+          <div
+            id="paymentTotalBadge"
+            className="bg-[#FAF3E6] border border-[#E4D8C3] rounded-[10px] px-[13px] py-[7px] sm:text-right shrink-0 flex sm:block items-center justify-between"
+          >
+            <span className="block text-[10.5px] font-bold uppercase tracking-[0.05em] text-[#7A6A5A] sm:mb-0.5">
               Total Settled
             </span>
+            <span
+              id="paymentTotalSettledLabel"
+              className="block text-[15.5px] font-bold text-[#3B2A1E] tabular-nums leading-[1.2]"
+            >
+              {isLoading
+                ? "..."
+                : summary
+                  ? formatInr(summary.grossSalesRevenue ?? 0)
+                  : "—"}
+            </span>
           </div>
-          <p className="font-body-sm text-xs text-[#7A6A5A] mb-3">
-            Tender type allocation across settled payments in the selected date range
-          </p>
+        </header>
 
-          {/* Payment Bars List */}
-          <div className="flex flex-col gap-4 min-w-0" id="paymentBarsContainer">
-            {isLoading ? (
-              <div className="flex flex-col gap-3 animate-pulse" aria-busy="true">
-                {[1, 2].map((idx) => (
-                  <div key={idx} className="flex flex-col gap-1.5">
-                    <div className="h-3 bg-[#FAF3E6] rounded w-2/3" />
-                    <div className="h-4 bg-[#FAF3E6] rounded-full w-full" />
-                  </div>
-                ))}
-              </div>
-            ) : error || !summary ? (
-              <div
-                className="p-6 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
-                id="paymentErrorNotice"
-                role="alert"
-              >
-                <span className="material-symbols-outlined text-2xl text-[#B91C1C]">
-                  error_outline
-                </span>
-                <span className="text-xs text-[#B91C1C] font-semibold">
-                  {error ?? "Payment breakdown is unavailable."}
-                </span>
-                {onRetry && (
-                  <button
-                    type="button"
-                    onClick={onRetry}
-                    className="mt-1 px-3 py-1 bg-[#5C3D26] text-[#FFFFFF] rounded text-xs font-bold hover:bg-[#3B2A1E] transition-all cursor-pointer"
-                  >
-                    Retry
-                  </button>
-                )}
-              </div>
-            ) : (summary.grossSalesRevenue ?? 0) <= 0 &&
-              (summary.totalOrderCount ?? 0) <= 0 ? (
-              <div
-                className="p-6 rounded-lg bg-[#FAF3E6] border border-dashed border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
-                id="paymentEmptyNotice"
-              >
-                <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
-                  payments
-                </span>
-                <span className="text-xs text-[#7A6A5A] font-semibold">
-                  No settled payments for this date range.
-                </span>
-              </div>
-            ) : !summary.paymentBreakdown ||
-              summary.paymentBreakdown.length === 0 ? (
-              <div
-                className="p-6 rounded-lg bg-[#FAF3E6] border border-dashed border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2"
-                id="paymentUnavailableNotice"
-              >
-                <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
-                  info
-                </span>
-                <span className="text-xs text-[#7A6A5A] font-semibold">
-                  Total settled is {formatInr(summary.grossSalesRevenue ?? 0)} across{" "}
-                  {summary.totalOrderCount}{" "}
-                  {summary.totalOrderCount === 1 ? "order" : "orders"}. Per-method
-                  breakdown (CASH / UPI / CARD) is not yet returned by{" "}
-                  <code className="font-mono">/api/v1/reports/daily-sales</code>.
-                </span>
-              </div>
-            ) : (
-              (() => {
-                const totalSettled = summary.grossSalesRevenue ?? 0;
-                const breakdown = summary.paymentBreakdown;
-                const breakdownSum = breakdown.reduce(
-                  (acc, item) => acc + (Number.isFinite(item.amount) ? item.amount : 0),
-                  0,
-                );
-                const denominator = totalSettled > 0 ? totalSettled : breakdownSum;
-                const byMethod = new Map<PaymentMethodCategory, PaymentBreakdownItem>();
-                for (const item of breakdown) {
-                  const existing = byMethod.get(item.method);
-                  const safeAmount = Number.isFinite(item.amount) ? item.amount : 0;
-                  const safeOrders = Number.isFinite(item.orderCount) ? item.orderCount : 0;
-                  if (existing) {
-                    existing.amount += safeAmount;
-                    existing.orderCount += safeOrders;
-                  } else {
-                    byMethod.set(item.method, {
-                      method: item.method,
-                      amount: safeAmount,
-                      orderCount: safeOrders,
-                    });
-                  }
-                }
-
-                return PaymentMethodSchema.options.map((method) => {
-                  const item = byMethod.get(method) ?? {
-                    method,
-                    amount: 0,
-                    orderCount: 0,
-                  };
-                  const meta = PAYMENT_METHOD_META[method];
-                  const safeAmount = item.amount;
-                  const safeOrders = item.orderCount;
-                  const pct =
-                    denominator > 0
-                      ? Math.min(100, Math.max(0, Math.round((safeAmount / denominator) * 100)))
-                      : 0;
-
-                  return (
-                    <div
-                      key={method}
-                      className="flex flex-col gap-1.5 transition-all duration-300 min-w-0"
-                      data-amount={safeAmount}
-                      data-mode={meta.mode}
-                      data-orders={safeOrders}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs min-w-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-3 h-3 rounded shrink-0"
-                            style={{ backgroundColor: meta.color }}
-                          />
-                          <span className="font-label-lg font-bold text-[#3B2A1E] truncate">
-                            {meta.label}
-                          </span>
-                          <span
-                            className="font-ticket-mono text-[11px] text-[#7A6A5A] shrink-0"
-                            style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                          >
-                            {safeOrders} {safeOrders === 1 ? "order" : "orders"}
-                          </span>
-                        </div>
-                        <div
-                          className="flex items-center gap-2 font-ticket-mono shrink-0"
-                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                        >
-                          <span className="text-[#7A6A5A] text-[11px]">
-                            {formatInr(safeAmount)}
-                          </span>
-                          <span className="font-bold text-[#3B2A1E] text-sm mode-pct">
-                            {pct}%
-                          </span>
-                        </div>
-                      </div>
-                      <div
-                        className="w-full bg-[#FAF3E6] border border-[#E4D8C3]/50 rounded-full h-4 overflow-hidden"
-                        style={{ height: "16px" }}
-                      >
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${pct}%`,
-                            height: "100%",
-                            backgroundColor: meta.color,
-                          }}
-                        />
-                      </div>
+        <div className="px-6 pt-5 pb-[22px] flex flex-col gap-[18px] flex-1 min-w-0" id="paymentBarsContainer">
+          {isLoading ? (
+            <div className="flex flex-col gap-4 animate-pulse" aria-busy="true">
+              {[1, 2, 3].map((idx) => (
+                <div key={idx} className="flex flex-col gap-2">
+                  <div className="h-3.5 bg-[#FAF3E6] rounded w-2/3" />
+                  <div className="h-2.5 bg-[#EFE7D8] rounded-full w-full" />
+                </div>
+              ))}
+            </div>
+          ) : error || !summary ? (
+            <div
+              className="p-6 rounded-[10px] bg-[#FAF3E6] border border-[#E4D8C3] text-center flex flex-col items-center justify-center gap-2 my-auto"
+              id="paymentErrorNotice"
+              role="alert"
+            >
+              <span className="material-symbols-outlined text-2xl text-[#B91C1C]">
+                error_outline
+              </span>
+              <span className="text-xs text-[#B91C1C] font-semibold">
+                {error ?? "Payment breakdown is unavailable."}
+              </span>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="mt-1 px-3 py-1 bg-[#5C3D26] text-[#FFFFFF] rounded text-xs font-bold hover:bg-[#3B2A1E] transition-all cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          ) : (summary.grossSalesRevenue ?? 0) <= 0 &&
+            (summary.totalOrderCount ?? 0) <= 0 ? (
+            <div
+              className="p-7 rounded-[10px] bg-[#FAF3E6] border border-dashed border-[#D5C5AA] text-center flex flex-col items-center justify-center gap-2 my-auto"
+              id="paymentEmptyNotice"
+            >
+              <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
+                payments
+              </span>
+              <span className="text-[13.5px] text-[#7A6A5A] font-medium">
+                No settled payments for this date range.
+              </span>
+            </div>
+          ) : !summary.paymentBreakdown ||
+            summary.paymentBreakdown.length === 0 ? (
+            <div
+              className="p-6 rounded-[10px] bg-[#FAF3E6] border border-dashed border-[#D5C5AA] text-center flex flex-col items-center justify-center gap-2 my-auto"
+              id="paymentUnavailableNotice"
+            >
+              <span className="material-symbols-outlined text-2xl text-[#7A6A5A]">
+                info
+              </span>
+              <span className="text-xs text-[#7A6A5A] font-semibold">
+                Total settled is {formatInr(summary.grossSalesRevenue ?? 0)} across{" "}
+                {summary.totalOrderCount}{" "}
+                {summary.totalOrderCount === 1 ? "order" : "orders"}. Per-method
+                breakdown (CASH / UPI / CARD) is not yet returned by{" "}
+                <code className="font-mono">/api/v1/reports/daily-sales</code>.
+              </span>
+            </div>
+          ) : (
+            PaymentMethodSchema.options.length > 0 &&
+            paymentStats.rows.map((row) => {
+              const isZero = row.amount <= 0;
+              return (
+                <div
+                  key={row.method}
+                  className={`flex flex-col gap-2 transition-opacity duration-200 min-w-0 ${
+                    isZero ? "opacity-60" : ""
+                  }`}
+                  data-amount={row.amount}
+                  data-mode={row.meta.mode}
+                  data-orders={row.orders}
+                >
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-center">
+                    <div className="flex items-center gap-[9px] min-w-0 flex-wrap">
+                      <span
+                        className="w-2.5 h-2.5 rounded-[3px] shrink-0"
+                        style={{ backgroundColor: row.meta.color }}
+                      />
+                      <span className="text-[14px] font-semibold text-[#3B2A1E] leading-[1.3]">
+                        {row.meta.label}
+                      </span>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E4D8C3] text-[11.5px] font-semibold text-[#7A6A5A] tabular-nums whitespace-nowrap">
+                        {row.orders} {row.orders === 1 ? "order" : "orders"}
+                      </span>
                     </div>
-                  );
-                });
-              })()
-            )}
-          </div>
+                    <div className="grid grid-cols-[minmax(82px,auto)_44px] gap-3 items-baseline text-right tabular-nums shrink-0">
+                      <span
+                        className={`text-[14px] ${
+                          isZero
+                            ? "font-medium text-[#7A6A5A]"
+                            : "font-semibold text-[#3B2A1E]"
+                        }`}
+                      >
+                        {formatInr(row.amount)}
+                      </span>
+                      <span
+                        className={`text-[13.5px] mode-pct ${
+                          isZero
+                            ? "font-medium text-[#7A6A5A]"
+                            : "font-bold text-[#5C3D26]"
+                        }`}
+                      >
+                        {row.pct}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="w-full h-2.5 bg-[#EFE7D8] rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-[width] duration-300 ease-out"
+                      style={{
+                        width: `${row.pct}%`,
+                        backgroundColor: row.meta.color,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
-      </div>
+
+        <footer className="bg-[#FAF3E6] border-t border-[#E4D8C3] px-6 py-3 flex items-center justify-between gap-3 flex-wrap text-[12.5px] text-[#7A6A5A] tabular-nums">
+          <span>
+            Settled Orders:{" "}
+            <strong className="text-[#3B2A1E] font-semibold">
+              {paymentStats.resolvedOrders}
+            </strong>
+          </span>
+          <span>
+            Avg. Ticket:{" "}
+            <strong className="text-[#3B2A1E] font-semibold">
+              {formatInr(paymentStats.avgTicket)}
+            </strong>
+          </span>
+          <span>
+            Top Tender:{" "}
+            <strong className="text-[#3B2A1E] font-semibold">
+              {paymentStats.topTender}
+            </strong>
+          </span>
+        </footer>
+      </section>
     </div>
   );
 }

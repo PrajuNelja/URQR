@@ -352,7 +352,7 @@ export function StaffManagementPage() {
                         <td className="py-[14px] px-[18px]">
                           <div className="flex items-center gap-[11px]">
                             <span
-                              className="w-8 h-8 rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#D5C5AA] dark:border-[#43352A] text-[#5C3D26] dark:text-[#F5EEE0] text-[11.5px] font-bold inline-flex items-center justify-center shrink-0"
+                              className="!w-[32px] !h-[32px] !min-w-[32px] !min-h-[32px] rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#D5C5AA] dark:border-[#43352A] text-[#5C3D26] dark:text-[#F5EEE0] text-[11.5px] font-bold inline-flex items-center justify-center shrink-0 leading-none select-none"
                               aria-hidden="true"
                             >
                               {getStaffInitials(member.username)}
@@ -405,21 +405,27 @@ export function StaffManagementPage() {
                             : "—"}
                         </td>
                         <td className="py-[14px] px-[18px] text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            data-testid={`staff-edit-btn-${member.id}`}
-                            onClick={() => {
-                              setFeedback(null);
-                              setEditingUser(member);
-                              setModalOpen(true);
-                            }}
-                            leftIcon={<Edit2 size={13} aria-hidden="true" />}
-                            className="!h-[32px] !min-h-[32px] !px-[12px] !py-0 !rounded-[8px] !border !border-[#D5C5AA] dark:!border-[#43352A] !bg-[#FFFDF8] dark:!bg-[#251D17] !text-[12.5px] !font-semibold !text-[#3B2A1E] dark:!text-[#F5EEE0] hover:!bg-[#FAF3E6] hover:!border-[#8B5E3C] whitespace-nowrap"
-                          >
-                            Edit
-                          </Button>
+                          {roleKey === "MANAGER" ? (
+                            <span className="text-xs font-medium text-[#A39587]">
+                              —
+                            </span>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              data-testid={`staff-edit-btn-${member.id}`}
+                              onClick={() => {
+                                setFeedback(null);
+                                setEditingUser(member);
+                                setModalOpen(true);
+                              }}
+                              leftIcon={<Edit2 size={13} aria-hidden="true" />}
+                              className="!h-[32px] !min-h-[32px] !px-[12px] !py-0 !rounded-[8px] !border !border-[#D5C5AA] dark:!border-[#43352A] !bg-[#FFFDF8] dark:!bg-[#251D17] !text-[12.5px] !font-semibold !text-[#3B2A1E] dark:!text-[#F5EEE0] hover:!bg-[#FAF3E6] hover:!border-[#8B5E3C] whitespace-nowrap"
+                            >
+                              Edit
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     );
