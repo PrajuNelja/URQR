@@ -3,7 +3,8 @@ import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Link2, Plus, Unlink } from "lucide-react";
 import { platformAdminApi, getPlatformApiError } from "../Services/platformAdminApi";
-import { EmptyState, ErrorPanel, LoadingPanel, StatusPill, formatNumber } from "./PlatformAdminPrimitives";
+import { EmptyState, ErrorPanel, LoadingPanel, StatusPill } from "./PlatformAdminPrimitives";
+import { formatNumber } from "./platformAdminFormatters";
 
 export function PlatformAdminGroups() {
   const [newName, setNewName] = useState("");
