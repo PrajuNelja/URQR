@@ -213,6 +213,7 @@ export function DashboardBreakdown({
                   <button
                     type="button"
                     id="topMetricUnitsBtn"
+                    aria-pressed={currentMetric === "units"}
                     onClick={() => setCurrentMetric("units")}
                     className={`px-3 py-1 rounded-lg font-ticket-mono text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer ${
                       currentMetric === "units"
@@ -226,6 +227,7 @@ export function DashboardBreakdown({
                   <button
                     type="button"
                     id="topMetricRevenueBtn"
+                    aria-pressed={currentMetric === "revenue"}
                     onClick={() => setCurrentMetric("revenue")}
                     className={`px-3 py-1 rounded-lg font-ticket-mono text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
                       currentMetric === "revenue"
@@ -370,26 +372,13 @@ export function DashboardBreakdown({
                         <span className="truncate">{item.name}</span>
                       </span>
                       <div
-                        className="flex items-center gap-3 font-ticket-mono shrink-0"
+                        className="flex items-center font-ticket-mono shrink-0"
                         style={{ fontFamily: "'JetBrains Mono', monospace" }}
                       >
-                        <span
-                          className={
-                            currentMetric === "units"
-                              ? "text-[#7A6A5A] text-xs font-medium"
-                              : "font-bold text-[#3B2A1E] text-base"
-                          }
-                        >
-                          {formatInr(item.revenue)}
-                        </span>
-                        <span
-                          className={
-                            currentMetric === "units"
-                              ? "font-bold text-[#3B2A1E] text-base"
-                              : "text-[#7A6A5A] text-xs font-medium"
-                          }
-                        >
-                          {item.units}
+                        <span className="font-bold text-[#3B2A1E] text-base tabular-nums">
+                          {currentMetric === "units"
+                            ? `${item.units} ${item.units === 1 ? "unit" : "units"}`
+                            : formatInr(item.revenue)}
                         </span>
                       </div>
                     </div>
