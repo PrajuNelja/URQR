@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { type OrderView } from "../../Table_Management/Types/Orders";
 import { updateKitchenItemStatus } from "../../Kitchen/kitchenApi";
+import { formatWaiterFloorChairLabel } from "../Config/WaiterTabletFloorStatusConfig";
 import {
   WAITER_KITCHEN_TICKETS_KEY,
   WAITER_LIVE_TABLES_KEY,
@@ -64,7 +65,13 @@ export function useWaiterTabletOrderSheet({
       const freeTableCodes = new Set(freeTableSignature.split(","));
       setServedTicketHistory((current) =>
         current.filter((ticket) => {
-          const tableCode = (ticket.tableCode ?? ticket.tableNumber)?.trim().toLocaleLowerCase();
+          const tableCode = (
+            ticket.chairCode ??
+            ticket.tableCode ??
+            ticket.tableNumber
+          )
+            ?.trim()
+            .toLocaleLowerCase();
           return !tableCode || !freeTableCodes.has(tableCode);
         }),
       );
@@ -261,7 +268,10 @@ export function useWaiterTabletOrderSheet({
       setSubmitError(null);
       await invalidateFloorQueries();
       const servedItem = ticket.items.find((item) => item.id === variables.itemId);
-      onOrderSuccess?.(`${servedItem?.name ?? "Item"} served at ${table?.tableCode ?? ""}.`);
+      const chairLabel = table?.tableCode
+        ? formatWaiterFloorChairLabel(table.tableCode)
+        : "";
+      onOrderSuccess?.(`${servedItem?.name ?? "Item"} served at ${chairLabel}.`);
     },
     onError: (err) => {
       setSubmitError(

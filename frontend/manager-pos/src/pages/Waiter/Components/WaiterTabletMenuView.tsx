@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 
 import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
+import { formatWaiterFloorChairLabel } from "../Config/WaiterTabletFloorStatusConfig";
 import {
   WAITER_LIVE_TABLES_KEY,
   WAITER_KITCHEN_TICKETS_KEY,
@@ -167,10 +168,11 @@ export function WaiterMenuView({
           key: buildIdempotencyKey(`waiter-${selectedTable.tableCode}`),
         };
       }
+      const chairCode = selectedTable.chairCode ?? selectedTable.tableCode;
       return createWaiterOrder(
         {
           orderType: "DINE_IN",
-          tableCode: selectedTable.tableCode,
+          chairCode,
           items: addedItems,
           payments: [],
         },
@@ -189,7 +191,9 @@ export function WaiterMenuView({
         queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
       ]);
       onOrderSuccess(
-        `Order #${savedOrder.orderNumber} sent to Kitchen for ${selectedTable?.tableCode ?? "the chair"}.`,
+        `Order #${savedOrder.orderNumber} sent to Kitchen for ${
+          selectedTable ? formatWaiterFloorChairLabel(selectedTable.tableCode) : "the chair"
+        }.`,
       );
       if (!embedded) {
         onBackToFloor();
@@ -220,7 +224,7 @@ export function WaiterMenuView({
     <section
       data-testid="waiter-menu-view"
       aria-label="Menu and KOT Order"
-      className="flex flex-col gap-3.5 sm:gap-4"
+      className={`flex flex-col ${embedded ? "flex-1 min-h-0" : "gap-3.5 sm:gap-4"}`}
     >
       {!embedded && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -250,7 +254,7 @@ export function WaiterMenuView({
             >
               {tables.map((t) => (
                 <option key={t.tableId} value={t.tableCode}>
-                  {t.tableCode}
+                  {formatWaiterFloorChairLabel(t.tableCode)}
                 </option>
               ))}
             </select>
@@ -259,20 +263,22 @@ export function WaiterMenuView({
       )}
 
       {viewMode === "cart" ? (
-        <WaiterTabletKotBasket
-          selectedEntries={selectedEntries}
-          totalSelectedCount={totalSelectedCount}
-          menuById={menuById}
-          basketSubtotal={basketSubtotal}
-          basketTax={basketTax}
-          basketTotal={basketTotal}
-          canSubmit={selectedEntries.length > 0 && Boolean(selectedTable)}
-          isSubmitting={submitMutation.isPending}
-          onBackToMenu={() => setViewMode("menu")}
-          onClear={() => setDraftQtyByItemId({})}
-          onUpdateQty={updateQty}
-          onSubmit={() => submitMutation.mutate()}
-        />
+        <div className={embedded ? "flex-1 min-h-0 flex flex-col" : "rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] overflow-hidden flex flex-col"}>
+          <WaiterTabletKotBasket
+            selectedEntries={selectedEntries}
+            totalSelectedCount={totalSelectedCount}
+            menuById={menuById}
+            basketSubtotal={basketSubtotal}
+            basketTax={basketTax}
+            basketTotal={basketTotal}
+            canSubmit={selectedEntries.length > 0 && Boolean(selectedTable)}
+            isSubmitting={submitMutation.isPending}
+            onBackToMenu={() => setViewMode("menu")}
+            onClear={() => setDraftQtyByItemId({})}
+            onUpdateQty={updateQty}
+            onSubmit={() => submitMutation.mutate()}
+          />
+        </div>
       ) : (
         <WaiterTabletMenuCatalog
           searchQuery={searchQuery}

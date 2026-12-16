@@ -67,6 +67,7 @@ export const orderViewSchema = z.object({
   orderSource: orderSourceSchema.optional(),
   tableId: z.string().nullable().optional(),
   tableCode: z.string().nullable().optional(),
+  chairCode: z.string().nullable().optional(),
   tableLabel: z.string().nullable().optional(),
   customerName: z.string().nullable().optional(),
   customerPhone: z.string().nullable().optional(),

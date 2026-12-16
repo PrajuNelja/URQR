@@ -2,7 +2,10 @@ import { BellRing, Check, ChefHat, Eye } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import { evaluateKitchenTimer } from "../../Kitchen/Hooks/kitchenTimer";
-import { getOrderSourceMeta } from "../Config/WaiterTabletFloorStatusConfig";
+import {
+  formatWaiterFloorChairLabel,
+  getOrderSourceMeta,
+} from "../Config/WaiterTabletFloorStatusConfig";
 import {
   extractWaiterApiErrorMessage,
   getReadyKitchenItems,
@@ -77,6 +80,19 @@ export function WaiterTabletRightDrawer({
       >
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
+            {activeDrawer === "ready" ? (
+              <ChefHat
+                size={18}
+                className="w-[18px] h-[18px] text-[#2A7B46] shrink-0"
+                aria-hidden="true"
+              />
+            ) : (
+              <BellRing
+                size={18}
+                className="w-[18px] h-[18px] text-[#C53939] shrink-0"
+                aria-hidden="true"
+              />
+            )}
             <h2 className="text-base sm:text-lg font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
               {activeDrawer === "ready" ? "Ready" : "Calls"}
             </h2>
@@ -100,7 +116,7 @@ export function WaiterTabletRightDrawer({
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {activeDrawer === "ready" ? (
             isReadyPending && readyTickets.length === 0 ? (
               <div className="space-y-3 animate-pulse" role="status">
@@ -112,19 +128,27 @@ export function WaiterTabletRightDrawer({
                 ))}
               </div>
             ) : readyTickets.length === 0 ? (
-              <div className="rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] dark:bg-[#2E241C] p-10 text-center space-y-2">
-                <div className="w-10 h-10 rounded-full bg-[#FFFDF9] border border-[#E6DEC8] flex items-center justify-center mx-auto text-[#8A5634]">
-                  <ChefHat size={20} className="w-[20px] h-[20px]" aria-hidden="true" />
+              <div className="flex-1 rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] p-8 flex flex-col items-center justify-center text-center gap-3">
+                <div className="w-14 h-14 rounded-full bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#2A7B46] shadow-xs">
+                  <ChefHat size={24} className="w-6 h-6" aria-hidden="true" />
                 </div>
-                <p className="text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                  No dishes ready
-                </p>
+                <div className="space-y-1 max-w-xs">
+                  <p className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                    No dishes ready
+                  </p>
+                  <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                    Items marked Ready by the kitchen will appear here.
+                  </p>
+                </div>
               </div>
             ) : (
               <div className="space-y-3">
                 {readyTickets.map((ticket) => {
-                  const tableBadge =
-                    ticket.tableCode ?? ticket.tableNumber ?? "Counter";
+                  const rawCode =
+                    ticket.chairCode ?? ticket.tableCode ?? ticket.tableNumber;
+                  const tableBadge = rawCode
+                    ? formatWaiterFloorChairLabel(rawCode)
+                    : "Counter";
                   const sourceMeta = getOrderSourceMeta(
                     ticket.orderSource ?? null,
                   );
@@ -265,19 +289,27 @@ export function WaiterTabletRightDrawer({
               </button>
             </div>
           ) : customerCalls.length === 0 ? (
-            <div className="rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] dark:bg-[#2E241C] p-10 text-center space-y-2">
-              <div className="w-[40px] h-[40px] rounded-full bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-center mx-auto text-[#C53939]">
-                <BellRing size={20} className="w-[20px] h-[20px]" aria-hidden="true" />
+            <div className="flex-1 rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] p-8 flex flex-col items-center justify-center text-center gap-3">
+              <div className="w-14 h-14 rounded-full bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-center text-[#C53939] shadow-xs">
+                <BellRing size={24} className="w-6 h-6" aria-hidden="true" />
               </div>
-              <p className="text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                No active calls
-              </p>
+              <div className="space-y-1 max-w-xs">
+                <p className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                  No active calls
+                </p>
+                <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                  Guest assistance and bill requests will appear here.
+                </p>
+              </div>
             </div>
           ) : (
             <div className="space-y-3">
               {customerCalls.map((call) => {
                 const matchedTable = liveTables.find(
                   (t) => t.tableCode === call.tableCode,
+                );
+                const displayChairCode = formatWaiterFloorChairLabel(
+                  call.chairCode ?? call.tableCode,
                 );
 
                 return (
@@ -290,7 +322,7 @@ export function WaiterTabletRightDrawer({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="px-2.5 py-0.5 rounded-lg bg-[#C53939] text-[#FFFDF9] text-xs font-extrabold">
-                            {call.tableCode}
+                            {displayChairCode}
                           </span>
                           <span className="text-[11px] font-mono text-[#78695B]">
                             • {call.timestamp}

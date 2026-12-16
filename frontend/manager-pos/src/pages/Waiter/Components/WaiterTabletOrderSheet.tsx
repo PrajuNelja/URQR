@@ -3,6 +3,7 @@ import { Armchair, ArrowLeft, BellRing, CheckCheck, Wallet } from "lucide-react"
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
   FLOOR_STATE_META,
+  formatWaiterFloorChairLabel,
   getOrderSourceMeta,
 } from "../Config/WaiterTabletFloorStatusConfig";
 import {
@@ -118,69 +119,69 @@ export function WaiterOrderSheet({
     <section
       data-testid="waiter-order-sheet"
       aria-label={`Chair workspace for ${table.tableCode}`}
-      className="space-y-4 min-w-0"
+      className="min-w-0 md:flex-1 md:min-h-0 md:flex md:flex-col"
     >
-      {/* Top Bar: Back to Floor + Chair Summary */}
-      <div className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close table order sheet"
-            className="px-3.5 py-2 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer"
-          >
-            <ArrowLeft size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
-            <span>Floor</span>
-          </button>
+      {/* 2-Column Split Workspace: Left (Chair Header + Orders + Bill) | Right (Menu Items / Payment) */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-start md:items-stretch md:flex-1 md:min-h-0">
+        {/* LEFT COLUMN */}
+        <div className="md:col-span-5 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col md:h-full shadow-xs">
+          {/* Pinned Chair Header (scoped to Orders column) */}
+          <div className="shrink-0 px-4 py-3 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close table order sheet"
+                className="px-3 py-1.5 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] dark:hover:bg-[#382A20] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer shadow-2xs"
+              >
+                <ArrowLeft size={15} className="w-[15px] h-[15px]" aria-hidden="true" />
+                <span>Floor</span>
+              </button>
 
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
-                activeCall
-                  ? "bg-[#FDF1F0] border-[#C53939] text-[#C53939]"
-                  : stateMeta.tabletopClass
-              }`}
-            >
-              <Armchair size={20} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-xl font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                  Chair {table.tableCode}
+              <span
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                  activeCall
+                    ? "bg-[#FDF1F0] border-[#C53939] text-[#C53939]"
+                    : stateMeta.tabletopClass
+                }`}
+              >
+                <Armchair size={18} aria-hidden="true" />
+              </span>
+
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0] leading-tight truncate">
+                  {formatWaiterFloorChairLabel(table.tableCode)}
                 </h2>
-                <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${stateMeta.badgeClass}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${stateMeta.dotClass}`} />
-                  {stateMeta.label}
-                </span>
-                {sourceMeta && (
-                  <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase ${sourceMeta.badgeClass}`}
-                  >
-                    {sourceMeta.label}
-                  </span>
+                {displayOrderNumber && (
+                  <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight truncate">
+                    #{displayOrderNumber}
+                  </p>
                 )}
               </div>
-              {displayOrderNumber && (
-                <p className="mt-0.5 text-xs font-mono text-[#78695B] dark:text-[#BFAEA0] truncate">
-                  #{displayOrderNumber}
-                </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+              {sourceMeta && (
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase ${sourceMeta.badgeClass}`}
+                >
+                  {sourceMeta.label}
+                </span>
               )}
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold leading-none ${stateMeta.badgeClass}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${stateMeta.dotClass}`} />
+                {stateMeta.label}
+              </span>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* 2-Column Split Workspace */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-start md:items-stretch md:h-[calc(100dvh-152px)] md:min-h-[420px]">
-        {/* LEFT COLUMN */}
-        <div className="md:col-span-5 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col md:h-full">
-          <div className="p-4 sm:p-5 flex flex-col gap-5 md:flex-1 md:min-h-0 md:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex flex-col md:flex-1 md:min-h-0">
             {activeCall && (
               <section
                 aria-label="Active customer assistance call"
-                className="p-3.5 rounded-2xl bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-between gap-3"
+                className="shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-2.5 min-w-0">
                   <div className="w-[32px] h-[32px] rounded-xl bg-[#C53939] text-[#FFFDF9] flex items-center justify-center shrink-0">
@@ -271,7 +272,7 @@ export function WaiterOrderSheet({
                 </div>
               </div>
 
-              {(state.allTableOrdersServed || state.currentOrderTickets.length > 0) && (
+              {state.allTableOrdersServed && (
                 <div
                   data-testid="waiter-order-delivery-state"
                   aria-live="polite"
@@ -279,9 +280,7 @@ export function WaiterOrderSheet({
                 >
                   <CheckCheck size={15} className="w-[15px] h-[15px]" aria-hidden="true" />
                   <span>
-                    {state.allTableOrdersServed
-                      ? `All ${state.outstandingOrders.length} order(s) ready for payment`
-                      : `${state.currentOrderTickets.length} kitchen order update(s) active`}
+                    All {state.outstandingOrders.length} order(s) ready for payment
                   </span>
                 </div>
               )}
@@ -334,40 +333,42 @@ export function WaiterOrderSheet({
         </div>
 
         {/* RIGHT COLUMN: Default Add Items Screen OR Payment Methods Screen */}
-        <div className="md:col-span-7 min-w-0 md:h-full md:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="md:col-span-7 min-w-0 md:h-full md:min-h-0 flex flex-col">
           {state.showPaymentModal && state.paymentOrders.length > 0 ? (
-            <WaiterTabletPaymentPanel
-              tableCode={table.tableCode}
-              paymentOrders={state.paymentOrders}
-              paymentTotal={state.paymentTotal}
-              paymentSubtotal={state.paymentSubtotal}
-              paymentTaxTotal={state.paymentTaxTotal}
-              hasOutstandingOrders={state.outstandingOrders.length > 0}
-              paymentMode={state.paymentMode}
-              onPaymentModeChange={(mode) => {
-                state.setPaymentMode(mode);
-                state.setPaymentError(null);
-              }}
-              paymentRef={state.paymentRef}
-              onPaymentRefChange={state.setPaymentRef}
-              cashTendered={state.cashTendered}
-              onCashTenderedChange={state.setCashTendered}
-              cashShort={cashShort}
-              cashChange={cashChange}
-              paymentError={state.paymentError}
-              isSubmitting={state.recordPaymentMutation.isPending}
-              canConfirm={
-                state.paymentOrders.length > 0 &&
-                !state.paymentOrders.some((order) => !state.orderIsServed(order))
-              }
-              onBack={() => {
-                state.setShowPaymentModal(false);
-                state.setPaymentOrderIds([]);
-              }}
-              onConfirm={() => state.recordPaymentMutation.mutate()}
-            />
+            <div className="md:flex-1 md:min-h-0 md:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+              <WaiterTabletPaymentPanel
+                tableCode={table.tableCode}
+                paymentOrders={state.paymentOrders}
+                paymentTotal={state.paymentTotal}
+                paymentSubtotal={state.paymentSubtotal}
+                paymentTaxTotal={state.paymentTaxTotal}
+                hasOutstandingOrders={state.outstandingOrders.length > 0}
+                paymentMode={state.paymentMode}
+                onPaymentModeChange={(mode) => {
+                  state.setPaymentMode(mode);
+                  state.setPaymentError(null);
+                }}
+                paymentRef={state.paymentRef}
+                onPaymentRefChange={state.setPaymentRef}
+                cashTendered={state.cashTendered}
+                onCashTenderedChange={state.setCashTendered}
+                cashShort={cashShort}
+                cashChange={cashChange}
+                paymentError={state.paymentError}
+                isSubmitting={state.recordPaymentMutation.isPending}
+                canConfirm={
+                  state.paymentOrders.length > 0 &&
+                  !state.paymentOrders.some((order) => !state.orderIsServed(order))
+                }
+                onBack={() => {
+                  state.setShowPaymentModal(false);
+                  state.setPaymentOrderIds([]);
+                }}
+                onConfirm={() => state.recordPaymentMutation.mutate()}
+              />
+            </div>
           ) : (
-            <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] px-4 sm:px-5 pb-4 sm:pb-5 pt-0 dark:border-[#43352A] dark:bg-[#251D17]">
+            <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] md:flex-1 md:min-h-0 flex flex-col overflow-hidden shadow-xs">
               <WaiterMenuView
                 embedded
                 tables={liveTables.length > 0 ? liveTables : [table]}

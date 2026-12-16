@@ -166,7 +166,11 @@ export function useWaiterTabletOrderPayment({
             const belongsToPaidOrder =
               settledOrderIds.has(ticket.orderId ?? ticket.id) ||
               settledOrderNumbers.has(ticket.orderNumber);
-            const ticketTableCode = (ticket.tableCode ?? ticket.tableNumber)
+            const ticketTableCode = (
+              ticket.chairCode ??
+              ticket.tableCode ??
+              ticket.tableNumber
+            )
               ?.trim()
               .toLocaleLowerCase();
             return (
