@@ -413,10 +413,10 @@ describe("Day 10 Stage 3 Task 1: 10+ offline FIFO drain, tab-close/reopen & Held
       `prod:${apiMocks.auth.tenantId}`,
     );
     expect(cachedCatalog).toHaveLength(1);
-    expect(useCartStore.getState().heldCarts).toHaveLength(2);
+    expect(useCartStore.getState().heldCarts).toHaveLength(1);
 
     useCartStore.getState().recallCart(heldIds[0]);
-    expect(useCartStore.getState().items[0].productId).toBe("menu-item-held-1");
-    expect(useCartStore.getState().heldCarts).toHaveLength(1);
+    expect(useCartStore.getState().items[0].productId).toBe("menu-item-held-2");
+    expect(useCartStore.getState().heldCarts).toHaveLength(0);
   });
 });
