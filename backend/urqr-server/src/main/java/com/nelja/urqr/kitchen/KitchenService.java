@@ -130,27 +130,6 @@ public class KitchenService {
         return listForWaiter(hotelId, waiterId, requestedStation, page, size, false);
     }
 
-    @Transactional(readOnly = true)
-    public List<KitchenOrderTicketDto> listForWaiter(String hotelId, String waiterId,
-            String requestedStation, Integer page, Integer size) {
-        String station = normalizeStation(requestedStation);
-        List<String> assignedCodes = jdbc.queryForList("""
-                SELECT chair_code FROM dining_chair
-                 WHERE hotel_id = ? AND assigned_waiter_id = ? AND active = TRUE
-                """, String.class, hotelId, waiterId);
-        List<KitchenOrderTicketDto> all = tickets(hotelId, station).stream()
-                .filter(ticket -> ticket.chairCode() != null && assignedCodes.contains(ticket.chairCode())).toList();
-        if (page == null && size == null) return all;
-        int pageNumber = page == null ? 0 : page;
-        int pageSize = size == null ? 200 : size;
-        if (pageNumber < 0 || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid kitchen page or page size");
-        }
-        long start = (long) pageNumber * pageSize;
-        if (start >= all.size()) return List.of();
-        return List.copyOf(all.subList((int) start, Math.min((int) start + pageSize, all.size())));
-    }
-
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public KitchenOrderTicketDto updateStatus(String hotelId, String userId, String ticketId,

@@ -44,6 +44,12 @@ public class PlatformHotelGroupController {
         return groups.list();
     }
 
+    @GetMapping("/{groupId}/hotels")
+    @Operation(summary = "List hotels linked to a group")
+    public List<HotelGroupDtos.GroupHotelResponse> hotels(@PathVariable String groupId) {
+        return groups.hotels(groupId);
+    }
+
     @PatchMapping("/{groupId}")
     @Operation(summary = "Activate or suspend a hotel group")
     public HotelGroupDtos.GroupResponse updateStatus(@AuthenticationPrincipal Jwt jwt,

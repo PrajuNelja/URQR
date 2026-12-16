@@ -15,5 +15,8 @@ public final class HotelGroupDtos {
 
     public record GroupResponse(String id, String name, String status, long hotelCount) { }
 
+    public record GroupHotelResponse(String hotelId, String name, String status,
+            String currencyCode, String timezone) { }
+
     public record HotelLinkResponse(String groupId, String hotelId, String status) { }
 }

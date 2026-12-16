@@ -27,10 +27,4 @@ public class GuestPaymentSettlementAdapter implements GuestPaymentSettlement {
                 PaymentMethod.valueOf(method), amount, referenceNo);
     }
 
-    @Override
-    public void settleWithStaff(String hotelId, String userId, String callerRole, String orderId,
-            String method, BigDecimal amount, String referenceNo) {
-        posOrders.recordPayment(hotelId, userId, callerRole, orderId,
-                PaymentMethod.valueOf(method), amount, referenceNo);
-    }
 }

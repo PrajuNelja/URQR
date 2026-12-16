@@ -47,6 +47,19 @@ public class HotelGroupService {
                 rs.getString("id"), rs.getString("name"), rs.getString("status"), rs.getLong("hotel_count")));
     }
 
+    @Transactional(readOnly = true)
+    public List<HotelGroupDtos.GroupHotelResponse> hotels(String groupId) {
+        requireGroup(groupId);
+        return jdbc.query("""
+                SELECT id, name, status, currency_code, timezone
+                  FROM hotel
+                 WHERE hotel_group_id = ?
+                 ORDER BY name, id
+                """, (rs, row) -> new HotelGroupDtos.GroupHotelResponse(
+                rs.getString("id"), rs.getString("name"), rs.getString("status"),
+                rs.getString("currency_code"), rs.getString("timezone")), groupId);
+    }
+
     @Transactional
     public HotelGroupDtos.GroupResponse updateStatus(String groupId, String requestedStatus, String actorId) {
         String status = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(java.util.Locale.ROOT);
