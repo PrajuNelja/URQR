@@ -19,11 +19,16 @@ import { PaymentPage } from "../pages/PaymentPage";
 import { ReceiptPage } from "../pages/ReceiptPage";
 import { WelcomePage } from "../pages/WelcomePage";
 import { useCartStore } from "../stores/cartStore";
-import { isValidQrParam, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  isValidQrParam,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export const CUSTOMER_ROUTES = {
   WELCOME: "/h/$hotelCode/t/$tableCode/welcome",
   MENU: "/h/$hotelCode/t/$tableCode",
+  CHAIR_MENU: "/c/$chairCode",
   ASSISTANCE: "/h/$hotelCode/t/$tableCode/assistance",
   CART: "/cart",
   ORDER: "/order/$orderId",
@@ -32,6 +37,17 @@ export const CUSTOMER_ROUTES = {
   RECEIPT: "/order/$orderId/receipt",
   INVALID_QR: "/invalid-qr",
 } as const;
+
+const chairSearchSchema = z.object({
+  t: z.string().trim().min(1).max(256).optional(),
+});
+
+function sanitizeChairSearch(
+  search: Record<string, unknown>,
+): z.infer<typeof chairSearchSchema> {
+  const parsed = chairSearchSchema.safeParse(search);
+  return parsed.success ? parsed.data : {};
+}
 
 const menuSearchSchema = z.object({
   qr_token: z.string().trim().min(1).max(128).optional(),
@@ -64,11 +80,20 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   beforeLoad: () => {
-    const { hotelCode, tableCode } = useSessionStore.getState();
+    const { hotelCode, tableCode, chairCode, qrToken } =
+      useSessionStore.getState();
+    if (isValidQrParam(chairCode)) {
+      throw redirect({
+        to: "/c/$chairCode",
+        params: { chairCode },
+        ...(qrToken ? { search: { t: qrToken } } : {}),
+      });
+    }
     if (isValidQrParam(hotelCode) && isValidQrParam(tableCode)) {
       throw redirect({
         to: "/h/$hotelCode/t/$tableCode",
         params: { hotelCode, tableCode },
+        ...(qrToken ? { search: { qr_token: qrToken } } : {}),
       });
     }
     throw redirect({ to: "/invalid-qr" });
@@ -116,6 +141,39 @@ const welcomeRoute = createRoute({
     return <WelcomePage hotelCode={hotelCode} tableCode={tableCode} />;
   },
   beforeLoad: ({ params, search }) => syncTableRouteSession(params, search),
+});
+
+const chairMenuRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/c/$chairCode",
+  validateSearch: (search) => sanitizeChairSearch(search),
+  component: function ChairMenuRouteComponent() {
+    const { chairCode } = chairMenuRoute.useParams();
+    return (
+      <CustomerMenuPage
+        hotelCode={CHAIR_ROUTE_SENTINEL}
+        tableCode={chairCode.trim().toUpperCase()}
+      />
+    );
+  },
+  beforeLoad: ({ params, search }) => {
+    const normalizedChair = params.chairCode.trim().toUpperCase();
+    if (!isValidQrParam(normalizedChair)) {
+      throw redirect({ to: "/invalid-qr" });
+    }
+    const existingToken = useSessionStore.getState().qrToken;
+    const token = search.t ?? existingToken;
+    if (!token) {
+      throw redirect({ to: "/invalid-qr" });
+    }
+    useSessionStore.getState().setChairSession({
+      chairCode: normalizedChair,
+      qrToken: token,
+    });
+    useCartStore
+      .getState()
+      .syncTableContext(CHAIR_ROUTE_SENTINEL, normalizedChair);
+  },
 });
 
 const menuRoute = createRoute({
@@ -213,6 +271,7 @@ const invalidQrRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   welcomeRoute,
+  chairMenuRoute,
   menuRoute,
   assistanceRoute,
   cartRoute,

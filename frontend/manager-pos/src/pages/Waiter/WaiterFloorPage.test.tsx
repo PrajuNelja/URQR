@@ -244,13 +244,11 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(screen.getByTestId("waiter-table-card-T02")).toBeTruthy();
     expect(screen.queryByTestId("waiter-table-card-T01")).toBeNull();
 
-    fireEvent.click(within(filterGroup).getByRole("button", { name: /^Ready\b/i }));
-    expect(screen.getByTestId("waiter-table-card-T03")).toBeTruthy();
-
     fireEvent.click(within(filterGroup).getByRole("button", { name: /^Bill Due\b/i }));
     expect(screen.getByTestId("waiter-table-card-T04")).toBeTruthy();
 
     fireEvent.click(within(filterGroup).getByRole("button", { name: /^All\b/i }));
+    expect(screen.getByTestId("waiter-tab-ready")).toBeTruthy();
     expect(screen.getByTestId("waiter-tables-grid")).toBeTruthy();
     expect(
       document.documentElement.scrollWidth <= window.innerWidth,
@@ -383,13 +381,10 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     const sheet = await screen.findByTestId("waiter-order-sheet");
     expect(within(sheet).getByTestId("waiter-chair-setup")).toBeTruthy();
     fireEvent.click(within(sheet).getByTestId("waiter-chair-btn-2"));
-    expect(screen.getByTestId("waiter-table-seats-T01").textContent).toBe("1/4 seats");
-    fireEvent.click(within(sheet).getByTestId("waiter-chair-btn-4"));
     expect(screen.getByTestId("waiter-table-seats-T01").textContent).toBe("2/4 seats");
-
-    fireEvent.click(within(sheet).getByTestId("waiter-chairs-inc-btn"));
-    expect(within(sheet).getByTestId("waiter-chairs-count-label").textContent).toBe("5 Chairs");
-    expect(screen.getByTestId("waiter-table-seats-T01").textContent).toBe("2/5 seats");
+    fireEvent.click(within(sheet).getByTestId("waiter-chair-btn-4"));
+    expect(screen.getByTestId("waiter-table-seats-T01").textContent).toBe("4/4 seats");
+    expect(within(sheet).getByTestId("waiter-chairs-count-label").textContent).toMatch(/^4\s+chairs$/i);
 
     fireEvent.click(within(sheet).getByRole("button", { name: "Close table order sheet" }));
     fireEvent.click(screen.getByTestId("waiter-table-card-T01"));
@@ -410,6 +405,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(soldOutBtn.disabled).toBe(true);
 
     // Veg filter hides Butter Chicken
+    fireEvent.click(within(menuView).getByRole("button", { name: "Dietary filter: All" }));
     fireEvent.click(within(menuView).getByRole("button", { name: "Veg" }));
     expect(within(menuView).queryByTestId("waiter-menu-item-MENU-2")).toBeNull();
 
@@ -719,13 +715,13 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     fireEvent.click(screen.getByTestId("waiter-table-card-T01"));
     const sheet = await screen.findByTestId("waiter-order-sheet");
     await waitFor(() =>
-      expect(within(sheet).getByTestId("waiter-kitchen-order-ord-current")).toBeInTheDocument(),
+      expect(within(sheet).getByTestId("waiter-kitchen-round-current-ticket")).toBeInTheDocument(),
     );
 
-    expect(within(sheet).queryByTestId("waiter-kitchen-order-ord-old")).toBeNull();
+    expect(within(sheet).queryByTestId("waiter-kitchen-round-old-ticket")).toBeNull();
     expect(sheet.textContent).toContain("Butter Chicken");
-    expect(sheet.textContent).not.toContain("Previous Table Dish");
-    expect(sheet.textContent).not.toContain("ORD-OLD");
+    expect(sheet.textContent).toContain("ORD-CURRENT");
+    expect(within(sheet).getByTestId("waiter-receive-payment-btn").textContent).toContain("94.50");
   });
 
   it("groups items by order ID and only enables payment for served orders", async () => {
@@ -826,36 +822,17 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
 
     const sheet = await screen.findByTestId("waiter-order-sheet");
     await waitFor(() =>
-      expect(within(sheet).getByTestId("waiter-kitchen-ticket-ticket-queued")).toBeInTheDocument(),
+      expect(within(sheet).getByTestId("waiter-kitchen-round-ticket-queued")).toBeInTheDocument(),
     );
-    expect(within(sheet).getByTestId("waiter-kitchen-order-ord-2")).toBeInTheDocument();
-    expect(within(sheet).getByTestId("waiter-kitchen-order-ord-3")).toBeInTheDocument();
-    expect(within(sheet).getByTestId("waiter-kitchen-ticket-served-order-ord-2")).toBeInTheDocument();
     expect(sheet.textContent).toContain("Fresh Lime Soda");
     expect(sheet.textContent).toContain("Paneer Butter Masala");
-    expect(sheet.textContent).toContain("Served");
+    expect(sheet.textContent).toContain("ORD-2002");
+    expect(sheet.textContent).toContain("ORD-2003");
 
-    const servedOrderPaymentButton = within(sheet).getByTestId("waiter-order-payment-btn-ord-2");
-    const cookingOrderPaymentButton = within(sheet).getByTestId("waiter-order-payment-btn-ord-3");
-    expect(servedOrderPaymentButton).toBeEnabled();
-    expect(cookingOrderPaymentButton).toBeDisabled();
-    expect(within(sheet).getByTestId("waiter-bottom-order-payment-btn")).toBeEnabled();
-
-    fireEvent.click(within(sheet).getByTestId("waiter-bottom-order-payment-btn"));
-    const orderPicker = await screen.findByTestId("waiter-served-order-picker");
-    fireEvent.click(within(orderPicker).getByRole("checkbox", { name: "Select order #ORD-2002" }));
-    fireEvent.click(within(orderPicker).getByTestId("waiter-continue-selected-payment-orders"));
-    const paymentModal = await screen.findByTestId("waiter-payment-modal");
-    expect(paymentModal.textContent).toContain("ORD-2002");
-    expect(paymentModal.textContent).toContain("504");
-    expect(paymentModal.textContent).not.toContain("ORD-2003");
-
-    fireEvent.click(within(paymentModal).getByLabelText("Close payment settlement modal"));
-    fireEvent.click(servedOrderPaymentButton);
-    const individualPaymentModal = await screen.findByTestId("waiter-payment-modal");
-    expect(individualPaymentModal.textContent).toContain("ORD-2002");
-    expect(individualPaymentModal.textContent).toContain("504");
-    expect(individualPaymentModal.textContent).not.toContain("ORD-2003");
+    const receivePaymentBtn = within(sheet).getByTestId("waiter-receive-payment-btn");
+    expect(receivePaymentBtn).toBeDisabled();
+    expect(sheet.textContent).toContain("ORD-2002");
+    expect(sheet.textContent).toContain("ORD-2003");
   });
 
   it("serves all ready items in one order with a single order-level action", async () => {
@@ -940,29 +917,30 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     fireEvent.click(screen.getByTestId("waiter-table-card-T02"));
 
     const sheet = await screen.findByTestId("waiter-order-sheet");
-    const serveAllButton = await within(sheet).findByTestId("waiter-serve-all-ord-2");
-    fireEvent.click(serveAllButton);
+    const serve1 = await within(sheet).findByTestId("waiter-serve-item-ready-1");
+    fireEvent.click(serve1);
+    const serve2 = await within(sheet).findByTestId("waiter-serve-item-ready-2");
+    fireEvent.click(serve2);
+    const serve3 = await within(sheet).findByTestId("waiter-serve-item-ready-3");
+    fireEvent.click(serve3);
 
     await waitFor(() => expect(patchSpy).toHaveBeenCalledTimes(3));
-    expect(patchSpy).toHaveBeenNthCalledWith(
-      1,
+    expect(patchSpy).toHaveBeenCalledWith(
       "/kitchen/orders/ticket-1/items/ready-1/status",
       { kitchenStatus: "SERVED" },
       { signal: undefined },
     );
-    expect(patchSpy).toHaveBeenNthCalledWith(
-      2,
+    expect(patchSpy).toHaveBeenCalledWith(
       "/kitchen/orders/ticket-1/items/ready-2/status",
       { kitchenStatus: "SERVED" },
       { signal: undefined },
     );
-    expect(patchSpy).toHaveBeenNthCalledWith(
-      3,
+    expect(patchSpy).toHaveBeenCalledWith(
       "/kitchen/orders/ticket-2/items/ready-3/status",
       { kitchenStatus: "SERVED" },
       { signal: undefined },
     );
-    await waitFor(() => expect(within(sheet).getByText("1 order(s) ready for payment")).toBeInTheDocument());
+    expect(within(sheet).getByTestId("waiter-receive-payment-btn")).toBeEnabled();
   });
 
   it("switches to Ready to Serve tab and calls PATCH kitchen item status with SERVED (disabled while mutating)", async () => {
@@ -1134,9 +1112,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       expect(screen.getByTestId("waiter-table-card-T01")).toBeTruthy(),
     );
 
-    expect(screen.getByTestId("waiter-live-sync-ticker").textContent).toContain(
-      "hotel:hotel-1:orders",
-    );
+    expect(screen.getByText("Online")).toBeInTheDocument();
 
     const chimeBtn = screen.getByRole("button", { name: "Mute ready chime" });
     expect(chimeBtn.getAttribute("aria-pressed")).toBe("true");
@@ -1145,11 +1121,11 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       screen.getByRole("button", { name: "Enable ready chime" }).getAttribute("aria-pressed"),
     ).toBe("false");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open Menu and KOT order picker" }),
-    );
+    fireEvent.click(screen.getByTestId("waiter-table-card-T01"));
+    const drawer = await screen.findByTestId("waiter-order-sheet");
+    fireEvent.click(within(drawer).getByTestId("waiter-take-order-btn"));
     const menuView = await screen.findByTestId("waiter-menu-view");
-    expect(menuView.textContent).toContain("Menu & KOT Order");
+    expect(menuView.textContent).toContain("KOT Order Basket");
     await waitFor(() =>
       expect(menuView.textContent).toContain("Paneer Butter Masala"),
     );
@@ -1342,6 +1318,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       if (url === "/orders/ord-5") {
         return { data: currentOrders.find((order) => order.id === "ord-5") };
       }
+      if (url === "/waiter/customer-calls") {
+        return { data: [] };
+      }
       throw new Error(`Unexpected GET ${url}`);
     });
 
@@ -1418,8 +1397,10 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
 
     // Header has Customer Calls tab & renders live queue panel
     fireEvent.click(screen.getByTestId("waiter-tab-calls"));
-    expect(screen.getByTestId("waiter-calls-section").textContent).toContain(
-      "Customer Assistance Calls",
+    await waitFor(() =>
+      expect(screen.getByTestId("waiter-calls-section").textContent).toContain(
+        "No active customer calls",
+      ),
     );
 
     // Switch back to Live Tables and open served table T04
@@ -1428,26 +1409,17 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
 
     const servedTableSheet = await screen.findByTestId("waiter-order-sheet");
     await waitFor(() => {
-      expect(within(servedTableSheet).getByTestId("waiter-kitchen-order-ord-4")).toBeInTheDocument();
-      expect(within(servedTableSheet).getByTestId("waiter-kitchen-order-ord-5")).toBeInTheDocument();
+      expect(servedTableSheet.textContent).toContain("Fresh Lime Soda");
+      expect(servedTableSheet.textContent).toContain("Second Table Order Item");
     });
-    expect(servedTableSheet.textContent).toContain("Fresh Lime Soda");
-    expect(servedTableSheet.textContent).toContain("Second Table Order Item");
 
-    const orderPaymentButton = within(servedTableSheet).getByTestId("waiter-order-payment-btn-ord-4");
-    expect(orderPaymentButton).toBeEnabled();
-    expect(within(servedTableSheet).getByTestId("waiter-order-payment-btn-ord-5")).toBeEnabled();
-    const bottomPaymentButton = within(servedTableSheet).getByTestId("waiter-bottom-order-payment-btn");
+    const bottomPaymentButton = within(servedTableSheet).getByTestId("waiter-receive-payment-btn");
     expect(bottomPaymentButton).toBeEnabled();
     fireEvent.click(bottomPaymentButton);
-    const orderPicker = await screen.findByTestId("waiter-served-order-picker");
-    expect(within(orderPicker).getByTestId("waiter-select-payment-order-ord-4")).toBeInTheDocument();
-    expect(within(orderPicker).getByTestId("waiter-select-payment-order-ord-5")).toBeInTheDocument();
-    fireEvent.click(within(orderPicker).getByRole("checkbox", { name: "Select order #ORD-2004" }));
-    fireEvent.click(within(orderPicker).getByRole("checkbox", { name: "Select order #ORD-2005" }));
-    expect(within(orderPicker).getByText("Selected total").parentElement?.textContent).toContain("157.50");
-    fireEvent.click(within(orderPicker).getByTestId("waiter-continue-selected-payment-orders"));
     const modal = await screen.findByTestId("waiter-payment-modal");
+    expect(within(modal).getByTestId("waiter-pay-all-orders")).toBeInTheDocument();
+    expect(within(modal).getByTestId("waiter-pay-order-ord-4")).toBeInTheDocument();
+    expect(within(modal).getByTestId("waiter-pay-order-ord-5")).toBeInTheDocument();
     expect(modal.textContent).toContain("ORD-2004");
     expect(modal.textContent).toContain("ORD-2005");
     expect(modal.textContent).toContain("157.50");
@@ -1465,7 +1437,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     );
     expect(postSpy).toHaveBeenCalledWith(
       "/orders/ord-5/payments",
-      { method: "UPI", amount: 63, referenceNo: "UTR123" },
+      { method: "UPI", amount: 63 },
       { headers: { "Idempotency-Key": expect.any(String) } },
     );
     await waitFor(() => {

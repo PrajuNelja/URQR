@@ -15,7 +15,10 @@ import {
   type PublicRealtimeTokenResponse,
 } from "@urqr/types";
 import { computeRatePaise } from "./money";
-import { useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export const publicApiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
@@ -644,6 +647,26 @@ export async function fetchPublicMenu(
       });
     }
 
+    if (cleanHotel === CHAIR_ROUTE_SENTINEL) {
+      const chairResponse = await publicApiClient.get<Record<string, unknown>>(
+        `/public/c/${encodeURIComponent(cleanTable)}/menu`,
+        {
+          ...(qrToken ? { params: { t: qrToken } } : {}),
+          signal,
+        },
+      );
+      const chairData = chairResponse.data ?? {};
+      const chairCode =
+        typeof chairData.chairCode === "string"
+          ? chairData.chairCode
+          : cleanTable;
+      return PublicMenuResponseSchema.parse({
+        ...chairData,
+        tableCode: chairCode,
+        tableLabel: `Chair ${chairCode}`,
+      });
+    }
+
     const response = await publicApiClient.get<unknown>(
       `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/menu`,
       {
@@ -816,11 +839,16 @@ export async function createPublicOrder(
       return created;
     }
 
+    const isChairOrder = cleanHotel === CHAIR_ROUTE_SENTINEL;
     const response = await publicApiClient.post<unknown>(
-      `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/orders`,
+      isChairOrder
+        ? `/public/c/${encodeURIComponent(cleanTable)}/orders`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/orders`,
       validatedBody,
       {
-        ...(qrToken ? { params: { qr_token: qrToken } } : {}),
+        ...(qrToken
+          ? { params: isChairOrder ? { t: qrToken } : { qr_token: qrToken } }
+          : {}),
         signal,
         headers: {
           "Idempotency-Key": cleanKey,
