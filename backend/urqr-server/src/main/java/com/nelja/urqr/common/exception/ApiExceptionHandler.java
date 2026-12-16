@@ -37,6 +37,12 @@ public class ApiExceptionHandler {
         return response(status, status.name(), message, List.of(), request);
     }
 
+    @ExceptionHandler(HotelSubscriptionInactiveException.class)
+    ResponseEntity<ApiError> hotelSubscriptionInactive(HotelSubscriptionInactiveException exception,
+            HttpServletRequest request) {
+        return response(HttpStatus.FORBIDDEN, "HOTEL_SUBSCRIPTION_INACTIVE", exception.getMessage(), List.of(), request);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ApiError> conflict(DataIntegrityViolationException exception,HttpServletRequest request){
         return response(HttpStatus.CONFLICT,"CONFLICT","The request conflicts with existing data",List.of(),request);
