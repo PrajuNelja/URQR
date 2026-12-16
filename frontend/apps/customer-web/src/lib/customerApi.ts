@@ -907,7 +907,27 @@ export async function fetchPublicOrder(
         signal,
       },
     );
-    return PublicOrderTrackingExtendedSchema.parse(response.data);
+    const raw =
+      response.data && typeof response.data === "object"
+        ? (response.data as Record<string, unknown>)
+        : {};
+    const normalized =
+      typeof raw.tableCode === "string"
+        ? raw
+        : {
+            ...raw,
+            tableCode:
+              typeof raw.chairCode === "string" && raw.chairCode.trim()
+                ? raw.chairCode.trim()
+                : (useSessionStore.getState().chairCode ?? "CHAIR"),
+            tableLabel:
+              typeof raw.tableLabel === "string" && raw.tableLabel.trim()
+                ? raw.tableLabel
+                : typeof raw.chairCode === "string" && raw.chairCode.trim()
+                  ? `Chair ${raw.chairCode.trim()}`
+                  : (useSessionStore.getState().tableLabel ?? undefined),
+          };
+    return PublicOrderTrackingExtendedSchema.parse(normalized);
   } catch (error) {
     throw mapCustomerApiError(error);
   }
