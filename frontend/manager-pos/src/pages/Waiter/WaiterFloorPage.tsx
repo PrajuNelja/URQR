@@ -2,15 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BellRing,
-  BookOpen,
   Check,
   ChefHat,
   ChevronRight,
-  Clock,
   Eye,
   LayoutGrid,
   LogOut,
-  RefreshCw,
   Search,
   Utensils,
   Volume2,
@@ -23,7 +20,6 @@ import { Button } from "../../components/Buttons/Button";
 import { useAuthStore } from "../../lib/authStore";
 import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
-import { useHotelProfile } from "../../lib/useHotelProfile";
 import { evaluateKitchenTimer } from "../Kitchen/Hooks/kitchenTimer";
 import { updateKitchenItemStatus } from "../Kitchen/kitchenApi";
 import { useKitchenRealtime } from "../Kitchen/Hooks/useKitchenRealtime";
@@ -64,17 +60,11 @@ import {
 export type WaiterTab = "tables" | "ready" | "calls";
 export type WaiterMainView = "floor" | "menu";
 
-interface SyncTickerEvent {
-  timestamp: string;
-  channel: string;
-  summary: string;
-}
-
-function formatShiftClock(timestampMs: number): string {
-  return new Date(timestampMs).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function getDisplayTableLabel(
+  label: string | null | undefined,
+  tableCode: string,
+): string {
+  return label?.replace(/^Swagger(?:\s+E2E)?\s+/i, "").trim() || tableCode;
 }
 
 function playReadyChime(): void {
@@ -113,11 +103,9 @@ export function WaiterFloorPage({
   onLogout,
 }: WaiterFloorPageProps) {
   const queryClient = useQueryClient();
-  const user = useAuthStore((state) => state.user);
   const tenantId = useAuthStore((state) => state.tenantId);
   const accessToken = useAuthStore((state) => state.accessToken);
   const clearAuth = useAuthStore((state) => state.clearAuth);
-  const { hotelName } = useHotelProfile();
   const isOnline = useNetworkStatus();
   const centrifugoStatus = useCentrifugoStore((state) => state.status);
 
@@ -132,9 +120,6 @@ export function WaiterFloorPage({
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [chairMap, setChairMap] = useState<Record<string, TableChairConfig>>(() =>
     loadTableChairMap(tenantId),
-  );
-  const [lastSyncEvent, setLastSyncEvent] = useState<SyncTickerEvent | null>(
-    null,
   );
   const [toastMessage, setToastMessage] = useState<{
     kind: "success" | "error";
@@ -163,35 +148,9 @@ export function WaiterFloorPage({
     void queryClient.invalidateQueries({ queryKey: WAITER_CUSTOMER_CALLS_KEY });
   }, [queryClient]);
 
-  const recordSyncEvent = useCallback(
-    (channelSuffix: string, summary: string) => {
-      setLastSyncEvent({
-        timestamp: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        }),
-        channel: `hotel:${tenantId ?? "tenant"}:${channelSuffix}`,
-        summary,
-      });
-      invalidateWaiterQueries();
-    },
-    [invalidateWaiterQueries, tenantId],
-  );
-
-  const handleOrdersRealtimeEvent = useCallback(
-    () => recordSyncEvent("orders", "Order update synced across floor"),
-    [recordSyncEvent],
-  );
-
-  const handlePaymentRealtimeEvent = useCallback(
-    () => recordSyncEvent("orders", "Payment recorded — table freed"),
-    [recordSyncEvent],
-  );
-
-  const handleKitchenRealtimeEvent = useCallback(
-    () => recordSyncEvent("kitchen", "Kitchen KOT ticket status updated"),
-    [recordSyncEvent],
+  const handleRealtimeRefresh = useCallback(
+    () => invalidateWaiterQueries(),
+    [invalidateWaiterQueries],
   );
 
   const realtimeEnabled = Boolean(enableRealtime && accessToken && tenantId);
@@ -199,15 +158,15 @@ export function WaiterFloorPage({
 
   useCentrifugo({
     enabled: realtimeEnabled,
-    onOrder: handleOrdersRealtimeEvent,
-    onOrderPaid: handlePaymentRealtimeEvent,
-    onOrderStatusChanged: handleOrdersRealtimeEvent,
+    onOrder: handleRealtimeRefresh,
+    onOrderPaid: handleRealtimeRefresh,
+    onOrderStatusChanged: handleRealtimeRefresh,
   });
 
   useKitchenRealtime({
     enabled: realtimeEnabled,
-    onKitchenEvent: handleKitchenRealtimeEvent,
-    onOrderCancelled: handleOrdersRealtimeEvent,
+    onKitchenEvent: handleRealtimeRefresh,
+    onOrderCancelled: handleRealtimeRefresh,
     onReconnect: invalidateWaiterQueries,
   });
 
@@ -296,21 +255,9 @@ export function WaiterFloorPage({
       }
     }
 
-    const readyAt = (ticket: WaiterKitchenTicket) => {
-      const itemTimes = getReadyKitchenItems(ticket)
-        .map((item) => Date.parse(item.kitchenUpdatedAt ?? ""))
-        .filter(Number.isFinite);
-      const ticketTime = Date.parse(ticket.kitchenUpdatedAt ?? ticket.createdAt);
-      return itemTimes.length > 0
-        ? Math.max(...itemTimes)
-        : Number.isFinite(ticketTime)
-          ? ticketTime
-          : 0;
-    };
-
-    return Array.from(byOrderId.values())
-      .filter((ticket) => getReadyKitchenItems(ticket).length > 0)
-      .sort((left, right) => readyAt(right) - readyAt(left));
+    return Array.from(byOrderId.values()).filter(
+      (ticket) => getReadyKitchenItems(ticket).length > 0,
+    );
   }, [liveTables, readyTicketsQuery.data]);
 
   const readyItemCount = useMemo(
@@ -342,33 +289,12 @@ export function WaiterFloorPage({
     [liveTables, tenantId],
   );
 
-  const handleAdjustChairs = useCallback(
-    (tableCode: string, delta: number) => {
-      updateChairConfig(tableCode, (curr) => {
-        const chairs = Math.max(2, Math.min(12, curr.chairs + delta));
-        const occupiedChairIndexes = (curr.occupiedChairIndexes ?? [])
-          .filter((index) => index < chairs);
-        return {
-          chairs,
-          occupiedChairIndexes,
-          occupiedChairs: occupiedChairIndexes.length,
-        };
-      });
-    },
-    [updateChairConfig],
-  );
-
   const handleToggleChairSeat = useCallback(
     (tableCode: string, chairIndex: number) => {
       updateChairConfig(tableCode, (curr) => ({
         chairs: curr.chairs,
-        occupiedChairIndexes: (curr.occupiedChairIndexes ?? [])
-          .includes(chairIndex)
-          ? (curr.occupiedChairIndexes ?? []).filter((index) => index !== chairIndex)
-          : [...(curr.occupiedChairIndexes ?? []), chairIndex].sort((a, b) => a - b),
-        occupiedChairs: (curr.occupiedChairIndexes ?? []).includes(chairIndex)
-          ? Math.max(0, curr.occupiedChairs - 1)
-          : Math.min(curr.chairs, curr.occupiedChairs + 1),
+        occupiedChairs:
+          chairIndex < curr.occupiedChairs ? chairIndex : chairIndex + 1,
       }));
     },
     [updateChairConfig],
@@ -379,7 +305,6 @@ export function WaiterFloorPage({
       updateChairConfig(tableCode, (curr) => ({
         chairs: curr.chairs,
         occupiedChairs: 0,
-        occupiedChairIndexes: [],
       }));
     },
     [updateChairConfig],
@@ -545,28 +470,6 @@ export function WaiterFloorPage({
     },
   });
 
-  const handleToggleMenuKOT = () => {
-    if (activeMainView === "menu") {
-      setActiveMainView("floor");
-      return;
-    }
-    const target =
-      selectedTable ??
-      liveTables.find((t) => t.floorState === "FREE") ??
-      liveTables[0] ??
-      null;
-    if (!target) {
-      setToastMessage({
-        kind: "error",
-        text: "No floor tables available yet. Refresh to sync tables.",
-      });
-      return;
-    }
-    setMenuTargetTableCode(target.tableCode);
-    setSelectedTableCode(null);
-    setActiveMainView("menu");
-  };
-
   const handleLogout = () => {
     teardownCentrifugoSession();
     clearAuth();
@@ -594,18 +497,14 @@ export function WaiterFloorPage({
               <Utensils size={18} className="w-[18px] h-[18px]" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <span className="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-[#8A5634] leading-none truncate">
-                URQR SERVICE · {hotelName}
-                {user?.name ? ` · ${user.name}` : ""}
-              </span>
               <h1 className="text-sm sm:text-lg font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tracking-tight truncate leading-tight mt-0.5">
                 Waiter Floor
               </h1>
             </div>
           </div>
 
-          {/* Right Controls: Online Pill, Menu / KOT Toggle, Chime, Refresh, Logout */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Right Controls: Online Pill, Chime, Logout */}
+          <div className="flex items-center gap-2 shrink-0">
             <span
               className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold ${
                 !isOnline
@@ -636,20 +535,6 @@ export function WaiterFloorPage({
 
             <button
               type="button"
-              onClick={handleToggleMenuKOT}
-              aria-label="Open Menu and KOT order picker"
-              className={`px-3 py-1.5 sm:py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                activeMainView === "menu"
-                  ? "bg-[#8A5634] border-[#8A5634] text-[#FFFDF9]"
-                  : "bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border-[#E6DEC8] dark:border-[#43352A]"
-              }`}
-            >
-              <BookOpen size={14} className="w-[14px] h-[14px] shrink-0 text-[#8A5634]" aria-hidden="true" />
-              <span>Menu / KOT</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setSoundEnabled((prev) => !prev)}
               aria-label={soundEnabled ? "Mute ready chime" : "Enable ready chime"}
               aria-pressed={soundEnabled}
@@ -661,22 +546,6 @@ export function WaiterFloorPage({
               ) : (
                 <VolumeX size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={invalidateWaiterQueries}
-              aria-label="Refresh floor tables"
-              title="Refresh Live Tables"
-              className="p-[8px] rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition cursor-pointer"
-            >
-              <RefreshCw
-                size={16}
-                className={`w-[16px] h-[16px] ${
-                  liveTablesQuery.isFetching ? "animate-spin text-[#8A5634]" : ""
-                }`}
-                aria-hidden="true"
-              />
             </button>
 
             <button
@@ -694,7 +563,7 @@ export function WaiterFloorPage({
       </header>
 
       {/* 2. MAIN WORKSPACE */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-[24px] lg:px-[32px] pt-[16px] sm:pt-[20px] pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-[24px] space-y-[14px] sm:space-y-[16px] min-w-0">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-[24px] lg:px-[32px] pt-[16px] sm:pt-[20px] pb-[84px] md:pb-[24px] space-y-[14px] sm:space-y-[16px] min-w-0">
         {toastMessage && (
           <div
             role="status"
@@ -730,51 +599,35 @@ export function WaiterFloorPage({
           />
         ) : (
           <>
-            {/* Page Heading Row + Right-Aligned Tab Bar (Fixed Bottom Bar on Mobile) + Clock */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex items-center justify-between gap-2 min-w-0">
-                <div className="min-w-0">
-                  <h2 className="text-lg sm:text-2xl font-bold text-[#2B1F17] dark:text-[#F5EEE0] tracking-tight truncate">
-                    Live tables &amp; pickup
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#78695B] dark:text-[#BFAEA0] mt-0.5 truncate">
-                    Synced with Kitchen, Customer QR &amp; Cashier POS.
-                  </p>
-                </div>
-
-                {/* Compact Clock Badge visible on Smartphones */}
-                <div className="inline-flex md:hidden items-center gap-1 text-[11px] text-[#78695B] bg-[#FFFDF9] dark:bg-[#251D17] px-2.5 py-1.5 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] shrink-0">
-                  <Clock className="w-3 h-3 text-[#8A5634]" aria-hidden="true" />
-                  <span className="font-mono font-bold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                    {formatShiftClock(nowMs)}
-                  </span>
-                </div>
-              </div>
-
+            {/* Responsive tab navigation */}
+            <div className="flex items-center justify-end">
               {/* Single Responsive Tab Bar: Bottom Bar (<768px) | Inline Right Pill Rail (>=768px) */}
               <div className="flex items-center gap-2.5 shrink-0">
                 <div
                   role="tablist"
                   aria-label="Waiter workspace views"
-                  className="fixed bottom-0 inset-x-2 z-30 grid grid-cols-3 items-center gap-1 rounded-t-2xl border border-b-0 border-[#E6DEC8] bg-[#FFFDF9]/95 px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(43,31,23,0.08)] backdrop-blur-md dark:border-[#43352A] dark:bg-[#251D17]/95 md:static md:z-auto md:inset-auto md:inline-flex md:items-center md:gap-1 md:rounded-2xl md:border-b md:p-1 md:shadow-none"
+                  className="fixed bottom-0 inset-x-0 z-30 bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-t border-[#E6DEC8] dark:border-[#43352A] px-2.5 pt-1.5 pb-2 grid grid-cols-3 gap-1.5 shadow-[0_-4px_16px_rgba(43,31,23,0.06)] md:static md:z-auto md:inset-auto md:inline-flex md:items-center md:p-1 md:rounded-2xl md:border md:border-[#E6DEC8] md:dark:border-[#43352A] md:bg-[#FFFDF9] md:shadow-none md:gap-1"
                 >
                   <button
                     type="button"
                     role="tab"
                     data-testid="waiter-tab-tables"
-                    aria-label={`Tables (${liveTables.length})`}
                     aria-selected={activeTab === "tables"}
+                    aria-label={`Live Tables (${liveTables.length})`}
                     onClick={() => setActiveTab("tables")}
-                    className={`flex min-h-[44px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[10px] leading-none transition md:w-auto md:flex-row md:gap-1.5 md:px-3 md:py-2 md:text-sm md:leading-normal ${
+                    className={`min-w-0 w-full px-1 py-2 rounded-xl text-[10px] leading-tight transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 md:w-auto md:px-3 md:text-sm md:whitespace-nowrap cursor-pointer ${
                       activeTab === "tables"
                         ? "font-bold bg-[#F5ECE4] text-[#8A5634] md:bg-[#8A5634] md:text-[#FFFDF9]"
                         : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
                     }`}
                   >
                     <LayoutGrid size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
-                    <span className="md:hidden">Tables ({liveTables.length})</span>
-                    <span className="hidden md:inline">
-                      Live Tables (<span className="font-mono tabular-nums">{liveTables.length}</span>)
+                    <span className="inline-flex min-w-0 items-center justify-center gap-1">
+                      <span className="truncate md:hidden">Tables</span>
+                      <span className="hidden md:inline">Live Tables</span>
+                      <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold font-mono tabular-nums bg-[#FAF3E6] text-[#78695B] md:bg-black/10 md:text-inherit">
+                        {liveTables.length}
+                      </span>
                     </span>
                   </button>
 
@@ -782,21 +635,21 @@ export function WaiterFloorPage({
                     type="button"
                     role="tab"
                     data-testid="waiter-tab-ready"
-                    aria-label={`Ready to Serve (${readyItemCount})`}
                     aria-selected={activeTab === "ready"}
+                    aria-label={`Ready to Serve (${readyItemCount})`}
                     onClick={() => setActiveTab("ready")}
-                    className={`flex min-h-[44px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[10px] leading-none transition md:w-auto md:flex-row md:gap-1.5 md:px-3 md:py-2 md:text-sm md:leading-normal ${
+                    className={`min-w-0 w-full px-1 py-2 rounded-xl text-[10px] leading-tight transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 md:w-auto md:px-3 md:text-sm md:whitespace-nowrap cursor-pointer ${
                       activeTab === "ready"
                         ? "font-bold bg-[#EEF7F0] text-[#2A7B46] md:bg-[#8A5634] md:text-[#FFFDF9]"
                         : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
                     }`}
                   >
-                    <ChefHat size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
-                    <span className="md:hidden">Ready</span>
-                    <span className="hidden md:inline-flex md:items-center md:gap-1.5">
-                      <span>Ready to Serve</span>
+                    <div className="inline-flex min-w-0 items-center justify-center gap-1">
+                      <ChefHat size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
+                      <span className="truncate md:hidden">Ready</span>
+                      <span className="hidden md:inline">Ready to Serve</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums ${
+                        className={`shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold font-mono tabular-nums ${
                           activeTab === "ready"
                             ? "bg-[#2A7B46] text-[#FFFDF9] md:bg-[#2A7B46]"
                             : readyItemCount > 0
@@ -806,36 +659,28 @@ export function WaiterFloorPage({
                       >
                         {readyItemCount}
                       </span>
-                    </span>
+                    </div>
                   </button>
 
                   <button
                     type="button"
                     role="tab"
                     data-testid="waiter-tab-calls"
-                    aria-label={`Customer Calls (${customerCalls.length})`}
                     aria-selected={activeTab === "calls"}
+                    aria-label={`Customer Calls (${customerCalls.length})`}
                     onClick={() => setActiveTab("calls")}
-                    className={`flex min-h-[44px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[10px] leading-none transition md:w-auto md:flex-row md:gap-1.5 md:px-3 md:py-2 md:text-sm md:leading-normal ${
+                    className={`min-w-0 w-full px-1 py-2 rounded-xl text-[10px] leading-tight transition inline-flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 md:w-auto md:px-3 md:text-sm md:whitespace-nowrap cursor-pointer ${
                       activeTab === "calls"
                         ? "font-bold bg-[#FDF1F0] text-[#C53939] md:bg-[#8A5634] md:text-[#FFFDF9]"
                         : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17]"
                     }`}
                   >
-                    <span className="relative md:hidden">
+                    <div className="inline-flex min-w-0 items-center justify-center gap-1">
                       <BellRing size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
-                      {customerCalls.length > 0 && (
-                        <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C53939] px-1 text-[10px] font-extrabold leading-none text-[#FFFDF9]">
-                          {customerCalls.length}
-                        </span>
-                      )}
-                    </span>
-                    <span className="md:hidden">Calls</span>
-                    <span className="hidden md:inline-flex md:items-center md:gap-1.5">
-                      <BellRing size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />
-                      <span>Customer Calls</span>
+                      <span className="truncate md:hidden">Calls</span>
+                      <span className="hidden md:inline">Customer Calls</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums ${
+                        className={`shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold font-mono tabular-nums ${
                           activeTab === "calls"
                             ? "bg-[#C53939] text-[#FFFDF9]"
                             : customerCalls.length > 0
@@ -845,38 +690,11 @@ export function WaiterFloorPage({
                       >
                         {customerCalls.length}
                       </span>
-                    </span>
+                    </div>
                   </button>
                 </div>
 
-                {/* Desktop & Tablet Clock Pill */}
-                <div className="hidden md:inline-flex items-center gap-1.5 text-xs text-[#78695B] bg-[#FFFDF9] dark:bg-[#251D17] px-3.5 py-2.5 rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] shrink-0">
-                  <Clock className="w-3.5 h-3.5 text-[#8A5634]" aria-hidden="true" />
-                  <span className="font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                    {formatShiftClock(nowMs)}
-                  </span>
-                </div>
               </div>
-            </div>
-
-            {/* Live Centrifugo Sync Ticker Bar */}
-            <div className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl px-3 sm:px-[16px] py-2 sm:py-2.5 border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2.5 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="px-2 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[10px] font-bold uppercase tracking-wider text-[#8A5634] shrink-0">
-                  Live Sync
-                </span>
-                <p
-                  data-testid="waiter-live-sync-ticker"
-                  className="text-[#78695B] dark:text-[#BFAEA0] truncate font-medium text-[11px] sm:text-xs"
-                >
-                  {lastSyncEvent
-                    ? `[${lastSyncEvent.timestamp}] ${lastSyncEvent.summary} on ${lastSyncEvent.channel}`
-                    : `Connected to hotel:${tenantId ?? "hotel"}:orders, kitchen, catalog • Waiting for live events...`}
-                </p>
-              </div>
-              <span className="text-[11px] font-mono text-[#9E8E7E] hidden sm:inline shrink-0">
-                RBAC: Waiter
-              </span>
             </div>
 
             {activeTab === "tables" ? (
@@ -888,7 +706,9 @@ export function WaiterFloorPage({
                     aria-label="Filter tables by floor status"
                     className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
                   >
-                    {FLOOR_FILTER_TABS.map((tab) => {
+                    {FLOOR_FILTER_TABS.filter(
+                      (tab) => tab.key !== "READY" && tab.key !== "CALLS",
+                    ).map((tab) => {
                       const isActive = filterTab === tab.key;
                       const displayLabel =
                         tab.key === "READY" ? "Ready to Serve" : tab.label;
@@ -1027,7 +847,10 @@ export function WaiterFloorPage({
                             <div className="pl-3 pr-2.5 pt-2.5 pb-1 flex items-center justify-between gap-1.5 min-w-0">
                               <div className="flex items-center gap-1 min-w-0">
                                 <span className="text-[10px] font-bold text-[#78695B] dark:text-[#BFAEA0] truncate">
-                                  {table.tableLabel}
+                                  {getDisplayTableLabel(
+                                    table.tableLabel,
+                                    table.tableCode,
+                                  )}
                                 </span>
                                 {table.orderSource === "QR_CUSTOMER" && (
                                   <span className="px-1 py-0.5 rounded bg-[#FAF3E6] border border-[#E6DEC8] text-[8px] font-extrabold text-[#8A5634] shrink-0 leading-none">
@@ -1049,8 +872,7 @@ export function WaiterFloorPage({
                                   <span
                                     key={idx}
                                     className={`h-1.5 flex-1 max-w-[20px] rounded-full transition ${
-                                      (chairMap[table.tableCode]?.occupiedChairIndexes ??
-                                        Array.from({ length: occupiedChairs }, (_, index) => index)).includes(idx)
+                                      idx < occupiedChairs
                                         ? "bg-[#8A5634] dark:bg-[#B07C54]"
                                         : "bg-[#E6DEC8] dark:bg-[#43352A]"
                                     }`}
@@ -1101,8 +923,7 @@ export function WaiterFloorPage({
                                     <span
                                       key={idx}
                                       className={`h-1.5 flex-1 max-w-[20px] rounded-full transition ${
-                                    (chairMap[table.tableCode]?.occupiedChairIndexes ??
-                                      Array.from({ length: occupiedChairs }, (_, index) => index)).includes(seatIndex)
+                                        seatIndex < occupiedChairs
                                           ? "bg-[#8A5634] dark:bg-[#B07C54]"
                                           : "bg-[#E6DEC8] dark:bg-[#43352A]"
                                       }`}
@@ -1155,21 +976,6 @@ export function WaiterFloorPage({
                 aria-label="Ready to serve kitchen tickets"
                 className="space-y-[16px] min-w-0"
               >
-                {/* Header Banner */}
-                <div className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-[16px] border border-[#E6DEC8] dark:border-[#43352A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                      Kitchen Pickup Queue (READY &rarr; SERVED)
-                    </h3>
-                    <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
-                      Serve each ready item separately. The other items in an order stay in their current kitchen state.
-                    </p>
-                  </div>
-                  <span className="text-xs font-bold text-[#2A7B46] bg-[#EEF7F0] border border-[#CBE3D1] px-3 py-1.5 rounded-xl self-start sm:self-center shrink-0">
-                    RBAC: READY &rarr; SERVED Permitted
-                  </span>
-                </div>
-
                 {readyTicketsQuery.isPending && readyTickets.length === 0 ? (
                   <div
                     className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[16px] animate-pulse"
@@ -1206,21 +1012,7 @@ export function WaiterFloorPage({
                         ticket.createdAt,
                         nowMs,
                       );
-                      const readyItems = [...getReadyKitchenItems(ticket)].sort(
-                        (left, right) => {
-                          const leftTime = Date.parse(
-                            left.kitchenUpdatedAt ??
-                              ticket.kitchenUpdatedAt ??
-                              ticket.createdAt,
-                          );
-                          const rightTime = Date.parse(
-                            right.kitchenUpdatedAt ??
-                              ticket.kitchenUpdatedAt ??
-                              ticket.createdAt,
-                          );
-                          return rightTime - leftTime;
-                        },
-                      );
+                      const readyItems = getReadyKitchenItems(ticket);
 
                       return (
                         <article
@@ -1237,7 +1029,10 @@ export function WaiterFloorPage({
                                   </span>
                                   {ticket.tableLabel && (
                                     <span className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
-                                      {ticket.tableLabel}
+                                      {getDisplayTableLabel(
+                                        ticket.tableLabel,
+                                        tableBadge,
+                                      )}
                                     </span>
                                   )}
                                   <span className="text-[11px] font-mono text-[#78695B]">
@@ -1349,22 +1144,6 @@ export function WaiterFloorPage({
                 data-testid="waiter-calls-section"
                 className="space-y-[16px] min-w-0"
               >
-                <div className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-[16px] border border-[#E6DEC8] dark:border-[#43352A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                      Customer Assistance Calls
-                    </h3>
-                    <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
-                      Guests requesting waiter attention at their table. Tap{" "}
-                      <strong>Attend Call</strong> once resolved or{" "}
-                      <strong>Open Table</strong> to inspect orders.
-                    </p>
-                  </div>
-                  <span className="text-xs font-bold text-[#C53939] bg-[#FDF1F0] border border-[#F2C9C6] px-3 py-1.5 rounded-xl self-start sm:self-center shrink-0">
-                    Live Table Bell Queue
-                  </span>
-                </div>
-
                 {customerCallsQuery.isError ? (
                   <div role="alert" className="rounded-2xl border border-[#F2C9C6] bg-[#FDF1F0] p-6 text-center text-sm text-[#9B1C1C]">
                     Customer calls could not be loaded. {extractWaiterApiErrorMessage(customerCallsQuery.error)}
@@ -1413,7 +1192,10 @@ export function WaiterFloorPage({
                                   {call.tableCode}
                                 </span>
                                 <span className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-                                  {call.tableLabel}
+                                  {getDisplayTableLabel(
+                                    call.tableLabel,
+                                    call.tableCode,
+                                  )}
                                 </span>
                                 <span className="text-[11px] font-mono text-[#78695B]">
                                   • {call.timestamp}
@@ -1471,7 +1253,6 @@ export function WaiterFloorPage({
       {/* 3. SLIDE-OVER TABLE DRAWER */}
       <WaiterOrderSheet
         table={selectedTable}
-        liveTables={liveTables}
         chairs={
           selectedTable
             ? resolveTableChairConfig(
@@ -1490,15 +1271,6 @@ export function WaiterFloorPage({
               ).occupiedChairs
             : 0
         }
-        occupiedChairIndexes={
-          selectedTable
-            ? resolveTableChairConfig(
-                selectedTable.tableCode,
-                selectedTable.floorState,
-                chairMap,
-              ).occupiedChairIndexes
-            : []
-        }
         activeCall={
           selectedTable ? (callsByTableCode.get(selectedTable.tableCode) ?? null) : null
         }
@@ -1508,7 +1280,6 @@ export function WaiterFloorPage({
           setMenuTargetTableCode(code);
           setActiveMainView("menu");
         }}
-        onAdjustChairs={handleAdjustChairs}
         onToggleChairSeat={handleToggleChairSeat}
         onVacateTable={handleVacateTable}
         onAttendCall={handleAttendCall}

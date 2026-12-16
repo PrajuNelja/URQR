@@ -1,0 +1,255 @@
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { recordPayment } from "../../Table_Management/Components/Billing/orderApi";
+import { formatInr, type OrderView } from "../../Table_Management/Types/Orders";
+import {
+  WAITER_KITCHEN_TICKETS_KEY,
+  WAITER_TABLE_ORDERS_KEY,
+  extractWaiterApiErrorMessage,
+} from "../Services/WaiterTabletApi";
+import type {
+  LiveTableStatusDto,
+  PaymentSettlementMode,
+  WaiterKitchenTicket,
+} from "../Types/waiterTablet.types";
+
+import { buildIdempotencyKey, orderBalanceDue } from "./waiterTabletOrderHelpers";
+
+export interface UseWaiterTabletOrderPaymentParams {
+  table: LiveTableStatusDto | null;
+  currentSessionKey: string | null;
+  outstandingOrders: OrderView[];
+  servedOutstandingOrders: OrderView[];
+  allTableOrdersServed: boolean;
+  orderIsServed: (order: OrderView) => boolean;
+  setServedTicketHistory: React.Dispatch<
+    React.SetStateAction<WaiterKitchenTicket[]>
+  >;
+  invalidateFloorQueries: () => Promise<void>;
+  onClose: () => void;
+  onVacateTable?: (tableCode: string) => void;
+  onOrderSuccess?: (message: string) => void;
+}
+
+export function useWaiterTabletOrderPayment({
+  table,
+  currentSessionKey,
+  outstandingOrders,
+  servedOutstandingOrders,
+  allTableOrdersServed,
+  orderIsServed,
+  setServedTicketHistory,
+  invalidateFloorQueries,
+  onClose,
+  onVacateTable,
+  onOrderSuccess,
+}: UseWaiterTabletOrderPaymentParams) {
+  const queryClient = useQueryClient();
+  const [activeSessionKey, setActiveSessionKey] = useState<string | null>(null);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [paymentOrderIds, setPaymentOrderIds] = useState<string[]>([]);
+  const [paymentMode, setPaymentMode] = useState<PaymentSettlementMode>("UPI");
+  const [cashTendered, setCashTendered] = useState<string>("");
+  const [paymentRef, setPaymentRef] = useState<string>("");
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const payIdempotencyRef = useRef(
+    new Map<string, { signature: string; key: string }>(),
+  );
+
+  useEffect(() => {
+    payIdempotencyRef.current.clear();
+  }, [currentSessionKey]);
+
+  if (currentSessionKey !== activeSessionKey) {
+    setActiveSessionKey(currentSessionKey);
+    setShowPaymentModal(false);
+    setPaymentOrderIds([]);
+    setPaymentMode("UPI");
+    setCashTendered("");
+    setPaymentRef("");
+    setPaymentError(null);
+  }
+
+  const paymentOrders = outstandingOrders.filter((order) =>
+    paymentOrderIds.includes(order.id),
+  );
+  const paymentTotal = paymentOrders.reduce(
+    (total, order) => total + orderBalanceDue(order),
+    0,
+  );
+  const paymentSubtotal = paymentOrders.reduce(
+    (total, order) => total + order.subtotal,
+    0,
+  );
+  const paymentTaxTotal = paymentOrders.reduce(
+    (total, order) => total + order.taxTotal,
+    0,
+  );
+
+  const openCompleteTablePayment = () => {
+    if (!allTableOrdersServed) return;
+    setPaymentOrderIds(servedOutstandingOrders.map((order) => order.id));
+    setPaymentError(null);
+    setCashTendered("");
+    setPaymentRef("");
+    setShowPaymentModal(true);
+  };
+
+  const recordPaymentMutation = useMutation({
+    mutationFn: async () => {
+      const orders = paymentOrders;
+      if (!table || orders.length === 0) {
+        throw new Error("Select at least one unpaid order for payment.");
+      }
+      if (orders.some((order) => !orderIsServed(order))) {
+        throw new Error("Every item must be served before payment.");
+      }
+      const dueTotal = orders.reduce(
+        (total, order) => total + orderBalanceDue(order),
+        0,
+      );
+      if (paymentMode === "CASH" && Number(cashTendered) < dueTotal) {
+        throw new Error("Cash tendered is less than the amount due.");
+      }
+      const trimmedRef = paymentRef.trim() || undefined;
+      const settlements = [];
+      for (const order of orders) {
+        const due = orderBalanceDue(order);
+        const signature = `pay:${order.id}:${paymentMode}:${due}:${trimmedRef ?? ""}`;
+        const cached = payIdempotencyRef.current.get(order.id);
+        const idempotency =
+          cached?.signature === signature
+            ? cached
+            : {
+                signature,
+                key: buildIdempotencyKey(`waiter-pay-${table.tableCode}`),
+              };
+        payIdempotencyRef.current.set(order.id, idempotency);
+        await recordPayment(
+          order.id,
+          paymentMode,
+          idempotency.key,
+          due,
+          trimmedRef,
+        );
+        settlements.push({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          amount: due,
+        });
+      }
+      return { settlements, amount: dueTotal };
+    },
+    onSuccess: async (settlement) => {
+      const settledOrderIds = new Set(
+        settlement.settlements.map((o) => o.orderId),
+      );
+      const settledOrderNumbers = new Set(
+        settlement.settlements.map((o) => o.orderNumber),
+      );
+      for (const order of settlement.settlements) {
+        payIdempotencyRef.current.delete(order.orderId);
+      }
+      setPaymentError(null);
+      setShowPaymentModal(false);
+      setPaymentOrderIds([]);
+      setCashTendered("");
+      setPaymentRef("");
+      const settledLastOutstandingOrder = outstandingOrders.every((order) =>
+        settledOrderIds.has(order.id),
+      );
+      if (table) {
+        const normalizedTableCode = table.tableCode.trim().toLocaleLowerCase();
+        setServedTicketHistory((current) =>
+          current.filter((ticket) => {
+            const belongsToPaidOrder =
+              settledOrderIds.has(ticket.orderId ?? ticket.id) ||
+              settledOrderNumbers.has(ticket.orderNumber);
+            const ticketTableCode = (ticket.tableCode ?? ticket.tableNumber)
+              ?.trim()
+              .toLocaleLowerCase();
+            return (
+              !belongsToPaidOrder &&
+              (!settledLastOutstandingOrder ||
+                ticketTableCode !== normalizedTableCode)
+            );
+          }),
+        );
+        queryClient.setQueryData<OrderView[]>(
+          [...WAITER_TABLE_ORDERS_KEY, table.tableCode],
+          (current) =>
+            current?.map((order) =>
+              settledOrderIds.has(order.id)
+                ? {
+                    ...order,
+                    paymentStatus: "PAID",
+                    paidAmount: order.grandTotal,
+                    balanceDue: 0,
+                  }
+                : order,
+            ),
+        );
+        queryClient.setQueriesData<WaiterKitchenTicket[]>(
+          { queryKey: WAITER_KITCHEN_TICKETS_KEY },
+          (current) =>
+            current?.filter(
+              (ticket) =>
+                !settledOrderIds.has(ticket.orderId ?? ticket.id) &&
+                (ticket.orderNumber === undefined ||
+                  !settledOrderNumbers.has(ticket.orderNumber)),
+            ),
+        );
+        if (settledLastOutstandingOrder) {
+          onVacateTable?.(table.tableCode);
+          onClose();
+        }
+      }
+      const settledOrderDescription = settlement.settlements
+        .map((order) => `#${order.orderNumber}`)
+        .join(", ");
+      onOrderSuccess?.(
+        `Payment received (${formatInr(settlement.amount)}) via ${paymentMode} for order${settlement.settlements.length === 1 ? "" : "s"} ${settledOrderDescription}.`,
+      );
+      await invalidateFloorQueries();
+    },
+    onError: (err) => {
+      const message = extractWaiterApiErrorMessage(
+        err,
+        "Failed to record payment settlement.",
+      );
+      const status =
+        typeof err === "object" && err !== null && "response" in err
+          ? (err as { response?: { status?: number } }).response?.status
+          : undefined;
+      setPaymentError(
+        status === 403 ||
+          message.toLocaleLowerCase().includes("permission") ||
+          message.toLocaleLowerCase().includes("not allowed")
+          ? "The payment request was denied for this waiter account."
+          : message,
+      );
+      void invalidateFloorQueries();
+    },
+  });
+
+  return {
+    showPaymentModal,
+    setShowPaymentModal,
+    setPaymentOrderIds,
+    paymentMode,
+    setPaymentMode,
+    cashTendered,
+    setCashTendered,
+    paymentRef,
+    setPaymentRef,
+    paymentError,
+    setPaymentError,
+    paymentOrders,
+    paymentTotal,
+    paymentSubtotal,
+    paymentTaxTotal,
+    openCompleteTablePayment,
+    recordPaymentMutation,
+  };
+}

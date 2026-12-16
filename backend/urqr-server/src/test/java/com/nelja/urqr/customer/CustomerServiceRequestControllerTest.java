@@ -110,7 +110,7 @@ class CustomerServiceRequestControllerTest {
 
     private static ServiceRequestResponse response() {
         return new ServiceRequestResponse(
-                "req-1", "T01", "Table 01", "WAITER_CALL", "Need water", "OPEN",
+                "req-1", "T01", "Table 01", null, "WAITER_CALL", "Need water", "OPEN",
                 Instant.parse("2026-12-12T10:00:00Z"));
     }
 }

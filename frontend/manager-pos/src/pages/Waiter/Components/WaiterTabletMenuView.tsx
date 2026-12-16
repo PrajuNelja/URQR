@@ -1,0 +1,304 @@
+import { useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
+
+import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
+import {
+  WAITER_LIVE_TABLES_KEY,
+  WAITER_KITCHEN_TICKETS_KEY,
+  WAITER_MENU_ITEMS_KEY,
+  WAITER_ORDER_DETAIL_KEY,
+  WAITER_READY_TICKETS_KEY,
+  WAITER_TABLE_ORDERS_KEY,
+  createWaiterOrder,
+  extractWaiterApiErrorMessage,
+  fetchWaiterMenuItems,
+} from "../Services/WaiterTabletApi";
+import type {
+  VegFilterMode,
+  WaiterMenuItem,
+  WaiterMenuViewProps,
+} from "../Types/waiterTablet.types";
+import { WaiterTabletKotBasket } from "./WaiterTabletKotBasket";
+import { WaiterTabletMenuCatalog } from "./WaiterTabletMenuCatalog";
+
+export type { VegFilterMode, WaiterMenuViewProps };
+
+function isMenuItemVeg(item: WaiterMenuItem): boolean {
+  if (typeof item.veg === "boolean") return item.veg;
+  if (typeof item.isVeg === "boolean") return item.isVeg;
+  return inferDietaryTags(item.name, item.categoryName ?? undefined).includes("veg");
+}
+
+function buildIdempotencyKey(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function WaiterMenuView({
+  tables,
+  initialTableCode,
+  embedded = false,
+  onBackToFloor,
+  onOrderSuccess,
+  onOrderError,
+}: WaiterMenuViewProps) {
+  const queryClient = useQueryClient();
+
+  const defaultTableCode =
+    initialTableCode ??
+    tables.find((t) => t.floorState === "FREE")?.tableCode ??
+    tables[0]?.tableCode ??
+    "";
+
+  const [targetTableCode, setTargetTableCode] = useState<string>(defaultTableCode);
+  const resolvedTableCode =
+    embedded && initialTableCode ? initialTableCode : targetTableCode;
+  const [searchQuery, setSearchQuery] = useState("");
+  const [vegFilter, setVegFilter] = useState<VegFilterMode>("all");
+  const [showFilterMenu, setShowFilterMenu] = useState(false);
+  const [viewMode, setViewMode] = useState<"menu" | "cart">("menu");
+  const [activeCategoryId, setActiveCategoryId] = useState<string>("ALL");
+  const [draftQtyByItemId, setDraftQtyByItemId] = useState<Record<string, number>>({});
+  const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+
+  const selectedTable = useMemo(
+    () =>
+      tables.find((t) => t.tableCode === resolvedTableCode) ?? tables[0] ?? null,
+    [tables, resolvedTableCode],
+  );
+
+  const menuQuery = useQuery({
+    queryKey: WAITER_MENU_ITEMS_KEY,
+    staleTime: 60_000,
+    queryFn: ({ signal }) => fetchWaiterMenuItems(signal),
+  });
+
+  const menuItems = useMemo(() => menuQuery.data ?? [], [menuQuery.data]);
+
+  const categories = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of menuItems) {
+      const catName = item.categoryName?.trim() || "Menu";
+      if (!map.has(item.categoryId)) {
+        map.set(item.categoryId, catName);
+      }
+    }
+    const sorted = Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return [{ id: "ALL", name: "All" }, ...sorted];
+  }, [menuItems]);
+
+  const filteredItems = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    return menuItems.filter((item) => {
+      if (activeCategoryId !== "ALL" && item.categoryId !== activeCategoryId) {
+        return false;
+      }
+      const veg = isMenuItemVeg(item);
+      if (vegFilter === "veg" && !veg) return false;
+      if (vegFilter === "nonveg" && veg) return false;
+      if (needle) {
+        const hay = `${item.name} ${item.categoryName ?? ""}`.toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
+      return true;
+    });
+  }, [menuItems, activeCategoryId, vegFilter, searchQuery]);
+
+  const selectedEntries = useMemo(
+    () =>
+      Object.entries(draftQtyByItemId).filter(
+        ([, qty]) => Number.isInteger(qty) && qty > 0,
+      ),
+    [draftQtyByItemId],
+  );
+
+  const totalSelectedCount = useMemo(
+    () => selectedEntries.reduce((sum, [, qty]) => sum + qty, 0),
+    [selectedEntries],
+  );
+
+  const menuById = useMemo(
+    () => new Map(menuItems.map((item) => [item.id, item])),
+    [menuItems],
+  );
+
+  const { basketSubtotal, basketTax, basketTotal } = useMemo(() => {
+    let sub = 0;
+    let tax = 0;
+    for (const [itemId, qty] of selectedEntries) {
+      const item = menuById.get(itemId);
+      if (!item) continue;
+      const net =
+        item.price *
+        qty *
+        (1 - Math.min(100, Math.max(0, item.discountPercent ?? 0)) / 100);
+      const rate =
+        (item.cgstRate ?? 0) + (item.sgstRate ?? 0) + (item.vatRate ?? 0);
+      sub += net;
+      tax += (net * rate) / 100;
+    }
+    return {
+      basketSubtotal: Number(sub.toFixed(2)),
+      basketTax: Number(tax.toFixed(2)),
+      basketTotal: Number((sub + tax).toFixed(2)),
+    };
+  }, [menuById, selectedEntries]);
+
+  const submitMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedTable) throw new Error("Select a chair first.");
+      const addedItems = selectedEntries.map(([menuItemId, quantity]) => ({
+        menuItemId,
+        quantity,
+      }));
+
+      const signature = `menu-create:${selectedTable.tableCode}:${JSON.stringify(addedItems)}`;
+      if (
+        !idempotencyRef.current ||
+        idempotencyRef.current.signature !== signature
+      ) {
+        idempotencyRef.current = {
+          signature,
+          key: buildIdempotencyKey(`waiter-${selectedTable.tableCode}`),
+        };
+      }
+      return createWaiterOrder(
+        {
+          orderType: "DINE_IN",
+          tableCode: selectedTable.tableCode,
+          items: addedItems,
+          payments: [],
+        },
+        idempotencyRef.current.key,
+      );
+    },
+    onSuccess: async (savedOrder) => {
+      idempotencyRef.current = null;
+      setDraftQtyByItemId({});
+      setViewMode("menu");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
+      ]);
+      onOrderSuccess(
+        `Order #${savedOrder.orderNumber} sent to Kitchen for ${selectedTable?.tableCode ?? "the chair"}.`,
+      );
+      if (!embedded) {
+        onBackToFloor();
+      }
+    },
+    onError: (err) => {
+      onOrderError(
+        extractWaiterApiErrorMessage(err, "Failed to send order to Kitchen."),
+      );
+    },
+  });
+
+  const updateQty = (item: WaiterMenuItem, delta: number) => {
+    if (!item.available && delta > 0) return;
+    setDraftQtyByItemId((prev) => {
+      const current = prev[item.id] ?? 0;
+      const next = Math.max(0, Math.min(999, current + delta));
+      if (next === 0) {
+        const rest = { ...prev };
+        delete rest[item.id];
+        return rest;
+      }
+      return { ...prev, [item.id]: next };
+    });
+  };
+
+  return (
+    <section
+      data-testid="waiter-menu-view"
+      aria-label="Menu and KOT Order"
+      className="flex flex-col gap-3.5 sm:gap-4"
+    >
+      {!embedded && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onBackToFloor}
+              className="px-3.5 py-2 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <ArrowLeft size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+              <span>Floor</span>
+            </button>
+            <h2 className="text-lg sm:text-2xl font-bold text-[#2B1F17] dark:text-[#F5EEE0] tracking-tight">
+              Menu &amp; KOT Order
+            </h2>
+          </div>
+
+          <label className="flex items-center justify-between sm:justify-start gap-2 bg-[#FFFDF9] dark:bg-[#251D17] px-3.5 py-2.5 rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] shrink-0">
+            <span className="text-xs font-bold text-[#78695B] dark:text-[#BFAEA0]">
+              Chair:
+            </span>
+            <select
+              aria-label="Target chair"
+              value={selectedTable?.tableCode ?? ""}
+              onChange={(e) => setTargetTableCode(e.target.value)}
+              className="text-xs sm:text-sm font-extrabold text-[#8A5634] dark:text-[#E6D8C8] bg-transparent focus:outline-none cursor-pointer"
+            >
+              {tables.map((t) => (
+                <option key={t.tableId} value={t.tableCode}>
+                  {t.tableCode}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {viewMode === "cart" ? (
+        <WaiterTabletKotBasket
+          selectedEntries={selectedEntries}
+          totalSelectedCount={totalSelectedCount}
+          menuById={menuById}
+          basketSubtotal={basketSubtotal}
+          basketTax={basketTax}
+          basketTotal={basketTotal}
+          canSubmit={selectedEntries.length > 0 && Boolean(selectedTable)}
+          isSubmitting={submitMutation.isPending}
+          onBackToMenu={() => setViewMode("menu")}
+          onClear={() => setDraftQtyByItemId({})}
+          onUpdateQty={updateQty}
+          onSubmit={() => submitMutation.mutate()}
+        />
+      ) : (
+        <WaiterTabletMenuCatalog
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          vegFilter={vegFilter}
+          onVegFilterChange={setVegFilter}
+          showFilterMenu={showFilterMenu}
+          onToggleFilterMenu={() => setShowFilterMenu((prev) => !prev)}
+          onCloseFilterMenu={() => setShowFilterMenu(false)}
+          totalSelectedCount={totalSelectedCount}
+          onOpenCart={() => setViewMode("cart")}
+          categories={categories}
+          activeCategoryId={activeCategoryId}
+          onSelectCategory={setActiveCategoryId}
+          filteredItems={filteredItems}
+          draftQtyByItemId={draftQtyByItemId}
+          isPending={menuQuery.isPending}
+          isError={menuQuery.isError}
+          error={menuQuery.error}
+          isSubmitting={submitMutation.isPending}
+          onRetry={() => void menuQuery.refetch()}
+          onUpdateQty={updateQty}
+        />
+      )}
+    </section>
+  );
+}
+
+export default WaiterMenuView;

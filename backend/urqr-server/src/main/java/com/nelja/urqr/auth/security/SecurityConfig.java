@@ -70,7 +70,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables")
                         .hasAnyRole("MANAGER", "CASHIER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables/live")
-                        .hasAnyRole("MANAGER", "CASHIER")
+                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/chairs/live")
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers("/api/v1/tables/**")
