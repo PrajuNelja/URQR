@@ -197,38 +197,18 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       `/order/${secondOrder.orderId}/payment?token=${secondOrder.trackingToken}`,
     ]);
 
-    const firstOrderButton = await screen.findByTestId(
-      `select-payment-order-${firstOrder.orderId}`,
-    );
-    const secondOrderButton = screen.getByTestId(
-      `select-payment-order-${secondOrder.orderId}`,
-    );
-    expect(secondOrderButton).toHaveAttribute("aria-pressed", "true");
-    expect(firstOrderButton).toHaveAttribute("aria-pressed", "false");
-
-    fireEvent.click(screen.getByTestId("select-all-payment-orders"));
-    expect(firstOrderButton).toHaveAttribute("aria-pressed", "true");
-    expect(secondOrderButton).toHaveAttribute("aria-pressed", "true");
+    await screen.findByTestId("unified-chair-bill");
     expect(screen.getByTestId("selected-payment-total")).toHaveTextContent("210.00");
-    expect(screen.getByTestId("confirm-payment-btn")).toBeEnabled();
-
-    fireEvent.click(firstOrderButton);
-    expect(screen.getByTestId("selected-payment-total")).toHaveTextContent("63.00");
     expect(screen.getByTestId("confirm-payment-btn")).toBeEnabled();
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("payment-intent-panel")).toBeInTheDocument();
+      expect(screen.getByTestId("group-payment-intent-panel")).toBeInTheDocument();
     });
-    expect(intentSpy).toHaveBeenCalledWith(
-      secondOrder.orderId,
-      secondOrder.trackingToken,
-      { method: "UPI" },
-      expect.any(String),
-    );
+    expect(intentSpy).not.toHaveBeenCalled();
   });
 
-  it("CASH routes to Pay at Counter without self-confirm bypass until cashier collects", async () => {
+  it("CASH routes to Cash Payment Confirmed without self-confirm bypass until waiter/cashier collects", async () => {
     const created = await createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
@@ -246,10 +226,10 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
-      expect(screen.getByText("Pay at Counter")).toBeInTheDocument();
+      expect(screen.getByText("Cash Payment Confirmed")).toBeInTheDocument();
     });
     expect(intentSpy).not.toHaveBeenCalled();
-    expect(screen.getByText("Counter")).toBeInTheDocument();
+    expect(screen.getByText("Cash")).toBeInTheDocument();
     expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
     expect(useSessionStore.getState().settledOrderIds).not.toContain(
       created.orderId,

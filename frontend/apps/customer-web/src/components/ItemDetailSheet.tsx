@@ -1,16 +1,27 @@
-﻿import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { PublicMenuItem } from "@urqr/types";
 import { Minus, Plus, X } from "lucide-react";
 import { formatINR } from "../lib/money";
 import { MAX_CART_ITEM_QUANTITY } from "../stores/cartStore";
 import { StitchDishThumb } from "./stitch/StitchDishThumb";
 
+const SUGGESTED_ADDONS = [
+  { label: "Extra Ghee", pricePaise: 0 },
+  { label: "Extra Chutney", pricePaise: 0 },
+  { label: "Less Spicy", pricePaise: 0 },
+  { label: "No Onion / Garlic", pricePaise: 0 },
+] as const;
 export interface ItemDetailSheetProps {
   item: PublicMenuItem | null;
   onClose: () => void;
   onAddToCart: (
     item: PublicMenuItem,
-    options: { quantity: number; notes?: string; addons?: string[] },
+    options: {
+      quantity: number;
+      notes?: string;
+      addons?: string[];
+      addonPricePaise?: number;
+    },
   ) => void;
 }
 
@@ -30,20 +41,19 @@ function ItemDetailForm({
   const [notes, setNotes] = useState("");
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
 
-  const addonOptions = (item.addons ?? [])
-    .filter((addon) => addon.available !== false)
-    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-    .map((addon) => ({
-      key: addon.id,
-      name: addon.name,
-      priceDeltaPaise: addon.priceDeltaPaise,
-    }));
-
-  const selectedAddonDeltaPaise = addonOptions.reduce(
-    (sum, opt) =>
-      selectedAddons.includes(opt.name) ? sum + opt.priceDeltaPaise : sum,
-    0,
-  );
+  const availableAddons =
+    item.addons && item.addons.length > 0
+      ? item.addons
+          .filter((entry) => entry.available)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+          .map((entry) => ({
+            label: entry.name,
+            pricePaise: entry.priceDeltaPaise,
+          }))
+      : SUGGESTED_ADDONS.map((entry) => ({
+          label: entry.label,
+          pricePaise: entry.pricePaise,
+        }));
 
   const toggleAddon = (addon: string) => {
     setSelectedAddons((prev) =>
@@ -53,6 +63,13 @@ function ItemDetailForm({
     );
   };
 
+  const totalRate = item.cgstRate + item.sgstRate;
+  const addonsTotalPaise = selectedAddons.reduce((sum, label) => {
+    const match = availableAddons.find((entry) => entry.label === label);
+    return sum + (match?.pricePaise ?? 0);
+  }, 0);
+  const unitWithAddonsPaise = item.pricePaise + addonsTotalPaise;
+
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!item.available) return;
@@ -60,11 +77,10 @@ function ItemDetailForm({
       quantity,
       notes: notes.trim() || undefined,
       addons: selectedAddons.length > 0 ? selectedAddons : undefined,
+      addonPricePaise: addonsTotalPaise,
     });
     onCloseClick();
   };
-
-  const totalRate = item.cgstRate + item.sgstRate;
 
   return (
     <form
@@ -76,15 +92,22 @@ function ItemDetailForm({
       </div>
 
       <div className="relative isolate overflow-hidden px-6 pt-1 pb-3">
-        <div className="pointer-events-none absolute right-0 top-0 h-[142px] w-[43%] overflow-hidden rounded-tr-[28px]">
+        <div
+          className="pointer-events-none absolute right-0 top-0 h-[168px] w-[52%] overflow-hidden rounded-tr-[28px]"
+          style={{
+            WebkitMaskImage:
+              "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
+            maskImage:
+              "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
+          }}
+        >
           <StitchDishThumb
             name={item.name}
             veg={item.veg}
             size="md"
-            className="h-full w-full"
+            className="h-full w-full opacity-85"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#FFF8EC] via-[#FFF8EC]/55 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#FFF8EC] to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#FFF8EC] via-[#FFF8EC]/50 to-transparent" />
         </div>
 
         <button
@@ -126,56 +149,53 @@ function ItemDetailForm({
           </h1>
 
           <p className="mt-2 font-[var(--urqr-font-mono)] text-[18px] font-bold text-[#92501F]">
-            {formatINR(item.pricePaise)}
+            {formatINR(unitWithAddonsPaise)}
           </p>
         </div>
 
         {item.description ? (
-          <p className="relative z-10 mt-1 border-t border-[#EADCC9]/80 pt-3 text-[14px] leading-[1.4] text-[#342A22]">
+          <p className="relative z-10 mt-2 text-[14px] leading-[1.4] text-[#342A22]">
             {item.description}
           </p>
         ) : null}
       </div>
-      <div className="flex max-h-[48dvh] flex-col gap-3 overflow-y-auto border-t border-[#EADCC9]/80 bg-gradient-to-b from-[#FFFCF8]/95 to-[#F8EBDD]/95 px-6 py-3">
-        {addonOptions.length > 0 ? (
-          <fieldset className="flex flex-col gap-2 border-0 p-0">
-            <legend className="mb-1 text-[12px] font-bold uppercase tracking-[0.02em] text-[#30251D]">
-              Preferences &amp; Add-ons
-            </legend>
+      <div className="flex max-h-[48dvh] flex-col gap-3 overflow-y-auto px-6 py-2">
+        <fieldset className="flex flex-col gap-2 border-0 p-0">
+          <legend className="mb-1 text-[12px] font-bold uppercase tracking-[0.02em] text-[#30251D]">
+            Preferences &amp; Add-ons
+          </legend>
 
-            <div className="grid grid-cols-2 gap-2">
-              {addonOptions.map((addon) => {
-                const checked = selectedAddons.includes(addon.name);
+          <div className="grid grid-cols-2 gap-2">
+            {availableAddons.map((addon) => {
+              const checked = selectedAddons.includes(addon.label);
 
-                return (
-                  <label
-                    key={addon.key}
-                    className={`flex min-h-[42px] cursor-pointer items-center justify-between gap-2 rounded-xl border border-transparent px-3 py-2 text-[13px] font-medium transition-all ${
-                      checked
-                        ? "border-[#C58B55] bg-gradient-to-br from-[#F8E6CE] to-[#F1D9BB] text-[#80451F] shadow-sm"
-                        : "border-[#F0E6D8] bg-[#FBF4E9]/90 text-[#302820] hover:border-[#D9B98F]"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleAddon(addon.name)}
-                        className="h-4 w-4 shrink-0 accent-[var(--urqr-primary)]"
-                      />
-                      <span className="truncate">{addon.name}</span>
-                    </span>
-                    {addon.priceDeltaPaise > 0 ? (
-                      <span className="shrink-0 font-[var(--urqr-font-mono)] text-[11px] font-bold text-[#80451F]">
-                        +{formatINR(addon.priceDeltaPaise)}
-                      </span>
-                    ) : null}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-        ) : null}
+              return (
+                <label
+                  key={addon.label}
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
+                    checked
+                      ? "bg-[#F4DFC4] text-[#80451F] ring-1 ring-[#C58B55]"
+                      : "bg-[#FBF4E9]/90 text-[#302820] hover:bg-[#F5E8D5]"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={addon.label}
+                      checked={checked}
+                      onChange={() => toggleAddon(addon.label)}
+                      className="h-4 w-4 shrink-0 accent-[var(--urqr-primary)]"
+                    />
+                    <span className="truncate">{addon.label}</span>
+                  </span>
+                  <span className="shrink-0 font-[var(--urqr-font-mono)] text-[11px] font-semibold text-[#92501F]">
+                    {addon.pricePaise > 0 ? `+${formatINR(addon.pricePaise)}` : "Free"}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <div className="flex flex-col gap-2">
           <label
@@ -236,15 +256,7 @@ function ItemDetailForm({
           disabled={!item.available}
           className="urqr-focus h-[50px] min-h-[50px] flex-1 rounded-2xl bg-gradient-to-r from-[#A45E2B] to-[#87451F] px-4 py-2.5 text-sm font-bold text-white shadow-[0_5px_12px_rgba(132,69,31,0.22)] transition hover:brightness-105 disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)]"
         >
-          {item.available ? (
-            <>
-              Add
-              <span className="inline-block w-1.5" />
-              {formatINR((item.pricePaise + selectedAddonDeltaPaise) * quantity)}
-            </>
-          ) : (
-            "Sold Out"
-          )}
+          {item.available ? <>Add<span className="inline-block w-1.5" />{formatINR(unitWithAddonsPaise * quantity)}</> : "Sold Out"}
         </button>
       </div>
     </form>

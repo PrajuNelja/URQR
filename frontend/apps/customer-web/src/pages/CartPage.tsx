@@ -20,7 +20,7 @@ import {
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
-import { useSessionStore } from "../stores/sessionStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 export function CartPage() {
   const navigate = useNavigate();
@@ -29,6 +29,7 @@ export function CartPage() {
   const hotelCode = useSessionStore((state) => state.hotelCode) ?? "";
   const tableCode = useSessionStore((state) => state.tableCode) ?? "";
   const tableLabel = useSessionStore((state) => state.tableLabel);
+  const qrToken = useSessionStore((state) => state.qrToken);
   const sessionCustomerName = useSessionStore((state) => state.customerName);
   const setActiveOrder = useSessionStore((state) => state.setActiveOrder);
 
@@ -109,7 +110,13 @@ export function CartPage() {
   });
 
   const handleBackToMenu = () => {
-    if (hotelCode && tableCode) {
+    if (hotelCode === CHAIR_ROUTE_SENTINEL && tableCode) {
+      void navigate({
+        to: "/c/$chairCode",
+        params: { chairCode: tableCode },
+        ...(qrToken ? { search: { t: qrToken } } : {}),
+      });
+    } else if (hotelCode && tableCode) {
       void navigate({
         to: "/h/$hotelCode/t/$tableCode",
         params: { hotelCode, tableCode },
@@ -137,7 +144,10 @@ export function CartPage() {
     triggerPlaceOrder();
   };
 
-  const displayTable = tableLabel ?? (tableCode ? `Table ${tableCode}` : "Table");
+  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
+  const displayTable =
+    tableLabel ??
+    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
   const itemCountLabel =
     totals.itemCount === 1 ? "1 item" : `${totals.itemCount} items`;
 
@@ -168,7 +178,7 @@ export function CartPage() {
           >
             <OfflineBufferedIcon size={16} className="shrink-0" />
             <span>
-              You are offline. Reconnect to submit your table order.
+              You are offline. Reconnect to submit your chair order.
             </span>
           </div>
         ) : null}

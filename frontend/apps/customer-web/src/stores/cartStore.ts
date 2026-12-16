@@ -36,6 +36,7 @@ export interface AddCartItemOptions {
   quantity?: number;
   notes?: string;
   addons?: string[];
+  addonPricePaise?: number;
 }
 
 interface CartState {
@@ -209,6 +210,13 @@ export const useCartStore = create<CartState>()(
 
           const notes = normalizeNotes(options?.notes);
           const addons = normalizeAddons(options?.addons);
+          const addonPricePaise =
+            options?.addonPricePaise !== undefined &&
+            Number.isSafeInteger(options.addonPricePaise) &&
+            options.addonPricePaise >= 0
+              ? options.addonPricePaise
+              : 0;
+          const unitPricePaise = item.pricePaise + addonPricePaise;
           const lineKey = buildCartLineKey(item.id, notes, addons);
           const existing = state.items.find((entry) => entry.lineKey === lineKey);
 
@@ -220,7 +228,7 @@ export const useCartStore = create<CartState>()(
             return {
               items: state.items.map((entry) =>
                 entry.lineKey === lineKey
-                  ? { ...entry, quantity: nextQty }
+                  ? { ...entry, unitPricePaise, quantity: nextQty }
                   : entry,
               ),
             };
@@ -238,7 +246,10 @@ export const useCartStore = create<CartState>()(
                 lineKey,
                 menuItemId: item.id,
                 name: item.name,
-                unitPricePaise: item.pricePaise + addonDeltaPaise,
+                unitPricePaise:
+                  addonPricePaise > 0
+                    ? unitPricePaise
+                    : item.pricePaise + addonDeltaPaise,
                 cgstRate: item.cgstRate,
                 sgstRate: item.sgstRate,
                 veg: item.veg,

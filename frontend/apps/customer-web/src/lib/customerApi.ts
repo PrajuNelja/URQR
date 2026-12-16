@@ -1,4 +1,4 @@
-﻿import axios from "axios";
+import axios from "axios";
 import { z } from "zod";
 import {
   CreatePublicOrderRequestSchema,
@@ -704,7 +704,8 @@ export async function fetchPublicMenu(
 }
 
 /**
- * `POST /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests`
+ * `POST /api/v1/public/c/{chairCode}/service-requests` (chair-level)
+ * or `POST /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests` (legacy table-level)
  * Queues a customer call or bill request for the hotel's waiter team.
  */
 export async function createCustomerServiceRequest(
@@ -716,13 +717,19 @@ export async function createCustomerServiceRequest(
   const cleanHotel = hotelCode.trim();
   const cleanTable = tableCode.trim();
   const qrToken = resolveActiveQrToken(cleanHotel, cleanTable);
+  const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
 
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
     const response = await publicApiClient.post<unknown>(
-      `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
+      isChairRequest
+        ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
       body,
-      { params: qrToken ? { qr_token: qrToken } : undefined, signal },
+      {
+        params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        signal,
+      },
     );
     return CustomerServiceRequestResponseSchema.parse(response.data);
   } catch (error) {
@@ -1072,6 +1079,27 @@ export async function createGroupedPublicPaymentIntent(
         code: "BAD_REQUEST",
         status: 400,
         message: "Select 2 to 20 valid orders with tracking tokens.",
+      });
+    }
+
+    if (isMockApiEnabled()) {
+      const totalPaise = orders.reduce((sum, entry) => {
+        const stored = mockOrdersById.get(entry.orderId.trim());
+        return sum + (stored?.data.totalPaise ?? 0);
+      }, 0);
+      return GroupPaymentIntentResponseSchema.parse({
+        intentId: `gpi_mock_${Date.now()}`,
+        orderIds: orders.map((entry) => entry.orderId.trim()),
+        amountPaise: totalPaise,
+        currency: "INR",
+        method,
+        status: method === "CASH" ? "AWAITING_CASH" : "PENDING",
+        upiUrl:
+          method === "UPI"
+            ? `upi://pay?pa=grandhorizon@upi&pn=Grand%20Horizon&am=${(totalPaise / 100).toFixed(2)}&cu=INR`
+            : null,
+        paymentUrl:
+          method === "CARD" ? "https://checkout.example.com/group-card" : null,
       });
     }
 

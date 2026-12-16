@@ -7,7 +7,7 @@ import { StitchDishThumb } from "../components/stitch/StitchDishThumb";
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useCartStore } from "../stores/cartStore";
-import { useSessionStore } from "../stores/sessionStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 export interface WelcomePageProps {
   hotelCode: string;
@@ -52,10 +52,20 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
   const displayHotelName =
     menu?.hotelName || storedHotelName || "Grand Horizon";
-  const displayTable = menu?.tableLabel || `Table ${tableCode}`;
+  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
+  const displayTable =
+    menu?.tableLabel || (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`);
 
   const goToMenu = (saveName: boolean) => {
     setCustomerName(saveName ? guestName : "");
+    if (isChairSession) {
+      void navigate({
+        to: "/c/$chairCode",
+        params: { chairCode: tableCode },
+        ...(qrToken ? { search: { t: qrToken } } : {}),
+      });
+      return;
+    }
     void navigate({
       to: "/h/$hotelCode/t/$tableCode",
       params: { hotelCode, tableCode },

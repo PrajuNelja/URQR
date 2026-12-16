@@ -7,18 +7,18 @@ export function InvalidQrPage() {
   const activeOrder = useSessionStore((state) => state.activeOrder);
 
   return (
-    <MobileShell testId="invalid-qr-page" title="Table QR Required">
+    <MobileShell testId="invalid-qr-page" title="Chair QR Required">
       <section className="my-auto flex flex-col items-center justify-center gap-3 rounded-[var(--urqr-radius-lg)] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-5 py-8 text-center shadow-[var(--urqr-shadow-sm)]">
         <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--urqr-accent-soft)] text-[var(--urqr-primary)]">
           <QrCode className="h-7 w-7" aria-hidden="true" />
         </span>
 
         <h1 className="font-[var(--urqr-font-display)] text-xl font-bold text-[var(--urqr-text)]">
-          Invalid or Expired Table QR
+          Invalid or Expired Chair QR
         </h1>
 
         <p className="text-xs leading-relaxed text-[var(--urqr-text-secondary)]">
-          Please scan the QR code printed on your dining table using your phone
+          Please scan the QR code printed on your dining chair using your phone
           camera to browse the menu and place an order.
         </p>
 
