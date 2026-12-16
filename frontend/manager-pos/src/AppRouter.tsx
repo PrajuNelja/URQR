@@ -33,6 +33,7 @@ const LazyKitchenBoardPage = lazy(
 );
 const LazyWaiterPage = lazy(() => import("./pages/Waiter/WaiterResponsivePage"));
 const LazyTablesPage = lazy(() => import("./pages/Table_Management/TablesTrackerPage"));
+const LazyPlatformAdmin = lazy(() => import("./pages/PlatformAdmin/PlatformAdmin"));
 
 function ShowcaseRouteView() {
   return (
@@ -409,6 +410,19 @@ const waiterRoute = createRoute({
   },
 });
 
+const platformAdminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/platform-admin",
+  component: () => (
+    <Suspense fallback={<div role="status" aria-busy="true" className="min-h-screen bg-[#F4F5F7]" />}>
+      <LazyPlatformAdmin />
+    </Suspense>
+  ),
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Platform Admin Error" />
+  ),
+});
+
 // 9. Showcase route
 const showcaseRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -424,6 +438,7 @@ const routeTree = rootRoute.addChildren([
   posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, tablesRoute]),
   kitchenLayoutRoute.addChildren([kitchenRoute]),
   waiterRoute,
+  platformAdminRoute,
   showcaseRoute,
 ]);
 
