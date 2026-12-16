@@ -139,4 +139,31 @@ describe("POS Cart Store", () => {
 
     expect(useCartStore.getState().heldCarts).toHaveLength(0);
   });
+
+  // TEST 11: Allows only one held order at a time
+  it("blocks holding a second order until the parked order is recalled", () => {
+    useCartStore.getState().addItem(coffee);
+    useCartStore.getState().holdCurrentCart();
+    expect(useCartStore.getState().heldCarts).toHaveLength(1);
+
+    // Add another item and attempt a second hold -> blocked
+    useCartStore.getState().addItem({
+      id: "prod-2",
+      name: "Tea",
+      unitPricePaise: 5000,
+    });
+    useCartStore.getState().holdCurrentCart();
+
+    expect(useCartStore.getState().heldCarts).toHaveLength(1);
+    expect(useCartStore.getState().items).toHaveLength(1);
+    expect(useCartStore.getState().items[0].productName).toBe("Tea");
+
+    // Recall existing held order -> clears held slot, allowing a new hold
+    const heldId = useCartStore.getState().heldCarts[0].id;
+    useCartStore.getState().recallCart(heldId);
+    expect(useCartStore.getState().heldCarts).toHaveLength(0);
+
+    useCartStore.getState().holdCurrentCart();
+    expect(useCartStore.getState().heldCarts).toHaveLength(1);
+  });
 });

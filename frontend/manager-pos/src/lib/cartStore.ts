@@ -3,6 +3,7 @@ import { create } from "zustand";
 
 // Maximum quantity allowed for one product
 export const MAX_CART_QUANTITY = 15;
+export const MAX_HELD_CARTS = 1;
 
 // 1. Product details received from catalog
 export interface CartProduct {
@@ -58,7 +59,9 @@ export const useCartStore = create<CartState>()((set, get) => ({
   // PARK / HOLD CURRENT CART
   holdCurrentCart: () =>
     set((state) => {
-      if (state.items.length === 0) return state;
+      if (state.items.length === 0 || state.heldCarts.length >= MAX_HELD_CARTS) {
+        return state;
+      }
       const uniqueSuffix =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
