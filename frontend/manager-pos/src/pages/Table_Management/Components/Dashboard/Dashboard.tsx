@@ -339,15 +339,13 @@ export default function Dashboard() {
             <button
               type="button"
               disabled={exporting}
+              aria-label={exporting ? "Exporting Report" : "Export Report"}
+              title={exporting ? "Exporting..." : "Export Report"}
               onClick={() => void handleExportReport()}
-              className="h-10 px-space-md bg-[#8B5E3C] hover:bg-[#7A5132] text-[#FFFFFF] font-label-lg text-xs font-bold rounded-lg transition-all flex items-center gap-space-xs shadow-sm cursor-pointer disabled:opacity-50"
+              className="h-10 w-10 bg-[#8B5E3C] hover:bg-[#7A5132] text-[#FFFFFF] rounded-lg transition-all flex items-center justify-center shadow-sm cursor-pointer disabled:opacity-50"
             >
-              <span className="material-symbols-outlined text-[18px]">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 download
-              </span>
-              <span>{exporting ? "Exporting..." : "Export Report"}</span>
-              <span className="material-symbols-outlined text-[16px]">
-                arrow_drop_down
               </span>
             </button>
           </div>

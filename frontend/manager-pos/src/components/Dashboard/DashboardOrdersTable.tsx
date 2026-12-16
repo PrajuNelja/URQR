@@ -381,11 +381,12 @@ export function DashboardOrdersTable({
           <button
             type="button"
             disabled={visibleOrders.length === 0}
+            aria-label="Export CSV"
+            title="Export CSV"
             onClick={handleExportCsv}
-            className="h-9 px-space-md bg-[#5C3D26] hover:bg-[#3B2A1E] text-[#FFFFFF] font-label-md text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="h-9 w-9 bg-[#5C3D26] hover:bg-[#3B2A1E] text-[#FFFFFF] rounded-lg transition-all flex items-center justify-center shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <span className="material-symbols-outlined text-[16px]">download</span>
-            <span>Export CSV</span>
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">download</span>
           </button>
         </div>
       </div>
