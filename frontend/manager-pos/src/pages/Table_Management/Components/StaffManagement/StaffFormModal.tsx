@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { UserPlus, Save } from "lucide-react";
 
@@ -48,28 +48,41 @@ export function StaffFormModal({
   const [roleId, setRoleId] = useState("");
   const [kitchenStation, setKitchenStation] = useState<KitchenStation>("ALL");
   const [formError, setFormError] = useState<string | null>(null);
+  const [prevOpen, setPrevOpen] = useState(false);
+  const [prevEditingUser, setPrevEditingUser] = useState<StaffUserDto | null>(null);
+  const [prevDefaultRoleId, setPrevDefaultRoleId] = useState("");
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setFormError(null);
-    if (editingUser) {
-      setUsername(editingUser.username);
-      setPassword("");
-      setRoleId(editingUser.roleId);
-      const parsedStation = KitchenStationSchema.safeParse(
-        (editingUser.kitchenStation ?? "ALL").toUpperCase(),
-      );
-      setKitchenStation(parsedStation.success ? parsedStation.data : "ALL");
-    } else {
-      setUsername("");
-      setPassword("");
-      const defaultRole =
-        selectableRoles.find((r) => r.name.toUpperCase() === "WAITER") ??
-        selectableRoles[0];
-      setRoleId(defaultRole?.id ?? "");
-      setKitchenStation("ALL");
+  const defaultRoleId = (
+    selectableRoles.find((r) => r.name.toUpperCase() === "WAITER") ??
+    selectableRoles[0]
+  )?.id ?? "";
+
+  if (
+    isOpen !== prevOpen ||
+    editingUser !== prevEditingUser ||
+    defaultRoleId !== prevDefaultRoleId
+  ) {
+    setPrevOpen(isOpen);
+    setPrevEditingUser(editingUser);
+    setPrevDefaultRoleId(defaultRoleId);
+    if (isOpen) {
+      setFormError(null);
+      if (editingUser) {
+        setUsername(editingUser.username);
+        setPassword("");
+        setRoleId(editingUser.roleId);
+        const parsedStation = KitchenStationSchema.safeParse(
+          (editingUser.kitchenStation ?? "ALL").toUpperCase(),
+        );
+        setKitchenStation(parsedStation.success ? parsedStation.data : "ALL");
+      } else {
+        setUsername("");
+        setPassword("");
+        setRoleId(defaultRoleId);
+        setKitchenStation("ALL");
+      }
     }
-  }, [isOpen, editingUser, selectableRoles]);
+  }
 
   const selectedRole = useMemo(
     () => roles.find((r) => r.id === roleId) ?? null,
