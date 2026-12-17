@@ -105,7 +105,8 @@ export type CreateCustomerServiceRequest = z.infer<
 
 export const CustomerServiceRequestResponseSchema = z.object({
   id: z.string().min(1),
-  tableCode: z.string().min(1),
+  tableCode: z.string().nullable().optional(),
+  chairCode: z.string().nullable().optional(),
   tableLabel: z.string().min(1),
   requestType: z.enum(["WAITER_CALL", "BILL_SETTLEMENT"]),
   message: z.string(),
@@ -118,6 +119,7 @@ export type CustomerServiceRequestResponse = z.infer<
 
 export const PublicOrderTrackingExtendedSchema =
   PublicOrderTrackingResponseSchema.extend({
+    chairCode: z.string().nullable().optional(),
     status: z.string().nullable().optional(),
     cgstPaise: z.number().int().nonnegative().optional(),
     sgstPaise: z.number().int().nonnegative().optional(),
@@ -233,9 +235,10 @@ function resolveActiveQrToken(
   }
   const session = useSessionStore.getState();
   if (
-    session.hotelCode === hotelCode &&
-    session.tableCode === tableCode &&
-    session.qrToken?.trim()
+    session.qrToken?.trim() &&
+    (session.hotelCode === hotelCode ||
+      hotelCode === CHAIR_ROUTE_SENTINEL) &&
+    (!session.tableCode || session.tableCode === tableCode)
   ) {
     return session.qrToken.trim();
   }
@@ -712,15 +715,29 @@ export async function createCustomerServiceRequest(
   hotelCode: string,
   tableCode: string,
   payload: CreateCustomerServiceRequest,
-  signal?: AbortSignal,
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
 ): Promise<CustomerServiceRequestResponse> {
   const cleanHotel = hotelCode.trim();
   const cleanTable = tableCode.trim();
-  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable);
+  const { signal, qrToken: explicitQrToken } =
+    normalizeRequestOptions(signalOrOptions);
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable, explicitQrToken);
   const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
 
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
+    if (isMockApiEnabled()) {
+      return CustomerServiceRequestResponseSchema.parse({
+        id: `call_mock_${Date.now()}`,
+        tableCode: isChairRequest ? null : cleanTable,
+        chairCode: isChairRequest ? cleanTable : null,
+        tableLabel: isChairRequest ? `Chair ${cleanTable}` : `Table ${cleanTable}`,
+        requestType: body.requestType,
+        message: body.message,
+        status: "OPEN",
+        createdAt: new Date().toISOString(),
+      });
+    }
     const response = await publicApiClient.post<unknown>(
       isChairRequest
         ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`

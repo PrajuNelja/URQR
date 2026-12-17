@@ -31,7 +31,11 @@ import { customerQueryKeys } from "../lib/queryClient";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 const TRACKING_STEPS: Array<{
   status: Exclude<PublicOrderStatus, "CANCELLED">;
@@ -156,11 +160,19 @@ export function OrderTrackingPage({
     );
   }, [order]);
 
-  const displayTable =
-    order?.tableLabel ?? tableLabel ?? (tableCode ? `Table ${tableCode}` : "Table");
+  const isChairOrder =
+    hotelCode === CHAIR_ROUTE_SENTINEL || Boolean(order?.chairCode);
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: order?.chairCode,
+    tableLabel: order?.tableLabel ?? tableLabel,
+  });
   const currentHeadline =
     activeStepIndex >= 0
-      ? TRACKING_STEPS[activeStepIndex].headline
+      ? TRACKING_STEPS[activeStepIndex].status === "SERVED" && isChairOrder
+        ? "Served to Chair"
+        : TRACKING_STEPS[activeStepIndex].headline
       : "Order Cancelled";
   const combinedOrders = useMemo(() => {
     if (!order) return [];

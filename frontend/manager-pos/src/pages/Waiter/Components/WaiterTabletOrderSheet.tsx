@@ -1,4 +1,5 @@
-import { Armchair, ArrowLeft, BellRing, CheckCheck, Wallet } from "lucide-react";
+import { useEffect } from "react";
+import { Armchair, ArrowLeft, Banknote, BellRing, CheckCheck, Wallet } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
@@ -31,16 +32,40 @@ export function WaiterOrderSheet({
   onClose,
   onVacateTable,
   onAttendCall,
+  autoOpenPaymentMode = null,
+  onAutoOpenPaymentHandled,
   onOrderSuccess,
   onOrderError,
 }: WaiterOrderSheetProps) {
   const state = useWaiterTabletOrderSheet({
     table,
     liveTables,
+    activeCall,
     onClose,
     onVacateTable,
     onOrderSuccess,
   });
+
+  const {
+    allTableOrdersServed,
+    openCompleteTablePayment,
+    tableOrdersQuery,
+  } = state;
+
+  useEffect(() => {
+    if (!autoOpenPaymentMode || !table) return;
+    if (tableOrdersQuery.isSuccess && allTableOrdersServed) {
+      openCompleteTablePayment(autoOpenPaymentMode);
+      onAutoOpenPaymentHandled?.();
+    }
+  }, [
+    allTableOrdersServed,
+    autoOpenPaymentMode,
+    onAutoOpenPaymentHandled,
+    openCompleteTablePayment,
+    table,
+    tableOrdersQuery.isSuccess,
+  ]);
 
   if (!table) {
     return null;
@@ -73,10 +98,13 @@ export function WaiterOrderSheet({
   const parsedCash = Number(state.cashTendered) || 0;
   const cashChange = Math.max(0, parsedCash - state.paymentTotal);
   const cashShort = Math.max(0, state.paymentTotal - parsedCash);
-  const itemCount = state.existingLines.reduce((sum, line) => sum + line.quantity, 0);
+  const isCustomerCashCall = activeCall?.requestType === "BILL_SETTLEMENT";
   const displayOrderNumber =
     state.existingOrder?.orderNumber ?? table.orderNumber ?? null;
   const displayGrandTotal = state.existingOrder?.grandTotal ?? table.grandTotal ?? 0;
+  const displayItemCount =
+    state.existingLines.reduce((sum, line) => sum + line.quantity, 0) ||
+    table.itemCount;
 
   const shouldShowExistingLines =
     state.existingLines.length > 0 &&
@@ -180,17 +208,43 @@ export function WaiterOrderSheet({
           <div className="flex flex-col md:flex-1 md:min-h-0">
             {activeCall && (
               <section
-                aria-label="Active customer assistance call"
-                className="shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-between gap-3"
+                aria-label={
+                  isCustomerCashCall
+                    ? "Active bill settlement request"
+                    : "Active customer assistance call"
+                }
+                className={`shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
+                  isCustomerCashCall
+                    ? "bg-[#FEF6E7] border-[#F3D9A4]"
+                    : "bg-[#FDF1F0] border-[#F2C9C6]"
+                }`}
               >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="w-[32px] h-[32px] rounded-xl bg-[#C53939] text-[#FFFDF9] flex items-center justify-center shrink-0">
-                    <BellRing size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div
+                    className={`w-[34px] h-[34px] rounded-xl text-[#FFFDF9] flex items-center justify-center shrink-0 ${
+                      isCustomerCashCall ? "bg-[#D97706]" : "bg-[#C53939]"
+                    }`}
+                  >
+                    {isCustomerCashCall ? (
+                      <Banknote size={17} className="w-[17px] h-[17px]" aria-hidden="true" />
+                    ) : (
+                      <BellRing size={17} className="w-[17px] h-[17px]" aria-hidden="true" />
+                    )}
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#C53939]">
-                      Customer Call • {activeCall.timestamp}
-                    </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p
+                        className={`text-xs font-extrabold ${
+                          isCustomerCashCall ? "text-[#92400E]" : "text-[#C53939]"
+                        }`}
+                      >
+                        {isCustomerCashCall ? "Settle Cash Bill Request" : "Customer Call"}
+                      </p>
+                      <span className="text-[11px] font-mono text-[#78695B] whitespace-nowrap">
+                        {displayOrderNumber ? `#${displayOrderNumber} • ` : ""}
+                        {activeCall.timestamp}
+                      </span>
+                    </div>
                     <p className="text-xs text-[#2B1F17] font-semibold mt-0.5 break-words">
                       {activeCall.message}
                     </p>
@@ -200,7 +254,11 @@ export function WaiterOrderSheet({
                   <button
                     type="button"
                     onClick={() => onAttendCall(activeCall.id)}
-                    className="px-3 py-1.5 rounded-xl bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9] text-xs font-bold shrink-0 cursor-pointer transition"
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition whitespace-nowrap ${
+                      isCustomerCashCall
+                        ? "bg-[#FFFDF9] hover:bg-[#FAF3E6] text-[#92400E] border border-[#F3D9A4]"
+                        : "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]"
+                    }`}
                   >
                     Attend Call
                   </button>
@@ -242,7 +300,7 @@ export function WaiterOrderSheet({
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-mono text-[#D7CBB5]">
                     {state.isOccupied
-                      ? `${displayOrderNumber ? `#${displayOrderNumber}` : "Active"} • ${itemCount} item(s)`
+                      ? `${displayOrderNumber ? `#${displayOrderNumber}` : "Active"} • ${displayItemCount} item(s)`
                       : "No Active Order"}
                   </span>
                   {state.isOccupied && state.resolvedPaymentStatus && (
@@ -304,15 +362,33 @@ export function WaiterOrderSheet({
                   !state.allTableOrdersServed ||
                   isBusy
                 }
-                onClick={state.openCompleteTablePayment}
+                onClick={() =>
+                  state.openCompleteTablePayment(
+                    isCustomerCashCall ? "CASH" : undefined,
+                  )
+                }
                 className={`${WAITER_BUTTON_SIZES.primaryFull} ${
                   state.allTableOrdersServed && !isBusy
-                    ? `${WAITER_THEME.successBtn} shadow-sm`
-                    : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
+                    ? `${isCustomerCashCall ? WAITER_THEME.customerCashBtn : WAITER_THEME.successBtn} shadow-sm`
+                    : isCustomerCashCall
+                      ? "cursor-not-allowed border border-[#F3D9A4] bg-[#FEF6E7] text-[#92400E]"
+                      : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
                 }`}
               >
-                <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
-                {state.allTableOrdersServed ? "Payment" : "Payment Pending"}
+                {isCustomerCashCall ? (
+                  <Banknote size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                ) : (
+                  <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                )}
+                <span>
+                  {state.allTableOrdersServed
+                    ? isCustomerCashCall
+                      ? "Settle Cash Bill"
+                      : "Payment"
+                    : isCustomerCashCall
+                      ? "Cash Request • Pending Serve"
+                      : "Payment Pending"}
+                </span>
               </button>
             ) : (
               occupiedChairs > 0 &&
@@ -343,6 +419,7 @@ export function WaiterOrderSheet({
                 paymentSubtotal={state.paymentSubtotal}
                 paymentTaxTotal={state.paymentTaxTotal}
                 hasOutstandingOrders={state.outstandingOrders.length > 0}
+                isCustomerCashRequested={isCustomerCashCall}
                 paymentMode={state.paymentMode}
                 onPaymentModeChange={(mode) => {
                   state.setPaymentMode(mode);

@@ -15,6 +15,32 @@ export interface ActiveCustomerOrder {
 
 export const CHAIR_ROUTE_SENTINEL = "CHAIR";
 
+export function formatCustomerSeatLabel(params: {
+  hotelCode?: string | null;
+  tableCode?: string | null;
+  chairCode?: string | null;
+  tableLabel?: string | null;
+}): string {
+  const cleanChair = params.chairCode?.trim();
+  const cleanLabel = params.tableLabel?.trim();
+  const cleanCode = params.tableCode?.trim();
+  const isChair =
+    params.hotelCode === CHAIR_ROUTE_SENTINEL || Boolean(cleanChair);
+
+  if (isChair) {
+    const target = cleanChair || cleanCode;
+    if (cleanLabel && /^chair\b/i.test(cleanLabel)) {
+      return cleanLabel;
+    }
+    return target ? `Chair ${target}` : "Chair";
+  }
+
+  if (cleanLabel) {
+    return cleanLabel;
+  }
+  return cleanCode ? `Table ${cleanCode}` : "Table";
+}
+
 interface SessionState {
   hotelCode: string | null;
   tableCode: string | null;

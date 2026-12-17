@@ -17,6 +17,11 @@ import {
   extractWaiterApiErrorMessage,
   fetchWaiterMenuItems,
 } from "../Services/WaiterTabletApi";
+import {
+  calculateAddonTotalDelta,
+  expandOrderItemsWithAddonCounts,
+  normalizeAddonCounts,
+} from "../Services/WaiterTabletApiHelpers";
 import type {
   VegFilterMode,
   WaiterMenuItem,
@@ -65,11 +70,25 @@ export function WaiterMenuView({
   const [viewMode, setViewMode] = useState<"menu" | "cart">("menu");
   const [activeCategoryId, setActiveCategoryId] = useState<string>("ALL");
   const [draftQtyByItemId, setDraftQtyByItemId] = useState<Record<string, number>>({});
-  const [selectedAddonIdsByItemId, setSelectedAddonIdsByItemId] = useState<
-    Record<string, string[]>
+  const [addonCountsByItemId, setAddonCountsByItemId] = useState<
+    Record<string, Record<string, number>>
   >({});
+  const [notesByItemId, setNotesByItemId] = useState<Record<string, string>>({});
   const [addonModalItem, setAddonModalItem] = useState<WaiterMenuItem | null>(null);
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
+
+  const selectedAddonIdsByItemId = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const [itemId, counts] of Object.entries(addonCountsByItemId)) {
+      const ids = Object.entries(counts)
+        .filter(([, count]) => count > 0)
+        .map(([id]) => id);
+      if (ids.length > 0) {
+        map[itemId] = ids;
+      }
+    }
+    return map;
+  }, [addonCountsByItemId]);
 
   const selectedTable = useMemo(
     () =>
@@ -140,15 +159,14 @@ export function WaiterMenuView({
     for (const [itemId, qty] of selectedEntries) {
       const item = menuById.get(itemId);
       if (!item) continue;
-      const selectedSet = new Set(selectedAddonIdsByItemId[itemId] ?? []);
-      const addonDelta = (item.addons ?? []).reduce(
-        (sum, addon) => (selectedSet.has(addon.id) ? sum + addon.priceDelta : sum),
-        0,
+      const addonTotalDelta = calculateAddonTotalDelta(
+        item.addons ?? [],
+        qty,
+        addonCountsByItemId[itemId],
       );
-      const net =
-        (item.price + addonDelta) *
-        qty *
-        (1 - Math.min(100, Math.max(0, item.discountPercent ?? 0)) / 100);
+      const discountRate =
+        1 - Math.min(100, Math.max(0, item.discountPercent ?? 0)) / 100;
+      const net = (item.price * qty + addonTotalDelta) * discountRate;
       const rate =
         (item.cgstRate ?? 0) + (item.sgstRate ?? 0) + (item.vatRate ?? 0);
       sub += net;
@@ -159,19 +177,18 @@ export function WaiterMenuView({
       basketTax: Number(tax.toFixed(2)),
       basketTotal: Number((sub + tax).toFixed(2)),
     };
-  }, [menuById, selectedEntries, selectedAddonIdsByItemId]);
+  }, [menuById, selectedEntries, addonCountsByItemId]);
 
   const submitMutation = useMutation({
     mutationFn: async () => {
       if (!selectedTable) throw new Error("Select a chair first.");
-      const addedItems = selectedEntries.map(([menuItemId, quantity]) => {
-        const addonIds = selectedAddonIdsByItemId[menuItemId];
-        return {
+      const addedItems = selectedEntries.flatMap(([menuItemId, quantity]) =>
+        expandOrderItemsWithAddonCounts(
           menuItemId,
           quantity,
-          ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
-        };
-      });
+          addonCountsByItemId[menuItemId],
+        ),
+      );
 
       const signature = `menu-create:${selectedTable.tableCode}:${JSON.stringify(addedItems)}`;
       if (
@@ -197,7 +214,8 @@ export function WaiterMenuView({
     onSuccess: async (savedOrder) => {
       idempotencyRef.current = null;
       setDraftQtyByItemId({});
-      setSelectedAddonIdsByItemId({});
+      setAddonCountsByItemId({});
+      setNotesByItemId({});
       setViewMode("menu");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
@@ -223,31 +241,47 @@ export function WaiterMenuView({
   });
 
   const applyQtyDelta = (item: WaiterMenuItem, delta: number) => {
+    const current = draftQtyByItemId[item.id] ?? 0;
+    const next = Math.max(0, Math.min(999, current + delta));
     setDraftQtyByItemId((prev) => {
-      const current = prev[item.id] ?? 0;
-      const next = Math.max(0, Math.min(999, current + delta));
       if (next === 0) {
         const rest = { ...prev };
         delete rest[item.id];
-        setSelectedAddonIdsByItemId((addonPrev) => {
-          if (!(item.id in addonPrev)) return addonPrev;
-          const nextAddons = { ...addonPrev };
-          delete nextAddons[item.id];
-          return nextAddons;
-        });
         return rest;
       }
       return { ...prev, [item.id]: next };
     });
+    setAddonCountsByItemId((prev) => {
+      if (!(item.id in prev)) return prev;
+      if (next === 0) {
+        const rest = { ...prev };
+        delete rest[item.id];
+        return rest;
+      }
+      const clamped = normalizeAddonCounts(prev[item.id], next);
+      if (Object.keys(clamped).length === 0) {
+        const rest = { ...prev };
+        delete rest[item.id];
+        return rest;
+      }
+      return { ...prev, [item.id]: clamped };
+    });
+    if (next === 0) {
+      setNotesByItemId((prev) => {
+        if (!(item.id in prev)) return prev;
+        const rest = { ...prev };
+        delete rest[item.id];
+        return rest;
+      });
+    }
   };
 
   const updateQty = (item: WaiterMenuItem, delta: number) => {
     if (!item.available && delta > 0) return;
-    const current = draftQtyByItemId[item.id] ?? 0;
     const hasAvailableAddons = (item.addons ?? []).some(
       (addon) => addon.available !== false,
     );
-    if (delta > 0 && current === 0 && hasAvailableAddons) {
+    if (delta > 0 && hasAvailableAddons) {
       setAddonModalItem(item);
       return;
     }
@@ -301,6 +335,8 @@ export function WaiterMenuView({
           <WaiterTabletKotBasket
             selectedEntries={selectedEntries}
             selectedAddonIdsByItemId={selectedAddonIdsByItemId}
+            addonCountsByItemId={addonCountsByItemId}
+            notesByItemId={notesByItemId}
             totalSelectedCount={totalSelectedCount}
             menuById={menuById}
             basketSubtotal={basketSubtotal}
@@ -311,7 +347,8 @@ export function WaiterMenuView({
             onBackToMenu={() => setViewMode("menu")}
             onClear={() => {
               setDraftQtyByItemId({});
-              setSelectedAddonIdsByItemId({});
+              setAddonCountsByItemId({});
+              setNotesByItemId({});
             }}
             onUpdateQty={updateQty}
             onSubmit={() => submitMutation.mutate()}
@@ -327,20 +364,21 @@ export function WaiterMenuView({
           onToggleFilterMenu={() => setShowFilterMenu((prev) => !prev)}
           onCloseFilterMenu={() => setShowFilterMenu(false)}
           totalSelectedCount={totalSelectedCount}
+          basketTotal={basketTotal}
           onOpenCart={() => setViewMode("cart")}
           categories={categories}
           activeCategoryId={activeCategoryId}
           onSelectCategory={setActiveCategoryId}
           filteredItems={filteredItems}
           draftQtyByItemId={draftQtyByItemId}
-          selectedAddonIdsByItemId={selectedAddonIdsByItemId}
+          addonCountsByItemId={addonCountsByItemId}
+          notesByItemId={notesByItemId}
           isPending={menuQuery.isPending}
           isError={menuQuery.isError}
           error={menuQuery.error}
           isSubmitting={submitMutation.isPending}
           onRetry={() => void menuQuery.refetch()}
           onUpdateQty={updateQty}
-          onCustomizeAddons={(item) => setAddonModalItem(item)}
         />
       )}
 
@@ -348,20 +386,63 @@ export function WaiterMenuView({
         isOpen={addonModalItem !== null}
         itemName={addonModalItem?.name ?? ""}
         basePrice={addonModalItem?.price ?? 0}
+        imageUrl={addonModalItem?.imageUrl}
+        isVeg={addonModalItem ? isMenuItemVeg(addonModalItem) : undefined}
+        categoryName={addonModalItem?.categoryName}
         addons={addonModalItem?.addons ?? []}
-        initialSelectedIds={
-          addonModalItem ? selectedAddonIdsByItemId[addonModalItem.id] ?? [] : []
+        initialQuantity={
+          addonModalItem ? Math.max(1, draftQtyByItemId[addonModalItem.id] ?? 1) : 1
+        }
+        initialAddonCounts={
+          addonModalItem ? addonCountsByItemId[addonModalItem.id] ?? {} : {}
+        }
+        initialNote={addonModalItem ? notesByItemId[addonModalItem.id] ?? "" : ""}
+        confirmLabel={
+          addonModalItem && (draftQtyByItemId[addonModalItem.id] ?? 0) > 0
+            ? "Update"
+            : "Add"
         }
         onClose={() => setAddonModalItem(null)}
         onConfirm={(selectedIds) => {
           if (!addonModalItem) return;
-          setSelectedAddonIdsByItemId((prev) => ({
+          const nextQty = Math.max(1, draftQtyByItemId[addonModalItem.id] ?? 1);
+          setDraftQtyByItemId((prev) => ({
             ...prev,
-            [addonModalItem.id]: selectedIds,
+            [addonModalItem.id]: nextQty,
           }));
-          if ((draftQtyByItemId[addonModalItem.id] ?? 0) === 0) {
-            applyQtyDelta(addonModalItem, 1);
-          }
+          setAddonCountsByItemId((prev) => ({
+            ...prev,
+            [addonModalItem.id]: Object.fromEntries(
+              selectedIds.map((id) => [id, nextQty]),
+            ),
+          }));
+          setAddonModalItem(null);
+        }}
+        onConfirmSelection={({ quantity, addonCounts, note }) => {
+          if (!addonModalItem) return;
+          setDraftQtyByItemId((prev) => ({
+            ...prev,
+            [addonModalItem.id]: quantity,
+          }));
+          setAddonCountsByItemId((prev) => {
+            const next = { ...prev };
+            const clean = normalizeAddonCounts(addonCounts, quantity);
+            if (Object.keys(clean).length > 0) {
+              next[addonModalItem.id] = clean;
+            } else {
+              delete next[addonModalItem.id];
+            }
+            return next;
+          });
+          setNotesByItemId((prev) => {
+            const next = { ...prev };
+            if (note) {
+              next[addonModalItem.id] = note;
+            } else {
+              delete next[addonModalItem.id];
+            }
+            return next;
+          });
           setAddonModalItem(null);
         }}
       />

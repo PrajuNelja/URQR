@@ -4,8 +4,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { recordPayment } from "../../Table_Management/Components/Billing/orderApi";
 import { formatInr, type OrderView } from "../../Table_Management/Types/Orders";
 import {
+  WAITER_CUSTOMER_CALLS_KEY,
   WAITER_KITCHEN_TICKETS_KEY,
   WAITER_TABLE_ORDERS_KEY,
+  attendCustomerCall,
   extractWaiterApiErrorMessage,
 } from "../Services/WaiterTabletApi";
 import type {
@@ -19,6 +21,8 @@ import { buildIdempotencyKey, orderBalanceDue } from "./waiterTabletOrderHelpers
 export interface UseWaiterTabletOrderPaymentParams {
   table: LiveTableStatusDto | null;
   currentSessionKey: string | null;
+  activeCallId?: string | null;
+  activeCallRequestType?: "WAITER_CALL" | "BILL_SETTLEMENT" | null;
   outstandingOrders: OrderView[];
   servedOutstandingOrders: OrderView[];
   allTableOrdersServed: boolean;
@@ -65,6 +69,8 @@ function resolveStateAction<T>(action: SetStateAction<T>, prev: T): T {
 export function useWaiterTabletOrderPayment({
   table,
   currentSessionKey,
+  activeCallId,
+  activeCallRequestType,
   outstandingOrders,
   servedOutstandingOrders,
   allTableOrdersServed,
@@ -190,14 +196,39 @@ export function useWaiterTabletOrderPayment({
     0,
   );
 
-  const openCompleteTablePayment = () => {
-    if (!allTableOrdersServed) return;
-    setPaymentOrderIds(servedOutstandingOrders.map((order) => order.id));
-    setPaymentError(null);
-    setCashTendered("");
-    setPaymentRef("");
-    setShowPaymentModal(true);
-  };
+  const openCompleteTablePayment = useCallback(
+    (preferredMode?: PaymentSettlementMode) => {
+      if (!allTableOrdersServed) return;
+      const targetOrderIds = servedOutstandingOrders.map((order) => order.id);
+      const dueTotal = servedOutstandingOrders.reduce(
+        (total, order) => total + orderBalanceDue(order),
+        0,
+      );
+      const resolvedMode =
+        preferredMode ??
+        (activeCallRequestType === "BILL_SETTLEMENT" ? "CASH" : undefined);
+
+      setPaymentOrderIds(targetOrderIds);
+      setPaymentError(null);
+      setCashTendered(resolvedMode === "CASH" ? String(dueTotal) : "");
+      setPaymentRef("");
+      if (resolvedMode) {
+        setPaymentMode(resolvedMode);
+      }
+      setShowPaymentModal(true);
+    },
+    [
+      activeCallRequestType,
+      allTableOrdersServed,
+      servedOutstandingOrders,
+      setCashTendered,
+      setPaymentError,
+      setPaymentMode,
+      setPaymentOrderIds,
+      setPaymentRef,
+      setShowPaymentModal,
+    ],
+  );
 
   const recordPaymentMutation = useMutation({
     mutationFn: async () => {
@@ -245,6 +276,13 @@ export function useWaiterTabletOrderPayment({
           orderNumber: order.orderNumber,
           amount: due,
         });
+      }
+      if (activeCallId && activeCallRequestType === "BILL_SETTLEMENT") {
+        try {
+          await attendCustomerCall(activeCallId);
+        } catch {
+          // Non-blocking if the call was already attended
+        }
       }
       return { settlements, amount: dueTotal };
     },
@@ -315,6 +353,11 @@ export function useWaiterTabletOrderPayment({
           onVacateTable?.(table.tableCode);
           onClose();
         }
+      }
+      if (activeCallId && activeCallRequestType === "BILL_SETTLEMENT") {
+        await queryClient.invalidateQueries({
+          queryKey: WAITER_CUSTOMER_CALLS_KEY,
+        });
       }
       const settledOrderDescription = settlement.settlements
         .map((order) => `#${order.orderNumber}`)

@@ -4,6 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
+  Clock,
   ExternalLink,
   Loader2,
   Lock,
@@ -27,6 +29,7 @@ import {
 } from "../components/PaymentMethodSelector";
 import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
+  createCustomerServiceRequest,
   createIdempotencyKey,
   createPublicPaymentIntent,
   createGroupedPublicPaymentIntent,
@@ -41,7 +44,11 @@ import { formatINR, isOrderSettledPaid } from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export interface PaymentPageProps {
   orderId: string;
@@ -69,6 +76,10 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const trackingToken = searchToken ?? storedToken ?? "";
   const [breakdownOpen, setBreakdownOpen] = useState(true);
   const [method, setMethod] = useState<CustomerPaymentMethod>(storedMethod);
+  const [cashRequestedOrderId, setCashRequestedOrderId] = useState<string | null>(null);
+  const cashRequested =
+    cashRequestedOrderId === orderId ||
+    cashSubmittedOrderIds.includes(orderId);
   const [paymentIntentState, setPaymentIntentState] = useState<{
     orderId: string;
     intent: PublicPaymentIntentResponse;
@@ -99,20 +110,19 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     queryKey: customerQueryKeys.order(orderId, trackingToken),
     queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
     enabled: Boolean(orderId && trackingToken),
-    refetchInterval: paymentIntent?.status === "PENDING" ? 4000 : false,
+    refetchInterval:
+      paymentIntent?.status === "PENDING" || cashRequested ? 3000 : false,
   });
 
-  const isCurrentOrderPaidOrCashSubmitted = Boolean(
+  const isCurrentOrderPaid = Boolean(
     order &&
-      (isOrderSettledPaid(order) ||
-        settledOrderIds.includes(order.orderId) ||
-        cashSubmittedOrderIds.includes(order.orderId)),
+      (isOrderSettledPaid(order) || settledOrderIds.includes(order.orderId)),
   );
 
   const paymentCandidates = [
     ...(order &&
     order.kitchenStatus !== "CANCELLED" &&
-    !isCurrentOrderPaidOrCashSubmitted
+    !isCurrentOrderPaid
       ? [{ order, trackingToken }]
       : []),
     ...otherUnpaidOrders,
@@ -208,13 +218,81 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       setGroupPaymentIntent(intent);
       setPaymentSelection(intent.method);
       if (intent.method === "CASH") {
-        markCashSubmitted(intent.orderIds);
-        void navigate({
-          to: "/order/$orderId/confirmed",
-          params: { orderId },
-          ...(trackingToken ? { search: { token: trackingToken } } : {}),
-        });
+        markCashSubmitted(selectedPaymentOrders.map((entry) => entry.order.orderId));
+        setCashRequestedOrderId(orderId);
       }
+    },
+    onError: () => {
+      groupIdempotencyKeyRef.current = null;
+    },
+  });
+
+  const cashSettlementMutation = useMutation({
+    mutationFn: async () => {
+      const resolvedHotel =
+        hotelCode || (order?.chairCode ? CHAIR_ROUTE_SENTINEL : "");
+      const resolvedTable =
+        tableCode || order?.chairCode || order?.tableCode || "";
+      if (!resolvedHotel || !resolvedTable) {
+        throw new Error("Chair details are missing. Please call your waiter.");
+      }
+
+      const orderNumbers = selectedPaymentOrders
+        .map((entry) => `#${entry.order.orderNumber}`)
+        .join(", ");
+      const formattedTotal = formatINR(selectedTotalPaise);
+      const message = `Cash Settlement Requested (${formattedTotal}) for ${orderNumbers || `#${order?.orderNumber ?? orderId}`}`;
+
+      if (selectedPaymentOrders.length > 1) {
+        const key = groupIdempotencyKeyRef.current ?? createIdempotencyKey();
+        groupIdempotencyKeyRef.current = key;
+        const grouped = await createGroupedPublicPaymentIntent(
+          selectedPaymentOrders.map((entry) => ({
+            orderId: entry.order.orderId,
+            trackingToken: entry.trackingToken,
+          })),
+          "CASH",
+          key,
+        );
+        setGroupPaymentIntent(grouped);
+      }
+
+      try {
+        return await createCustomerServiceRequest(
+          resolvedHotel,
+          resolvedTable,
+          {
+            requestType: "BILL_SETTLEMENT",
+            message: message.slice(0, 500),
+          },
+          { qrToken: qrToken ?? undefined },
+        );
+      } catch (err) {
+        if (
+          isCustomerApiError(err) &&
+          (err.status === 401 || err.status === 404) &&
+          selectedPaymentOrders.length > 0
+        ) {
+          const key = groupIdempotencyKeyRef.current ?? createIdempotencyKey();
+          groupIdempotencyKeyRef.current = key;
+          const fallbackIntent = await createGroupedPublicPaymentIntent(
+            selectedPaymentOrders.map((entry) => ({
+              orderId: entry.order.orderId,
+              trackingToken: entry.trackingToken,
+            })),
+            "CASH",
+            key,
+          );
+          setGroupPaymentIntent(fallbackIntent);
+          return null;
+        }
+        throw err;
+      }
+    },
+    onSuccess: () => {
+      setPaymentSelection("CASH");
+      markCashSubmitted(selectedPaymentOrders.map((entry) => entry.order.orderId));
+      setCashRequestedOrderId(orderId);
     },
     onError: () => {
       groupIdempotencyKeyRef.current = null;
@@ -244,10 +322,12 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     trackingToken,
   ]);
 
-  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
-  const displayTable =
-    order?.tableLabel ||
-    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: order?.chairCode,
+    tableLabel: order?.tableLabel,
+  });
 
   const intentStatus = paymentIntent?.status?.toUpperCase() ?? "";
   const isIntentTerminalFailure =
@@ -262,7 +342,9 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     !isIntentTerminalFailure;
 
   const isPaymentBusy =
-    intentMutation.isPending || groupedIntentMutation.isPending;
+    intentMutation.isPending ||
+    groupedIntentMutation.isPending ||
+    cashSettlementMutation.isPending;
   const checkoutLinkHref =
     paymentIntent?.upiUri ??
     paymentIntent?.upiUrl ??
@@ -270,9 +352,11 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     null;
 
   const ctaLabel = isPaymentBusy
-    ? "Starting Payment..."
+    ? "Notifying Waiter..."
     : method === "CASH"
-      ? "Confirm Cash Payment"
+      ? cashRequested
+        ? "Check Cash Confirmation"
+        : "Pay Cash via Waiter"
       : isIntentOpenForMethod
         ? "Check Payment Status"
         : method === "UPI"
@@ -281,7 +365,9 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
 
   const CtaIcon =
     method === "CASH"
-      ? CashPayIcon
+      ? cashRequested
+        ? RefreshCw
+        : CashPayIcon
       : isIntentOpenForMethod
         ? RefreshCw
         : method === "UPI"
@@ -306,6 +392,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     setMethod(nextMethod);
     intentMutation.reset();
     groupedIntentMutation.reset();
+    cashSettlementMutation.reset();
     setGroupPaymentIntent(null);
     groupIdempotencyKeyRef.current = null;
     if (
@@ -319,6 +406,15 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const handleConfirm = () => {
     if (isPaymentBusy || selectedPaymentOrders.length === 0) return;
 
+    if (method === "CASH") {
+      if (cashRequested) {
+        void refetch();
+        return;
+      }
+      cashSettlementMutation.mutate();
+      return;
+    }
+
     if (selectedPaymentOrders.length > 1) {
       groupedIntentMutation.mutate(method);
       return;
@@ -331,17 +427,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
         to: "/order/$orderId/payment",
         params: { orderId: selected.order.orderId },
         search: selected.trackingToken ? { token: selected.trackingToken } : {},
-      });
-      return;
-    }
-
-    if (method === "CASH") {
-      setPaymentSelection("CASH");
-      markCashSubmitted([orderId]);
-      void navigate({
-        to: "/order/$orderId/confirmed",
-        params: { orderId },
-        ...(trackingToken ? { search: { token: trackingToken } } : {}),
       });
       return;
     }
@@ -383,14 +468,17 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
             type="button"
             data-testid="confirm-payment-btn"
             disabled={
-              method === "CASH" ||
               isPaymentBusy ||
               selectedPaymentOrders.length === 0 ||
               selectedPaymentOrders.length > 20 ||
               selectedCurrentOrderCancelled
             }
             onClick={handleConfirm}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors duration-100 hover:bg-[var(--urqr-primary-active)] disabled:cursor-not-allowed disabled:opacity-70"
+            className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-3 text-[14px] font-semibold leading-[20px] transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-70 ${
+              method === "CASH"
+                ? "bg-[#B45309] text-white hover:bg-[#92400E]"
+                : "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)] hover:bg-[var(--urqr-primary-active)]"
+            }`}
           >
             {isPaymentBusy ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -529,27 +617,41 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               onSelect={handleSelectMethod}
             />
 
-            {intentMutation.isError || groupedIntentMutation.isError ? (
+            {(method === "CASH"
+              ? cashSettlementMutation.isError
+              : intentMutation.isError || groupedIntentMutation.isError) ? (
               <div
                 role="alert"
                 data-testid="payment-intent-error"
-                className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-3 py-2.5 text-xs text-[var(--urqr-error)]"
+                className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-3.5 py-3 text-xs text-[var(--urqr-error)]"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2 min-w-0">
                     <AlertCircle
                       className="mt-0.5 h-4 w-4 shrink-0"
                       aria-hidden="true"
                     />
-                    <span>
+                    <span className="leading-relaxed">
                       {(() => {
-                        const err = intentMutation.error ?? groupedIntentMutation.error;
+                        const err =
+                          method === "CASH"
+                            ? cashSettlementMutation.error
+                            : intentMutation.error ?? groupedIntentMutation.error;
+                        if (method === "CASH") {
+                          if (err instanceof Error && err.message) {
+                            return err.message;
+                          }
+                          return "Could not notify your waiter right now. Please tap Retry or call your waiter.";
+                        }
                         if (isCustomerApiError(err)) {
                           return err.status === 401 ||
                             err.status === 404 ||
                             err.status === 501
                             ? "Online UPI/Card checkout is not enabled on this server yet. You can pay cash directly to your waiter."
                             : err.message;
+                        }
+                        if (err instanceof Error && err.message) {
+                          return err.message;
                         }
                         return "Could not start payment. Please retry or pay with Cash.";
                       })()}
@@ -558,9 +660,11 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      if (paymentCandidates.length > 1) {
+                      if (method === "CASH") {
+                        cashSettlementMutation.mutate();
+                      } else if (paymentCandidates.length > 1) {
                         groupedIntentMutation.mutate(method);
-                      } else if (method !== "CASH") {
+                      } else {
                         intentMutation.mutate(method);
                       }
                     }}
@@ -569,14 +673,65 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                     Retry
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleSelectMethod("CASH")}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 self-start rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--urqr-text)]"
-                >
-                  <CashTenderIcon size={14} strokeWidth={1.6} className="text-[var(--urqr-primary)]" />
-                  <span>Switch to Cash</span>
-                </button>
+                {method !== "CASH" ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMethod("CASH")}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 self-start rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--urqr-text)]"
+                  >
+                    <CashTenderIcon size={14} strokeWidth={1.6} className="text-[var(--urqr-primary)]" />
+                    <span>Switch to Cash</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {method === "CASH" && cashRequested ? (
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid="cash-awaiting-waiter-panel"
+                className="flex flex-col gap-3 rounded-[14px] border border-[#F3D9A4] bg-[#FEF6E7] p-4 text-[#7C4A0B] shadow-xs"
+              >
+                <div className="flex items-center justify-between gap-2.5 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#D97706] text-white">
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-extrabold tracking-tight text-[#92400E]">
+                      Request Sent to Waiter
+                    </span>
+                  </div>
+                  <span className="rounded-full border border-[#F3D9A4] bg-white px-2.5 py-0.5 font-[var(--urqr-font-mono)] text-xs font-bold tabular-nums text-[#B45309] shrink-0">
+                    {formatINR(selectedTotalPaise)}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-[13px] font-medium leading-relaxed text-[#7C4A0B]">
+                  Your request went to the waiter. Please keep cash ready—your waiter will visit your chair shortly to collect payment and settle your bill.
+                </p>
+                <div className="flex items-center gap-1.5 border-t border-[#F3D9A4]/80 pt-2.5 text-[11px] font-semibold text-[#92400E]">
+                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Payment confirmation will appear automatically once your waiter confirms.</span>
+                </div>
+              </div>
+            ) : method === "CASH" && !cashSettlementMutation.isError ? (
+              <div
+                data-testid="cash-guidance-banner"
+                className="flex items-start gap-2.5 rounded-[12px] border border-[#E6DEC8] bg-[#FAF3E6] px-3.5 py-3 text-xs text-[#5C493A]"
+              >
+                <CashTenderIcon size={17} strokeWidth={1.7} className="mt-0.5 shrink-0 text-[#B45309]" />
+                <div className="min-w-0 space-y-0.5 leading-relaxed">
+                  <p className="font-bold text-[#3B2A1E]">
+                    Pay Cash to Your Waiter
+                  </p>
+                  <p className="text-[11.5px] text-[#6B5A4D]">
+                    Tap Pay Cash via Waiter below to send your settle-bill request of{" "}
+                    <span className="font-[var(--urqr-font-mono)] font-bold text-[#3B2A1E]">
+                      {formatINR(selectedTotalPaise)}
+                    </span>{" "}
+                    directly to your waiter.
+                  </p>
+                </div>
               </div>
             ) : null}
 
@@ -629,7 +784,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                 </button>
               </div>
             ) : null}
-              {groupPaymentIntent ? (
+              {groupPaymentIntent && !(method === "CASH" && cashRequested) ? (
                 <div
                   data-testid="group-payment-intent-panel"
                   className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)]/50 p-3.5 text-xs text-[var(--urqr-text)]"

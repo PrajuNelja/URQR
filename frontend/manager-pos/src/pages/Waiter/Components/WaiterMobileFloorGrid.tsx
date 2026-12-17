@@ -87,7 +87,8 @@ export function WaiterMobileFloorGrid({
             aria-hidden="true"
           />
           <input
-            type="search"
+            type="text"
+            inputMode="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search chair (C01) or order #..."
@@ -234,11 +235,17 @@ export function WaiterMobileFloorGrid({
                     }`}
                   />
 
-                  <div className="pl-3 pr-2 pt-2.5 pb-1 flex items-center justify-between gap-1 min-w-0">
+                  <div className="pl-3 pr-2.5 pt-2.5 pb-1 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                     <div className="flex items-center gap-1 min-w-0">
                       {activeCall && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#C53939] text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none">
-                          CALL
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none ${
+                            activeCall.requestType === "BILL_SETTLEMENT"
+                              ? "bg-[#D97706]"
+                              : "bg-[#C53939]"
+                          }`}
+                        >
+                          {activeCall.requestType === "BILL_SETTLEMENT" ? "BILL" : "CALL"}
                         </span>
                       )}
                       {table.orderSource === "QR_CUSTOMER" && (
@@ -248,7 +255,7 @@ export function WaiterMobileFloorGrid({
                       )}
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold border shrink-0 leading-none truncate max-w-[92px] ${stateMeta.badgeClass}`}
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0 leading-tight whitespace-nowrap ${stateMeta.badgeClass}`}
                     >
                       {stateMeta.label}
                     </span>

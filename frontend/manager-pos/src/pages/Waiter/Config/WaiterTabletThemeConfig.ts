@@ -37,6 +37,7 @@ export const WAITER_THEME = {
   summaryDarkBox: "bg-[#2B1F17] text-[#FFFDF9] rounded-2xl",
   primaryBtn: "bg-[#8A5634] hover:bg-[#734527] text-[#FFFDF9]",
   successBtn: "bg-[#2A7B46] hover:bg-[#23663A] text-[#FFFDF9]",
+  customerCashBtn: "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]",
   errorBanner:
     "rounded-xl bg-[#FDF1F0] border border-[#F2C9C6] px-3 py-2 text-xs font-semibold text-[#C53939]",
 } as const;

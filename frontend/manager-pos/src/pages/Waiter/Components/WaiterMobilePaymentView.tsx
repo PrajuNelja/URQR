@@ -24,6 +24,7 @@ export interface WaiterMobilePaymentViewProps {
   paymentSubtotal: number;
   paymentTaxTotal: number;
   hasOutstandingOrders: boolean;
+  isCustomerCashRequested?: boolean;
   paymentMode: PaymentSettlementMode;
   onPaymentModeChange: (mode: PaymentSettlementMode) => void;
   paymentRef: string;
@@ -46,6 +47,7 @@ export function WaiterMobilePaymentView({
   paymentSubtotal,
   paymentTaxTotal,
   hasOutstandingOrders,
+  isCustomerCashRequested = false,
   paymentMode,
   onPaymentModeChange,
   paymentRef,
@@ -323,11 +325,17 @@ export function WaiterMobilePaymentView({
             isLoading={isSubmitting}
             onClick={onConfirm}
             leftIcon={<Check size={16} aria-hidden="true" />}
-            className="!min-h-[48px] !rounded-[12px] !bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46] !text-[#FFFDF9] !text-sm !font-extrabold"
+            className={`!min-h-[48px] !rounded-[12px] !text-[#FFFDF9] !text-sm !font-extrabold ${
+              isCustomerCashRequested && paymentMode === "CASH"
+                ? "!bg-[#D97706] hover:!bg-[#B45309] !border-[#D97706]"
+                : "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]"
+            }`}
           >
             {isSubmitting
               ? "Processing Payment..."
-              : `Complete Payment (${formatInr(paymentTotal)})`}
+              : isCustomerCashRequested && paymentMode === "CASH"
+                ? `Confirm Cash Received (${formatInr(paymentTotal)})`
+                : `Complete Payment (${formatInr(paymentTotal)})`}
           </Button>
         </div>
       </footer>
