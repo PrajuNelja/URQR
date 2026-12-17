@@ -256,6 +256,7 @@ export function WaiterMobileFloorPage({
                 isAttendingCall={floorData.attendCustomerCallMutation.isPending}
                 onRetry={() => void floorData.customerCallsQuery.refetch()}
                 onSelectChair={nav.openChair}
+                onSettleBillCall={(call) => nav.openOrderDetails(call.tableCode)}
                 onAttendCall={handleAttendCall}
               />
             ) : (
