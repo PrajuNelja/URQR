@@ -31,7 +31,11 @@ import { customerQueryKeys } from "../lib/queryClient";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 const TRACKING_STEPS: Array<{
   status: Exclude<PublicOrderStatus, "CANCELLED">;
@@ -156,11 +160,19 @@ export function OrderTrackingPage({
     );
   }, [order]);
 
-  const displayTable =
-    order?.tableLabel ?? tableLabel ?? (tableCode ? `Table ${tableCode}` : "Table");
+  const isChairOrder =
+    hotelCode === CHAIR_ROUTE_SENTINEL || Boolean(order?.chairCode);
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: order?.chairCode,
+    tableLabel: order?.tableLabel ?? tableLabel,
+  });
   const currentHeadline =
     activeStepIndex >= 0
-      ? TRACKING_STEPS[activeStepIndex].headline
+      ? TRACKING_STEPS[activeStepIndex].status === "SERVED" && isChairOrder
+        ? "Served to Chair"
+        : TRACKING_STEPS[activeStepIndex].headline
       : "Order Cancelled";
   const combinedOrders = useMemo(() => {
     if (!order) return [];
@@ -554,16 +566,37 @@ export function OrderTrackingPage({
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Link>
             ) : order.kitchenStatus !== "CANCELLED" ? (
-              <Link
-                to="/order/$orderId/payment"
-                params={{ orderId: order.orderId }}
-                search={trackingToken ? { token: trackingToken } : {}}
-                className="urqr-focus inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
-              >
-                <CardPaymentIcon size={16} className="shrink-0" />
-                <span>Proceed to Pay</span>
-                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </Link>
+              combinedOrders.length > 0 &&
+              combinedOrders.every(
+                (trackedOrder) =>
+                  trackedOrder.items.length > 0 &&
+                  trackedOrder.items.every(
+                    (item) =>
+                      (item.kitchenStatus ?? trackedOrder.kitchenStatus) === "SERVED",
+                  ),
+              ) ? (
+                <Link
+                  to="/order/$orderId/payment"
+                  params={{ orderId: order.orderId }}
+                  search={trackingToken ? { token: trackingToken } : {}}
+                  className="urqr-focus inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+                >
+                  <CardPaymentIcon size={16} className="shrink-0" />
+                  <span>Proceed to Pay</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] opacity-50"
+                >
+                  <CardPaymentIcon size={16} className="shrink-0" />
+                  <span>Proceed to Pay</span>
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </button>
+              )
             ) : null}
           </footer>
         ) : null}

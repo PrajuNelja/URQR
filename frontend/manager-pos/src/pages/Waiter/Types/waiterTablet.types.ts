@@ -53,6 +53,7 @@ export interface CustomerCallItem {
   tableCode: string;
   chairCode?: string | null;
   tableLabel: string;
+  requestType?: "WAITER_CALL" | "BILL_SETTLEMENT";
   message: string;
   timestamp: string;
 }
@@ -189,6 +190,8 @@ export interface WaiterOrderSheetProps {
   onToggleChairSeat?: (tableCode: string, chairIndex: number) => void;
   onVacateTable?: (tableCode: string) => void;
   onAttendCall?: (callId: string) => void;
+  autoOpenPaymentMode?: PaymentSettlementMode | null;
+  onAutoOpenPaymentHandled?: () => void;
   onOrderSuccess?: (message: string) => void;
   onOrderError?: (message: string) => void;
 }

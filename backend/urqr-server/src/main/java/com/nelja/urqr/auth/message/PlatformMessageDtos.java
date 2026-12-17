@@ -23,17 +23,21 @@ public final class PlatformMessageDtos {
             @NotNull Category category,
             @NotNull Boolean sendToAll,
             @Size(max = 500) List<String> hotelIds,
-            Instant validUntil) { }
+            @NotNull Instant validUntil,
+            Instant renewBy) { }
 
     public record SentMessage(String messageId, Category category, String audience,
-            int recipientCount, Instant createdAt) { }
+            int recipientCount, Instant createdAt, Instant validUntil, Instant renewBy) { }
 
     public record AdminMessage(String messageId, String subject, String body, Category category,
-            String audience, String createdBy, Instant createdAt, Instant validUntil,
-            long recipientCount, long readCount) { }
+            String audience, String createdBy, Instant createdAt, Instant validUntil, Instant renewBy,
+            long recipientCount, long readCount, long resolvedCount) { }
 
     public record InboxMessage(String messageId, String subject, String body, Category category,
-            Instant createdAt, Instant validUntil, Instant readAt) { }
+            Instant createdAt, Instant validUntil, Instant renewBy, Instant readAt) { }
+
+    public record AdminHotelMessage(String messageId, String subject, String body, Category category,
+            Instant createdAt, Instant validUntil, Instant renewBy, Instant readAt) { }
 
     public record MessagePage<T>(List<T> items, int page, int size, long total) { }
 

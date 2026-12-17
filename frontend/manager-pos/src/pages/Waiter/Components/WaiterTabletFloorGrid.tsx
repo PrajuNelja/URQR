@@ -84,7 +84,8 @@ export function WaiterTabletFloorGrid({
               aria-hidden="true"
             />
             <input
-              type="search"
+              type="text"
+              inputMode="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Chair or order #..."
@@ -95,7 +96,7 @@ export function WaiterTabletFloorGrid({
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
-                aria-label="Clear table search"
+                aria-label="Clear chair search"
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78695B] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -106,7 +107,7 @@ export function WaiterTabletFloorGrid({
       </div>
 
       {/* Chair Grid */}
-      <section aria-label="Floor tables">
+      <section aria-label="Floor chairs">
         {isPending ? (
           <div
             className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3 animate-pulse"
@@ -189,11 +190,17 @@ export function WaiterTabletFloorGrid({
                     }`}
                   />
 
-                  <div className="pl-3.5 pr-2.5 pt-2.5 pb-1 flex items-center justify-between gap-1.5 min-w-0">
+                  <div className="pl-3.5 pr-2.5 pt-2.5 pb-1 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                     <div className="flex items-center gap-1 min-w-0">
                       {activeCall && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#C53939] text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none">
-                          CALL
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none ${
+                            activeCall.requestType === "BILL_SETTLEMENT"
+                              ? "bg-[#D97706]"
+                              : "bg-[#C53939]"
+                          }`}
+                        >
+                          {activeCall.requestType === "BILL_SETTLEMENT" ? "BILL" : "CALL"}
                         </span>
                       )}
                       {table.orderSource === "QR_CUSTOMER" && (
@@ -203,7 +210,7 @@ export function WaiterTabletFloorGrid({
                       )}
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border shrink-0 leading-none ${stateMeta.badgeClass}`}
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold border shrink-0 leading-tight whitespace-nowrap ${stateMeta.badgeClass}`}
                     >
                       {stateMeta.label}
                     </span>

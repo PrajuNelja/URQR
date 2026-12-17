@@ -21,7 +21,11 @@ import { customerQueryKeys } from "../lib/queryClient";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export interface CustomerMenuPageProps {
   hotelCode: string;
@@ -64,9 +68,11 @@ export function CustomerMenuPage({
     };
   }, []);
   const [selectedItem, setSelectedItem] = useState<PublicMenuItem | null>(null);
+  const [selectedMode, setSelectedMode] = useState<"add" | "edit">("add");
 
   const items = useCartStore((state) => state.items);
   const addItem = useCartStore((state) => state.addItem);
+  const replaceMenuItemLines = useCartStore((state) => state.replaceMenuItemLines);
   const decrementItem = useCartStore((state) => state.decrementItem);
 
   const setTableMetadata = useSessionStore((state) => state.setTableMetadata);
@@ -117,9 +123,16 @@ export function CustomerMenuPage({
 
   useEffect(() => {
     if (menu) {
-      setTableMetadata(menu.hotelName, menu.tableLabel);
+      setTableMetadata(
+        menu.hotelName,
+        formatCustomerSeatLabel({
+          hotelCode,
+          tableCode: menu.tableCode || tableCode,
+          tableLabel: menu.tableLabel,
+        }),
+      );
     }
-  }, [menu, setTableMetadata]);
+  }, [hotelCode, menu, setTableMetadata, tableCode]);
 
   const categoryTabs = useMemo(() => {
     if (!menu) return [];
@@ -174,6 +187,24 @@ export function CustomerMenuPage({
         entry.menuItemId === menuItemId ? sum + entry.quantity : sum,
       0,
     );
+
+  const getCartCustomizationForMenuItem = (menuItemId: string) => {
+    const matching = items.filter((entry) => entry.menuItemId === menuItemId);
+    const addonCounts: Record<string, number> = {};
+    let notes = "";
+    for (const entry of matching) {
+      if (!notes && entry.notes) notes = entry.notes;
+      for (const label of entry.addons ?? []) {
+        addonCounts[label] = (addonCounts[label] ?? 0) + entry.quantity;
+      }
+    }
+    return {
+      quantity: getCartQuantityForMenuItem(menuItemId),
+      addonCounts,
+      activeAddonKinds: Object.keys(addonCounts).length,
+      notes,
+    };
+  };
 
   const handleTabKeyDown = (
     event: React.KeyboardEvent<HTMLButtonElement>,
@@ -559,25 +590,30 @@ export function CustomerMenuPage({
                   aria-label="Menu items"
                   className="grid grid-cols-2 gap-2.5 sm:gap-3"
                 >
-                  {filteredItems.map((item) => (
-                    <StitchMenuCard
-                      key={item.id}
-                      item={item}
-                      qtyInCart={getCartQuantityForMenuItem(item.id)}
-                      previousOrderQuantity={previousOrderQuantities.get(item.id) ?? 0}
-                      onOpenDetail={(target) => {
-                        const hasAvailableAddons = (target.addons ?? []).some(
-                          (addon) => addon.available !== false,
-                        );
-                        if (hasAvailableAddons) {
-                          setSelectedItem(target);
-                        } else if (target.available) {
-                          addItem(target, { quantity: 1 });
-                        }
-                      }}
-                      onDecrement={(id) => decrementItem(id)}
-                    />
-                  ))}
+                  {filteredItems.map((item) => {
+                    const qtyInCart = getCartQuantityForMenuItem(item.id);
+                    return (
+                      <StitchMenuCard
+                        key={item.id}
+                        item={item}
+                        qtyInCart={qtyInCart}
+                        previousOrderQuantity={previousOrderQuantities.get(item.id) ?? 0}
+                        onOpenDetail={(target) => {
+                          const hasAvailableAddons = (target.addons ?? []).some(
+                            (addon) => addon.available !== false,
+                          );
+                          if (hasAvailableAddons) {
+                            const existingQty = getCartQuantityForMenuItem(target.id);
+                            setSelectedMode(existingQty > 0 ? "edit" : "add");
+                            setSelectedItem(target);
+                          } else if (target.available) {
+                            addItem(target, { quantity: 1 });
+                          }
+                        }}
+                        onDecrement={(id) => decrementItem(id)}
+                      />
+                    );
+                  })}
                 </ul>
               )}
             </>
@@ -593,13 +629,33 @@ export function CustomerMenuPage({
           </footer>
         ) : null}
 
-        <ItemDetailSheet
-          item={selectedItem}
-          onClose={() => setSelectedItem(null)}
-          onAddToCart={(target, customization) => {
-            addItem(target, customization);
-          }}
-        />
+        {(() => {
+          const existing = selectedItem
+            ? getCartCustomizationForMenuItem(selectedItem.id)
+            : null;
+          const isEdit =
+            selectedMode === "edit" && Boolean(existing && existing.quantity > 0);
+          return (
+            <ItemDetailSheet
+              item={selectedItem}
+              initialQuantity={isEdit && existing ? existing.quantity : 1}
+              initialAddonCounts={isEdit && existing ? existing.addonCounts : undefined}
+              initialNotes={isEdit && existing ? existing.notes : ""}
+              submitLabel={isEdit ? "Update" : "Add"}
+              onClose={() => setSelectedItem(null)}
+              onAddToCart={(target, customization) => {
+                addItem(target, customization);
+              }}
+              onReplaceInCart={
+                isEdit
+                  ? (target, entries) => {
+                      replaceMenuItemLines(target, entries);
+                    }
+                  : undefined
+              }
+            />
+          );
+        })()}
       </div>
     </div>
   );

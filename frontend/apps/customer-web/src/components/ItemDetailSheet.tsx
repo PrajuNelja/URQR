@@ -13,6 +13,10 @@ const SUGGESTED_ADDONS = [
 ] as const;
 export interface ItemDetailSheetProps {
   item: PublicMenuItem | null;
+  initialQuantity?: number;
+  initialAddonCounts?: Record<string, number>;
+  initialNotes?: string;
+  submitLabel?: string;
   onClose: () => void;
   onAddToCart: (
     item: PublicMenuItem,
@@ -23,23 +27,54 @@ export interface ItemDetailSheetProps {
       addonPricePaise?: number;
     },
   ) => void;
+  onReplaceInCart?: (
+    item: PublicMenuItem,
+    entries: Array<{
+      quantity: number;
+      notes?: string;
+      addons?: string[];
+      addonPricePaise?: number;
+    }>,
+  ) => void;
 }
 
 function ItemDetailForm({
   item,
+  initialQuantity = 1,
+  initialAddonCounts,
+  initialNotes = "",
+  submitLabel = "Add",
   titleId,
   onCloseClick,
   onAddToCart,
+  onReplaceInCart,
 }: {
   item: PublicMenuItem;
+  initialQuantity?: number;
+  initialAddonCounts?: Record<string, number>;
+  initialNotes?: string;
+  submitLabel?: string;
   titleId: string;
   onCloseClick: () => void;
   onAddToCart: ItemDetailSheetProps["onAddToCart"];
+  onReplaceInCart?: ItemDetailSheetProps["onReplaceInCart"];
 }) {
   const notesId = useId();
-  const [quantity, setQuantity] = useState(1);
-  const [notes, setNotes] = useState("");
-  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const safeInitialQty = Math.max(
+    1,
+    Math.min(MAX_CART_ITEM_QUANTITY, Math.floor(initialQuantity || 1)),
+  );
+  const [quantity, setQuantity] = useState(safeInitialQty);
+  const [notes, setNotes] = useState(initialNotes);
+  const [addonCounts, setAddonCounts] = useState<Record<string, number>>(() => {
+    if (!initialAddonCounts) return {};
+    const clean: Record<string, number> = {};
+    for (const [label, count] of Object.entries(initialAddonCounts)) {
+      const clamped = Math.min(safeInitialQty, Math.max(0, Math.floor(count)));
+      if (clamped > 0) clean[label] = clamped;
+    }
+    return clean;
+  });
 
   const availableAddons =
     item.addons && item.addons.length > 0
@@ -55,30 +90,119 @@ function ItemDetailForm({
           pricePaise: entry.pricePaise,
         }));
 
+  const updateItemQuantity = (nextQty: number) => {
+    const clamped = Math.max(1, Math.min(MAX_CART_ITEM_QUANTITY, nextQty));
+    setQuantity(clamped);
+    setAddonCounts((curr) => {
+      let changed = false;
+      const next: Record<string, number> = {};
+      for (const [label, count] of Object.entries(curr)) {
+        const capped = Math.min(clamped, Math.max(0, count));
+        if (capped !== count) changed = true;
+        if (capped > 0) next[label] = capped;
+      }
+      return changed ? next : curr;
+    });
+  };
+
   const toggleAddon = (addon: string) => {
-    setSelectedAddons((prev) =>
-      prev.includes(addon)
-        ? prev.filter((entry) => entry !== addon)
-        : [...prev, addon],
-    );
+    setAddonCounts((prev) => {
+      const current = prev[addon] ?? 0;
+      const next = { ...prev };
+      if (current > 0) {
+        delete next[addon];
+      } else {
+        next[addon] = 1;
+      }
+      return next;
+    });
+  };
+
+  const stepAddonCount = (addon: string, delta: number) => {
+    setAddonCounts((prev) => {
+      const current = prev[addon] ?? 0;
+      const nextCount = Math.max(0, Math.min(quantity, current + delta));
+      const next = { ...prev };
+      if (nextCount <= 0) {
+        delete next[addon];
+      } else {
+        next[addon] = nextCount;
+      }
+      return next;
+    });
   };
 
   const totalRate = item.cgstRate + item.sgstRate;
-  const addonsTotalPaise = selectedAddons.reduce((sum, label) => {
-    const match = availableAddons.find((entry) => entry.label === label);
-    return sum + (match?.pricePaise ?? 0);
+  const addonsTotalPaise = availableAddons.reduce((sum, entry) => {
+    const count = Math.min(quantity, Math.max(0, addonCounts[entry.label] ?? 0));
+    return sum + entry.pricePaise * count;
   }, 0);
-  const unitWithAddonsPaise = item.pricePaise + addonsTotalPaise;
+  const grandTotalPaise = item.pricePaise * quantity + addonsTotalPaise;
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!item.available) return;
-    onAddToCart(item, {
-      quantity,
-      notes: notes.trim() || undefined,
-      addons: selectedAddons.length > 0 ? selectedAddons : undefined,
-      addonPricePaise: addonsTotalPaise,
-    });
+    const cleanNote = notes.trim() || undefined;
+    const activeAddons = availableAddons
+      .map((entry) => ({
+        label: entry.label,
+        pricePaise: entry.pricePaise,
+        count: Math.min(quantity, Math.max(0, addonCounts[entry.label] ?? 0)),
+      }))
+      .filter((entry) => entry.count > 0);
+
+    const entries: Array<{
+      quantity: number;
+      notes?: string;
+      addons?: string[];
+      addonPricePaise?: number;
+    }> = [];
+
+    if (activeAddons.length === 0) {
+      entries.push({
+        quantity,
+        notes: cleanNote,
+        addons: undefined,
+        addonPricePaise: 0,
+      });
+    } else {
+      const grouped = new Map<
+        string,
+        { quantity: number; labels: string[]; addonPricePaise: number }
+      >();
+      for (let unit = 1; unit <= quantity; unit += 1) {
+        const unitEntries = activeAddons.filter((entry) => entry.count >= unit);
+        const labels = unitEntries.map((entry) => entry.label).sort();
+        const addonPricePaise = unitEntries.reduce(
+          (sum, entry) => sum + entry.pricePaise,
+          0,
+        );
+        const key = labels.join("|");
+        const existing = grouped.get(key);
+        if (existing) {
+          existing.quantity += 1;
+        } else {
+          grouped.set(key, { quantity: 1, labels, addonPricePaise });
+        }
+      }
+
+      for (const group of grouped.values()) {
+        entries.push({
+          quantity: group.quantity,
+          notes: cleanNote,
+          addons: group.labels.length > 0 ? group.labels : undefined,
+          addonPricePaise: group.addonPricePaise,
+        });
+      }
+    }
+
+    if (onReplaceInCart) {
+      onReplaceInCart(item, entries);
+    } else {
+      for (const entry of entries) {
+        onAddToCart(item, entry);
+      }
+    }
     onCloseClick();
   };
 
@@ -149,7 +273,7 @@ function ItemDetailForm({
           </h1>
 
           <p className="mt-2 font-[var(--urqr-font-mono)] text-[18px] font-bold text-[#92501F]">
-            {formatINR(unitWithAddonsPaise)}
+            {formatINR(item.pricePaise + (addonsTotalPaise > 0 ? Math.round(addonsTotalPaise / quantity) : 0))}
           </p>
         </div>
 
@@ -159,26 +283,27 @@ function ItemDetailForm({
           </p>
         ) : null}
       </div>
-      <div className="flex max-h-[48dvh] flex-col gap-3 overflow-y-auto px-6 py-2">
+      <div className="flex max-h-[48dvh] flex-col gap-3.5 overflow-y-auto px-6 py-2.5 pb-4">
         <fieldset className="flex flex-col gap-2 border-0 p-0">
           <legend className="mb-1 text-[12px] font-bold uppercase tracking-[0.02em] text-[#30251D]">
-            Preferences &amp; Add-ons
+            Preferences &amp; Add-ons {quantity > 1 ? `(max ${quantity} per option)` : ""}
           </legend>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2">
             {availableAddons.map((addon) => {
-              const checked = selectedAddons.includes(addon.label);
+              const count = Math.min(quantity, Math.max(0, addonCounts[addon.label] ?? 0));
+              const checked = count > 0;
 
               return (
-                <label
+                <div
                   key={addon.label}
-                  className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
+                  className={`flex min-h-[48px] items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
                     checked
                       ? "bg-[#F4DFC4] text-[#80451F] ring-1 ring-[#C58B55]"
                       : "bg-[#FBF4E9]/90 text-[#302820] hover:bg-[#F5E8D5]"
                   }`}
                 >
-                  <span className="flex min-w-0 items-center gap-2">
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                     <input
                       type="checkbox"
                       aria-label={addon.label}
@@ -186,12 +311,42 @@ function ItemDetailForm({
                       onChange={() => toggleAddon(addon.label)}
                       className="h-4 w-4 shrink-0 accent-[var(--urqr-primary)]"
                     />
-                    <span className="truncate">{addon.label}</span>
-                  </span>
-                  <span className="shrink-0 font-[var(--urqr-font-mono)] text-[11px] font-semibold text-[#92501F]">
-                    {addon.pricePaise > 0 ? `+${formatINR(addon.pricePaise)}` : "Free"}
-                  </span>
-                </label>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{addon.label}</span>
+                      <span className="block font-[var(--urqr-font-mono)] text-[11px] font-semibold text-[#92501F]">
+                        {addon.pricePaise > 0 ? `+${formatINR(addon.pricePaise)}` : "Free"}
+                      </span>
+                    </span>
+                  </label>
+
+                  <div
+                    role="group"
+                    aria-label={`${addon.label} quantity`}
+                    className="inline-flex h-10 shrink-0 items-center overflow-hidden rounded-xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Decrease ${addon.label}`}
+                      disabled={count <= 0}
+                      onClick={() => stepAddonCount(addon.label, -1)}
+                      className="inline-flex h-full w-10 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
+                    >
+                      <Minus className="h-[18px] w-[18px]" strokeWidth={2.6} aria-hidden="true" />
+                    </button>
+                    <span className="min-w-[32px] px-1.5 text-center font-[var(--urqr-font-mono)] text-sm font-extrabold tabular-nums text-[#261D16]">
+                      {count}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Increase ${addon.label}`}
+                      disabled={count >= quantity}
+                      onClick={() => stepAddonCount(addon.label, 1)}
+                      className="inline-flex h-full w-10 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
+                    >
+                      <Plus className="h-[18px] w-[18px]" strokeWidth={2.6} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -217,24 +372,24 @@ function ItemDetailForm({
         </div>
       </div>
 
-      <div className="sticky bottom-0 flex items-center gap-3 border-t border-[#E7D6C1] bg-gradient-to-r from-[#FFF8EC] to-[#F5E7D5] px-6 py-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-5px_18px_rgba(92,57,25,0.06)]">
+      <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-[#E7D6C1] bg-gradient-to-r from-[#FFF8EC] to-[#F5E7D5] px-5 sm:px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-[0_-5px_18px_rgba(92,57,25,0.06)]">
         <div
           role="group"
           aria-label="Select item quantity"
-          className="flex h-[50px] w-[150px] shrink-0 items-center justify-between gap-1 rounded-2xl border border-[#E4D2BC] bg-[#FFF4E2] px-2 py-1"
+          className="inline-flex h-[46px] shrink-0 items-center overflow-hidden rounded-2xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
         >
           <button
             type="button"
             aria-label="Decrease sheet quantity"
             disabled={quantity <= 1}
-            onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-            className="urqr-focus inline-flex h-10 w-9 items-center justify-center rounded-xl text-[#68482E] disabled:opacity-40"
+            onClick={() => updateItemQuantity(quantity - 1)}
+            className="urqr-focus inline-flex h-full w-11 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
           >
-            <Minus className="h-4 w-4" aria-hidden="true" />
+            <Minus className="h-[19px] w-[19px]" strokeWidth={2.6} aria-hidden="true" />
           </button>
           <span
             data-testid="sheet-quantity-value"
-            className="min-w-[1.5rem] text-center font-[var(--urqr-font-mono)] text-sm font-bold tabular-nums text-[#493628]"
+            className="min-w-[36px] px-2 text-center font-[var(--urqr-font-mono)] text-[15px] font-extrabold tabular-nums text-[#261D16]"
           >
             {quantity}
           </span>
@@ -242,21 +397,19 @@ function ItemDetailForm({
             type="button"
             aria-label="Increase sheet quantity"
             disabled={quantity >= MAX_CART_ITEM_QUANTITY}
-            onClick={() =>
-              setQuantity((q) => Math.min(MAX_CART_ITEM_QUANTITY, q + 1))
-            }
-            className="urqr-focus inline-flex h-10 w-9 items-center justify-center rounded-xl text-[#68482E] disabled:opacity-40"
+            onClick={() => updateItemQuantity(quantity + 1)}
+            className="urqr-focus inline-flex h-full w-11 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
+            <Plus className="h-[19px] w-[19px]" strokeWidth={2.6} aria-hidden="true" />
           </button>
         </div>
 
         <button
           type="submit"
           disabled={!item.available}
-          className="urqr-focus h-[50px] min-h-[50px] flex-1 rounded-2xl bg-gradient-to-r from-[#A45E2B] to-[#87451F] px-4 py-2.5 text-sm font-bold text-white shadow-[0_5px_12px_rgba(132,69,31,0.22)] transition hover:brightness-105 disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)]"
+          className="urqr-focus h-[46px] min-h-[46px] flex-1 rounded-2xl bg-gradient-to-r from-[#A45E2B] to-[#87451F] px-4 py-2.5 text-sm font-bold text-white shadow-[0_5px_12px_rgba(132,69,31,0.22)] transition hover:brightness-105 disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)] cursor-pointer"
         >
-          {item.available ? <>Add<span className="inline-block w-1.5" />{formatINR(unitWithAddonsPaise * quantity)}</> : "Sold Out"}
+          {item.available ? <>{submitLabel}<span className="inline-block w-1.5" />{formatINR(grandTotalPaise)}</> : "Sold Out"}
         </button>
       </div>
     </form>
@@ -265,8 +418,13 @@ function ItemDetailForm({
 
 export function ItemDetailSheet({
   item,
+  initialQuantity = 1,
+  initialAddonCounts,
+  initialNotes = "",
+  submitLabel = "Add",
   onClose,
   onAddToCart,
+  onReplaceInCart,
 }: ItemDetailSheetProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -348,11 +506,16 @@ export function ItemDetailSheet({
     >
       {item ? (
         <ItemDetailForm
-          key={item.id}
+          key={`${item.id}:${initialQuantity}:${JSON.stringify(initialAddonCounts ?? {})}:${initialNotes}:${submitLabel}`}
           item={item}
+          initialQuantity={initialQuantity}
+          initialAddonCounts={initialAddonCounts}
+          initialNotes={initialNotes}
+          submitLabel={submitLabel}
           titleId={titleId}
           onCloseClick={handleCloseClick}
           onAddToCart={onAddToCart}
+          onReplaceInCart={onReplaceInCart}
         />
       ) : null}
     </dialog>

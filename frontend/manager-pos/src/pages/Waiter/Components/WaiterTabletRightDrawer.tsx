@@ -1,4 +1,5 @@
-import { BellRing, Check, ChefHat, Eye } from "lucide-react";
+import { useEffect } from "react";
+import { Banknote, BellRing, Check, ChefHat, Eye } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import { evaluateKitchenTimer } from "../../Kitchen/Hooks/kitchenTimer";
@@ -33,6 +34,7 @@ export interface WaiterTabletRightDrawerProps {
   onClose: () => void;
   onServeReadyItem: (ticketId: string, itemId: string) => void;
   onSelectChair: (code: string) => void;
+  onSettleBillCall?: (call: CustomerCallItem) => void;
   onRetryCalls: () => void;
   onAttendCall: (callId: string) => void;
 }
@@ -53,9 +55,21 @@ export function WaiterTabletRightDrawer({
   onClose,
   onServeReadyItem,
   onSelectChair,
+  onSettleBillCall,
   onRetryCalls,
   onAttendCall,
 }: WaiterTabletRightDrawerProps) {
+  useEffect(() => {
+    if (activeDrawer === null) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeDrawer, onClose]);
+
   if (activeDrawer === null) {
     return null;
   }
@@ -213,7 +227,7 @@ export function WaiterTabletRightDrawer({
                           return (
                             <li
                               key={item.id ?? `${ticket.id}-${idx}`}
-                              className="flex items-center justify-between gap-3 rounded-xl bg-[#FAF3E6] p-3 text-sm font-extrabold text-[#2B1F17] dark:bg-[#2E241C] dark:text-[#F5EEE0]"
+                              className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl bg-[#FAF3E6] p-3 text-sm font-extrabold text-[#2B1F17] dark:bg-[#2E241C] dark:text-[#F5EEE0]"
                             >
                               <div className="min-w-0 flex-1">
                                 {item.quantity}× {item.name}
@@ -223,7 +237,7 @@ export function WaiterTabletRightDrawer({
                                   </p>
                                 )}
                               </div>
-                              {item.id ? (
+                              {item.id && (
                                 <button
                                   type="button"
                                   data-testid={`waiter-ready-serve-item-${item.id}`}
@@ -233,14 +247,10 @@ export function WaiterTabletRightDrawer({
                                   onClick={() =>
                                     onServeReadyItem(ticket.id, item.id!)
                                   }
-                                  className="shrink-0 rounded-lg bg-[#2A7B46] px-3 py-2 text-xs font-extrabold text-[#FFFDF9] transition hover:bg-[#23663A] disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="shrink-0 min-h-[36px] rounded-xl bg-[#2A7B46] px-3.5 py-1.5 text-xs font-extrabold text-[#FFFDF9] whitespace-nowrap cursor-pointer transition hover:bg-[#23663A] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   {servingThis ? "Serving..." : "Serve"}
                                 </button>
-                              ) : (
-                                <span className="shrink-0 text-[10px] font-semibold text-[#78695B]">
-                                  No item reference
-                                </span>
                               )}
                             </li>
                           );
@@ -311,56 +321,147 @@ export function WaiterTabletRightDrawer({
                 const displayChairCode = formatWaiterFloorChairLabel(
                   call.chairCode ?? call.tableCode,
                 );
+                const isBillSettlement = call.requestType === "BILL_SETTLEMENT";
 
                 return (
                   <article
                     key={call.id}
                     data-testid={`waiter-call-card-${call.tableCode}`}
-                    className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-4 border-2 border-[#C53939]/60 flex flex-col justify-between gap-3.5 shadow-xs"
+                    className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-4 border-2 flex flex-col justify-between gap-3.5 shadow-xs ${
+                      isBillSettlement
+                        ? "border-[#D97706]/80 bg-[#FEF6E7]/35"
+                        : "border-[#C53939]/60"
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2.5 py-0.5 rounded-lg bg-[#C53939] text-[#FFFDF9] text-xs font-extrabold">
+                    <div className="space-y-3 min-w-0">
+                      <div className="flex items-center justify-between gap-2.5 flex-wrap">
+                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                          <span
+                            className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[#FFFDF9] text-xs font-extrabold tracking-wide shrink-0 ${
+                              isBillSettlement ? "bg-[#D97706]" : "bg-[#C53939]"
+                            }`}
+                          >
                             {displayChairCode}
                           </span>
-                          <span className="text-[11px] font-mono text-[#78695B]">
-                            • {call.timestamp}
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-mono font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate max-w-[165px]">
+                            {matchedTable?.orderNumber
+                              ? `#${matchedTable.orderNumber}`
+                              : `ID-${call.id.slice(0, 8)}`}
                           </span>
                         </div>
-                        <p className="mt-2 text-sm font-bold text-[#C53939]">
-                          {call.message}
-                        </p>
-                        {matchedTable?.orderNumber && (
-                          <p className="mt-1 text-xs font-mono text-[#78695B] dark:text-[#BFAEA0]">
-                            #{matchedTable.orderNumber} (
-                            {formatInr(matchedTable.grandTotal)})
-                          </p>
-                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide border shrink-0 whitespace-nowrap ${
+                            isBillSettlement
+                              ? "bg-[#FEF6E7] text-[#B45309] border-[#F3D9A4]"
+                              : "bg-[#FDF1F0] text-[#C53939] border-[#F2C9C6]"
+                          }`}
+                        >
+                          {isBillSettlement && (
+                            <Banknote size={12} className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{isBillSettlement ? "SETTLE BILL" : "CALLING"}</span>
+                        </span>
                       </div>
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#FDF1F0] text-[#C53939] border border-[#F2C9C6] shrink-0">
-                        CALLING
-                      </span>
+
+                      <div
+                        className={`flex items-start gap-2.5 rounded-xl border p-3 ${
+                          isBillSettlement
+                            ? "border-[#F3D9A4] bg-[#FEF6E7]/75 dark:bg-[#3A2B18]/45 dark:border-[#8A5634]/60"
+                            : "border-[#F2C9C6] bg-[#FDF1F0]/75 dark:bg-[#3A1E1E]/40 dark:border-[#8E3535]/50"
+                        }`}
+                      >
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                            isBillSettlement
+                              ? "bg-[#D97706] text-[#FFFDF9]"
+                              : "bg-[#C53939] text-[#FFFDF9]"
+                          }`}
+                        >
+                          {isBillSettlement ? (
+                            <Banknote size={16} className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <BellRing size={16} className="w-4 h-4" aria-hidden="true" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p
+                              className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                                isBillSettlement ? "text-[#92400E] dark:text-[#F3D9A4]" : "text-[#9B1C1C]"
+                              }`}
+                            >
+                              {isBillSettlement
+                                ? "Cash Settlement Requested"
+                                : "Customer Assistance"}
+                            </p>
+                            <span className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] shrink-0 whitespace-nowrap">
+                              {call.timestamp}
+                            </span>
+                          </div>
+                          <p className="text-xs sm:text-[13px] font-semibold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug break-words">
+                            {call.message}
+                          </p>
+                          {matchedTable?.orderNumber && (
+                            <div
+                              className={`pt-1.5 mt-1 flex items-center justify-between gap-2 border-t text-xs ${
+                                isBillSettlement
+                                  ? "border-[#F3D9A4]/80 dark:border-[#8A5634]/40"
+                                  : "border-[#F2C9C6]/80 dark:border-[#8E3535]/40"
+                              }`}
+                            >
+                              <span className="font-semibold text-[#78695B] dark:text-[#BFAEA0]">
+                                Bill Amount
+                              </span>
+                              <span className="font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+                                {formatInr(matchedTable.grandTotal)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onSelectChair(call.tableCode);
-                        }}
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Eye size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
-                        <span>Open Chair</span>
-                      </button>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {isBillSettlement ? (
+                        <button
+                          type="button"
+                          data-testid={`waiter-settle-bill-call-${call.id}`}
+                          onClick={() => {
+                            onClose();
+                            if (onSettleBillCall) {
+                              onSettleBillCall(call);
+                            } else {
+                              onSelectChair(call.tableCode);
+                            }
+                          }}
+                          className="flex-1 min-w-[130px] py-2.5 px-3 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9] font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                        >
+                          <Banknote size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
+                          <span>Settle Bill</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onSelectChair(call.tableCode);
+                          }}
+                          className="flex-1 min-w-[120px] py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Eye size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
+                          <span>Open Chair</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
                         disabled={isAttendingCall}
                         onClick={() => onAttendCall(call.id)}
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9] font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60"
+                        className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
+                          isBillSettlement
+                            ? "bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8]"
+                            : "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]"
+                        }`}
                       >
                         <Check size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
                         <span>Attend Call</span>

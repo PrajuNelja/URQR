@@ -16,6 +16,7 @@ import {
   fetchWaiterOrderDetail,
 } from "../Services/WaiterTabletApi";
 import type {
+  CustomerCallItem,
   LiveTableStatusDto,
   WaiterKitchenTicket,
 } from "../Types/waiterTablet.types";
@@ -32,6 +33,7 @@ import {
 export interface UseWaiterTabletOrderSheetParams {
   table: LiveTableStatusDto | null;
   liveTables: LiveTableStatusDto[];
+  activeCall?: CustomerCallItem | null;
   onClose: () => void;
   onVacateTable?: (tableCode: string) => void;
   onOrderSuccess?: (message: string) => void;
@@ -40,6 +42,7 @@ export interface UseWaiterTabletOrderSheetParams {
 export function useWaiterTabletOrderSheet({
   table,
   liveTables,
+  activeCall = null,
   onClose,
   onVacateTable,
   onOrderSuccess,
@@ -323,6 +326,8 @@ export function useWaiterTabletOrderSheet({
   const payment = useWaiterTabletOrderPayment({
     table,
     currentSessionKey,
+    activeCallId: activeCall?.id ?? null,
+    activeCallRequestType: activeCall?.requestType ?? null,
     outstandingOrders,
     servedOutstandingOrders,
     allTableOrdersServed,

@@ -18,7 +18,11 @@ import {
   mapCustomerApiError,
 } from "../lib/customerApi";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 const QUICK_ACTIONS = [
   { id: "water", label: "Drinking Water", Icon: Droplets },
@@ -37,11 +41,21 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
   const hotelName = useSessionStore((state) => state.hotelName);
   const tableLabel = useSessionStore((state) => state.tableLabel);
   const qrToken = useSessionStore((state) => state.qrToken);
+  const markCashSubmitted = useSessionStore((state) => state.markCashSubmitted);
   const [selectedActions, setSelectedActions] = useState<string[]>([]);
   const [customMessage, setCustomMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const { activeOrders } = useActiveTableOrders(hotelCode, tableCode);
+  const isChairSession =
+    hotelCode === CHAIR_ROUTE_SENTINEL ||
+    activeOrders.some((entry) => Boolean(entry.order.chairCode));
+  const seatLabel = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: activeOrders.find((entry) => entry.order.chairCode)?.order.chairCode,
+    tableLabel,
+  });
   const canRequestBill =
     activeOrders.length > 0 &&
     activeOrders.every((entry) => entry.order.kitchenStatus === "SERVED");
@@ -67,12 +81,20 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
       const message = summary && custom
         ? `${summary} · ${custom.slice(0, Math.max(0, 500 - summary.length - 3))}`
         : summary || custom || "Please call the waiter to this chair.";
-      return createCustomerServiceRequest(hotelCode, tableCode, {
-        requestType: wantsBill ? "BILL_SETTLEMENT" : "WAITER_CALL",
-        message: message.slice(0, 500),
-      });
+      return createCustomerServiceRequest(
+        hotelCode,
+        tableCode,
+        {
+          requestType: wantsBill ? "BILL_SETTLEMENT" : "WAITER_CALL",
+          message: message.slice(0, 500),
+        },
+        { qrToken: qrToken ?? undefined },
+      );
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
+      if (response.requestType === "BILL_SETTLEMENT") {
+        markCashSubmitted(activeOrders.map((entry) => entry.order.orderId));
+      }
       setSubmitted(true);
       setSelectedActions([]);
       setCustomMessage("");
@@ -133,7 +155,7 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
       <MobileShell
         title="Call Waiter"
         hotelName={hotelName ?? undefined}
-        tableLabel={tableLabel ?? tableCode}
+        tableLabel={seatLabel}
         onBack={goBack}
         backLabel="Back to menu"
         headerRight={themeToggle}
@@ -162,7 +184,9 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
                     <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--urqr-accent-soft)] text-[var(--urqr-primary)]">
                       <Icon className="h-6 w-6" aria-hidden="true" />
                     </span>
-                    <span className="text-sm font-semibold">{label}</span>
+                    <span className="text-sm font-semibold">
+                      {id === "cleaning" && isChairSession ? "Chair Cleaning" : label}
+                    </span>
                   </button>
                 );
               })}
@@ -187,7 +211,9 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
                   <span className="block text-[11px] text-[var(--urqr-text-muted)]">
                     {canRequestBill
                       ? "Ask the waiter to prepare your bill"
-                      : "Available after all table orders are served"}
+                      : isChairSession
+                        ? "Available after all chair orders are served"
+                        : "Available after all table orders are served"}
                   </span>
                 </span>
               </button>
@@ -242,7 +268,9 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
                 ? "Sending request…"
                 : submitted
                   ? "Send another request"
-                  : "Call waiter to table"}
+                  : isChairSession
+                    ? "Call waiter to chair"
+                    : "Call waiter to table"}
             </button>
           </section>
 

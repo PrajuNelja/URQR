@@ -70,10 +70,12 @@ export function WaiterMobileOrderWorkspace({
   const state = useWaiterTabletOrderSheet({
     table: resolvedChair,
     liveTables,
+    activeCall,
     onClose: onBackToFloor,
     onVacateTable: onVacateChair,
     onOrderSuccess,
   });
+  const isCustomerCashCall = activeCall?.requestType === "BILL_SETTLEMENT";
 
   const isBusy =
     state.serveItemMutation.isPending ||
@@ -141,6 +143,7 @@ export function WaiterMobileOrderWorkspace({
         paymentSubtotal={state.paymentSubtotal}
         paymentTaxTotal={state.paymentTaxTotal}
         hasOutstandingOrders={state.outstandingOrders.length > 0}
+        isCustomerCashRequested={isCustomerCashCall}
         paymentMode={state.paymentMode}
         onPaymentModeChange={(mode) => {
           state.setPaymentMode(mode);
@@ -217,7 +220,7 @@ export function WaiterMobileOrderWorkspace({
         state.serveAllMutation.mutate({ orderNumber, items })
       }
       onOpenPayment={() => {
-        state.openCompleteTablePayment();
+        state.openCompleteTablePayment(isCustomerCashCall ? "CASH" : undefined);
         onOpenPaymentScreen();
       }}
     />

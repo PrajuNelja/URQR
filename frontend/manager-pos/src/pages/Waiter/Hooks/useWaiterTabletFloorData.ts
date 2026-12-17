@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuthStore } from "../../../lib/authStore";
@@ -54,7 +54,9 @@ export function useWaiterTabletFloorData({
   const isWaiterRole =
     normalizedRole === "WAITER" || normalizedRole === "ROLE_WAITER";
 
-  const invalidateWaiterQueries = useCallback(() => {
+  const invalidateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flushWaiterInvalidation = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
@@ -63,14 +65,29 @@ export function useWaiterTabletFloorData({
     void queryClient.invalidateQueries({ queryKey: WAITER_CUSTOMER_CALLS_KEY });
   }, [queryClient]);
 
+  const invalidateWaiterQueries = useCallback(() => {
+    if (invalidateTimerRef.current !== null) return;
+    invalidateTimerRef.current = setTimeout(() => {
+      invalidateTimerRef.current = null;
+      flushWaiterInvalidation();
+    }, 50);
+  }, [flushWaiterInvalidation]);
+
+  useEffect(() => {
+    return () => {
+      if (invalidateTimerRef.current !== null) {
+        clearTimeout(invalidateTimerRef.current);
+        invalidateTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const realtimeEnabled = Boolean(enableRealtime && accessToken && tenantId);
   const isRealtimeConnected = centrifugoStatus === "connected";
 
   useCentrifugo({
     enabled: realtimeEnabled,
     onOrder: invalidateWaiterQueries,
-    onOrderPaid: invalidateWaiterQueries,
-    onOrderStatusChanged: invalidateWaiterQueries,
   });
 
   useKitchenRealtime({
@@ -107,21 +124,46 @@ export function useWaiterTabletFloorData({
     refetchInterval: 5_000,
   });
 
-  const customerCalls = useMemo<CustomerCallItem[]>(
-    () =>
-      (customerCallsQuery.data ?? []).map((call) => ({
+  const { customerCalls, callIdsByPrimaryId } = useMemo(() => {
+    const dedupedByKey = new Map<string, CustomerCallItem>();
+    const idsByPrimary = new Map<string, string[]>();
+
+    for (const call of customerCallsQuery.data ?? []) {
+      const scope = (call.chairCode ?? call.tableCode ?? call.tableLabel)
+        .trim()
+        .toUpperCase();
+      const key = `${scope}:${call.requestType}`;
+      const existing = dedupedByKey.get(key);
+      if (existing) {
+        const list = idsByPrimary.get(existing.id) ?? [existing.id];
+        if (!list.includes(call.id)) list.push(call.id);
+        idsByPrimary.set(existing.id, list);
+        if (call.message.trim()) {
+          existing.message = call.message;
+        }
+        continue;
+      }
+      const item: CustomerCallItem = {
         id: call.id,
         tableCode: call.tableCode,
         chairCode: call.chairCode ?? null,
         tableLabel: call.tableLabel,
+        requestType: call.requestType,
         message: call.message,
         timestamp: new Date(call.createdAt).toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
         }),
-      })),
-    [customerCallsQuery.data],
-  );
+      };
+      dedupedByKey.set(key, item);
+      idsByPrimary.set(call.id, [call.id]);
+    }
+
+    return {
+      customerCalls: Array.from(dedupedByKey.values()),
+      callIdsByPrimaryId: idsByPrimary,
+    };
+  }, [customerCallsQuery.data]);
 
   const liveTables = useMemo(
     () => liveTablesQuery.data ?? [],
@@ -129,35 +171,13 @@ export function useWaiterTabletFloorData({
   );
 
   const readyTickets = useMemo(() => {
-    const byOrderId = new Map<string, WaiterKitchenTicket>();
+    const byTicketId = new Map<string, WaiterKitchenTicket>();
     for (const ticket of readyTicketsQuery.data ?? []) {
-      if (getReadyKitchenItems(ticket).length > 0) {
-        byOrderId.set(ticket.id, ticket);
-      }
-    }
-    for (const table of liveTables) {
-      if (
-        (table.floorState === "READY" || table.kitchenStatus === "READY") &&
-        table.orderId &&
-        !byOrderId.has(table.orderId)
-      ) {
-        byOrderId.set(table.orderId, {
-          id: table.orderId,
-          orderNumber: table.orderNumber ?? table.orderId,
-          kitchenStatus: "READY",
-          createdAt: table.createdAt ?? table.updatedAt ?? new Date().toISOString(),
-          kitchenUpdatedAt: table.updatedAt ?? undefined,
-          orderSource: table.orderSource,
-          tableCode: table.tableCode,
-          chairCode: table.chairCode ?? table.tableCode,
-          tableLabel: table.tableLabel,
-          items: table.items.map((line) => ({
-            ...(line.id ? { id: line.id } : {}),
-            menuItemId: line.menuItemId ?? undefined,
-            name: line.name,
-            quantity: line.quantity,
-            kitchenStatus: "READY" as const,
-          })),
+      const readyItems = getReadyKitchenItems(ticket);
+      if (readyItems.length > 0 && !byTicketId.has(ticket.id)) {
+        byTicketId.set(ticket.id, {
+          ...ticket,
+          items: readyItems,
         });
       }
     }
@@ -172,10 +192,10 @@ export function useWaiterTabletFloorData({
           ? ticketTime
           : 0;
     };
-    return Array.from(byOrderId.values())
-      .filter((ticket) => getReadyKitchenItems(ticket).length > 0)
-      .sort((left, right) => readyAt(right) - readyAt(left));
-  }, [liveTables, readyTicketsQuery.data]);
+    return Array.from(byTicketId.values()).sort(
+      (left, right) => readyAt(right) - readyAt(left),
+    );
+  }, [readyTicketsQuery.data]);
 
   const readyItemCount = useMemo(
     () =>
@@ -189,7 +209,10 @@ export function useWaiterTabletFloorData({
   const callsByTableCode = useMemo(() => {
     const map = new Map<string, CustomerCallItem>();
     for (const call of customerCalls) {
-      if (!map.has(call.tableCode)) map.set(call.tableCode, call);
+      const existing = map.get(call.tableCode);
+      if (!existing || (existing.requestType !== "BILL_SETTLEMENT" && call.requestType === "BILL_SETTLEMENT")) {
+        map.set(call.tableCode, call);
+      }
     }
     return map;
   }, [customerCalls]);
@@ -230,7 +253,18 @@ export function useWaiterTabletFloorData({
   }, [liveTables, callsByTableCode, filterTab, searchQuery]);
 
   const attendCustomerCallMutation = useMutation({
-    mutationFn: (callId: string) => attendCustomerCall(callId),
+    mutationFn: async (callId: string) => {
+      const ids = callIdsByPrimaryId.get(callId) ?? [callId];
+      let latest = await attendCustomerCall(ids[0]);
+      for (const extraId of ids.slice(1)) {
+        try {
+          latest = await attendCustomerCall(extraId);
+        } catch {
+          // Non-blocking if a duplicate call was already attended concurrently
+        }
+      }
+      return latest;
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: WAITER_CUSTOMER_CALLS_KEY });
       onToast({ kind: "success", text: "Customer assistance call attended." });

@@ -611,4 +611,236 @@ describe("WaiterMobileFloorPage", () => {
     expect(callOrderSpan.className).toContain("whitespace-nowrap");
     expect(callOrderSpan.className).toContain("truncate");
   });
+
+  it("handles BILL_SETTLEMENT Settle Bill CTA on mobile, View Cart bar, filter click-outside, and menu add-ons", async () => {
+    const chairs = [
+      ...makeLiveChairs(),
+      {
+        chairId: "ch-3",
+        chairCode: "GRAA3",
+        active: true,
+        floorState: "BILL_DUE",
+        activeOrderId: "ord-3",
+        orderNumber: "ORD-2003",
+        orderSource: "QR_CUSTOMER",
+        kitchenStatus: "SERVED",
+        paymentStatus: "UNPAID",
+        itemCount: 1,
+        grandTotal: 336,
+        balanceDue: 336,
+        updatedAt: TIMESTAMP,
+      },
+    ];
+    const orderDetail: OrderView = {
+      id: "ord-3",
+      orderNumber: "ORD-2003",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "QR_CUSTOMER",
+      chairCode: "GRAA3",
+      tableCode: "CHAIR",
+      kitchenStatus: "SERVED",
+      subtotal: 320,
+      discountTotal: 0,
+      taxTotal: 16,
+      grandTotal: 336,
+      balanceDue: 336,
+      createdBy: "u-waiter",
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      items: [
+        {
+          id: "line-3",
+          menuItemId: "MENU-2",
+          name: "Butter Chicken",
+          price: 320,
+          quantity: 1,
+          discount: 0,
+          cgst: 8,
+          sgst: 8,
+          vat: 0,
+          lineTotal: 336,
+        },
+      ],
+    };
+
+    const menuWithAddons: waiterMobileApi.WaiterMenuItem[] = [
+      {
+        ...SAMPLE_MENU_ITEMS[0],
+        addons: [
+          {
+            id: "addon-extra-butter",
+            name: "Extra Butter",
+            priceDelta: 30,
+            available: true,
+            sortOrder: 1,
+          },
+        ],
+      },
+      ...SAMPLE_MENU_ITEMS.slice(1),
+    ];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: chairs };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") {
+        return {
+          data: [
+            {
+              id: "call-bill-mob-1",
+              tableCode: null,
+              tableLabel: "GRAA3",
+              chairCode: "GRAA3",
+              requestType: "BILL_SETTLEMENT",
+              message: "Customer wants to pay bill by Cash",
+              status: "OPEN",
+              createdAt: TIMESTAMP,
+            },
+          ],
+        };
+      }
+      if (url === "/menu/items/all") return { data: menuWithAddons };
+      if (url === "/orders/ord-3") return { data: orderDetail };
+      if (url === "/orders") {
+        return {
+          data: {
+            content: [orderDetail],
+            totalPages: 1,
+            totalElements: 1,
+            number: 0,
+            size: 100,
+          },
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
+      if (url === "/orders/ord-3/payments") {
+        return {
+          status: 201,
+          data: {
+            id: "pay-3",
+            orderId: "ord-3",
+            method: "CASH",
+            amount: 336,
+            createdAt: TIMESTAMP,
+            paymentStatus: "PAID",
+            openCashDrawer: true,
+          },
+        };
+      }
+      if (url === "/orders") {
+        return { status: 201, data: { ...orderDetail, id: "ord-new-mob" } };
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+    const patchSpy = vi.spyOn(apiClient, "patch").mockImplementation(async (url) => {
+      if (url === "/waiter/customer-calls/call-bill-mob-1/attend") {
+        return {
+          status: 200,
+          data: {
+            id: "call-bill-mob-1",
+            tableCode: null,
+            tableLabel: "GRAA3",
+            chairCode: "GRAA3",
+            requestType: "BILL_SETTLEMENT",
+            message: "Customer wants to pay bill by Cash",
+            status: "ATTENDED",
+            createdAt: TIMESTAMP,
+          },
+        };
+      }
+      throw new Error(`Unexpected PATCH ${url}`);
+    });
+
+    render(<WaiterMobileFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await screen.findByTestId("waiter-mobile-chair-card-GRAA1");
+
+    // Ready view ignores synthetic live chairs when /kitchen/orders returns no READY tickets
+    fireEvent.click(screen.getByTestId("waiter-mobile-tab-ready"));
+    expect((await screen.findByTestId("waiter-mobile-ready-empty")).textContent).toContain(
+      "No dishes ready",
+    );
+
+    // Calls view renders SETTLE BILL + Settle Bill CTA & navigates directly to C03 order
+    fireEvent.click(screen.getByTestId("waiter-mobile-tab-calls"));
+    const callCard = await screen.findByTestId("waiter-mobile-call-card-GRAA3");
+    expect(callCard.textContent).toContain("SETTLE BILL");
+    expect(callCard.textContent).toContain("#ORD-2003");
+    fireEvent.click(within(callCard).getByTestId("waiter-mobile-settle-bill-call-call-bill-mob-1"));
+
+    const payBtn = await screen.findByTestId("waiter-mobile-payment-btn");
+    await waitFor(() => {
+      expect(payBtn.textContent).toContain("Settle Cash Bill");
+      expect(payBtn.className).toContain("#D97706");
+    });
+
+    fireEvent.click(payBtn);
+    const confirmCashBtn = await screen.findByTestId("waiter-mobile-confirm-payment-btn");
+    expect(confirmCashBtn.textContent).toContain("Confirm Cash Received");
+    expect(confirmCashBtn.className).toContain("#D97706");
+
+    fireEvent.click(confirmCashBtn);
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/orders/ord-3/payments",
+        { method: "CASH", amount: 336, referenceNo: undefined },
+        { headers: { "Idempotency-Key": expect.any(String) } },
+      );
+      expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-bill-mob-1/attend");
+    });
+
+    // Open Free chair C01 menu: test dietary dropdown click-outside, View Cart bar, and add-ons
+    fireEvent.click(await screen.findByTestId("waiter-mobile-chair-card-GRAA1"));
+    await screen.findByTestId("waiter-mobile-menu-item-MENU-1");
+
+    fireEvent.click(screen.getByTestId("waiter-mobile-diet-filter-btn"));
+    expect(screen.getByRole("group", { name: "Dietary filter" })).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("group", { name: "Dietary filter" })).toBeNull();
+
+    // Selecting MENU-1 opens add-on modal, shows no extra Add-ons button, and preserves selection when + stepper is tapped
+    expect(screen.queryByTestId("waiter-mobile-addon-btn-MENU-1")).toBeNull();
+    fireEvent.click(screen.getByTestId("waiter-mobile-menu-item-MENU-1"));
+    const addonOption = await screen.findByTestId("addon-option-addon-extra-butter");
+    fireEvent.click(addonOption);
+    fireEvent.click(screen.getByTestId("addon-confirm-btn"));
+
+    expect(screen.queryByTestId("waiter-mobile-addon-btn-MENU-1")).toBeNull();
+    fireEvent.click(await screen.findByTestId("waiter-mobile-qty-inc-MENU-1"));
+    expect((await screen.findByTestId("addon-item-qty-val")).textContent).toBe("1");
+    expect(screen.getByTestId("addon-qty-val-addon-extra-butter").textContent).toBe("1");
+    fireEvent.click(screen.getByTestId("addon-cancel-btn"));
+
+    // Sticky bottom View Cart bar opens KOT basket and sends addonIds
+    expect(screen.getByLabelText("Search menu dishes").getAttribute("type")).toBe("text");
+    const viewCartBtn = await screen.findByTestId("waiter-mobile-view-cart-btn");
+    expect(viewCartBtn.textContent).toContain("View Cart");
+    expect(viewCartBtn.querySelector("svg")?.getAttribute("class")).toContain("h-[22px]");
+    fireEvent.click(viewCartBtn);
+
+    fireEvent.click(await screen.findByTestId("waiter-mobile-submit-order-btn"));
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/orders",
+        {
+          orderType: "DINE_IN",
+          chairCode: "GRAA1",
+          items: [
+            {
+              menuItemId: "MENU-1",
+              quantity: 1,
+              addonIds: ["addon-extra-butter"],
+            },
+          ],
+          payments: [],
+        },
+        { headers: { "Idempotency-Key": expect.any(String) } },
+      );
+    });
+  });
 });

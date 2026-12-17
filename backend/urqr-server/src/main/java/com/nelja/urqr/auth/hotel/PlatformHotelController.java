@@ -10,6 +10,7 @@ import com.nelja.urqr.auth.hotel.dto.CreateHotelResponse;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.HotelStatusRequest;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSummary;
+import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.RenewalConfirmation;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.RedisAuthStateService;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -199,9 +201,46 @@ public class PlatformHotelController {
         hotels.save(hotel);
         authState.invalidateHotelAuthorization(hotelId);
         if (!request.active()) authState.revokeHotelTokens(hotelId);
+        if (request.active()) {
+            int clearedNotices = clearSubscriptionNotices(hotelId);
+            if (clearedNotices > 0) {
+                audit.recordSystem(hotelId, "PLATFORM_HOTEL_SUBSCRIPTION_NOTICES_CLEARED", "Hotel", hotelId,
+                        "reason=REACTIVATED;count=" + clearedNotices);
+            }
+        }
         audit.recordSystem(hotelId, "HOTEL_STATUS_CHANGED", "Hotel", hotelId,
                 previousStatus + " -> " + hotel.getStatus());
         return HotelResponse.from(hotel);
+    }
+
+    @PostMapping("/{hotelId}/renewal-confirmation")
+    @Transactional
+    @Operation(summary = "Confirm an off-platform hotel renewal, restore access, and clear subscription notices")
+    public RenewalConfirmation confirmRenewal(@PathVariable String hotelId) {
+        rlsContext.allowPlatformAdministration();
+        Hotel hotel = hotels.findById(hotelId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found"));
+        String previousStatus = hotel.getStatus();
+        hotel.setStatus("ACTIVE");
+        hotels.save(hotel);
+
+        int clearedNotices = clearSubscriptionNotices(hotelId);
+        authState.invalidateHotelAuthorization(hotelId);
+        audit.recordSystem(hotelId, "PLATFORM_HOTEL_RENEWAL_CONFIRMED", "Hotel", hotelId,
+                previousStatus + " -> ACTIVE;clearedSubscriptionNotices=" + clearedNotices);
+        return new RenewalConfirmation(hotelId, hotel.getStatus(), clearedNotices, Instant.now());
+    }
+
+    private int clearSubscriptionNotices(String hotelId) {
+        return jdbc.update("""
+                UPDATE platform_message_recipient recipient
+                   SET resolved_at = clock_timestamp(), resolution_reason = 'RENEWED'
+                  FROM platform_message message
+                 WHERE message.id = recipient.message_id
+                   AND recipient.hotel_id = ?
+                   AND message.category = 'SUBSCRIPTION'
+                   AND recipient.resolved_at IS NULL
+                """, hotelId);
     }
 
     private record Counts(long activeTables, long todayOrders) { }

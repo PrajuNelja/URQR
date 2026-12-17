@@ -6,6 +6,7 @@ import com.nelja.urqr.auth.security.CurrentHotel;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -47,5 +48,11 @@ public class PlatformMessageController {
     public MessagePage<AdminMessage> list(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return messages.listSent(page, size);
+    }
+
+    @GetMapping("/hotels/{hotelId}")
+    @Operation(summary = "List the selected hotel's current messages and subscription deadline")
+    public List<AdminHotelMessage> currentHotelMessages(@PathVariable String hotelId) {
+        return messages.currentHotelMessages(hotelId);
     }
 }

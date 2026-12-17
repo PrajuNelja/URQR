@@ -7,7 +7,11 @@ import { StitchDishThumb } from "../components/stitch/StitchDishThumb";
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useCartStore } from "../stores/cartStore";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export interface WelcomePageProps {
   hotelCode: string;
@@ -52,12 +56,15 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
   const displayHotelName =
     menu?.hotelName || storedHotelName || "Grand Horizon";
-  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
-  const displayTable =
-    menu?.tableLabel || (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`);
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode: menu?.tableCode || tableCode,
+    tableLabel: menu?.tableLabel,
+  });
 
   const goToMenu = (saveName: boolean) => {
     setCustomerName(saveName ? guestName : "");
+    const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
     if (isChairSession) {
       void navigate({
         to: "/c/$chairCode",

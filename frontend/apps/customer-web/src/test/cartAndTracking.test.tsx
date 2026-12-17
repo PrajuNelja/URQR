@@ -282,10 +282,11 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
       ).toBeInTheDocument();
     });
 
-    const proceedPayLink = screen.getByRole("link", {
+    const proceedPayBtn = screen.getByRole("button", {
       name: /Proceed to Pay/i,
     });
-    expect(proceedPayLink).not.toHaveTextContent(/₹/);
+    expect(proceedPayBtn).toBeDisabled();
+    expect(proceedPayBtn).not.toHaveTextContent(/₹/);
   });
 
   it("clears stale session/cart and routes to InvalidQrPage on 403 expired order tracking", async () => {
