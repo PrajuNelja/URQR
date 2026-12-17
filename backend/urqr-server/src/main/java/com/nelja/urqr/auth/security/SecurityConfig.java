@@ -90,12 +90,18 @@ public class SecurityConfig {
                         .hasAnyRole("MANAGER", "PLATFORM_ADMIN")
                         .requestMatchers("/api/v1/reports/**", "/api/v1/users/**")
                         .hasRole("MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/menu/items/all")
+                        .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/menu/items/*/availability",
+                                "/api/v1/menu/items/availability")
+                        .hasAnyRole("MANAGER", "COOK")
                         .requestMatchers("/api/v1/menu/**")
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
                         .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
-                                "/api/v1/public/c/*/menu", "/api/v1/public/orders/*")
+                                "/api/v1/public/c/*/menu", "/api/v1/public/orders/*",
+                                "/api/v1/public/orders/*/group-payment-intents/*")
                         .permitAll()
                         .requestMatchers("/actuator/prometheus")
                         .permitAll()
@@ -104,6 +110,7 @@ public class SecurityConfig {
                                 "/api/v1/public/c/*/orders",
                                 "/api/v1/public/c/*/service-requests",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
+                                "/api/v1/public/orders/group-payment-intent",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",

@@ -32,6 +32,7 @@ const LazyKitchenBoardPage = lazy(
   () => import("./pages/Kitchen/KitchenBoardPage"),
 );
 const LazyWaiterPage = lazy(() => import("./pages/Waiter/WaiterResponsivePage"));
+const LazyWaiterMobilePage = lazy(() => import("./pages/Waiter/WaiterMobile"));
 const LazyTablesPage = lazy(() => import("./pages/Table_Management/TablesTrackerPage"));
 const LazyStaffManagementPage = lazy(
   () => import("./pages/Table_Management/Components/StaffManagement/StaffManagementPage"),
@@ -411,6 +412,21 @@ const kitchenRoute = createRoute({
   },
 });
 
+function assertWaiterRouteAccess(locationHref: string): void {
+  const auth = useAuthStore.getState();
+  if (!auth.isAuthenticated()) {
+    throw redirect({ to: "/login", search: { redirect: locationHref } });
+  }
+  const role = normalizeRole(auth.user?.role);
+  if (
+    !isWaiterRole(role) &&
+    role !== "MANAGER" &&
+    role !== "ROLE_MANAGER"
+  ) {
+    throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
+  }
+}
+
 const waiterRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/waiter",
@@ -423,18 +439,23 @@ const waiterRoute = createRoute({
     <RouteErrorFallback error={error} reset={reset} title="Waiter Floor Error" />
   ),
   beforeLoad: ({ location }) => {
-    const auth = useAuthStore.getState();
-    if (!auth.isAuthenticated()) {
-      throw redirect({ to: "/login", search: { redirect: location.href } });
-    }
-    const role = normalizeRole(auth.user?.role);
-    if (
-      !isWaiterRole(role) &&
-      role !== "MANAGER" &&
-      role !== "ROLE_MANAGER"
-    ) {
-      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
-    }
+    assertWaiterRouteAccess(location.href);
+  },
+});
+
+const waiterMobileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/waiter/mobile",
+  component: () => (
+    <Suspense fallback={<div role="status" aria-busy="true" className="min-h-screen bg-bg" />}>
+      <LazyWaiterMobilePage />
+    </Suspense>
+  ),
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Waiter Mobile Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    assertWaiterRouteAccess(location.href);
   },
 });
 
@@ -466,6 +487,7 @@ const routeTree = rootRoute.addChildren([
   posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, tablesRoute, staffRoute]),
   kitchenLayoutRoute.addChildren([kitchenRoute]),
   waiterRoute,
+  waiterMobileRoute,
   platformAdminRoute,
   showcaseRoute,
 ]);

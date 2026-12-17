@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Plus } from "lucide-react";
 
 import { Button } from "../Buttons/Button";
@@ -39,11 +39,17 @@ export function AddonSelectionModal({
   onClose,
 }: AddonSelectionModalProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>(initialSelectedIds);
+  const [prevOpen, setPrevOpen] = useState(false);
+  const [prevInitialSelectedIds, setPrevInitialSelectedIds] =
+    useState<string[]>(initialSelectedIds);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setSelectedIds(initialSelectedIds);
-  }, [isOpen, initialSelectedIds]);
+  if (isOpen !== prevOpen || initialSelectedIds !== prevInitialSelectedIds) {
+    setPrevOpen(isOpen);
+    setPrevInitialSelectedIds(initialSelectedIds);
+    if (isOpen) {
+      setSelectedIds(initialSelectedIds);
+    }
+  }
 
   const availableAddons = useMemo(
     () =>

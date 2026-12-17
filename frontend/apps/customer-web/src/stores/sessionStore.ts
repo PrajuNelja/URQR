@@ -29,6 +29,7 @@ interface SessionState {
   activeOrder: ActiveCustomerOrder | null;
   orderHistory: ActiveCustomerOrder[];
   settledOrderIds: string[];
+  cashSubmittedOrderIds: string[];
   setCustomerName: (name: string) => void;
   setPaymentSelection: (method: "CASH" | "UPI" | "CARD") => void;
   setExperienceFeedback: (rating: number | null, tags: string[]) => void;
@@ -46,6 +47,7 @@ interface SessionState {
   setTableMetadata: (hotelName: string, tableLabel: string) => void;
   setActiveOrder: (order: ActiveCustomerOrder) => void;
   markOrderSettled: (orderId: string) => void;
+  markCashSubmitted: (orderIds: string[]) => void;
   getTrackingTokenForOrder: (orderId: string) => string | null;
   clearActiveOrder: () => void;
   clearSession: () => void;
@@ -112,6 +114,7 @@ export const useSessionStore = create<SessionState>()(
       activeOrder: null,
       orderHistory: [],
       settledOrderIds: [],
+      cashSubmittedOrderIds: [],
 
       setCustomerName: (name) => {
         const trimmed = name.trim();
@@ -219,6 +222,23 @@ export const useSessionStore = create<SessionState>()(
           };
         }),
 
+      markCashSubmitted: (orderIds) =>
+        set((state) => {
+          const merged = Array.from(
+            new Set([
+              ...orderIds.map((id) => id.trim()).filter(Boolean),
+              ...state.cashSubmittedOrderIds,
+            ]),
+          ).slice(0, MAX_ORDER_HISTORY);
+          return {
+            cashSubmittedOrderIds: merged,
+            activeOrder:
+              state.activeOrder && merged.includes(state.activeOrder.orderId)
+                ? null
+                : state.activeOrder,
+          };
+        }),
+
       getTrackingTokenForOrder: (orderId) => {
         const normalizedId = orderId.trim();
         if (!normalizedId) return null;
@@ -244,6 +264,7 @@ export const useSessionStore = create<SessionState>()(
           activeOrder: null,
           orderHistory: [],
           settledOrderIds: [],
+          cashSubmittedOrderIds: [],
         }),
     }),
     {
@@ -258,6 +279,7 @@ export const useSessionStore = create<SessionState>()(
         activeOrder: state.activeOrder,
         orderHistory: state.orderHistory,
         settledOrderIds: state.settledOrderIds,
+        cashSubmittedOrderIds: state.cashSubmittedOrderIds,
       }),
     },
   ),

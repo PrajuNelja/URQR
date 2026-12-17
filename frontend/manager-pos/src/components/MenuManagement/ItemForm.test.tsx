@@ -58,6 +58,7 @@ describe("ItemForm", () => {
         categoryId: "cat-mains",
         available: true,
         discountPercent: 10,
+        addons: [],
       });
     });
   });
@@ -114,6 +115,7 @@ describe("ItemForm", () => {
         categoryId: "cat-starters",
         available: true,
         discountPercent: 5,
+        addons: [],
       });
     });
   });
@@ -480,6 +482,7 @@ describe("ItemForm", () => {
         categoryId: "cat-starters",
         available: false,
         discountPercent: 15,
+        addons: [],
       });
     });
   });

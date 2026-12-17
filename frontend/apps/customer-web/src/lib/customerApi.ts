@@ -56,6 +56,23 @@ export type PublicPaymentIntentResponse = z.infer<
   typeof PublicPaymentIntentResponseSchema
 >;
 
+export const GroupPaymentIntentResponseSchema = z.object({
+  intentId: z.string().min(1),
+  orderIds: z.array(z.string()),
+  amountPaise: z.number().int().nonnegative(),
+  currency: z.string().min(1).default("INR"),
+  method: z.enum(["CASH", "UPI", "CARD"]),
+  status: z.string().min(1),
+  paymentUrl: z.string().nullable().optional(),
+  upiUrl: z.string().nullable().optional(),
+  providerTransactionId: z.string().nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
+});
+
+export type GroupPaymentIntentResponse = z.infer<
+  typeof GroupPaymentIntentResponseSchema
+>;
+
 export const SubmitOrderFeedbackRequestSchema = z
   .object({
     rating: z.number().int().min(1).max(5),
@@ -687,7 +704,8 @@ export async function fetchPublicMenu(
 }
 
 /**
- * `POST /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests`
+ * `POST /api/v1/public/c/{chairCode}/service-requests` (chair-level)
+ * or `POST /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests` (legacy table-level)
  * Queues a customer call or bill request for the hotel's waiter team.
  */
 export async function createCustomerServiceRequest(
@@ -699,13 +717,19 @@ export async function createCustomerServiceRequest(
   const cleanHotel = hotelCode.trim();
   const cleanTable = tableCode.trim();
   const qrToken = resolveActiveQrToken(cleanHotel, cleanTable);
+  const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
 
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
     const response = await publicApiClient.post<unknown>(
-      `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
+      isChairRequest
+        ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
       body,
-      { params: qrToken ? { qr_token: qrToken } : undefined, signal },
+      {
+        params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        signal,
+      },
     );
     return CustomerServiceRequestResponseSchema.parse(response.data);
   } catch (error) {
@@ -1035,6 +1059,67 @@ export async function createPublicPaymentIntent(
       },
     );
     return PublicPaymentIntentResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+/**
+ * `POST /api/v1/public/orders/group-payment-intent`
+ */
+export async function createGroupedPublicPaymentIntent(
+  orders: Array<{ orderId: string; trackingToken: string }>,
+  method: "CASH" | "UPI" | "CARD",
+  idempotencyKey = createIdempotencyKey(),
+): Promise<GroupPaymentIntentResponse> {
+  try {
+    if (orders.length < 2 || orders.length > 20 ||
+        orders.some((order) => !order.orderId.trim() || !order.trackingToken.trim())) {
+      throw new CustomerApiError({
+        code: "BAD_REQUEST",
+        status: 400,
+        message: "Select 2 to 20 valid orders with tracking tokens.",
+      });
+    }
+
+    if (isMockApiEnabled()) {
+      const totalPaise = orders.reduce((sum, entry) => {
+        const stored = mockOrdersById.get(entry.orderId.trim());
+        return sum + (stored?.data.totalPaise ?? 0);
+      }, 0);
+      return GroupPaymentIntentResponseSchema.parse({
+        intentId: `gpi_mock_${Date.now()}`,
+        orderIds: orders.map((entry) => entry.orderId.trim()),
+        amountPaise: totalPaise,
+        currency: "INR",
+        method,
+        status: method === "CASH" ? "AWAITING_CASH" : "PENDING",
+        upiUrl:
+          method === "UPI"
+            ? `upi://pay?pa=grandhorizon@upi&pn=Grand%20Horizon&am=${(totalPaise / 100).toFixed(2)}&cu=INR`
+            : null,
+        paymentUrl:
+          method === "CARD" ? "https://checkout.example.com/group-card" : null,
+      });
+    }
+
+    const response = await publicApiClient.post<unknown>(
+      "/public/orders/group-payment-intent",
+      {
+        orders: orders.map((order) => ({
+          orderId: order.orderId.trim(),
+          token: order.trackingToken.trim(),
+        })),
+        method,
+      },
+      {
+        headers: {
+          "Idempotency-Key": idempotencyKey,
+        },
+      },
+    );
+
+    return GroupPaymentIntentResponseSchema.parse(response.data);
   } catch (error) {
     throw mapCustomerApiError(error);
   }

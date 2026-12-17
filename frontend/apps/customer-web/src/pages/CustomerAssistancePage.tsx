@@ -18,7 +18,7 @@ import {
   mapCustomerApiError,
 } from "../lib/customerApi";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
-import { useSessionStore } from "../stores/sessionStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 const QUICK_ACTIONS = [
   { id: "water", label: "Drinking Water", Icon: Droplets },
@@ -36,6 +36,7 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
   const navigate = useNavigate();
   const hotelName = useSessionStore((state) => state.hotelName);
   const tableLabel = useSessionStore((state) => state.tableLabel);
+  const qrToken = useSessionStore((state) => state.qrToken);
   const [selectedActions, setSelectedActions] = useState<string[]>([]);
   const [customMessage, setCustomMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -65,7 +66,7 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
         .replace(/\s+/g, " ");
       const message = summary && custom
         ? `${summary} · ${custom.slice(0, Math.max(0, 500 - summary.length - 3))}`
-        : summary || custom || "Please call the waiter to this table.";
+        : summary || custom || "Please call the waiter to this chair.";
       return createCustomerServiceRequest(hotelCode, tableCode, {
         requestType: wantsBill ? "BILL_SETTLEMENT" : "WAITER_CALL",
         message: message.slice(0, 500),
@@ -88,6 +89,14 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
   };
 
   const goBack = () => {
+    if (hotelCode === CHAIR_ROUTE_SENTINEL) {
+      void navigate({
+        to: "/c/$chairCode",
+        params: { chairCode: tableCode },
+        search: qrToken ? { t: qrToken } : {},
+      });
+      return;
+    }
     void navigate({
       to: "/h/$hotelCode/t/$tableCode",
       params: { hotelCode, tableCode },

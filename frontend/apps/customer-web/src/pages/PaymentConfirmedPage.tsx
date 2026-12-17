@@ -13,7 +13,7 @@ import {
 import { formatINR, isOrderSettledPaid } from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
-import { useSessionStore } from "../stores/sessionStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 export interface PaymentConfirmedPageProps {
   orderId: string;
@@ -38,6 +38,7 @@ export function PaymentConfirmedPage({
   const queryClient = useQueryClient();
   const hotelCode = useSessionStore((state) => state.hotelCode);
   const tableCode = useSessionStore((state) => state.tableCode);
+  const qrToken = useSessionStore((state) => state.qrToken);
   const storedHotelName = useSessionStore((state) => state.hotelName);
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
   const storedToken = useSessionStore((state) =>
@@ -117,8 +118,10 @@ export function PaymentConfirmedPage({
   });
 
   const displayHotelName = order?.hotelName || storedHotelName || "Grand Horizon";
+  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
   const displayTable =
-    order?.tableLabel || (tableCode ? `Table ${tableCode}` : "Table");
+    order?.tableLabel ||
+    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
   const totalFormatted = order ? formatINR(order.totalPaise) : "₹0.00";
 
   const persistFeedback = (ratingValue: number | null, tags: string[]) => {
@@ -157,9 +160,9 @@ export function PaymentConfirmedPage({
             <span className="text-[12px] font-medium leading-none">Paid</span>
           </span>
         ) : (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-2.5 py-1 text-[#92400E]">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[var(--urqr-primary-active)]">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="text-[12px] font-medium leading-none">Counter</span>
+            <span className="text-[12px] font-medium leading-none">Cash</span>
           </span>
         )
       }
@@ -178,7 +181,13 @@ export function PaymentConfirmedPage({
           <button
             type="button"
             onClick={() => {
-              if (hotelCode && tableCode) {
+              if (hotelCode === CHAIR_ROUTE_SENTINEL && tableCode) {
+                void navigate({
+                  to: "/c/$chairCode",
+                  params: { chairCode: tableCode },
+                  ...(qrToken ? { search: { t: qrToken } } : {}),
+                });
+              } else if (hotelCode && tableCode) {
                 void navigate({
                   to: "/h/$hotelCode/t/$tableCode",
                   params: { hotelCode, tableCode },
@@ -197,6 +206,25 @@ export function PaymentConfirmedPage({
         totalFormatted={totalFormatted}
         isPendingCounter={!isPaid}
       />
+
+      <section
+        aria-label="Payment reference"
+        className="flex items-center justify-between gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 text-xs"
+      >
+        <span className="font-medium text-[var(--urqr-text-muted)]">
+          {order?.paymentMethod === "UPI"
+            ? "UPI Transaction ID"
+            : order?.paymentMethod === "CARD"
+              ? "Card Reference ID"
+              : "Receipt Reference"}
+        </span>
+        <span
+          data-testid="payment-reference-id"
+          className="font-[var(--urqr-font-mono)] font-semibold text-[var(--urqr-text)]"
+        >
+          {order?.receiptNumber ?? order?.orderNumber ?? orderId}
+        </span>
+      </section>
 
       <section
         aria-label="Rate your experience"

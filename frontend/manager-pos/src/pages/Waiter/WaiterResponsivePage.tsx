@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { WaiterFloorPage } from "./WaiterFloorPage";
+import WaiterMobile from "./WaiterMobile";
 import WaiterTablet from "./WaiterTablet";
 
 const MOBILE_QUERY = "(max-width: 767px)";
@@ -28,5 +28,5 @@ export default function WaiterResponsivePage() {
     };
   }, []);
 
-  return isMobile ? <WaiterFloorPage /> : <WaiterTablet />;
+  return isMobile ? <WaiterMobile /> : <WaiterTablet />;
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { type OrderView } from "../../Table_Management/Types/Orders";
@@ -45,43 +45,46 @@ export function useWaiterTabletOrderSheet({
   onOrderSuccess,
 }: UseWaiterTabletOrderSheetParams) {
   const queryClient = useQueryClient();
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [activeTableSessionKey, setActiveTableSessionKey] = useState<string | null>(null);
-  const [servedTicketHistory, setServedTicketHistory] = useState<WaiterKitchenTicket[]>([]);
-
   const currentSessionKey = table
     ? `${table.tableCode}:${table.orderId ?? "FREE"}`
     : null;
 
-  const [prevFreeTableSignature, setPrevFreeTableSignature] = useState<string | null>(null);
-  const freeTableSignature = liveTables
-    .filter((liveTable) => liveTable.floorState === "FREE")
-    .map((liveTable) => liveTable.tableCode.trim().toLocaleLowerCase())
-    .sort()
-    .join(",");
-  if (freeTableSignature !== prevFreeTableSignature) {
-    setPrevFreeTableSignature(freeTableSignature);
-    if (freeTableSignature.length > 0) {
-      const freeTableCodes = new Set(freeTableSignature.split(","));
-      setServedTicketHistory((current) =>
-        current.filter((ticket) => {
-          const tableCode = (
-            ticket.chairCode ??
-            ticket.tableCode ??
-            ticket.tableNumber
-          )
-            ?.trim()
-            .toLocaleLowerCase();
-          return !tableCode || !freeTableCodes.has(tableCode);
-        }),
-      );
-    }
-  }
+  const [submitErrorState, setSubmitErrorState] = useState<{
+    sessionKey: string | null;
+    message: string | null;
+  }>({ sessionKey: currentSessionKey, message: null });
+  const [servedTicketHistory, setServedTicketHistory] = useState<WaiterKitchenTicket[]>([]);
 
-  if (currentSessionKey !== activeTableSessionKey) {
-    setActiveTableSessionKey(currentSessionKey);
-    setSubmitError(null);
-  }
+  const submitError =
+    submitErrorState.sessionKey === currentSessionKey
+      ? submitErrorState.message
+      : null;
+
+  const setSubmitError = useCallback(
+    (message: string | null) => {
+      setSubmitErrorState({ sessionKey: currentSessionKey, message });
+    },
+    [currentSessionKey],
+  );
+
+  const activeServedTicketHistory = useMemo(() => {
+    const freeTableCodes = new Set(
+      liveTables
+        .filter((liveTable) => liveTable.floorState === "FREE")
+        .map((liveTable) => liveTable.tableCode.trim().toLocaleLowerCase()),
+    );
+    if (freeTableCodes.size === 0) return servedTicketHistory;
+    return servedTicketHistory.filter((ticket) => {
+      const tableCode = (
+        ticket.chairCode ??
+        ticket.tableCode ??
+        ticket.tableNumber
+      )
+        ?.trim()
+        .toLocaleLowerCase();
+      return !tableCode || !freeTableCodes.has(tableCode);
+    });
+  }, [liveTables, servedTicketHistory]);
 
   const isOccupied = Boolean(table?.orderId && table.floorState !== "FREE");
   const orderId = isOccupied ? table?.orderId ?? null : null;
@@ -117,17 +120,17 @@ export function useWaiterTabletOrderSheet({
     existingOrder?.items && existingOrder.items.length > 0
       ? existingOrder.items
       : (table?.items ?? []).map((line, index) => ({
-          id: line.id ?? `${table?.tableCode ?? "tbl"}-line-${index}`,
-          menuItemId: line.menuItemId ?? null,
-          name: line.name,
-          price: line.price ?? 0,
-          quantity: line.quantity,
-          discount: 0,
-          cgst: 0,
-          sgst: 0,
-          vat: 0,
-          lineTotal: line.lineTotal ?? (line.price ?? 0) * line.quantity,
-        }));
+        id: line.id ?? `${table?.tableCode ?? "tbl"}-line-${index}`,
+        menuItemId: line.menuItemId ?? null,
+        name: line.name,
+        price: line.price ?? 0,
+        quantity: line.quantity,
+        discount: 0,
+        cgst: 0,
+        sgst: 0,
+        vat: 0,
+        lineTotal: line.lineTotal ?? (line.price ?? 0) * line.quantity,
+      }));
 
   const currentOrderTickets = useMemo(
     () =>
@@ -136,7 +139,7 @@ export function useWaiterTabletOrderSheet({
           (ticket.orderId ?? ticket.id) === orderId ||
           Boolean(
             existingOrder?.orderNumber &&
-              ticket.orderNumber === existingOrder.orderNumber,
+            ticket.orderNumber === existingOrder.orderNumber,
           ),
       ),
     [existingOrder, kitchenTicketsQuery.data, orderId],
@@ -181,7 +184,7 @@ export function useWaiterTabletOrderSheet({
     () =>
       buildTableKitchenTickets({
         tableCode: table?.tableCode,
-        servedTicketHistory,
+        servedTicketHistory: activeServedTicketHistory,
         kitchenTickets: kitchenTicketsQuery.data ?? [],
         outstandingOrders,
         tableOrdersSuccess: tableOrdersQuery.isSuccess,
@@ -193,7 +196,7 @@ export function useWaiterTabletOrderSheet({
       hasOutstandingTableBalance,
       kitchenTicketsQuery.data,
       outstandingOrders,
-      servedTicketHistory,
+      activeServedTicketHistory,
       table?.tableCode,
       tableOrdersQuery.isSuccess,
       tableOrderIds,
@@ -233,10 +236,10 @@ export function useWaiterTabletOrderSheet({
       }),
       ...(orderId
         ? [
-            queryClient.invalidateQueries({
-              queryKey: [...WAITER_ORDER_DETAIL_KEY, orderId],
-            }),
-          ]
+          queryClient.invalidateQueries({
+            queryKey: [...WAITER_ORDER_DETAIL_KEY, orderId],
+          }),
+        ]
         : []),
     ]);
   };

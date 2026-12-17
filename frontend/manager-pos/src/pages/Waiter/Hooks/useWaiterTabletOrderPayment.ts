@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { recordPayment } from "../../Table_Management/Components/Billing/orderApi";
@@ -32,6 +32,36 @@ export interface UseWaiterTabletOrderPaymentParams {
   onOrderSuccess?: (message: string) => void;
 }
 
+interface SessionPaymentState {
+  sessionKey: string | null;
+  showPaymentModal: boolean;
+  paymentOrderIds: string[];
+  paymentMode: PaymentSettlementMode;
+  cashTendered: string;
+  paymentRef: string;
+  paymentError: string | null;
+}
+
+function createDefaultSessionPaymentState(
+  sessionKey: string | null,
+): SessionPaymentState {
+  return {
+    sessionKey,
+    showPaymentModal: false,
+    paymentOrderIds: [],
+    paymentMode: "UPI",
+    cashTendered: "",
+    paymentRef: "",
+    paymentError: null,
+  };
+}
+
+function resolveStateAction<T>(action: SetStateAction<T>, prev: T): T {
+  return typeof action === "function"
+    ? (action as (previous: T) => T)(prev)
+    : action;
+}
+
 export function useWaiterTabletOrderPayment({
   table,
   currentSessionKey,
@@ -46,13 +76,9 @@ export function useWaiterTabletOrderPayment({
   onOrderSuccess,
 }: UseWaiterTabletOrderPaymentParams) {
   const queryClient = useQueryClient();
-  const [activeSessionKey, setActiveSessionKey] = useState<string | null>(null);
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [paymentOrderIds, setPaymentOrderIds] = useState<string[]>([]);
-  const [paymentMode, setPaymentMode] = useState<PaymentSettlementMode>("UPI");
-  const [cashTendered, setCashTendered] = useState<string>("");
-  const [paymentRef, setPaymentRef] = useState<string>("");
-  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [sessionState, setSessionState] = useState<SessionPaymentState>(() =>
+    createDefaultSessionPaymentState(currentSessionKey),
+  );
   const payIdempotencyRef = useRef(
     new Map<string, { signature: string; key: string }>(),
   );
@@ -61,15 +87,92 @@ export function useWaiterTabletOrderPayment({
     payIdempotencyRef.current.clear();
   }, [currentSessionKey]);
 
-  if (currentSessionKey !== activeSessionKey) {
-    setActiveSessionKey(currentSessionKey);
-    setShowPaymentModal(false);
-    setPaymentOrderIds([]);
-    setPaymentMode("UPI");
-    setCashTendered("");
-    setPaymentRef("");
-    setPaymentError(null);
-  }
+  const resolvedState =
+    sessionState.sessionKey === currentSessionKey
+      ? sessionState
+      : createDefaultSessionPaymentState(currentSessionKey);
+
+  const {
+    showPaymentModal,
+    paymentOrderIds,
+    paymentMode,
+    cashTendered,
+    paymentRef,
+    paymentError,
+  } = resolvedState;
+
+  const updateSessionState = useCallback(
+    (updater: (prev: SessionPaymentState) => SessionPaymentState) => {
+      setSessionState((prev) => {
+        const base =
+          prev.sessionKey === currentSessionKey
+            ? prev
+            : createDefaultSessionPaymentState(currentSessionKey);
+        return updater(base);
+      });
+    },
+    [currentSessionKey],
+  );
+
+  const setShowPaymentModal = useCallback(
+    (action: SetStateAction<boolean>) => {
+      updateSessionState((prev) => ({
+        ...prev,
+        showPaymentModal: resolveStateAction(action, prev.showPaymentModal),
+      }));
+    },
+    [updateSessionState],
+  );
+
+  const setPaymentOrderIds = useCallback(
+    (action: SetStateAction<string[]>) => {
+      updateSessionState((prev) => ({
+        ...prev,
+        paymentOrderIds: resolveStateAction(action, prev.paymentOrderIds),
+      }));
+    },
+    [updateSessionState],
+  );
+
+  const setPaymentMode = useCallback(
+    (action: SetStateAction<PaymentSettlementMode>) => {
+      updateSessionState((prev) => ({
+        ...prev,
+        paymentMode: resolveStateAction(action, prev.paymentMode),
+      }));
+    },
+    [updateSessionState],
+  );
+
+  const setCashTendered = useCallback(
+    (action: SetStateAction<string>) => {
+      updateSessionState((prev) => ({
+        ...prev,
+        cashTendered: resolveStateAction(action, prev.cashTendered),
+      }));
+    },
+    [updateSessionState],
+  );
+
+  const setPaymentRef = useCallback(
+    (action: SetStateAction<string>) => {
+      updateSessionState((prev) => ({
+        ...prev,
+        paymentRef: resolveStateAction(action, prev.paymentRef),
+      }));
+    },
+    [updateSessionState],
+  );
+
+  const setPaymentError = useCallback(
+    (action: SetStateAction<string | null>) => {
+      updateSessionState((prev) => ({
+        ...prev,
+        paymentError: resolveStateAction(action, prev.paymentError),
+      }));
+    },
+    [updateSessionState],
+  );
 
   const paymentOrders = outstandingOrders.filter((order) =>
     paymentOrderIds.includes(order.id),
@@ -113,7 +216,11 @@ export function useWaiterTabletOrderPayment({
         throw new Error("Cash tendered is less than the amount due.");
       }
       const trimmedRef = paymentRef.trim() || undefined;
-      const settlements = [];
+      const settlements: Array<{
+        orderId: string;
+        orderNumber: string;
+        amount: number;
+      }> = [];
       for (const order of orders) {
         const due = orderBalanceDue(order);
         const signature = `pay:${order.id}:${paymentMode}:${due}:${trimmedRef ?? ""}`;

@@ -4,6 +4,7 @@ export interface StitchQuantityStepperProps {
   itemName: string;
   quantity: number;
   onDecrement: () => void;
+  decrementDisabled?: boolean;
   onIncrement: () => void;
   qtyTestId?: string;
   variant?: "menu-pill" | "cart-box";
@@ -17,6 +18,7 @@ export function StitchQuantityStepper({
   itemName,
   quantity,
   onDecrement,
+  decrementDisabled = false,
   onIncrement,
   qtyTestId,
   variant = "cart-box",
@@ -26,19 +28,20 @@ export function StitchQuantityStepper({
       <div
         role="group"
         aria-label={`${itemName} quantity`}
-        className="inline-flex shrink-0 items-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-0.5"
+        className="inline-flex h-[32px] shrink-0 items-center overflow-hidden rounded-full border border-[var(--urqr-primary)]/40 bg-[var(--urqr-surface-alt)] px-1"
       >
         <button
           type="button"
           aria-label={`Decrease ${itemName}`}
           onClick={onDecrement}
-          className="urqr-focus inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+          disabled={decrementDisabled}
+          className="urqr-focus inline-flex h-7 w-7 cursor-pointer items-center justify-center text-[var(--urqr-text)] transition-colors hover:text-[var(--urqr-primary)] disabled:opacity-35"
         >
-          <Minus className="h-2.5 w-2.5" aria-hidden="true" />
+          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
         <span
           data-testid={qtyTestId}
-          className="min-w-[16px] px-0.5 text-center font-[var(--urqr-font-mono)] text-[11px] font-semibold tabular-nums text-[var(--urqr-text)]"
+          className="min-w-[20px] px-1 text-center font-[var(--urqr-font-mono)] text-[12px] font-bold tabular-nums text-[var(--urqr-text)]"
         >
           {quantity}
         </span>
@@ -46,9 +49,9 @@ export function StitchQuantityStepper({
           type="button"
           aria-label={`Increase ${itemName}`}
           onClick={onIncrement}
-          className="urqr-focus inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+          className="urqr-focus inline-flex h-7 w-7 cursor-pointer items-center justify-center text-[var(--urqr-primary)] transition-colors hover:text-[var(--urqr-primary-active)]"
         >
-          <Plus className="h-2.5 w-2.5" aria-hidden="true" />
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
     );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, QrCode, RefreshCw } from "lucide-react";
 
@@ -64,13 +64,17 @@ export function ChairsModal({
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  const [prevOpen, setPrevOpen] = useState(isOpen);
+  const [prevInitialChairCode, setPrevInitialChairCode] = useState(initialChairCode);
 
-  useEffect(() => {
+  if (isOpen !== prevOpen || initialChairCode !== prevInitialChairCode) {
+    setPrevOpen(isOpen);
+    setPrevInitialChairCode(initialChairCode);
     if (isOpen) {
       setSelectedChairCode(initialChairCode);
       setFeedback(null);
     }
-  }, [isOpen, initialChairCode]);
+  }
 
   const hotelChairCodeQuery = useQuery({
     queryKey: HOTEL_CHAIR_CODE_KEY,

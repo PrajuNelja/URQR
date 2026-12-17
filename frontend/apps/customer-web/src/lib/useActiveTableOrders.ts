@@ -26,6 +26,7 @@ export function useActiveTableOrders(
 } {
   const orderHistory = useSessionStore((state) => state.orderHistory);
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
+  const cashSubmittedOrderIds = useSessionStore((state) => state.cashSubmittedOrderIds);
 
   const candidates = useMemo(() => {
     const hCode = hotelCode?.trim();
@@ -37,9 +38,10 @@ export function useActiveTableOrders(
         entry.hotelCode === hCode &&
         entry.tableCode === tCode &&
         entry.orderId !== excludeOrderId &&
-        !settledOrderIds.includes(entry.orderId),
+        !settledOrderIds.includes(entry.orderId) &&
+        !cashSubmittedOrderIds.includes(entry.orderId),
     );
-  }, [excludeOrderId, hotelCode, orderHistory, settledOrderIds, tableCode]);
+  }, [cashSubmittedOrderIds, excludeOrderId, hotelCode, orderHistory, settledOrderIds, tableCode]);
 
   const results = useQueries({
     queries: candidates.map((entry) => ({

@@ -310,7 +310,7 @@ export default function Billing() {
     if (lastCompletedReceipt.backendReceipt) {
       void reprintReceipt(lastCompletedReceipt);
     }
-  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, reprintOpen, lastCompletedReceipt, notification, reprintReceipt]);
+  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, reprintOpen, lastCompletedReceipt, notification, reprintReceipt, setReprintRequested]);
 
   const pageHeader = useMemo(() => ({
     searchText: searchQuery,

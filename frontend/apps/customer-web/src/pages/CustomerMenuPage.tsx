@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import type { PublicMenuItem } from "@urqr/types";
@@ -16,10 +16,12 @@ import { ItemDetailSheet } from "../components/ItemDetailSheet";
 import { StitchMenuCard } from "../components/stitch/StitchMenuCard";
 import { StitchStickyCartFooter } from "../components/stitch/StitchStickyCartFooter";
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
+import { isOrderSettledPaid } from "../lib/money";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
+import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
-import { useSessionStore } from "../stores/sessionStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 export interface CustomerMenuPageProps {
   hotelCode: string;
@@ -33,7 +35,34 @@ export function CustomerMenuPage({
   const isOnline = useOnlineStatus();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategoryId, setActiveCategoryId] = useState<string>("all");
-  const [vegOnly, setVegOnly] = useState(false);
+  const [foodFilter, setFoodFilter] = useState<"all" | "veg" | "non-veg">("all");
+  const [isFoodFilterOpen, setIsFoodFilterOpen] = useState(false);
+  const foodFilterRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: PointerEvent) => {
+      if (
+        foodFilterRef.current &&
+        !foodFilterRef.current.contains(event.target as Node)
+      ) {
+        setIsFoodFilterOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsFoodFilterOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
   const [selectedItem, setSelectedItem] = useState<PublicMenuItem | null>(null);
 
   const items = useCartStore((state) => state.items);
@@ -43,10 +72,37 @@ export function CustomerMenuPage({
   const setTableMetadata = useSessionStore((state) => state.setTableMetadata);
   const clearSession = useSessionStore((state) => state.clearSession);
   const activeOrder = useSessionStore((state) => state.activeOrder);
+  const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
+  const cashSubmittedOrderIds = useSessionStore((state) => state.cashSubmittedOrderIds);
   const qrToken = useSessionStore((state) => state.qrToken);
   const clearCart = useCartStore((state) => state.clearCart);
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
+
+  const { activeOrders } = useActiveTableOrders(hotelCode, tableCode);
+
+  const previousOrderQuantities = useMemo(() => {
+    const quantities = new Map<string, number>();
+
+    for (const { order } of activeOrders) {
+      if (
+        isOrderSettledPaid(order) ||
+        order.kitchenStatus === "CANCELLED" ||
+        settledOrderIds.includes(order.orderId) ||
+        cashSubmittedOrderIds.includes(order.orderId)
+      ) {
+        continue;
+      }
+      for (const orderItem of order.items) {
+        quantities.set(
+          orderItem.menuItemId,
+          (quantities.get(orderItem.menuItemId) ?? 0) + orderItem.quantity,
+        );
+      }
+    }
+
+    return quantities;
+  }, [activeOrders, cashSubmittedOrderIds, settledOrderIds]);
 
   const {
     data: menu,
@@ -80,7 +136,10 @@ export function CustomerMenuPage({
       if (activeCategoryId !== "all" && item.categoryId !== activeCategoryId) {
         return false;
       }
-      if (vegOnly && !item.veg) {
+      if (foodFilter === "veg" && !item.veg) {
+        return false;
+      }
+      if (foodFilter === "non-veg" && item.veg) {
         return false;
       }
       if (needle) {
@@ -91,7 +150,7 @@ export function CustomerMenuPage({
       }
       return true;
     });
-  }, [menu, activeCategoryId, vegOnly, searchQuery]);
+  }, [menu, activeCategoryId, foodFilter, searchQuery]);
 
   const isExpiredOrInvalidQr =
     isError &&
@@ -174,17 +233,29 @@ export function CustomerMenuPage({
         {/* Stitch Mobile Top Bar matching menu_verdant_home_mobile/code.html:109-123 */}
         <header className="z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 py-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-            <Link
-              to="/h/$hotelCode/t/$tableCode/welcome"
-              params={{ hotelCode, tableCode }}
-              aria-label="Back to welcome"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
-            >
-              <Leaf className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            {hotelCode === CHAIR_ROUTE_SENTINEL ? (
+              <Link
+                to="/c/$chairCode/welcome"
+                params={{ chairCode: tableCode }}
+                search={qrToken ? { t: qrToken } : {}}
+                aria-label="Back to welcome"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+              >
+                <Leaf className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link
+                to="/h/$hotelCode/t/$tableCode/welcome"
+                params={{ hotelCode, tableCode }}
+                aria-label="Back to welcome"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+              >
+                <Leaf className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            )}
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-[var(--urqr-font-display)] text-[16px] font-semibold leading-tight text-[var(--urqr-text)]">
-                {menu?.hotelName ?? hotelCode}
+                {menu?.hotelName ?? (hotelCode === CHAIR_ROUTE_SENTINEL ? "URQR" : hotelCode)}
               </span>
               <span className="truncate text-[12px] font-medium leading-tight text-[var(--urqr-text-muted)]">
                 {menu?.tableLabel ?? tableCode}
@@ -193,16 +264,29 @@ export function CustomerMenuPage({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <Link
-              to="/h/$hotelCode/t/$tableCode/assistance"
-              params={{ hotelCode, tableCode }}
-              search={qrToken ? { qr_token: qrToken } : {}}
-              aria-label="Call waiter"
-              data-testid="customer-call-waiter"
-              className="urqr-focus inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
-            >
-              <Bell className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            {hotelCode === CHAIR_ROUTE_SENTINEL ? (
+              <Link
+                to="/c/$chairCode/assistance"
+                params={{ chairCode: tableCode }}
+                search={qrToken ? { t: qrToken } : {}}
+                aria-label="Call waiter"
+                data-testid="customer-call-waiter"
+                className="urqr-focus inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link
+                to="/h/$hotelCode/t/$tableCode/assistance"
+                params={{ hotelCode, tableCode }}
+                search={qrToken ? { qr_token: qrToken } : {}}
+                aria-label="Call waiter"
+                data-testid="customer-call-waiter"
+                className="urqr-focus inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            )}
             {trackActiveOrderLink}
             <Link
               to="/cart"
@@ -301,38 +385,131 @@ export function CustomerMenuPage({
                       ) : null}
                     </div>
 
-                    <button
-                      type="button"
-                      aria-pressed={vegOnly}
-                      onClick={() => setVegOnly((prev) => !prev)}
-                      className={`urqr-focus inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                        vegOnly
-                          ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
-                          : "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-alt)]"
-                      }`}
-                    >
-                      <svg
-                        width="12"
-                        height="12"
-                        viewBox="0 0 12 12"
-                        fill="none"
-                        aria-hidden="true"
-                        className="shrink-0"
-                      >
-                        <rect
-                          x="1"
-                          y="1"
-                          width="10"
-                          height="10"
-                          rx="2"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          className="text-[var(--urqr-veg)]"
-                        />
-                        <circle cx="6" cy="6" r="2.75" fill="currentColor" className="text-[var(--urqr-veg)]" />
-                      </svg>
-                      <span>Veg</span>
-                    </button>
+                    <div ref={foodFilterRef} className="relative shrink-0">
+  <button
+    type="button"
+    aria-label="Food filter"
+    aria-haspopup="menu"
+    aria-expanded={isFoodFilterOpen}
+    aria-controls="customer-food-filter-menu"
+    onClick={() => setIsFoodFilterOpen((open) => !open)}
+    className={`urqr-focus inline-flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-full border transition-colors ${
+      foodFilter === "veg"
+        ? "border-[var(--urqr-veg)] bg-[var(--urqr-veg-bg)] text-[var(--urqr-veg)]"
+        : foodFilter === "non-veg"
+          ? "border-[var(--urqr-nonveg)] bg-[var(--urqr-nonveg-bg)] text-[var(--urqr-nonveg)]"
+          : "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-alt)]"
+    }`}
+  >
+    {foodFilter === "all" ? (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <path d="M4 6H20 M7 12H17 M10 18H14" />
+      </svg>
+    ) : (
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+      >
+        <rect
+          x="3"
+          y="3"
+          width="18"
+          height="18"
+          rx="4"
+          stroke="currentColor"
+          strokeWidth="2"
+        />
+        <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+      </svg>
+    )}
+  </button>
+
+  {isFoodFilterOpen ? (
+    <div
+      id="customer-food-filter-menu"
+      role="menu"
+      aria-label="Filter dishes"
+      className="absolute right-0 top-full z-50 mt-2 w-[144px] rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-0.5 shadow-xl"
+    >
+      {([
+        { value: "all", label: "All" },
+        { value: "veg", label: "Veg" },
+        { value: "non-veg", label: "Non-Veg" },
+      ] as const).map((option) => {
+        const selected = foodFilter === option.value;
+
+        const indicatorColor =
+          option.value === "veg"
+            ? "border-[var(--urqr-veg)] text-[var(--urqr-veg)]"
+            : option.value === "non-veg"
+              ? "border-[var(--urqr-nonveg)] text-[var(--urqr-nonveg)]"
+              : "border-[var(--urqr-primary)] text-[var(--urqr-primary)]";
+
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="menuitemradio"
+            aria-checked={selected}
+            onClick={() => {
+              setFoodFilter(option.value);
+              setIsFoodFilterOpen(false);
+            }}
+            className={`flex min-h-8 w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-xs transition-colors ${
+              selected
+                ? "bg-[var(--urqr-surface-alt)] font-semibold text-[var(--urqr-text)]"
+                : "text-[var(--urqr-text-secondary)] hover:bg-[var(--urqr-surface-alt)]"
+            }`}
+          >
+            <span
+              className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border ${indicatorColor}`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  option.value === "all"
+                    ? "bg-[var(--urqr-primary)]"
+                    : option.value === "veg"
+                      ? "bg-[var(--urqr-veg)]"
+                      : "bg-[var(--urqr-nonveg)]"
+                }`}
+              />
+            </span>
+
+            <span className="flex-1">{option.label}</span>
+
+            {selected ? (
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 12l5 5L20 7" />
+              </svg>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
+  ) : null}
+</div>
                   </form>
                 </div>
 
@@ -353,10 +530,10 @@ export function CustomerMenuPage({
                         tabIndex={selected ? 0 : -1}
                         onClick={() => setActiveCategoryId(category.id)}
                         onKeyDown={(event) => handleTabKeyDown(event, index)}
-                        className={`urqr-focus inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[12px] font-medium leading-[16px] transition-colors ${
+                        className={`urqr-focus inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[12px] font-bold leading-[16px] transition ${
                           selected
-                            ? "border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
-                            : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-text-muted)]"
+                            ? "border-[#8A5634] bg-[#8A5634] text-[#FFFDF9] shadow-xs"
+                            : "border-[#E6DEC8] bg-[#FAF3E6] text-[#78695B] hover:border-[#D7CBB5] hover:text-[#2B1F17]"
                         }`}
                       >
                         {category.name}
@@ -374,7 +551,7 @@ export function CustomerMenuPage({
                   onAction={() => {
                     setSearchQuery("");
                     setActiveCategoryId("all");
-                    setVegOnly(false);
+                    setFoodFilter("all");
                   }}
                 />
               ) : (
@@ -387,6 +564,7 @@ export function CustomerMenuPage({
                       key={item.id}
                       item={item}
                       qtyInCart={getCartQuantityForMenuItem(item.id)}
+                      previousOrderQuantity={previousOrderQuantities.get(item.id) ?? 0}
                       onOpenDetail={(target) => {
                         const hasAvailableAddons = (target.addons ?? []).some(
                           (addon) => addon.available !== false,

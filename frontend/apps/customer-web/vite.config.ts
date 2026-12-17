@@ -9,7 +9,7 @@ const sharedBackendProxy = {
     target: "http://localhost:8080",
     changeOrigin: true,
     headers: {
-      Origin: "http://localhost:4174",
+      Origin: "http://localhost:5173",
     },
   },
   "/actuator": {
@@ -21,7 +21,7 @@ const sharedBackendProxy = {
     ws: true,
     changeOrigin: true,
     headers: {
-      Origin: "http://localhost:4174",
+      Origin: "http://localhost:5173",
     },
   },
 };
@@ -38,7 +38,7 @@ export default defineConfig({
       includeAssets: ["favicon.svg", "pwa-192x192.png", "pwa-512x512.png"],
       manifest: {
         id: "/",
-        name: "URQR Table Ordering",
+        name: "URQR Chair Ordering",
         short_name: "URQR Order",
         description: "Mobile QR Dining Menu, Cart & Live Kitchen Tracking",
         start_url: "/",
@@ -134,7 +134,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5174,
     strictPort: true,
-    allowedHosts: ["order.neljatech.in"],
+    allowedHosts: true,
     proxy: sharedBackendProxy,
   },
 
@@ -142,7 +142,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 4174,
     strictPort: true,
-    allowedHosts: ["order.neljatech.in"],
+    allowedHosts: true,
     proxy: sharedBackendProxy,
   },
 

@@ -1,0 +1,529 @@
+import {
+  Armchair,
+  ArrowLeft,
+  BellRing,
+  CheckCheck,
+  Plus,
+  UtensilsCrossed,
+  Wallet,
+} from "lucide-react";
+
+import { formatInr, type OrderLineView } from "../../Table_Management/Types/Orders";
+import {
+  FLOOR_STATE_META,
+  WAITER_BUTTON_SIZES,
+  WAITER_ICON_SIZES,
+  WAITER_THEME,
+  WAITER_TYPOGRAPHY,
+  formatWaiterFloorChairLabel,
+  getOrderSourceMeta,
+} from "../Config/WaiterMobileConfig";
+import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
+import type {
+  BackendKitchenStatus,
+  BackendOrderSource,
+  BackendPaymentStatus,
+  CustomerCallItem,
+  FloorState,
+  LiveTableStatusDto,
+  WaiterKitchenTicket,
+} from "../Types/waiterMobile.types";
+
+export interface WaiterMobileOrderDetailsProps {
+  chair: LiveTableStatusDto;
+  activeCall: CustomerCallItem | null;
+  groupedKitchenOrders: Array<{
+    orderId: string;
+    orderNumber: string;
+    tickets: WaiterKitchenTicket[];
+  }>;
+  existingLines: OrderLineView[];
+  shouldShowExistingLines: boolean;
+  isOccupied: boolean;
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+  isPaid: boolean;
+  orderSource: BackendOrderSource | null;
+  orderNumber: string | null;
+  resolvedKitchenStatus: BackendKitchenStatus | null;
+  resolvedPaymentStatus: BackendPaymentStatus | null;
+  displayGrandTotal: number;
+  subtotal: number | undefined;
+  taxTotal: number | undefined;
+  outstandingOrderCount: number;
+  allTableOrdersServed: boolean;
+  tableOrdersSuccess: boolean;
+  isBusy: boolean;
+  servingVariable: { ticketId: string; itemId: string } | undefined;
+  servingAllOrderNumber: string | undefined;
+  isServingItem: boolean;
+  isServingAll: boolean;
+  submitError: string | null;
+  onBackToFloor: () => void;
+  onAddItems: () => void;
+  onAttendCall?: (callId: string) => void;
+  onServeItem: (ticketId: string, itemId: string) => void;
+  onServeAll: (
+    orderNumber: string,
+    items: Array<{ ticketId: string; itemId: string }>,
+  ) => void;
+  onOpenPayment: () => void;
+}
+
+function kitchenStatusLabel(status: WaiterKitchenTicket["kitchenStatus"]): string {
+  switch (status) {
+    case "QUEUED":
+      return "Queued";
+    case "PREPARING":
+      return "Cooking";
+    case "READY":
+      return "Ready";
+    case "SERVED":
+      return "Served";
+  }
+}
+
+function renderLineKitchenBadge(status: BackendKitchenStatus | null) {
+  switch (status) {
+    case "QUEUED":
+      return (
+        <span className="px-2 py-0.5 rounded-lg bg-[#FFFDF9] dark:bg-[#251D17] text-[#78695B] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-bold">
+          Queued
+        </span>
+      );
+    case "PREPARING":
+      return (
+        <span className="px-2 py-0.5 rounded-lg bg-[#FEF6E7] text-[#B56E18] border border-[#F3D9A4] text-[11px] font-bold">
+          Cooking
+        </span>
+      );
+    case "READY":
+      return (
+        <span className="px-2 py-0.5 rounded-lg bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1] text-[11px] font-bold">
+          Ready
+        </span>
+      );
+    case "SERVED":
+      return (
+        <span className="px-2 py-0.5 rounded-lg bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1] text-[11px] font-bold">
+          Served ✓
+        </span>
+      );
+    default:
+      return null;
+  }
+}
+
+export function WaiterMobileOrderDetails({
+  chair,
+  activeCall,
+  groupedKitchenOrders,
+  existingLines,
+  shouldShowExistingLines,
+  isOccupied,
+  isLoading,
+  isError,
+  error,
+  isPaid,
+  orderSource,
+  orderNumber,
+  resolvedKitchenStatus,
+  resolvedPaymentStatus,
+  displayGrandTotal,
+  subtotal,
+  taxTotal,
+  outstandingOrderCount,
+  allTableOrdersServed,
+  tableOrdersSuccess,
+  isBusy,
+  servingVariable,
+  servingAllOrderNumber,
+  isServingItem,
+  isServingAll,
+  submitError,
+  onBackToFloor,
+  onAddItems,
+  onAttendCall,
+  onServeItem,
+  onServeAll,
+  onOpenPayment,
+}: WaiterMobileOrderDetailsProps) {
+  const chairLabel = formatWaiterFloorChairLabel(chair.tableCode);
+  const allTickets = groupedKitchenOrders.flatMap((g) => g.tickets);
+  const hasCooking = allTickets.some(
+    (t) => t.kitchenStatus === "QUEUED" || t.kitchenStatus === "PREPARING",
+  );
+  const hasReady = allTickets.some((t) => t.kitchenStatus === "READY");
+  const effectiveFloorState: FloorState = hasCooking
+    ? "COOKING"
+    : hasReady
+      ? "READY"
+      : chair.floorState === "FREE" && groupedKitchenOrders.length > 0
+        ? "COOKING"
+        : chair.floorState;
+
+  const stateMeta = FLOOR_STATE_META[effectiveFloorState];
+  const sourceMeta = getOrderSourceMeta(orderSource);
+  const itemCount = existingLines.reduce((sum, l) => sum + l.quantity, 0);
+  const hasOrders =
+    isOccupied || groupedKitchenOrders.length > 0 || outstandingOrderCount > 0;
+
+  return (
+    <section
+      data-testid="waiter-mobile-order-details"
+      aria-label={`Order details for chair ${chairLabel}`}
+      className="h-dvh flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410] overflow-hidden"
+    >
+      {/* Pinned Top Bar: Icon-only Back + Chair C01 + Status */}
+      <header className="shrink-0 bg-[#FFFDF9]/98 dark:bg-[#251D17]/98 border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)] shadow-2xs">
+        <div className="max-w-2xl mx-auto px-3.5 py-3 flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            data-testid="waiter-mobile-order-back-btn"
+            onClick={onBackToFloor}
+            aria-label="Back to Floor"
+            className="w-9 h-9 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
+          >
+            <ArrowLeft size={19} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="w-9 h-9 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] shrink-0">
+              <Armchair size={17} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h2 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-none">
+                  {chairLabel}
+                </h2>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${stateMeta.badgeClass}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${stateMeta.dotClass}`} />
+                  {stateMeta.label}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                {orderNumber && (
+                  <span className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] whitespace-nowrap truncate">
+                    #{orderNumber}
+                  </span>
+                )}
+                {sourceMeta && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase border leading-none shrink-0 ${sourceMeta.badgeClass}`}
+                  >
+                    {sourceMeta.label}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Active Customer Assistance Banner (if chair has an open call) */}
+      {activeCall && onAttendCall && (
+        <div className="shrink-0 bg-[#FDF1F0] border-b border-[#F2C9C6]">
+          <div className="max-w-2xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <BellRing size={15} className="text-[#C53939] shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-[#C53939] truncate">
+                  {activeCall.message}
+                </p>
+                <p className="text-[10px] font-mono text-[#78695B]">
+                  Requested at {activeCall.timestamp}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onAttendCall(activeCall.id)}
+              className="px-3 py-1.5 rounded-lg bg-[#C53939] text-[#FFFDF9] text-xs font-bold cursor-pointer shrink-0"
+            >
+              Attend Call
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Scrollable Orders Pipeline (Exact Tablet Order card parity) */}
+      <main className="flex-1 min-h-0 overflow-y-auto w-full max-w-2xl mx-auto px-3.5 pt-3.5 pb-[16px] flex flex-col gap-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center justify-between">
+          <h3 className={WAITER_TYPOGRAPHY.sectionTitle}>Placed Orders</h3>
+          {groupedKitchenOrders.length > 0 && (
+            <span className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
+              {groupedKitchenOrders.length} order(s)
+            </span>
+          )}
+        </div>
+
+        {hasOrders &&
+        isLoading &&
+        existingLines.length === 0 &&
+        groupedKitchenOrders.length === 0 ? (
+          <div className="space-y-2.5 animate-pulse" role="status">
+            <div className="h-[96px] rounded-[12px] bg-[#FFFDF9] border border-[#E6DEC8]" />
+            <div className="h-[96px] rounded-[12px] bg-[#FFFDF9] border border-[#E6DEC8]" />
+          </div>
+        ) : hasOrders &&
+          isError &&
+          existingLines.length === 0 &&
+          groupedKitchenOrders.length === 0 ? (
+          <div className="rounded-[12px] border border-[#F2C9C6] bg-[#FFFDF9] p-[16px]">
+            <p className="text-xs font-semibold text-[#C53939]">
+              {extractWaiterApiErrorMessage(
+                error,
+                "Unable to load existing order items.",
+              )}
+            </p>
+          </div>
+        ) : groupedKitchenOrders.length > 0 ? (
+          <div className="space-y-3">
+            {groupedKitchenOrders.map((group) => {
+              const unservedItems = group.tickets.flatMap((ticket) =>
+                ticket.items
+                  .filter(
+                    (item) => (item.kitchenStatus ?? ticket.kitchenStatus) !== "SERVED",
+                  )
+                  .map((item) => ({ ticket, item })),
+              );
+              const allUnservedItemsReady =
+                unservedItems.length > 0 &&
+                unservedItems.every(
+                  ({ ticket, item }) =>
+                    Boolean(item.id) &&
+                    (item.kitchenStatus ?? ticket.kitchenStatus) === "READY",
+                );
+
+              return (
+                <section
+                  key={group.orderId}
+                  data-testid={`waiter-mobile-kitchen-order-${group.orderId}`}
+                  className="rounded-2xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] p-3.5 space-y-2.5 shadow-2xs"
+                >
+                  <header className="flex items-center justify-between gap-2 min-w-0">
+                    <span className={`min-w-0 flex-1 whitespace-nowrap truncate ${WAITER_TYPOGRAPHY.sectionTitle}`}>
+                      Order #{group.orderNumber}
+                    </span>
+                    {allUnservedItemsReady && (
+                      <button
+                        type="button"
+                        data-testid={`waiter-mobile-serve-all-${group.orderId}`}
+                        disabled={isBusy}
+                        onClick={() =>
+                          onServeAll(
+                            group.orderNumber,
+                            unservedItems.map(({ ticket, item }) => ({
+                              ticketId: ticket.id,
+                              itemId: item.id!,
+                            })),
+                          )
+                        }
+                        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#2A7B46] px-3.5 py-1.5 text-xs font-extrabold text-[#FFFDF9] transition hover:bg-[#23663A] disabled:opacity-60 cursor-pointer"
+                      >
+                        <CheckCheck size={WAITER_ICON_SIZES.sm} aria-hidden="true" />
+                        {isServingAll && servingAllOrderNumber === group.orderNumber
+                          ? "Serving all..."
+                          : "Serve All"}
+                      </button>
+                    )}
+                  </header>
+
+                  <div className="space-y-2">
+                    {group.tickets.map((ticket) => (
+                      <ul
+                        key={ticket.id}
+                        data-testid={`waiter-mobile-kitchen-ticket-${ticket.id}`}
+                        className="space-y-2"
+                      >
+                        {ticket.items.map((item, index) => {
+                          const itemStatus =
+                            item.kitchenStatus ?? ticket.kitchenStatus;
+                          const servingThisItem =
+                            isServingItem &&
+                            servingVariable?.ticketId === ticket.id &&
+                            servingVariable?.itemId === item.id;
+
+                          return (
+                            <li
+                              key={item.id ?? `${ticket.id}-item-${index}`}
+                              className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] px-3 py-2.5 text-xs sm:text-sm border border-[#E6DEC8]/70 dark:border-[#43352A]/70"
+                            >
+                              <span
+                                className={`min-w-0 truncate font-extrabold ${
+                                  itemStatus === "SERVED"
+                                    ? "text-[#78695B] dark:text-[#BFAEA0]"
+                                    : "text-[#2B1F17] dark:text-[#F5EEE0]"
+                                }`}
+                              >
+                                {item.quantity}× {item.name}
+                              </span>
+
+                              <span
+                                className={`shrink-0 px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                                  itemStatus === "READY"
+                                    ? "bg-[#EEF7F0] text-[#2A7B46] border-[#CBE3D1]"
+                                    : itemStatus === "PREPARING"
+                                      ? "bg-[#FEF6E7] text-[#B56E18] border-[#F3D9A4]"
+                                      : itemStatus === "SERVED"
+                                        ? "bg-[#FFFDF9] text-[#78695B] border-[#E6DEC8]"
+                                        : "bg-[#FFFDF9] text-[#5C3D26] border-[#E6DEC8]"
+                                }`}
+                              >
+                                {kitchenStatusLabel(itemStatus)}
+                              </span>
+
+                              {itemStatus === "READY" &&
+                              item.id &&
+                              !allUnservedItemsReady ? (
+                                <button
+                                  type="button"
+                                  data-testid={`waiter-mobile-serve-item-${item.id}`}
+                                  disabled={isBusy}
+                                  onClick={() => onServeItem(ticket.id, item.id!)}
+                                  className={WAITER_BUTTON_SIZES.serveAction}
+                                >
+                                  {servingThisItem ? "Serving..." : "Serve"}
+                                </button>
+                              ) : (
+                                <span aria-hidden="true" />
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        ) : shouldShowExistingLines ? (
+          <ul className="space-y-2">
+            {existingLines.map((line) => (
+              <li
+                key={line.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-3.5 dark:border-[#43352A] dark:bg-[#251D17]"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                    <span className="shrink-0 font-mono">{line.quantity}×</span>
+                    <span className="truncate">{line.name}</span>
+                  </div>
+                  <p className="mt-0.5 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] tabular-nums">
+                    {formatInr(line.lineTotal)}
+                  </p>
+                </div>
+                <div className="shrink-0">
+                  {renderLineKitchenBadge(resolvedKitchenStatus)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="flex-1 min-h-[240px] rounded-[14px] border border-[#E6DEC8] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] p-[28px] flex flex-col items-center justify-center text-center gap-3">
+            <div className="w-14 h-14 rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] flex items-center justify-center text-[#8A5634]">
+              <UtensilsCrossed size={24} aria-hidden="true" />
+            </div>
+            <div className="space-y-1 max-w-xs">
+              <p className="text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                No orders yet for {chairLabel}
+              </p>
+              <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                Tap Add Items above to place a new KOT order.
+              </p>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Pinned Bill Summary & Payment Action (enabled only after serving all items) */}
+      <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] px-3.5 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-2xl mx-auto space-y-2.5">
+          <div className={`px-3.5 py-3 flex items-center justify-between gap-3 ${WAITER_THEME.summaryDarkBox}`}>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-[#D7CBB5] font-mono">
+                  {orderNumber ? `#${orderNumber} • ` : ""}
+                  {itemCount} item(s)
+                </span>
+                {resolvedPaymentStatus && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                      isPaid
+                        ? "bg-[#EEF7F0] text-[#2A7B46]"
+                        : "bg-[#FEF6E7] text-[#B56E18]"
+                    }`}
+                  >
+                    {resolvedPaymentStatus}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-baseline gap-2 mt-1 flex-wrap">
+                <span className={WAITER_TYPOGRAPHY.priceLg}>
+                  {formatInr(hasOrders ? displayGrandTotal : 0)}
+                </span>
+                {hasOrders && subtotal !== undefined && taxTotal !== undefined && (
+                  <span className="text-[11px] font-mono text-[#D7CBB5] tabular-nums">
+                    (Sub {formatInr(subtotal)} + Tax {formatInr(taxTotal)})
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {allTableOrdersServed && (
+              <div
+                data-testid="waiter-mobile-order-delivery-state"
+                className="px-2.5 py-1.5 rounded-xl bg-[#4A3B31] text-[#D7CBB5] text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+              >
+                <CheckCheck size={14} aria-hidden="true" />
+                <span>Ready ({outstandingOrderCount})</span>
+              </div>
+            )}
+          </div>
+
+          {submitError && (
+            <p
+              role="alert"
+              data-testid="waiter-mobile-order-error"
+              className={WAITER_THEME.errorBanner}
+            >
+              {submitError}
+            </p>
+          )}
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              data-testid="waiter-mobile-add-items-btn"
+              onClick={onAddItems}
+              disabled={isBusy}
+              className="flex-1 min-h-[48px] px-3 py-3 rounded-xl border-2 border-[#8A5634]/45 bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#8A5634] dark:bg-[#2E241C] dark:text-[#F3D9A4] dark:border-[#8A5634]/60 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>Add Items</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="waiter-mobile-payment-btn"
+              disabled={!tableOrdersSuccess || !allTableOrdersServed || isBusy}
+              onClick={onOpenPayment}
+              className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-[16px] py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                allTableOrdersServed && !isBusy
+                  ? `${WAITER_THEME.successBtn} shadow-sm`
+                  : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
+              }`}
+            >
+              <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+              <span>{allTableOrdersServed ? "Payment" : "Payment Pending"}</span>
+            </button>
+          </div>
+        </div>
+      </footer>
+    </section>
+  );
+}

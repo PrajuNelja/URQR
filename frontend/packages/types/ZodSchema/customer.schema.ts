@@ -25,6 +25,8 @@ export const PublicMenuItemAddonSchema = z.object({
   sortOrder: z.number().int().nonnegative().optional().default(0),
 });
 export type PublicMenuItemAddon = z.infer<typeof PublicMenuItemAddonSchema>;
+export const PublicMenuAddonSchema = PublicMenuItemAddonSchema;
+export type PublicMenuAddon = PublicMenuItemAddon;
 
 export const PublicMenuItemSchema = z.object({
   id: z.string().min(1),

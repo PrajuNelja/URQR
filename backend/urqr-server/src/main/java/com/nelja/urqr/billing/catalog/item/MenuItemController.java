@@ -118,7 +118,7 @@ public class MenuItemController {
     @Operation(
             summary = "List active menu items across all active categories, including unavailable items",
             description = "Items with available=false are returned for visibility but cannot be added to an order. "
-                    + "A Manager can change availability through PATCH /api/v1/menu/items/{id}/availability.")
+                    + "Managers and Cooks can change availability through PATCH /api/v1/menu/items/{id}/availability.")
     public List<AllItemDto> listAll(@AuthenticationPrincipal Jwt jwt) {
         String hotel = tenant.hotelId(jwt);
         Map<String, List<MenuItemAddonService.AddonOptionDto>> addonsByItem = addons.listForHotel(hotel);
@@ -153,7 +153,7 @@ public class MenuItemController {
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
-    @PatchMapping("/{id}/availability") @PreAuthorize("hasRole('MANAGER')")
+    @PatchMapping("/{id}/availability") @PreAuthorize("hasAnyRole('MANAGER','COOK')")
     public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody AvailabilityRequest request) {
         String hotel=tenant.hotelId(jwt); MenuItem item=find(id,hotel); item.setAvailable(request.available()); items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
@@ -183,7 +183,7 @@ public class MenuItemController {
     }
 
     @PatchMapping("/availability")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','COOK')")
     @Operation(summary = "Change availability for multiple menu items atomically")
     public MenuCatalogBulkService.AvailabilityResponse availabilityBatch(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BatchAvailabilityRequest request) {

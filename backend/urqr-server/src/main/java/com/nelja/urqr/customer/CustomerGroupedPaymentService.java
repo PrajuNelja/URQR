@@ -455,11 +455,7 @@ public class CustomerGroupedPaymentService {
         GroupPaymentReservation reservation = reservations.getFirst();
         if (reservation.groupId() == null) return;
         boolean pending = reservation.status() == null || PENDING_STATUSES.contains(reservation.status());
-        if (pending && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now())) {
-            throw conflict("Order is reserved by an active customer payment intent");
-        }
-        releaseReservation(hotelId, reservation.groupId(), reservation.status() != null
-                && PENDING_STATUSES.contains(reservation.status()));
+        releaseReservation(hotelId, reservation.groupId(), pending);
     }
 
     private void releaseReservation(String hotelId, String groupId, boolean expired) {
