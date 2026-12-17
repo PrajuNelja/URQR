@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CheckoutRequest } from "@urqr/types";
 
 
@@ -25,6 +25,7 @@ import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
 import { MAX_HELD_CARTS } from "../../../../lib/cartStore";
 import { LIVE_CHAIRS_KEY, getLiveChairs } from "../../../../lib/chairsApi";
+import { WAITER_LIVE_TABLES_KEY } from "../../../Waiter/waiterApi";
 import { useAuthStore } from "../../../../lib/authStore";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import { fetchCategories } from "./catalogApi";
@@ -109,6 +110,8 @@ export default function Billing() {
   });
 
   const [addonModalDish, setAddonModalDish] = useState<Dish | null>(null);
+
+  const queryClient = useQueryClient();
 
   const chairsQuery = useQuery({
     queryKey: [...LIVE_CHAIRS_KEY, tenantId],
@@ -407,6 +410,8 @@ export default function Billing() {
     if (completed === true) {
       setCheckoutConfirmed(true);
       setSelectedChairCode("");
+      void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+      void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
     } else if (completed === "buffered") {
       setSelectedChairCode("");
     }

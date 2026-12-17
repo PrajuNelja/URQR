@@ -227,8 +227,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       signal: expect.any(AbortSignal),
     });
 
-    expect(screen.getByTestId("waiter-table-card-T01").textContent).toContain("C01");
-    expect(screen.getByTestId("waiter-table-card-T01").textContent).not.toContain("T01");
+    expect(screen.getByTestId("waiter-table-card-T01").textContent).toContain("T01");
     expect(screen.getByTestId("waiter-table-card-T01").textContent).toContain("Free");
     expect(screen.getByTestId("waiter-table-card-T02").textContent).toContain("Cooking");
     expect(screen.getByTestId("waiter-table-card-T03").textContent).toContain("Ready");
@@ -388,7 +387,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     fireEvent.click(screen.getByTestId("waiter-table-card-T01"));
 
     const sheet = await screen.findByTestId("waiter-order-sheet");
-    expect(within(sheet).getByRole("heading", { name: "C01" })).toBeTruthy();
+    expect(within(sheet).getByRole("heading", { name: "T01" })).toBeTruthy();
     expect(within(sheet).queryByTestId("waiter-chair-setup")).toBeNull();
     expect(within(sheet).queryByTestId("waiter-take-order-btn")).toBeNull();
 
@@ -983,7 +982,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     fireEvent.click(screen.getByTestId("waiter-tab-ready"));
 
     const readyCard = await screen.findByTestId("waiter-ready-card-ord-3");
-    expect(readyCard.textContent).toContain("C03");
+    expect(readyCard.textContent).toContain("T03");
     expect(readyCard.textContent).toContain("Butter Chicken");
 
     const markServedBtn = screen.getByTestId(
@@ -1218,11 +1217,11 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(screen.getByTestId("waiter-table-card-GRAA1")).toBeTruthy(),
     );
-    expect(screen.getByTestId("waiter-table-card-GRAA1").textContent).toContain("C01");
+    expect(screen.getByTestId("waiter-table-card-GRAA1").textContent).toContain("GRAA1");
     expect(screen.getByTestId("waiter-table-card-GRAA1").textContent).toContain(
       "Ready to Serve",
     );
-    expect(screen.getByTestId("waiter-table-card-GRAA4").textContent).toContain("C04");
+    expect(screen.getByTestId("waiter-table-card-GRAA4").textContent).toContain("GRAA4");
     expect(screen.getByTestId("waiter-table-card-GRAA4").textContent).toContain(
       "Free",
     );
@@ -1603,28 +1602,25 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
 
     const card1 = await screen.findByTestId("waiter-table-card-GRAA1");
     const card2 = await screen.findByTestId("waiter-table-card-GRAA2");
-    expect(card1.textContent).toContain("C01");
-    expect(card1.textContent).not.toContain("GRAA1");
+    expect(card1.textContent).toContain("GRAA1");
     expect(card1.textContent).toContain("CALL");
-    expect(card2.textContent).toContain("C02");
-    expect(card2.textContent).not.toContain("GRAA2");
+    expect(card2.textContent).toContain("GRAA2");
 
-    // Verify customer call badge & ready ticket badge both render C01
+    // Verify customer call badge & ready ticket badge both render GRAA1
     fireEvent.click(screen.getByTestId("waiter-tab-calls"));
     const callCard = await screen.findByTestId("waiter-call-card-GRAA1");
-    expect(callCard.textContent).toContain("C01");
-    expect(callCard.textContent).not.toContain("GRAA1");
+    expect(callCard.textContent).toContain("GRAA1");
     fireEvent.click(screen.getByRole("button", { name: "Close Calls drawer" }));
 
     fireEvent.click(screen.getByTestId("waiter-tab-ready"));
     const readyCard = await screen.findByTestId("waiter-ready-card-tkt-gra-1");
-    expect(readyCard.textContent).toContain("C01");
+    expect(readyCard.textContent).toContain("GRAA1");
     fireEvent.click(screen.getByRole("button", { name: "Close Ready drawer" }));
 
-    // Open C01 and verify order sheet displays C01 & matches open chair order
+    // Open GRAA1 and verify order sheet displays GRAA1 & matches open chair order
     fireEvent.click(card1);
     const sheet = await screen.findByTestId("waiter-order-sheet");
-    expect(within(sheet).getByRole("heading", { name: "C01" })).toBeTruthy();
+    expect(within(sheet).getByRole("heading", { name: "GRAA1" })).toBeTruthy();
     await waitFor(() => {
       expect(sheet.textContent).toContain("ORD-GRA-1");
       expect(sheet.textContent).toContain("Paneer Butter Masala");

@@ -276,10 +276,9 @@ function extractChairNumber(code: string): string | null {
   return match ? match[1].padStart(2, "0") : null;
 }
 
-/** Formats backend chair codes (`GRAA1`) or legacy `T01`/`C01` codes into `C01`. */
+/** Displays the exact backend chair code (e.g. `URQA1`, `GRHA1`) so Waiter Floor matches Manager Chair Floor. */
 export function formatWaiterFloorChairLabel(code: string): string {
-  const num = extractChairNumber(code);
-  return num ? `C${num}` : code.trim();
+  return code.trim();
 }
 
 /** Returns searchable chair aliases (`Chair 01`, `Chair01`, `C01`) for a floor chair code. */
