@@ -208,11 +208,18 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(intentSpy).not.toHaveBeenCalled();
   });
 
-  it("CASH disables online confirm button without self-confirm bypass until waiter/cashier collects", async () => {
+  it("CASH notifies waiter via BILL_SETTLEMENT and shows Payment Confirmed only after waiter settles", async () => {
+    useSessionStore.getState().setTableSession({
+      hotelCode: "GRANDHORIZON",
+      tableCode: "T04",
+      hotelName: "Grand Horizon Hotel & Restaurant",
+      tableLabel: "Table 04",
+    });
     const created = await createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
     const intentSpy = vi.spyOn(customerApi, "createPublicPaymentIntent");
+    const serviceReqSpy = vi.spyOn(customerApi, "createCustomerServiceRequest");
 
     renderWithQuery([
       `/order/${created.orderId}/payment?token=${created.trackingToken}`,
@@ -223,9 +230,45 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     });
 
     fireEvent.click(screen.getByTestId("payment-option-CASH"));
-    expect(screen.getByTestId("confirm-payment-btn")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("cash-awaiting-waiter-panel"),
+      ).toBeInTheDocument();
+    });
+    expect(serviceReqSpy).toHaveBeenCalledWith(
+      "GRANDHORIZON",
+      "T04",
+      expect.objectContaining({
+        requestType: "BILL_SETTLEMENT",
+      }),
+      expect.objectContaining({
+        qrToken: undefined,
+      }),
+    );
+    expect(screen.getByTestId("cash-awaiting-waiter-panel")).toHaveTextContent(
+      "Request Sent to Waiter",
+    );
+    expect(screen.queryByTestId("payment-intent-error")).not.toBeInTheDocument();
     expect(intentSpy).not.toHaveBeenCalled();
-    expect(useSessionStore.getState().settledOrderIds).not.toContain(
+    expect(serviceReqSpy).toHaveBeenCalledTimes(1);
+    expect(useSessionStore.getState().cashSubmittedOrderIds).toContain(created.orderId);
+    expect(screen.queryByText("Payment Confirmed!")).not.toBeInTheDocument();
+
+    // Re-tapping button before waiter settles refreshes status instead of sending a duplicate notification
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+    expect(serviceReqSpy).toHaveBeenCalledTimes(1);
+
+    // Only after waiter confirms cash settlement on Waiter Tablet/Mobile -> Payment Confirmed!
+    setMockOrderPaymentStatus(created.orderId, "PAID", "CASH");
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
+    expect(useSessionStore.getState().settledOrderIds).toContain(
       created.orderId,
     );
   });
