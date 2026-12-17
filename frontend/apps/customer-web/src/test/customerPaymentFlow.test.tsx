@@ -208,7 +208,7 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(intentSpy).not.toHaveBeenCalled();
   });
 
-  it("CASH routes to Cash Payment Confirmed without self-confirm bypass until waiter/cashier collects", async () => {
+  it("CASH disables online confirm button without self-confirm bypass until waiter/cashier collects", async () => {
     const created = await createPublicOrder("GRANDHORIZON", "T04", {
       items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
     });
@@ -223,14 +223,8 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     });
 
     fireEvent.click(screen.getByTestId("payment-option-CASH"));
-    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
-
-    await waitFor(() => {
-      expect(screen.getByText("Cash Payment Confirmed")).toBeInTheDocument();
-    });
+    expect(screen.getByTestId("confirm-payment-btn")).toBeDisabled();
     expect(intentSpy).not.toHaveBeenCalled();
-    expect(screen.getByText("Cash")).toBeInTheDocument();
-    expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
     expect(useSessionStore.getState().settledOrderIds).not.toContain(
       created.orderId,
     );

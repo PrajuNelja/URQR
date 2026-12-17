@@ -1,5 +1,5 @@
 import {
-  ArrowRight, Check, Clock3, CookingPot, MessageSquareText, Play, Utensils,
+  ArrowRight, Check, Clock3, MessageSquareText, Play, Utensils,
 } from "lucide-react";
 import {
   getServicePoint,
