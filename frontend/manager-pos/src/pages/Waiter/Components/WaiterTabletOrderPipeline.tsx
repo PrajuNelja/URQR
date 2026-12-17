@@ -35,6 +35,19 @@ export interface WaiterTabletOrderPipelineProps {
   renderLineKitchenBadge: () => React.ReactNode;
 }
 
+function kitchenItemBadgeClass(status: WaiterKitchenTicket["kitchenStatus"]): string {
+  switch (status) {
+    case "READY":
+      return "bg-[#EEF7F0] text-[#2A7B46] border-[#CBE3D1]";
+    case "PREPARING":
+      return "bg-[#FEF6E7] text-[#B56E18] border-[#F3D9A4]";
+    case "SERVED":
+      return "bg-[#FAF3E6] text-[#78695B] border-[#E6DEC8]";
+    default:
+      return "bg-[#FFFDF9] text-[#5C3D26] border-[#E6DEC8]";
+  }
+}
+
 function kitchenStatusLabel(status: WaiterKitchenTicket["kitchenStatus"]): string {
   switch (status) {
     case "QUEUED":
@@ -115,7 +128,7 @@ export function WaiterTabletOrderPipeline({
                 data-testid={`waiter-kitchen-order-${group.orderId}`}
                 className={`space-y-2.5 rounded-2xl p-3.5 ${WAITER_THEME.surfaceAlt}`}
               >
-                <header className="flex items-center justify-between gap-2">
+                <header className="flex flex-wrap items-center justify-between gap-2.5">
                   <span className={`min-w-0 truncate ${WAITER_TYPOGRAPHY.sectionTitle}`}>
                     Order #{group.orderNumber}
                   </span>
@@ -133,12 +146,14 @@ export function WaiterTabletOrderPipeline({
                           })),
                         )
                       }
-                      className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#2A7B46] px-4 py-2 text-xs font-extrabold text-[#FFFDF9] transition hover:bg-[#23663A] disabled:opacity-60 cursor-pointer"
+                      className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2A7B46] px-3.5 py-2 text-xs font-extrabold text-[#FFFDF9] whitespace-nowrap transition hover:bg-[#23663A] disabled:opacity-60 cursor-pointer shadow-2xs"
                     >
                       <CheckCheck size={WAITER_ICON_SIZES.sm} aria-hidden="true" />
-                      {isServingAll && servingAllOrderNumber === group.orderNumber
-                        ? "Serving all..."
-                        : "Serve All"}
+                      <span>
+                        {isServingAll && servingAllOrderNumber === group.orderNumber
+                          ? "Serving all..."
+                          : "Serve All"}
+                      </span>
                     </button>
                   )}
                 </header>
@@ -156,13 +171,17 @@ export function WaiterTabletOrderPipeline({
                           isServingItem &&
                           servingVariable?.ticketId === ticket.id &&
                           servingVariable?.itemId === item.id;
+                        const showServeBtn =
+                          itemStatus === "READY" &&
+                          Boolean(item.id) &&
+                          !allUnservedItemsReady;
                         return (
                           <li
                             key={item.id ?? `${ticket.id}-item-${index}`}
-                            className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] px-3 py-2 text-xs sm:text-sm border border-[#E6DEC8]/60 dark:border-[#43352A]/60"
+                            className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] px-3 py-2.5 text-xs sm:text-sm border border-[#E6DEC8]/60 dark:border-[#43352A]/60"
                           >
                             <span
-                              className={`min-w-0 truncate font-extrabold ${
+                              className={`min-w-0 flex-1 truncate font-extrabold ${
                                 itemStatus === "SERVED"
                                   ? "text-[#78695B] dark:text-[#BFAEA0]"
                                   : "text-[#2B1F17] dark:text-[#F5EEE0]"
@@ -170,24 +189,26 @@ export function WaiterTabletOrderPipeline({
                             >
                               {item.quantity}× {item.name}
                             </span>
-                            <span className={`shrink-0 ${WAITER_TYPOGRAPHY.kitchenItemStatus}`}>
-                              {kitchenStatusLabel(itemStatus)}
-                            </span>
-                            {itemStatus === "READY" &&
-                            item.id &&
-                            !allUnservedItemsReady ? (
-                              <button
-                                type="button"
-                                data-testid={`waiter-serve-item-${item.id}`}
-                                disabled={isBusy}
-                                onClick={() => onServeItem(ticket.id, item.id!)}
-                                className={WAITER_BUTTON_SIZES.serveAction}
+                            <div className="flex items-center gap-2 shrink-0 ml-auto">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${kitchenItemBadgeClass(
+                                  itemStatus,
+                                )}`}
                               >
-                                {servingThisItem ? "Serving..." : "Serve"}
-                              </button>
-                            ) : (
-                              <span aria-hidden="true" />
-                            )}
+                                {kitchenStatusLabel(itemStatus)}
+                              </span>
+                              {showServeBtn && (
+                                <button
+                                  type="button"
+                                  data-testid={`waiter-serve-item-${item.id}`}
+                                  disabled={isBusy}
+                                  onClick={() => onServeItem(ticket.id, item.id!)}
+                                  className={WAITER_BUTTON_SIZES.serveAction}
+                                >
+                                  {servingThisItem ? "Serving..." : "Serve"}
+                                </button>
+                              )}
+                            </div>
                           </li>
                         );
                       })}

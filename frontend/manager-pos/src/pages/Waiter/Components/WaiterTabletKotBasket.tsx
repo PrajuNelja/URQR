@@ -2,6 +2,10 @@ import { ArrowLeft, Minus, Plus, Send, ShoppingCart, UtensilsCrossed } from "luc
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
+  calculateAddonTotalDelta,
+  formatAddonCountsSummary,
+} from "../Services/WaiterTabletApiHelpers";
+import {
   WAITER_BUTTON_SIZES,
   WAITER_ICON_SIZES,
   WAITER_THEME,
@@ -11,6 +15,8 @@ import type { WaiterMenuItem } from "../Types/waiterTablet.types";
 export interface WaiterTabletKotBasketProps {
   selectedEntries: Array<[string, number]>;
   selectedAddonIdsByItemId?: Record<string, string[]>;
+  addonCountsByItemId?: Record<string, Record<string, number>>;
+  notesByItemId?: Record<string, string>;
   totalSelectedCount: number;
   menuById: Map<string, WaiterMenuItem>;
   basketSubtotal: number;
@@ -27,6 +33,8 @@ export interface WaiterTabletKotBasketProps {
 export function WaiterTabletKotBasket({
   selectedEntries,
   selectedAddonIdsByItemId = {},
+  addonCountsByItemId = {},
+  notesByItemId = {},
   totalSelectedCount,
   menuById,
   basketSubtotal,
@@ -105,10 +113,15 @@ export function WaiterTabletKotBasket({
             {selectedEntries.map(([itemId, qty]) => {
               const item = menuById.get(itemId);
               if (!item) return null;
-              const selectedSet = new Set(selectedAddonIdsByItemId[itemId] ?? []);
-              const chosenAddons = (item.addons ?? []).filter((a) => selectedSet.has(a.id));
-              const addonDelta = chosenAddons.reduce((sum, a) => sum + a.priceDelta, 0);
-              const unitPrice = item.price + addonDelta;
+              const counts = addonCountsByItemId[itemId] ??
+                Object.fromEntries(
+                  (selectedAddonIdsByItemId[itemId] ?? []).map((id) => [id, qty]),
+                );
+              const addons = item.addons ?? [];
+              const addonSummary = formatAddonCountsSummary(addons, qty, counts);
+              const savedNote = notesByItemId[itemId];
+              const addonTotalDelta = calculateAddonTotalDelta(addons, qty, counts);
+              const lineAmount = item.price * qty + addonTotalDelta;
               return (
                 <div
                   key={itemId}
@@ -130,13 +143,19 @@ export function WaiterTabletKotBasket({
                       <p className="text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
                         {item.name}
                       </p>
-                      {chosenAddons.length > 0 ? (
+                      {addonSummary ? (
                         <p className="text-[11px] text-[#8A5634] dark:text-[#E6D8C8] truncate">
-                          + {chosenAddons.map((a) => a.name).join(", ")}
+                          + {addonSummary}
+                        </p>
+                      ) : null}
+                      {savedNote ? (
+                        <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] truncate">
+                          &ldquo;{savedNote}&rdquo;
                         </p>
                       ) : null}
                       <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
-                        {formatInr(unitPrice)} × {qty}
+                        {formatInr(item.price)} × {qty}
+                        {addonTotalDelta > 0 ? ` + ${formatInr(addonTotalDelta)}` : ""}
                       </p>
                     </div>
                   </div>
@@ -166,7 +185,7 @@ export function WaiterTabletKotBasket({
                       </button>
                     </div>
                     <span className="min-w-[64px] text-right font-mono text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                      {formatInr(unitPrice * qty)}
+                      {formatInr(lineAmount)}
                     </span>
                   </div>
                 </div>

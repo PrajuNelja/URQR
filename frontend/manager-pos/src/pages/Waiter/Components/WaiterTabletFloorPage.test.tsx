@@ -1652,4 +1652,499 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       );
     });
   });
+
+  it("handles BILL_SETTLEMENT call via Settle Bill CTA with amber Cash theme, click-outside filter close, View Cart bar, and non-synthetic Ready list", async () => {
+    const chairLivePayload = [
+      {
+        chairId: "ch-1",
+        chairCode: "GRAA1",
+        active: true,
+        floorState: "BILL_DUE",
+        activeOrderId: "ord-gra-1",
+        orderNumber: "ORD-GRA-1",
+        orderSource: "QR_CUSTOMER",
+        kitchenStatus: "SERVED",
+        paymentStatus: "UNPAID",
+        itemCount: 1,
+        grandTotal: 252,
+        balanceDue: 252,
+        updatedAt: TIMESTAMP,
+      },
+      {
+        chairId: "ch-2",
+        chairCode: "GRAA2",
+        active: true,
+        floorState: "FREE",
+        activeOrderId: null,
+        orderNumber: null,
+        orderSource: null,
+        kitchenStatus: null,
+        paymentStatus: null,
+        itemCount: 0,
+        grandTotal: 0,
+        balanceDue: 0,
+        updatedAt: TIMESTAMP,
+      },
+      {
+        chairId: "ch-3",
+        chairCode: "GRAA3",
+        active: true,
+        floorState: "READY",
+        activeOrderId: "ord-gra-3",
+        orderNumber: "ORD-GRA-3",
+        orderSource: "QR_CUSTOMER",
+        kitchenStatus: "READY",
+        paymentStatus: "UNPAID",
+        itemCount: 1,
+        grandTotal: 320,
+        balanceDue: 320,
+        updatedAt: TIMESTAMP,
+      },
+    ];
+
+    const chairOrder: OrderView = {
+      id: "ord-gra-1",
+      orderNumber: "ORD-GRA-1",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "QR_CUSTOMER",
+      chairCode: "GRAA1",
+      tableCode: "CHAIR",
+      kitchenStatus: "SERVED",
+      subtotal: 240,
+      discountTotal: 0,
+      taxTotal: 12,
+      grandTotal: 252,
+      balanceDue: 252,
+      createdBy: "u-waiter",
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      items: [
+        {
+          id: "line-gra-1",
+          menuItemId: "MENU-1",
+          name: "Paneer Butter Masala",
+          price: 240,
+          quantity: 1,
+          discount: 0,
+          cgst: 6,
+          sgst: 6,
+          vat: 0,
+          lineTotal: 252,
+        },
+      ],
+    };
+
+    const duplicateReadyTickets = [
+      {
+        id: "tkt-dup-1",
+        orderId: "ord-gra-3",
+        orderNumber: "ORD-GRA-3",
+        kitchenStatus: "READY",
+        createdAt: TIMESTAMP,
+        orderSource: "QR_CUSTOMER",
+        chairCode: "GRAA3",
+        tableCode: "CHAIR",
+        items: [
+          {
+            id: "k-dup-1",
+            name: "Butter Chicken",
+            quantity: 1,
+            kitchenStatus: "READY",
+          },
+          {
+            id: "k-dup-1",
+            name: "Butter Chicken",
+            quantity: 1,
+            kitchenStatus: "READY",
+          },
+        ],
+      },
+      {
+        id: "tkt-dup-1",
+        orderId: "ord-gra-3",
+        orderNumber: "ORD-GRA-3",
+        kitchenStatus: "READY",
+        createdAt: TIMESTAMP,
+        orderSource: "QR_CUSTOMER",
+        chairCode: "GRAA3",
+        tableCode: "CHAIR",
+        items: [
+          {
+            id: "k-dup-1",
+            name: "Butter Chicken",
+            quantity: 1,
+            kitchenStatus: "READY",
+          },
+        ],
+      },
+    ];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: chairLivePayload };
+      if (url === "/kitchen/orders") return { data: duplicateReadyTickets };
+      if (url === "/waiter/customer-calls") {
+        return {
+          data: [
+            {
+              id: "call-bill-1",
+              tableCode: null,
+              tableLabel: "GRAA1",
+              chairCode: "GRAA1",
+              requestType: "BILL_SETTLEMENT",
+              message: "Customer wants to pay bill by Cash",
+              status: "OPEN",
+              createdAt: TIMESTAMP,
+            },
+          ],
+        };
+      }
+      if (url === "/menu/items/all") return { data: SAMPLE_MENU_ITEMS };
+      if (url === "/orders/ord-gra-1") return { data: chairOrder };
+      if (url === "/orders") {
+        return {
+          data: {
+            content: [chairOrder],
+            totalPages: 1,
+            totalElements: 1,
+            number: 0,
+            size: 100,
+          },
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
+      if (url === "/orders/ord-gra-1/payments") {
+        return {
+          status: 201,
+          data: {
+            id: "pay-gra-1",
+            orderId: "ord-gra-1",
+            method: "CASH",
+            amount: 252,
+            createdAt: TIMESTAMP,
+            paymentStatus: "PAID",
+            openCashDrawer: true,
+          },
+        };
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+    const patchSpy = vi.spyOn(apiClient, "patch").mockImplementation(async (url) => {
+      if (url === "/waiter/customer-calls/call-bill-1/attend") {
+        return {
+          status: 200,
+          data: {
+            id: "call-bill-1",
+            tableCode: null,
+            tableLabel: "GRAA1",
+            chairCode: "GRAA1",
+            requestType: "BILL_SETTLEMENT",
+            message: "Customer wants to pay bill by Cash",
+            status: "ATTENDED",
+            createdAt: TIMESTAMP,
+          },
+        };
+      }
+      throw new Error(`Unexpected PATCH ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await screen.findByTestId("waiter-table-card-GRAA1");
+
+    // Ready drawer deduplicates duplicate ticket IDs & duplicate ready item IDs
+    fireEvent.click(screen.getByTestId("waiter-tab-ready"));
+    const readyCards = await screen.findAllByTestId("waiter-ready-card-tkt-dup-1");
+    expect(readyCards).toHaveLength(1);
+    expect(within(readyCards[0]).getAllByTestId("waiter-ready-serve-item-k-dup-1")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Close Ready drawer" }));
+
+    // Calls drawer shows SETTLE BILL badge and Settle Bill CTA
+    fireEvent.click(screen.getByTestId("waiter-tab-calls"));
+    const callCard = await screen.findByTestId("waiter-call-card-GRAA1");
+    expect(callCard.textContent).toContain("SETTLE BILL");
+    const settleCallBtn = within(callCard).getByTestId("waiter-settle-bill-call-call-bill-1");
+    expect(settleCallBtn.textContent).toContain("Settle Bill");
+
+    // Clicking Settle Bill jumps to C01 sheet, shows amber Settle Cash Bill & Confirm Cash Received
+    fireEvent.click(settleCallBtn);
+    const sheet = await screen.findByTestId("waiter-order-sheet");
+    const confirmCashBtn = await within(sheet).findByTestId("waiter-confirm-payment-btn");
+    expect(confirmCashBtn.textContent).toContain("Confirm Cash Received");
+    expect(confirmCashBtn.className).toContain("#D97706");
+
+    fireEvent.click(confirmCashBtn);
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/orders/ord-gra-1/payments",
+        { method: "CASH", amount: 252, referenceNo: undefined },
+        { headers: { "Idempotency-Key": expect.any(String) } },
+      );
+      expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-bill-1/attend");
+    });
+
+    // Open Free chair C02 menu: test click-outside filter menu & sticky right View Cart bar
+    fireEvent.click(await screen.findByTestId("waiter-table-card-GRAA2"));
+    const menuView = await screen.findByTestId("waiter-menu-view");
+    await waitFor(() =>
+      expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
+    );
+
+    // Dietary filter closes when clicking outside
+    fireEvent.click(within(menuView).getByRole("button", { name: "Filter dietary options" }));
+    expect(within(menuView).getByRole("group", { name: "Dietary filter" })).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(within(menuView).queryByRole("group", { name: "Dietary filter" })).toBeNull();
+
+    // Selecting an item reveals sticky right-side View Cart bar with larger right-side icon navigating to KOT basket
+    fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-1"));
+    const viewCartBtn = within(menuView).getByTestId("waiter-menu-view-cart-btn");
+    expect(viewCartBtn.textContent).toContain("View Cart");
+    const rightArrowSvg = viewCartBtn.querySelector("svg");
+    expect(rightArrowSvg?.getAttribute("class")).toContain("h-[22px]");
+    expect(within(menuView).getByLabelText("Search menu dishes").getAttribute("type")).toBe("text");
+    fireEvent.click(viewCartBtn);
+    expect(within(menuView).getByTestId("waiter-submit-order-btn")).toBeTruthy();
+  });
+
+  it("supports per-addon steppers (e.g., 5 Biryanis with 4 Sherva) and submits exact split KOT lines without duplicate search", async () => {
+    const tables = makeLiveTables();
+    const biryaniMenu: waiterApi.WaiterMenuItem[] = [
+      {
+        id: "MENU-BIRYANI",
+        categoryId: "cat-mains",
+        categoryName: "Mains",
+        name: "Hyderabadi Biryani",
+        price: 200,
+        available: true,
+        veg: false,
+        addons: [
+          {
+            id: "addon-sherva",
+            name: "Sherva",
+            priceDelta: 30,
+            available: true,
+            sortOrder: 1,
+          },
+        ],
+      },
+    ];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: tables };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: [] };
+      if (url === "/menu/items/all") return { data: biryaniMenu };
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
+      if (url === "/orders") {
+        return {
+          status: 201,
+          data: {
+            id: "ord-bir-1",
+            orderNumber: "ORD-BIR-1",
+            status: "OPEN",
+            paymentStatus: "UNPAID",
+            orderSource: "POS",
+            tableCode: "T01",
+            kitchenStatus: "QUEUED",
+            subtotal: 1120,
+            discountTotal: 0,
+            taxTotal: 0,
+            grandTotal: 1120,
+            balanceDue: 1120,
+            createdBy: "u-waiter",
+            createdAt: TIMESTAMP,
+            updatedAt: TIMESTAMP,
+            items: [],
+          },
+        };
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const floorSearch = await screen.findByLabelText("Search tables by code or order number");
+    expect(floorSearch.getAttribute("type")).toBe("text");
+
+    fireEvent.click(await screen.findByTestId("waiter-table-card-T01"));
+    const menuView = await screen.findByTestId("waiter-menu-view");
+    await waitFor(() =>
+      expect(within(menuView).getByTestId("waiter-menu-item-MENU-BIRYANI")).toBeTruthy(),
+    );
+
+    // No extra Add-ons button; clicking + Add opens AddonSelectionModal with note input and steppers
+    expect(within(menuView).queryByTestId("waiter-addon-btn-MENU-BIRYANI")).toBeNull();
+    fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-BIRYANI"));
+    fireEvent.change(await screen.findByTestId("addon-custom-note-input"), {
+      target: { value: "Less spicy, extra hot" },
+    });
+    for (let i = 0; i < 4; i += 1) {
+      fireEvent.click(screen.getByTestId("addon-item-qty-inc"));
+    }
+    expect(screen.getByTestId("addon-item-qty-val").textContent).toBe("5");
+    for (let i = 0; i < 4; i += 1) {
+      fireEvent.click(screen.getByTestId("addon-qty-inc-addon-sherva"));
+    }
+    expect(screen.getByTestId("addon-qty-val-addon-sherva").textContent).toBe("4");
+    expect(screen.getByTestId("addon-modal-total").textContent).toContain("1,120.00");
+
+    fireEvent.click(screen.getByTestId("addon-confirm-btn"));
+    expect(within(menuView).getByTestId("waiter-qty-val-MENU-BIRYANI").textContent).toBe("5");
+    expect(within(menuView).queryByTestId("waiter-addon-btn-MENU-BIRYANI")).toBeNull();
+
+    // Clicking + on stepper reopens modal with saved 5 qty, 4 Sherva, and note instead of resetting to 0
+    fireEvent.click(within(menuView).getByTestId("waiter-qty-inc-MENU-BIRYANI"));
+    expect((await screen.findByTestId("addon-item-qty-val")).textContent).toBe("5");
+    expect(screen.getByTestId("addon-qty-val-addon-sherva").textContent).toBe("4");
+    expect((screen.getByTestId("addon-custom-note-input") as HTMLTextAreaElement).value).toBe(
+      "Less spicy, extra hot",
+    );
+    fireEvent.click(screen.getByTestId("addon-confirm-btn"));
+
+    fireEvent.click(within(menuView).getByTestId("waiter-menu-view-cart-btn"));
+    expect(within(menuView).getAllByText("₹1,120.00").length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(within(menuView).getByTestId("waiter-submit-order-btn"));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/orders",
+        {
+          orderType: "DINE_IN",
+          chairCode: "T01",
+          items: [
+            {
+              menuItemId: "MENU-BIRYANI",
+              quantity: 4,
+              addonIds: ["addon-sherva"],
+            },
+            {
+              menuItemId: "MENU-BIRYANI",
+              quantity: 1,
+            },
+          ],
+          payments: [],
+        },
+        { headers: { "Idempotency-Key": expect.any(String) } },
+      );
+    });
+  });
+
+  it("deduplicates repeated calls for the same chair and requestType and attends all duplicates together", async () => {
+    const tables: waiterApi.LiveTableStatusDto[] = [
+      {
+        tableId: "ch-1",
+        tableCode: "GRAA1",
+        chairCode: "GRAA1",
+        tableLabel: "GRAA1",
+        active: true,
+        floorState: "COOKING",
+        orderId: "ord-dup-1",
+        orderNumber: "ORD-9001",
+        orderStatus: "OPEN",
+        orderSource: "QR_CUSTOMER",
+        kitchenStatus: "QUEUED",
+        paymentStatus: "UNPAID",
+        itemCount: 1,
+        grandTotal: 150,
+        paidAmount: 0,
+        balanceDue: 150,
+        customerName: null,
+        createdAt: TIMESTAMP,
+        updatedAt: TIMESTAMP,
+        items: [],
+      },
+    ];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: tables };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") {
+        return {
+          data: [
+            {
+              id: "call-dup-1",
+              tableCode: null,
+              chairCode: "GRAA1",
+              tableLabel: "GRAA1",
+              requestType: "WAITER_CALL",
+              message: "Need water",
+              status: "OPEN",
+              createdAt: TIMESTAMP,
+            },
+            {
+              id: "call-dup-2",
+              tableCode: null,
+              chairCode: "GRAA1",
+              tableLabel: "GRAA1",
+              requestType: "WAITER_CALL",
+              message: "Need water",
+              status: "OPEN",
+              createdAt: TIMESTAMP,
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const patchSpy = vi
+      .spyOn(apiClient, "patch")
+      .mockImplementation(async (url) => {
+        if (url === "/waiter/customer-calls/call-dup-1/attend") {
+          return {
+            data: {
+              id: "call-dup-1",
+              tableCode: null,
+              chairCode: "GRAA1",
+              tableLabel: "GRAA1",
+              requestType: "WAITER_CALL",
+              message: "Need water",
+              status: "ATTENDED",
+              createdAt: TIMESTAMP,
+            },
+          };
+        }
+        if (url === "/waiter/customer-calls/call-dup-2/attend") {
+          return {
+            data: {
+              id: "call-dup-2",
+              tableCode: null,
+              chairCode: "GRAA1",
+              tableLabel: "GRAA1",
+              requestType: "WAITER_CALL",
+              message: "Need water",
+              status: "ATTENDED",
+              createdAt: TIMESTAMP,
+            },
+          };
+        }
+        throw new Error(`Unexpected PATCH ${url}`);
+      });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await screen.findByTestId("waiter-table-card-GRAA1");
+    fireEvent.click(screen.getByTestId("waiter-tab-calls"));
+    const drawer = await screen.findByTestId("waiter-calls-section");
+    expect(within(drawer).getAllByTestId("waiter-call-card-GRAA1")).toHaveLength(1);
+
+    fireEvent.click(within(drawer).getByRole("button", { name: "Attend Call" }));
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-dup-1/attend");
+      expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-dup-2/attend");
+    });
+  });
 });
