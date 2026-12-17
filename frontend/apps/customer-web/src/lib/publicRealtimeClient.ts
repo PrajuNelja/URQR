@@ -24,6 +24,8 @@ export interface PublicOrderStatusEvent {
   itemKitchenStatus?: PublicOrderStatus;
   paymentStatus?: string;
   paymentMode?: string;
+  receiptNumber?: string;
+  settledBy?: string;
   updatedAt?: string;
 }
 
@@ -58,7 +60,7 @@ export function getPublicCentrifugoUrl(): string {
     !import.meta.env.VITEST &&
     typeof window !== "undefined" &&
     window.location?.host &&
-    (import.meta.env.DEV || window.location.protocol === "https:")
+    !("__TAURI_INTERNALS__" in window)
   ) {
     return resolveWebSocketUrl(CENTRIFUGO_WS_PATH);
   }
@@ -107,6 +109,18 @@ export function parsePublicOrderPublication(
       ? paymentModeRaw.trim()
       : undefined;
 
+  const receiptNumberRaw = payload.receiptNumber ?? raw.receiptNumber;
+  const receiptNumber =
+    typeof receiptNumberRaw === "string" && receiptNumberRaw.trim()
+      ? receiptNumberRaw.trim()
+      : undefined;
+
+  const settledByRaw = payload.settledBy ?? raw.settledBy;
+  const settledBy =
+    typeof settledByRaw === "string" && settledByRaw.trim()
+      ? settledByRaw.trim()
+      : undefined;
+
   if (!parsedStatus.success && !parsedItemStatus.success && !paymentStatus) {
     return null;
   }
@@ -144,6 +158,8 @@ export function parsePublicOrderPublication(
       : {}),
     ...(paymentStatus ? { paymentStatus } : {}),
     ...(paymentMode ? { paymentMode } : {}),
+    ...(receiptNumber ? { receiptNumber } : {}),
+    ...(settledBy ? { settledBy } : {}),
     ...(updatedAt ? { updatedAt } : {}),
   };
 }
@@ -187,6 +203,7 @@ export function subscribeToPublicOrder(
         : getPublicCentrifugoUrl();
 
       client = new Centrifuge(resolvedUrl, {
+        token: tokenResponse.connectionToken,
         minReconnectDelay: 1000,
         maxReconnectDelay: 10000,
         getToken: async () => {
@@ -206,6 +223,7 @@ export function subscribeToPublicOrder(
       });
 
       subscription = client.newSubscription(tokenResponse.channel, {
+        token: tokenResponse.subscriptionToken,
         getToken: async () => {
           const fresh = await fetchPublicRealtimeToken(orderId, trackingToken);
           return fresh.subscriptionToken;

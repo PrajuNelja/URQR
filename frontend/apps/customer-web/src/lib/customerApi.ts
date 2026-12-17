@@ -117,12 +117,36 @@ export type CustomerServiceRequestResponse = z.infer<
   typeof CustomerServiceRequestResponseSchema
 >;
 
+export const PublicOrderItemExtendedSchema = z.object({
+  id: z.string().min(1).optional(),
+  menuItemId: z.string().min(1),
+  name: z.string().min(1),
+  quantity: z.number().int().positive(),
+  unitPricePaise: z.number().int().nonnegative(),
+  lineTotalPaise: z.number().int().nonnegative(),
+  notes: z.string().nullable().optional(),
+  addons: z.array(z.string()).nullable().optional(),
+  kitchenStatus: z.enum(["QUEUED", "PREPARING", "READY", "SERVED", "CANCELLED"]).optional(),
+  kitchenUpdatedAt: z.string().nullable().optional(),
+  preTaxTotalPaise: z.number().int().nonnegative().nullable().optional(),
+  discountPaise: z.number().int().nonnegative().nullable().optional(),
+  cgstPaise: z.number().int().nonnegative().nullable().optional(),
+  sgstPaise: z.number().int().nonnegative().nullable().optional(),
+  vatPaise: z.number().int().nonnegative().nullable().optional(),
+});
+export type PublicOrderItemExtended = z.infer<
+  typeof PublicOrderItemExtendedSchema
+>;
+
 export const PublicOrderTrackingExtendedSchema =
   PublicOrderTrackingResponseSchema.extend({
+    items: z.array(PublicOrderItemExtendedSchema),
     chairCode: z.string().nullable().optional(),
     status: z.string().nullable().optional(),
     cgstPaise: z.number().int().nonnegative().optional(),
     sgstPaise: z.number().int().nonnegative().optional(),
+    vatPaise: z.number().int().nonnegative().nullable().optional(),
+    discountPaise: z.number().int().nonnegative().nullable().optional(),
     hotelGstin: z.string().nullable().optional(),
     hotelAddress: z.string().nullable().optional(),
     hotelPhone: z.string().nullable().optional(),
@@ -131,6 +155,7 @@ export const PublicOrderTrackingExtendedSchema =
     paymentStatus: z.string().nullable().optional(),
     paymentMethod: z.string().nullable().optional(),
     paymentMode: z.string().nullable().optional(),
+    settledBy: z.string().nullable().optional(),
     receiptCreatedAt: z.string().nullable().optional(),
     paidAt: z.string().nullable().optional(),
   });
@@ -597,12 +622,15 @@ export function resetMockCustomerStore(): void {
   mockIdempotencyCache.clear();
   mockPaymentIntentCache.clear();
   mockFeedbackByOrderId.clear();
+  publicRealtimeTokenCache.clear();
+  publicRealtimeTokenInFlight.clear();
 }
 
 export function setMockOrderPaymentStatus(
   orderId: string,
   paymentStatus: "OPEN" | "PAID",
   paymentMode?: "CASH" | "UPI" | "CARD",
+  settledBy?: string,
 ): PublicOrderTrackingExtended | null {
   const record = mockOrdersById.get(orderId);
   if (!record) return null;
@@ -610,7 +638,8 @@ export function setMockOrderPaymentStatus(
   record.data = {
     ...record.data,
     paymentStatus,
-    ...(paymentMode ? { paymentMode } : {}),
+    ...(paymentMode ? { paymentMode, paymentMethod: paymentMode } : {}),
+    ...(settledBy ? { settledBy } : {}),
     ...(paymentStatus === "PAID" ? { paidAt: now } : {}),
     updatedAt: now,
   };
@@ -806,7 +835,16 @@ export async function createPublicOrder(
           });
         }
 
-        const lineSubtotal = menuItem.pricePaise * line.quantity;
+        const addonDeltaPaise = (line.addons ?? []).reduce((sum, rawAddon) => {
+          const match = (menuItem.addons ?? []).find(
+            (candidate) =>
+              candidate.id === rawAddon ||
+              candidate.name.toLowerCase() === rawAddon.toLowerCase(),
+          );
+          return sum + (match?.priceDeltaPaise ?? 0);
+        }, 0);
+        const lineSubtotal =
+          (menuItem.pricePaise + addonDeltaPaise) * line.quantity;
         const lineCgst = computeRatePaise(lineSubtotal, menuItem.cgstRate);
         const lineSgst = computeRatePaise(lineSubtotal, menuItem.sgstRate);
 
@@ -820,7 +858,12 @@ export async function createPublicOrder(
           name: menuItem.name,
           quantity: line.quantity,
           unitPricePaise: menuItem.pricePaise,
-          lineTotalPaise: lineSubtotal,
+          lineTotalPaise: lineSubtotal + lineCgst + lineSgst,
+          preTaxTotalPaise: lineSubtotal,
+          discountPaise: 0,
+          cgstPaise: lineCgst,
+          sgstPaise: lineSgst,
+          vatPaise: 0,
           notes: line.notes ?? null,
           addons: line.addons ?? null,
         };
@@ -873,8 +916,10 @@ export async function createPublicOrder(
           kitchenStatus: "QUEUED",
           items: trackedItems,
           subtotalPaise,
+          discountPaise: 0,
           cgstPaise,
           sgstPaise,
+          vatPaise: 0,
           taxPaise,
           totalPaise,
           createdAt,
@@ -1205,6 +1250,17 @@ export async function submitOrderFeedback(
   }
 }
 
+const REALTIME_TOKEN_CACHE_TTL_MS = 45_000;
+const REALTIME_TOKEN_EXPIRY_BUFFER_MS = 15_000;
+const publicRealtimeTokenCache = new Map<
+  string,
+  { response: PublicRealtimeTokenResponse; cachedAt: number }
+>();
+const publicRealtimeTokenInFlight = new Map<
+  string,
+  Promise<PublicRealtimeTokenResponse>
+>();
+
 /**
  * `POST /api/v1/public/realtime/token`
  * Returns a read-only Centrifugo token scoped strictly to `hotel:{hotelId}:order:{orderId}`.
@@ -1219,6 +1275,20 @@ export async function fetchPublicRealtimeToken(
       orderId: orderId.trim(),
       trackingToken: trackingToken.trim(),
     });
+    const cacheKey = `${body.orderId}:${body.trackingToken}`;
+    const now = Date.now();
+    const cached = publicRealtimeTokenCache.get(cacheKey);
+    if (cached) {
+      const expiresAtMs = Date.parse(cached.response.expiresAt);
+      const isWithinTtl = now - cached.cachedAt < REALTIME_TOKEN_CACHE_TTL_MS;
+      const isBeforeExpiry =
+        !Number.isFinite(expiresAtMs) ||
+        now + REALTIME_TOKEN_EXPIRY_BUFFER_MS < expiresAtMs;
+      if (isWithinTtl && isBeforeExpiry) {
+        return cached.response;
+      }
+      publicRealtimeTokenCache.delete(cacheKey);
+    }
 
     if (isMockApiEnabled()) {
       const record = mockOrdersById.get(body.orderId);
@@ -1245,12 +1315,31 @@ export async function fetchPublicRealtimeToken(
       });
     }
 
-    const response = await publicApiClient.post<unknown>(
-      "/public/realtime/token",
-      body,
-      { signal },
-    );
-    return PublicRealtimeTokenResponseSchema.parse(response.data);
+    const existingPromise = publicRealtimeTokenInFlight.get(cacheKey);
+    if (existingPromise) {
+      return await existingPromise;
+    }
+
+    const requestPromise = (async () => {
+      try {
+        const response = await publicApiClient.post<unknown>(
+          "/public/realtime/token",
+          body,
+          { signal },
+        );
+        const parsed = PublicRealtimeTokenResponseSchema.parse(response.data);
+        publicRealtimeTokenCache.set(cacheKey, {
+          response: parsed,
+          cachedAt: Date.now(),
+        });
+        return parsed;
+      } finally {
+        publicRealtimeTokenInFlight.delete(cacheKey);
+      }
+    })();
+
+    publicRealtimeTokenInFlight.set(cacheKey, requestPromise);
+    return await requestPromise;
   } catch (error) {
     throw mapCustomerApiError(error);
   }
