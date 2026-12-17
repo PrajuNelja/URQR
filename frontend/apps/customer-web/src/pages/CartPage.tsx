@@ -56,6 +56,8 @@ export function CartPage() {
   const { activeOrders: activeTableOrders } = useActiveTableOrders(
     hotelCode,
     tableCode,
+    undefined,
+    { redirectOnSettlement: true },
   );
   const previousOrdersTotalPaise = useMemo(
     () =>

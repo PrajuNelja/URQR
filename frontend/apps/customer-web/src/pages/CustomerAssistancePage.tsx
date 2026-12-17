@@ -46,7 +46,9 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
   const [customMessage, setCustomMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [isDark, setIsDark] = useState(false);
-  const { activeOrders } = useActiveTableOrders(hotelCode, tableCode);
+  const { activeOrders } = useActiveTableOrders(hotelCode, tableCode, undefined, {
+    redirectOnSettlement: true,
+  });
   const isChairSession =
     hotelCode === CHAIR_ROUTE_SENTINEL ||
     activeOrders.some((entry) => Boolean(entry.order.chairCode));
