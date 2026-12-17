@@ -2029,10 +2029,12 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
               menuItemId: "MENU-BIRYANI",
               quantity: 4,
               addonIds: ["addon-sherva"],
+              notes: "Less spicy, extra hot",
             },
             {
               menuItemId: "MENU-BIRYANI",
               quantity: 1,
+              notes: "Less spicy, extra hot",
             },
           ],
           payments: [],

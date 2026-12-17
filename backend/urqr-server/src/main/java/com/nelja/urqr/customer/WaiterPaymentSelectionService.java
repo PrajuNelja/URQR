@@ -6,7 +6,6 @@ import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
-import com.nelja.urqr.billing.outbox.OutboxWriter;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -45,7 +44,6 @@ public class WaiterPaymentSelectionService {
     private final HotelRepository hotels;
     private final HotelRlsContext rls;
     private final PublicTableTokenService trackingTokens;
-    private final OutboxWriter outbox;
 
     public WaiterPaymentSelectionService(
             JdbcTemplate jdbc,
@@ -53,15 +51,13 @@ public class WaiterPaymentSelectionService {
             ObjectMapper objectMapper,
             HotelRepository hotels,
             HotelRlsContext rls,
-            PublicTableTokenService trackingTokens,
-            OutboxWriter outbox) {
+            PublicTableTokenService trackingTokens) {
         this.jdbc = jdbc;
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.hotels = hotels;
         this.rls = rls;
         this.trackingTokens = trackingTokens;
-        this.outbox = outbox;
     }
 
     @Transactional
@@ -172,7 +168,18 @@ public class WaiterPaymentSelectionService {
         payload.put("waiterUpiUri", upiUri);
         payload.put("waiterPaymentAmountPaise", amountPaise);
         payload.put("updatedAt", updatedAt.toString());
-        outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", row.orderId(), payload);
+        try {
+            jdbc.update("""
+                    INSERT INTO outbox_events
+                      (event_id, hotel_id, aggregate_type, aggregate_id, event_type, payload,
+                       state, attempts, next_attempt_at, created_at, updated_at)
+                    VALUES (?, ?, 'Order', ?, ?, ?::jsonb, 'PENDING', 0,
+                            clock_timestamp(), clock_timestamp(), clock_timestamp())
+                    """, java.util.UUID.randomUUID(), hotelId, row.orderId(),
+                    "CUSTOMER_ORDER_STATUS_CHANGED", objectMapper.writeValueAsString(payload));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalArgumentException("Waiter payment selection event could not be serialized", exception);
+        }
     }
 
     private List<SelectedOrderRow> loadOrders(String hotelId, List<String> orderIds) {

@@ -13,13 +13,12 @@ import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
-import com.nelja.urqr.billing.outbox.OutboxWriter;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -36,7 +35,6 @@ class WaiterPaymentSelectionServiceTest {
     private HotelRepository hotels;
     private HotelRlsContext rls;
     private PublicTableTokenService trackingTokens;
-    private OutboxWriter outbox;
     private WaiterPaymentSelectionService service;
 
     @SuppressWarnings("unchecked")
@@ -49,9 +47,8 @@ class WaiterPaymentSelectionServiceTest {
         hotels = mock(HotelRepository.class);
         rls = mock(HotelRlsContext.class);
         trackingTokens = mock(PublicTableTokenService.class);
-        outbox = mock(OutboxWriter.class);
         service = new WaiterPaymentSelectionService(
-                jdbc, redis, new ObjectMapper(), hotels, rls, trackingTokens, outbox);
+                jdbc, redis, new ObjectMapper(), hotels, rls, trackingTokens);
     }
 
     @SuppressWarnings("unchecked")
@@ -87,13 +84,12 @@ class WaiterPaymentSelectionServiceTest {
         verify(valueOps).set(eq("urqr:waiter-payment-selection:v1:h-1:ord-1"),
                 anyString(), any(Duration.class));
 
-        ArgumentCaptor<Map<String, ?>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(outbox).enqueue(eq("h-1"), eq("CUSTOMER_ORDER_STATUS_CHANGED"),
-                eq("Order"), eq("ord-1"), payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue().get("waiterPaymentMode")).isEqualTo("UPI");
-        assertThat((String) payloadCaptor.getValue().get("waiterUpiUri"))
-                .contains("upi://pay?pa=grandhorizon%40okicici");
-        assertThat(payloadCaptor.getValue().get("waiterPaymentAmountPaise")).isEqualTo(14700L);
+        ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(anyString(), any(UUID.class), eq("h-1"), eq("ord-1"),
+                eq("CUSTOMER_ORDER_STATUS_CHANGED"), payloadCaptor.capture());
+        assertThat(payloadCaptor.getValue()).contains("\"waiterPaymentMode\":\"UPI\"");
+        assertThat(payloadCaptor.getValue()).contains("upi://pay?pa=grandhorizon%40okicici");
+        assertThat(payloadCaptor.getValue()).contains("\"waiterPaymentAmountPaise\":14700");
     }
 
     @SuppressWarnings("unchecked")
@@ -119,9 +115,9 @@ class WaiterPaymentSelectionServiceTest {
         assertThat(res.method()).isNull();
         verify(redis).delete("urqr:waiter-payment-selection:v1:h-1:ord-1");
 
-        ArgumentCaptor<Map<String, ?>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(outbox).enqueue(eq("h-1"), eq("CUSTOMER_ORDER_STATUS_CHANGED"),
-                eq("Order"), eq("ord-1"), payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue()).containsEntry("waiterPaymentMode", null);
+        ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(anyString(), any(UUID.class), eq("h-1"), eq("ord-1"),
+                eq("CUSTOMER_ORDER_STATUS_CHANGED"), payloadCaptor.capture());
+        assertThat(payloadCaptor.getValue()).contains("\"waiterPaymentMode\":null");
     }
 }
