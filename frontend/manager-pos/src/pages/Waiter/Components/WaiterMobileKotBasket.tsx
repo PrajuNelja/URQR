@@ -10,6 +10,10 @@ import {
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
+  calculateAddonTotalDelta,
+  formatAddonCountsSummary,
+} from "../Services/WaiterTabletApiHelpers";
+import {
   WAITER_BUTTON_SIZES,
   WAITER_ICON_SIZES,
   WAITER_THEME,
@@ -21,6 +25,9 @@ import type { WaiterMenuItem } from "../Types/waiterMobile.types";
 export interface WaiterMobileKotBasketProps {
   chairCode: string;
   selectedEntries: Array<[string, number]>;
+  selectedAddonIdsByItemId?: Record<string, string[]>;
+  addonCountsByItemId?: Record<string, Record<string, number>>;
+  notesByItemId?: Record<string, string>;
   totalSelectedCount: number;
   menuById: Map<string, WaiterMenuItem>;
   basketSubtotal: number;
@@ -69,6 +76,9 @@ function BasketItemThumb({
 export function WaiterMobileKotBasket({
   chairCode,
   selectedEntries,
+  selectedAddonIdsByItemId = {},
+  addonCountsByItemId = {},
+  notesByItemId = {},
   totalSelectedCount,
   menuById,
   basketSubtotal,
@@ -159,6 +169,15 @@ export function WaiterMobileKotBasket({
               {selectedEntries.map(([itemId, qty]) => {
                 const item = menuById.get(itemId);
                 if (!item) return null;
+                const counts = addonCountsByItemId[itemId] ??
+                  Object.fromEntries(
+                    (selectedAddonIdsByItemId[itemId] ?? []).map((id) => [id, qty]),
+                  );
+                const addons = item.addons ?? [];
+                const addonSummary = formatAddonCountsSummary(addons, qty, counts);
+                const savedNote = notesByItemId[itemId];
+                const addonTotalDelta = calculateAddonTotalDelta(addons, qty, counts);
+                const lineAmount = item.price * qty + addonTotalDelta;
                 return (
                   <article
                     key={itemId}
@@ -172,14 +191,25 @@ export function WaiterMobileKotBasket({
                           <h3 className="text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] truncate leading-snug">
                             {item.name}
                           </h3>
+                          {addonSummary ? (
+                            <p className="text-[11px] text-[#8A5634] dark:text-[#E6D8C8] truncate mt-0.5">
+                              + {addonSummary}
+                            </p>
+                          ) : null}
+                          {savedNote ? (
+                            <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] truncate">
+                              &ldquo;{savedNote}&rdquo;
+                            </p>
+                          ) : null}
                           <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] mt-0.5 truncate">
                             {formatInr(item.price)} each
+                            {addonTotalDelta > 0 ? ` • +${formatInr(addonTotalDelta)} add-ons` : ""}
                           </p>
                         </div>
                       </div>
 
                       <span className="shrink-0 font-mono text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums pt-0.5">
-                        {formatInr(item.price * qty)}
+                        {formatInr(lineAmount)}
                       </span>
                     </div>
 

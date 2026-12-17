@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Armchair,
   ArrowLeft,
+  ArrowRight,
   Filter,
   Minus,
   Plus,
   Search,
+  ShoppingBag,
   ShoppingCart,
   UtensilsCrossed,
   X,
@@ -19,6 +21,7 @@ import {
   resolveMobileDishMotif,
 } from "../Config/WaiterMobileConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
+import { formatAddonCountsSummary } from "../Services/WaiterTabletApiHelpers";
 import type { VegFilterMode, WaiterMenuItem } from "../Types/waiterMobile.types";
 
 export interface WaiterMobileMenuCatalogProps {
@@ -32,6 +35,7 @@ export interface WaiterMobileMenuCatalogProps {
   onToggleFilterMenu: () => void;
   onCloseFilterMenu: () => void;
   totalSelectedCount: number;
+  basketTotal?: number;
   onBack: () => void;
   onOpenCart: () => void;
   categories: Array<{ id: string; name: string }>;
@@ -39,6 +43,8 @@ export interface WaiterMobileMenuCatalogProps {
   onSelectCategory: (id: string) => void;
   filteredItems: WaiterMenuItem[];
   draftQtyByItemId: Record<string, number>;
+  addonCountsByItemId?: Record<string, Record<string, number>>;
+  notesByItemId?: Record<string, string>;
   isPending: boolean;
   isError: boolean;
   error: unknown;
@@ -139,6 +145,7 @@ export function WaiterMobileMenuCatalog({
   onToggleFilterMenu,
   onCloseFilterMenu,
   totalSelectedCount,
+  basketTotal = 0,
   onBack,
   onOpenCart,
   categories,
@@ -146,6 +153,8 @@ export function WaiterMobileMenuCatalog({
   onSelectCategory,
   filteredItems,
   draftQtyByItemId,
+  addonCountsByItemId = {},
+  notesByItemId = {},
   isPending,
   isError,
   error,
@@ -155,6 +164,32 @@ export function WaiterMobileMenuCatalog({
   onResetFilters,
 }: WaiterMobileMenuCatalogProps) {
   const displayChair = formatWaiterFloorChairLabel(chairCode);
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showFilterMenu) return;
+    const handleOutsidePress = (event: Event) => {
+      if (
+        filterMenuRef.current &&
+        !filterMenuRef.current.contains(event.target as Node)
+      ) {
+        onCloseFilterMenu();
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onCloseFilterMenu();
+      }
+    };
+    document.addEventListener("pointerdown", handleOutsidePress);
+    document.addEventListener("mousedown", handleOutsidePress);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePress);
+      document.removeEventListener("mousedown", handleOutsidePress);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showFilterMenu, onCloseFilterMenu]);
 
   return (
     <div className="h-dvh w-full max-w-full overflow-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]">
@@ -192,7 +227,8 @@ export function WaiterMobileMenuCatalog({
                 aria-hidden="true"
               />
               <input
-                type="search"
+                type="text"
+                inputMode="search"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Search dishes..."
@@ -211,7 +247,7 @@ export function WaiterMobileMenuCatalog({
               )}
             </div>
 
-            <div className="relative shrink-0">
+            <div ref={filterMenuRef} className="relative shrink-0">
               <button
                 type="button"
                 data-testid="waiter-mobile-diet-filter-btn"
@@ -369,6 +405,12 @@ export function WaiterMobileMenuCatalog({
             {filteredItems.map((item) => {
               const qty = draftQtyByItemId[item.id] ?? 0;
               const isVeg = isMenuItemVeg(item);
+              const itemAddonCounts = addonCountsByItemId[item.id];
+              const addonSummary =
+                qty > 0
+                  ? formatAddonCountsSummary(item.addons ?? [], qty, itemAddonCounts)
+                  : "";
+              const savedNote = qty > 0 ? notesByItemId[item.id] : undefined;
 
               return (
                 <div
@@ -394,6 +436,16 @@ export function WaiterMobileMenuCatalog({
                       <p className="text-[11px] font-semibold text-[#78695B] dark:text-[#BFAEA0] truncate mt-0.5">
                         {item.categoryName ?? "Dish"}
                       </p>
+                      {addonSummary ? (
+                        <p className="text-[11px] font-semibold text-[#8A5634] dark:text-[#E6D8C8] truncate mt-0.5">
+                          + {addonSummary}
+                        </p>
+                      ) : null}
+                      {savedNote ? (
+                        <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] truncate">
+                          &ldquo;{savedNote}&rdquo;
+                        </p>
+                      ) : null}
                     </div>
 
                     <div className="flex items-center justify-between gap-[8px] mt-[10px] pt-[8px] border-t border-[#E6DEC8]/60 dark:border-[#43352A]/60">
@@ -461,6 +513,51 @@ export function WaiterMobileMenuCatalog({
           </div>
         )}
       </main>
+
+      {totalSelectedCount > 0 && (
+        <footer
+          data-testid="waiter-mobile-view-cart-bar"
+          className="shrink-0 z-20 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm"
+        >
+          <div className="max-w-2xl mx-auto flex items-center justify-between gap-3 rounded-2xl bg-[#8A5634] px-4 py-3 text-[#FFFDF9] shadow-md">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/18 border border-white/15">
+                <ShoppingBag
+                  size={22}
+                  strokeWidth={2.2}
+                  className="h-[22px] w-[22px]"
+                  aria-hidden="true"
+                />
+              </span>
+              <div className="min-w-0 leading-tight space-y-0.5">
+                <p className="text-[11px] sm:text-xs font-semibold text-[#FAF3E6]/90 truncate">
+                  {totalSelectedCount === 1
+                    ? "1 item selected"
+                    : `${totalSelectedCount} items selected`}
+                </p>
+                <p className="font-mono text-sm sm:text-base font-extrabold tabular-nums text-[#FFFDF9] truncate">
+                  {formatInr(basketTotal)}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-testid="waiter-mobile-view-cart-btn"
+              onClick={onOpenCart}
+              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FFFDF9] px-5 py-2.5 text-xs sm:text-sm font-extrabold text-[#8A5634] transition hover:bg-[#FAF3E6] cursor-pointer shadow-xs whitespace-nowrap"
+            >
+              <span>View Cart</span>
+              <ArrowRight
+                size={22}
+                strokeWidth={2.5}
+                className="h-[22px] w-[22px] shrink-0"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }
