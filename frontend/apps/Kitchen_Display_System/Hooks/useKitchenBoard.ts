@@ -7,6 +7,7 @@ import {
   playKitchenChime,
 } from "../Config/kitchenConfig";
 import type { KitchenTicket, KitchenStatus } from "../Types/kitchen";
+import type { KitchenStation } from "../Config/kitchenConfig";
 import * as kitchenService from "../Services/kitchenService";
 
 type ToastType = "success" | "info" | "warning";
@@ -15,6 +16,7 @@ export function useKitchenBoard(
   enabled: boolean,
   showToast: (message: string, type?: ToastType) => void,
   soundEnabled: boolean,
+  station: KitchenStation = "ALL",
 ) {
   const [tickets, setTickets] = useState<KitchenTicket[]>([]);
   const [isLoading, setLoading] = useState(false);
@@ -23,11 +25,13 @@ export function useKitchenBoard(
   const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(() => new Set());
   const [now, setNow] = useState(Date.now());
   const currentTickets = useRef(tickets);
+  const currentStation = useRef(station);
   const requestInFlight = useRef(false);
   const refreshQueued = useRef(false);
   const queuedRefreshTimer = useRef<number | undefined>(undefined);
   const boardActive = useRef(false);
   currentTickets.current = tickets;
+  currentStation.current = station;
 
   const refresh = useCallback(async (signal?: AbortSignal, queueIfInFlight = false) => {
     if (signal?.aborted) return;
@@ -37,9 +41,10 @@ export function useKitchenBoard(
     }
     requestInFlight.current = true;
     setLoading(currentTickets.current.length === 0);
+    const requestedStation = currentStation.current;
     try {
-      const next = await kitchenService.fetchKitchenOrders(signal);
-      if (signal?.aborted) return;
+      const next = await kitchenService.fetchKitchenOrders(signal, requestedStation);
+      if (signal?.aborted || requestedStation !== currentStation.current) return;
       setTickets(next);
       setError("");
     } catch (fetchError) {
@@ -67,6 +72,8 @@ export function useKitchenBoard(
       return;
     }
     boardActive.current = true;
+    setTickets([]);
+    setError("");
     const controller = new AbortController();
     void refresh(controller.signal, true);
     const clockId = window.setInterval(() => setNow(Date.now()), 1000);
@@ -80,7 +87,7 @@ export function useKitchenBoard(
         queuedRefreshTimer.current = undefined;
       }
     };
-  }, [enabled, refresh]);
+  }, [enabled, refresh, station]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -117,7 +124,8 @@ export function useKitchenBoard(
     setUpdatingKeys((current) => new Set(current).add(key));
     try {
       const updated = await action();
-      replaceTicket(updated);
+      if (station === "ALL") replaceTicket(updated);
+      else await refresh(undefined, true);
       setError("");
       if (soundEnabled) playKitchenChime();
       showToast(successMessage, "success");
@@ -134,7 +142,7 @@ export function useKitchenBoard(
         return next;
       });
     }
-  }, [refresh, replaceTicket, showToast, soundEnabled]);
+  }, [refresh, replaceTicket, showToast, soundEnabled, station]);
 
   const advanceItem = useCallback(async (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => {
     const item = ticket.items.find((candidate) => candidate.id === itemId);
@@ -157,16 +165,17 @@ export function useKitchenBoard(
       // advance only the items shown in this lane, so sibling lane items keep their status.
       const liveItems = ticket.items.filter((item) => item.kitchenStatus !== "SERVED" && item.kitchenStatus !== "CANCELLED");
       let updated = ticket;
-      if (liveItems.length === eligible.length) {
+      if (station === "ALL" && liveItems.length === eligible.length) {
         updated = await kitchenService.updateKitchenTicketStatus(ticket.id, target);
       } else {
         for (const item of eligible) {
           if (!item.id) continue;
           updated = await kitchenService.updateKitchenItemStatus(ticket.id, item.id, target);
-          replaceTicket(updated);
+          if (station === "ALL") replaceTicket(updated);
         }
       }
-      replaceTicket(updated);
+      if (station === "ALL") replaceTicket(updated);
+      else await refresh(undefined, true);
       if (soundEnabled) playKitchenChime();
       showToast("All " + from.toLowerCase() + " items moved to " + target.toLowerCase(), "success");
       return true;
@@ -181,7 +190,7 @@ export function useKitchenBoard(
         return next;
       });
     }
-  }, [refresh, replaceTicket, showToast, soundEnabled]);
+  }, [refresh, replaceTicket, showToast, soundEnabled, station]);
 
   const activeCount = tickets.filter((ticket) =>
     ticket.items.some((item) =>

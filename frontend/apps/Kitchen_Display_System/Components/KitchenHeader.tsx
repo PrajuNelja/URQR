@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
 import {
-  ClipboardList, LogOut, Menu, Moon, RefreshCw, Sun, Volume2, VolumeX,
+  ClipboardList, LogOut, Menu, RefreshCw, Volume2, VolumeX,
 } from "lucide-react";
 import type { KitchenSession } from "../Types/auth";
+import { getKitchenStationLabel, type KitchenStation } from "../Config/kitchenConfig";
 
 interface Props {
   session: KitchenSession;
   activeScreen: "kitchen" | "menu";
-  activeOrderCount: number;
-  unavailableCount: number;
+  station: KitchenStation;
   isConnected: boolean;
   soundEnabled: boolean;
   onScreenChange: (screen: "kitchen" | "menu") => void;
-  onToggleTheme: () => void;
   onToggleSound: () => void;
   onRefresh: () => void;
   onLogout: () => void;
@@ -51,7 +50,7 @@ export function KitchenHeader(props: Props) {
               ><RefreshCw size={12} /></button>
             </span>
           </div>
-          <div className="brand-subtitle"><span>Main Kitchen</span><i>•</i><span>{timeLabel}</span></div>
+          <div className="brand-subtitle"><span>{getKitchenStationLabel(props.station)}</span><i>•</i><span>{timeLabel}</span></div>
         </div>
       </div>
       <nav className="header-nav" aria-label="Kitchen sections">
@@ -62,7 +61,6 @@ export function KitchenHeader(props: Props) {
         >
           <ClipboardList size={19} />
           <span>Kitchen Board</span>
-          <span className="nav-count">{props.activeOrderCount}</span>
         </button>
         <button
           className={"nav-tab " + (props.activeScreen === "menu" ? "selected" : "")}
@@ -71,14 +69,10 @@ export function KitchenHeader(props: Props) {
         >
           <Menu size={18} />
           <span>Menu Status</span>
-          {props.unavailableCount > 0 && <span className="nav-count unavailable-count">{props.unavailableCount}</span>}
         </button>
       </nav>
       <div className="header-tools">
         <div className="utility-group">
-          <button className="icon-button" type="button" title="Switch theme" onClick={props.onToggleTheme}>
-            <Sun className="dark-only-icon" size={17} /><Moon className="light-only-icon" size={17} />
-          </button>
           <button className={"icon-button " + (props.soundEnabled ? "sound-on" : "")} type="button" title={props.soundEnabled ? "Mute kitchen chime" : "Enable kitchen chime"} onClick={props.onToggleSound}>
             {props.soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
           </button>
