@@ -46,6 +46,8 @@ class MenuItemControllerTest {
     @Mock private AuditService audit;
     @Mock private BusinessIdGenerator ids;
     @Mock private OutboxWriter outbox;
+    @Mock private MenuCatalogBulkService bulk;
+    @Mock private MenuItemAddonService addons;
     @Captor private ArgumentCaptor<MenuItem> itemCaptor;
     @InjectMocks private MenuItemController controller;
 
