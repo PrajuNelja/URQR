@@ -3,7 +3,6 @@ import axios from "axios";
 import { apiClient } from "./apiClient";
 import {
   CreateStaffUserSchema,
-  StaffRoleDtoSchema,
   StaffRoleListSchema,
   StaffStatusRequestSchema,
   StaffUserDtoSchema,
@@ -129,15 +128,4 @@ export async function getStaffRoles(
 ): Promise<StaffRoleDto[]> {
   const response = await apiClient.get<unknown>("/roles", { signal });
   return StaffRoleListSchema.parse(response.data);
-}
-
-/**
- * Create a hotel staff role (`POST /api/v1/roles`) when a standard role is missing.
- */
-export async function createStaffRole(
-  name: "CASHIER" | "COOK" | "WAITER",
-  signal?: AbortSignal,
-): Promise<StaffRoleDto> {
-  const response = await apiClient.post<unknown>("/roles", { name }, { signal });
-  return StaffRoleDtoSchema.parse(response.data);
 }
