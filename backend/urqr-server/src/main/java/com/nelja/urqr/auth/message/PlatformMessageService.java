@@ -45,7 +45,15 @@ public class PlatformMessageService {
         rls.allowPlatformAdministration();
         validateRequest(request);
         boolean sendToAll = Boolean.TRUE.equals(request.sendToAll());
+        if (request.category() == Category.SUBSCRIPTION && sendToAll) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Subscription reminders must target exactly one hotel");
+        }
         List<String> hotelIds = resolveRecipients(sendToAll, request.hotelIds());
+        if (request.category() == Category.SUBSCRIPTION && hotelIds.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Subscription reminders must target exactly one hotel");
+        }
         if (hotelIds.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "There are no hotels to receive this message");
@@ -54,13 +62,14 @@ public class PlatformMessageService {
         UUID messageId = UUID.randomUUID();
         Instant createdAt = jdbc.queryForObject("""
                 INSERT INTO platform_message
-                    (id, subject, body, category, audience, created_by, valid_until, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, clock_timestamp())
+                    (id, subject, body, category, audience, created_by, valid_until, renew_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, clock_timestamp())
                 RETURNING created_at
                 """, (rs, rowNum) -> rs.getTimestamp(1).toInstant(),
                 messageId, request.subject().trim(), request.body().trim(), request.category().name(),
                 sendToAll ? "ALL" : "SELECTED", actor, request.validUntil() == null ? null
-                        : Timestamp.from(request.validUntil()));
+                        : Timestamp.from(request.validUntil()), request.renewBy() == null ? null
+                                : Timestamp.from(request.renewBy()));
 
         SqlParameterSource[] recipients = hotelIds.stream()
                 .map(hotelId -> new MapSqlParameterSource()
@@ -72,11 +81,25 @@ public class PlatformMessageService {
                 VALUES (:messageId, :hotelId)
                 """, recipients);
 
+        namedJdbc.update("""
+                UPDATE platform_message_recipient previous
+                   SET resolved_at = clock_timestamp(), resolution_reason = 'SUPERSEDED'
+                  FROM platform_message older
+                 WHERE older.id = previous.message_id
+                   AND previous.hotel_id IN (:hotelIds)
+                   AND older.category = :category
+                   AND older.id <> :messageId
+                   AND previous.resolved_at IS NULL
+                """, new MapSqlParameterSource()
+                .addValue("hotelIds", hotelIds)
+                .addValue("category", request.category().name())
+                .addValue("messageId", messageId));
+
         audit.record(null, actor, "PLATFORM_MESSAGE_SENT", "PlatformMessage", messageId.toString(), null,
                 "audience=" + (sendToAll ? "ALL" : "SELECTED") + ";recipients=" + hotelIds.size()
                         + ";category=" + request.category().name());
         return new SentMessage(messageId.toString(), request.category(), sendToAll ? "ALL" : "SELECTED",
-                hotelIds.size(), createdAt);
+                hotelIds.size(), createdAt, request.validUntil(), request.renewBy());
     }
 
     @Transactional(readOnly = true)
@@ -87,9 +110,10 @@ public class PlatformMessageService {
         long total = valueOrZero(jdbc.queryForObject("SELECT count(*) FROM platform_message", Long.class));
         List<AdminMessage> items = jdbc.query("""
                 SELECT message.id, message.subject, message.body, message.category, message.audience,
-                       message.created_by, message.created_at, message.valid_until,
+                       message.created_by, message.created_at, message.valid_until, message.renew_by,
                        count(recipient.hotel_id) AS recipient_count,
-                       count(recipient.hotel_id) FILTER (WHERE recipient.read_at IS NOT NULL) AS read_count
+                       count(recipient.hotel_id) FILTER (WHERE recipient.read_at IS NOT NULL) AS read_count,
+                       count(recipient.hotel_id) FILTER (WHERE recipient.resolved_at IS NOT NULL) AS resolved_count
                   FROM platform_message message
                   LEFT JOIN platform_message_recipient recipient ON recipient.message_id = message.id
                  GROUP BY message.id
@@ -97,6 +121,23 @@ public class PlatformMessageService {
                  LIMIT ? OFFSET ?
                 """, PlatformMessageService::mapAdminMessage, boundedSize, (long) boundedPage * boundedSize);
         return new MessagePage<>(items, boundedPage, boundedSize, total);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminHotelMessage> currentHotelMessages(String hotelId) {
+        rls.allowPlatformAdministration();
+        return jdbc.query("""
+                SELECT message.id, message.subject, message.body, message.category,
+                       message.created_at, message.valid_until, message.renew_by, recipient.read_at
+                  FROM platform_message_recipient recipient
+                  JOIN platform_message message ON message.id = recipient.message_id
+                 WHERE recipient.hotel_id = ?
+                   AND recipient.resolved_at IS NULL
+                   AND message.valid_until > clock_timestamp()
+                 ORDER BY message.created_at DESC, message.id DESC
+                """, (rs, rowNum) -> new AdminHotelMessage(rs.getString("id"), rs.getString("subject"),
+                rs.getString("body"), Category.valueOf(rs.getString("category")), instant(rs, "created_at"),
+                instant(rs, "valid_until"), instant(rs, "renew_by"), instant(rs, "read_at")), hotelId);
     }
 
     @Transactional(readOnly = true)
@@ -109,7 +150,8 @@ public class PlatformMessageService {
                   FROM platform_message_recipient recipient
                   JOIN platform_message message ON message.id = recipient.message_id
                  WHERE recipient.hotel_id = ?
-                   AND (message.valid_until IS NULL OR message.valid_until > clock_timestamp())
+                   AND message.valid_until > clock_timestamp()
+                   AND recipient.resolved_at IS NULL
                    AND (? = false OR recipient.read_at IS NULL)
                 """, Long.class, hotelId, unreadOnly));
         long unreadCount = valueOrZero(jdbc.queryForObject("""
@@ -117,15 +159,17 @@ public class PlatformMessageService {
                   FROM platform_message_recipient recipient
                   JOIN platform_message message ON message.id = recipient.message_id
                  WHERE recipient.hotel_id = ? AND recipient.read_at IS NULL
-                   AND (message.valid_until IS NULL OR message.valid_until > clock_timestamp())
+                   AND message.valid_until > clock_timestamp()
+                   AND recipient.resolved_at IS NULL
                 """, Long.class, hotelId));
         List<InboxMessage> items = jdbc.query("""
                 SELECT message.id, message.subject, message.body, message.category,
-                       message.created_at, message.valid_until, recipient.read_at
+                       message.created_at, message.valid_until, message.renew_by, recipient.read_at
                   FROM platform_message_recipient recipient
                   JOIN platform_message message ON message.id = recipient.message_id
                  WHERE recipient.hotel_id = ?
-                   AND (message.valid_until IS NULL OR message.valid_until > clock_timestamp())
+                   AND message.valid_until > clock_timestamp()
+                   AND recipient.resolved_at IS NULL
                    AND (? = false OR recipient.read_at IS NULL)
                  ORDER BY message.created_at DESC, message.id DESC
                  LIMIT ? OFFSET ?
@@ -141,6 +185,10 @@ public class PlatformMessageService {
                 UPDATE platform_message_recipient
                    SET read_at = COALESCE(read_at, clock_timestamp())
                  WHERE hotel_id = ? AND message_id = ?
+                   AND resolved_at IS NULL
+                   AND EXISTS (SELECT 1 FROM platform_message message
+                                WHERE message.id = platform_message_recipient.message_id
+                                  AND message.valid_until > clock_timestamp())
                 RETURNING read_at
                 """, (rs, rowNum) -> rs.getTimestamp("read_at").toInstant(), hotelId, messageId);
         if (results.isEmpty()) {
@@ -185,8 +233,22 @@ public class PlatformMessageService {
     }
 
     private static void validateRequest(SendRequest request) {
-        if (request.validUntil() != null && !request.validUntil().isAfter(Instant.now())) {
+        Instant now = Instant.now();
+        if (request.validUntil() == null || !request.validUntil().isAfter(now)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "validUntil must be in the future");
+        }
+        if (request.category() == Category.SUBSCRIPTION) {
+            if (request.renewBy() == null || !request.renewBy().isAfter(now)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Subscription reminders require a future renewBy deadline");
+            }
+            if (request.validUntil().isBefore(request.renewBy())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "The message must remain visible through the renewBy deadline");
+            }
+        } else if (request.renewBy() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "renewBy is only available for subscription reminders");
         }
     }
 
@@ -194,13 +256,14 @@ public class PlatformMessageService {
         return new AdminMessage(rs.getString("id"), rs.getString("subject"), rs.getString("body"),
                 Category.valueOf(rs.getString("category")), rs.getString("audience"),
                 rs.getString("created_by"), instant(rs, "created_at"), instant(rs, "valid_until"),
-                rs.getLong("recipient_count"), rs.getLong("read_count"));
+                instant(rs, "renew_by"), rs.getLong("recipient_count"), rs.getLong("read_count"),
+                rs.getLong("resolved_count"));
     }
 
     private static InboxMessage mapInboxMessage(ResultSet rs, int row) throws SQLException {
         return new InboxMessage(rs.getString("id"), rs.getString("subject"), rs.getString("body"),
                 Category.valueOf(rs.getString("category")), instant(rs, "created_at"),
-                instant(rs, "valid_until"), instant(rs, "read_at"));
+                instant(rs, "valid_until"), instant(rs, "renew_by"), instant(rs, "read_at"));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

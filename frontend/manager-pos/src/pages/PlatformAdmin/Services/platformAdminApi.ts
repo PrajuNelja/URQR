@@ -16,6 +16,11 @@ import type {
   PlatformHotelPage,
   PlatformHotelResponse,
   PlatformHotelStaffResponse,
+  PlatformHotelSummary,
+  PlatformAdminHotelMessage,
+  PlatformHotelRenewalConfirmation,
+  PlatformMessageSendRequest,
+  PlatformMessageSendResponse,
   PlatformOverview,
   PlatformOutboxRetryResponse,
   PlatformTelemetry,
@@ -135,6 +140,28 @@ export const platformAdminApi = {
   async hotels(query: HotelQuery = {}): Promise<PlatformHotelPage> {
     const params = queryParams({ ...query, size: query.size ?? 10 });
     return (await client.get<PlatformHotelPage>(`/platform/hotels?${params}`)).data;
+  },
+
+  async allHotels(): Promise<PlatformHotelSummary[]> {
+    const firstPage = await platformAdminApi.hotels({ page: 0, size: 100 });
+    const pages = await Promise.all(
+      Array.from({ length: Math.max(0, firstPage.totalPages - 1) }, (_, index) =>
+        platformAdminApi.hotels({ page: index + 1, size: 100 }),
+      ),
+    );
+    return [firstPage, ...pages].flatMap((page) => page.content);
+  },
+
+  async sendMessage(request: PlatformMessageSendRequest): Promise<PlatformMessageSendResponse> {
+    return (await client.post<PlatformMessageSendResponse>("/platform/messages", request)).data;
+  },
+
+  async currentHotelMessages(hotelId: string): Promise<PlatformAdminHotelMessage[]> {
+    return (await client.get<PlatformAdminHotelMessage[]>(`/platform/messages/hotels/${encodeURIComponent(hotelId)}`)).data;
+  },
+
+  async confirmHotelRenewal(hotelId: string): Promise<PlatformHotelRenewalConfirmation> {
+    return (await client.post<PlatformHotelRenewalConfirmation>(`/platform/hotels/${encodeURIComponent(hotelId)}/renewal-confirmation`)).data;
   },
 
   async createHotel(request: CreateHotelRequest): Promise<CreateHotelResponse> {
