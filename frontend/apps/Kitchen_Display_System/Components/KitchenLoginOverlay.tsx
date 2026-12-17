@@ -1,15 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, ChefHat, Eye, EyeOff, Moon, Sun } from "lucide-react";
+import { ArrowRight, ChefHat, Eye, EyeOff } from "lucide-react";
 
 interface Props {
   onSubmit: (username: string, password: string) => Promise<unknown>;
   isSubmitting: boolean;
   error: string;
-  theme: "dark" | "light";
-  onToggleTheme: () => void;
 }
 
-export function KitchenLoginOverlay({ onSubmit, isSubmitting, error, theme, onToggleTheme }: Props) {
+export function KitchenLoginOverlay({ onSubmit, isSubmitting, error }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -22,9 +20,6 @@ export function KitchenLoginOverlay({ onSubmit, isSubmitting, error, theme, onTo
   return (
     <main className="login-screen">
       <section className="login-card" aria-labelledby="login-title">
-        <button className="icon-button login-theme" type="button" onClick={onToggleTheme} title="Switch theme">
-          {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-        </button>
         <div className="login-brand">
           <span className="login-mark"><ChefHat size={25} /></span>
           <div className="eyebrow">{/* hotel identity comes from the successful login session */}URQR KITCHEN</div>

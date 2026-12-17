@@ -2,12 +2,12 @@ import { apiClient } from "./apiClient";
 import type { KitchenSession, LoginResponse } from "../Types/auth";
 import { KITCHEN_SESSION_STORAGE_KEY } from "../Config/kitchenConfig";
 
-const ALLOWED_ROLES = new Set(["COOK", "MANAGER", "WAITER"]);
+const ALLOWED_ROLES = new Set(["COOK"]);
 
 function toSession(response: LoginResponse): KitchenSession {
   const role = response.role?.replace(/^ROLE_/, "").toUpperCase();
   if (!role || !ALLOWED_ROLES.has(role)) {
-    throw new Error("This account does not have access to the kitchen display.");
+    throw new Error("Kitchen Display access is restricted to Cook accounts.");
   }
   return {
     userId: response.userId,
