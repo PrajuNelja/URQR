@@ -30,6 +30,7 @@ export interface Dish extends ProductItem {
 export interface CartItem {
   dish: Dish;
   quantity: number;
+  notes?: string;
 }
 
 export type PaymentMethod = "Cash" | "UPI" | "Card";

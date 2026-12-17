@@ -10,7 +10,7 @@ export type BackendPaymentStatus = z.infer<typeof paymentStatusSchema>;
 export const refundStatusSchema = z.enum(["NONE", "REFUNDED"]);
 export type BackendRefundStatus = z.infer<typeof refundStatusSchema>;
 
-export const orderSourceSchema = z.enum(["POS", "QR_CUSTOMER"]);
+export const orderSourceSchema = z.enum(["POS", "QR_CUSTOMER", "WAITER"]);
 export type BackendOrderSource = z.infer<typeof orderSourceSchema>;
 
 export const kitchenStatusSchema = z.enum([

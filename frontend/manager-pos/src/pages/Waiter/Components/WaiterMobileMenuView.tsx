@@ -173,6 +173,7 @@ export function WaiterMobileMenuView({
           menuItemId,
           quantity,
           addonCountsByItemId[menuItemId],
+          notesByItemId[menuItemId],
         ),
       );
       if (addedItems.length === 0) throw new Error("Add at least one item to order.");

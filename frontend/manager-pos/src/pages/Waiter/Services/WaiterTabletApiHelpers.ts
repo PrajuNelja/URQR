@@ -120,26 +120,30 @@ export function expandOrderItemsWithAddonCounts(
   menuItemId: string,
   itemQuantity: number,
   addonCounts: Record<string, number> | undefined,
+  notes?: string,
 ): WaiterOrderLineInput[] {
   const qty = Math.min(999, Math.max(0, Math.floor(itemQuantity)));
   if (qty <= 0) return [];
+  const cleanNote = notes?.trim().slice(0, 500);
+  const withNote = (line: WaiterOrderLineInput): WaiterOrderLineInput =>
+    cleanNote ? { ...line, notes: cleanNote } : line;
 
   const normalized = normalizeAddonCounts(addonCounts, qty);
   const activeAddons = Object.entries(normalized).sort(([a], [b]) =>
     a.localeCompare(b),
   );
   if (activeAddons.length === 0) {
-    return [{ menuItemId, quantity: qty }];
+    return [withNote({ menuItemId, quantity: qty })];
   }
 
   const allMatchItemQty = activeAddons.every(([, count]) => count === qty);
   if (allMatchItemQty) {
     return [
-      {
+      withNote({
         menuItemId,
         quantity: qty,
         addonIds: activeAddons.map(([id]) => id),
-      },
+      }),
     ];
   }
 
@@ -158,9 +162,9 @@ export function expandOrderItemsWithAddonCounts(
   }
 
   return Array.from(grouped.values()).map((group) =>
-    group.addonIds.length > 0
+    withNote(group.addonIds.length > 0
       ? { menuItemId, quantity: group.quantity, addonIds: group.addonIds }
-      : { menuItemId, quantity: group.quantity },
+      : { menuItemId, quantity: group.quantity }),
   );
 }
 

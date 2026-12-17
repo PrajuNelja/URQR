@@ -187,6 +187,7 @@ export function WaiterMenuView({
           menuItemId,
           quantity,
           addonCountsByItemId[menuItemId],
+          notesByItemId[menuItemId],
         ),
       );
 
