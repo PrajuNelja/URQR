@@ -23,7 +23,9 @@ export function KitchenHeader(props: Props) {
     const timer = window.setInterval(() => setClock(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const hotelName = props.session.hotelName || "URQR Kitchen";
+  const hotelName = (props.session.hotelName || "URQR Kitchen")
+    .toLocaleLowerCase()
+    .replace(/(^|[^\p{L}\p{N}])\p{L}/gu, (firstLetter) => firstLetter.toLocaleUpperCase());
   const hotelInitials = hotelName.trim().split(/\s+/).slice(0, 2)
     .map((part) => part[0]).join("").toUpperCase() || "UR";
   const username = props.session.username.split("@")[0].replace(/[._-]+/g, " ").trim();
