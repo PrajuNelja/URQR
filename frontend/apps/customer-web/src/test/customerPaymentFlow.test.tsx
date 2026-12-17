@@ -451,4 +451,367 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
     });
   });
+
+  it("keeps full combined bill amount before Cash, after Cash waiter request, on Payment Confirmed, and on Receipt, without leaking into future orders", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-c01",
+    });
+
+    const firstOrder = await createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: firstOrder.orderId,
+      orderNumber: firstOrder.orderNumber,
+      trackingToken: firstOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: firstOrder.createdAt,
+    });
+
+    const secondOrder = await createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0002", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: secondOrder.orderId,
+      orderNumber: secondOrder.orderNumber,
+      trackingToken: secondOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: secondOrder.createdAt,
+    });
+
+    const expectedCombinedPaise = firstOrder.totalPaise + secondOrder.totalPaise;
+    const expectedCombinedRupees = (expectedCombinedPaise / 100).toFixed(2);
+    const serviceReqSpy = vi.spyOn(customerApi, "createCustomerServiceRequest");
+
+    renderWithQuery([
+      `/order/${secondOrder.orderId}/payment?token=${secondOrder.trackingToken}`,
+    ]);
+
+    // 1. Before selecting Cash -> full combined amount is shown
+    await screen.findByTestId("unified-chair-bill");
+    expect(screen.getByTestId("selected-payment-total")).toHaveTextContent(
+      expectedCombinedRupees,
+    );
+
+    // 2. Select Cash and submit waiter Cash settlement -> combined amount MUST stay identical
+    fireEvent.click(screen.getByTestId("payment-option-CASH"));
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("cash-awaiting-waiter-panel")).toBeInTheDocument();
+    });
+    expect(serviceReqSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("cash-awaiting-waiter-panel")).toHaveTextContent(
+      expectedCombinedRupees,
+    );
+    expect(screen.getByTestId("selected-payment-total")).toHaveTextContent(
+      expectedCombinedRupees,
+    );
+
+    // 3. After waiter settles BOTH orders -> Payment Confirmed & Receipt MUST show full combined amount
+    setMockOrderPaymentStatus(firstOrder.orderId, "PAID", "CASH");
+    setMockOrderPaymentStatus(secondOrder.orderId, "PAID", "CASH");
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(document.body.textContent).toContain(expectedCombinedRupees);
+    });
+
+    fireEvent.click(screen.getByTestId("view-receipt-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("receipt-paid-badge")).toHaveTextContent("PAID");
+      expect(document.body.textContent).toContain(expectedCombinedRupees);
+    });
+
+    // 4. Subsequent new order starts fresh and does not re-include earlier paid orders
+    cleanup();
+    const thirdOrder = await createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0002", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: thirdOrder.orderId,
+      orderNumber: thirdOrder.orderNumber,
+      trackingToken: thirdOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: thirdOrder.createdAt,
+    });
+
+    renderWithQuery([
+      `/order/${thirdOrder.orderId}/payment?token=${thirdOrder.trackingToken}`,
+    ]);
+    await waitFor(() => {
+      expect(screen.getByText("Bill & Tax Breakdown")).toBeInTheDocument();
+    });
+    const thirdRupees = (thirdOrder.totalPaise / 100).toFixed(2);
+    expect(document.body.textContent).toContain(thirdRupees);
+    expect(document.body.textContent).not.toContain(expectedCombinedRupees);
+  });
+
+  it("shows server UPI paymentMode and clean single Receipt Ref / aligned Order No. even when Centrifugo triggers before Receipt refetch", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-c01",
+    });
+    // Default selectedPaymentMethod is CASH — must NOT leak onto receipt when waiter paid by UPI
+    expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
+
+    const orderA = await createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: orderA.orderId,
+      orderNumber: orderA.orderNumber,
+      trackingToken: orderA.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: orderA.createdAt,
+    });
+    const orderB = await createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0002", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: orderB.orderId,
+      orderNumber: orderB.orderNumber,
+      trackingToken: orderB.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: orderB.createdAt,
+    });
+
+    let triggerEvent:
+      | ((event: realtimeClient.PublicOrderStatusEvent) => void)
+      | undefined;
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation((opts) => {
+      triggerEvent = opts.onStatusChange;
+      opts.onConnectionStateChange?.("connected");
+      return () => {};
+    });
+
+    renderWithQuery([
+      `/order/${orderB.orderId}/payment?token=${orderB.trackingToken}`,
+    ]);
+    await screen.findByTestId("unified-chair-bill");
+
+    // Waiter settles BOTH orders via UPI, while backend mock holds the authoritative UPI mode + receipt + waiter name
+    setMockOrderPaymentStatus(orderA.orderId, "PAID", "UPI", "Nayana");
+    setMockOrderPaymentStatus(orderB.orderId, "PAID", "UPI", "Nayana");
+    triggerEvent?.({
+      eventId: "evt-waiter-upi",
+      orderId: orderB.orderId,
+      paymentStatus: "PAID",
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("view-receipt-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("receipt-payment-mode")).toHaveTextContent("UPI");
+    });
+    expect(screen.getByTestId("receipt-payment-mode")).not.toHaveTextContent("Cash");
+    expect(screen.getByTestId("receipt-settled-by")).toHaveTextContent("Nayana");
+    const billText = screen.getByLabelText("Order receipt").textContent ?? "";
+    const receiptRef = screen.getByTestId("receipt-number").textContent?.trim() ?? "";
+    expect(receiptRef).toBe(`REC-${orderB.orderNumber}`);
+    expect(billText).toContain("Bill No.HTLC/0002");
+    expect(billText).not.toContain(`Bill No.${receiptRef}`);
+    expect(screen.getByTestId("receipt-order-numbers").textContent).toContain(`#${orderB.orderNumber}`);
+    expect(screen.getByTestId("receipt-order-numbers").textContent).toContain(`#${orderA.orderNumber}`);
+  });
+
+  it("redirects OrderTrackingPage straight to Payment Confirmed when waiter settles without customer visiting PaymentPage", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-c01",
+    });
+
+    const created = await createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: created.orderId,
+      orderNumber: created.orderNumber,
+      trackingToken: created.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: created.createdAt,
+    });
+
+    const listeners: Array<(event: realtimeClient.PublicOrderStatusEvent) => void> = [];
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation((opts) => {
+      if (opts.onStatusChange) listeners.push(opts.onStatusChange);
+      opts.onConnectionStateChange?.("connected");
+      return () => {};
+    });
+
+    renderWithQuery([`/order/${created.orderId}?token=${created.trackingToken}`]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-order-page")).toBeInTheDocument();
+    });
+
+    setMockOrderPaymentStatus(created.orderId, "PAID", "UPI", "Nayana");
+    for (const emit of listeners) {
+      emit({
+        eventId: "evt-direct-waiter-pay",
+        orderId: created.orderId,
+        paymentStatus: "PAID",
+        paymentMode: "UPI",
+        settledBy: "Nayana",
+      });
+    }
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("customer-order-page")).not.toBeInTheDocument();
+    expect(screen.getByTestId("view-receipt-btn")).toBeInTheDocument();
+  });
+
+  it("redirects CustomerMenuPage to Payment Confirmed on direct waiter settlement and stays on menu after Back to Menu", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-c01",
+    });
+
+    const created = await createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: created.orderId,
+      orderNumber: created.orderNumber,
+      trackingToken: created.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: created.createdAt,
+    });
+
+    const listeners: Array<(event: realtimeClient.PublicOrderStatusEvent) => void> = [];
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation((opts) => {
+      if (opts.onStatusChange) listeners.push(opts.onStatusChange);
+      opts.onConnectionStateChange?.("connected");
+      return () => {};
+    });
+
+    renderWithQuery(["/c/GRAA1?t=tok-c01"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-menu-page")).toBeInTheDocument();
+    });
+
+    setMockOrderPaymentStatus(created.orderId, "PAID", "CARD", "Nayana");
+    for (const emit of listeners) {
+      emit({
+        eventId: "evt-menu-waiter-pay",
+        orderId: created.orderId,
+        paymentStatus: "PAID",
+        paymentMode: "CARD",
+        settledBy: "Nayana",
+      });
+    }
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Back to Menu/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-menu-page")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Payment Confirmed!")).not.toBeInTheDocument();
+  });
+
+  it("aligns item add-on pre-tax price, discount, and non-2.5% GST across Payment Confirmed and Thermal Receipt", async () => {
+    setMockApiModeForTests(false);
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-c01",
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: "ORD-ADDON-DISC",
+      orderNumber: "ORD-202612170099",
+      trackingToken: "tok-addon-disc",
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: "2026-12-17T12:00:00Z",
+    });
+
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation((opts) => {
+      opts.onConnectionStateChange?.("connected");
+      return () => {};
+    });
+
+    // Item base ₹100 + add-on ₹20 = ₹120 gross; 10% discount = ₹12; taxable = ₹108; 9% CGST + 9% SGST = ₹9.72 + ₹9.72; total = ₹127.44
+    vi.spyOn(publicApiClient, "get").mockResolvedValue({
+      data: {
+        orderId: "ORD-ADDON-DISC",
+        orderNumber: "ORD-202612170099",
+        kitchenStatus: "SERVED",
+        paymentStatus: "PAID",
+        paymentMethod: "UPI",
+        receiptNumber: "HTLR/0099",
+        settledBy: "Nayana",
+        hotelName: "Grand Horizon",
+        chairCode: "GRAA1",
+        tableLabel: "Chair GRAA1",
+        items: [
+          {
+            id: "ITM-99",
+            menuItemId: "MENU-99",
+            name: "Special Biryani",
+            quantity: 1,
+            unitPricePaise: 10000,
+            lineTotalPaise: 12744,
+            preTaxTotalPaise: 10800,
+            discountPaise: 1200,
+            cgstPaise: 972,
+            sgstPaise: 972,
+            vatPaise: 0,
+            addons: ["Extra Sherva"],
+            kitchenStatus: "SERVED",
+          },
+        ],
+        subtotalPaise: 12000,
+        discountPaise: 1200,
+        cgstPaise: 972,
+        sgstPaise: 972,
+        taxPaise: 1944,
+        totalPaise: 12744,
+        createdAt: "2026-12-17T12:00:00Z",
+        updatedAt: "2026-12-17T12:05:00Z",
+      },
+    });
+
+    renderWithQuery(["/order/ORD-ADDON-DISC/confirmed?token=tok-addon-disc"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/127\.44/)).toBeInTheDocument();
+    expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("UPI");
+
+    fireEvent.click(screen.getByTestId("view-receipt-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Order receipt")).toBeInTheDocument();
+    });
+    const receiptText = screen.getByLabelText("Order receipt").textContent ?? "";
+    expect(receiptText).toContain("₹120.00");
+    expect(receiptText).toContain("DISCOUNT");
+    expect(receiptText).toContain("−₹12.00");
+    expect(receiptText).toContain("CGST (9%)");
+    expect(receiptText).toContain("SGST (9%)");
+    expect(receiptText).toContain("₹9.72");
+    expect(receiptText).toContain("₹127.44");
+    expect(receiptText).not.toContain("CGST (2.5%)");
+  });
 });
