@@ -68,7 +68,15 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const setPaymentSelection = useSessionStore(
     (state) => state.setPaymentSelection,
   );
-  const markOrderSettled = useSessionStore((state) => state.markOrderSettled);
+  const savePendingBillBatch = useSessionStore(
+    (state) => state.savePendingBillBatch,
+  );
+  const recordSettledBillBatch = useSessionStore(
+    (state) => state.recordSettledBillBatch,
+  );
+  const getPendingBillOrderIds = useSessionStore(
+    (state) => state.getPendingBillOrderIds,
+  );
   const markCashSubmitted = useSessionStore((state) => state.markCashSubmitted);
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
   const cashSubmittedOrderIds = useSessionStore((state) => state.cashSubmittedOrderIds);
@@ -88,6 +96,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     paymentIntentState?.orderId === orderId ? paymentIntentState.intent : null;
   const [groupPaymentIntent, setGroupPaymentIntent] =
     useState<GroupPaymentIntentResponse | null>(null);
+  const settledRedirectOrderRef = useRef<string | null>(null);
   const groupIdempotencyKeyRef = useRef<string | null>(null);
   const idempotencyKeysRef = useRef<
     Partial<Record<PublicPaymentIntentMethod, string>>
@@ -102,14 +111,14 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       entry.order.orderId !== orderId &&
       entry.order.kitchenStatus !== "CANCELLED" &&
       !isOrderSettledPaid(entry.order) &&
-      !settledOrderIds.includes(entry.order.orderId) &&
-      !cashSubmittedOrderIds.includes(entry.order.orderId),
+      !settledOrderIds.includes(entry.order.orderId),
   );
 
   const { data: order, isLoading, isError, error, refetch } = useQuery({
     queryKey: customerQueryKeys.order(orderId, trackingToken),
     queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
     enabled: Boolean(orderId && trackingToken),
+    staleTime: 0,
     refetchInterval:
       paymentIntent?.status === "PENDING" || cashRequested ? 3000 : false,
   });
@@ -137,6 +146,18 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     0,
   );
 
+  const selectedOrderIdsKey = selectedPaymentOrders
+    .map((entry) => entry.order.orderId)
+    .join(",");
+
+  useEffect(() => {
+    if (!selectedOrderIdsKey) return;
+    const ids = selectedOrderIdsKey.split(",").filter(Boolean);
+    if (ids.length > 1) {
+      savePendingBillBatch(ids);
+    }
+  }, [savePendingBillBatch, selectedOrderIdsKey]);
+
   useEffect(() => {
     if (!orderId || !trackingToken) return;
     const unsubscribe = subscribeToPublicOrder({
@@ -152,6 +173,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
                   ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
                   ...(event.paymentMode ? { paymentMode: event.paymentMode, paymentMethod: event.paymentMode } : {}),
+                  ...(event.receiptNumber ? { receiptNumber: event.receiptNumber } : {}),
+                  ...(event.settledBy ? { settledBy: event.settledBy } : {}),
                   updatedAt: event.updatedAt ?? prev.updatedAt,
                 }
               : prev,
@@ -187,7 +210,11 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       setPaymentIntentState({ orderId, intent });
       setPaymentSelection(intent.method);
       if (normalizedStatus === "CAPTURED" || normalizedStatus === "PAID") {
-        markOrderSettled(orderId);
+        recordSettledBillBatch([
+          orderId,
+          ...getPendingBillOrderIds(orderId),
+          ...selectedPaymentOrders.map((entry) => entry.order.orderId),
+        ]);
         void navigate({
           to: "/order/$orderId/confirmed",
           params: { orderId },
@@ -299,25 +326,70 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     },
   });
 
+  const isOrderPaidFromServer = isOrderSettledPaid(order);
+  const serverPaymentMode = order?.paymentMethod ?? order?.paymentMode;
+  const groupOrderIdsKey = (groupPaymentIntent?.orderIds ?? []).join(",");
+
   useEffect(() => {
-    if (isOrderSettledPaid(order)) {
-      const serverMode = order?.paymentMethod ?? order?.paymentMode;
-      setPaymentSelection(
-        (serverMode?.toUpperCase() as CustomerPaymentMethod) || method,
-      );
-      markOrderSettled(orderId);
-      void navigate({
-        to: "/order/$orderId/confirmed",
-        params: { orderId },
-        ...(trackingToken ? { search: { token: trackingToken } } : {}),
-      });
+    if (!isOrderPaidFromServer || settledRedirectOrderRef.current === orderId) {
+      return;
     }
+    settledRedirectOrderRef.current = orderId;
+    setPaymentSelection(
+      (serverPaymentMode?.toUpperCase() as CustomerPaymentMethod) || method,
+    );
+    const sessionSnapshot = useSessionStore.getState();
+    const activeHotelCode = sessionSnapshot.hotelCode;
+    const activeTableCode = sessionSnapshot.tableCode;
+    const unsettledHistoryIds =
+      activeHotelCode && activeTableCode
+        ? sessionSnapshot.orderHistory
+            .filter(
+              (entry) =>
+                entry.hotelCode === activeHotelCode &&
+                entry.tableCode === activeTableCode &&
+                !sessionSnapshot.settledOrderIds.includes(entry.orderId),
+            )
+            .map((entry) => entry.orderId)
+        : [];
+    const batchIds = Array.from(
+      new Set([
+        orderId,
+        ...getPendingBillOrderIds(orderId),
+        ...selectedOrderIdsKey.split(",").filter(Boolean),
+        ...groupOrderIdsKey.split(",").filter(Boolean),
+        ...unsettledHistoryIds,
+      ]),
+    );
+    recordSettledBillBatch(batchIds);
+    for (const batchId of batchIds) {
+      if (batchId !== orderId) {
+        const sibToken = useSessionStore
+          .getState()
+          .getTrackingTokenForOrder(batchId);
+        if (sibToken) {
+          void queryClient.invalidateQueries({
+            queryKey: customerQueryKeys.order(batchId, sibToken),
+          });
+        }
+      }
+    }
+    void navigate({
+      to: "/order/$orderId/confirmed",
+      params: { orderId },
+      ...(trackingToken ? { search: { token: trackingToken } } : {}),
+    });
   }, [
-    markOrderSettled,
+    getPendingBillOrderIds,
+    groupOrderIdsKey,
+    isOrderPaidFromServer,
     method,
     navigate,
-    order,
     orderId,
+    queryClient,
+    recordSettledBillBatch,
+    selectedOrderIdsKey,
+    serverPaymentMode,
     setPaymentSelection,
     trackingToken,
   ]);
@@ -561,6 +633,10 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               (sum, entry) => sum + entry.order.subtotalPaise,
               0,
             )}
+            discountPaise={selectedPaymentOrders.reduce(
+              (sum, entry) => sum + (entry.order.discountPaise ?? 0),
+              0,
+            )}
             cgstPaise={selectedPaymentOrders.reduce(
               (sum, entry) =>
                 sum + (entry.order.cgstPaise ?? Math.round(entry.order.taxPaise / 2)),
@@ -578,7 +654,9 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               0,
             )}
             totalPaise={selectedTotalPaise}
-            items={selectedPaymentOrders.flatMap((entry) => entry.order.items)}
+            items={selectedPaymentOrders.flatMap((entry) =>
+              entry.order.items.filter((item) => item.kitchenStatus !== "CANCELLED"),
+            )}
             orderNumber={selectedPaymentOrders
               .map((entry) => entry.order.orderNumber)
               .join(", ")}

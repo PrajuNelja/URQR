@@ -100,15 +100,15 @@ export function WaiterOrderSheet({
   const cashShort = Math.max(0, state.paymentTotal - parsedCash);
   const isCustomerCashCall = activeCall?.requestType === "BILL_SETTLEMENT";
   const displayOrderNumber =
-    state.existingOrder?.orderNumber ?? table.orderNumber ?? null;
-  const displayGrandTotal = state.existingOrder?.grandTotal ?? table.grandTotal ?? 0;
-  const displayItemCount =
-    state.existingLines.reduce((sum, line) => sum + line.quantity, 0) ||
-    table.itemCount;
+    state.chairBillOrderNumbers.length > 1
+      ? `Single Bill (${state.chairBillOrderNumbers.length} orders)`
+      : state.chairBillOrderNumbers[0] ?? null;
+  const displayGrandTotal = state.chairBillGrandTotal;
+  const displayItemCount = state.chairBillItemCount;
 
   const shouldShowExistingLines =
-    state.existingLines.length > 0 &&
-    state.currentOrderTickets.length === 0 &&
+    state.chairBillLines.length > 0 &&
+    state.tableKitchenTickets.length === 0 &&
     state.resolvedKitchenStatus !== "SERVED" &&
     (state.kitchenTicketsQuery.isSuccess || state.kitchenTicketsQuery.isError);
 
@@ -182,7 +182,9 @@ export function WaiterOrderSheet({
                 </h2>
                 {displayOrderNumber && (
                   <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight truncate">
-                    #{displayOrderNumber}
+                    {state.chairBillOrderNumbers.length > 1
+                      ? displayOrderNumber
+                      : `#${displayOrderNumber}`}
                   </p>
                 )}
               </div>
@@ -276,7 +278,7 @@ export function WaiterOrderSheet({
               }
               error={state.orderDetailQuery.error}
               groupedKitchenOrders={state.groupedKitchenOrders}
-              existingLines={state.existingLines}
+              existingLines={state.chairBillLines}
               shouldShowExistingLines={shouldShowExistingLines}
               isBusy={isBusy}
               servingVariable={state.serveItemMutation.variables}
@@ -294,16 +296,21 @@ export function WaiterOrderSheet({
           </div>
 
           <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-[16px] sm:px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2.5">
-            {/* Sticky Bill & Order ID Summary Box */}
-            <div className={`p-3.5 flex flex-wrap items-center justify-between gap-2.5 ${WAITER_THEME.summaryDarkBox}`}>
-              <div>
-                <div className="flex items-center gap-2">
+            {/* Sticky Single Chair Bill Summary Box */}
+            <div
+              data-testid="waiter-chair-bill-summary"
+              className={`p-3.5 flex flex-wrap items-center justify-between gap-2.5 ${WAITER_THEME.summaryDarkBox}`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[11px] font-mono text-[#D7CBB5]">
                     {state.isOccupied
-                      ? `${displayOrderNumber ? `#${displayOrderNumber}` : "Active"} • ${displayItemCount} item(s)`
+                      ? state.chairBillOrderNumbers.length > 1
+                        ? `Single Chair Bill • ${state.chairBillOrderNumbers.length} orders • ${displayItemCount} item(s)`
+                        : `${displayOrderNumber ? `#${displayOrderNumber}` : "Active"} • ${displayItemCount} item(s)`
                       : "No Active Order"}
                   </span>
-                  {state.isOccupied && state.resolvedPaymentStatus && (
+                  {state.isOccupied && state.chairBillPaymentStatus && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                         isPaid
@@ -311,7 +318,7 @@ export function WaiterOrderSheet({
                           : "bg-[#FEF6E7] text-[#B56E18]"
                       }`}
                     >
-                      {state.resolvedPaymentStatus}
+                      {state.chairBillPaymentStatus}
                     </span>
                   )}
                 </div>
@@ -320,11 +327,18 @@ export function WaiterOrderSheet({
                     {formatInr(state.isOccupied ? displayGrandTotal : 0)}
                   </span>
                   {state.isOccupied &&
-                    state.existingOrder?.subtotal !== undefined &&
-                    state.existingOrder?.taxTotal !== undefined && (
+                    state.chairBillSubtotal !== undefined &&
+                    state.chairBillTaxTotal !== undefined && (
                       <span className="text-[11px] font-mono text-[#D7CBB5] tabular-nums">
-                        (Sub {formatInr(state.existingOrder.subtotal)} + Tax{" "}
-                        {formatInr(state.existingOrder.taxTotal)})
+                        (Sub {formatInr(state.chairBillSubtotal)}
+                        {state.chairBillDiscountTotal > 0
+                          ? ` − Disc ${formatInr(state.chairBillDiscountTotal)}`
+                          : ""}
+                        {" + "}Tax {formatInr(state.chairBillTaxTotal)}
+                        {state.chairBillPaidTotal > 0
+                          ? ` − Paid ${formatInr(state.chairBillPaidTotal)}`
+                          : ""}
+                        )
                       </span>
                     )}
                 </div>
@@ -417,7 +431,9 @@ export function WaiterOrderSheet({
                 paymentOrders={state.paymentOrders}
                 paymentTotal={state.paymentTotal}
                 paymentSubtotal={state.paymentSubtotal}
+                paymentDiscountTotal={state.paymentDiscountTotal}
                 paymentTaxTotal={state.paymentTaxTotal}
+                paymentPaidTotal={state.paymentPaidTotal}
                 hasOutstandingOrders={state.outstandingOrders.length > 0}
                 isCustomerCashRequested={isCustomerCashCall}
                 paymentMode={state.paymentMode}

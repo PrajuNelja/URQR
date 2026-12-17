@@ -115,11 +115,17 @@ public class PosOrderService {
         orders.save(order);
         audit.record(hotelId, userId, "ORDER_CREATED", "Order", order.getId().toString(), null,
                 order.getGrandTotal().toPlainString());
-        UUID eventId = outbox.enqueue(hotelId, "ORDER_CREATED", "Order", order.getId(),
-                Map.of("orderId", order.getId(), "orderNumber", order.getOrderNumber(),
-                        "grandTotal", order.getGrandTotal(), "currency", currencyFor(hotelId),
-                        "itemCount", inputs.size(), "subtotal", totals.subtotal(),
-                        "discountTotal", totals.discount(), "taxTotal", totals.tax()));
+        Map<String, Object> createdPayload = new LinkedHashMap<>();
+        createdPayload.put("orderId", order.getId());
+        createdPayload.put("orderNumber", order.getOrderNumber());
+        createdPayload.put("grandTotal", order.getGrandTotal());
+        createdPayload.put("currency", currencyFor(hotelId));
+        createdPayload.put("itemCount", inputs.size());
+        createdPayload.put("subtotal", totals.subtotal());
+        createdPayload.put("discountTotal", totals.discount());
+        createdPayload.put("taxTotal", totals.tax());
+        if (chair != null) createdPayload.put("chairCode", chair.chairCode());
+        UUID eventId = outbox.enqueue(hotelId, "ORDER_CREATED", "Order", order.getId(), createdPayload);
         Map<String, Object> kitchenPayload = new LinkedHashMap<>();
         kitchenPayload.put("orderId", order.getId());
         kitchenPayload.put("orderNumber", order.getOrderNumber());
@@ -594,15 +600,9 @@ public class PosOrderService {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
             orders.save(order);
-            saveReceipt(hotelId, order);
+            saveReceipt(hotelId, order, userId);
             enqueueOrderPaid(hotelId, order);
-            if ("QR_CUSTOMER".equals(order.getOrderSource())) {
-                outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", orderId,
-                        Map.of("orderId", orderId, "orderNumber", order.getOrderNumber(),
-                                "status", order.getKitchenStatus(), "kitchenStatus", order.getKitchenStatus(),
-                                "paymentStatus", PaymentStatus.PAID.name(),
-                                "updatedAt", order.getUpdatedAt().toString()));
-            }
+            enqueueCustomerPaymentPaid(hotelId, order, method, userId);
         } else {
             order.setPaymentStatus(PaymentStatus.PARTIAL);
         }
@@ -677,8 +677,9 @@ public class PosOrderService {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
             orders.save(order);
-            saveReceipt(hotelId, order);
+            saveReceipt(hotelId, order, userId);
             enqueueOrderPaid(hotelId, order);
+            enqueueCustomerPaymentPaid(hotelId, order, method, userId);
         } else {
             order.setPaymentStatus(PaymentStatus.PARTIAL);
             orders.save(order);
@@ -885,6 +886,10 @@ public class PosOrderService {
     }
 
     private void saveReceipt(String hotelId, Order order) {
+        saveReceipt(hotelId, order, null);
+    }
+
+    private void saveReceipt(String hotelId, Order order, String settledByUserId) {
         if (receipts.findByHotelIdAndOrderId(hotelId, order.getId()).isPresent()) return;
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE").orElseThrow(() -> missing("Hotel not found"));
         List<Map<String, Object>> lineSnapshot = lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId())
@@ -908,6 +913,10 @@ public class PosOrderService {
             snapshot.put("paymentMethod", paymentSummary.paymentMethod());
             snapshot.put("paymentMethods", paymentSummary.paymentMethods());
         }
+        String settledByName = resolveStaffDisplayName(hotelId, settledByUserId);
+        if (settledByName != null) {
+            snapshot.put("settledBy", settledByName);
+        }
         snapshot.put("openCashDrawer", paymentSummary.openCashDrawer());
         snapshot.put("paidAt", Instant.now().toString());
         String receiptId = ids.nextReceiptId(hotelId);
@@ -929,7 +938,78 @@ public class PosOrderService {
             payload.put("paymentMethods", paymentSummary.paymentMethods());
         }
         payload.put("openCashDrawer", paymentSummary.openCashDrawer());
+        String chairCode = resolveOrderChairCode(order);
+        if (chairCode != null) payload.put("chairCode", chairCode);
         outbox.enqueue(hotelId, "ORDER_PAID", "Order", order.getId(), payload);
+    }
+
+    private String resolveOrderChairCode(Order order) {
+        String chairCode = order.getChairCode();
+        if (chairCode != null && !chairCode.isBlank()) return chairCode;
+        if (order.getChairId() == null) return null;
+        try {
+            List<String> chairCodes = jdbc.query("""
+                    SELECT chair_code FROM dining_chair
+                     WHERE hotel_id = ? AND id = ?
+                    """, (rs, rowNum) -> rs.getString("chair_code"), order.getHotelId(), order.getChairId());
+            return chairCodes.isEmpty() ? null : chairCodes.getFirst();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void enqueueCustomerPaymentPaid(String hotelId, Order order, PaymentMethod method,
+            String settledByUserId) {
+        if (!"QR_CUSTOMER".equals(order.getOrderSource())) return;
+        String receiptNo = receipts.findByHotelIdAndOrderId(hotelId, order.getId())
+                .map(Receipt::getReceiptNumber).orElse(null);
+        PaymentSummary summary = paymentSummary(hotelId, order.getId());
+        String resolvedMethod = summary.paymentMethod() != null ? summary.paymentMethod() : method.name();
+        String settledByName = resolveStaffDisplayName(hotelId, settledByUserId);
+        Map<String, Object> statusPayload = new LinkedHashMap<>();
+        statusPayload.put("orderId", order.getId());
+        statusPayload.put("orderNumber", order.getOrderNumber());
+        statusPayload.put("status", order.getKitchenStatus());
+        statusPayload.put("kitchenStatus", order.getKitchenStatus());
+        statusPayload.put("paymentStatus", PaymentStatus.PAID.name());
+        statusPayload.put("paymentMethod", resolvedMethod);
+        statusPayload.put("paymentMode", resolvedMethod);
+        if (receiptNo != null) statusPayload.put("receiptNumber", receiptNo);
+        if (settledByName != null) statusPayload.put("settledBy", settledByName);
+        statusPayload.put("updatedAt", order.getUpdatedAt().toString());
+        outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", order.getId(), statusPayload);
+    }
+
+    private String resolveStaffDisplayName(String hotelId, String userId) {
+        if (userId == null || userId.isBlank()) return null;
+        try {
+            List<String> usernames = jdbc.query(
+                    "SELECT username FROM staff_user WHERE hotel_id = ? AND id = ?",
+                    (rs, rowNum) -> rs.getString("username"), hotelId, userId);
+            if (usernames.isEmpty()) return null;
+            return formatStaffDisplayName(usernames.getFirst());
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static String formatStaffDisplayName(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String base = raw.trim();
+        int at = base.indexOf('@');
+        if (at > 0) base = base.substring(0, at);
+        String[] parts = base.replaceAll("[._-]+", " ").trim().split("\\s+");
+        StringBuilder builder = new StringBuilder();
+        for (String part : parts) {
+            if (part.isEmpty()) continue;
+            if (!builder.isEmpty()) builder.append(' ');
+            builder.append(Character.toUpperCase(part.charAt(0)));
+            if (part.length() > 1) {
+                builder.append(part.substring(1).toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        String formatted = builder.toString().trim();
+        return formatted.isEmpty() ? null : formatted;
     }
 
     private PaymentSummary paymentSummary(String hotelId, String orderId) {

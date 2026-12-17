@@ -357,4 +357,222 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     });
     expect(createOrderSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("updates both the first order and subsequent sibling orders live on OrderTrackingPage without refresh", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-chair-1",
+    });
+
+    const firstOrder = await customerApi.createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: firstOrder.orderId,
+      orderNumber: firstOrder.orderNumber,
+      trackingToken: firstOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: firstOrder.createdAt,
+    });
+
+    const secondOrder = await customerApi.createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0002", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: secondOrder.orderId,
+      orderNumber: secondOrder.orderNumber,
+      trackingToken: secondOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: secondOrder.createdAt,
+    });
+
+    const firstTracked = await customerApi.fetchPublicOrder(
+      firstOrder.orderId,
+      firstOrder.trackingToken,
+    );
+    const secondTracked = await customerApi.fetchPublicOrder(
+      secondOrder.orderId,
+      secondOrder.trackingToken,
+    );
+    const firstItemId = firstTracked.items[0].id;
+    const secondItemId = secondTracked.items[0].id;
+
+    const listenersByOrderId = new Map<
+      string,
+      (event: realtimeClient.PublicOrderStatusEvent) => void
+    >();
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation(
+      (opts) => {
+        if (opts.onStatusChange) {
+          listenersByOrderId.set(opts.orderId, opts.onStatusChange);
+        }
+        opts.onConnectionStateChange?.("connected");
+        return () => {};
+      },
+    );
+
+    renderAt([`/order/${firstOrder.orderId}?token=${firstOrder.trackingToken}`]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${firstItemId}`)).toHaveTextContent(
+        "Placed",
+      );
+      expect(screen.getByTestId(`order-item-status-${secondItemId}`)).toHaveTextContent(
+        "Placed",
+      );
+    });
+
+    // Advance 1st order to SERVED
+    act(() => {
+      listenersByOrderId.get(firstOrder.orderId)?.({
+        eventId: "evt-o1-served",
+        orderId: firstOrder.orderId,
+        kitchenStatus: "SERVED",
+        itemId: firstItemId,
+        itemKitchenStatus: "SERVED",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${firstItemId}`)).toHaveTextContent(
+        "Served",
+      );
+    });
+    // Still blocked until 2nd order is also SERVED
+    expect(screen.getByRole("button", { name: /Proceed to Pay/i })).toBeDisabled();
+
+    // Advance 2nd (sibling) order item READY -> SERVED live via Centrifugo without page refresh
+    act(() => {
+      listenersByOrderId.get(secondOrder.orderId)?.({
+        eventId: "evt-o2-ready",
+        orderId: secondOrder.orderId,
+        kitchenStatus: "READY",
+        itemId: secondItemId,
+        itemKitchenStatus: "READY",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${secondItemId}`)).toHaveTextContent(
+        "Ready",
+      );
+    });
+
+    act(() => {
+      listenersByOrderId.get(secondOrder.orderId)?.({
+        eventId: "evt-o2-served",
+        orderId: secondOrder.orderId,
+        kitchenStatus: "SERVED",
+        itemId: secondItemId,
+        itemKitchenStatus: "SERVED",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${secondItemId}`)).toHaveTextContent(
+        "Served",
+      );
+      expect(screen.getByRole("link", { name: /Proceed to Pay/i })).toBeInTheDocument();
+    });
+  });
+
+  it("advances item pills on ticket-level PREPARING and READY Kitchen events even without itemId", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-chair-1",
+    });
+
+    const firstOrder = await customerApi.createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: firstOrder.orderId,
+      orderNumber: firstOrder.orderNumber,
+      trackingToken: firstOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: firstOrder.createdAt,
+    });
+    const secondOrder = await customerApi.createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0002", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: secondOrder.orderId,
+      orderNumber: secondOrder.orderNumber,
+      trackingToken: secondOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: secondOrder.createdAt,
+    });
+
+    const firstTracked = await customerApi.fetchPublicOrder(
+      firstOrder.orderId,
+      firstOrder.trackingToken,
+    );
+    const secondTracked = await customerApi.fetchPublicOrder(
+      secondOrder.orderId,
+      secondOrder.trackingToken,
+    );
+    const firstItemId = firstTracked.items[0].id;
+    const secondItemId = secondTracked.items[0].id;
+
+    const listenersByOrderId = new Map<
+      string,
+      (event: realtimeClient.PublicOrderStatusEvent) => void
+    >();
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation(
+      (opts) => {
+        if (opts.onStatusChange) {
+          listenersByOrderId.set(opts.orderId, opts.onStatusChange);
+        }
+        opts.onConnectionStateChange?.("connected");
+        return () => {};
+      },
+    );
+
+    renderAt([`/order/${firstOrder.orderId}?token=${firstOrder.trackingToken}`]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${firstItemId}`)).toHaveTextContent("Placed");
+      expect(screen.getByTestId(`order-item-status-${secondItemId}`)).toHaveTextContent("Placed");
+    });
+
+    act(() => {
+      listenersByOrderId.get(firstOrder.orderId)?.({
+        eventId: "evt-tkt-prep-1",
+        orderId: firstOrder.orderId,
+        kitchenStatus: "PREPARING",
+      });
+      listenersByOrderId.get(secondOrder.orderId)?.({
+        eventId: "evt-tkt-prep-2",
+        orderId: secondOrder.orderId,
+        kitchenStatus: "PREPARING",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${firstItemId}`)).toHaveTextContent("Preparing");
+      expect(screen.getByTestId(`order-item-status-${secondItemId}`)).toHaveTextContent("Preparing");
+    });
+
+    act(() => {
+      listenersByOrderId.get(firstOrder.orderId)?.({
+        eventId: "evt-tkt-ready-1",
+        orderId: firstOrder.orderId,
+        kitchenStatus: "READY",
+      });
+      listenersByOrderId.get(secondOrder.orderId)?.({
+        eventId: "evt-tkt-ready-2",
+        orderId: secondOrder.orderId,
+        kitchenStatus: "READY",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`order-item-status-${firstItemId}`)).toHaveTextContent("Ready");
+      expect(screen.getByTestId(`order-item-status-${secondItemId}`)).toHaveTextContent("Ready");
+    });
+  });
 });

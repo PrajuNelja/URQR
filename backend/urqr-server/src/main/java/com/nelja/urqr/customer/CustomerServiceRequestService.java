@@ -52,6 +52,7 @@ public class CustomerServiceRequestService {
                       FROM pos_order
                      WHERE hotel_id = ? AND table_id = ? AND order_source = 'QR_CUSTOMER'
                        AND status <> 'CANCELLED'
+                       AND (status = 'OPEN' OR payment_status <> 'PAID')
                     """, Boolean.class, table.hotelId(), table.tableId());
             if (!Boolean.TRUE.equals(allOrdersServed)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -104,6 +105,7 @@ public class CustomerServiceRequestService {
                       FROM pos_order
                      WHERE hotel_id = ? AND chair_id = ? AND order_source = 'QR_CUSTOMER'
                        AND status <> 'CANCELLED'
+                       AND (status = 'OPEN' OR payment_status <> 'PAID')
                     """, Boolean.class, chair.hotelId(), chair.chairId());
             if (!Boolean.TRUE.equals(allOrdersServed)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,

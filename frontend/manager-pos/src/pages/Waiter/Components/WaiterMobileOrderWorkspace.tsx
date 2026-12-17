@@ -91,46 +91,19 @@ export function WaiterMobileOrderWorkspace({
   const cashChange = Math.max(0, parsedCash - state.paymentTotal);
   const cashShort = Math.max(0, state.paymentTotal - parsedCash);
 
-  const primaryOutstandingOrder = state.outstandingOrders[0];
   const displayOrderNumber =
-    state.existingOrder?.orderNumber ??
-    primaryOutstandingOrder?.orderNumber ??
-    resolvedChair.orderNumber ??
-    null;
+    state.chairBillOrderNumbers.length > 1
+      ? `Single Bill (${state.chairBillOrderNumbers.length} orders)`
+      : state.chairBillOrderNumbers[0] ?? resolvedChair.orderNumber ?? null;
 
-  const outstandingGrandTotal = state.outstandingOrders.reduce(
-    (sum, o) => sum + o.grandTotal,
-    0,
-  );
-  const outstandingSubtotal = state.outstandingOrders.reduce(
-    (sum, o) => sum + o.subtotal,
-    0,
-  );
-  const outstandingTax = state.outstandingOrders.reduce(
-    (sum, o) => sum + o.taxTotal,
-    0,
-  );
-
-  const displayGrandTotal =
-    state.existingOrder?.grandTotal ??
-    (state.outstandingOrders.length > 0
-      ? outstandingGrandTotal
-      : resolvedChair.grandTotal);
-  const displaySubtotal =
-    state.existingOrder?.subtotal ??
-    (state.outstandingOrders.length > 0 ? outstandingSubtotal : undefined);
-  const displayTax =
-    state.existingOrder?.taxTotal ??
-    (state.outstandingOrders.length > 0 ? outstandingTax : undefined);
-
-  const displayLines =
-    state.existingLines.length > 0
-      ? state.existingLines
-      : (primaryOutstandingOrder?.items ?? []);
+  const displayGrandTotal = state.chairBillGrandTotal;
+  const displaySubtotal = state.chairBillSubtotal;
+  const displayTax = state.chairBillTaxTotal;
+  const displayLines = state.chairBillLines;
 
   const shouldShowExistingLines =
     displayLines.length > 0 &&
-    state.currentOrderTickets.length === 0 &&
+    state.tableKitchenTickets.length === 0 &&
     state.resolvedKitchenStatus !== "SERVED" &&
     (state.kitchenTicketsQuery.isSuccess || state.kitchenTicketsQuery.isError);
 
@@ -141,7 +114,9 @@ export function WaiterMobileOrderWorkspace({
         paymentOrders={state.paymentOrders}
         paymentTotal={state.paymentTotal}
         paymentSubtotal={state.paymentSubtotal}
+        paymentDiscountTotal={state.paymentDiscountTotal}
         paymentTaxTotal={state.paymentTaxTotal}
+        paymentPaidTotal={state.paymentPaidTotal}
         hasOutstandingOrders={state.outstandingOrders.length > 0}
         isCustomerCashRequested={isCustomerCashCall}
         paymentMode={state.paymentMode}
@@ -190,18 +165,19 @@ export function WaiterMobileOrderWorkspace({
       isPaid={isPaid}
       orderSource={
         state.existingOrder?.orderSource ??
-        primaryOutstandingOrder?.orderSource ??
+        state.outstandingOrders[0]?.orderSource ??
         resolvedChair.orderSource
       }
       orderNumber={displayOrderNumber}
       resolvedKitchenStatus={state.resolvedKitchenStatus}
-      resolvedPaymentStatus={
-        state.resolvedPaymentStatus ?? primaryOutstandingOrder?.paymentStatus ?? null
-      }
+      resolvedPaymentStatus={state.chairBillPaymentStatus}
       displayGrandTotal={displayGrandTotal}
       subtotal={displaySubtotal}
+      discountTotal={state.chairBillDiscountTotal}
       taxTotal={displayTax}
+      paidTotal={state.chairBillPaidTotal}
       outstandingOrderCount={state.outstandingOrders.length}
+      itemCountOverride={state.chairBillItemCount}
       allTableOrdersServed={state.allTableOrdersServed}
       tableOrdersSuccess={state.tableOrdersQuery.isSuccess}
       isBusy={isBusy}

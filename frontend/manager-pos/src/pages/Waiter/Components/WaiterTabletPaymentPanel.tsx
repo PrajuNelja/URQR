@@ -1,9 +1,12 @@
+import { useState } from "react";
 import {
   ArrowLeft,
   Banknote,
   Check,
+  ChevronDown,
   CreditCard,
   QrCode,
+  ReceiptText,
   Smartphone,
 } from "lucide-react";
 
@@ -22,7 +25,9 @@ export interface WaiterTabletPaymentPanelProps {
   paymentOrders: OrderView[];
   paymentTotal: number;
   paymentSubtotal: number;
+  paymentDiscountTotal?: number;
   paymentTaxTotal: number;
+  paymentPaidTotal?: number;
   hasOutstandingOrders: boolean;
   isCustomerCashRequested?: boolean;
   paymentMode: PaymentSettlementMode;
@@ -45,7 +50,9 @@ export function WaiterTabletPaymentPanel({
   paymentOrders,
   paymentTotal,
   paymentSubtotal,
+  paymentDiscountTotal = 0,
   paymentTaxTotal,
+  paymentPaidTotal = 0,
   hasOutstandingOrders,
   isCustomerCashRequested = false,
   paymentMode,
@@ -62,6 +69,31 @@ export function WaiterTabletPaymentPanel({
   onBack,
   onConfirm,
 }: WaiterTabletPaymentPanelProps) {
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const combinedBillItems = paymentOrders.flatMap((order) =>
+    order.items.map((item, idx) => {
+      const preTaxAmount = Math.max(
+        0,
+        Number(
+          (
+            item.lineTotal -
+            item.cgst -
+            item.sgst -
+            item.vat +
+            item.discount
+          ).toFixed(2),
+        ),
+      );
+      return {
+        key: `${order.id}-${item.id ?? item.menuItemId ?? idx}`,
+        orderNumber: order.orderNumber,
+        name: item.name,
+        quantity: item.quantity,
+        preTaxAmount,
+      };
+    }),
+  );
+
   return (
     <div
       role="region"
@@ -85,7 +117,9 @@ export function WaiterTabletPaymentPanel({
             </h3>
             <p className={`${WAITER_TYPOGRAPHY.monoLabel} truncate`}>
               {formatWaiterFloorChairLabel(tableCode)} •{" "}
-              {paymentOrders.map((order) => `#${order.orderNumber}`).join(", ")}
+              {paymentOrders.length > 1
+                ? `Single Chair Bill (${paymentOrders.length} orders)`
+                : paymentOrders.map((order) => `#${order.orderNumber}`).join(", ")}
             </p>
           </div>
         </div>
@@ -106,10 +140,87 @@ export function WaiterTabletPaymentPanel({
           {hasOutstandingOrders && (
             <div className="text-right text-[11px] font-mono text-[#D7CBB5] tabular-nums">
               <p>Sub {formatInr(paymentSubtotal)}</p>
+              {paymentDiscountTotal > 0 && (
+                <p>Disc −{formatInr(paymentDiscountTotal)}</p>
+              )}
               <p>Tax {formatInr(paymentTaxTotal)}</p>
+              {paymentPaidTotal > 0 && (
+                <p>Paid −{formatInr(paymentPaidTotal)}</p>
+              )}
             </div>
           )}
         </div>
+
+        {paymentOrders.length > 1 && (
+          <div
+            data-testid="waiter-single-chair-bill-banner"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] px-3.5 py-2 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+          >
+            <span>Single Chair Bill ({paymentOrders.length} orders combined)</span>
+            <span className="font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
+              {paymentOrders.map((o) => `#${o.orderNumber}`).join(", ")}
+            </span>
+          </div>
+        )}
+
+        {combinedBillItems.length > 0 && (
+          <div
+            data-testid="waiter-payment-bill-breakdown"
+            className="rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#2E241C] px-3.5 py-2.5"
+          >
+            <button
+              type="button"
+              onClick={() => setBreakdownOpen((prev) => !prev)}
+              aria-expanded={breakdownOpen}
+              className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                <ReceiptText size={14} className="text-[#8A5634]" aria-hidden="true" />
+                Bill &amp; Tax Breakdown ({combinedBillItems.length} item line
+                {combinedBillItems.length === 1 ? "" : "s"})
+              </span>
+              <ChevronDown
+                size={15}
+                className={`text-[#78695B] transition-transform ${
+                  breakdownOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+            {breakdownOpen && (
+              <div className="mt-2.5 pt-2.5 border-t border-dashed border-[#DFCBB3] dark:border-[#43352A] space-y-1.5 text-xs">
+                {combinedBillItems.map((entry) => (
+                  <div
+                    key={entry.key}
+                    className="flex items-center justify-between gap-2 text-[#2B1F17] dark:text-[#F5EEE0]"
+                  >
+                    <span className="min-w-0 truncate font-semibold">
+                      {entry.quantity}× {entry.name}
+                      {paymentOrders.length > 1 ? (
+                        <span className="ml-1.5 text-[10px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
+                          #{entry.orderNumber}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="shrink-0 font-mono font-bold tabular-nums">
+                      {formatInr(entry.preTaxAmount)}
+                    </span>
+                  </div>
+                ))}
+                <div className="pt-2 mt-1 border-t border-[#E6DEC8] dark:border-[#43352A] flex flex-wrap justify-between gap-2 text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
+                  <span>Subtotal {formatInr(paymentSubtotal)}</span>
+                  {paymentDiscountTotal > 0 && (
+                    <span>Disc −{formatInr(paymentDiscountTotal)}</span>
+                  )}
+                  <span>Taxes {formatInr(paymentTaxTotal)}</span>
+                  {paymentPaidTotal > 0 && (
+                    <span>Paid −{formatInr(paymentPaidTotal)}</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-2">
           {(

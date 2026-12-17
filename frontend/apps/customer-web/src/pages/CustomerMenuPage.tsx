@@ -79,13 +79,14 @@ export function CustomerMenuPage({
   const clearSession = useSessionStore((state) => state.clearSession);
   const activeOrder = useSessionStore((state) => state.activeOrder);
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
-  const cashSubmittedOrderIds = useSessionStore((state) => state.cashSubmittedOrderIds);
   const qrToken = useSessionStore((state) => state.qrToken);
   const clearCart = useCartStore((state) => state.clearCart);
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
 
-  const { activeOrders } = useActiveTableOrders(hotelCode, tableCode);
+  const { activeOrders } = useActiveTableOrders(hotelCode, tableCode, undefined, {
+    redirectOnSettlement: true,
+  });
 
   const previousOrderQuantities = useMemo(() => {
     const quantities = new Map<string, number>();
@@ -94,8 +95,7 @@ export function CustomerMenuPage({
       if (
         isOrderSettledPaid(order) ||
         order.kitchenStatus === "CANCELLED" ||
-        settledOrderIds.includes(order.orderId) ||
-        cashSubmittedOrderIds.includes(order.orderId)
+        settledOrderIds.includes(order.orderId)
       ) {
         continue;
       }
@@ -108,7 +108,7 @@ export function CustomerMenuPage({
     }
 
     return quantities;
-  }, [activeOrders, cashSubmittedOrderIds, settledOrderIds]);
+  }, [activeOrders, settledOrderIds]);
 
   const {
     data: menu,

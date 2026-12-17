@@ -100,6 +100,10 @@ export function useWaiterTabletFloorData({
   const liveTablesQuery = useQuery({
     queryKey: [...WAITER_LIVE_TABLES_KEY, tenantId ?? "anon"],
     queryFn: ({ signal }) => fetchLiveTables(signal),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     refetchInterval: realtimeEnabled ? 2_000 : false,
   });
 
@@ -114,6 +118,10 @@ export function useWaiterTabletFloorData({
         throw err;
       }
     },
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     refetchInterval: realtimeEnabled ? 2_000 : false,
   });
 
@@ -121,7 +129,11 @@ export function useWaiterTabletFloorData({
     queryKey: [...WAITER_CUSTOMER_CALLS_KEY, tenantId ?? "anon"],
     queryFn: ({ signal }) => fetchCustomerCalls(signal),
     enabled: Boolean(accessToken && tenantId),
-    refetchInterval: 5_000,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: realtimeEnabled ? 2_500 : false,
   });
 
   const { customerCalls, callIdsByPrimaryId } = useMemo(() => {

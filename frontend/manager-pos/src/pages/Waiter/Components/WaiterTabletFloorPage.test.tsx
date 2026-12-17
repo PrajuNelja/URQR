@@ -715,10 +715,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     fireEvent.click(screen.getByTestId("waiter-table-card-T01"));
     const sheet = await screen.findByTestId("waiter-order-sheet");
     await waitFor(() =>
-      expect(within(sheet).getByTestId("waiter-kitchen-order-ord-current")).toBeInTheDocument(),
+      expect(within(sheet).getByTestId("waiter-unified-chair-order")).toBeInTheDocument(),
     );
 
-    expect(within(sheet).queryByTestId("waiter-kitchen-order-ord-old")).toBeNull();
     expect(sheet.textContent).toContain("Butter Chicken");
     expect(sheet.textContent).not.toContain("Previous Table Dish");
     expect(sheet.textContent).not.toContain("ORD-OLD");
@@ -824,14 +823,14 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(within(sheet).getByTestId("waiter-kitchen-ticket-ticket-queued")).toBeInTheDocument(),
     );
-    expect(within(sheet).getByTestId("waiter-kitchen-order-ord-2")).toBeInTheDocument();
-    expect(within(sheet).getByTestId("waiter-kitchen-order-ord-3")).toBeInTheDocument();
+    expect(within(sheet).getByTestId("waiter-unified-chair-order")).toBeInTheDocument();
     expect(within(sheet).getByTestId("waiter-kitchen-ticket-served-order-ord-2")).toBeInTheDocument();
+    expect(within(sheet).getByTestId("waiter-chair-bill-summary").textContent).toContain("598.50");
     expect(sheet.textContent).toContain("Fresh Lime Soda");
     expect(sheet.textContent).toContain("Paneer Butter Masala");
     expect(sheet.textContent).toContain("Served");
 
-    // Complete table billing stays disabled until EVERY order at the table is served
+    // Complete table billing stays disabled until EVERY order at the chair is served
     expect(within(sheet).queryByTestId("waiter-order-payment-btn-ord-2")).toBeNull();
     expect(within(sheet).queryByTestId("waiter-order-payment-btn-ord-3")).toBeNull();
     expect(within(sheet).getByTestId("waiter-bottom-order-payment-btn")).toBeDisabled();
@@ -919,7 +918,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     fireEvent.click(screen.getByTestId("waiter-table-card-T02"));
 
     const sheet = await screen.findByTestId("waiter-order-sheet");
-    const serveAllButton = await within(sheet).findByTestId("waiter-serve-all-ord-2");
+    const serveAllButton = await within(sheet).findByTestId("waiter-serve-all-chair");
     fireEvent.click(serveAllButton);
 
     await waitFor(() => expect(patchSpy).toHaveBeenCalledTimes(3));
@@ -1414,20 +1413,23 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
 
     const servedTableSheet = await screen.findByTestId("waiter-order-sheet");
     await waitFor(() => {
-      expect(within(servedTableSheet).getByTestId("waiter-kitchen-order-ord-4")).toBeInTheDocument();
-      expect(within(servedTableSheet).getByTestId("waiter-kitchen-order-ord-5")).toBeInTheDocument();
+      expect(within(servedTableSheet).getByTestId("waiter-unified-chair-order")).toBeInTheDocument();
+      expect(within(servedTableSheet).getByTestId("waiter-chair-bill-summary").textContent).toContain("157.50");
     });
+    expect(servedTableSheet.textContent).toContain("Single Chair Bill");
     expect(servedTableSheet.textContent).toContain("Fresh Lime Soda");
     expect(servedTableSheet.textContent).toContain("Second Table Order Item");
 
-    // Complete table bill navigates directly to right-side Payment Settlement without per-order popup
+    // Complete chair bill navigates directly to right-side Payment Settlement with combined breakdown
     const bottomPaymentButton = within(servedTableSheet).getByTestId("waiter-bottom-order-payment-btn");
     expect(bottomPaymentButton).toBeEnabled();
     fireEvent.click(bottomPaymentButton);
     expect(screen.queryByTestId("waiter-served-order-picker")).toBeNull();
     const modal = await screen.findByTestId("waiter-payment-modal");
-    expect(modal.textContent).toContain("ORD-2004");
-    expect(modal.textContent).toContain("ORD-2005");
+    expect(within(modal).getByTestId("waiter-single-chair-bill-banner").textContent).toContain(
+      "Single Chair Bill (2 orders combined)",
+    );
+    expect(within(modal).getByTestId("waiter-payment-bill-breakdown")).toBeInTheDocument();
     expect(modal.textContent).toContain("157.50");
 
     fireEvent.change(within(modal).getByLabelText("UPI reference number"), {
@@ -1443,7 +1445,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     );
     expect(postSpy).toHaveBeenCalledWith(
       "/orders/ord-5/payments",
-      { method: "UPI", amount: 63, referenceNo: "UTR123" },
+      { method: "UPI", amount: 63, referenceNo: "UTR123-2" },
       { headers: { "Idempotency-Key": expect.any(String) } },
     );
     await waitFor(() => {
