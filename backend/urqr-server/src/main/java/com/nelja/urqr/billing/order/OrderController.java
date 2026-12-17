@@ -18,11 +18,11 @@ public class OrderController {
          @RequestHeader(name = "Idempotency-Key") String idempotencyKey,
          @AuthenticationPrincipal Jwt jwt,@Valid @RequestBody OrderRequest x){
      List<PosOrderService.PaymentInput> payments=x.payments()==null?List.of():x.payments().stream().map(p->new PosOrderService.PaymentInput(p.method(),p.amount(),p.reference())).toList();
-     return service.create(tenant.hotelId(jwt),tenant.userId(jwt),x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),payments,x.tableCode(),x.orderType());
+     return service.create(tenant.hotelId(jwt),tenant.userId(jwt),tenant.role(jwt),x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),payments,x.tableCode(),x.orderType(),x.chairCode());
  }
  @GetMapping public Page<PosOrderService.OrderView> list(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false)OrderStatus status,@RequestParam(required=false)java.time.Instant from,@RequestParam(required=false)java.time.Instant to,@PageableDefault(size=20,sort="createdAt",direction=Sort.Direction.DESC) Pageable p){if(from!=null&&to!=null&&!from.isBefore(to))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"from must be before to");return service.list(tenant.hotelId(jwt),status,from,to,PageRequest.of(p.getPageNumber(),Math.max(1,Math.min(p.getPageSize(),100)),p.getSort()));}
  @GetMapping("/{id}") public PosOrderService.OrderView get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.get(tenant.hotelId(jwt),id);}
- @PatchMapping("/{id}") public PosOrderService.OrderView update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody OrderRequest x){return service.update(tenant.hotelId(jwt),tenant.userId(jwt),id,x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),x.tableCode(),x.orderType());}
+ @PatchMapping("/{id}") public PosOrderService.OrderView update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody OrderRequest x){return service.update(tenant.hotelId(jwt),tenant.userId(jwt),tenant.role(jwt),id,x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity())).toList(),x.tableCode(),x.orderType(),x.chairCode());}
  @PostMapping("/{id}/cancel")
  @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
  public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){
@@ -39,9 +39,11 @@ public class OrderController {
  private static boolean isWaiter(String role){return role!=null&&("WAITER".equalsIgnoreCase(role)||"ROLE_WAITER".equalsIgnoreCase(role));}
  @GetMapping("/{id}/bill") public PosOrderService.OrderView bill(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return service.bill(tenant.hotelId(jwt),id);}
  public record OrderRequest(@NotEmpty @Size(max=100) List<@Valid LineRequest> items,List<@Valid PaymentRequest> payments,
-         @Size(max=32) String tableCode,@Size(max=32) String orderType){
-     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments){this(items,payments,null,null);}
-     public OrderRequest(List<LineRequest> items){this(items,List.of(),null,null);}
+         @Size(max=32) String tableCode,@Size(max=32) String orderType,
+         @Size(max=32) @Pattern(regexp = "^[A-Za-z0-9_-]+$", message = "Chair code may contain only letters, numbers, hyphens, or underscores") String chairCode){
+     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments){this(items,payments,null,null,null);}
+     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments,String tableCode,String orderType){this(items,payments,tableCode,orderType,null);}
+     public OrderRequest(List<LineRequest> items){this(items,List.of(),null,null,null);}
  }
  public record LineRequest(
          @NotBlank

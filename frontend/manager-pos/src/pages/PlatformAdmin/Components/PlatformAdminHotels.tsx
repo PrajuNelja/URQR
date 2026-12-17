@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, BellPlus, Building2, ChevronLeft, ChevronRight, CirclePlus, Search, ShieldCheck, UserPlus, X } from "lucide-react";
 import type { CreateHotelRequest, CreateHotelStaffRequest, PlatformHotelStatus, PlatformHotelSummary, PlatformMessageCategory } from "../Types/platformAdmin.types";
 import { platformAdminApi, getPlatformApiError } from "../Services/platformAdminApi";
-import { ErrorPanel, EmptyState, LoadingPanel, StatusPill, formatDate, formatNumber } from "./PlatformAdminPrimitives";
+import { ErrorPanel, EmptyState, LoadingPanel, StatusPill } from "./PlatformAdminPrimitives";
+import { formatDate, formatNumber } from "./PlatformAdminFormatters";
 
 const initialHotelForm: CreateHotelRequest = { name: "", code: "", timezone: "Asia/Kolkata", currency: "INR", managerUsername: "", managerPassword: "" };
 

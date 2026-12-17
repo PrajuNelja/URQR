@@ -61,7 +61,9 @@ class OrderControllerTest {
     void createDelegatesToServiceWithTenantHotelAndUser() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(tenant.userId(jwt)).thenReturn(USER_ID);
-        when(service.create(eq(HOTEL_ID), eq(USER_ID), any(), any(), eq(null), eq("DINE_IN")))
+        when(tenant.role(jwt)).thenReturn("CASHIER");
+        when(service.create(eq(HOTEL_ID), eq(USER_ID), eq("CASHIER"), any(), any(), eq(null),
+                eq("DINE_IN"), eq(null)))
                 .thenReturn(orderView);
 
         OrderController.OrderRequest request = new OrderController.OrderRequest(
@@ -75,7 +77,8 @@ class OrderControllerTest {
         assertNotNull(result);
         assertEquals(ORDER_ID, result.id());
         assertEquals("ORD-" + ORDER_ID, result.orderNumber());
-        verify(service).create(eq(HOTEL_ID), eq(USER_ID), any(), any(), eq(null), eq("DINE_IN"));
+        verify(service).create(eq(HOTEL_ID), eq(USER_ID), eq("CASHIER"), any(), any(), eq(null),
+                eq("DINE_IN"), eq(null));
     }
 
     @Test
@@ -109,7 +112,9 @@ class OrderControllerTest {
     void updateDelegatesToServiceWithTenantHotelAndUser() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(tenant.userId(jwt)).thenReturn(USER_ID);
-        when(service.update(eq(HOTEL_ID), eq(USER_ID), eq(ORDER_ID), any(), eq(null), eq(null))).thenReturn(orderView);
+        when(tenant.role(jwt)).thenReturn("CASHIER");
+        when(service.update(eq(HOTEL_ID), eq(USER_ID), eq("CASHIER"), eq(ORDER_ID), any(), eq(null),
+                eq(null), eq(null))).thenReturn(orderView);
 
         OrderController.OrderRequest request = new OrderController.OrderRequest(
                 List.of(new OrderController.LineRequest(ITEM_ID, 2))
@@ -118,7 +123,8 @@ class OrderControllerTest {
         PosOrderService.OrderView result = controller.update(jwt, ORDER_ID, request);
 
         assertNotNull(result);
-        verify(service).update(eq(HOTEL_ID), eq(USER_ID), eq(ORDER_ID), any(), eq(null), eq(null));
+        verify(service).update(eq(HOTEL_ID), eq(USER_ID), eq("CASHIER"), eq(ORDER_ID), any(), eq(null),
+                eq(null), eq(null));
     }
 
     @Test

@@ -630,33 +630,17 @@ class UrqrServerApplicationTests {
         mockMvc.perform(get("/api/v1/menu/items/{id}/addons", itemId).header("Authorization", managerAuth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[1].name").value("Less Sugar"));
 
-        String tableId = "E2E-TABLE-" + suffix;
-        String tableCode = "E2E" + suffix.substring(0, 4);
-        String qrToken = UUID.randomUUID().toString();
-        try (Connection owner = DriverManager.getConnection(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-                PreparedStatement insert = owner.prepareStatement("""
-                        INSERT INTO dining_table (id, hotel_id, table_code, label, qr_token, active)
-                        VALUES (?, ?, ?, ?, ?, TRUE)
-                        """)) {
-            insert.setString(1, tableId);
-            insert.setString(2, hotelId);
-            insert.setString(3, tableCode);
-            insert.setString(4, "Addon E2E Table");
-            insert.setString(5, qrToken);
-            insert.executeUpdate();
-        }
-
-        String menuPath = "/api/v1/public/h/" + hotelId + "/t/" + tableCode + "/menu";
-        mockMvc.perform(get(menuPath).param("qr_token", qrToken))
+        ChairQr chairQr = createTestChairQr(managerAuth);
+        String menuPath = "/api/v1/public/c/" + chairQr.chairCode() + "/menu";
+        mockMvc.perform(get(menuPath).param("t", chairQr.token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].imageUrl").value("https://cdn.example.test/menu/tea.jpg"))
                 .andExpect(jsonPath("$.items[0].addons[0].name").value("Extra Ghee"))
                 .andExpect(jsonPath("$.items[0].addons[0].priceDeltaPaise").value(500));
 
-        MvcResult orderResult = mockMvc.perform(post("/api/v1/public/h/{hotelCode}/t/{tableCode}/orders",
-                                hotelId, tableCode)
-                        .param("qr_token", qrToken)
+        MvcResult orderResult = mockMvc.perform(post("/api/v1/public/c/{chairCode}/orders",
+                                chairQr.chairCode())
+                        .param("t", chairQr.token())
                         .header("Idempotency-Key", "addon-e2e-" + suffix)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("items", List.of(Map.of(
@@ -988,6 +972,10 @@ class UrqrServerApplicationTests {
     }
 
     private String createTestChair(String authorization) throws Exception {
+        return createTestChairQr(authorization).chairCode();
+    }
+
+    private ChairQr createTestChairQr(String authorization) throws Exception {
         mockMvc.perform(post("/api/v1/hotel/chair-code").header("Authorization", authorization)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("chairCode", randomChairPrefix()))))
@@ -997,8 +985,15 @@ class UrqrServerApplicationTests {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "section", "A", "firstNumber", 1, "lastNumber", 1))))
                 .andExpect(status().isCreated()).andReturn();
-        return objectMapper.readTree(chairs.getResponse().getContentAsString()).get(0).path("chairCode").asText();
+        JsonNode chair = objectMapper.readTree(chairs.getResponse().getContentAsString()).get(0);
+        String chairCode = chair.path("chairCode").asText();
+        String qrUrl = chair.path("qrUrl").asText();
+        int tokenStart = qrUrl.indexOf("?t=");
+        if (tokenStart < 0) throw new IllegalStateException("Chair QR URL is missing its token");
+        return new ChairQr(chairCode, qrUrl.substring(tokenStart + 3));
     }
+
+    private record ChairQr(String chairCode, String token) { }
 
     private static String randomChairPrefix() {
         String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";

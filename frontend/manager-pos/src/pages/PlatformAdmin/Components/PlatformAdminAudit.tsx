@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ClipboardList, Search, SlidersHorizontal } from "lucide-react";
 import type { AuditQuery } from "../Types/platformAdmin.types";
 import { platformAdminApi, getPlatformApiError } from "../Services/platformAdminApi";
-import { EmptyState, ErrorPanel, LoadingPanel, formatDate, formatNumber } from "./PlatformAdminPrimitives";
+import { EmptyState, ErrorPanel, LoadingPanel } from "./PlatformAdminPrimitives";
+import { formatDate, formatNumber } from "./PlatformAdminFormatters";
 
 export function PlatformAdminAudit() {
   const [hotelId, setHotelId] = useState("");
