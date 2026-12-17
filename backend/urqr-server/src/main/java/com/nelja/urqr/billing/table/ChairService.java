@@ -160,7 +160,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                          FROM pos_order o
                         WHERE o.hotel_id = c.hotel_id AND o.chair_id = c.id
                           AND o.status <> 'CANCELLED'
-                          AND (o.status = 'OPEN' OR o.payment_status <> 'PAID')
+                          AND (o.status = 'OPEN' OR o.payment_status <> 'PAID' OR o.kitchen_status IN ('QUEUED', 'PREPARING', 'READY'))
                        HAVING COUNT(*) > 0
                   ) active_order ON TRUE
                  WHERE c.hotel_id = ? AND c.active = TRUE

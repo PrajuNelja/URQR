@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 
 import { AddonSelectionModal } from "../../../components/MenuManagement/AddonSelectionModal";
+import { LIVE_CHAIRS_KEY } from "../../../lib/chairsApi";
 
 import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
 import { formatWaiterFloorChairLabel } from "../Config/WaiterTabletFloorStatusConfig";
@@ -219,6 +220,7 @@ export function WaiterMenuView({
       setNotesByItemId({});
       setViewMode("menu");
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY }),

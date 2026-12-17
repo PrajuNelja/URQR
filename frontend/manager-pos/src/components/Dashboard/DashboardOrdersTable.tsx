@@ -51,27 +51,44 @@ const filterOptions: FilterOption[] = [
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
-function getOrderStatusBadge(status: BackendOrderStatus) {
-  switch (status) {
-    case "COMPLETED":
-      return {
-        label: "Completed",
-        container: "bg-[#EEF3E8] border-[#3F6B3A]/20 text-[#3F6B3A]",
-        dot: "bg-[#3F6B3A]",
-      };
-    case "OPEN":
-      return {
-        label: "Open",
-        container: "bg-[#FAF3E6] border-[#8B5E3C]/25 text-[#8B5E3C]",
-        dot: "bg-[#8B5E3C]",
-      };
-    case "CANCELLED":
-      return {
-        label: "Cancelled",
-        container: "bg-[#F3EFE8] border-[#D9CDB8] text-[#5E5042]",
-        dot: "bg-[#5E5042]",
-      };
+function getOrderStatusBadge(
+  status: BackendOrderStatus,
+  kitchenStatus?: string | null,
+) {
+  if (status === "CANCELLED") {
+    return {
+      label: "Cancelled",
+      container: "bg-[#F3EFE8] border-[#D9CDB8] text-[#5E5042]",
+      dot: "bg-[#5E5042]",
+    };
   }
+  const normalizedKitchen = kitchenStatus?.trim().toUpperCase();
+  if (normalizedKitchen === "QUEUED" || normalizedKitchen === "PREPARING") {
+    return {
+      label: "In Kitchen",
+      container: "bg-[#FEF6E7] border-[#F3D9A4] text-[#B56E18]",
+      dot: "bg-[#D9821E]",
+    };
+  }
+  if (normalizedKitchen === "READY") {
+    return {
+      label: "Ready",
+      container: "bg-[#EEF7F0] border-[#CBE3D1] text-[#2A7B46]",
+      dot: "bg-[#2A7B46]",
+    };
+  }
+  if (status === "COMPLETED") {
+    return {
+      label: "Completed",
+      container: "bg-[#EEF3E8] border-[#3F6B3A]/20 text-[#3F6B3A]",
+      dot: "bg-[#3F6B3A]",
+    };
+  }
+  return {
+    label: "Open",
+    container: "bg-[#FAF3E6] border-[#8B5E3C]/25 text-[#8B5E3C]",
+    dot: "bg-[#8B5E3C]",
+  };
 }
 
 function getPaymentStatusBadge(paymentStatus: BackendPaymentStatus) {
@@ -272,7 +289,7 @@ export function DashboardOrdersTable({
         beforeTax: formatInr(order.subtotal),
         afterTax: formatInr(order.grandTotal),
         paymentMode: paymentMethod ? `${statusLabel} (${paymentMethod})` : statusLabel,
-        status: getOrderStatusBadge(order.status).label,
+        status: getOrderStatusBadge(order.status, order.kitchenStatus).label,
       };
     });
     downloadDashboardOrdersCsv(csvRows);
@@ -469,7 +486,10 @@ export function DashboardOrdersTable({
             ) : (
               visibleOrders.map((order) => {
                 const isCancelled = order.status === "CANCELLED";
-                const statusBadge = getOrderStatusBadge(order.status);
+                const statusBadge = getOrderStatusBadge(
+                  order.status,
+                  order.kitchenStatus,
+                );
                 const paymentBadge = getPaymentStatusBadge(order.paymentStatus);
                 const paymentMethod = resolveOrderPaymentMethod(order.paymentMethod);
                 const methodBadge = paymentMethod
