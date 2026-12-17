@@ -11,7 +11,11 @@ import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended 
 import { formatINR, getOrderLineBasePaise, isOrderSettledPaid } from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 function buildReceiptText(params: {
   hotelName: string;
@@ -135,10 +139,12 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
   const hotelAddress = order?.hotelAddress?.trim() || null;
   const hotelPhone = order?.hotelPhone?.trim() || null;
   const hotelGstin = order?.hotelGstin?.trim() || null;
-  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
-  const displayTable =
-    order?.tableLabel ||
-    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: order?.chairCode,
+    tableLabel: order?.tableLabel,
+  });
   const orderNumber = order?.orderNumber ?? orderId;
   const billNumber =
     order?.billNumber?.trim() || order?.receiptNumber?.trim() || orderNumber;

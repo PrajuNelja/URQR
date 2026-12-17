@@ -13,7 +13,11 @@ import {
 import { formatINR, isOrderSettledPaid } from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export interface PaymentConfirmedPageProps {
   orderId: string;
@@ -116,10 +120,12 @@ export function PaymentConfirmedPage({
   });
 
   const displayHotelName = order?.hotelName || storedHotelName || "Grand Horizon";
-  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
-  const displayTable =
-    order?.tableLabel ||
-    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: order?.chairCode,
+    tableLabel: order?.tableLabel,
+  });
   const totalFormatted = order ? formatINR(order.totalPaise) : "₹0.00";
 
   const persistFeedback = (ratingValue: number | null, tags: string[]) => {
