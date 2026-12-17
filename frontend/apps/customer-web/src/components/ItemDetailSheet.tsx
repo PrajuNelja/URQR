@@ -4,6 +4,13 @@ import { Minus, Plus, X } from "lucide-react";
 import { formatINR } from "../lib/money";
 import { MAX_CART_ITEM_QUANTITY } from "../stores/cartStore";
 import { StitchDishThumb } from "./stitch/StitchDishThumb";
+
+const SUGGESTED_ADDONS = [
+  { label: "Extra Ghee", pricePaise: 0 },
+  { label: "Extra Chutney", pricePaise: 0 },
+  { label: "Less Spicy", pricePaise: 0 },
+  { label: "No Onion / Garlic", pricePaise: 0 },
+] as const;
 export interface ItemDetailSheetProps {
   item: PublicMenuItem | null;
   onClose: () => void;
@@ -34,13 +41,19 @@ function ItemDetailForm({
   const [notes, setNotes] = useState("");
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
 
-  const availableAddons = (item.addons ?? [])
-    .filter((entry) => entry.available !== false)
-    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-    .map((entry) => ({
-      label: entry.name,
-      pricePaise: entry.priceDeltaPaise,
-    }));
+  const availableAddons =
+    item.addons && item.addons.length > 0
+      ? item.addons
+          .filter((entry) => entry.available)
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+          .map((entry) => ({
+            label: entry.name,
+            pricePaise: entry.priceDeltaPaise,
+          }))
+      : SUGGESTED_ADDONS.map((entry) => ({
+          label: entry.label,
+          pricePaise: entry.pricePaise,
+        }));
 
   const toggleAddon = (addon: string) => {
     setSelectedAddons((prev) =>
@@ -147,44 +160,42 @@ function ItemDetailForm({
         ) : null}
       </div>
       <div className="flex max-h-[48dvh] flex-col gap-3 overflow-y-auto px-6 py-2">
-        {availableAddons.length > 0 ? (
-          <fieldset className="flex flex-col gap-2 border-0 p-0">
-            <legend className="mb-1 text-[12px] font-bold uppercase tracking-[0.02em] text-[#30251D]">
-              Preferences &amp; Add-ons
-            </legend>
+        <fieldset className="flex flex-col gap-2 border-0 p-0">
+          <legend className="mb-1 text-[12px] font-bold uppercase tracking-[0.02em] text-[#30251D]">
+            Preferences &amp; Add-ons
+          </legend>
 
-            <div className="grid grid-cols-2 gap-2">
-              {availableAddons.map((addon) => {
-                const checked = selectedAddons.includes(addon.label);
+          <div className="grid grid-cols-2 gap-2">
+            {availableAddons.map((addon) => {
+              const checked = selectedAddons.includes(addon.label);
 
-                return (
-                  <label
-                    key={addon.label}
-                    className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
-                      checked
-                        ? "bg-[#F4DFC4] text-[#80451F] ring-1 ring-[#C58B55]"
-                        : "bg-[#FBF4E9]/90 text-[#302820] hover:bg-[#F5E8D5]"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <input
-                        type="checkbox"
-                        aria-label={addon.label}
-                        checked={checked}
-                        onChange={() => toggleAddon(addon.label)}
-                        className="h-4 w-4 shrink-0 accent-[var(--urqr-primary)]"
-                      />
-                      <span className="truncate">{addon.label}</span>
-                    </span>
-                    <span className="shrink-0 font-[var(--urqr-font-mono)] text-[11px] font-semibold text-[#92501F]">
-                      {addon.pricePaise > 0 ? `+${formatINR(addon.pricePaise)}` : "Free"}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-        ) : null}
+              return (
+                <label
+                  key={addon.label}
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
+                    checked
+                      ? "bg-[#F4DFC4] text-[#80451F] ring-1 ring-[#C58B55]"
+                      : "bg-[#FBF4E9]/90 text-[#302820] hover:bg-[#F5E8D5]"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={addon.label}
+                      checked={checked}
+                      onChange={() => toggleAddon(addon.label)}
+                      className="h-4 w-4 shrink-0 accent-[var(--urqr-primary)]"
+                    />
+                    <span className="truncate">{addon.label}</span>
+                  </span>
+                  <span className="shrink-0 font-[var(--urqr-font-mono)] text-[11px] font-semibold text-[#92501F]">
+                    {addon.pricePaise > 0 ? `+${formatINR(addon.pricePaise)}` : "Free"}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <div className="flex flex-col gap-2">
           <label
