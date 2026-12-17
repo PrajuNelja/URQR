@@ -1,11 +1,11 @@
 import { useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowLeft,
   Banknote,
   Check,
   ChevronDown,
   CreditCard,
-  QrCode,
   ReceiptText,
   Smartphone,
 } from "lucide-react";
@@ -18,6 +18,10 @@ import {
   WAITER_TYPOGRAPHY,
 } from "../Config/WaiterTabletThemeConfig";
 import type { PaymentSettlementMode } from "../Types/waiterTablet.types";
+import {
+  getCustomerBillCallMeta,
+  type CustomerBillSettlementMode,
+} from "../Services/WaiterTabletApiHelpers";
 import { WaiterTabletDrawerCloseButton } from "./WaiterTabletDrawerCloseButton";
 
 export interface WaiterTabletPaymentPanelProps {
@@ -30,6 +34,7 @@ export interface WaiterTabletPaymentPanelProps {
   paymentPaidTotal?: number;
   hasOutstandingOrders: boolean;
   isCustomerCashRequested?: boolean;
+  customerRequestedMode?: CustomerBillSettlementMode | null;
   paymentMode: PaymentSettlementMode;
   onPaymentModeChange: (mode: PaymentSettlementMode) => void;
   paymentRef: string;
@@ -38,6 +43,7 @@ export interface WaiterTabletPaymentPanelProps {
   onCashTenderedChange: (val: string) => void;
   cashShort: number;
   cashChange: number;
+  upiQrUri?: string | null;
   paymentError: string | null;
   isSubmitting: boolean;
   canConfirm: boolean;
@@ -55,6 +61,7 @@ export function WaiterTabletPaymentPanel({
   paymentPaidTotal = 0,
   hasOutstandingOrders,
   isCustomerCashRequested = false,
+  customerRequestedMode = null,
   paymentMode,
   onPaymentModeChange,
   paymentRef,
@@ -63,12 +70,33 @@ export function WaiterTabletPaymentPanel({
   onCashTenderedChange,
   cashShort,
   cashChange,
+  upiQrUri = null,
   paymentError,
   isSubmitting,
   canConfirm,
   onBack,
   onConfirm,
 }: WaiterTabletPaymentPanelProps) {
+  const resolvedRequestedMode: CustomerBillSettlementMode | null =
+    customerRequestedMode ?? null;
+  const requestedCallMeta = isCustomerCashRequested
+    ? getCustomerBillCallMeta({
+        requestType: "BILL_SETTLEMENT",
+        message: resolvedRequestedMode
+          ? `${resolvedRequestedMode} Settlement Requested`
+          : "Pay via Waiter Requested",
+      })
+    : resolvedRequestedMode
+      ? getCustomerBillCallMeta({
+          requestType: "BILL_SETTLEMENT",
+          message: `${resolvedRequestedMode} Settlement Requested`,
+        })
+      : null;
+  const shouldUseCustomerAccent = Boolean(
+    requestedCallMeta &&
+      (requestedCallMeta.requestedMode === null ||
+        requestedCallMeta.requestedMode === paymentMode),
+  );
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const combinedBillItems = paymentOrders.flatMap((order) =>
     order.items.map((item, idx) => {
@@ -222,6 +250,15 @@ export function WaiterTabletPaymentPanel({
           </div>
         )}
 
+        {requestedCallMeta && (
+          <div
+            data-testid="waiter-customer-mode-banner"
+            className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${requestedCallMeta.innerBoxClass} ${requestedCallMeta.titleTextClass}`}
+          >
+            {requestedCallMeta.customerModeHint}
+          </div>
+        )}
+
         <div className="grid grid-cols-3 gap-2">
           {(
             [
@@ -253,12 +290,25 @@ export function WaiterTabletPaymentPanel({
 
         {paymentMode === "UPI" && (
           <div className="p-3.5 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] space-y-2.5 text-center">
-            <div className="w-[96px] h-[96px] mx-auto bg-[#FFFDF9] rounded-2xl border border-[#E6DEC8] flex flex-col items-center justify-center gap-1 text-[#8A5634]">
-              <QrCode size={42} className="w-[42px] h-[42px]" aria-hidden="true" />
-              <span className="text-[10px] font-mono font-bold">
+            <div className="inline-flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-[#E6DEC8] bg-white p-2.5 shadow-2xs">
+              <QRCodeSVG
+                value={
+                  upiQrUri ||
+                  `upi://pay?pa=urqr@upi&pn=URQR&am=${paymentTotal.toFixed(2)}&cu=INR`
+                }
+                size={110}
+                level="M"
+                includeMargin={false}
+                role="img"
+                aria-label={`Waiter UPI QR code for ${formatInr(paymentTotal)}`}
+              />
+              <span className="text-[11px] font-mono font-extrabold text-[#8A5634] tabular-nums">
                 {formatInr(paymentTotal)}
               </span>
             </div>
+            <p className="text-[11px] font-semibold text-[#78695B] dark:text-[#BFAEA0]">
+              UPI QR is synced to the customer chair screen
+            </p>
             <input
               type="text"
               value={paymentRef}
@@ -366,15 +416,15 @@ export function WaiterTabletPaymentPanel({
           onClick={onConfirm}
           leftIcon={<Check size={16} className="w-[16px] h-[16px]" aria-hidden="true" />}
           className={`!min-h-[48px] !rounded-2xl !text-[#FFFDF9] !text-sm !font-extrabold ${
-            isCustomerCashRequested && paymentMode === "CASH"
-              ? "!bg-[#D97706] hover:!bg-[#B45309] !border-[#D97706]"
+            shouldUseCustomerAccent && requestedCallMeta
+              ? requestedCallMeta.confirmButtonClass
               : "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]"
           }`}
         >
           {isSubmitting
             ? "Processing Payment..."
-            : isCustomerCashRequested && paymentMode === "CASH"
-              ? `Confirm Cash Received (${formatInr(paymentTotal)})`
+            : shouldUseCustomerAccent && requestedCallMeta
+              ? requestedCallMeta.paymentConfirmLabel(formatInr(paymentTotal), paymentMode)
               : `Complete Payment (${formatInr(paymentTotal)})`}
         </Button>
       </footer>

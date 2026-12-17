@@ -9,6 +9,7 @@ import {
   WAITER_TABLE_ORDERS_KEY,
   attendCustomerCall,
   extractWaiterApiErrorMessage,
+  syncWaiterPaymentSelection,
 } from "../Services/WaiterTabletApi";
 import type {
   LiveTableStatusDto,
@@ -16,6 +17,7 @@ import type {
   WaiterKitchenTicket,
 } from "../Types/waiterTablet.types";
 
+import { parseBillSettlementMode } from "../Services/WaiterTabletApiHelpers";
 import { buildIdempotencyKey, orderBalanceDue } from "./waiterTabletOrderHelpers";
 
 export interface UseWaiterTabletOrderPaymentParams {
@@ -23,6 +25,7 @@ export interface UseWaiterTabletOrderPaymentParams {
   currentSessionKey: string | null;
   activeCallId?: string | null;
   activeCallRequestType?: "WAITER_CALL" | "BILL_SETTLEMENT" | null;
+  activeCallMessage?: string | null;
   outstandingOrders: OrderView[];
   servedOutstandingOrders: OrderView[];
   allTableOrdersServed: boolean;
@@ -44,6 +47,7 @@ interface SessionPaymentState {
   cashTendered: string;
   paymentRef: string;
   paymentError: string | null;
+  liveUpiUri: string | null;
 }
 
 function createDefaultSessionPaymentState(
@@ -57,6 +61,7 @@ function createDefaultSessionPaymentState(
     cashTendered: "",
     paymentRef: "",
     paymentError: null,
+    liveUpiUri: null,
   };
 }
 
@@ -71,6 +76,7 @@ export function useWaiterTabletOrderPayment({
   currentSessionKey,
   activeCallId,
   activeCallRequestType,
+  activeCallMessage,
   outstandingOrders,
   servedOutstandingOrders,
   allTableOrdersServed,
@@ -105,6 +111,7 @@ export function useWaiterTabletOrderPayment({
     cashTendered,
     paymentRef,
     paymentError,
+    liveUpiUri,
   } = resolvedState;
 
   const updateSessionState = useCallback(
@@ -120,14 +127,38 @@ export function useWaiterTabletOrderPayment({
     [currentSessionKey],
   );
 
-  const setShowPaymentModal = useCallback(
-    (action: SetStateAction<boolean>) => {
-      updateSessionState((prev) => ({
-        ...prev,
-        showPaymentModal: resolveStateAction(action, prev.showPaymentModal),
-      }));
+  const broadcastSelection = useCallback(
+    (orderIds: string[], mode: PaymentSettlementMode | "NONE") => {
+      const targetIds = orderIds.filter(Boolean);
+      if (targetIds.length === 0) return;
+      void syncWaiterPaymentSelection(targetIds, mode).then((result) => {
+        if (mode === "UPI" && result?.upiUri) {
+          updateSessionState((prev) =>
+            prev.paymentMode === "UPI" && prev.showPaymentModal
+              ? { ...prev, liveUpiUri: result.upiUri }
+              : prev,
+          );
+        }
+      });
     },
     [updateSessionState],
+  );
+
+  const setShowPaymentModal = useCallback(
+    (action: SetStateAction<boolean>) => {
+      updateSessionState((prev) => {
+        const nextOpen = resolveStateAction(action, prev.showPaymentModal);
+        if (!nextOpen && prev.paymentOrderIds.length > 0) {
+          broadcastSelection(prev.paymentOrderIds, "NONE");
+        }
+        return {
+          ...prev,
+          showPaymentModal: nextOpen,
+          ...(nextOpen ? {} : { liveUpiUri: null }),
+        };
+      });
+    },
+    [broadcastSelection, updateSessionState],
   );
 
   const setPaymentOrderIds = useCallback(
@@ -142,12 +173,19 @@ export function useWaiterTabletOrderPayment({
 
   const setPaymentMode = useCallback(
     (action: SetStateAction<PaymentSettlementMode>) => {
-      updateSessionState((prev) => ({
-        ...prev,
-        paymentMode: resolveStateAction(action, prev.paymentMode),
-      }));
+      updateSessionState((prev) => {
+        const nextMode = resolveStateAction(action, prev.paymentMode);
+        if (prev.showPaymentModal && prev.paymentOrderIds.length > 0) {
+          broadcastSelection(prev.paymentOrderIds, nextMode);
+        }
+        return {
+          ...prev,
+          paymentMode: nextMode,
+          ...(nextMode === "UPI" ? {} : { liveUpiUri: null }),
+        };
+      });
     },
-    [updateSessionState],
+    [broadcastSelection, updateSessionState],
   );
 
   const setCashTendered = useCallback(
@@ -219,20 +257,27 @@ export function useWaiterTabletOrderPayment({
       );
       const resolvedMode =
         preferredMode ??
-        (activeCallRequestType === "BILL_SETTLEMENT" ? "CASH" : undefined);
+        (activeCallRequestType === "BILL_SETTLEMENT"
+          ? parseBillSettlementMode(activeCallMessage) ?? undefined
+          : undefined);
 
+      const nextMode = resolvedMode ?? paymentMode;
       setPaymentOrderIds(targetOrderIds);
       setPaymentError(null);
-      setCashTendered(resolvedMode === "CASH" ? String(dueTotal) : "");
+      setCashTendered(nextMode === "CASH" ? String(dueTotal) : "");
       setPaymentRef("");
       if (resolvedMode) {
         setPaymentMode(resolvedMode);
       }
       setShowPaymentModal(true);
+      broadcastSelection(targetOrderIds, nextMode);
     },
     [
+      activeCallMessage,
       activeCallRequestType,
       allTableOrdersServed,
+      broadcastSelection,
+      paymentMode,
       servedOutstandingOrders,
       setCashTendered,
       setPaymentError,
@@ -427,5 +472,6 @@ export function useWaiterTabletOrderPayment({
     paymentPaidTotal,
     openCompleteTablePayment,
     recordPaymentMutation,
+    liveUpiUri,
   };
 }

@@ -601,6 +601,7 @@ public class PosOrderService {
             order.complete();
             orders.save(order);
             saveReceipt(hotelId, order, userId);
+            closeOpenBillSettlementCallsIfSettled(hotelId, order, userId);
             enqueueOrderPaid(hotelId, order);
             enqueueCustomerPaymentPaid(hotelId, order, method, userId);
         } else {
@@ -678,6 +679,7 @@ public class PosOrderService {
             order.complete();
             orders.save(order);
             saveReceipt(hotelId, order, userId);
+            closeOpenBillSettlementCallsIfSettled(hotelId, order, userId);
             enqueueOrderPaid(hotelId, order);
             enqueueCustomerPaymentPaid(hotelId, order, method, userId);
         } else {
@@ -955,6 +957,44 @@ public class PosOrderService {
             return chairCodes.isEmpty() ? null : chairCodes.getFirst();
         } catch (Exception ignored) {
             return null;
+        }
+    }
+
+    private void closeOpenBillSettlementCallsIfSettled(String hotelId, Order order, String actorUserId) {
+        if (order.getChairId() != null) {
+            jdbc.update("""
+                    UPDATE customer_service_request
+                       SET status = 'ATTENDED',
+                           attended_at = clock_timestamp(),
+                           attended_by = COALESCE(attended_by, ?)
+                     WHERE hotel_id = ? AND chair_id = ?
+                       AND request_type = 'BILL_SETTLEMENT'
+                       AND status = 'OPEN'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM pos_order o
+                            WHERE o.hotel_id = ? AND o.chair_id = ?
+                              AND o.status <> 'CANCELLED'
+                              AND (o.status = 'OPEN' OR o.payment_status <> 'PAID')
+                       )
+                    """, actorUserId, hotelId, order.getChairId(), hotelId, order.getChairId());
+            return;
+        }
+        if (order.getTableId() != null) {
+            jdbc.update("""
+                    UPDATE customer_service_request
+                       SET status = 'ATTENDED',
+                           attended_at = clock_timestamp(),
+                           attended_by = COALESCE(attended_by, ?)
+                     WHERE hotel_id = ? AND table_id = ?
+                       AND request_type = 'BILL_SETTLEMENT'
+                       AND status = 'OPEN'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM pos_order o
+                            WHERE o.hotel_id = ? AND o.table_id = ?
+                              AND o.status <> 'CANCELLED'
+                              AND (o.status = 'OPEN' OR o.payment_status <> 'PAID')
+                       )
+                    """, actorUserId, hotelId, order.getTableId(), hotelId, order.getTableId());
         }
     }
 

@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import { useWaiterTabletOrderSheet } from "../Hooks/useWaiterTabletOrderSheet";
+import { getCustomerBillCallMeta } from "../Services/WaiterTabletApiHelpers";
 import type {
   CustomerCallItem,
   LiveTableStatusDto,
+  PaymentSettlementMode,
 } from "../Types/waiterMobile.types";
 import { WaiterMobileOrderDetails } from "./WaiterMobileOrderDetails";
 import { WaiterMobilePaymentView } from "./WaiterMobilePaymentView";
@@ -14,6 +16,8 @@ export interface WaiterMobileOrderWorkspaceProps {
   liveTables: LiveTableStatusDto[];
   activeCall: CustomerCallItem | null;
   activeSubView: "order" | "payment";
+  autoOpenPaymentMode?: PaymentSettlementMode | "OPEN" | null;
+  onAutoOpenPaymentHandled?: () => void;
   onBackToFloor: () => void;
   onAddItems: () => void;
   onOpenPaymentScreen: () => void;
@@ -54,6 +58,8 @@ export function WaiterMobileOrderWorkspace({
   liveTables,
   activeCall,
   activeSubView,
+  autoOpenPaymentMode = null,
+  onAutoOpenPaymentHandled,
   onBackToFloor,
   onAddItems,
   onOpenPaymentScreen,
@@ -75,7 +81,35 @@ export function WaiterMobileOrderWorkspace({
     onVacateTable: onVacateChair,
     onOrderSuccess,
   });
-  const isCustomerCashCall = activeCall?.requestType === "BILL_SETTLEMENT";
+  const billCallMeta = getCustomerBillCallMeta(activeCall);
+  const isCustomerCashCall = billCallMeta.isBillSettlement;
+
+  const {
+    allTableOrdersServed,
+    openCompleteTablePayment,
+    tableOrdersQuery,
+  } = state;
+
+  useEffect(() => {
+    if (!autoOpenPaymentMode || activeSubView !== "order" || !tableOrdersQuery.isSuccess) {
+      return;
+    }
+    if (allTableOrdersServed) {
+      openCompleteTablePayment(
+        autoOpenPaymentMode === "OPEN" ? undefined : autoOpenPaymentMode,
+      );
+      onOpenPaymentScreen();
+    }
+    onAutoOpenPaymentHandled?.();
+  }, [
+    activeSubView,
+    allTableOrdersServed,
+    autoOpenPaymentMode,
+    onAutoOpenPaymentHandled,
+    onOpenPaymentScreen,
+    openCompleteTablePayment,
+    tableOrdersQuery.isSuccess,
+  ]);
 
   const isBusy =
     state.serveItemMutation.isPending ||
@@ -119,6 +153,9 @@ export function WaiterMobileOrderWorkspace({
         paymentPaidTotal={state.paymentPaidTotal}
         hasOutstandingOrders={state.outstandingOrders.length > 0}
         isCustomerCashRequested={isCustomerCashCall}
+        customerRequestedMode={
+          isCustomerCashCall ? billCallMeta.requestedMode : null
+        }
         paymentMode={state.paymentMode}
         onPaymentModeChange={(mode) => {
           state.setPaymentMode(mode);
@@ -133,6 +170,7 @@ export function WaiterMobileOrderWorkspace({
         }}
         cashShort={cashShort}
         cashChange={cashChange}
+        upiQrUri={state.liveUpiUri}
         paymentError={state.paymentError}
         isSubmitting={state.recordPaymentMutation.isPending}
         canConfirm={
@@ -196,7 +234,11 @@ export function WaiterMobileOrderWorkspace({
         state.serveAllMutation.mutate({ orderNumber, items })
       }
       onOpenPayment={() => {
-        state.openCompleteTablePayment(isCustomerCashCall ? "CASH" : undefined);
+        state.openCompleteTablePayment(
+          isCustomerCashCall && billCallMeta.requestedMode
+            ? billCallMeta.requestedMode
+            : undefined,
+        );
         onOpenPaymentScreen();
       }}
     />

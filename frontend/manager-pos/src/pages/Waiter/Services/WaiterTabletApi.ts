@@ -419,3 +419,38 @@ export async function fetchKitchenTickets(
   });
   return WaiterKitchenTicketListSchema.parse(response.data);
 }
+
+const WaiterPaymentSelectionResponseSchema = z.object({
+  orderIds: z.array(z.string()),
+  method: z.enum(["CASH", "UPI", "CARD"]).nullable().optional(),
+  upiUri: z.string().nullable().optional(),
+  amountPaise: z.number().nonnegative().optional(),
+});
+
+/**
+ * Broadcasts the waiter's currently selected checkout method (`CASH` | `UPI` | `CARD` | `NONE`)
+ * to open guest QR screens (`PUT /api/v1/orders/waiter-payment-selection`) and returns the live UPI QR URI.
+ */
+export async function syncWaiterPaymentSelection(
+  orderIds: string[],
+  method: "CASH" | "UPI" | "CARD" | "NONE",
+): Promise<{ upiUri: string | null } | null> {
+  const cleanIds = Array.from(
+    new Set(orderIds.map((id) => id.trim()).filter(Boolean)),
+  ).slice(0, 20);
+  if (cleanIds.length === 0) return null;
+
+  try {
+    const response = await apiClient.put<unknown>(
+      "/orders/waiter-payment-selection",
+      {
+        orderIds: cleanIds,
+        method,
+      },
+    );
+    const parsed = WaiterPaymentSelectionResponseSchema.safeParse(response.data);
+    return parsed.success ? { upiUri: parsed.data.upiUri ?? null } : null;
+  } catch {
+    return null;
+  }
+}

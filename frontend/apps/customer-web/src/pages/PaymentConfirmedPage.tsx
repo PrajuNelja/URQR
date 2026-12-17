@@ -201,14 +201,19 @@ export function PaymentConfirmedPage({
     combinedSettledOrders.length > 1
       ? `${combinedSettledOrders.length} orders`
       : `#${order?.orderNumber ?? orderId}`;
-  const confirmedPaymentMethod = (
-    order?.paymentMethod?.trim() ||
-    order?.paymentMode?.trim() ||
-    combinedSettledOrders
-      .map((entry) => entry.paymentMethod?.trim() || entry.paymentMode?.trim())
-      .find(Boolean) ||
-    ""
-  ).toUpperCase();
+  const serverModes = Array.from(
+    new Set(
+      [order, ...combinedSettledOrders]
+        .map(
+          (entry) =>
+            entry?.paymentMethod?.trim() || entry?.paymentMode?.trim() || "",
+        )
+        .filter(Boolean)
+        .map((m) => m.toUpperCase()),
+    ),
+  );
+  const confirmedPaymentMethod =
+    serverModes.length > 1 ? "MIXED" : serverModes[0] || "";
   const confirmedReceiptNumber =
     order?.receiptNumber?.trim() ||
     combinedSettledOrders
@@ -244,7 +249,7 @@ export function PaymentConfirmedPage({
         ? "Card"
         : confirmedPaymentMethod === "MIXED"
           ? "Mixed"
-          : confirmedPaymentMethod || "Confirmed";
+          : confirmedPaymentMethod || (isPaid ? "Confirmed" : "Awaiting Confirmation");
 
   const persistFeedback = (ratingValue: number | null, tags: string[]) => {
     if (!ratingValue || ratingValue < 1 || !orderId || !trackingToken) {
@@ -284,7 +289,11 @@ export function PaymentConfirmedPage({
         ) : (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[var(--urqr-primary-active)]">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="text-[12px] font-medium leading-none">Cash</span>
+            <span className="text-[12px] font-medium leading-none">
+              {formattedPaymentModeLabel === "Awaiting Confirmation"
+                ? "Pending"
+                : formattedPaymentModeLabel}
+            </span>
           </span>
         )
       }

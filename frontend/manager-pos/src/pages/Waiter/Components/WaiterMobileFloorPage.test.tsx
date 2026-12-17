@@ -767,13 +767,19 @@ describe("WaiterMobileFloorPage", () => {
       "No dishes ready",
     );
 
-    // Calls view renders SETTLE BILL + Settle Bill CTA & navigates directly to C03 order
+    // Calls view renders SETTLE BILL + Settle Bill CTA & navigates straight to Payment when all orders served
     fireEvent.click(screen.getByTestId("waiter-mobile-tab-calls"));
     const callCard = await screen.findByTestId("waiter-mobile-call-card-GRAA3");
     expect(callCard.textContent).toContain("SETTLE BILL");
     expect(callCard.textContent).toContain("#ORD-2003");
     fireEvent.click(within(callCard).getByTestId("waiter-mobile-settle-bill-call-call-bill-mob-1"));
 
+    const confirmCashBtn = await screen.findByTestId("waiter-mobile-confirm-payment-btn");
+    expect(confirmCashBtn.textContent).toContain("Confirm Cash Received");
+    expect(confirmCashBtn.className).toContain("#D97706");
+
+    // Going back to Order Details also shows amber Settle Cash Bill CTA
+    fireEvent.click(screen.getByTestId("waiter-mobile-payment-back-btn"));
     const payBtn = await screen.findByTestId("waiter-mobile-payment-btn");
     await waitFor(() => {
       expect(payBtn.textContent).toContain("Settle Cash Bill");
@@ -781,11 +787,8 @@ describe("WaiterMobileFloorPage", () => {
     });
 
     fireEvent.click(payBtn);
-    const confirmCashBtn = await screen.findByTestId("waiter-mobile-confirm-payment-btn");
-    expect(confirmCashBtn.textContent).toContain("Confirm Cash Received");
-    expect(confirmCashBtn.className).toContain("#D97706");
-
-    fireEvent.click(confirmCashBtn);
+    const confirmCashBtn2 = await screen.findByTestId("waiter-mobile-confirm-payment-btn");
+    fireEvent.click(confirmCashBtn2);
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
         "/orders/ord-3/payments",
@@ -1133,6 +1136,174 @@ describe("WaiterMobileFloorPage", () => {
       expect(nextSummary.textContent).toContain("94.50");
       expect(nextSummary.textContent).not.toContain("420.00");
       expect(nextSummary.textContent).not.toContain("Single Chair Bill");
+    });
+  });
+
+  it("handles Pay via Waiter face-to-face call on Mobile, routes straight to Payment, and settles chosen Card mode", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const chairs = [
+      {
+        chairId: "chair-m-upi",
+        chairCode: "GRAA3",
+        label: "GRAA3",
+        active: true,
+        floorState: "BILL_DUE",
+        activeOrderId: "ord-m-upi",
+        orderNumber: "ORD-M-UPI",
+        orderStatus: "OPEN",
+        orderSource: "QR_CUSTOMER",
+        kitchenStatus: "SERVED",
+        paymentStatus: "UNPAID",
+        itemCount: 1,
+        grandTotal: 336,
+        paidAmount: 0,
+        balanceDue: 336,
+        customerName: null,
+        createdAt: TIMESTAMP,
+        updatedAt: TIMESTAMP,
+        items: [],
+      },
+    ];
+    const orderDetail = {
+      id: "ord-m-upi",
+      orderNumber: "ORD-M-UPI",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "QR_CUSTOMER",
+      chairCode: "GRAA3",
+      tableCode: "CHAIR",
+      kitchenStatus: "SERVED",
+      subtotal: 320,
+      discountTotal: 0,
+      taxTotal: 16,
+      grandTotal: 336,
+      balanceDue: 336,
+      createdBy: null,
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      items: [
+        {
+          id: "li-m-upi",
+          menuItemId: "MENU-1",
+          name: "Ghee Roast",
+          price: 320,
+          quantity: 1,
+          discount: 0,
+          cgst: 8,
+          sgst: 8,
+          vat: 0,
+          lineTotal: 336,
+        },
+      ],
+    };
+    const calls = [
+      {
+        id: "call-mob-pw",
+        tableCode: null,
+        chairCode: "GRAA3",
+        tableLabel: "GRAA3",
+        requestType: "BILL_SETTLEMENT",
+        message: "Pay via Waiter Requested (₹336.00) for #ORD-M-UPI — Confirm Cash / UPI / Card at chair",
+        status: "OPEN",
+        createdAt: TIMESTAMP,
+      },
+    ];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: chairs };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: calls };
+      if (url === "/orders") {
+        return {
+          data: {
+            content: [orderDetail],
+            totalPages: 1,
+            totalElements: 1,
+            number: 0,
+            size: 100,
+          },
+        };
+      }
+      if (url === "/orders/ord-m-upi") return { data: orderDetail };
+      if (url === "/menu/items/all") return { data: [] };
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const putSpy = vi.spyOn(apiClient, "put").mockImplementation(async (_url, body) => {
+      const payload = body as { orderIds?: string[]; method?: string };
+      return {
+        data: {
+          orderIds: payload.orderIds ?? ["ord-m-upi"],
+          method: payload.method ?? "UPI",
+          upiUri:
+            payload.method === "UPI"
+              ? "upi://pay?pa=grandhorizon@upi&pn=Grand%20Horizon&am=336.00&cu=INR"
+              : null,
+          amountPaise: 33600,
+        },
+      };
+    });
+
+    const postSpy = vi.spyOn(apiClient, "post").mockResolvedValue({
+      data: {
+        id: "pay-m-card",
+        orderId: "ord-m-upi",
+        method: "CARD",
+        amount: 336,
+        createdAt: TIMESTAMP,
+        paymentStatus: "PAID",
+        openCashDrawer: false,
+      },
+    });
+
+    const patchSpy = vi.spyOn(apiClient, "patch").mockResolvedValue({
+      data: { ...calls[0], status: "ATTENDED" },
+    });
+
+    render(<WaiterMobileFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const chairCard = await screen.findByTestId("waiter-mobile-chair-card-GRAA3");
+    expect(chairCard.textContent).toContain("PAY BILL");
+
+    fireEvent.click(screen.getByTestId("waiter-mobile-tab-calls"));
+    const callCard = await screen.findByTestId("waiter-mobile-call-card-GRAA3");
+    expect(callCard.textContent).toContain("PAY VIA WAITER");
+    fireEvent.click(within(callCard).getByTestId("waiter-mobile-settle-bill-call-call-mob-pw"));
+
+    const confirmBtn = await screen.findByTestId("waiter-mobile-confirm-payment-btn");
+    expect(screen.getByTestId("waiter-mobile-customer-mode-banner").textContent).toContain(
+      "face-to-face",
+    );
+    await waitFor(() => {
+      expect(putSpy).toHaveBeenCalledWith("/orders/waiter-payment-selection", {
+        orderIds: ["ord-m-upi"],
+        method: "UPI",
+      });
+    });
+
+    // Waiter selects Card as requested face-to-face by customer -> syncs CARD selection to customer
+    fireEvent.click(screen.getByTestId("waiter-mobile-pay-mode-CARD"));
+    await waitFor(() => {
+      expect(putSpy).toHaveBeenLastCalledWith("/orders/waiter-payment-selection", {
+        orderIds: ["ord-m-upi"],
+        method: "CARD",
+      });
+    });
+    expect(confirmBtn.textContent).toContain("Confirm Card Received");
+    expect(confirmBtn.className).toContain("#D97706");
+
+    fireEvent.click(confirmBtn);
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/orders/ord-m-upi/payments",
+        { method: "CARD", amount: 336, referenceNo: undefined },
+        { headers: { "Idempotency-Key": expect.any(String) } },
+      );
+      expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-mob-pw/attend");
     });
   });
 });

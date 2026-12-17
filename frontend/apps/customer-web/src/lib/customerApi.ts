@@ -156,6 +156,9 @@ export const PublicOrderTrackingExtendedSchema =
     paymentMethod: z.string().nullable().optional(),
     paymentMode: z.string().nullable().optional(),
     settledBy: z.string().nullable().optional(),
+    waiterPaymentMode: z.enum(["CASH", "UPI", "CARD"]).nullable().optional(),
+    waiterUpiUri: z.string().nullable().optional(),
+    waiterPaymentAmountPaise: z.number().int().nonnegative().nullable().optional(),
     receiptCreatedAt: z.string().nullable().optional(),
     paidAt: z.string().nullable().optional(),
   });
@@ -640,7 +643,38 @@ export function setMockOrderPaymentStatus(
     paymentStatus,
     ...(paymentMode ? { paymentMode, paymentMethod: paymentMode } : {}),
     ...(settledBy ? { settledBy } : {}),
-    ...(paymentStatus === "PAID" ? { paidAt: now } : {}),
+    ...(paymentStatus === "PAID"
+      ? {
+          paidAt: now,
+          waiterPaymentMode: null,
+          waiterUpiUri: null,
+          waiterPaymentAmountPaise: null,
+        }
+      : {}),
+    updatedAt: now,
+  };
+  return record.data;
+}
+
+export function setMockWaiterPaymentSelection(
+  orderId: string,
+  mode: "CASH" | "UPI" | "CARD" | null,
+  upiUri?: string | null,
+): PublicOrderTrackingExtended | null {
+  const record = mockOrdersById.get(orderId);
+  if (!record) return null;
+  const now = new Date().toISOString();
+  const amountPaise = record.data.totalPaise;
+  const resolvedUpi =
+    mode === "UPI"
+      ? upiUri ??
+        `upi://pay?pa=grandhorizon@upi&pn=Grand%20Horizon&am=${(amountPaise / 100).toFixed(2)}&cu=INR`
+      : null;
+  record.data = {
+    ...record.data,
+    waiterPaymentMode: mode,
+    waiterUpiUri: resolvedUpi,
+    waiterPaymentAmountPaise: mode ? amountPaise : null,
     updatedAt: now,
   };
   return record.data;
