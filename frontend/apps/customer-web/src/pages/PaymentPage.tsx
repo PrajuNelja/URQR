@@ -383,6 +383,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
             type="button"
             data-testid="confirm-payment-btn"
             disabled={
+              method === "CASH" ||
               isPaymentBusy ||
               selectedPaymentOrders.length === 0 ||
               selectedPaymentOrders.length > 20 ||

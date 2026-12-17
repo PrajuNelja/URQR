@@ -1,0 +1,573 @@
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import type { PublicOrderStatus } from "@urqr/types";
+import {
+  ArrowRight,
+  Bell,
+  PlusCircle,
+  ReceiptText,
+  ShoppingBag,
+  XCircle,
+} from "lucide-react";
+import {
+  CardPaymentIcon,
+  CentrifugoConnectedIcon,
+  OfflineBufferedIcon,
+} from "../components/icons/UrqrCustomerIcons";
+import {
+  ErrorRecoveryState,
+  OrderTrackingSkeleton,
+} from "../components/CustomerStates";
+import { StitchOrderItemCard } from "../components/stitch/StitchOrderItemCard";
+import { StitchTopHeader } from "../components/stitch/StitchTopHeader";
+import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
+import { formatINR, isOrderSettledPaid } from "../lib/money";
+import {
+  subscribeToPublicOrder,
+  type PublicRealtimeConnectionState,
+} from "../lib/publicRealtimeClient";
+import { customerQueryKeys } from "../lib/queryClient";
+import { useActiveTableOrders } from "../lib/useActiveTableOrders";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
+import { computeCartTotals, useCartStore } from "../stores/cartStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+
+const TRACKING_STEPS: Array<{
+  status: Exclude<PublicOrderStatus, "CANCELLED">;
+  label: string;
+  headline: string;
+}> = [
+  { status: "QUEUED", label: "Placed", headline: "Order Placed" },
+  { status: "PREPARING", label: "Preparing", headline: "Preparing in Kitchen" },
+  { status: "READY", label: "Ready", headline: "Plating & Quality Check" },
+  { status: "SERVED", label: "Served", headline: "Served to Table" },
+];
+
+export interface OrderTrackingPageProps {
+  orderId: string;
+  searchToken?: string;
+}
+
+export function OrderTrackingPage({
+  orderId,
+  searchToken,
+}: OrderTrackingPageProps) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const isOnline = useOnlineStatus();
+
+  const hotelCode = useSessionStore((state) => state.hotelCode);
+  const tableCode = useSessionStore((state) => state.tableCode);
+  const qrToken = useSessionStore((state) => state.qrToken);
+  const tableLabel = useSessionStore((state) => state.tableLabel);
+  const clearSession = useSessionStore((state) => state.clearSession);
+  const storedToken = useSessionStore((state) =>
+    state.getTrackingTokenForOrder(orderId),
+  );
+  const draftCartItems = useCartStore((state) => state.items);
+  const clearCart = useCartStore((state) => state.clearCart);
+  const draftCartTotals = useMemo(
+    () => computeCartTotals(draftCartItems),
+    [draftCartItems],
+  );
+  const { activeOrders: siblingTableOrders } = useActiveTableOrders(
+    hotelCode,
+    tableCode,
+    orderId,
+  );
+
+  const trackingToken = searchToken ?? storedToken ?? "";
+  const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
+  const cashSubmittedOrderIds = useSessionStore((state) => state.cashSubmittedOrderIds);
+  const [realtimeState, setRealtimeState] =
+    useState<PublicRealtimeConnectionState>("idle");
+  const [statusAnnouncement, setStatusAnnouncement] = useState("");
+
+  const queryKey = customerQueryKeys.order(orderId, trackingToken);
+
+  const {
+    data: order,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
+    enabled: Boolean(orderId && trackingToken),
+    refetchInterval: realtimeState === "connected" ? false : 15000,
+  });
+
+  useEffect(() => {
+    if (!orderId || !trackingToken) return;
+
+    const unsubscribe = subscribeToPublicOrder({
+      orderId,
+      trackingToken,
+      onConnectionStateChange: (nextState) => setRealtimeState(nextState),
+      onStatusChange: (event) => {
+        queryClient.setQueryData<PublicOrderTrackingExtended>(
+          customerQueryKeys.order(orderId, trackingToken),
+          (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
+                  ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
+                  ...(event.paymentMode ? { paymentMode: event.paymentMode } : {}),
+                  ...(event.itemId && event.itemKitchenStatus
+                    ? {
+                        items: prev.items.map((item) =>
+                          item.id === event.itemId
+                            ? {
+                                ...item,
+                                kitchenStatus: event.itemKitchenStatus,
+                                kitchenUpdatedAt: event.updatedAt ?? item.kitchenUpdatedAt,
+                              }
+                            : item,
+                        ),
+                      }
+                    : {}),
+                  kitchenUpdatedAt: event.updatedAt ?? prev.kitchenUpdatedAt,
+                  updatedAt: event.updatedAt ?? prev.updatedAt,
+                }
+              : prev,
+        );
+        if (event.itemId && event.itemKitchenStatus) {
+          setStatusAnnouncement(`Item status updated to ${event.itemKitchenStatus}.`);
+        } else if (event.kitchenStatus) {
+          setStatusAnnouncement(`Order status updated to ${event.kitchenStatus}.`);
+        } else if (event.paymentStatus) {
+          setStatusAnnouncement(`Payment status updated to ${event.paymentStatus}.`);
+        }
+      },
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [orderId, trackingToken, queryClient]);
+
+  const activeStepIndex = useMemo(() => {
+    if (!order || order.kitchenStatus === "CANCELLED") return -1;
+    return TRACKING_STEPS.findIndex(
+      (step) => step.status === order.kitchenStatus,
+    );
+  }, [order]);
+
+  const displayTable =
+    order?.tableLabel ?? tableLabel ?? (tableCode ? `Table ${tableCode}` : "Table");
+  const currentHeadline =
+    activeStepIndex >= 0
+      ? TRACKING_STEPS[activeStepIndex].headline
+      : "Order Cancelled";
+  const combinedOrders = useMemo(() => {
+    if (!order) return [];
+    const seen = new Set<string>([order.orderId]);
+    const list = [order];
+    for (const entry of siblingTableOrders) {
+      if (!seen.has(entry.order.orderId)) {
+        seen.add(entry.order.orderId);
+        list.push(entry.order);
+      }
+    }
+    return list;
+  }, [order, siblingTableOrders]);
+
+  const unpaidBillOrders = useMemo(
+    () =>
+      combinedOrders.filter(
+        (ord) =>
+          !isOrderSettledPaid(ord) &&
+          ord.kitchenStatus !== "CANCELLED" &&
+          !settledOrderIds.includes(ord.orderId) &&
+          !cashSubmittedOrderIds.includes(ord.orderId),
+      ),
+    [cashSubmittedOrderIds, combinedOrders, settledOrderIds],
+  );
+  const billOrders = unpaidBillOrders.length > 0 ? unpaidBillOrders : combinedOrders;
+  const totalItems = combinedOrders.reduce(
+    (sum, ord) =>
+      sum + ord.items.reduce((itemSum, entry) => itemSum + entry.quantity, 0),
+    0,
+  );
+  const hasMultipleTableOrders = billOrders.length > 1;
+  const combinedTableTotalPaise = billOrders.reduce(
+    (sum, ord) => sum + ord.totalPaise,
+    0,
+  );
+
+  const liveBadge = (
+    <span
+      data-testid="realtime-status-badge"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-2.5 py-1"
+    >
+      <span className="relative flex h-3.5 w-3.5 items-center justify-center" aria-hidden="true">
+        {realtimeState === "connected" ? (
+          <CentrifugoConnectedIcon size={14} className="text-[var(--urqr-primary)]" />
+        ) : (
+          <span
+            className="relative inline-flex h-2 w-2 rounded-full bg-[var(--urqr-text-muted)]"
+            aria-hidden="true"
+          />
+        )}
+      </span>
+      <span
+        className={`text-[12px] font-medium leading-[16px] ${
+          realtimeState === "connected"
+            ? "text-[var(--urqr-primary)]"
+            : "text-[var(--urqr-text-muted)]"
+        }`}
+      >
+        {realtimeState === "connected" ? "Live" : "Syncing"}
+      </span>
+    </span>
+  );
+
+  const isExpiredTracking =
+    isError &&
+    isCustomerApiError(error) &&
+    (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
+
+  useEffect(() => {
+    if (isExpiredTracking) {
+      clearCart();
+      clearSession();
+    }
+  }, [clearCart, clearSession, isExpiredTracking]);
+
+  if (isExpiredTracking) {
+    return <Navigate to="/invalid-qr" replace />;
+  }
+
+  return (
+    <div className="h-dvh w-full overflow-hidden bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
+      <div
+        data-testid="customer-order-page"
+        className="relative mx-auto flex h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-hidden overflow-x-hidden bg-[var(--urqr-bg)]"
+      >
+        <div className="urqr-visually-hidden" aria-live="polite" role="status">
+          {statusAnnouncement}
+        </div>
+
+        <StitchTopHeader
+          title="Order Tracking"
+          subtitle={displayTable}
+          backLabel="Back to menu"
+          onBack={
+            hotelCode && tableCode
+              ? () =>
+                  void (hotelCode === CHAIR_ROUTE_SENTINEL
+                    ? navigate({
+                        to: "/c/$chairCode",
+                        params: { chairCode: tableCode },
+                        search: qrToken ? { t: qrToken } : {},
+                      })
+                    : navigate({
+                        to: "/h/$hotelCode/t/$tableCode",
+                        params: { hotelCode, tableCode },
+                      }))
+              : undefined
+          }
+          rightSlot={
+            <div className="flex items-center gap-2">
+              {liveBadge}
+              {hotelCode && tableCode ? (
+                hotelCode === CHAIR_ROUTE_SENTINEL ? (
+                  <Link
+                    to="/c/$chairCode/assistance"
+                    params={{ chairCode: tableCode }}
+                    search={qrToken ? { t: qrToken } : {}}
+                    aria-label="Call waiter"
+                    data-testid="customer-call-waiter"
+                    className="urqr-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
+                  >
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <Link
+                    to="/h/$hotelCode/t/$tableCode/assistance"
+                    params={{ hotelCode, tableCode }}
+                    search={qrToken ? { qr_token: qrToken } : {}}
+                    aria-label="Call waiter"
+                    data-testid="customer-call-waiter"
+                    className="urqr-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
+                  >
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                )
+              ) : null}
+            </div>
+          }
+        />
+
+        {!isOnline ? (
+          <div
+            role="status"
+            data-testid="offline-banner"
+            className="flex shrink-0 items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-4 py-2 text-xs font-medium text-[var(--urqr-warning)]"
+          >
+            <OfflineBufferedIcon size={16} className="shrink-0" />
+            <span>
+              You are offline. Live updates will resume when connected.
+            </span>
+          </div>
+        ) : null}
+
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain bg-[var(--urqr-bg)] px-3.5 py-3"
+        >
+          {isLoading ? <OrderTrackingSkeleton /> : null}
+
+          {isError ? (
+            <ErrorRecoveryState
+              title={
+                !isOnline
+                  ? "You're offline"
+                  : "Unable to load order tracking"
+              }
+              message={
+                isCustomerApiError(error)
+                  ? error.message
+                  : "Could not fetch order status. Please try again."
+              }
+              isOffline={!isOnline}
+              onRetry={() => {
+                void refetch();
+              }}
+            />
+          ) : null}
+
+          {order ? (
+            <>
+              {/* Live Status Banner Card (matches live_order_tracking_verdant_home_mobile/code.html) */}
+              <section
+                aria-label="Current order status"
+                className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4"
+              >
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums text-[var(--urqr-text-muted)]">
+                    Order #{order.orderNumber}
+                  </span>
+                  <h1 className="font-[var(--urqr-font-display)] text-[20px] font-semibold leading-[28px] tracking-[-0.1px] text-[var(--urqr-text)]">
+                    {currentHeadline}
+                  </h1>
+                </div>
+
+                {order.kitchenStatus === "CANCELLED" ? (
+                  <div
+                    role="status"
+                    data-testid="order-cancelled-banner"
+                    className="flex items-start gap-2 rounded-[8px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] p-2.5 text-[var(--urqr-error)]"
+                  >
+                    <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <p className="text-xs font-medium">
+                      Order Cancelled — Please speak with your server or place a new order.
+                    </p>
+                  </div>
+                ) : (
+                  /* Accessible & QA milestone state preserved without cluttering single-item tracker UI */
+                  <ol
+                    aria-label="Order milestones"
+                    data-testid="tracking-progress-bars"
+                    className="urqr-visually-hidden"
+                  >
+                    {TRACKING_STEPS.map((step, index) => (
+                      <li
+                        key={step.status}
+                        aria-current={index === activeStepIndex ? "step" : undefined}
+                        data-testid={`tracking-step-${step.status}`}
+                      >
+                        {step.label}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+
+              {/* Separate Per-Item Live Tracking Card */}
+              <section
+                aria-label="Live tracking per item"
+                className="flex flex-col gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
+                    Item Live Tracking
+                  </h2>
+                  <span className="text-[12px] font-medium text-[var(--urqr-text-muted)]">
+                    {totalItems} {totalItems === 1 ? "item" : "items"}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  {combinedOrders.flatMap((trackedOrder) =>
+                    trackedOrder.items.map((item, idx) => (
+                      <StitchOrderItemCard
+                        key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
+                        item={item}
+                        kitchenStatus={item.kitchenStatus ?? trackedOrder.kitchenStatus}
+                        orderNumberTag={
+                          hasMultipleTableOrders
+                            ? trackedOrder.orderNumber
+                            : undefined
+                        }
+                      />
+                    )),
+                  )}
+                </div>
+
+                {draftCartTotals.itemCount > 0 ? (
+                  <div
+                    data-testid="pending-draft-cart-banner"
+                    className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-2"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <ShoppingBag
+                        className="h-4 w-4 shrink-0 text-[var(--urqr-primary)]"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate text-[12px] font-medium text-[var(--urqr-text)]">
+                        {draftCartTotals.itemCount}{" "}
+                        {draftCartTotals.itemCount === 1 ? "item" : "items"} waiting in Your Order
+                      </span>
+                    </div>
+                    <Link
+                      to="/cart"
+                      className="urqr-focus inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--urqr-primary)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+                    >
+                      <span>View Cart</span>
+                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    </Link>
+                  </div>
+                ) : null}
+
+                {/* Highlighted Unified Chair Bill Totals */}
+                <div className="flex flex-col gap-1.5 border-t border-dashed border-[var(--urqr-border)] pt-3 text-[12px] text-[var(--urqr-text-muted)]">
+                  {(() => {
+                    const billSubtotalPaise = billOrders.reduce(
+                      (sum, entry) => sum + entry.subtotalPaise,
+                      0,
+                    );
+                    const billTaxPaise = billOrders.reduce(
+                      (sum, entry) => sum + entry.taxPaise,
+                      0,
+                    );
+                    const billCgstPaise = billOrders.reduce(
+                      (sum, entry) =>
+                        sum + (entry.cgstPaise ?? Math.round(entry.taxPaise / 2)),
+                      0,
+                    );
+                    const billSgstPaise = billOrders.reduce((sum, entry) => {
+                      const c =
+                        entry.cgstPaise ?? Math.round(entry.taxPaise / 2);
+                      return sum + (entry.sgstPaise ?? entry.taxPaise - c);
+                    }, 0);
+                    const otherTax = Math.max(
+                      0,
+                      billTaxPaise - billCgstPaise - billSgstPaise,
+                    );
+                    return (
+                      <>
+                        <div className="flex justify-between">
+                          <span>Item Subtotal</span>
+                          <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                            {formatINR(billSubtotalPaise)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>CGST (2.5%)</span>
+                          <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                            {formatINR(billCgstPaise)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>SGST (2.5%)</span>
+                          <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                            {formatINR(billSgstPaise)}
+                          </span>
+                        </div>
+                        {otherTax > 0 ? (
+                          <div className="flex justify-between">
+                            <span>Other Tax / VAT</span>
+                            <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                              {formatINR(otherTax)}
+                            </span>
+                          </div>
+                        ) : null}
+                      </>
+                    );
+                  })()}
+                  <div className="mt-1 flex items-center justify-between rounded-[10px] border border-[var(--urqr-success-border)]/80 bg-[var(--urqr-success-bg)]/65 px-3 py-2 text-[14px] font-bold text-[var(--urqr-text)]">
+                    <span>
+                      {hasMultipleTableOrders ? "Total Chair Bill" : "Order Total"}
+                    </span>
+                    <span
+                      data-testid="tracked-order-total"
+                      className="font-[var(--urqr-font-mono)] text-[16px] tabular-nums text-[var(--urqr-primary-active)]"
+                    >
+                      {formatINR(combinedTableTotalPaise)}
+                    </span>
+                  </div>
+                </div>
+              </section>
+            </>
+          ) : null}
+        </main>
+
+        {/* Bottom Pre-Payment / Receipt Action Bar */}
+        {order ? (
+          <footer className="z-20 flex shrink-0 flex-col gap-2 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+            {hotelCode && tableCode ? (
+              hotelCode === CHAIR_ROUTE_SENTINEL ? (
+                <Link
+                  to="/c/$chairCode"
+                  params={{ chairCode: tableCode }}
+                  search={qrToken ? { t: qrToken } : {}}
+                  className="urqr-focus inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+                >
+                  <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+                  <span>Add Items</span>
+                </Link>
+              ) : (
+                <Link
+                  to="/h/$hotelCode/t/$tableCode"
+                  params={{ hotelCode, tableCode }}
+                  className="urqr-focus inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+                >
+                  <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+                  <span>Add Items</span>
+                </Link>
+              )
+            ) : null}
+            {isOrderSettledPaid(order) || unpaidBillOrders.length === 0 ? (
+              <Link
+                to="/order/$orderId/receipt"
+                params={{ orderId: order.orderId }}
+                search={trackingToken ? { token: trackingToken } : {}}
+                className="urqr-focus inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+              >
+                <ReceiptText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>View Receipt</span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </Link>
+            ) : order.kitchenStatus !== "CANCELLED" ? (
+              <Link
+                to="/order/$orderId/payment"
+                params={{ orderId: order.orderId }}
+                search={trackingToken ? { token: trackingToken } : {}}
+                className="urqr-focus inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+              >
+                <CardPaymentIcon size={16} className="shrink-0" />
+                <span>Proceed to Pay</span>
+                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </Link>
+            ) : null}
+          </footer>
+        ) : null}
+      </div>
+    </div>
+  );
+}

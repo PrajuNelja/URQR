@@ -44,16 +44,14 @@ export function PaymentConfirmedPage({
   const storedToken = useSessionStore((state) =>
     state.getTrackingTokenForOrder(orderId),
   );
-  const storedRating = useSessionStore((state) => state.rating);
-  const storedTags = useSessionStore((state) => state.feedbackTags);
   const setExperienceFeedback = useSessionStore(
     (state) => state.setExperienceFeedback,
   );
   const markOrderSettled = useSessionStore((state) => state.markOrderSettled);
 
   const trackingToken = searchToken ?? storedToken ?? "";
-  const [stars, setStars] = useState<number>(storedRating ?? 0);
-  const [selectedTags, setSelectedTags] = useState<string[]>(storedTags);
+  const [stars, setStars] = useState<number>(0);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSaved, setFeedbackSaved] = useState(false);
 
