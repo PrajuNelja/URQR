@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity, Building2, ClipboardList, ShoppingBag, Star, Table2, Wifi } from "lucide-react";
 import { platformAdminApi, getPlatformApiError } from "../Services/platformAdminApi";
 import { ErrorPanel, LoadingPanel, StatCard, StatusPill } from "./PlatformAdminPrimitives";
-import { formatNumber } from "./PlatformAdminFormatters";
+import { formatNumber } from "./platformAdminFormatters";
 import type { PlatformAdminSection } from "../Config/platformAdminNavigation";
 
 export function PlatformAdminOverview({ onNavigate }: { onNavigate: (section: PlatformAdminSection) => void }) {

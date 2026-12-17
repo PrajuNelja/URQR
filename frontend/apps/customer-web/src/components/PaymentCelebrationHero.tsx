@@ -1,5 +1,5 @@
 import { type CSSProperties } from "react";
-import { Check, Clock, PartyPopper } from "lucide-react";
+import { Clock, PartyPopper } from "lucide-react";
 
 export interface PaymentCelebrationHeroProps {
   totalFormatted: string;
@@ -50,44 +50,13 @@ export function PaymentCelebrationHero({
   totalFormatted,
   isPendingCounter = false,
 }: PaymentCelebrationHeroProps) {
-  if (isPendingCounter) {
-    return (
-      <section
-        aria-label="Pay at counter instructions"
-        className="flex flex-col items-center gap-3 rounded-[12px] border border-[var(--urqr-warning-border)] bg-[var(--urqr-surface)] px-4 py-6 text-center"
-      >
-        <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-[var(--urqr-warning-bg)] p-2">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#B45309] text-white">
-            <Clock className="h-7 w-7 stroke-[2.2]" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <h1 className="font-[var(--urqr-font-display)] text-[22px] font-semibold leading-[30px] tracking-[-0.2px] text-[var(--urqr-text)]">
-            Pay at Counter
-          </h1>
-          <p className="text-[13px] leading-[19px] text-[var(--urqr-text-muted)]">
-            Please pay directly at the billing counter. This screen updates automatically once confirmed.
-          </p>
-        </div>
-
-        <div className="inline-flex items-center gap-2 rounded-full border border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-4 py-2 text-[#92400E]">
-          <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="font-[var(--urqr-font-mono)] text-[15px] font-bold leading-[20px] tabular-nums">
-            {totalFormatted} Due at Counter
-          </span>
-        </div>
-      </section>
-    );
-  }
-
   return (
     <section
-      aria-label="Payment celebration"
-      className="relative flex flex-col items-center gap-3 overflow-hidden rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-6 text-center"
+      aria-label={isPendingCounter ? "Cash payment confirmation" : "Payment celebration"}
+      className="relative flex flex-col items-center gap-3 overflow-hidden rounded-[12px] border border-[var(--urqr-success-border)] bg-[var(--urqr-surface)] px-4 py-6 text-center"
     >
       <div className="relative flex h-28 w-48 items-center justify-center">
-        {/* Expanding warm amber blast ring behind fixed check badge */}
+        {/* Expanding warm amber blast ring behind animated check badge */}
         <span
           aria-hidden="true"
           className="urqr-celebrate-ring pointer-events-none absolute h-16 w-16 rounded-full border-2 border-[#B45309]/50"
@@ -291,27 +260,44 @@ export function PaymentCelebrationHero({
           />
         </svg>
 
-        {/* Stationary center check mark */}
-        <div className="relative z-10 inline-flex h-16 w-16 items-center justify-center rounded-full bg-[var(--urqr-success-bg)] p-2">
+        {/* Animated center check mark */}
+        <div className="urqr-check-pop relative z-10 inline-flex h-16 w-16 items-center justify-center rounded-full bg-[var(--urqr-success-bg)] p-2">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]">
-            <Check className="h-7 w-7 stroke-[2.5]" aria-hidden="true" />
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-7 w-7"
+              aria-hidden="true"
+            >
+              <path d="M5 13l4 4L19 7" className="urqr-check-draw" />
+            </svg>
           </div>
         </div>
       </div>
 
       <div className="flex flex-col gap-1">
         <h1 className="font-[var(--urqr-font-display)] text-[24px] font-semibold leading-[32px] tracking-[-0.2px] text-[var(--urqr-text)]">
-          Payment Confirmed!
+          {isPendingCounter ? "Cash Payment Confirmed" : "Payment Confirmed!"}
         </h1>
         <p className="text-[14px] leading-[20px] text-[var(--urqr-text-muted)]">
-          Thank you for dining with us.
+          {isPendingCounter
+            ? "Thank you! Hand cash to your waiter — your receipt will update automatically."
+            : "Thank you for dining with us."}
         </p>
       </div>
 
       <div className="inline-flex items-center gap-2 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-4 py-2 text-[var(--urqr-primary-active)] shadow-xs">
-        <PartyPopper className="h-4 w-4 shrink-0" aria-hidden="true" />
+        {isPendingCounter ? (
+          <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+        ) : (
+          <PartyPopper className="h-4 w-4 shrink-0" aria-hidden="true" />
+        )}
         <span className="font-[var(--urqr-font-mono)] text-[15px] font-bold leading-[20px] tabular-nums">
-          {totalFormatted} Paid
+          {isPendingCounter ? `${totalFormatted} Cash` : `${totalFormatted} Paid`}
         </span>
       </div>
     </section>

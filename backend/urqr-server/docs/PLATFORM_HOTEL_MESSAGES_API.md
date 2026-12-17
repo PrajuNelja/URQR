@@ -1,25 +1,27 @@
 # Platform to Hotel Messages API
 
-Platform Admins send in-app notices to hotels. Only a hotel's Manager can read or acknowledge them. Cashier, Cook, and Waiter accounts have no inbox access. The inbox is tenant-isolated by row-level security.
+Platform administrators can send durable in-app messages to every hotel or a selected set of hotels. Hotel Managers can read and acknowledge messages in their hotel's inbox; they cannot create or send messages. Other hotel roles have no access to the inbox. Clients fetch messages from the inbox when it opens or poll it for updates.
 
-## Message lifecycle
+## Authentication and delivery
 
-- Every message requires `validUntil`, set by the Platform Admin. The message is available from send time until this timestamp and is omitted after it expires.
-- Only the newest unresolved message per hotel and category remains current. Sending a newer message of the same category supersedes the previous one for each targeted hotel. Other categories remain current independently.
-- `SUBSCRIPTION` reminders must target exactly one hotel and include `renewBy`, an admin-entered renewal/grace deadline. It is not derived from a subscription record; this system has no subscription dates or automatic reminder/deactivation scheduler.
-- Sending a subscription reminder does not deactivate the hotel. A Platform Admin manually deactivates it if renewal is still unconfirmed after the deadline.
-- After confirming renewal outside the app, use the renewal-confirmation endpoint. It clears current subscription notices and sets the hotel to `ACTIVE`, restoring Manager login if the hotel was deactivated. The normal hotel reactivation action also clears subscription notices.
-- General, festival, and offer messages can target all hotels or selected hotels. Inactive hotels may be recipients, but their Managers cannot sign in to view messages until the hotel is reactivated.
-- Messages are plain text. The Manager client should fetch unread messages on app open and poll while the app is active, show them, then call the read endpoint after acknowledgement. Delivery is not SMS/email or a real-time push event.
+- Platform send and history endpoints require a `PLATFORM_ADMIN` bearer token.
+- Hotel inbox endpoints require a hotel `MANAGER` bearer token and are restricted by PostgreSQL row-level security to that token's hotel.
+- Only platform administrators can send. Hotel Managers are read-only recipients; Cashier, Cook, and Waiter roles cannot send or read these messages.
+- A message category is one of `GENERAL`, `SUBSCRIPTION`, `FESTIVAL`, or `OFFER`.
+- `validUntil` is optional. Expired messages are omitted from the hotel inbox. Omit it for messages that should stay available.
+- Messages are plain text; clients should render `body` as text rather than HTML.
+- The message is persisted in each recipient hotel's inbox. Delivery is in-app only; it does not send SMS or email.
+- `SUBSCRIPTION` messages are manually composed by a platform admin. Automatic expiry reminders require subscription end dates and a scheduler, which are not part of this API.
+- Inactive hotels are included in an all-hotels send, but their Managers cannot open the inbox until hotel access is reactivated.
 
-## Send a general, festival, or offer message
+## Send to all hotels
 
-`POST /api/v1/platform/messages` (Platform Admin bearer token)
+`POST /api/v1/platform/messages`
 
 ```json
 {
   "subject": "Festival wishes from Nelja Tech",
-  "body": "Wishing your team a joyful festival.",
+  "body": "Wishing your team a joyful festival. Contact us to see this month's offers.",
   "category": "FESTIVAL",
   "sendToAll": true,
   "hotelIds": [],
@@ -27,75 +29,96 @@ Platform Admins send in-app notices to hotels. Only a hotel's Manager can read o
 }
 ```
 
-For a selected audience, use `"sendToAll": false` and provide one or more `hotelIds`. Duplicate IDs are collapsed; unknown hotel IDs reject the request. Up to 500 hotels may be selected.
-
-## Send a subscription reminder
-
-Subscription reminders are single-hotel notices. `renewBy` is the manually chosen deadline by which the hotel should renew; `validUntil` is how long the message remains available. The message must remain visible through `renewBy`.
-
-```json
-{
-  "subject": "Please renew your hotel access",
-  "body": "Please contact Nelja Tech to confirm renewal before the grace deadline.",
-  "category": "SUBSCRIPTION",
-  "sendToAll": false,
-  "hotelIds": ["GRAINTN0001"],
-  "validUntil": "2027-01-05T18:30:00Z",
-  "renewBy": "2027-01-03T18:30:00Z"
-}
-```
-
-The Platform Admin supplies both timestamps. No automatic expiry calculation or deactivation occurs.
-
-## Send response
-
-The endpoint returns `201 Created`:
+When `sendToAll` is `true`, `hotelIds` must be omitted or empty. All hotels existing at send time receive a recipient record, including inactive hotels. A response is `201 Created`:
 
 ```json
 {
   "messageId": "d54a0a32-d8be-47bd-a1f6-78977d6c6049",
-  "category": "SUBSCRIPTION",
-  "audience": "SELECTED",
-  "recipientCount": 1,
-  "createdAt": "2026-12-16T10:00:00Z",
-  "validUntil": "2027-01-05T18:30:00Z",
-  "renewBy": "2027-01-03T18:30:00Z"
+  "category": "FESTIVAL",
+  "audience": "ALL",
+  "recipientCount": 12,
+  "createdAt": "2026-12-16T10:00:00Z"
 }
 ```
 
-Subjects are limited to 160 characters; bodies are limited to 4,000 characters.
+## Send to selected hotels
 
-## Current notices for a hotel
-
-`GET /api/v1/platform/messages/hotels/{hotelId}` (Platform Admin bearer token)
-
-Returns only that hotel's current, unexpired, unresolved messages. Each entry includes `readAt`, `validUntil`, and (for subscription reminders) `renewBy`. The Hotels panel uses this to show the notice and deadline to the Platform Admin.
-
-## Confirm renewal and restore access
-
-`POST /api/v1/platform/hotels/{hotelId}/renewal-confirmation` (Platform Admin bearer token)
-
-Call only after confirming renewal outside this application. It clears unresolved `SUBSCRIPTION` notices, sets the hotel status to `ACTIVE`, invalidates cached authorization, and returns:
+Use the same endpoint with `sendToAll: false` and one or more hotel IDs. Duplicate IDs are collapsed; any unknown hotel ID rejects the whole request.
 
 ```json
 {
-  "hotelId": "GRAINTN0001",
-  "status": "ACTIVE",
-  "clearedSubscriptionNotices": 1,
-  "confirmedAt": "2026-12-16T10:05:00Z"
+  "subject": "Your subscription renewal is coming up",
+  "body": "Please contact Nelja Tech before your current access period ends.",
+  "category": "SUBSCRIPTION",
+  "sendToAll": false,
+  "hotelIds": ["GRAINTN0001", "GRAINTN0002"],
+  "validUntil": "2027-01-31T18:30:00Z"
 }
 ```
 
-The request does not extend a plan or record payment because no subscription/billing entity exists. The existing `PATCH /api/v1/platform/hotels/{hotelId}/status` remains the manual activate/deactivate control; reactivating also clears subscription notices.
+The response has `audience: "SELECTED"` and the number of unique recipients. A request can target up to 500 selected hotels. The subject limit is 160 characters and the body limit is 4,000 characters.
 
 ## Platform message history
 
-`GET /api/v1/platform/messages?page=0&size=20` returns newest sent messages first. `size` is bounded to 100. Records include `validUntil`, `renewBy`, recipient/read/resolved counts.
+`GET /api/v1/platform/messages?page=0&size=20`
 
-## Manager inbox
+Returns newest messages first. `size` is bounded to 100.
 
-`GET /api/v1/hotel/messages?unreadOnly=true&page=0&size=20` (hotel Manager bearer token)
+```json
+{
+  "items": [
+    {
+      "messageId": "d54a0a32-d8be-47bd-a1f6-78977d6c6049",
+      "subject": "Festival wishes from Nelja Tech",
+      "body": "Wishing your team a joyful festival.",
+      "category": "FESTIVAL",
+      "audience": "ALL",
+      "createdBy": "platform-admin",
+      "createdAt": "2026-12-16T10:00:00Z",
+      "validUntil": "2027-01-15T18:30:00Z",
+      "recipientCount": 12,
+      "readCount": 7
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "total": 1
+}
+```
 
-Returns only the hotel's current, unexpired, unresolved messages. With `unreadOnly=true`, read messages are excluded. The response includes `unreadCount`. Other hotel roles are denied.
+## Hotel inbox
 
-`PATCH /api/v1/hotel/messages/{messageId}/read` marks an active message read idempotently. It returns `404` if the message is not addressed to the hotel or is expired/resolved. The Manager client should poll `unreadOnly=true` while open; this API does not publish realtime message events.
+`GET /api/v1/hotel/messages?unreadOnly=false&page=0&size=20`
+
+Use `unreadOnly=true` to list unread messages only. The response includes the hotel's current unread count:
+
+```json
+{
+  "items": [
+    {
+      "messageId": "d54a0a32-d8be-47bd-a1f6-78977d6c6049",
+      "subject": "Festival wishes from Nelja Tech",
+      "body": "Wishing your team a joyful festival.",
+      "category": "FESTIVAL",
+      "createdAt": "2026-12-16T10:00:00Z",
+      "validUntil": "2027-01-15T18:30:00Z",
+      "readAt": null
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "total": 1,
+  "unreadCount": 1
+}
+```
+
+Mark a message read with `PATCH /api/v1/hotel/messages/{messageId}/read`. It is idempotent and returns:
+
+```json
+{
+  "messageId": "d54a0a32-d8be-47bd-a1f6-78977d6c6049",
+  "readAt": "2026-12-16T10:05:00Z"
+}
+```
+
+The endpoint returns `404` if the message was not sent to the authenticated hotel.

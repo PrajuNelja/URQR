@@ -13,9 +13,12 @@ export interface ActiveCustomerOrder {
   createdAt: string;
 }
 
+export const CHAIR_ROUTE_SENTINEL = "CHAIR";
+
 interface SessionState {
   hotelCode: string | null;
   tableCode: string | null;
+  chairCode: string | null;
   qrToken: string | null;
   hotelName: string | null;
   tableLabel: string | null;
@@ -26,6 +29,7 @@ interface SessionState {
   activeOrder: ActiveCustomerOrder | null;
   orderHistory: ActiveCustomerOrder[];
   settledOrderIds: string[];
+  cashSubmittedOrderIds: string[];
   setCustomerName: (name: string) => void;
   setPaymentSelection: (method: "CASH" | "UPI" | "CARD") => void;
   setExperienceFeedback: (rating: number | null, tags: string[]) => void;
@@ -36,9 +40,14 @@ interface SessionState {
     hotelName?: string;
     tableLabel?: string;
   }) => boolean;
+  setChairSession: (params: {
+    chairCode: string;
+    qrToken?: string | null;
+  }) => boolean;
   setTableMetadata: (hotelName: string, tableLabel: string) => void;
   setActiveOrder: (order: ActiveCustomerOrder) => void;
   markOrderSettled: (orderId: string) => void;
+  markCashSubmitted: (orderIds: string[]) => void;
   getTrackingTokenForOrder: (orderId: string) => string | null;
   clearActiveOrder: () => void;
   clearSession: () => void;
@@ -94,6 +103,7 @@ export const useSessionStore = create<SessionState>()(
     (set, get) => ({
       hotelCode: null,
       tableCode: null,
+      chairCode: null,
       qrToken: null,
       hotelName: null,
       tableLabel: null,
@@ -104,6 +114,7 @@ export const useSessionStore = create<SessionState>()(
       activeOrder: null,
       orderHistory: [],
       settledOrderIds: [],
+      cashSubmittedOrderIds: [],
 
       setCustomerName: (name) => {
         const trimmed = name.trim();
@@ -138,12 +149,39 @@ export const useSessionStore = create<SessionState>()(
         set({
           hotelCode: nextHotel,
           tableCode: nextTable,
+          chairCode: null,
           qrToken:
             normalizedToken ?? (hasContextChanged ? null : prev.qrToken),
           hotelName:
             hotelName?.trim() || (hasContextChanged ? null : prev.hotelName),
           tableLabel:
             tableLabel?.trim() || (hasContextChanged ? null : prev.tableLabel),
+          activeOrder: hasContextChanged ? null : prev.activeOrder,
+        });
+
+        return hasContextChanged;
+      },
+
+      setChairSession: ({ chairCode, qrToken }) => {
+        const nextChair = normalizeQrCode(chairCode).toUpperCase();
+        if (!isValidQrParam(nextChair)) {
+          return false;
+        }
+        const prev = get();
+        const hasContextChanged =
+          prev.chairCode !== nextChair || prev.hotelCode !== CHAIR_ROUTE_SENTINEL;
+        const normalizedToken =
+          typeof qrToken === "string" && qrToken.trim().length > 0
+            ? qrToken.trim()
+            : undefined;
+
+        set({
+          hotelCode: CHAIR_ROUTE_SENTINEL,
+          tableCode: nextChair,
+          chairCode: nextChair,
+          qrToken: normalizedToken ?? (hasContextChanged ? null : prev.qrToken),
+          hotelName: hasContextChanged ? null : prev.hotelName,
+          tableLabel: `Chair ${nextChair}`,
           activeOrder: hasContextChanged ? null : prev.activeOrder,
         });
 
@@ -184,6 +222,23 @@ export const useSessionStore = create<SessionState>()(
           };
         }),
 
+      markCashSubmitted: (orderIds) =>
+        set((state) => {
+          const merged = Array.from(
+            new Set([
+              ...orderIds.map((id) => id.trim()).filter(Boolean),
+              ...state.cashSubmittedOrderIds,
+            ]),
+          ).slice(0, MAX_ORDER_HISTORY);
+          return {
+            cashSubmittedOrderIds: merged,
+            activeOrder:
+              state.activeOrder && merged.includes(state.activeOrder.orderId)
+                ? null
+                : state.activeOrder,
+          };
+        }),
+
       getTrackingTokenForOrder: (orderId) => {
         const normalizedId = orderId.trim();
         if (!normalizedId) return null;
@@ -209,6 +264,7 @@ export const useSessionStore = create<SessionState>()(
           activeOrder: null,
           orderHistory: [],
           settledOrderIds: [],
+          cashSubmittedOrderIds: [],
         }),
     }),
     {
@@ -223,6 +279,7 @@ export const useSessionStore = create<SessionState>()(
         activeOrder: state.activeOrder,
         orderHistory: state.orderHistory,
         settledOrderIds: state.settledOrderIds,
+        cashSubmittedOrderIds: state.cashSubmittedOrderIds,
       }),
     },
   ),

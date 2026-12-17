@@ -170,10 +170,14 @@ export function WaiterFloorPage({
     if (typeof window !== "undefined") window.location.assign("/login");
   };
 
+  const isSplitOrderSheet = activeMainView !== "menu" && Boolean(selectedTable);
+
   return (
     <div
       data-testid="waiter-floor-page"
-      className={`min-h-dvh w-full max-w-full overflow-x-hidden ${WAITER_THEME.pageShell} flex flex-col pb-6`}
+      className={`min-h-dvh w-full max-w-full overflow-x-hidden ${WAITER_THEME.pageShell} flex flex-col ${
+        isSplitOrderSheet ? "pb-6 md:h-dvh md:overflow-hidden md:pb-0" : "pb-6"
+      }`}
     >
       <WaiterTabletHeader
         hotelName={hotelName}
@@ -188,7 +192,11 @@ export function WaiterFloorPage({
         onRequestLogout={() => setLogoutConfirmationOpen(true)}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-[24px] lg:px-[32px] pt-[16px] sm:pt-[20px] pb-[24px] space-y-[14px] sm:space-y-[16px] min-w-0">
+      <main
+        className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-[24px] lg:px-[32px] pt-[16px] sm:pt-[20px] space-y-[14px] sm:space-y-[16px] min-w-0 ${
+          isSplitOrderSheet ? "pb-[24px] md:min-h-0 md:pb-4 md:flex md:flex-col" : "pb-[24px]"
+        }`}
+      >
         {toastMessage && (
           <div
             role="status"

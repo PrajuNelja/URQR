@@ -611,18 +611,10 @@
 .pa-mobile-hotel-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
 .pa-mobile-hotel-copy strong { overflow: hidden; color: var(--pa-ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .pa-mobile-hotel-copy small { color: var(--pa-muted); font-size: 10px; }
-.pa-admin-notice-list { display: grid; gap: 8px; }
-.pa-admin-notice { display: grid; gap: 5px; padding: 10px; border: 1px solid var(--pa-line); border-radius: 8px; background: var(--pa-surface-soft); }
-.pa-admin-notice-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.pa-admin-notice-heading strong { color: var(--pa-ink); font-size: 11px; }
-.pa-admin-notice-category { color: var(--pa-blue); font-size: 9px; font-weight: 700; letter-spacing: .05em; }
-.pa-admin-notice p { margin: 0; color: var(--pa-muted); font-size: 10px; line-height: 1.5; white-space: pre-wrap; }
-.pa-admin-notice small { color: var(--pa-muted); font-size: 9px; }
 
 .pa-field { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: var(--pa-muted); font-size: 11px; font-weight: 600; }
 .pa-field > span { color: var(--pa-muted); }
-.pa-field input,.pa-field select,.pa-field textarea { width: 100%; min-width: 0; min-height: 38px; padding: 0 10px; border: 1px solid var(--pa-border); border-radius: 7px; background: var(--pa-surface); color: var(--pa-ink); font-size: 12px; font-weight: 450; }
-.pa-field textarea { min-height: 112px; padding: 9px 10px; font-family: inherit; line-height: 1.5; resize: vertical; }
+.pa-field input,.pa-field select { width: 100%; min-width: 0; min-height: 38px; padding: 0 10px; border: 1px solid var(--pa-border); border-radius: 7px; background: var(--pa-surface); color: var(--pa-ink); font-size: 12px; font-weight: 450; }
 .pa-field input::placeholder { color: var(--pa-subtle); }
 .pa-field small { color: var(--pa-muted); font-size: 10px; font-weight: 450; }
 .pa-form-error { color: var(--pa-red); font-size: 11px; }

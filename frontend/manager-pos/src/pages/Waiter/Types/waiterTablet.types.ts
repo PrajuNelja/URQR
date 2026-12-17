@@ -51,6 +51,7 @@ export interface TableChairConfig {
 export interface CustomerCallItem {
   id: string;
   tableCode: string;
+  chairCode?: string | null;
   tableLabel: string;
   message: string;
   timestamp: string;
@@ -59,6 +60,7 @@ export interface CustomerCallItem {
 export interface CustomerCallResponse {
   id: string;
   tableCode: string;
+  chairCode?: string | null;
   tableLabel: string;
   requestType: "WAITER_CALL" | "BILL_SETTLEMENT";
   message: string;
@@ -78,6 +80,7 @@ export interface LiveTableLineSummary {
 export interface LiveTableStatusDto {
   tableId: string;
   tableCode: string;
+  chairCode?: string | null;
   tableLabel: string;
   active: boolean;
   floorState: FloorState;
@@ -97,6 +100,14 @@ export interface LiveTableStatusDto {
   items: LiveTableLineSummary[];
 }
 
+export interface WaiterMenuItemAddon {
+  id: string;
+  name: string;
+  priceDelta: number;
+  available: boolean;
+  sortOrder: number;
+}
+
 export interface WaiterMenuItem {
   id: string;
   categoryId: string;
@@ -112,16 +123,19 @@ export interface WaiterMenuItem {
   imageUrl?: string | null;
   veg?: boolean | null;
   isVeg?: boolean | null;
+  addons?: WaiterMenuItemAddon[];
 }
 
 export interface WaiterOrderLineInput {
   menuItemId: string;
   quantity: number;
+  addonIds?: string[];
 }
 
 export interface CreateWaiterOrderPayload {
   items: WaiterOrderLineInput[];
-  tableCode: string;
+  chairCode?: string;
+  tableCode?: string;
   orderType?: "DINE_IN" | "TAKEAWAY";
   payments?: Array<{
     method: "CASH" | "UPI" | "CARD";
@@ -142,6 +156,7 @@ export interface WaiterKitchenTicket {
   kitchenUpdatedAt?: string | null;
   orderSource?: "POS" | "QR_CUSTOMER" | null;
   tableCode?: string | null;
+  chairCode?: string | null;
   tableLabel?: string | null;
   tableNumber?: string | null;
   customerName?: string | null;

@@ -7,6 +7,7 @@ import { StitchQuantityStepper } from "./StitchQuantityStepper";
 export interface StitchMenuCardProps {
   item: PublicMenuItem;
   qtyInCart: number;
+  previousOrderQuantity?: number;
   onOpenDetail: (item: PublicMenuItem) => void;
   onDecrement: (menuItemId: string) => void;
 }
@@ -18,9 +19,12 @@ export interface StitchMenuCardProps {
 export function StitchMenuCard({
   item,
   qtyInCart,
+  previousOrderQuantity = 0,
   onOpenDetail,
   onDecrement,
 }: StitchMenuCardProps) {
+  const displayedQuantity = previousOrderQuantity + qtyInCart;
+
   return (
     <li
       data-testid={`menu-item-${item.id}`}
@@ -83,13 +87,16 @@ export function StitchMenuCard({
             <Ban className="h-3 w-3" aria-hidden="true" />
             <span>Sold Out</span>
           </button>
-        ) : qtyInCart > 0 ? (
+        ) : displayedQuantity > 0 ? (
           <StitchQuantityStepper
             variant="menu-pill"
             itemName={item.name}
-            quantity={qtyInCart}
+            quantity={displayedQuantity}
             qtyTestId={`menu-qty-${item.id}`}
-            onDecrement={() => onDecrement(item.id)}
+            decrementDisabled={qtyInCart <= 0}
+            onDecrement={() => {
+              if (qtyInCart > 0) onDecrement(item.id);
+            }}
             onIncrement={() => onOpenDetail(item)}
           />
         ) : (
@@ -97,9 +104,9 @@ export function StitchMenuCard({
             type="button"
             aria-label={`Add ${item.name}`}
             onClick={() => onOpenDetail(item)}
-            className="urqr-focus inline-flex shrink-0 cursor-pointer items-center justify-center gap-0.5 rounded-full bg-[var(--urqr-primary)] px-2.5 py-1 text-[11px] font-medium leading-[16px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+            className="urqr-focus inline-flex min-h-[32px] shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full bg-[var(--urqr-primary)] px-3 py-1.5 text-[12px] font-semibold leading-[16px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
           >
-            <Plus className="h-3 w-3" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Add</span>
           </button>
         )}

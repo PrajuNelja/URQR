@@ -1,4 +1,4 @@
-import { ArrowLeft, Minus, Plus, Send, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, Minus, Plus, Send, ShoppingCart, UtensilsCrossed } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
@@ -10,6 +10,7 @@ import type { WaiterMenuItem } from "../Types/waiterTablet.types";
 
 export interface WaiterTabletKotBasketProps {
   selectedEntries: Array<[string, number]>;
+  selectedAddonIdsByItemId?: Record<string, string[]>;
   totalSelectedCount: number;
   menuById: Map<string, WaiterMenuItem>;
   basketSubtotal: number;
@@ -25,6 +26,7 @@ export interface WaiterTabletKotBasketProps {
 
 export function WaiterTabletKotBasket({
   selectedEntries,
+  selectedAddonIdsByItemId = {},
   totalSelectedCount,
   menuById,
   basketSubtotal,
@@ -38,23 +40,27 @@ export function WaiterTabletKotBasket({
   onSubmit,
 }: WaiterTabletKotBasketProps) {
   return (
-    <div data-testid="waiter-kot-basket-screen" className="pt-4 sm:pt-5 space-y-4">
-      <div className="flex items-center justify-between gap-2 border-b border-[#E6DEC8] dark:border-[#43352A] pb-3">
+    <div
+      data-testid="waiter-kot-basket-screen"
+      className="flex-1 min-h-0 flex flex-col bg-[#FFFDF9] dark:bg-[#251D17]"
+    >
+      {/* Pinned Header */}
+      <header className="shrink-0 px-4 sm:px-5 py-3.5 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onBackToMenu}
             aria-label="Back to Menu"
-            className="px-3 py-1.5 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] dark:hover:bg-[#382A20] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer shadow-2xs"
           >
             <ArrowLeft size={14} aria-hidden="true" />
             <span>Menu</span>
           </button>
           <div className="min-w-0">
-            <h3 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
+            <h3 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-tight truncate">
               KOT Order Basket
             </h3>
-            <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
+            <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight mt-0.5">
               {totalSelectedCount} item(s)
             </p>
           </div>
@@ -64,121 +70,144 @@ export function WaiterTabletKotBasket({
           <button
             type="button"
             onClick={onClear}
-            className="text-xs font-semibold text-[#C53939] hover:underline py-1 px-2 cursor-pointer shrink-0"
+            className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#C53939] hover:bg-[#FDF1F0] dark:hover:bg-[#361A1A] transition cursor-pointer shrink-0"
           >
             Clear Basket
           </button>
         )}
-      </div>
+      </header>
 
-      <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      {/* Scrollable Middle Items (or Full-Height Empty State) */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 flex flex-col [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         {selectedEntries.length === 0 ? (
-          <div className="rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] p-8 text-center space-y-2">
-            <p className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-              No items selected
-            </p>
+          <div className="flex-1 min-h-[240px] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6]/65 dark:bg-[#2E241C]/50 p-8 flex flex-col items-center justify-center text-center gap-3.5">
+            <div className="w-14 h-14 rounded-full bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] dark:text-[#D7CBB5] shadow-xs">
+              <ShoppingCart size={24} aria-hidden="true" />
+            </div>
+            <div className="space-y-1 max-w-xs">
+              <p className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                No items selected
+              </p>
+              <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                Add dishes from the menu to send a KOT to the kitchen.
+              </p>
+            </div>
             <button
               type="button"
               onClick={onBackToMenu}
-              className="px-3.5 py-2 rounded-xl bg-[#8A5634] text-[#FFFDF9] text-xs font-bold cursor-pointer"
+              className="mt-1 px-5 py-2.5 rounded-xl bg-[#8A5634] hover:bg-[#734527] text-[#FFFDF9] text-xs sm:text-sm font-bold shadow-xs transition cursor-pointer"
             >
               Add Items
             </button>
           </div>
         ) : (
-          selectedEntries.map(([itemId, qty]) => {
-            const item = menuById.get(itemId);
-            if (!item) return null;
-            return (
-              <div
-                key={itemId}
-                className="p-3 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {item.imageUrl ? (
-                    <img
-                      src={item.imageUrl}
-                      alt={item.name}
-                      className="w-11 h-11 rounded-xl object-cover shrink-0 border border-[#E6DEC8]"
-                    />
-                  ) : (
-                    <div className="w-11 h-11 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center shrink-0 text-[#8A5634]">
-                      <UtensilsCrossed size={16} aria-hidden="true" />
+          <div className="space-y-2.5 pb-1">
+            {selectedEntries.map(([itemId, qty]) => {
+              const item = menuById.get(itemId);
+              if (!item) return null;
+              const selectedSet = new Set(selectedAddonIdsByItemId[itemId] ?? []);
+              const chosenAddons = (item.addons ?? []).filter((a) => selectedSet.has(a.id));
+              const addonDelta = chosenAddons.reduce((sum, a) => sum + a.priceDelta, 0);
+              const unitPrice = item.price + addonDelta;
+              return (
+                <div
+                  key={itemId}
+                  className="p-3.5 rounded-2xl bg-[#FAF3E6]/80 dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="w-11 h-11 rounded-xl object-cover shrink-0 border border-[#E6DEC8]"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center shrink-0 text-[#8A5634]">
+                        <UtensilsCrossed size={16} aria-hidden="true" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
+                        {item.name}
+                      </p>
+                      {chosenAddons.length > 0 ? (
+                        <p className="text-[11px] text-[#8A5634] dark:text-[#E6D8C8] truncate">
+                          + {chosenAddons.map((a) => a.name).join(", ")}
+                        </p>
+                      ) : null}
+                      <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
+                        {formatInr(unitPrice)} × {qty}
+                      </p>
                     </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
-                      {item.name}
-                    </p>
-                    <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
-                      {formatInr(item.price)} × {qty}
-                    </p>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => onUpdateQty(item, -1)}
-                      aria-label={`Decrease ${item.name}`}
-                      disabled={isSubmitting}
-                      className="w-7 h-7 rounded-lg bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center cursor-pointer"
-                    >
-                      <Minus size={12} aria-hidden="true" />
-                    </button>
-                    <span className="w-6 text-center text-xs font-extrabold font-mono text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                      {qty}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item, -1)}
+                        aria-label={`Decrease ${item.name}`}
+                        disabled={isSubmitting}
+                        className="w-7 h-7 rounded-lg bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Minus size={12} aria-hidden="true" />
+                      </button>
+                      <span className="w-6 text-center text-xs font-extrabold font-mono text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+                        {qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item, 1)}
+                        aria-label={`Increase ${item.name}`}
+                        disabled={!item.available || isSubmitting}
+                        className="w-7 h-7 rounded-lg bg-[#8A5634] text-[#FFFDF9] font-bold inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <span className="min-w-[64px] text-right font-mono text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+                      {formatInr(unitPrice * qty)}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateQty(item, 1)}
-                      aria-label={`Increase ${item.name}`}
-                      disabled={!item.available || isSubmitting}
-                      className="w-7 h-7 rounded-lg bg-[#8A5634] text-[#FFFDF9] font-bold inline-flex items-center justify-center cursor-pointer"
-                    >
-                      <Plus size={12} aria-hidden="true" />
-                    </button>
                   </div>
-                  <span className="min-w-[64px] text-right font-mono text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                    {formatInr(item.price * qty)}
-                  </span>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
 
-      <div className="pt-3 border-t border-[#E6DEC8] dark:border-[#43352A] space-y-2 text-xs">
-        <div className="flex justify-between text-[#78695B] dark:text-[#BFAEA0]">
-          <span>Subtotal</span>
-          <span className="font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-            {formatInr(basketSubtotal)}
-          </span>
+      {/* Pinned Footer */}
+      <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-4 sm:px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-3">
+        <div className="space-y-1.5 text-xs">
+          <div className="flex justify-between text-[#78695B] dark:text-[#BFAEA0]">
+            <span>Subtotal</span>
+            <span className="font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+              {formatInr(basketSubtotal)}
+            </span>
+          </div>
+          <div className="flex justify-between text-[#78695B] dark:text-[#BFAEA0]">
+            <span>Taxes (CGST/SGST)</span>
+            <span className="font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+              {formatInr(basketTax)}
+            </span>
+          </div>
+          <div className="flex justify-between text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] pt-2 border-t border-[#E6DEC8]/80 dark:border-[#43352A]">
+            <span>Total Payable</span>
+            <span className="font-mono tabular-nums">{formatInr(basketTotal)}</span>
+          </div>
         </div>
-        <div className="flex justify-between text-[#78695B] dark:text-[#BFAEA0]">
-          <span>Taxes (CGST/SGST)</span>
-          <span className="font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-            {formatInr(basketTax)}
-          </span>
-        </div>
-        <div className="flex justify-between text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] pt-1">
-          <span>Total Payable</span>
-          <span className="font-mono tabular-nums">{formatInr(basketTotal)}</span>
-        </div>
-      </div>
 
-      <button
-        type="button"
-        data-testid="waiter-submit-order-btn"
-        disabled={!canSubmit || isSubmitting}
-        onClick={onSubmit}
-        className={`${WAITER_BUTTON_SIZES.primaryFull} ${WAITER_THEME.primaryBtn} active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed`}
-      >
-        <Send size={WAITER_ICON_SIZES.md} className="w-[18px] h-[18px]" aria-hidden="true" />
-        <span>{isSubmitting ? "Sending to Kitchen..." : "Send to Kitchen"}</span>
-      </button>
+        <button
+          type="button"
+          data-testid="waiter-submit-order-btn"
+          disabled={!canSubmit || isSubmitting}
+          onClick={onSubmit}
+          className={`${WAITER_BUTTON_SIZES.primaryFull} ${WAITER_THEME.primaryBtn} active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed`}
+        >
+          <Send size={WAITER_ICON_SIZES.md} className="w-[18px] h-[18px]" aria-hidden="true" />
+          <span>{isSubmitting ? "Sending to Kitchen..." : "Send to Kitchen"}</span>
+        </button>
+      </footer>
     </div>
   );
 }

@@ -73,50 +73,6 @@ export function ProductCard({
         ? "warning"
         : "error";
 
-  // CART INDICATORS
-  const indicator = inOrder ? (
-    <div
-      className="pos-product-card__indicators"
-      aria-label={`${inCartQuantity} in order`}
-      style={
-        compact
-          ? {
-              position: "static",
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              flexShrink: 0,
-            }
-          : {
-              position: "absolute",
-              top: 0,
-              right: 10,
-              transform: "translateY(-50%)",
-              zIndex: 2,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: 9,
-              pointerEvents: "none",
-            }
-      }
-    >
-      <span
-        className="pos-product-card__check"
-        aria-hidden="true"
-      >
-        ✓
-      </span>
-
-      <span
-        className="pos-product-card__count"
-        aria-hidden="true"
-      >
-        ×{qtyLabel}
-      </span>
-    </div>
-  ) : null;
-
   // ADD HANDLER
   const handleAddClick = (
     e: React.MouseEvent<HTMLButtonElement | HTMLDivElement>
@@ -169,8 +125,6 @@ export function ProductCard({
           ) : (
             <span>PRODUCT IMAGE</span>
           )}
-
-          {indicator}
         </div>
       )}
 
@@ -184,8 +138,6 @@ export function ProductCard({
           >
             {name}
           </h3>
-
-          {compact && indicator}
         </div>
 
         {/* PRICE AND STOCK */}

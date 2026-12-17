@@ -14,15 +14,17 @@ import { Button } from "../../../../components/Buttons/Button";
 import { OrderTotals } from "../../../../components/Cart/OrderTotals";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
+import { AddonSelectionModal } from "../../../../components/MenuManagement/AddonSelectionModal";
 
-import type { ReceiptData } from "../../Types/billing.types";
+import type { Dish, ReceiptData } from "../../Types/billing.types";
 import { TAX_RATE } from "../../Config/billing.config";
 import { POS_MENU_CATEGORIES_KEY } from "../../Hooks/useCatalogSync";
 import { usePosHotkeys } from "../../Hooks/usePosHotkeys";
 import { useBilling } from "../../Hooks/useBilling";
 import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
-import { apiClient } from "../../../../lib/apiClient";
+import { MAX_HELD_CARTS } from "../../../../lib/cartStore";
+import { LIVE_CHAIRS_KEY, getLiveChairs } from "../../../../lib/chairsApi";
 import { useAuthStore } from "../../../../lib/authStore";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import { fetchCategories } from "./catalogApi";
@@ -42,43 +44,6 @@ const generateOrderId = (): string =>
   );
 
 type PosOrderType = "DINE_IN" | "TAKEAWAY";
-
-interface BillingTableOption {
-  id: string;
-  tableCode: string;
-  label: string;
-  active?: boolean;
-}
-
-function extractActiveTables(payload: unknown): BillingTableOption[] {
-  const list = Array.isArray(payload)
-    ? payload
-    : payload &&
-        typeof payload === "object" &&
-        Array.isArray((payload as { content?: unknown[] }).content)
-      ? (payload as { content: unknown[] }).content
-      : [];
-
-  return list
-    .filter((item): item is BillingTableOption => {
-      if (!item || typeof item !== "object") return false;
-      const row = item as Record<string, unknown>;
-      return (
-        typeof row.tableCode === "string" &&
-        row.tableCode.trim().length > 0 &&
-        row.active !== false
-      );
-    })
-    .map((row) => ({
-      id: String(row.id ?? row.tableCode),
-      tableCode: row.tableCode.trim(),
-      label:
-        typeof row.label === "string" && row.label.trim().length > 0
-          ? row.label.trim()
-          : row.tableCode.trim(),
-      active: row.active,
-    }));
-}
   
 
 export default function Billing() {
@@ -102,6 +67,8 @@ export default function Billing() {
     addToCart,
     updateQuantity,
     clearCart,
+    selectedAddonIdsByDishId,
+    setDishAddons,
 
     heldCarts,
     holdCurrentCart,
@@ -130,23 +97,29 @@ export default function Billing() {
   const { hotelName, hotelUpiId } = useHotelProfile();
 
   const [orderType, setOrderType] = useState<PosOrderType>("DINE_IN");
-  const [selectedTableCode, setSelectedTableCode] = useState<string>(() => {
+  const [selectedChairCode, setSelectedChairCode] = useState<string>(() => {
     if (typeof window === "undefined") return "";
-    return new URLSearchParams(window.location.search).get("tableCode")?.trim() ?? "";
+    const params = new URLSearchParams(window.location.search);
+    return (
+      params.get("chairCode")?.trim() ??
+      params.get("tableCode")?.trim() ??
+      ""
+    );
   });
 
-  const tablesQuery = useQuery({
-    queryKey: ["pos", "tables", tenantId],
+  const [addonModalDish, setAddonModalDish] = useState<Dish | null>(null);
+
+  const chairsQuery = useQuery({
+    queryKey: [...LIVE_CHAIRS_KEY, tenantId],
     enabled: Boolean(token && tenantId && isOnline),
     retry: false,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const res = await apiClient.get<unknown>("/tables");
-      return extractActiveTables(res.data);
-    },
+    staleTime: 30_000,
+    queryFn: ({ signal }) => getLiveChairs(signal),
   });
 
-  const activeTables = tablesQuery.data ?? [];
+  const activeChairs = (chairsQuery.data ?? []).filter(
+    (chair) => chair.active !== false,
+  );
 
   const billingCategoriesQuery = useQuery({
     queryKey: [...POS_MENU_CATEGORIES_KEY, tenantId],
@@ -337,7 +310,7 @@ export default function Billing() {
     if (lastCompletedReceipt.backendReceipt) {
       void reprintReceipt(lastCompletedReceipt);
     }
-  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, reprintOpen, lastCompletedReceipt, notification, reprintReceipt]);
+  }, [billingLocked, previewOpen, isReceiptOpen, isReprinting, reprintOpen, lastCompletedReceipt, notification, reprintReceipt, setReprintRequested]);
 
   const pageHeader = useMemo(() => ({
     searchText: searchQuery,
@@ -419,7 +392,7 @@ export default function Billing() {
       orderType === "DINE_IN"
         ? {
             orderType: "DINE_IN" as const,
-            ...(selectedTableCode ? { tableCode: selectedTableCode } : {}),
+            ...(selectedChairCode ? { chairCode: selectedChairCode } : {}),
           }
         : { orderType: "TAKEAWAY" as const };
 
@@ -432,9 +405,9 @@ export default function Billing() {
 
     if (completed === true) {
       setCheckoutConfirmed(true);
-      setSelectedTableCode("");
+      setSelectedChairCode("");
     } else if (completed === "buffered") {
-      setSelectedTableCode("");
+      setSelectedChairCode("");
     }
 
     return completed;
@@ -472,6 +445,12 @@ export default function Billing() {
   const handleHoldCartShortcut = () => {
     if (billingLocked) return;
     resetQuantityBuffer();
+    if (heldCarts.length >= MAX_HELD_CARTS) {
+      notification.info(
+        "Only one order can be held at a time. Recall or clear the parked order first.",
+      );
+      return;
+    }
     if (!hasItems) {
       notification.info("Add items to the cart before holding an order.");
       return;
@@ -745,6 +724,20 @@ export default function Billing() {
 
               addToCart={(dishId) => {
                 if (!billingLocked) {
+                  const targetDish = filteredDishes.find(
+                    (d) => String(d.id) === String(dishId),
+                  );
+                  const hasAvailableAddons = (targetDish?.addons ?? []).some(
+                    (a) => a.available !== false,
+                  );
+                  if (
+                    targetDish &&
+                    hasAvailableAddons &&
+                    (cart[dishId] ?? 0) === 0
+                  ) {
+                    setAddonModalDish(targetDish);
+                    return;
+                  }
                   setActiveCartDishId(dishId);
                   addToCart(dishId);
                 }
@@ -848,7 +841,7 @@ export default function Billing() {
                   disabled={billingLocked}
                   onClick={() => {
                     setOrderType("TAKEAWAY");
-                    setSelectedTableCode("");
+                    setSelectedChairCode("");
                   }}
                   className={`min-h-[38px] rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                     orderType === "TAKEAWAY"
@@ -863,30 +856,30 @@ export default function Billing() {
               {orderType === "DINE_IN" && (
                 <div className="flex flex-col gap-1">
                   <label
-                    htmlFor="billing-table-select"
+                    htmlFor="billing-chair-select"
                     className="text-[11px] font-semibold uppercase tracking-wide text-text-secondary"
                   >
-                    Table (Optional)
+                    Chair (Optional)
                   </label>
                   <select
-                    id="billing-table-select"
-                    data-testid="billing-table-select"
-                    aria-label="Select Table"
+                    id="billing-chair-select"
+                    data-testid="billing-chair-select"
+                    aria-label="Select Chair"
                     disabled={billingLocked}
-                    value={selectedTableCode}
-                    onChange={(event) => setSelectedTableCode(event.target.value)}
+                    value={selectedChairCode}
+                    onChange={(event) => setSelectedChairCode(event.target.value)}
                     className="min-h-[38px] w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <option value="">
-                      {tablesQuery.isLoading
-                        ? "Loading tables..."
-                        : "Select Table (Optional / Walk-in)"}
+                      {chairsQuery.isLoading
+                        ? "Loading chairs..."
+                        : "Select Chair (Optional / Walk-in)"}
                     </option>
-                    {activeTables.map((table) => (
-                      <option key={table.id} value={table.tableCode}>
-                        {table.label !== table.tableCode
-                          ? `${table.tableCode} · ${table.label}`
-                          : table.tableCode}
+                    {activeChairs.map((chair) => (
+                      <option key={chair.chairId} value={chair.chairCode}>
+                        {chair.floorState && chair.floorState !== "FREE"
+                          ? `${chair.chairCode} · ${chair.floorState}`
+                          : chair.chairCode}
                       </option>
                     ))}
                   </select>
@@ -935,15 +928,20 @@ export default function Billing() {
 
                 disabled={
                   !hasItems ||
-                  billingLocked
+                  billingLocked ||
+                  heldCarts.length >= MAX_HELD_CARTS
+                }
+                title={
+                  heldCarts.length >= MAX_HELD_CARTS
+                    ? "Only one order can be held at a time"
+                    : "Hold current order (F7)"
                 }
 
                 onClick={handleHoldCartShortcut}
               >
-                Hold Cart{" "}
-
-                {heldCarts.length > 0 &&
-                  `(${heldCarts.length})`}
+                {heldCarts.length >= MAX_HELD_CARTS
+                  ? "Hold Cart (1/1)"
+                  : "Hold Cart"}
               </Button>
 
               {/* CLEAR CART */}
@@ -996,8 +994,7 @@ export default function Billing() {
                     text-amber-900 dark:text-[#E08A2E]
                   "
                 >
-                  Parked Orders (
-                  {heldCarts.length}):
+                  Parked Order:
                 </span>
 
                 <div
@@ -1237,6 +1234,28 @@ export default function Billing() {
           setIsReceiptOpen(false);
         }}
         receipt={reprintOpen ? lastCompletedReceipt : receipt}
+      />
+
+      <AddonSelectionModal
+        isOpen={addonModalDish !== null}
+        itemName={addonModalDish?.name ?? ""}
+        basePrice={addonModalDish?.price ?? 0}
+        addons={addonModalDish?.addons ?? []}
+        initialSelectedIds={
+          addonModalDish
+            ? selectedAddonIdsByDishId[String(addonModalDish.id)] ?? []
+            : []
+        }
+        onClose={() => setAddonModalDish(null)}
+        onConfirm={(selectedIds) => {
+          if (!addonModalDish) return;
+          setDishAddons(addonModalDish.id, selectedIds);
+          setActiveCartDishId(addonModalDish.id);
+          if ((cart[addonModalDish.id] ?? 0) === 0) {
+            addToCart(addonModalDish.id);
+          }
+          setAddonModalDish(null);
+        }}
       />
     </>
   );

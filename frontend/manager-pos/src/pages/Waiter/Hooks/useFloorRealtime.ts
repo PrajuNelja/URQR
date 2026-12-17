@@ -20,6 +20,8 @@ const FLOOR_EVENTS = new Set([
   "order.created",
   "order.status_changed",
   "kitchen.status_changed",
+  "kitchen.order_created",
+  "kitchen.order_cancelled",
   "order.kitchen_status_changed",
   "order.paid",
 ]);

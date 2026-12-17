@@ -18,6 +18,22 @@ export interface CategoryInput {
   name: string;
 }
 
+export interface MenuItemAddonDto {
+  id: string;
+  name: string;
+  priceDelta: number;
+  available: boolean;
+  sortOrder: number;
+}
+
+export interface MenuItemAddonInput {
+  id?: string;
+  name: string;
+  priceDelta: number;
+  available: boolean;
+  sortOrder: number;
+}
+
 export interface MenuItemDto {
   id: string;
   categoryId: string;
@@ -29,6 +45,7 @@ export interface MenuItemDto {
   cgstRate?: number;
   sgstRate?: number;
   vatRate?: number;
+  addons?: MenuItemAddonDto[];
 }
 
 export interface MenuItemInput {
@@ -185,5 +202,21 @@ export const toggleItemAvailability = (id: string, available: boolean, token?: s
 export const deleteItem = (id: string, token?: string) =>
   requestJson<void>(`/api/v1/menu/items/${encodeURIComponent(id)}`, {
     method: "DELETE",
+    token,
+  });
+
+export const fetchItemAddons = (id: string, token?: string) =>
+  requestJson<MenuItemAddonDto[]>(`/api/v1/menu/items/${encodeURIComponent(id)}/addons`, {
+    token,
+  });
+
+export const replaceItemAddons = (
+  id: string,
+  addons: MenuItemAddonInput[],
+  token?: string,
+) =>
+  requestJson<MenuItemAddonDto[]>(`/api/v1/menu/items/${encodeURIComponent(id)}/addons`, {
+    method: "PUT",
+    body: { addons },
     token,
   });

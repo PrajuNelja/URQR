@@ -31,8 +31,12 @@ const LazyMenuManagementPage = lazy(
 const LazyKitchenBoardPage = lazy(
   () => import("./pages/Kitchen/KitchenBoardPage"),
 );
-const LazyWaiterPage = lazy(() => import("./pages/Waiter/WaiterTablet"));
+const LazyWaiterPage = lazy(() => import("./pages/Waiter/WaiterResponsivePage"));
+const LazyWaiterMobilePage = lazy(() => import("./pages/Waiter/WaiterMobile"));
 const LazyTablesPage = lazy(() => import("./pages/Table_Management/TablesTrackerPage"));
+const LazyStaffManagementPage = lazy(
+  () => import("./pages/Table_Management/Components/StaffManagement/StaffManagementPage"),
+);
 const LazyPlatformAdmin = lazy(() => import("./pages/PlatformAdmin/PlatformAdmin"));
 
 function ShowcaseRouteView() {
@@ -348,6 +352,31 @@ const tablesRoute = createRoute({
   },
 });
 
+const staffRoute = createRoute({
+  getParentRoute: () => posRoute,
+  path: "staff",
+  component: () => (
+    <Suspense fallback={<div role="status" aria-busy="true" className="p-6 text-sm text-text-secondary">Loading staff...</div>}>
+      <LazyStaffManagementPage />
+    </Suspense>
+  ),
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Staff Management Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    const auth = useAuthStore.getState();
+    if (!auth.isAuthenticated()) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.href },
+      });
+    }
+    if (!isManagerRole(auth.user?.role)) {
+      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
+    }
+  },
+});
+
 // 8. Kitchen Display System route (PROTECTED + COOK & MANAGER)
 const kitchenLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -383,6 +412,21 @@ const kitchenRoute = createRoute({
   },
 });
 
+function assertWaiterRouteAccess(locationHref: string): void {
+  const auth = useAuthStore.getState();
+  if (!auth.isAuthenticated()) {
+    throw redirect({ to: "/login", search: { redirect: locationHref } });
+  }
+  const role = normalizeRole(auth.user?.role);
+  if (
+    !isWaiterRole(role) &&
+    role !== "MANAGER" &&
+    role !== "ROLE_MANAGER"
+  ) {
+    throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
+  }
+}
+
 const waiterRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/waiter",
@@ -395,18 +439,23 @@ const waiterRoute = createRoute({
     <RouteErrorFallback error={error} reset={reset} title="Waiter Floor Error" />
   ),
   beforeLoad: ({ location }) => {
-    const auth = useAuthStore.getState();
-    if (!auth.isAuthenticated()) {
-      throw redirect({ to: "/login", search: { redirect: location.href } });
-    }
-    const role = normalizeRole(auth.user?.role);
-    if (
-      !isWaiterRole(role) &&
-      role !== "MANAGER" &&
-      role !== "ROLE_MANAGER"
-    ) {
-      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
-    }
+    assertWaiterRouteAccess(location.href);
+  },
+});
+
+const waiterMobileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/waiter/mobile",
+  component: () => (
+    <Suspense fallback={<div role="status" aria-busy="true" className="min-h-screen bg-bg" />}>
+      <LazyWaiterMobilePage />
+    </Suspense>
+  ),
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Waiter Mobile Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    assertWaiterRouteAccess(location.href);
   },
 });
 
@@ -435,9 +484,10 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   legacyDashboardRoute,
-  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, tablesRoute]),
+  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, tablesRoute, staffRoute]),
   kitchenLayoutRoute.addChildren([kitchenRoute]),
   waiterRoute,
+  waiterMobileRoute,
   platformAdminRoute,
   showcaseRoute,
 ]);

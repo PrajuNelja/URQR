@@ -31,7 +31,7 @@ import { customerQueryKeys } from "../lib/queryClient";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
-import { useSessionStore } from "../stores/sessionStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 const TRACKING_STEPS: Array<{
   status: Exclude<PublicOrderStatus, "CANCELLED">;
@@ -78,6 +78,8 @@ export function OrderTrackingPage({
   );
 
   const trackingToken = searchToken ?? storedToken ?? "";
+  const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
+  const cashSubmittedOrderIds = useSessionStore((state) => state.cashSubmittedOrderIds);
   const [realtimeState, setRealtimeState] =
     useState<PublicRealtimeConnectionState>("idle");
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
@@ -173,13 +175,25 @@ export function OrderTrackingPage({
     return list;
   }, [order, siblingTableOrders]);
 
+  const unpaidBillOrders = useMemo(
+    () =>
+      combinedOrders.filter(
+        (ord) =>
+          !isOrderSettledPaid(ord) &&
+          ord.kitchenStatus !== "CANCELLED" &&
+          !settledOrderIds.includes(ord.orderId) &&
+          !cashSubmittedOrderIds.includes(ord.orderId),
+      ),
+    [cashSubmittedOrderIds, combinedOrders, settledOrderIds],
+  );
+  const billOrders = unpaidBillOrders.length > 0 ? unpaidBillOrders : combinedOrders;
   const totalItems = combinedOrders.reduce(
     (sum, ord) =>
       sum + ord.items.reduce((itemSum, entry) => itemSum + entry.quantity, 0),
     0,
   );
-  const hasMultipleTableOrders = combinedOrders.length > 1;
-  const combinedTableTotalPaise = combinedOrders.reduce(
+  const hasMultipleTableOrders = billOrders.length > 1;
+  const combinedTableTotalPaise = billOrders.reduce(
     (sum, ord) => sum + ord.totalPaise,
     0,
   );
@@ -244,26 +258,45 @@ export function OrderTrackingPage({
           onBack={
             hotelCode && tableCode
               ? () =>
-                  void navigate({
-                    to: "/h/$hotelCode/t/$tableCode",
-                    params: { hotelCode, tableCode },
-                  })
+                  void (hotelCode === CHAIR_ROUTE_SENTINEL
+                    ? navigate({
+                        to: "/c/$chairCode",
+                        params: { chairCode: tableCode },
+                        search: qrToken ? { t: qrToken } : {},
+                      })
+                    : navigate({
+                        to: "/h/$hotelCode/t/$tableCode",
+                        params: { hotelCode, tableCode },
+                      }))
               : undefined
           }
           rightSlot={
             <div className="flex items-center gap-2">
               {liveBadge}
               {hotelCode && tableCode ? (
-                <Link
-                  to="/h/$hotelCode/t/$tableCode/assistance"
-                  params={{ hotelCode, tableCode }}
-                  search={qrToken ? { qr_token: qrToken } : {}}
-                  aria-label="Call waiter"
-                  data-testid="customer-call-waiter"
-                  className="urqr-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
-                >
-                  <Bell className="h-4 w-4" aria-hidden="true" />
-                </Link>
+                hotelCode === CHAIR_ROUTE_SENTINEL ? (
+                  <Link
+                    to="/c/$chairCode/assistance"
+                    params={{ chairCode: tableCode }}
+                    search={qrToken ? { t: qrToken } : {}}
+                    aria-label="Call waiter"
+                    data-testid="customer-call-waiter"
+                    className="urqr-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
+                  >
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <Link
+                    to="/h/$hotelCode/t/$tableCode/assistance"
+                    params={{ hotelCode, tableCode }}
+                    search={qrToken ? { qr_token: qrToken } : {}}
+                    aria-label="Call waiter"
+                    data-testid="customer-call-waiter"
+                    className="urqr-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
+                  >
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                )
               ) : null}
             </div>
           }
@@ -411,30 +444,49 @@ export function OrderTrackingPage({
                   </div>
                 ) : null}
 
-                {/* Highlighted Order Totals */}
+                {/* Highlighted Unified Chair Bill Totals */}
                 <div className="flex flex-col gap-1.5 border-t border-dashed border-[var(--urqr-border)] pt-3 text-[12px] text-[var(--urqr-text-muted)]">
                   {(() => {
-                    const cgst = order.cgstPaise ?? Math.round(order.taxPaise / 2);
-                    const sgst = order.sgstPaise ?? order.taxPaise - cgst;
-                    const otherTax = Math.max(0, order.taxPaise - cgst - sgst);
+                    const billSubtotalPaise = billOrders.reduce(
+                      (sum, entry) => sum + entry.subtotalPaise,
+                      0,
+                    );
+                    const billTaxPaise = billOrders.reduce(
+                      (sum, entry) => sum + entry.taxPaise,
+                      0,
+                    );
+                    const billCgstPaise = billOrders.reduce(
+                      (sum, entry) =>
+                        sum + (entry.cgstPaise ?? Math.round(entry.taxPaise / 2)),
+                      0,
+                    );
+                    const billSgstPaise = billOrders.reduce((sum, entry) => {
+                      const c =
+                        entry.cgstPaise ?? Math.round(entry.taxPaise / 2);
+                      return sum + (entry.sgstPaise ?? entry.taxPaise - c);
+                    }, 0);
+                    const otherTax = Math.max(
+                      0,
+                      billTaxPaise - billCgstPaise - billSgstPaise,
+                    );
                     return (
                       <>
                         <div className="flex justify-between">
                           <span>Item Subtotal</span>
                           <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
-                            {formatINR(order.subtotalPaise)}
+                            {formatINR(billSubtotalPaise)}
                           </span>
                         </div>
                         <div className="flex justify-between">
                           <span>CGST (2.5%)</span>
                           <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
-                            {formatINR(cgst)}
+                            {formatINR(billCgstPaise)}
                           </span>
                         </div>
                         <div className="flex justify-between">
                           <span>SGST (2.5%)</span>
                           <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
-                            {formatINR(sgst)}
+                            {formatINR(billSgstPaise)}
                           </span>
                         </div>
                         {otherTax > 0 ? (
@@ -449,38 +501,16 @@ export function OrderTrackingPage({
                     );
                   })()}
                   <div className="mt-1 flex items-center justify-between rounded-[10px] border border-[var(--urqr-success-border)]/80 bg-[var(--urqr-success-bg)]/65 px-3 py-2 text-[14px] font-bold text-[var(--urqr-text)]">
-                    <span>Order Total</span>
+                    <span>
+                      {hasMultipleTableOrders ? "Total Chair Bill" : "Order Total"}
+                    </span>
                     <span
                       data-testid="tracked-order-total"
                       className="font-[var(--urqr-font-mono)] text-[16px] tabular-nums text-[var(--urqr-primary-active)]"
                     >
-                      {formatINR(order.totalPaise)}
+                      {formatINR(combinedTableTotalPaise)}
                     </span>
                   </div>
-                  {hasMultipleTableOrders ? (
-                    <div className="flex flex-col gap-1 rounded-[8px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-2.5 py-2 text-[11px] text-[var(--urqr-text-muted)]">
-                      <div className="flex items-center justify-between font-semibold text-[var(--urqr-text)]">
-                        <span>All Table Orders ({combinedOrders.length})</span>
-                        <span className="font-[var(--urqr-font-mono)] font-bold tabular-nums">
-                          {formatINR(combinedTableTotalPaise)}
-                        </span>
-                      </div>
-                      {combinedOrders.map((ord) => (
-                        <div
-                          key={ord.orderId}
-                          className="flex items-center justify-between text-[11px]"
-                        >
-                          <span className="font-[var(--urqr-font-mono)]">
-                            #{ord.orderNumber}{" "}
-                            {isOrderSettledPaid(ord) ? "(Paid)" : "(Open)"}
-                          </span>
-                          <span className="font-[var(--urqr-font-mono)] tabular-nums">
-                            {formatINR(ord.totalPaise)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
                 </div>
               </section>
             </>
@@ -491,16 +521,28 @@ export function OrderTrackingPage({
         {order ? (
           <footer className="z-20 flex shrink-0 flex-col gap-2 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
             {hotelCode && tableCode ? (
-              <Link
-                to="/h/$hotelCode/t/$tableCode"
-                params={{ hotelCode, tableCode }}
-                className="urqr-focus inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
-              >
-                <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
-                <span>Add Items</span>
-              </Link>
+              hotelCode === CHAIR_ROUTE_SENTINEL ? (
+                <Link
+                  to="/c/$chairCode"
+                  params={{ chairCode: tableCode }}
+                  search={qrToken ? { t: qrToken } : {}}
+                  className="urqr-focus inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+                >
+                  <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+                  <span>Add Items</span>
+                </Link>
+              ) : (
+                <Link
+                  to="/h/$hotelCode/t/$tableCode"
+                  params={{ hotelCode, tableCode }}
+                  className="urqr-focus inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+                >
+                  <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+                  <span>Add Items</span>
+                </Link>
+              )
             ) : null}
-            {isOrderSettledPaid(order) ? (
+            {isOrderSettledPaid(order) || unpaidBillOrders.length === 0 ? (
               <Link
                 to="/order/$orderId/receipt"
                 params={{ orderId: order.orderId }}

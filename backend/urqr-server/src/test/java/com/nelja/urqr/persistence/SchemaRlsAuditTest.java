@@ -128,11 +128,11 @@ class SchemaRlsAuditTest {
                     """);
             statement.executeUpdate("""
                     INSERT INTO platform_message
-                        (id,subject,body,category,audience,created_by,created_at,valid_until)
+                        (id,subject,body,category,audience,created_by,created_at)
                     VALUES ('d54a0a32-d8be-47bd-a1f6-78977d6c6049', 'For A', 'A body',
-                            'GENERAL', 'SELECTED', 'platform-admin', now(), now() + INTERVAL '30 days'),
+                            'GENERAL', 'SELECTED', 'platform-admin', now()),
                            ('0b736d64-c71c-4231-891c-455ad17884dc', 'For B', 'B body',
-                            'OFFER', 'SELECTED', 'platform-admin', now(), now() + INTERVAL '30 days')
+                            'OFFER', 'SELECTED', 'platform-admin', now())
                     ON CONFLICT (id) DO NOTHING
                     """);
             statement.executeUpdate("""

@@ -115,8 +115,20 @@ export function KitchenTicketCard({
       ? "border border-[var(--color-success)]"
       : "border border-[var(--color-border)]";
 
-  const headerLabel = ticket.tableNumber
-    ? `${ticket.tableNumber} · #${ticket.orderNumber}`
+  const isParcel =
+    ticket.orderType?.trim().toUpperCase() === "TAKEAWAY" ||
+    (!ticket.chairCode?.trim() &&
+      !ticket.tableLabel?.trim() &&
+      !ticket.tableCode?.trim() &&
+      !ticket.tableNumber?.trim());
+  const servicePoint = isParcel
+    ? "PARCEL"
+    : ticket.chairCode?.trim()
+      ? `CHAIR ${ticket.chairCode.trim()}`
+      : ticket.tableLabel?.trim() ||
+        (ticket.tableCode?.trim() ? `TABLE ${ticket.tableCode.trim()}` : ticket.tableNumber);
+  const headerLabel = servicePoint
+    ? `${servicePoint} · #${ticket.orderNumber}`
     : `#${ticket.orderNumber}`;
 
   const renderItemButton = (itemKey: string, itemName: string) => {

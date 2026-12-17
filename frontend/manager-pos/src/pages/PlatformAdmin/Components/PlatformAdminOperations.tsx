@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Building2, Radio, RotateCw, RefreshCw, Wifi, WifiOff } from "lucide-react";
 import { platformAdminApi, getPlatformApiError } from "../Services/platformAdminApi";
 import { EmptyState, ErrorPanel, LoadingPanel, StatCard, StatusPill } from "./PlatformAdminPrimitives";
-import { formatDate, formatNumber } from "./PlatformAdminFormatters";
+import { formatDate, formatNumber } from "./platformAdminFormatters";
 
 export function PlatformAdminOperations() {
   const [eventId, setEventId] = useState("");

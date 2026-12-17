@@ -81,11 +81,12 @@ public class MenuItemController {
 
         String hotel = tenant.hotelId(jwt);
         if (categoryId != null) requireCategory(categoryId, hotel);
+        Map<String, List<MenuItemAddonService.AddonOptionDto>> addonsByItem = addons.listForHotel(hotel);
 
         List<ItemDto> products = catalog.get(hotel).stream()
                 .map(item -> new ItemDto(item.id(), item.categoryId(), item.name(), item.price(), item.available(),
                         item.discountPercent(), item.cgstRate(), item.sgstRate(), item.vatRate(), item.kitchenStation(),
-                        item.imageUrl()))
+                        item.imageUrl(), addonsByItem.getOrDefault(item.id(), List.of())))
                 .filter(item -> categoryId == null || item.categoryId().equals(categoryId))
                 .filter(item -> available == null || item.available() == available)
                 .filter(item -> search == null || search.isBlank()
@@ -117,18 +118,19 @@ public class MenuItemController {
     @Operation(
             summary = "List active menu items across all active categories, including unavailable items",
             description = "Items with available=false are returned for visibility but cannot be added to an order. "
-                    + "A Manager can change availability through PATCH /api/v1/menu/items/{id}/availability.")
+                    + "Managers and Cooks can change availability through PATCH /api/v1/menu/items/{id}/availability.")
     public List<AllItemDto> listAll(@AuthenticationPrincipal Jwt jwt) {
         String hotel = tenant.hotelId(jwt);
+        Map<String, List<MenuItemAddonService.AddonOptionDto>> addonsByItem = addons.listForHotel(hotel);
         return items.findAllActiveWithCategory(hotel).stream()
                 .map(item -> new AllItemDto(item.getId(), item.getCategoryId(), item.getCategoryName(),
                         item.getName(), item.getPrice(), item.isAvailable(), item.getDiscountPercent(),
                         item.getCgstRate(), item.getSgstRate(), item.getVatRate(), item.getKitchenStation(),
-                        item.getImageUrl()))
+                        item.getImageUrl(), addonsByItem.getOrDefault(item.getId(), List.of())))
                 .toList();
     }
 
-    @GetMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')") public ItemDto get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){return dto(find(id,tenant.hotelId(jwt)));}
+    @GetMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')") public ItemDto get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);return dto(item,addons.listForItem(hotel,id));}
 
     @PatchMapping("/{id}") @PreAuthorize("hasRole('MANAGER')")
     public ItemDto update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody ItemRequest request) {
@@ -151,7 +153,7 @@ public class MenuItemController {
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
-    @PatchMapping("/{id}/availability") @PreAuthorize("hasRole('MANAGER')")
+    @PatchMapping("/{id}/availability") @PreAuthorize("hasAnyRole('MANAGER','COOK')")
     public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody AvailabilityRequest request) {
         String hotel=tenant.hotelId(jwt); MenuItem item=find(id,hotel); item.setAvailable(request.available()); items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
@@ -181,7 +183,7 @@ public class MenuItemController {
     }
 
     @PatchMapping("/availability")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','COOK')")
     @Operation(summary = "Change availability for multiple menu items atomically")
     public MenuCatalogBulkService.AvailabilityResponse availabilityBatch(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BatchAvailabilityRequest request) {
@@ -196,7 +198,7 @@ public class MenuItemController {
     }
 
     @GetMapping("/{id}/addons")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
     @Operation(summary = "List add-on options configured for one menu item")
     public List<MenuItemAddonService.AddonOptionDto> addons(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String id) {
@@ -243,7 +245,8 @@ public class MenuItemController {
 
     private MenuItem find(String id,String hotel){return items.findByIdAndHotelIdAndActiveTrue(id,hotel).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Menu item not found"));}
     private MenuCategory requireCategory(String id,String hotel){return categories.findByIdAndHotelId(id,hotel).filter(c->c.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"Active category not found in this hotel"));}
-    private static ItemDto dto(MenuItem item){return new ItemDto(item.getId(),item.getCategoryId(),item.getName(),item.getPrice(),item.isAvailable(),item.getDiscountPercent(),item.getCgstRate(),item.getSgstRate(),item.getVatRate(),item.getKitchenStation(),item.getImageUrl());}
+    private static ItemDto dto(MenuItem item){return dto(item, List.of());}
+    private static ItemDto dto(MenuItem item, List<MenuItemAddonService.AddonOptionDto> addonOptions){return new ItemDto(item.getId(),item.getCategoryId(),item.getName(),item.getPrice(),item.isAvailable(),item.getDiscountPercent(),item.getCgstRate(),item.getSgstRate(),item.getVatRate(),item.getKitchenStation(),item.getImageUrl(),addonOptions);}
     private static void applyStation(MenuItem item, String station) {
         if (station == null) return;
         try { item.setKitchenStation(station); }
@@ -291,13 +294,21 @@ public class MenuItemController {
             @jakarta.validation.constraints.Size(max = 1000)
             List<@NotBlank String> itemIds,
             @NotNull Boolean available) { }
-    public record ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation,String imageUrl){
-        public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,"ALL",null);}
-        public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,null);}
+    public record ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation,String imageUrl,List<MenuItemAddonService.AddonOptionDto> addons){
+        public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,"ALL",null,List.of());}
+        public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,null,List.of());}
+        public ItemDto(String id,String categoryId,String name,BigDecimal price,boolean available,BigDecimal discountPercent,BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation,String imageUrl){this(id,categoryId,name,price,available,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,imageUrl,List.of());}
     }
     public record PagedItems(List<ItemDto> items, int page, int size, int totalElements, int totalPages) { }
     public record AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
             boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
-            BigDecimal vatRate, String kitchenStation, String imageUrl) { }
+            BigDecimal vatRate, String kitchenStation, String imageUrl, List<MenuItemAddonService.AddonOptionDto> addons) {
+        public AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
+                boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
+                BigDecimal vatRate, String kitchenStation, String imageUrl) {
+            this(id, categoryId, categoryName, name, price, available, discountPercent, cgstRate, sgstRate, vatRate,
+                    kitchenStation, imageUrl, List.of());
+        }
+    }
 }
 

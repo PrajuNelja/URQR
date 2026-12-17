@@ -630,17 +630,31 @@ class UrqrServerApplicationTests {
         mockMvc.perform(get("/api/v1/menu/items/{id}/addons", itemId).header("Authorization", managerAuth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[1].name").value("Less Sugar"));
 
-        ChairQr chairQr = createTestChairQr(managerAuth);
-        String menuPath = "/api/v1/public/c/" + chairQr.chairCode() + "/menu";
-        mockMvc.perform(get(menuPath).param("t", chairQr.token()))
+        mockMvc.perform(post("/api/v1/hotel/chair-code").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCode", randomChairPrefix()))))
+                .andExpect(status().isOk());
+        MvcResult chairResult = mockMvc.perform(post("/api/v1/chairs/bulk")
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "section", "A", "firstNumber", 1, "lastNumber", 1))))
+                .andExpect(status().isCreated()).andReturn();
+        JsonNode chairNode = objectMapper.readTree(chairResult.getResponse().getContentAsString()).get(0);
+        String chairCode = chairNode.path("chairCode").asText();
+        String qrUrl = chairNode.path("qrUrl").asText();
+        int tokenIdx = qrUrl.indexOf("?t=");
+        assertTrue(tokenIdx >= 0, "Chair qrUrl should include t query parameter: " + qrUrl);
+        String chairSecret = qrUrl.substring(tokenIdx + "?t=".length());
+
+        String menuPath = "/api/v1/public/c/" + chairCode + "/menu";
+        mockMvc.perform(get(menuPath).param("t", chairSecret))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].imageUrl").value("https://cdn.example.test/menu/tea.jpg"))
                 .andExpect(jsonPath("$.items[0].addons[0].name").value("Extra Ghee"))
                 .andExpect(jsonPath("$.items[0].addons[0].priceDeltaPaise").value(500));
 
-        MvcResult orderResult = mockMvc.perform(post("/api/v1/public/c/{chairCode}/orders",
-                                chairQr.chairCode())
-                        .param("t", chairQr.token())
+        MvcResult orderResult = mockMvc.perform(post("/api/v1/public/c/{chairCode}/orders", chairCode)
+                        .param("t", chairSecret)
                         .header("Idempotency-Key", "addon-e2e-" + suffix)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("items", List.of(Map.of(
@@ -972,10 +986,6 @@ class UrqrServerApplicationTests {
     }
 
     private String createTestChair(String authorization) throws Exception {
-        return createTestChairQr(authorization).chairCode();
-    }
-
-    private ChairQr createTestChairQr(String authorization) throws Exception {
         mockMvc.perform(post("/api/v1/hotel/chair-code").header("Authorization", authorization)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("chairCode", randomChairPrefix()))))
@@ -985,15 +995,8 @@ class UrqrServerApplicationTests {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "section", "A", "firstNumber", 1, "lastNumber", 1))))
                 .andExpect(status().isCreated()).andReturn();
-        JsonNode chair = objectMapper.readTree(chairs.getResponse().getContentAsString()).get(0);
-        String chairCode = chair.path("chairCode").asText();
-        String qrUrl = chair.path("qrUrl").asText();
-        int tokenStart = qrUrl.indexOf("?t=");
-        if (tokenStart < 0) throw new IllegalStateException("Chair QR URL is missing its token");
-        return new ChairQr(chairCode, qrUrl.substring(tokenStart + 3));
+        return objectMapper.readTree(chairs.getResponse().getContentAsString()).get(0).path("chairCode").asText();
     }
-
-    private record ChairQr(String chairCode, String token) { }
 
     private static String randomChairPrefix() {
         String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";

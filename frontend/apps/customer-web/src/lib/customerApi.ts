@@ -15,7 +15,10 @@ import {
   type PublicRealtimeTokenResponse,
 } from "@urqr/types";
 import { computeRatePaise } from "./money";
-import { useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export const publicApiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
@@ -51,6 +54,23 @@ export const PublicPaymentIntentResponseSchema = z.object({
 });
 export type PublicPaymentIntentResponse = z.infer<
   typeof PublicPaymentIntentResponseSchema
+>;
+
+export const GroupPaymentIntentResponseSchema = z.object({
+  intentId: z.string().min(1),
+  orderIds: z.array(z.string()),
+  amountPaise: z.number().int().nonnegative(),
+  currency: z.string().min(1).default("INR"),
+  method: z.enum(["CASH", "UPI", "CARD"]),
+  status: z.string().min(1),
+  paymentUrl: z.string().nullable().optional(),
+  upiUrl: z.string().nullable().optional(),
+  providerTransactionId: z.string().nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
+});
+
+export type GroupPaymentIntentResponse = z.infer<
+  typeof GroupPaymentIntentResponseSchema
 >;
 
 export const SubmitOrderFeedbackRequestSchema = z
@@ -446,6 +466,9 @@ const MOCK_ITEMS = [
     available: true,
     veg: true,
     description: "Crisp fermented crepe roasted in pure ghee with potato masala and three chutneys.",
+    addons: [
+      { id: "mock-addon-ghee", name: "Extra Ghee", priceDeltaPaise: 0, available: true, sortOrder: 0 },
+    ],
   },
   {
     id: "MENUGRA0002",
@@ -468,6 +491,9 @@ const MOCK_ITEMS = [
     available: true,
     veg: true,
     description: "Curry-leaf tempered cottage cheese tossed in crushed peppercorns.",
+    addons: [
+      { id: "mock-addon-spicy", name: "Less Spicy", priceDeltaPaise: 0, available: true, sortOrder: 0 },
+    ],
   },
   {
     id: "MENUGRA0004",
@@ -644,6 +670,26 @@ export async function fetchPublicMenu(
       });
     }
 
+    if (cleanHotel === CHAIR_ROUTE_SENTINEL) {
+      const chairResponse = await publicApiClient.get<Record<string, unknown>>(
+        `/public/c/${encodeURIComponent(cleanTable)}/menu`,
+        {
+          ...(qrToken ? { params: { t: qrToken } } : {}),
+          signal,
+        },
+      );
+      const chairData = chairResponse.data ?? {};
+      const chairCode =
+        typeof chairData.chairCode === "string"
+          ? chairData.chairCode
+          : cleanTable;
+      return PublicMenuResponseSchema.parse({
+        ...chairData,
+        tableCode: chairCode,
+        tableLabel: `Chair ${chairCode}`,
+      });
+    }
+
     const response = await publicApiClient.get<unknown>(
       `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/menu`,
       {
@@ -658,7 +704,8 @@ export async function fetchPublicMenu(
 }
 
 /**
- * `POST /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests`
+ * `POST /api/v1/public/c/{chairCode}/service-requests` (chair-level)
+ * or `POST /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests` (legacy table-level)
  * Queues a customer call or bill request for the hotel's waiter team.
  */
 export async function createCustomerServiceRequest(
@@ -670,13 +717,19 @@ export async function createCustomerServiceRequest(
   const cleanHotel = hotelCode.trim();
   const cleanTable = tableCode.trim();
   const qrToken = resolveActiveQrToken(cleanHotel, cleanTable);
+  const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
 
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
     const response = await publicApiClient.post<unknown>(
-      `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
+      isChairRequest
+        ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
       body,
-      { params: qrToken ? { qr_token: qrToken } : undefined, signal },
+      {
+        params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        signal,
+      },
     );
     return CustomerServiceRequestResponseSchema.parse(response.data);
   } catch (error) {
@@ -816,11 +869,16 @@ export async function createPublicOrder(
       return created;
     }
 
+    const isChairOrder = cleanHotel === CHAIR_ROUTE_SENTINEL;
     const response = await publicApiClient.post<unknown>(
-      `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/orders`,
+      isChairOrder
+        ? `/public/c/${encodeURIComponent(cleanTable)}/orders`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/orders`,
       validatedBody,
       {
-        ...(qrToken ? { params: { qr_token: qrToken } } : {}),
+        ...(qrToken
+          ? { params: isChairOrder ? { t: qrToken } : { qr_token: qrToken } }
+          : {}),
         signal,
         headers: {
           "Idempotency-Key": cleanKey,
@@ -879,7 +937,27 @@ export async function fetchPublicOrder(
         signal,
       },
     );
-    return PublicOrderTrackingExtendedSchema.parse(response.data);
+    const raw =
+      response.data && typeof response.data === "object"
+        ? (response.data as Record<string, unknown>)
+        : {};
+    const normalized =
+      typeof raw.tableCode === "string"
+        ? raw
+        : {
+            ...raw,
+            tableCode:
+              typeof raw.chairCode === "string" && raw.chairCode.trim()
+                ? raw.chairCode.trim()
+                : (useSessionStore.getState().chairCode ?? "CHAIR"),
+            tableLabel:
+              typeof raw.tableLabel === "string" && raw.tableLabel.trim()
+                ? raw.tableLabel
+                : typeof raw.chairCode === "string" && raw.chairCode.trim()
+                  ? `Chair ${raw.chairCode.trim()}`
+                  : (useSessionStore.getState().tableLabel ?? undefined),
+          };
+    return PublicOrderTrackingExtendedSchema.parse(normalized);
   } catch (error) {
     throw mapCustomerApiError(error);
   }
@@ -981,6 +1059,67 @@ export async function createPublicPaymentIntent(
       },
     );
     return PublicPaymentIntentResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+/**
+ * `POST /api/v1/public/orders/group-payment-intent`
+ */
+export async function createGroupedPublicPaymentIntent(
+  orders: Array<{ orderId: string; trackingToken: string }>,
+  method: "CASH" | "UPI" | "CARD",
+  idempotencyKey = createIdempotencyKey(),
+): Promise<GroupPaymentIntentResponse> {
+  try {
+    if (orders.length < 2 || orders.length > 20 ||
+        orders.some((order) => !order.orderId.trim() || !order.trackingToken.trim())) {
+      throw new CustomerApiError({
+        code: "BAD_REQUEST",
+        status: 400,
+        message: "Select 2 to 20 valid orders with tracking tokens.",
+      });
+    }
+
+    if (isMockApiEnabled()) {
+      const totalPaise = orders.reduce((sum, entry) => {
+        const stored = mockOrdersById.get(entry.orderId.trim());
+        return sum + (stored?.data.totalPaise ?? 0);
+      }, 0);
+      return GroupPaymentIntentResponseSchema.parse({
+        intentId: `gpi_mock_${Date.now()}`,
+        orderIds: orders.map((entry) => entry.orderId.trim()),
+        amountPaise: totalPaise,
+        currency: "INR",
+        method,
+        status: method === "CASH" ? "AWAITING_CASH" : "PENDING",
+        upiUrl:
+          method === "UPI"
+            ? `upi://pay?pa=grandhorizon@upi&pn=Grand%20Horizon&am=${(totalPaise / 100).toFixed(2)}&cu=INR`
+            : null,
+        paymentUrl:
+          method === "CARD" ? "https://checkout.example.com/group-card" : null,
+      });
+    }
+
+    const response = await publicApiClient.post<unknown>(
+      "/public/orders/group-payment-intent",
+      {
+        orders: orders.map((order) => ({
+          orderId: order.orderId.trim(),
+          token: order.trackingToken.trim(),
+        })),
+        method,
+      },
+      {
+        headers: {
+          "Idempotency-Key": idempotencyKey,
+        },
+      },
+    );
+
+    return GroupPaymentIntentResponseSchema.parse(response.data);
   } catch (error) {
     throw mapCustomerApiError(error);
   }

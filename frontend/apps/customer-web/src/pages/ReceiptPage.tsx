@@ -11,7 +11,7 @@ import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended 
 import { formatINR, getOrderLineBasePaise, isOrderSettledPaid } from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
-import { useSessionStore } from "../stores/sessionStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 function buildReceiptText(params: {
   hotelName: string;
@@ -85,6 +85,7 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
   const hotelCode = useSessionStore((state) => state.hotelCode);
   const storedHotelName = useSessionStore((state) => state.hotelName);
   const tableCode = useSessionStore((state) => state.tableCode);
+  const qrToken = useSessionStore((state) => state.qrToken);
   const paymentMethod = useSessionStore((state) => state.selectedPaymentMethod);
   const trackingToken = searchToken ?? storedToken ?? "";
 
@@ -134,8 +135,10 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
   const hotelAddress = order?.hotelAddress?.trim() || null;
   const hotelPhone = order?.hotelPhone?.trim() || null;
   const hotelGstin = order?.hotelGstin?.trim() || null;
+  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
   const displayTable =
-    order?.tableLabel || (tableCode ? `Table ${tableCode}` : "Table");
+    order?.tableLabel ||
+    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
   const orderNumber = order?.orderNumber ?? orderId;
   const billNumber =
     order?.billNumber?.trim() || order?.receiptNumber?.trim() || orderNumber;
@@ -238,7 +241,7 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
       try {
         await navigator.share({
           title: `${hotelName} Receipt #${receiptNumber}`,
-          text: `Receipt #${receiptNumber} · ${formatINR(order?.totalPaise ?? 0)} (${isPaidBadgeVisible ? "PAID" : "PAY AT COUNTER"})`,
+          text: `Receipt #${receiptNumber} · ${formatINR(order?.totalPaise ?? 0)} (${isPaidBadgeVisible ? "PAID" : "PAY TO WAITER"})`,
           url: shareUrl,
         });
         setToast("Receipt shared");
@@ -308,15 +311,22 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
             <div className="py-4">
               <ErrorRecoveryState
                 title="Receipt session expired"
-                message="Your order tracking link is missing or expired. Please scan the table QR again."
+                message="Your order tracking link is missing or expired. Please scan the chair QR again."
                 onRetry={
-                  hotelCode && tableCode
+                  hotelCode === CHAIR_ROUTE_SENTINEL && tableCode
                     ? () =>
                         void navigate({
-                          to: "/h/$hotelCode/t/$tableCode",
-                          params: { hotelCode, tableCode },
+                          to: "/c/$chairCode",
+                          params: { chairCode: tableCode },
+                          ...(qrToken ? { search: { t: qrToken } } : {}),
                         })
-                    : undefined
+                    : hotelCode && tableCode
+                      ? () =>
+                          void navigate({
+                            to: "/h/$hotelCode/t/$tableCode",
+                            params: { hotelCode, tableCode },
+                          })
+                      : undefined
                 }
               />
             </div>

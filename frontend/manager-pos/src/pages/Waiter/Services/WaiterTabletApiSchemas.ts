@@ -16,15 +16,30 @@ export const WAITER_ORDER_DETAIL_KEY = ["pos", "waiter-order-detail"] as const;
 export const WAITER_TABLE_ORDERS_KEY = ["pos", "waiter-table-orders"] as const;
 export const WAITER_CUSTOMER_CALLS_KEY = ["pos", "waiter-customer-calls"] as const;
 
-export const CustomerCallResponseSchema = z.object({
-  id: z.string().min(1),
-  tableCode: z.string().min(1),
-  tableLabel: z.string().min(1),
-  requestType: z.enum(["WAITER_CALL", "BILL_SETTLEMENT"]),
-  message: z.string(),
-  status: z.enum(["OPEN", "ATTENDED"]),
-  createdAt: z.string().min(1),
-});
+export const CustomerCallResponseSchema = z
+  .object({
+    id: z.string().min(1),
+    tableCode: z.string().nullable().optional(),
+    chairCode: z.string().nullable().optional(),
+    tableLabel: z.string().min(1),
+    requestType: z.enum(["WAITER_CALL", "BILL_SETTLEMENT"]),
+    message: z.string(),
+    status: z.enum(["OPEN", "ATTENDED"]),
+    createdAt: z.string().min(1),
+  })
+  .transform((raw) => {
+    const resolvedCode = (raw.chairCode ?? raw.tableCode ?? raw.tableLabel).trim();
+    return {
+      id: raw.id,
+      tableCode: resolvedCode,
+      chairCode: raw.chairCode ?? null,
+      tableLabel: raw.tableLabel,
+      requestType: raw.requestType,
+      message: raw.message,
+      status: raw.status,
+      createdAt: raw.createdAt,
+    };
+  });
 
 export const FLOOR_STATES = [
   "FREE",
@@ -81,30 +96,36 @@ export const LiveTableLineSummarySchema = z.object({
   lineTotal: OptionalFiniteNumberSchema,
 });
 
-export const LiveTableStatusRawSchema = z.object({
-  tableId: z.string().min(1).optional(),
-  id: z.string().min(1).optional(),
-  tableCode: z.string().trim().min(1),
-  tableLabel: z.string().nullable().optional(),
-  label: z.string().nullable().optional(),
-  active: z.boolean().optional(),
-  floorState: FloorStateSchema,
-  orderId: z.string().min(1).nullable().optional(),
-  activeOrderId: z.string().min(1).nullable().optional(),
-  orderNumber: z.string().nullable().optional(),
-  orderStatus: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).nullable().optional(),
-  orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
-  kitchenStatus: KitchenStatusSchema.nullable().optional(),
-  paymentStatus: z.enum(["UNPAID", "PARTIAL", "PAID"]).nullable().optional(),
-  itemCount: OptionalIntCountSchema,
-  grandTotal: OptionalFiniteNumberSchema,
-  paidAmount: OptionalFiniteNumberSchema,
-  balanceDue: OptionalFiniteNumberSchema,
-  customerName: z.string().nullable().optional(),
-  createdAt: z.string().nullable().optional(),
-  updatedAt: z.string().nullable().optional(),
-  items: z.array(LiveTableLineSummarySchema).nullable().optional(),
-});
+export const LiveTableStatusRawSchema = z
+  .object({
+    tableId: z.string().min(1).optional(),
+    chairId: z.string().min(1).optional(),
+    id: z.string().min(1).optional(),
+    tableCode: z.string().trim().min(1).optional(),
+    chairCode: z.string().trim().min(1).optional(),
+    tableLabel: z.string().nullable().optional(),
+    label: z.string().nullable().optional(),
+    active: z.boolean().optional(),
+    floorState: FloorStateSchema,
+    orderId: z.string().min(1).nullable().optional(),
+    activeOrderId: z.string().min(1).nullable().optional(),
+    orderNumber: z.string().nullable().optional(),
+    orderStatus: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).nullable().optional(),
+    orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
+    kitchenStatus: KitchenStatusSchema.nullable().optional(),
+    paymentStatus: z.enum(["UNPAID", "PARTIAL", "PAID"]).nullable().optional(),
+    itemCount: OptionalIntCountSchema,
+    grandTotal: OptionalFiniteNumberSchema,
+    paidAmount: OptionalFiniteNumberSchema,
+    balanceDue: OptionalFiniteNumberSchema,
+    customerName: z.string().nullable().optional(),
+    createdAt: z.string().nullable().optional(),
+    updatedAt: z.string().nullable().optional(),
+    items: z.array(LiveTableLineSummarySchema).nullable().optional(),
+  })
+  .refine((raw) => Boolean(raw.chairCode || raw.tableCode), {
+    message: "Chair code is required",
+  });
 
 function normalizeLiveFloorState(
   rawState: FloorState,
@@ -139,11 +160,13 @@ export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
     const orderId = raw.orderId ?? raw.activeOrderId ?? null;
     const kitchenStatus = raw.kitchenStatus ?? null;
 
+    const resolvedCode = (raw.chairCode ?? raw.tableCode ?? "").trim();
+
     return {
-      tableId: raw.tableId ?? raw.id ?? raw.tableCode,
-      tableCode: raw.tableCode,
-      tableLabel:
-        (raw.tableLabel ?? raw.label)?.trim() || raw.tableCode,
+      tableId: raw.chairId ?? raw.tableId ?? raw.id ?? resolvedCode,
+      tableCode: resolvedCode,
+      chairCode: raw.chairCode ?? resolvedCode,
+      tableLabel: (raw.tableLabel ?? raw.label)?.trim() || resolvedCode,
       active: raw.active ?? true,
       floorState: normalizeLiveFloorState(
         raw.floorState,
@@ -171,6 +194,17 @@ export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
 
 export const LiveTableStatusListSchema = z.array(LiveTableStatusSchema);
 
+export const WaiterMenuItemAddonSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  priceDelta: z.preprocess((value) => {
+    if (typeof value === "string") return Number(value);
+    return value;
+  }, z.number().finite().nonnegative()),
+  available: z.boolean().optional().default(true),
+  sortOrder: z.number().int().nonnegative().optional().default(0),
+});
+
 export const WaiterMenuItemSchema = z.object({
   id: z.string().min(1),
   categoryId: z.string().min(1),
@@ -189,6 +223,7 @@ export const WaiterMenuItemSchema = z.object({
   imageUrl: z.string().nullable().optional(),
   veg: z.boolean().nullable().optional(),
   isVeg: z.boolean().nullable().optional(),
+  addons: z.array(WaiterMenuItemAddonSchema).optional(),
 });
 
 export const WaiterMenuItemListSchema = z.array(WaiterMenuItemSchema);
@@ -203,26 +238,32 @@ export const WaiterOrderLineInputSchema = z.object({
       "Menu item ID may contain only letters, numbers, hyphens, or underscores",
     ),
   quantity: z.number().int().min(1).max(999),
+  addonIds: z.array(z.string().trim().min(1)).max(40).optional(),
 });
 
-export const CreateWaiterOrderPayloadSchema = z.object({
-  items: z
-    .array(WaiterOrderLineInputSchema)
-    .min(1, "Select at least one item")
-    .max(100, "Order cannot exceed 100 item lines"),
-  tableCode: z.string().trim().min(1, "Table code is required").max(32),
-  orderType: z.enum(["DINE_IN", "TAKEAWAY"]).default("DINE_IN"),
-  payments: z
-    .array(
-      z.object({
-        method: z.enum(["CASH", "UPI", "CARD"]),
-        amount: z.number().positive(),
-        reference: z.string().optional(),
-      }),
-    )
-    .optional()
-    .default([]),
-});
+export const CreateWaiterOrderPayloadSchema = z
+  .object({
+    items: z
+      .array(WaiterOrderLineInputSchema)
+      .min(1, "Select at least one item")
+      .max(100, "Order cannot exceed 100 item lines"),
+    chairCode: z.string().trim().min(1, "Chair code is required").max(32).optional(),
+    tableCode: z.string().trim().min(1, "Chair code is required").max(32).optional(),
+    orderType: z.enum(["DINE_IN", "TAKEAWAY"]).default("DINE_IN"),
+    payments: z
+      .array(
+        z.object({
+          method: z.enum(["CASH", "UPI", "CARD"]),
+          amount: z.number().positive(),
+          reference: z.string().optional(),
+        }),
+      )
+      .optional()
+      .default([]),
+  })
+  .refine((val) => Boolean(val.chairCode || val.tableCode), {
+    message: "Chair code is required",
+  });
 
 export const AppendWaiterOrderItemsPayloadSchema = z.object({
   items: z
@@ -243,6 +284,7 @@ export const WaiterKitchenTicketSchema = z.object({
   kitchenUpdatedAt: z.string().nullable().optional(),
   orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
   tableCode: z.string().nullable().optional(),
+  chairCode: z.string().nullable().optional(),
   tableLabel: z.string().nullable().optional(),
   tableNumber: z.string().nullable().optional(),
   customerName: z.string().nullable().optional(),

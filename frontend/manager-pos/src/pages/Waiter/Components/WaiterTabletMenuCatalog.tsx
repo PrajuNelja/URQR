@@ -32,12 +32,14 @@ export interface WaiterTabletMenuCatalogProps {
   onSelectCategory: (id: string) => void;
   filteredItems: WaiterMenuItem[];
   draftQtyByItemId: Record<string, number>;
+  selectedAddonIdsByItemId?: Record<string, string[]>;
   isPending: boolean;
   isError: boolean;
   error: unknown;
   isSubmitting: boolean;
   onRetry: () => void;
   onUpdateQty: (item: WaiterMenuItem, delta: number) => void;
+  onCustomizeAddons?: (item: WaiterMenuItem) => void;
 }
 
 function renderDietaryIcon(mode: VegFilterMode) {
@@ -88,17 +90,19 @@ export function WaiterTabletMenuCatalog({
   onSelectCategory,
   filteredItems,
   draftQtyByItemId,
+  selectedAddonIdsByItemId = {},
   isPending,
   isError,
   error,
   isSubmitting,
   onRetry,
   onUpdateQty,
+  onCustomizeAddons,
 }: WaiterTabletMenuCatalogProps) {
   return (
-    <div className="space-y-3.5 min-w-0">
-      {/* Sticky Search + Dietary Filter Icon + Cart Icon + Category Rail */}
-      <div className="sticky top-0 z-20 bg-[#FFFDF9] dark:bg-[#251D17] pt-4 sm:pt-5 pb-3 space-y-3">
+    <div className="flex-1 min-h-0 flex flex-col min-w-0">
+      {/* Pinned Search + Dietary Filter Icon + Cart Icon + Category Rail */}
+      <div className="shrink-0 bg-[#FFFDF9] dark:bg-[#251D17] px-4 sm:px-5 pt-4 sm:pt-5 pb-3.5 border-b border-[#E6DEC8]/70 dark:border-[#43352A]/70 space-y-3">
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <Search
@@ -240,34 +244,45 @@ export function WaiterTabletMenuCatalog({
         </div>
       </div>
 
-      {isPending ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-pulse">
-          {[0, 1, 2, 3, 4, 5].map((idx) => (
-            <div
-              key={idx}
-              className="h-[96px] rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9]"
-            />
-          ))}
-        </div>
-      ) : isError ? (
-        <div className="rounded-2xl border border-[#F2C9C6] bg-[#FFFDF9] p-6 text-center space-y-2">
-          <p className="text-xs font-bold text-[#C53939]">
-            {extractWaiterApiErrorMessage(error, "Unable to load live menu catalog.")}
-          </p>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="px-[16px] py-2 rounded-xl bg-[#8A5634] text-[#FFFDF9] text-xs font-bold cursor-pointer"
-          >
-            Retry Menu
-          </button>
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-[32px] text-center text-xs font-medium text-[#78695B]">
-          No dishes match your search or filter.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pt-3.5 pb-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex flex-col">
+        {isPending ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-pulse">
+            {[0, 1, 2, 3, 4, 5].map((idx) => (
+              <div
+                key={idx}
+                className="h-[96px] rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9]"
+              />
+            ))}
+          </div>
+        ) : isError ? (
+          <div className="flex-1 min-h-[220px] rounded-2xl border border-[#F2C9C6] bg-[#FDF1F0]/50 p-6 flex flex-col items-center justify-center text-center gap-3">
+            <p className="text-xs font-bold text-[#C53939]">
+              {extractWaiterApiErrorMessage(error, "Unable to load live menu catalog.")}
+            </p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="px-[16px] py-2 rounded-xl bg-[#8A5634] text-[#FFFDF9] text-xs font-bold cursor-pointer"
+            >
+              Retry Menu
+            </button>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="flex-1 min-h-[240px] rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6]/60 dark:border-[#43352A] dark:bg-[#2E241C]/50 p-8 flex flex-col items-center justify-center text-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] dark:text-[#D7CBB5]">
+              <UtensilsCrossed size={22} aria-hidden="true" />
+            </div>
+            <div className="space-y-1 max-w-xs">
+              <p className="text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                No dishes match your search
+              </p>
+              <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                Try a different keyword or reset your dietary and category filters.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-1">
           {filteredItems.map((item) => {
             const qty = draftQtyByItemId[item.id] ?? 0;
             const veg = isMenuItemVeg(item);
@@ -322,6 +337,19 @@ export function WaiterTabletMenuCatalog({
                     <p className="text-xs sm:text-sm font-extrabold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 font-mono tabular-nums">
                       {formatInr(item.price)}
                     </p>
+                    {(item.addons ?? []).some((a) => a.available !== false) && onCustomizeAddons ? (
+                      <button
+                        type="button"
+                        data-testid={`waiter-customize-${item.id}`}
+                        disabled={soldOut || isSubmitting}
+                        onClick={() => onCustomizeAddons(item)}
+                        className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-2 py-0.5 text-[10.5px] font-semibold text-[#5C3D26] dark:text-[#E6D8C8] hover:border-[#8A5634] cursor-pointer disabled:opacity-50"
+                      >
+                        {(selectedAddonIdsByItemId[item.id]?.length ?? 0) > 0
+                          ? `Add-ons (${selectedAddonIdsByItemId[item.id].length})`
+                          : "+ Add-ons"}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
 
@@ -370,8 +398,9 @@ export function WaiterTabletMenuCatalog({
               </div>
             );
           })}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

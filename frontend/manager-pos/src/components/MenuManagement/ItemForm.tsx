@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { z } from "zod";
 
 import { Button } from "../Buttons/Button";
@@ -223,6 +223,17 @@ export function ItemForm({
   const [imageUrl, setImageUrl] = useState<string | undefined>(
     initialValues?.imageUrl
   );
+  const [addonsDraft, setAddonsDraft] = useState<
+    Array<{ id?: string; name: string; priceDelta: string; available: boolean }>
+  >(() =>
+    (initialValues?.addons ?? []).map((a) => ({
+      id: a.id,
+      name: a.name,
+      priceDelta: String(a.priceDelta ?? 0),
+      available: a.available !== false,
+    })),
+  );
+  const [addonsError, setAddonsError] = useState<string | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -250,6 +261,15 @@ export function ItemForm({
         : "0"
     );
     setImageUrl(initialValues?.imageUrl);
+    setAddonsDraft(
+      (initialValues?.addons ?? []).map((a) => ({
+        id: a.id,
+        name: a.name,
+        priceDelta: String(a.priceDelta ?? 0),
+        available: a.available !== false,
+      })),
+    );
+    setAddonsError(null);
     setFieldErrors({});
     setSubmitError(null);
   }
@@ -312,6 +332,47 @@ export function ItemForm({
     }
 
     setFieldErrors({});
+    setAddonsError(null);
+
+    if (addonsDraft.length > 40) {
+      setAddonsError("An item can have at most 40 add-on options.");
+      return;
+    }
+    const seenAddonNames = new Set<string>();
+    const normalizedAddons: Array<{
+      id?: string;
+      name: string;
+      priceDelta: number;
+      available: boolean;
+      sortOrder: number;
+    }> = [];
+    for (let idx = 0; idx < addonsDraft.length; idx += 1) {
+      const row = addonsDraft[idx];
+      const trimmedName = row.name.trim();
+      if (!trimmedName || trimmedName.length > 80) {
+        setAddonsError("Each add-on option needs a name (1–80 characters).");
+        return;
+      }
+      const lower = trimmedName.toLowerCase();
+      if (seenAddonNames.has(lower)) {
+        setAddonsError("Add-on names must be unique for each menu item.");
+        return;
+      }
+      seenAddonNames.add(lower);
+      const parsedDelta = row.priceDelta.trim() === "" ? 0 : Number(row.priceDelta);
+      if (!Number.isFinite(parsedDelta) || parsedDelta < 0) {
+        setAddonsError("Add-on price delta must be 0 or greater.");
+        return;
+      }
+      normalizedAddons.push({
+        ...(row.id ? { id: row.id } : {}),
+        name: trimmedName,
+        priceDelta: Number(parsedDelta.toFixed(2)),
+        available: row.available,
+        sortOrder: idx,
+      });
+    }
+
     submittingRef.current = true;
     setInternalSubmitting(true);
 
@@ -338,6 +399,7 @@ export function ItemForm({
               ? 0
               : Number(result.data.discountPercent),
           ...(imageUrl ? { imageUrl } : {}),
+          addons: normalizedAddons,
         })
       );
     } catch (err) {
@@ -506,6 +568,118 @@ export function ItemForm({
   );
 
   const isModalMode = isOpen !== undefined;
+
+  const addonsSection = (
+    <div className="rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-[#FAF3E6]/60 dark:bg-[#251D17] p-3.5 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold text-[#3B2A1E] dark:text-[#F5EEE0]">
+            Add-on Options ({addonsDraft.length})
+          </p>
+          <p className="text-[11px] text-[#7A6A5A]">
+            Optional extras or customizations with price delta
+          </p>
+        </div>
+        <button
+          type="button"
+          data-testid="item-addon-add-btn"
+          disabled={isPending || addonsDraft.length >= 40}
+          onClick={() => {
+            setAddonsError(null);
+            setAddonsDraft((prev) => [
+              ...prev,
+              { name: "", priceDelta: "0", available: true },
+            ]);
+          }}
+          className="inline-flex !h-8 !min-h-[32px] items-center gap-1 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] px-2.5 text-xs font-semibold text-[#5C3D26] hover:bg-[#FAF3E6] cursor-pointer disabled:opacity-50"
+        >
+          <Plus size={13} aria-hidden="true" />
+          <span>Add Option</span>
+        </button>
+      </div>
+
+      {addonsError ? (
+        <p role="alert" className="text-xs font-semibold text-[#B91C1C]">
+          {addonsError}
+        </p>
+      ) : null}
+
+      {addonsDraft.length > 0 ? (
+        <div className="space-y-2 max-h-44 overflow-y-auto pr-0.5">
+          {addonsDraft.map((addon, idx) => (
+            <div
+              key={addon.id ?? `draft-${idx}`}
+              className="grid grid-cols-[minmax(0,1fr)_88px_auto_auto] gap-2 items-center"
+            >
+              <input
+                type="text"
+                value={addon.name}
+                disabled={isPending}
+                maxLength={80}
+                placeholder="e.g. Extra Cheese"
+                aria-label={`Add-on ${idx + 1} name`}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  setAddonsError(null);
+                  setAddonsDraft((prev) =>
+                    prev.map((row, i) => (i === idx ? { ...row, name: nextVal } : row)),
+                  );
+                }}
+                className="h-9 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] dark:bg-[#1F1813] px-2.5 text-xs font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none"
+              />
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={addon.priceDelta}
+                disabled={isPending}
+                placeholder="0"
+                aria-label={`Add-on ${idx + 1} price delta`}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  setAddonsError(null);
+                  setAddonsDraft((prev) =>
+                    prev.map((row, i) =>
+                      i === idx ? { ...row, priceDelta: nextVal } : row,
+                    ),
+                  );
+                }}
+                className="h-9 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] dark:bg-[#1F1813] px-2 text-xs font-mono text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none"
+              />
+              <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5C3D26] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={addon.available}
+                  disabled={isPending}
+                  onChange={(e) => {
+                    const nextChecked = e.target.checked;
+                    setAddonsDraft((prev) =>
+                      prev.map((row, i) =>
+                        i === idx ? { ...row, available: nextChecked } : row,
+                      ),
+                    );
+                  }}
+                />
+                <span>Avail</span>
+              </label>
+              <button
+                type="button"
+                disabled={isPending}
+                aria-label={`Remove add-on ${idx + 1}`}
+                onClick={() => {
+                  setAddonsError(null);
+                  setAddonsDraft((prev) => prev.filter((_, i) => i !== idx));
+                }}
+                className="!h-8 !min-h-[32px] !w-8 !min-w-[32px] inline-flex items-center justify-center rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#B91C1C] hover:border-[#F2C9C6] cursor-pointer"
+              >
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 
   const imageUploadSection = (
     <div className="relative shrink-0">
@@ -783,6 +957,8 @@ export function ItemForm({
         />
       </div>
 
+      {addonsSection}
+
       {availabilityControl}
 
       {!isModalMode ? (
@@ -950,6 +1126,8 @@ export function ItemForm({
       </div>
 
       {/* Availability Switch */}
+      {addonsSection}
+
       {availabilityControl}
 
       {/* Inline Actions when rendered outside PopupModal */}
