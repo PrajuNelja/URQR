@@ -293,9 +293,14 @@ export const WaiterKitchenTicketSchema = z.object({
 export const WaiterKitchenTicketListSchema = z.array(WaiterKitchenTicketSchema);
 
 export function getReadyKitchenItems(ticket: WaiterKitchenTicket) {
-  return ticket.items.filter(
-    (item) => (item.kitchenStatus ?? ticket.kitchenStatus) === "READY",
-  );
+  const seenIds = new Set<string>();
+  return ticket.items.filter((item) => {
+    if (!item.id) return false;
+    if ((item.kitchenStatus ?? ticket.kitchenStatus) !== "READY") return false;
+    if (seenIds.has(item.id)) return false;
+    seenIds.add(item.id);
+    return true;
+  });
 }
 
 export const MarkServedRequestSchema = z.object({
