@@ -62,3 +62,120 @@ export function mergeOrderLineItems(
     quantity,
   }));
 }
+
+export interface AddonCountPriceItem {
+  id: string;
+  name: string;
+  priceDelta: number;
+}
+
+/**
+ * Sanitizes per-addon counts so each count stays within `[0, itemQuantity]`.
+ */
+export function normalizeAddonCounts(
+  addonCounts: Record<string, number> | undefined,
+  itemQuantity: number,
+): Record<string, number> {
+  if (!addonCounts || itemQuantity <= 0) return {};
+  const maxQty = Math.min(999, Math.max(0, Math.floor(itemQuantity)));
+  const clean: Record<string, number> = {};
+  for (const [rawId, rawCount] of Object.entries(addonCounts)) {
+    const id = rawId.trim();
+    if (!id || !Number.isFinite(rawCount)) continue;
+    const clamped = Math.min(maxQty, Math.max(0, Math.floor(rawCount)));
+    if (clamped > 0) {
+      clean[id] = clamped;
+    }
+  }
+  return clean;
+}
+
+/**
+ * Calculates total add-on surcharge across all units for one item line
+ * (e.g., 5 Biryanis with 4 Sherva adds `4 * priceDelta`, not `5 * priceDelta`).
+ */
+export function calculateAddonTotalDelta(
+  addons: ReadonlyArray<AddonCountPriceItem>,
+  itemQuantity: number,
+  addonCounts: Record<string, number> | undefined,
+): number {
+  const normalized = normalizeAddonCounts(addonCounts, itemQuantity);
+  let total = 0;
+  for (const addon of addons) {
+    const count = normalized[addon.id] ?? 0;
+    if (count > 0) {
+      total += addon.priceDelta * count;
+    }
+  }
+  return total;
+}
+
+/**
+ * Expands a menu item + per-addon counts into exact backend `WaiterOrderLineInput[]`.
+ * When all selected add-ons match `quantity` (or `quantity === 1`), emits a single line.
+ * When a subset of units has an add-on (e.g., 5 Biryanis + 4 Sherva), emits
+ * `{ quantity: 4, addonIds: ["sherva"] }` and `{ quantity: 1 }` so billing & KOT stay exact.
+ */
+export function expandOrderItemsWithAddonCounts(
+  menuItemId: string,
+  itemQuantity: number,
+  addonCounts: Record<string, number> | undefined,
+): WaiterOrderLineInput[] {
+  const qty = Math.min(999, Math.max(0, Math.floor(itemQuantity)));
+  if (qty <= 0) return [];
+
+  const normalized = normalizeAddonCounts(addonCounts, qty);
+  const activeAddons = Object.entries(normalized).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
+  if (activeAddons.length === 0) {
+    return [{ menuItemId, quantity: qty }];
+  }
+
+  const allMatchItemQty = activeAddons.every(([, count]) => count === qty);
+  if (allMatchItemQty) {
+    return [
+      {
+        menuItemId,
+        quantity: qty,
+        addonIds: activeAddons.map(([id]) => id),
+      },
+    ];
+  }
+
+  const grouped = new Map<string, { quantity: number; addonIds: string[] }>();
+  for (let unit = 1; unit <= qty; unit += 1) {
+    const unitAddons = activeAddons
+      .filter(([, count]) => count >= unit)
+      .map(([id]) => id);
+    const key = unitAddons.join(",");
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.quantity += 1;
+    } else {
+      grouped.set(key, { quantity: 1, addonIds: unitAddons });
+    }
+  }
+
+  return Array.from(grouped.values()).map((group) =>
+    group.addonIds.length > 0
+      ? { menuItemId, quantity: group.quantity, addonIds: group.addonIds }
+      : { menuItemId, quantity: group.quantity },
+  );
+}
+
+/** Formats concise add-on labels showing partial counts (e.g., `4× Sherva`). */
+export function formatAddonCountsSummary(
+  addons: ReadonlyArray<AddonCountPriceItem>,
+  itemQuantity: number,
+  addonCounts: Record<string, number> | undefined,
+): string {
+  const normalized = normalizeAddonCounts(addonCounts, itemQuantity);
+  const parts: string[] = [];
+  for (const addon of addons) {
+    const count = normalized[addon.id] ?? 0;
+    if (count <= 0) continue;
+    parts.push(itemQuantity > 1 && count < itemQuantity ? `${count}× ${addon.name}` : addon.name);
+  }
+  return parts.join(", ");
+}
