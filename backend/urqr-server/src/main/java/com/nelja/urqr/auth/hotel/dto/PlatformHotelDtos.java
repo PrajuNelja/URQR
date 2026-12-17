@@ -6,6 +6,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
+import jakarta.validation.constraints.Size;
 
 /** Shared response and patch contracts for platform and hotel-manager settings APIs. */
 public final class PlatformHotelDtos {
@@ -27,4 +28,7 @@ public final class PlatformHotelDtos {
             @Size(max = 200) String receiptFooter,
             Boolean selfCheckoutEnabled,
             Boolean payAtCounterEnabled) { }
+
+    public record RenewalConfirmation(String hotelId, String status, int clearedSubscriptionNotices,
+            Instant confirmedAt) { }
 }

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.audit.PlatformAuditService;
 import com.nelja.urqr.auth.security.HotelRlsContext;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,8 +88,49 @@ class PlatformMessageServiceTest {
         verify(jdbc, never()).queryForList(anyString(), eq(String.class));
     }
 
+    @Test
+    void subscriptionReminderRequiresOneSelectedHotelAndGraceDeadline() {
+        when(namedJdbc.queryForList(anyString(), any(SqlParameterSource.class), eq(String.class)))
+                .thenReturn(List.of("HOTEL001"));
+        Instant renewBy = Instant.now().plusSeconds(86_400);
+        var request = new PlatformMessageDtos.SendRequest("Renewal notice", "Renew before the deadline.",
+                Category.SUBSCRIPTION, false, List.of("HOTEL001"), renewBy.plusSeconds(86_400), renewBy);
+
+        var result = service.send(request, "platform-admin");
+
+        assertEquals(Category.SUBSCRIPTION, result.category());
+        assertEquals(renewBy, result.renewBy());
+        verify(namedJdbc).update(anyString(), any(SqlParameterSource.class));
+    }
+
+    @Test
+    void subscriptionReminderCannotBroadcastToAllHotels() {
+        Instant renewBy = Instant.now().plusSeconds(86_400);
+        var request = new PlatformMessageDtos.SendRequest("Renewal notice", "Renew before the deadline.",
+                Category.SUBSCRIPTION, true, List.of(), renewBy.plusSeconds(86_400), renewBy);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.send(request, "platform-admin"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(jdbc, never()).queryForList(anyString(), eq(String.class));
+    }
+
+    @Test
+    void subscriptionReminderCannotDisappearBeforeRenewByDeadline() {
+        Instant renewBy = Instant.now().plusSeconds(86_400);
+        var request = new PlatformMessageDtos.SendRequest("Renewal notice", "Renew before the deadline.",
+                Category.SUBSCRIPTION, false, List.of("HOTEL001"), Instant.now().plusSeconds(60), renewBy);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.send(request, "platform-admin"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(namedJdbc, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+    }
+
     private static PlatformMessageDtos.SendRequest request(boolean all, List<String> hotelIds) {
         return new PlatformMessageDtos.SendRequest(" Notice ", " A platform message ", Category.GENERAL,
-                all, hotelIds, null);
+                all, hotelIds, Instant.now().plusSeconds(86_400), null);
     }
 }
