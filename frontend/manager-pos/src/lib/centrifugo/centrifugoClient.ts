@@ -116,8 +116,7 @@ function getDefaultCentrifugoUrl(): string {
     !import.meta.env?.VITEST &&
     typeof window !== "undefined" &&
     Boolean(window.location?.host) &&
-    !("__TAURI_INTERNALS__" in window) &&
-    (Boolean(import.meta.env?.DEV) || window.location.protocol === "https:");
+    !("__TAURI_INTERNALS__" in window);
 
   if (isBrowserOrigin) {
     return resolveWebSocketUrl(CENTRIFUGO_WS_PATH);

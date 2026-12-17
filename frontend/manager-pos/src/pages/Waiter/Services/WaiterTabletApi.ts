@@ -86,26 +86,6 @@ export {
   mergeOrderLineItems,
 };
 
-function deriveFallbackFloorState(order: OrderView | null): FloorState {
-  if (!order) return "FREE";
-  const balance =
-    order.balanceDue ??
-    Math.max(0, Number((order.grandTotal - (order.paidAmount ?? 0)).toFixed(2)));
-  if (order.kitchenStatus === "SERVED" && balance > 0) {
-    return "BILL_DUE";
-  }
-  if (order.kitchenStatus === "READY") {
-    return "READY";
-  }
-  if (
-    order.kitchenStatus === "QUEUED" ||
-    order.kitchenStatus === "PREPARING"
-  ) {
-    return "COOKING";
-  }
-  return balance > 0 ? "BILL_DUE" : "OCCUPIED";
-}
-
 const FallbackChairSchema = z.object({
   id: z.string().min(1),
   chairCode: z.string().trim().min(1),
@@ -116,30 +96,83 @@ const FallbackChairSchema = z.object({
 
 type FallbackChair = z.infer<typeof FallbackChairSchema>;
 
+function deriveAggregatedFloorState(
+  orders: OrderView[],
+  totalBalance: number,
+): FloorState {
+  if (orders.length === 0) return "FREE";
+  if (orders.some((o) => o.kitchenStatus === "READY")) return "READY";
+  if (
+    orders.some(
+      (o) => o.kitchenStatus === "QUEUED" || o.kitchenStatus === "PREPARING",
+    )
+  ) {
+    return "COOKING";
+  }
+  return totalBalance > 0 ? "BILL_DUE" : "OCCUPIED";
+}
+
 function buildFallbackLiveChairs(
   chairs: FallbackChair[],
   openOrders: OrderView[],
 ): LiveTableStatusDto[] {
-  const orderByChairCode = new Map<string, OrderView>();
+  const ordersByChairCode = new Map<string, OrderView[]>();
   for (const order of openOrders) {
-    if (order.status === "CANCELLED") continue;
+    if (order.status === "CANCELLED" || order.paymentStatus === "PAID") continue;
+    const balance =
+      order.balanceDue ??
+      Math.max(0, Number((order.grandTotal - (order.paidAmount ?? 0)).toFixed(2)));
+    if (balance <= 0 && order.status !== "OPEN") continue;
     const code = (order.chairCode ?? order.tableCode)?.trim();
-    if (!code || orderByChairCode.has(code)) continue;
-    orderByChairCode.set(code, order);
+    if (!code) continue;
+    const list = ordersByChairCode.get(code) ?? [];
+    list.push(order);
+    ordersByChairCode.set(code, list);
   }
 
   return chairs
     .filter((chair) => chair.active)
     .map((chair) => {
-      const activeOrder = orderByChairCode.get(chair.chairCode) ?? null;
-      const grandTotal = activeOrder?.grandTotal ?? 0;
-      const paidAmount = activeOrder?.paidAmount ?? 0;
-      const balanceDue =
-        activeOrder?.balanceDue ??
-        Math.max(0, Number((grandTotal - paidAmount).toFixed(2)));
-      const itemCount = activeOrder
-        ? activeOrder.items.reduce((sum, line) => sum + line.quantity, 0)
-        : 0;
+      const activeOrders = ordersByChairCode.get(chair.chairCode) ?? [];
+      const latestOrder = activeOrders[0] ?? null;
+      const grandTotal = Number(
+        activeOrders.reduce((sum, o) => sum + o.grandTotal, 0).toFixed(2),
+      );
+      const paidAmount = Number(
+        activeOrders.reduce((sum, o) => sum + (o.paidAmount ?? 0), 0).toFixed(2),
+      );
+      const balanceDue = Number(
+        activeOrders
+          .reduce(
+            (sum, o) =>
+              sum +
+              (o.balanceDue ??
+                Math.max(0, Number((o.grandTotal - (o.paidAmount ?? 0)).toFixed(2)))),
+            0,
+          )
+          .toFixed(2),
+      );
+      const itemCount = activeOrders.reduce(
+        (sum, o) => sum + o.items.reduce((s, line) => s + line.quantity, 0),
+        0,
+      );
+      const aggregatedKitchenStatus = activeOrders.some(
+        (o) => o.kitchenStatus === "READY",
+      )
+        ? "READY"
+        : activeOrders.some((o) => o.kitchenStatus === "PREPARING")
+          ? "PREPARING"
+          : activeOrders.some((o) => o.kitchenStatus === "QUEUED")
+            ? "QUEUED"
+            : latestOrder?.kitchenStatus ?? null;
+      const aggregatedPaymentStatus =
+        activeOrders.length === 0
+          ? null
+          : activeOrders.some(
+                (o) => o.paymentStatus === "PARTIAL" || (o.paidAmount ?? 0) > 0,
+              )
+            ? "PARTIAL"
+            : "UNPAID";
 
       return {
         tableId: chair.id,
@@ -147,30 +180,30 @@ function buildFallbackLiveChairs(
         chairCode: chair.chairCode,
         tableLabel: chair.chairCode,
         active: chair.active,
-        floorState: deriveFallbackFloorState(activeOrder),
-        orderId: activeOrder?.id ?? null,
-        orderNumber: activeOrder?.orderNumber ?? null,
-        orderStatus: activeOrder?.status ?? null,
-        orderSource: activeOrder?.orderSource ?? null,
-        kitchenStatus: activeOrder?.kitchenStatus ?? null,
-        paymentStatus: activeOrder?.paymentStatus ?? null,
+        floorState: deriveAggregatedFloorState(activeOrders, balanceDue),
+        orderId: latestOrder?.id ?? null,
+        orderNumber: latestOrder?.orderNumber ?? null,
+        orderStatus: latestOrder?.status ?? null,
+        orderSource: latestOrder?.orderSource ?? null,
+        kitchenStatus: aggregatedKitchenStatus,
+        paymentStatus: aggregatedPaymentStatus,
         itemCount,
         grandTotal,
         paidAmount,
         balanceDue,
-        customerName: activeOrder?.customerName ?? null,
-        createdAt: activeOrder?.createdAt ?? chair.createdAt ?? null,
-        updatedAt: activeOrder?.updatedAt ?? chair.updatedAt ?? null,
-        items: activeOrder
-          ? activeOrder.items.map((line) => ({
+        customerName: latestOrder?.customerName ?? null,
+        createdAt: latestOrder?.createdAt ?? chair.createdAt ?? null,
+        updatedAt: latestOrder?.updatedAt ?? chair.updatedAt ?? null,
+        items: activeOrders.flatMap((ord) =>
+          ord.items.map((line) => ({
             id: line.id,
             menuItemId: line.menuItemId ?? null,
             name: line.name,
             quantity: line.quantity,
             price: line.price,
             lineTotal: line.lineTotal,
-          }))
-          : [],
+          })),
+        ),
       };
     });
 }

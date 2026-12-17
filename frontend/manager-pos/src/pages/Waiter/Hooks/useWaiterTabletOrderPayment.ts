@@ -183,17 +183,30 @@ export function useWaiterTabletOrderPayment({
   const paymentOrders = outstandingOrders.filter((order) =>
     paymentOrderIds.includes(order.id),
   );
-  const paymentTotal = paymentOrders.reduce(
-    (total, order) => total + orderBalanceDue(order),
-    0,
+  const paymentTotal = Number(
+    paymentOrders
+      .reduce((total, order) => total + orderBalanceDue(order), 0)
+      .toFixed(2),
   );
-  const paymentSubtotal = paymentOrders.reduce(
-    (total, order) => total + order.subtotal,
-    0,
+  const paymentSubtotal = Number(
+    paymentOrders
+      .reduce((total, order) => total + order.subtotal, 0)
+      .toFixed(2),
   );
-  const paymentTaxTotal = paymentOrders.reduce(
-    (total, order) => total + order.taxTotal,
-    0,
+  const paymentDiscountTotal = Number(
+    paymentOrders
+      .reduce((total, order) => total + (order.discountTotal ?? 0), 0)
+      .toFixed(2),
+  );
+  const paymentTaxTotal = Number(
+    paymentOrders
+      .reduce((total, order) => total + order.taxTotal, 0)
+      .toFixed(2),
+  );
+  const paymentPaidTotal = Number(
+    paymentOrders
+      .reduce((total, order) => total + (order.paidAmount ?? 0), 0)
+      .toFixed(2),
   );
 
   const openCompleteTablePayment = useCallback(
@@ -252,9 +265,14 @@ export function useWaiterTabletOrderPayment({
         orderNumber: string;
         amount: number;
       }> = [];
-      for (const order of orders) {
+      for (let index = 0; index < orders.length; index += 1) {
+        const order = orders[index];
         const due = orderBalanceDue(order);
-        const signature = `pay:${order.id}:${paymentMode}:${due}:${trimmedRef ?? ""}`;
+        const orderRef =
+          trimmedRef && orders.length > 1 && index > 0
+            ? `${trimmedRef.slice(0, 120 - `-${index + 1}`.length)}-${index + 1}`
+            : trimmedRef;
+        const signature = `pay:${order.id}:${paymentMode}:${due}:${orderRef ?? ""}`;
         const cached = payIdempotencyRef.current.get(order.id);
         const idempotency =
           cached?.signature === signature
@@ -269,7 +287,7 @@ export function useWaiterTabletOrderPayment({
           paymentMode,
           idempotency.key,
           due,
-          trimmedRef,
+          orderRef,
         );
         settlements.push({
           orderId: order.id,
@@ -363,7 +381,9 @@ export function useWaiterTabletOrderPayment({
         .map((order) => `#${order.orderNumber}`)
         .join(", ");
       onOrderSuccess?.(
-        `Payment received (${formatInr(settlement.amount)}) via ${paymentMode} for order${settlement.settlements.length === 1 ? "" : "s"} ${settledOrderDescription}.`,
+        settlement.settlements.length > 1
+          ? `Single chair bill settled (${formatInr(settlement.amount)}) via ${paymentMode} (${settlement.settlements.length} orders: ${settledOrderDescription}).`
+          : `Payment received (${formatInr(settlement.amount)}) via ${paymentMode} for order ${settledOrderDescription}.`,
       );
       await invalidateFloorQueries();
     },
@@ -402,7 +422,9 @@ export function useWaiterTabletOrderPayment({
     paymentOrders,
     paymentTotal,
     paymentSubtotal,
+    paymentDiscountTotal,
     paymentTaxTotal,
+    paymentPaidTotal,
     openCompleteTablePayment,
     recordPaymentMutation,
   };
