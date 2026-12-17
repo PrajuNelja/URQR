@@ -133,23 +133,35 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                        COALESCE(active_order.updated_at, c.updated_at) AS updated_at
                   FROM dining_chair c
                   LEFT JOIN LATERAL (
-                       SELECT o.id, o.order_number, o.order_source, o.kitchen_status,
-                              o.payment_status, o.grand_total,
-                              GREATEST(o.grand_total - COALESCE((
+                       SELECT (ARRAY_AGG(o.id ORDER BY o.created_at DESC, o.id DESC))[1] AS id,
+                              (ARRAY_AGG(o.order_number ORDER BY o.created_at DESC, o.id DESC))[1] AS order_number,
+                              (ARRAY_AGG(o.order_source ORDER BY o.created_at DESC, o.id DESC))[1] AS order_source,
+                              CASE
+                                WHEN BOOL_OR(o.kitchen_status = 'READY') THEN 'READY'
+                                WHEN BOOL_OR(o.kitchen_status = 'PREPARING') THEN 'PREPARING'
+                                WHEN BOOL_OR(o.kitchen_status = 'QUEUED') THEN 'QUEUED'
+                                ELSE MAX(o.kitchen_status)
+                              END AS kitchen_status,
+                              CASE
+                                WHEN BOOL_AND(o.payment_status = 'PAID') THEN 'PAID'
+                                WHEN BOOL_OR(o.payment_status IN ('PARTIAL', 'PAID')) THEN 'PARTIAL'
+                                ELSE 'UNPAID'
+                              END AS payment_status,
+                              SUM(o.grand_total) AS grand_total,
+                              SUM(GREATEST(o.grand_total - COALESCE((
                                   SELECT SUM(p.amount) FROM payment p
                                    WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id
                                      AND p.refund_status = 'NONE'
-                              ), 0), 0) AS balance_due,
-                              (SELECT COALESCE(SUM(i.quantity), 0) FROM order_item i
-                                WHERE i.hotel_id = o.hotel_id AND i.order_id = o.id
-                                  AND i.kitchen_status <> 'CANCELLED') AS item_count,
-                              o.updated_at
+                              ), 0), 0)) AS balance_due,
+                              SUM((SELECT COALESCE(SUM(i.quantity), 0) FROM order_item i
+                                    WHERE i.hotel_id = o.hotel_id AND i.order_id = o.id
+                                      AND i.kitchen_status <> 'CANCELLED'))::INTEGER AS item_count,
+                              MAX(o.updated_at) AS updated_at
                          FROM pos_order o
                         WHERE o.hotel_id = c.hotel_id AND o.chair_id = c.id
                           AND o.status <> 'CANCELLED'
                           AND (o.status = 'OPEN' OR o.payment_status <> 'PAID')
-                        ORDER BY o.created_at DESC, o.id DESC
-                        LIMIT 1
+                       HAVING COUNT(*) > 0
                   ) active_order ON TRUE
                  WHERE c.hotel_id = ? AND c.active = TRUE
                    AND (CAST(? AS VARCHAR) IS NULL OR c.assigned_waiter_id = ?)
