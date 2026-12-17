@@ -1,5 +1,19 @@
 import type { KitchenLaneStatus } from "../Types/kitchen";
 
+export const KITCHEN_STATIONS = [
+  { value: "ALL", label: "All Stations" },
+  { value: "HOT_KITCHEN", label: "Hot Kitchen" },
+  { value: "GRILL", label: "Grill" },
+  { value: "BEVERAGES", label: "Beverages" },
+  { value: "DESSERTS", label: "Desserts" },
+] as const;
+
+export type KitchenStation = (typeof KITCHEN_STATIONS)[number]["value"];
+
+export function getKitchenStationLabel(station: KitchenStation) {
+  return KITCHEN_STATIONS.find((option) => option.value === station)?.label ?? "All Stations";
+}
+
 export const KITCHEN_LANES: ReadonlyArray<{
   status: KitchenLaneStatus;
   label: string;
@@ -15,7 +29,6 @@ export const KITCHEN_RECONCILE_INTERVAL_MS = 30_000;
 export const KITCHEN_TIMER_INTERVAL_MS = 1_000;
 export const KITCHEN_AMBER_AFTER_MINUTES = 8;
 export const KITCHEN_URGENT_AFTER_MINUTES = 15;
-export const KITCHEN_THEME_STORAGE_KEY = "urqr-kds-theme";
 export const KITCHEN_SESSION_STORAGE_KEY = "urqr-kds-user";
 
 let audioContext: AudioContext | undefined;
