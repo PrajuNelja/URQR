@@ -110,6 +110,13 @@ export function getOrderSourceMeta(source: BackendOrderSource | null): {
         "bg-[#FAF3E6] text-[#5C3D26] border-[#E4D8C3] dark:bg-[#2E241C] dark:text-[#F5EEE0] dark:border-[#43352A]",
     };
   }
+  if (source === "WAITER") {
+    return {
+      label: "Waiter",
+      badgeClass:
+        "bg-[#FAF3E6] text-[#5C3D26] border-[#E4D8C3] dark:bg-[#2E241C] dark:text-[#F5EEE0] dark:border-[#43352A]",
+    };
+  }
   return null;
 }
 

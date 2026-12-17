@@ -10,6 +10,7 @@ export interface OrderPayload {
     menuItemId: string;
     quantity: number;
     addonIds?: string[];
+    notes?: string;
   }[];
 
   payments: {

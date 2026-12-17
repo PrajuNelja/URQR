@@ -757,7 +757,7 @@ public class PosOrderService {
             String orderItemId = ids.nextOrderItemId(order.getId());
             OrderItem orderItem = new OrderItem(orderItemId, hotelId, order.getId(), item.getId(),
                     item.getName(), item.getPrice().add(addonUnitDelta), input.quantity(), line.discount(), line.cgst(),
-                    line.sgst(), line.vat(), line.total(), null, addonNames);
+                    line.sgst(), line.vat(), line.total(), cleanItemNote(input.notes()), addonNames);
             OrderItem previous = previousLinesByMenuId.get(item.getId());
             if (previous != null) {
                 orderItem.setKitchenProgress(previous.getKitchenStatus(), previous.getKitchenUpdatedAt());
@@ -1132,6 +1132,16 @@ public class PosOrderService {
         if (inputs == null || inputs.isEmpty() || inputs.size() > 100) {
             throw bad("Order must contain between 1 and 100 item lines");
         }
+        if (inputs.stream().anyMatch(input -> input == null
+                || input.notes() != null && input.notes().length() > 500)) {
+            throw bad("Item notes must not exceed 500 characters");
+        }
+    }
+
+    private static String cleanItemNote(String note) {
+        if (note == null) return null;
+        String cleaned = note.trim();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     private static void editable(Order order) {
@@ -1242,8 +1252,11 @@ public class PosOrderService {
         return rows;
     }
 
-    public record LineInput(String menuItemId, int quantity, List<String> addonIds) {
-        public LineInput(String menuItemId, int quantity) { this(menuItemId, quantity, List.of()); }
+    public record LineInput(String menuItemId, int quantity, List<String> addonIds, String notes) {
+        public LineInput(String menuItemId, int quantity) { this(menuItemId, quantity, List.of(), null); }
+        public LineInput(String menuItemId, int quantity, List<String> addonIds) {
+            this(menuItemId, quantity, addonIds, null);
+        }
     }
     private record ResolvedAddon(UUID id, String name, BigDecimal priceDelta) { }
     private record PendingOrderItemAddon(UUID id, String hotelId, String orderItemId, UUID menuItemAddonId,

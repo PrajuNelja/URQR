@@ -131,6 +131,7 @@ export interface WaiterOrderLineInput {
   menuItemId: string;
   quantity: number;
   addonIds?: string[];
+  notes?: string;
 }
 
 export interface CreateWaiterOrderPayload {
