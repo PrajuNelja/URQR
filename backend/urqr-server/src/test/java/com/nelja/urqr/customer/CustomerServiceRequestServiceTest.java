@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,10 +14,13 @@ import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
 import com.nelja.urqr.customer.CustomerServiceRequestService.CreateServiceRequest;
 import com.nelja.urqr.customer.CustomerServiceRequestService.ServiceRequestResponse;
+import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.web.server.ResponseStatusException;
 
 class CustomerServiceRequestServiceTest {
@@ -73,6 +77,22 @@ class CustomerServiceRequestServiceTest {
 
         assertThat(res.requestType()).isEqualTo("BILL_SETTLEMENT");
         assertThat(res.status()).isEqualTo("OPEN");
+    }
+
+    @Test
+    void createWaiterCallReusesExistingOpenRequestWithoutInsertingDuplicate() {
+        ServiceRequestResponse openCall = new ServiceRequestResponse(
+                "req-open-1", "T01", "Table 01", null, "WAITER_CALL", "Need water please", "OPEN",
+                Instant.parse("2026-12-12T10:00:00Z"));
+        when(jdbc.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<ServiceRequestResponse>>any(),
+                eq("h-1"), eq("t-1"), eq("WAITER_CALL")))
+                .thenReturn(List.of(openCall));
+
+        ServiceRequestResponse res = service.create("grand-horizon", "T01", "tok",
+                new CreateServiceRequest("WAITER_CALL", "Need water please"));
+
+        assertThat(res).isSameAs(openCall);
+        verify(jdbc, never()).update(anyString(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
