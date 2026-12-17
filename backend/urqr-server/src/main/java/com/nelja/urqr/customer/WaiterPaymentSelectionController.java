@@ -1,7 +1,6 @@
-package com.nelja.urqr.billing.payment;
+package com.nelja.urqr.customer;
 
 import com.nelja.urqr.auth.security.CurrentHotel;
-import com.nelja.urqr.customer.WaiterPaymentSelectionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;

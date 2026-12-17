@@ -134,6 +134,8 @@ describe("Billing Phase 3 Task 2 fixes", () => {
       setIsReceiptOpen: vi.fn(),
       selectedAddonIdsByDishId: {},
       setDishAddons: vi.fn(),
+      notesByDishId: {},
+      setDishNote: vi.fn(),
     };
 
     vi.spyOn(useBillingModule, "useBilling").mockImplementation(

@@ -561,7 +561,7 @@ export const useBilling = () => {
   const totals = useMemo(() => {
     const items: CartItem[] =
       Object.keys(cart)
-        .map((id) => {
+        .map((id): CartItem | null => {
           const dish = dishes.find(
             (product) =>
               String(product.id) === id

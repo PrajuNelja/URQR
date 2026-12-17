@@ -67,7 +67,7 @@ export interface OrderView {
   updatedAt: string;
   eventId?: string | null;
 
-  orderSource?: "POS" | "QR_CUSTOMER";
+  orderSource?: "POS" | "QR_CUSTOMER" | "WAITER";
   tableId?: string | null;
   tableCode?: string | null;
   tableLabel?: string | null;
