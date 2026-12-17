@@ -1,6 +1,6 @@
 import { StoreEmblemIcon } from "./icons/UrqrCustomerIcons";
-import { type PublicOrderTrackedItem } from "@urqr/types";
-import { formatINR, getOrderLineBasePaise } from "../lib/money";
+import { type PublicOrderItemExtended } from "../lib/customerApi";
+import { formatGstRateLabel, formatINR, getOrderLineBasePaise } from "../lib/money";
 
 export interface ThermalReceiptSheetProps {
   hotelName: string;
@@ -11,14 +11,17 @@ export interface ThermalReceiptSheetProps {
   formattedTimestamp: string;
   displayTable: string;
   orderNumber: string;
-  items: PublicOrderTrackedItem[];
+  orderNumbers?: string[];
+  items: PublicOrderItemExtended[];
   subtotalPaise: number;
+  discountPaise?: number;
   cgstPaise: number;
   sgstPaise: number;
   taxPaise: number;
   totalPaise: number;
   hasOrder: boolean;
   paymentMode: string;
+  settledBy?: string | null;
   isPaid: boolean;
   receiptNumber: string;
 }
@@ -36,28 +39,32 @@ export function ThermalReceiptSheet({
   formattedTimestamp,
   displayTable,
   orderNumber,
+  orderNumbers,
   items,
   subtotalPaise,
+  discountPaise = 0,
   cgstPaise,
   sgstPaise,
   taxPaise,
   totalPaise,
   hasOrder,
   paymentMode,
+  settledBy,
   isPaid,
   receiptNumber,
 }: ThermalReceiptSheetProps) {
+  const taxablePaise = Math.max(0, subtotalPaise - discountPaise);
   const otherTaxPaise = Math.max(0, taxPaise - cgstPaise - sgstPaise);
   return (
     <div className="relative mx-auto w-full">
       {/* Recessed Printer Slot */}
       <div
-        className="h-3.5 rounded-full border-2 border-[#5C3D26] bg-[#3B2A1E]/85 shadow-inner"
+        className="relative z-10 h-3.5 rounded-full border-2 border-[#5C3D26] bg-[#3B2A1E]/90 shadow-inner"
         aria-hidden="true"
       />
 
       {/* Emerging Paper Receipt Viewport (clips paper inside printer slot as it rolls out) */}
-      <div className="urqr-receipt-roll-viewport mx-2 -mt-1.5 overflow-hidden pb-3">
+      <div className="urqr-receipt-roll-viewport relative z-0 mx-2 -mt-1.5 overflow-hidden pb-3">
         <div className="urqr-receipt-roll flex flex-col">
           {/* Inner paper top shadow inside printer slot */}
           <div className="h-2 bg-gradient-to-b from-[#3B2A1E]/20 to-[#FFFDF8]" />
@@ -96,22 +103,55 @@ export function ThermalReceiptSheet({
           </div>
 
           {/* Bill Metadata */}
-          <div className="flex flex-col gap-0.5 border-b border-dashed border-[var(--urqr-border)] pb-2 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--urqr-text-muted)]">Bill No.</span>
-              <span className="text-[var(--urqr-text)]">{billNumber}</span>
+          <div className="flex flex-col gap-1 border-b border-dashed border-[var(--urqr-border)] pb-2 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
+                Bill No.
+              </span>
+              <span className="min-w-0 break-all text-right font-medium text-[var(--urqr-text)]">
+                {billNumber}
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--urqr-text-muted)]">Date &amp; Time</span>
-              <span className="text-[var(--urqr-text)]">{formattedTimestamp}</span>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
+                Date &amp; Time
+              </span>
+              <span className="min-w-0 whitespace-nowrap text-right text-[var(--urqr-text)]">
+                {formattedTimestamp}
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--urqr-text-muted)]">Order Type</span>
-              <span className="text-[var(--urqr-text)]">Dine In · {displayTable}</span>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
+                Order Type
+              </span>
+              <span className="min-w-0 text-right text-[var(--urqr-text)]">
+                Dine In · {displayTable}
+              </span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--urqr-text-muted)]">Order No.</span>
-              <span className="text-[var(--urqr-text)]">#{orderNumber}</span>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
+                Order No.
+              </span>
+              {orderNumbers && orderNumbers.length > 1 ? (
+                <span
+                  data-testid="receipt-order-numbers"
+                  className="flex min-w-0 flex-wrap justify-end gap-x-1.5 gap-y-0.5 text-right text-[var(--urqr-text)]"
+                >
+                  {orderNumbers.map((num, index) => (
+                    <span key={num} className="whitespace-nowrap">
+                      #{num}
+                      {index < orderNumbers.length - 1 ? "," : ""}
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span
+                  data-testid="receipt-order-numbers"
+                  className="min-w-0 whitespace-nowrap text-right text-[var(--urqr-text)]"
+                >
+                  #{orderNumber}
+                </span>
+              )}
             </div>
           </div>
 
@@ -123,27 +163,34 @@ export function ThermalReceiptSheet({
               <span className="col-span-3 text-right">TOTAL</span>
             </div>
 
-            {items.map((item, idx) => (
-              <div
-                key={item.id ?? `${item.menuItemId}-${idx}`}
-                className="grid grid-cols-12 items-start"
-              >
-                <div className="col-span-7 pr-1">
-                  <div className="text-[var(--urqr-text)]">
-                    {idx + 1}. {item.name}
+            {items.map((item, idx) => {
+              const lineGrossPaise = getOrderLineBasePaise(item);
+              const effectiveUnitPaise =
+                item.quantity > 0
+                  ? Math.round(lineGrossPaise / item.quantity)
+                  : item.unitPricePaise;
+              return (
+                <div
+                  key={item.id ?? `${item.menuItemId}-${idx}`}
+                  className="grid grid-cols-12 items-start"
+                >
+                  <div className="col-span-7 pr-1">
+                    <div className="text-[var(--urqr-text)]">
+                      {idx + 1}. {item.name}
+                    </div>
+                    <div className="text-[var(--urqr-text-muted)]">
+                      ({item.quantity} × {formatINR(effectiveUnitPaise)})
+                    </div>
                   </div>
-                  <div className="text-[var(--urqr-text-muted)]">
-                    ({item.quantity} × {formatINR(item.unitPricePaise)})
-                  </div>
+                  <span className="col-span-2 text-center text-[var(--urqr-text)]">
+                    {item.quantity}
+                  </span>
+                  <span className="col-span-3 text-right text-[var(--urqr-text)]">
+                    {formatINR(lineGrossPaise)}
+                  </span>
                 </div>
-                <span className="col-span-2 text-center text-[var(--urqr-text)]">
-                  {item.quantity}
-                </span>
-                <span className="col-span-3 text-right text-[var(--urqr-text)]">
-                  {formatINR(getOrderLineBasePaise(item))}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Totals & GST Breakdown */}
@@ -154,12 +201,24 @@ export function ThermalReceiptSheet({
                 {hasOrder ? formatINR(subtotalPaise) : "₹0.00"}
               </span>
             </div>
+            {discountPaise > 0 ? (
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--urqr-text-muted)]">DISCOUNT</span>
+                <span className="text-[var(--urqr-primary-active)]">
+                  −{formatINR(discountPaise)}
+                </span>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between">
-              <span className="text-[var(--urqr-text-muted)]">CGST (2.5%)</span>
+              <span className="text-[var(--urqr-text-muted)]">
+                {formatGstRateLabel("CGST", cgstPaise, taxablePaise)}
+              </span>
               <span className="text-[var(--urqr-text)]">{formatINR(cgstPaise)}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[var(--urqr-text-muted)]">SGST (2.5%)</span>
+              <span className="text-[var(--urqr-text-muted)]">
+                {formatGstRateLabel("SGST", sgstPaise, taxablePaise)}
+              </span>
               <span className="text-[var(--urqr-text)]">{formatINR(sgstPaise)}</span>
             </div>
             {otherTaxPaise > 0 ? (
@@ -179,10 +238,12 @@ export function ThermalReceiptSheet({
           </div>
 
           {/* Payment Mode, Status & Receipt Ref */}
-          <div className="flex flex-col gap-0.5 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
-            <div className="flex items-center justify-between">
-              <span className="text-[var(--urqr-text-muted)]">Payment Status</span>
-              <span className="font-semibold text-[var(--urqr-text)]">
+          <div className="flex flex-col gap-1 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
+                Payment Status
+              </span>
+              <span className="whitespace-nowrap text-right font-semibold text-[var(--urqr-text)]">
                 {isPaid
                   ? "Paid"
                   : paymentMode.toUpperCase() === "CASH"
@@ -190,20 +251,37 @@ export function ThermalReceiptSheet({
                     : "Pending Confirmation"}
               </span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[var(--urqr-text-muted)]">Payment Mode</span>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
+                Payment Mode
+              </span>
               <span
                 data-testid="receipt-payment-mode"
-                className="text-[var(--urqr-text)]"
+                className="whitespace-nowrap text-right text-[var(--urqr-text)]"
               >
                 {paymentMode}
               </span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[var(--urqr-text-muted)]">Receipt Ref</span>
+            {settledBy ? (
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
+                  Settled By
+                </span>
+                <span
+                  data-testid="receipt-settled-by"
+                  className="min-w-0 truncate text-right font-medium text-[var(--urqr-text)]"
+                >
+                  {settledBy}
+                </span>
+              </div>
+            ) : null}
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
+                Receipt Ref
+              </span>
               <span
                 data-testid="receipt-number"
-                className="text-[var(--urqr-text)]"
+                className="min-w-0 break-all text-right text-[var(--urqr-text)]"
               >
                 {receiptNumber}
               </span>

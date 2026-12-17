@@ -1,5 +1,5 @@
 import { ReceiptText } from "lucide-react";
-import { formatINR } from "../../lib/money";
+import { formatGstRateLabel, formatINR } from "../../lib/money";
 
 export interface StitchCartSummaryCardProps {
   subtotalPaise: number;
@@ -51,7 +51,7 @@ export function StitchCartSummaryCard({
           </span>
         </div>
         <div className="flex items-center justify-between text-[var(--urqr-text-muted)]">
-          <span>CGST (2.5%)</span>
+          <span>{formatGstRateLabel("CGST", cgstPaise, subtotalPaise)}</span>
           <span
             data-testid="cart-cgst"
             className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]"
@@ -60,7 +60,7 @@ export function StitchCartSummaryCard({
           </span>
         </div>
         <div className="flex items-center justify-between text-[var(--urqr-text-muted)]">
-          <span>SGST (2.5%)</span>
+          <span>{formatGstRateLabel("SGST", sgstPaise, subtotalPaise)}</span>
           <span
             data-testid="cart-sgst"
             className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]"
