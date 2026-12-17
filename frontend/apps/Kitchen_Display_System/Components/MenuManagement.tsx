@@ -49,7 +49,7 @@ export function MenuManagement(props: Props) {
           {props.items.map((item) => {
             const busy = props.updatingIds.has(item.id);
             return (
-              <article className={"menu-card card-hover " + (item.available ? "" : "menu-card-disabled")} key={item.id}>
+              <article className={"menu-card " + (item.available ? "" : "menu-card-disabled")} key={item.id}>
                 <div className="menu-card-top">
                   <span className="menu-item-icon"><Utensils size={17} /></span>
                   <span className={"availability-badge " + (item.available ? "is-available" : "is-unavailable")}>

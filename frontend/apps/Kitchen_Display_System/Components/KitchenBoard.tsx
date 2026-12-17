@@ -1,5 +1,5 @@
-import { AlertCircle, ChefHat, LoaderCircle } from "lucide-react";
-import { KITCHEN_LANES } from "../Config/kitchenConfig";
+import { AlertCircle, ChefHat, LoaderCircle, MapPin } from "lucide-react";
+import { KITCHEN_LANES, KITCHEN_STATIONS, type KitchenStation } from "../Config/kitchenConfig";
 import type { KitchenTicket, KitchenLaneStatus, KitchenStatus } from "../Types/kitchen";
 import { KitchenTicketCard } from "./KitchenTicketCard";
 
@@ -10,6 +10,8 @@ interface Props {
   isConnected: boolean;
   now: number;
   role: string;
+  station: KitchenStation;
+  onStationChange: (station: KitchenStation) => void;
   updatingKeys: Set<string>;
   onRefresh: () => void;
   onAdvanceItem: (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => void;
@@ -19,6 +21,19 @@ interface Props {
 export function KitchenBoard(props: Props) {
   return (
     <main className="board-main">
+      <div className="board-toolbar">
+        <label className="station-filter">
+          <MapPin size={16} aria-hidden="true" />
+          <span>Kitchen station</span>
+          <select
+            value={props.station}
+            onChange={(event) => props.onStationChange(event.target.value as KitchenStation)}
+            aria-label="Filter kitchen orders by station"
+          >
+            {KITCHEN_STATIONS.map((station) => <option key={station.value} value={station.value}>{station.label}</option>)}
+          </select>
+        </label>
+      </div>
       {!props.isConnected && (
         <div className="sync-banner">
           <span className="connection-dot" />
