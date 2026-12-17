@@ -89,7 +89,7 @@ export function KitchenTicketCard(props: Props) {
                   {(item.addons?.length ?? 0) > 0 && (
                     <div className="item-addons">+ {item.addons?.join(", ")}</div>
                   )}
-                  {item.notes?.trim() && <div className="item-note"><MessageSquareText size={12} />{item.notes}</div>}
+                  {item.notes?.trim() && <div className="item-note"><MessageSquareText size={12} /><span>Note: {item.notes}</span></div>}
                 </div>
                 {showAction ? (
                   <button

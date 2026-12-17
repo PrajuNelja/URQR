@@ -41,6 +41,9 @@ export function formatCustomerSeatLabel(params: {
   return cleanCode ? `Table ${cleanCode}` : "Table";
 }
 
+export type CustomerPaymentCategory = "SELF_PAY" | "WAITER_PAY";
+export type WaiterRequestedMode = "WAITER" | "CASH" | "UPI" | "CARD";
+
 interface SessionState {
   hotelCode: string | null;
   tableCode: string | null;
@@ -49,6 +52,7 @@ interface SessionState {
   hotelName: string | null;
   tableLabel: string | null;
   customerName: string | null;
+  selectedPaymentCategory: CustomerPaymentCategory;
   selectedPaymentMethod: "CASH" | "UPI" | "CARD";
   rating: number | null;
   feedbackTags: string[];
@@ -56,8 +60,14 @@ interface SessionState {
   orderHistory: ActiveCustomerOrder[];
   settledOrderIds: string[];
   cashSubmittedOrderIds: string[];
+  waiterRequestedModes: Record<string, WaiterRequestedMode>;
+  pendingBillBatches: Record<string, string[]>;
+  settledBillBatches: Record<string, string[]>;
   setCustomerName: (name: string) => void;
-  setPaymentSelection: (method: "CASH" | "UPI" | "CARD") => void;
+  setPaymentSelection: (
+    method: "CASH" | "UPI" | "CARD",
+    category?: CustomerPaymentCategory,
+  ) => void;
   setExperienceFeedback: (rating: number | null, tags: string[]) => void;
   setTableSession: (params: {
     hotelCode: string;
@@ -73,7 +83,15 @@ interface SessionState {
   setTableMetadata: (hotelName: string, tableLabel: string) => void;
   setActiveOrder: (order: ActiveCustomerOrder) => void;
   markOrderSettled: (orderId: string) => void;
+  savePendingBillBatch: (orderIds: string[]) => void;
+  recordSettledBillBatch: (orderIds: string[]) => void;
+  getPendingBillOrderIds: (orderId: string) => string[];
+  getSettledBillOrderIds: (orderId: string) => string[];
   markCashSubmitted: (orderIds: string[]) => void;
+  markWaiterPaymentRequested: (
+    orderIds: string[],
+    mode?: WaiterRequestedMode,
+  ) => void;
   getTrackingTokenForOrder: (orderId: string) => string | null;
   clearActiveOrder: () => void;
   clearSession: () => void;
@@ -134,6 +152,7 @@ export const useSessionStore = create<SessionState>()(
       hotelName: null,
       tableLabel: null,
       customerName: null,
+      selectedPaymentCategory: "WAITER_PAY",
       selectedPaymentMethod: "CASH",
       rating: null,
       feedbackTags: [],
@@ -141,14 +160,26 @@ export const useSessionStore = create<SessionState>()(
       orderHistory: [],
       settledOrderIds: [],
       cashSubmittedOrderIds: [],
+      waiterRequestedModes: {},
+      pendingBillBatches: {},
+      settledBillBatches: {},
 
       setCustomerName: (name) => {
         const trimmed = name.trim();
         set({ customerName: trimmed || null });
       },
 
-      setPaymentSelection: (method) => {
-        set({ selectedPaymentMethod: method });
+      setPaymentSelection: (method, category) => {
+        set((state) => {
+          const nextCategory: CustomerPaymentCategory =
+            method === "CASH"
+              ? "WAITER_PAY"
+              : category ?? state.selectedPaymentCategory;
+          return {
+            selectedPaymentMethod: method,
+            selectedPaymentCategory: nextCategory,
+          };
+        });
       },
 
       setExperienceFeedback: (rating, tags) => {
@@ -234,30 +265,136 @@ export const useSessionStore = create<SessionState>()(
           };
         }),
 
-      markOrderSettled: (orderId) =>
+      markOrderSettled: (orderId) => {
+        const cleanId = orderId.trim();
+        if (!cleanId) return;
+        get().recordSettledBillBatch([cleanId]);
+      },
+
+      savePendingBillBatch: (orderIds) =>
         set((state) => {
-          const cleanId = orderId.trim();
-          if (!cleanId) return state;
-          const nextSettled = state.settledOrderIds.includes(cleanId)
-            ? state.settledOrderIds
-            : [cleanId, ...state.settledOrderIds].slice(0, MAX_ORDER_HISTORY);
+          const batchIds = Array.from(
+            new Set(orderIds.map((id) => id.trim()).filter(Boolean)),
+          );
+          if (batchIds.length === 0) return state;
+          const unchanged = batchIds.every((id) => {
+            const existing = state.pendingBillBatches[id];
+            return (
+              existing &&
+              existing.length === batchIds.length &&
+              existing.every((val, idx) => val === batchIds[idx])
+            );
+          });
+          if (unchanged) return state;
+          const nextPendingBatches = { ...state.pendingBillBatches };
+          for (const id of batchIds) {
+            nextPendingBatches[id] = batchIds;
+          }
+          return { pendingBillBatches: nextPendingBatches };
+        }),
+
+      recordSettledBillBatch: (orderIds) =>
+        set((state) => {
+          const cleanInput = orderIds.map((id) => id.trim()).filter(Boolean);
+          if (cleanInput.length === 0) return state;
+          const expanded = new Set<string>(cleanInput);
+          for (const id of cleanInput) {
+            for (const pId of state.pendingBillBatches[id] ?? []) {
+              expanded.add(pId);
+            }
+            for (const sId of state.settledBillBatches[id] ?? []) {
+              expanded.add(sId);
+            }
+          }
+          const batchIds = Array.from(expanded);
+          const allSettledAlready = batchIds.every((id) =>
+            state.settledOrderIds.includes(id),
+          );
+          const noCashLeft = !batchIds.some((id) =>
+            state.cashSubmittedOrderIds.includes(id),
+          );
+          const noPendingLeft = !batchIds.some(
+            (id) => state.pendingBillBatches[id] !== undefined,
+          );
+          const batchesMatch = batchIds.every((id) => {
+            const existing = state.settledBillBatches[id];
+            return (
+              existing &&
+              existing.length === batchIds.length &&
+              existing.every((val, idx) => val === batchIds[idx])
+            );
+          });
+          const activeOrderCleared =
+            !state.activeOrder || !batchIds.includes(state.activeOrder.orderId);
+
+          if (
+            allSettledAlready &&
+            noCashLeft &&
+            noPendingLeft &&
+            batchesMatch &&
+            activeOrderCleared
+          ) {
+            return state;
+          }
+
+          const nextSettled = Array.from(
+            new Set([...batchIds, ...state.settledOrderIds]),
+          ).slice(0, MAX_ORDER_HISTORY);
+          const nextPendingBatches = { ...state.pendingBillBatches };
+          const nextSettledBatches = { ...state.settledBillBatches };
+          const nextWaiterModes = { ...state.waiterRequestedModes };
+          for (const id of batchIds) {
+            delete nextPendingBatches[id];
+            delete nextWaiterModes[id];
+            nextSettledBatches[id] = batchIds;
+          }
           return {
             settledOrderIds: nextSettled,
-            activeOrder:
-              state.activeOrder?.orderId === cleanId ? null : state.activeOrder,
+            cashSubmittedOrderIds: state.cashSubmittedOrderIds.filter(
+              (id) => !batchIds.includes(id),
+            ),
+            waiterRequestedModes: nextWaiterModes,
+            pendingBillBatches: nextPendingBatches,
+            settledBillBatches: nextSettledBatches,
+            activeOrder: activeOrderCleared ? state.activeOrder : null,
           };
         }),
 
+      getPendingBillOrderIds: (orderId) => {
+        const cleanId = orderId.trim();
+        if (!cleanId) return [];
+        return get().pendingBillBatches[cleanId] ?? [cleanId];
+      },
+
+      getSettledBillOrderIds: (orderId) => {
+        const cleanId = orderId.trim();
+        if (!cleanId) return [];
+        return get().settledBillBatches[cleanId] ?? [cleanId];
+      },
+
       markCashSubmitted: (orderIds) =>
+        get().markWaiterPaymentRequested(orderIds, "WAITER"),
+
+      markWaiterPaymentRequested: (orderIds, mode = "WAITER") =>
         set((state) => {
+          const batchIds = Array.from(
+            new Set(orderIds.map((id) => id.trim()).filter(Boolean)),
+          );
           const merged = Array.from(
-            new Set([
-              ...orderIds.map((id) => id.trim()).filter(Boolean),
-              ...state.cashSubmittedOrderIds,
-            ]),
+            new Set([...batchIds, ...state.cashSubmittedOrderIds]),
           ).slice(0, MAX_ORDER_HISTORY);
+          const nextPendingBatches = { ...state.pendingBillBatches };
+          const nextWaiterModes = { ...state.waiterRequestedModes };
+          if (batchIds.length > 0) {
+            for (const id of batchIds) {
+              nextPendingBatches[id] = batchIds;
+              nextWaiterModes[id] = mode;
+            }
+          }
           return {
             cashSubmittedOrderIds: merged,
+            waiterRequestedModes: nextWaiterModes,
+            pendingBillBatches: nextPendingBatches,
             activeOrder:
               state.activeOrder && merged.includes(state.activeOrder.orderId)
                 ? null
@@ -287,10 +424,15 @@ export const useSessionStore = create<SessionState>()(
           qrToken: null,
           hotelName: null,
           tableLabel: null,
+          selectedPaymentCategory: "WAITER_PAY",
+          selectedPaymentMethod: "CASH",
           activeOrder: null,
           orderHistory: [],
           settledOrderIds: [],
           cashSubmittedOrderIds: [],
+          waiterRequestedModes: {},
+          pendingBillBatches: {},
+          settledBillBatches: {},
         }),
     }),
     {
@@ -306,6 +448,8 @@ export const useSessionStore = create<SessionState>()(
         orderHistory: state.orderHistory,
         settledOrderIds: state.settledOrderIds,
         cashSubmittedOrderIds: state.cashSubmittedOrderIds,
+        pendingBillBatches: state.pendingBillBatches,
+        settledBillBatches: state.settledBillBatches,
       }),
     },
   ),

@@ -77,6 +77,7 @@ export default function Kitchen() {
           ) : (
             <MenuManagement
               items={menu.items}
+              totalItemCount={menu.availableCount + menu.unavailableCount}
               search={menu.search}
               onSearchChange={menu.setSearch}
               isLoading={menu.isLoading}

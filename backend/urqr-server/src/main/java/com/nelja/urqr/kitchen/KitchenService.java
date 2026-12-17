@@ -400,6 +400,7 @@ public class KitchenService {
                 """, targetStatus.name(), Timestamp.from(changedAt), ticket.id(), hotelId, current.name());
         refreshAddonKitchenSummary(hotelId, ticket.id(), changedAt);
         refreshOrderKitchenSummary(hotelId, ticket.orderId(), changedAt);
+        KitchenStatus orderSummary = readOrderKitchenSummary(hotelId, ticket.orderId());
         audit.record(hotelId, userId, "KITCHEN_STATUS_CHANGED", "KitchenTicket", ticket.id(),
                 current.name(), targetStatus.name());
         enqueueKitchenEvent(hotelId, ticket.id(), "KITCHEN_STATUS_CHANGED", Map.of(
@@ -409,7 +410,16 @@ public class KitchenService {
                 "orderNumber", ticket.orderNumber(),
                 "previousKitchenStatus", current.name(),
                 "kitchenStatus", targetStatus.name(),
+                "orderKitchenStatus", orderSummary.name(),
                 "kitchenUpdatedAt", changedAt.toString()));
+        if ("QR_CUSTOMER".equals(ticket.orderSource())) {
+            enqueueKitchenEvent(hotelId, ticket.orderId(), "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
+                    "orderId", ticket.orderId(),
+                    "orderNumber", ticket.orderNumber(),
+                    "status", orderSummary.name(),
+                    "kitchenStatus", orderSummary.name(),
+                    "updatedAt", changedAt.toString()));
+        }
 
         return addonTickets(hotelId, ticket.id(), null, false).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen ticket not found"));

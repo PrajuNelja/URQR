@@ -31,6 +31,7 @@ export interface HeldCart {
   items: CartLineItem[];
   tableNumber?: string;
   orderNotes?: string;
+  itemNotes?: Record<string, string>;
 }
 
 // 3. Cart state and functions
@@ -41,7 +42,7 @@ interface CartState {
   setQuantity: (productId: string, quantity: number) => void;
   removeItem: (productId: string) => void;
   clearCart: () => void;
-  holdCurrentCart: () => void;
+  holdCurrentCart: (itemNotes?: Record<string, string>) => void;
   recallCart: (id: string) => void;
   deleteHeldCart: (id: string) => void;
 }
@@ -57,7 +58,7 @@ export const useCartStore = create<CartState>()((set, get) => ({
   heldCarts: [],
 
   // PARK / HOLD CURRENT CART
-  holdCurrentCart: () =>
+  holdCurrentCart: (itemNotes) =>
     set((state) => {
       if (state.items.length === 0 || state.heldCarts.length >= MAX_HELD_CARTS) {
         return state;
@@ -70,6 +71,7 @@ export const useCartStore = create<CartState>()((set, get) => ({
         id: `HELD-${uniqueSuffix}`,
         heldAt: new Date().toLocaleTimeString(),
         items: [...state.items],
+        ...(itemNotes && Object.keys(itemNotes).length > 0 ? { itemNotes: { ...itemNotes } } : {}),
       };
       return {
         heldCarts: [...state.heldCarts, newHeld],

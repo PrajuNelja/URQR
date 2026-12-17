@@ -112,7 +112,7 @@ export const LiveTableStatusRawSchema = z.object({
   activeOrderId: z.string().min(1).nullable().optional(),
   orderNumber: z.string().nullable().optional(),
   orderStatus: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).nullable().optional(),
-  orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
+  orderSource: z.enum(["POS", "QR_CUSTOMER", "WAITER"]).nullable().optional(),
   kitchenStatus: KitchenStatusSchema.nullable().optional(),
   paymentStatus: z.enum(["UNPAID", "PARTIAL", "PAID"]).nullable().optional(),
   itemCount: OptionalIntCountSchema,
@@ -261,6 +261,7 @@ export const WaiterOrderLineInputSchema = z.object({
     ),
   quantity: z.number().int().min(1).max(999),
   addonIds: z.array(z.string().trim().min(1)).max(40).optional(),
+  notes: z.string().trim().max(500).optional(),
 });
 
 export type WaiterOrderLineInput = z.infer<typeof WaiterOrderLineInputSchema>;
@@ -307,7 +308,7 @@ export const WaiterKitchenTicketSchema = z.object({
   kitchenStatus: KitchenStatusSchema,
   createdAt: z.string().min(1),
   kitchenUpdatedAt: z.string().nullable().optional(),
-  orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
+  orderSource: z.enum(["POS", "QR_CUSTOMER", "WAITER"]).nullable().optional(),
   tableCode: z.string().nullable().optional(),
   tableLabel: z.string().nullable().optional(),
   tableNumber: z.string().nullable().optional(),

@@ -1,8 +1,9 @@
-import { Banknote, BellRing, Check, Eye } from "lucide-react";
+import { Banknote, BellRing, Check, CreditCard, Eye, Smartphone, Wallet } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import { formatWaiterFloorChairLabel } from "../Config/WaiterMobileConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
+import { getCustomerBillCallMeta } from "../Services/WaiterTabletApiHelpers";
 import type {
   CustomerCallItem,
   LiveTableStatusDto,
@@ -87,15 +88,23 @@ export function WaiterMobileCallsView({
               call.chairCode ?? call.tableCode,
             );
             const isBillSettlement = call.requestType === "BILL_SETTLEMENT";
+            const callMeta = getCustomerBillCallMeta(call);
+            const CallIcon = !isBillSettlement
+              ? BellRing
+              : callMeta.requestedMode === "UPI"
+                ? Smartphone
+                : callMeta.requestedMode === "CARD"
+                  ? CreditCard
+                  : callMeta.requestedMode === "CASH"
+                    ? Banknote
+                    : Wallet;
 
             return (
               <article
                 key={call.id}
                 data-testid={`waiter-mobile-call-card-${call.tableCode}`}
                 className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-[14px] p-[16px] border-2 flex flex-col justify-between gap-3.5 shadow-xs ${
-                  isBillSettlement
-                    ? "border-[#D97706]/80 bg-[#FEF6E7]/35"
-                    : "border-[#C53939]/65"
+                  callMeta.softBorderBgClass
                 }`}
               >
                 <div className="space-y-2.5 min-w-0">
@@ -103,7 +112,7 @@ export function WaiterMobileCallsView({
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <span
                         className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[#FFFDF9] text-xs font-extrabold tracking-wide shrink-0 ${
-                          isBillSettlement ? "bg-[#D97706]" : "bg-[#C53939]"
+                          callMeta.accentBgClass
                         }`}
                       >
                         {displayChairCode}
@@ -116,50 +125,36 @@ export function WaiterMobileCallsView({
                     </div>
                     <span
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wide border shrink-0 whitespace-nowrap ${
-                        isBillSettlement
-                          ? "bg-[#FEF6E7] text-[#B45309] border-[#F3D9A4]"
-                          : "bg-[#FDF1F0] text-[#C53939] border-[#F2C9C6]"
+                        callMeta.pillClass
                       }`}
                     >
                       {isBillSettlement && (
-                        <Banknote size={11} className="shrink-0" aria-hidden="true" />
+                        <CallIcon size={11} className="shrink-0" aria-hidden="true" />
                       )}
-                      <span>{isBillSettlement ? "SETTLE BILL" : "CALLING"}</span>
+                      <span>{callMeta.badgeLabel}</span>
                     </span>
                   </div>
 
                   <div
                     className={`flex items-start gap-2.5 rounded-xl border p-3 ${
-                      isBillSettlement
-                        ? "border-[#F3D9A4] bg-[#FEF6E7]/75 dark:bg-[#3A2B18]/45 dark:border-[#8A5634]/60"
-                        : "border-[#F2C9C6] bg-[#FDF1F0]/75 dark:bg-[#3A1E1E]/40 dark:border-[#8E3535]/50"
+                      callMeta.innerBoxClass
                     }`}
                   >
                     <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                        isBillSettlement
-                          ? "bg-[#D97706] text-[#FFFDF9]"
-                          : "bg-[#C53939] text-[#FFFDF9]"
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-[#FFFDF9] ${
+                        callMeta.accentBgClass
                       }`}
                     >
-                      {isBillSettlement ? (
-                        <Banknote size={14} aria-hidden="true" />
-                      ) : (
-                        <BellRing size={14} aria-hidden="true" />
-                      )}
+                      <CallIcon size={14} aria-hidden="true" />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <p
                           className={`text-[10px] font-extrabold uppercase tracking-wider truncate ${
-                            isBillSettlement
-                              ? "text-[#92400E] dark:text-[#F3D9A4]"
-                              : "text-[#9B1C1C]"
+                            callMeta.titleTextClass
                           }`}
                         >
-                          {isBillSettlement
-                            ? "Cash Settlement Requested"
-                            : "Customer Assistance"}
+                          {callMeta.headline}
                         </p>
                         <span className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] shrink-0 whitespace-nowrap">
                           {call.timestamp}
@@ -172,7 +167,7 @@ export function WaiterMobileCallsView({
                         <div
                           className={`pt-1.5 mt-1 flex items-center justify-between gap-2 border-t text-xs ${
                             isBillSettlement
-                              ? "border-[#F3D9A4]/80 dark:border-[#8A5634]/40"
+                              ? "border-[#E6DEC8]/80 dark:border-[#43352A]"
                               : "border-[#F2C9C6]/80 dark:border-[#8E3535]/40"
                           }`}
                         >
@@ -200,10 +195,10 @@ export function WaiterMobileCallsView({
                           onSelectChair(call.tableCode);
                         }
                       }}
-                      className="flex-1 min-w-[125px] py-2.5 px-3 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9] font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      className={`flex-1 min-w-[125px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${callMeta.buttonClass}`}
                     >
-                      <Banknote size={14} aria-hidden="true" />
-                      <span>Settle Bill</span>
+                      <CallIcon size={14} aria-hidden="true" />
+                      <span>{callMeta.ctaLabel}</span>
                     </button>
                   ) : (
                     <button

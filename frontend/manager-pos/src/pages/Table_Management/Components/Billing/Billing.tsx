@@ -69,6 +69,7 @@ export default function Billing() {
     clearCart,
     selectedAddonIdsByDishId,
     setDishAddons,
+    setDishNote,
 
     heldCarts,
     holdCurrentCart,
@@ -788,6 +789,8 @@ export default function Billing() {
             orderId={orderId}
 
             items={totals.items}
+
+            onItemNoteChange={setDishNote}
 
             activeDishId={resolvedActiveItem?.dish.id ?? null}
 
