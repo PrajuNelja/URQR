@@ -3,6 +3,12 @@ import { Centrifuge } from "centrifuge";
 import { apiClient } from "../apiClient";
 import { useAuthStore } from "../authStore";
 
+export interface ChairSubscriptionToken {
+  chairCode: string;
+  subscriptionToken: string;
+  channel: string;
+}
+
 /** Matches backend `RealtimeTokenController.RealtimeTokenResponse`. */
 export interface RealtimeTokenResponse {
   connectionToken: string;
@@ -12,6 +18,7 @@ export interface RealtimeTokenResponse {
   catalogChannel: string | null;
   kitchenSubscriptionToken?: string | null;
   kitchenChannel?: string | null;
+  chairSubscriptions?: ChairSubscriptionToken[];
   expiresAt: string;
 }
 
@@ -117,6 +124,21 @@ export async function fetchOrdersSubscriptionToken(forceRefresh = false): Promis
 export async function fetchCatalogSubscriptionToken(forceRefresh = false): Promise<string> {
   const pair = await fetchRealtimeToken(forceRefresh);
   return pair.catalogSubscriptionToken ?? "";
+}
+
+export async function fetchChairSubscriptions(
+  forceRefresh = false,
+): Promise<ChairSubscriptionToken[]> {
+  const pair = await fetchRealtimeToken(forceRefresh);
+  return pair.chairSubscriptions ?? [];
+}
+
+export async function fetchChairSubscriptionToken(
+  channel: string,
+  forceRefresh = false,
+): Promise<string> {
+  const subs = await fetchChairSubscriptions(forceRefresh);
+  return subs.find((entry) => entry.channel === channel)?.subscriptionToken ?? "";
 }
 
 export async function fetchKitchenSubscriptionToken(forceRefresh = false): Promise<string> {

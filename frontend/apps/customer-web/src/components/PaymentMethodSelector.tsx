@@ -9,11 +9,12 @@ export type CustomerPaymentMethod = "CASH" | "UPI" | "CARD";
 const PAYMENT_OPTIONS: Array<{
   id: CustomerPaymentMethod;
   label: string;
+  description: string;
   Icon: typeof CashTenderIcon;
 }> = [
-  { id: "CASH", label: "Cash", Icon: CashTenderIcon },
-  { id: "UPI", label: "UPI", Icon: UpiQrIcon },
-  { id: "CARD", label: "Card", Icon: CardPaymentIcon },
+  { id: "CASH", label: "Cash", description: "Pay cash directly to your waiter", Icon: CashTenderIcon },
+  { id: "UPI", label: "UPI", description: "GPay, PhonePe, Paytm & any UPI app", Icon: UpiQrIcon },
+  { id: "CARD", label: "Card", description: "Credit or Debit card", Icon: CardPaymentIcon },
 ];
 
 export interface PaymentMethodSelectorProps {
@@ -61,9 +62,14 @@ export function PaymentMethodSelector({
               >
                 <Icon size={20} strokeWidth={1.65} />
               </span>
-              <span className="font-[var(--urqr-font-display)] text-[14px] font-semibold leading-[20px] text-[var(--urqr-text)]">
-                {option.label}
-              </span>
+              <div className="flex min-w-0 flex-col">
+                <span className="font-[var(--urqr-font-display)] text-[14px] font-semibold leading-[20px] text-[var(--urqr-text)]">
+                  {option.label}
+                </span>
+                <span className="text-[11px] leading-[15px] text-[var(--urqr-text-muted)]">
+                  {option.description}
+                </span>
+              </div>
             </div>
 
             <span

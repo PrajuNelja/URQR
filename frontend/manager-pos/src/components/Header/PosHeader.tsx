@@ -50,6 +50,7 @@ const POS_PAGE_TITLES: Record<string, string> = {
   "/pos/billing": "Billing",
   "/pos/dashboard": "Dashboard",
   "/pos/menu": "Menu Management",
+  "/pos/staff": "Staff Management",
 };
 
 function getPosPageTitle(pathname?: string): string {

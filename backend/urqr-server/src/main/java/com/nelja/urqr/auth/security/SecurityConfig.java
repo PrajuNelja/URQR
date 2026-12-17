@@ -100,7 +100,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
                         .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
-                                "/api/v1/public/c/*/menu", "/api/v1/public/orders/*")
+                                "/api/v1/public/c/*/menu", "/api/v1/public/orders/*",
+                                "/api/v1/public/orders/*/group-payment-intents/*")
                         .permitAll()
                         .requestMatchers("/actuator/prometheus")
                         .permitAll()
@@ -109,6 +110,7 @@ public class SecurityConfig {
                                 "/api/v1/public/c/*/orders",
                                 "/api/v1/public/c/*/service-requests",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
+                                "/api/v1/public/orders/group-payment-intent",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",
@@ -180,7 +182,7 @@ public class SecurityConfig {
 
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(allowedOrigins);
-        configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Accept", "Authorization", "Content-Type", "Idempotency-Key",
                 "X-Correlation-ID", "X-Request-Id", "X-Hotel-ID", "X-Tenant-ID"));
         configuration.setExposedHeaders(List.of("X-Correlation-ID", "X-Request-Id"));

@@ -10,7 +10,12 @@ public class OrderCalculationEngine {
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
 
     public LineCalculation calculate(MenuItem item, int quantity) {
-        BigDecimal gross = money(item.getPrice().multiply(BigDecimal.valueOf(quantity)));
+        return calculate(item, quantity, BigDecimal.ZERO);
+    }
+
+    public LineCalculation calculate(MenuItem item, int quantity, BigDecimal addonUnitDelta) {
+        BigDecimal unitPrice = item.getPrice().add(addonUnitDelta == null ? BigDecimal.ZERO : addonUnitDelta);
+        BigDecimal gross = money(unitPrice.multiply(BigDecimal.valueOf(quantity)));
         BigDecimal discount = percent(gross, item.getDiscountPercent());
         BigDecimal taxable = gross.subtract(discount);
         BigDecimal cgst = percent(taxable, item.getCgstRate());

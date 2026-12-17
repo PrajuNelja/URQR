@@ -48,21 +48,6 @@ function kitchenStatusLabel(status: WaiterKitchenTicket["kitchenStatus"]): strin
   }
 }
 
-function kitchenStatusClassName(
-  status: WaiterKitchenTicket["kitchenStatus"],
-): string {
-  switch (status) {
-    case "QUEUED":
-      return "bg-[#FFFDF9] text-[#78695B] border-[#E6DEC8]";
-    case "PREPARING":
-      return "bg-[#FEF6E7] text-[#B56E18] border-[#F3D9A4]";
-    case "READY":
-      return "bg-[#EEF7F0] text-[#2A7B46] border-[#CBE3D1]";
-    case "SERVED":
-      return "bg-[#EEF7F0] text-[#2A7B46] border-[#CBE3D1]";
-  }
-}
-
 export function WaiterTabletOrderPipeline({
   isOccupied,
   isLoading,
@@ -83,9 +68,9 @@ export function WaiterTabletOrderPipeline({
   return (
     <section
       aria-label="Current table order"
-      className="flex-1 flex flex-col gap-3 min-h-0"
+      className="flex-1 flex flex-col min-h-0 px-4 sm:px-5 pt-3.5 pb-4 gap-2.5"
     >
-      <h3 className={WAITER_TYPOGRAPHY.sectionTitle}>
+      <h3 className={`shrink-0 ${WAITER_TYPOGRAPHY.sectionTitle}`}>
         Orders
       </h3>
 
@@ -108,7 +93,7 @@ export function WaiterTabletOrderPipeline({
           )}
         </p>
       ) : groupedKitchenOrders.length > 0 ? (
-        <div className="space-y-2">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {groupedKitchenOrders.map((group) => {
             const unservedItems = group.tickets.flatMap((ticket) =>
               ticket.items
@@ -159,66 +144,54 @@ export function WaiterTabletOrderPipeline({
                 </header>
                 <div className="space-y-2">
                   {group.tickets.map((ticket) => (
-                    <section
+                    <ul
                       key={ticket.id}
                       data-testid={`waiter-kitchen-ticket-${ticket.id}`}
-                      className="space-y-2.5 rounded-xl border border-[#E6DEC8] bg-[#FFFDF9]/80 p-3 dark:border-[#43352A] dark:bg-[#251D17]/70"
+                      className="space-y-2"
                     >
-                      <header className="flex items-center justify-between gap-2">
-                        <span
-                          className={
-                            `${WAITER_TYPOGRAPHY.kitchenTicketBadge} ` +
-                            kitchenStatusClassName(ticket.kitchenStatus)
-                          }
-                        >
-                          {kitchenStatusLabel(ticket.kitchenStatus)}
-                        </span>
-                      </header>
-                      <ul className="space-y-2">
-                        {ticket.items.map((item, index) => {
-                          const itemStatus =
-                            item.kitchenStatus ?? ticket.kitchenStatus;
-                          const servingThisItem =
-                            isServingItem &&
-                            servingVariable?.ticketId === ticket.id &&
-                            servingVariable?.itemId === item.id;
-                          return (
-                            <li
-                              key={item.id ?? `${ticket.id}-item-${index}`}
-                              className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl bg-[#FFFDF9]/75 dark:bg-[#251D17]/50 px-3 py-2 text-xs sm:text-sm"
+                      {ticket.items.map((item, index) => {
+                        const itemStatus =
+                          item.kitchenStatus ?? ticket.kitchenStatus;
+                        const servingThisItem =
+                          isServingItem &&
+                          servingVariable?.ticketId === ticket.id &&
+                          servingVariable?.itemId === item.id;
+                        return (
+                          <li
+                            key={item.id ?? `${ticket.id}-item-${index}`}
+                            className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] px-3 py-2 text-xs sm:text-sm border border-[#E6DEC8]/60 dark:border-[#43352A]/60"
+                          >
+                            <span
+                              className={`min-w-0 truncate font-extrabold ${
+                                itemStatus === "SERVED"
+                                  ? "text-[#78695B] dark:text-[#BFAEA0]"
+                                  : "text-[#2B1F17] dark:text-[#F5EEE0]"
+                              }`}
                             >
-                              <span
-                                className={`min-w-0 truncate font-extrabold ${
-                                  itemStatus === "SERVED"
-                                    ? "text-[#78695B] dark:text-[#BFAEA0]"
-                                    : "text-[#2B1F17] dark:text-[#F5EEE0]"
-                                }`}
+                              {item.quantity}× {item.name}
+                            </span>
+                            <span className={`shrink-0 ${WAITER_TYPOGRAPHY.kitchenItemStatus}`}>
+                              {kitchenStatusLabel(itemStatus)}
+                            </span>
+                            {itemStatus === "READY" &&
+                            item.id &&
+                            !allUnservedItemsReady ? (
+                              <button
+                                type="button"
+                                data-testid={`waiter-serve-item-${item.id}`}
+                                disabled={isBusy}
+                                onClick={() => onServeItem(ticket.id, item.id!)}
+                                className={WAITER_BUTTON_SIZES.serveAction}
                               >
-                                {item.quantity}× {item.name}
-                              </span>
-                              <span className={`shrink-0 ${WAITER_TYPOGRAPHY.kitchenItemStatus}`}>
-                                {kitchenStatusLabel(itemStatus)}
-                              </span>
-                              {itemStatus === "READY" &&
-                              item.id &&
-                              !allUnservedItemsReady ? (
-                                <button
-                                  type="button"
-                                  data-testid={`waiter-serve-item-${item.id}`}
-                                  disabled={isBusy}
-                                  onClick={() => onServeItem(ticket.id, item.id!)}
-                                  className={WAITER_BUTTON_SIZES.serveAction}
-                                >
-                                  {servingThisItem ? "Serving..." : "Serve"}
-                                </button>
-                              ) : (
-                                <span aria-hidden="true" />
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
+                                {servingThisItem ? "Serving..." : "Serve"}
+                              </button>
+                            ) : (
+                              <span aria-hidden="true" />
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   ))}
                 </div>
               </section>
@@ -226,7 +199,7 @@ export function WaiterTabletOrderPipeline({
           })}
         </div>
       ) : shouldShowExistingLines ? (
-        <ul className="space-y-2">
+        <ul className="flex-1 min-h-0 overflow-y-auto space-y-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {existingLines.map((line) => (
             <li
               key={line.id}

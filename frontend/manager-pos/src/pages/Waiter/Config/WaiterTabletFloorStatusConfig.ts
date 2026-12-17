@@ -270,3 +270,20 @@ export function matchesFloorFilter(
   }
   return floorState === filter;
 }
+
+function extractChairNumber(code: string): string | null {
+  const match = /^(?:[A-Z]{4}|[TC])0*(\d+)$/i.exec(code.trim());
+  return match ? match[1].padStart(2, "0") : null;
+}
+
+/** Formats backend chair codes (`GRAA1`) or legacy `T01`/`C01` codes into `C01`. */
+export function formatWaiterFloorChairLabel(code: string): string {
+  const num = extractChairNumber(code);
+  return num ? `C${num}` : code.trim();
+}
+
+/** Returns searchable chair aliases (`Chair 01`, `Chair01`, `C01`) for a floor chair code. */
+export function getWaiterFloorChairSearchText(code: string): string {
+  const num = extractChairNumber(code);
+  return num ? `Chair ${num} Chair${num} C${num}` : "";
+}

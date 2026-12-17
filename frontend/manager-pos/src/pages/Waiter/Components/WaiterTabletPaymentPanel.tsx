@@ -9,6 +9,7 @@ import {
 
 import { Button } from "../../../components/Buttons/Button";
 import { formatInr, type OrderView } from "../../Table_Management/Types/Orders";
+import { formatWaiterFloorChairLabel } from "../Config/WaiterTabletFloorStatusConfig";
 import {
   WAITER_THEME,
   WAITER_TYPOGRAPHY,
@@ -81,7 +82,7 @@ export function WaiterTabletPaymentPanel({
               Payment
             </h3>
             <p className={`${WAITER_TYPOGRAPHY.monoLabel} truncate`}>
-              {tableCode} •{" "}
+              {formatWaiterFloorChairLabel(tableCode)} •{" "}
               {paymentOrders.map((order) => `#${order.orderNumber}`).join(", ")}
             </p>
           </div>

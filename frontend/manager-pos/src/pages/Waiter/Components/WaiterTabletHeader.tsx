@@ -1,4 +1,4 @@
-import { LogOut, Utensils, WifiOff } from "lucide-react";
+import { BellRing, ChefHat, LogOut, Utensils, WifiOff } from "lucide-react";
 
 import {
   WAITER_ICON_SIZES,
@@ -88,7 +88,10 @@ export function WaiterTabletHeader({
                 : "bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#EEF7F0] text-[#2B1F17] dark:text-[#F5EEE0] border-[#E6DEC8] dark:border-[#43352A]"
             }`}
           >
-            <span>Ready</span>
+            <span>
+              <ChefHat size={15} className="w-[15px] h-[15px] shrink-0 inline-block mr-1 -mt-0.5" aria-hidden="true" />
+              Ready
+            </span>
             <span
               className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums leading-none ${
                 activeDrawer === "ready"
@@ -114,7 +117,10 @@ export function WaiterTabletHeader({
                 : "bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#FDF1F0] text-[#2B1F17] dark:text-[#F5EEE0] border-[#E6DEC8] dark:border-[#43352A]"
             }`}
           >
-            <span>Calls</span>
+            <span>
+              <BellRing size={15} className="w-[15px] h-[15px] shrink-0 inline-block mr-1 -mt-0.5" aria-hidden="true" />
+              Calls
+            </span>
             <span
               className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums leading-none ${
                 activeDrawer === "calls"

@@ -43,22 +43,23 @@ public class PlatformAuditService {
     public Page<PlatformAuditDto> search(String hotelId, String action, String entityType,
             Instant from, Instant to, int page, int size) {
         String union = """
-                SELECT id::text AS id, hotel_id, user_id, action, entity, entity_id, old_value, new_value, created_at
+                SELECT id::text AS id, hotel_id::text AS hotel_id, user_id::text AS user_id,
+                       action, entity, entity_id, old_value, new_value, created_at
                   FROM audit_record
-                 WHERE (:hotelId IS NULL OR hotel_id = :hotelId)
-                   AND (:action IS NULL OR action = :action)
-                   AND (:entityType IS NULL OR entity = :entityType)
-                   AND (:from IS NULL OR created_at >= :from)
-                   AND (:to IS NULL OR created_at <= :to)
+                 WHERE (CAST(:hotelId AS text) IS NULL OR hotel_id = CAST(:hotelId AS text))
+                   AND (CAST(:action AS text) IS NULL OR action = CAST(:action AS text))
+                   AND (CAST(:entityType AS text) IS NULL OR entity = CAST(:entityType AS text))
+                   AND (CAST(:from AS timestamptz) IS NULL OR created_at >= CAST(:from AS timestamptz))
+                   AND (CAST(:to AS timestamptz) IS NULL OR created_at <= CAST(:to AS timestamptz))
                 UNION ALL
-                SELECT id::text AS id, target_hotel_id AS hotel_id, actor_id AS user_id,
+                SELECT id::text AS id, target_hotel_id::text AS hotel_id, actor_id::text AS user_id,
                        action, entity, entity_id, old_value, new_value, created_at
                   FROM platform_audit_record
-                 WHERE (:hotelId IS NULL OR target_hotel_id = :hotelId)
-                   AND (:action IS NULL OR action = :action)
-                   AND (:entityType IS NULL OR entity = :entityType)
-                   AND (:from IS NULL OR created_at >= :from)
-                   AND (:to IS NULL OR created_at <= :to)
+                 WHERE (CAST(:hotelId AS text) IS NULL OR target_hotel_id = CAST(:hotelId AS text))
+                   AND (CAST(:action AS text) IS NULL OR action = CAST(:action AS text))
+                   AND (CAST(:entityType AS text) IS NULL OR entity = CAST(:entityType AS text))
+                   AND (CAST(:from AS timestamptz) IS NULL OR created_at >= CAST(:from AS timestamptz))
+                   AND (CAST(:to AS timestamptz) IS NULL OR created_at <= CAST(:to AS timestamptz))
                 """;
         MapSqlParameterSource parameters = new MapSqlParameterSource()
                 .addValue("hotelId", hotelId)

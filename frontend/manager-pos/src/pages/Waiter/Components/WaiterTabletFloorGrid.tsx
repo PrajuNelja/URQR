@@ -5,6 +5,7 @@ import { formatInr } from "../../Table_Management/Types/Orders";
 import {
   FLOOR_FILTER_TABS,
   FLOOR_STATE_META,
+  formatWaiterFloorChairLabel,
 } from "../Config/WaiterTabletFloorStatusConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterTabletApi";
 import type {
@@ -129,10 +130,18 @@ export function WaiterTabletFloorGrid({
             </Button>
           </div>
         ) : filteredTables.length === 0 ? (
-          <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:bg-[#251D17] p-10 text-center">
-            <p className="text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]">
-              No chairs match this filter
-            </p>
+          <div className="min-h-[calc(100dvh-200px)] rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] p-8 flex flex-col items-center justify-center text-center gap-3">
+            <div className="w-14 h-14 rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] dark:text-[#D7CBB5]">
+              <Armchair size={26} aria-hidden="true" />
+            </div>
+            <div className="space-y-1 max-w-xs">
+              <p className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                No chairs match this filter
+              </p>
+              <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                Try selecting another status filter or clearing your search.
+              </p>
+            </div>
           </div>
         ) : (
           <div
@@ -209,7 +218,7 @@ export function WaiterTabletFloorGrid({
                       aria-hidden="true"
                     />
                     <span className="text-lg sm:text-xl font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0] truncate max-w-full">
-                      {table.tableCode}
+                      {formatWaiterFloorChairLabel(table.tableCode)}
                     </span>
                   </div>
 

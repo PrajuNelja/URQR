@@ -9,6 +9,7 @@ export interface OrderPayload {
   items: {
     menuItemId: string;
     quantity: number;
+    addonIds?: string[];
   }[];
 
   payments: {
@@ -18,6 +19,7 @@ export interface OrderPayload {
   }[];
 
   tableCode?: string;
+  chairCode?: string;
   orderType?: "DINE_IN" | "TAKEAWAY";
 }
 
@@ -36,6 +38,7 @@ export interface OrderLineView {
   sgst: number;
   vat: number;
   lineTotal: number;
+  addons?: string[];
 }
 
 // ==========================================
@@ -112,6 +115,7 @@ export interface ReceiptLineSnapshot {
   sgst: number;
   vat: number;
   lineTotal: number;
+  addons?: string[];
 }
 
 // ==========================================
@@ -295,6 +299,13 @@ function validateLivePayload(
     !isNonEmptyString(payload.tableCode)
   ) {
     throw new Error("Table code must be a non-empty string.");
+  }
+
+  if (
+    payload.chairCode !== undefined &&
+    !isNonEmptyString(payload.chairCode)
+  ) {
+    throw new Error("Chair code must be a non-empty string.");
   }
 
   if (

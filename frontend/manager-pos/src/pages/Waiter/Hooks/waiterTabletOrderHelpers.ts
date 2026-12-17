@@ -54,8 +54,11 @@ export function buildTableKitchenTickets(params: {
   const isForTable = (ticket: WaiterKitchenTicket) => {
     const ticketOrderId = ticket.orderId ?? ticket.id;
     const normalized = tableCode?.trim().toLocaleLowerCase();
+    const ticketCode = (ticket.chairCode ?? ticket.tableCode)
+      ?.trim()
+      .toLocaleLowerCase();
     return (
-      Boolean(normalized && ticket.tableCode?.trim().toLocaleLowerCase() === normalized) ||
+      Boolean(normalized && ticketCode === normalized) ||
       Boolean(normalized && ticket.tableNumber?.trim().toLocaleLowerCase() === normalized) ||
       tableOrderIds.has(ticketOrderId) ||
       tableOrderNumbers.has(ticket.orderNumber.trim().toLocaleLowerCase())
@@ -99,7 +102,8 @@ export function buildTableKitchenTickets(params: {
         createdAt: order.createdAt,
         kitchenUpdatedAt: order.updatedAt,
         orderSource: order.orderSource ?? null,
-        tableCode: order.tableCode ?? tableCode ?? null,
+        chairCode: order.chairCode ?? tableCode ?? null,
+        tableCode: order.chairCode ?? order.tableCode ?? tableCode ?? null,
         tableLabel: order.tableLabel ?? null,
         items: order.items.map((item) => ({
           id: item.id,

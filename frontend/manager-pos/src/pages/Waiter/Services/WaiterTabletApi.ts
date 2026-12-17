@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { KitchenStatus } from "@urqr/types";
 
 import { apiClient } from "../../../lib/apiClient";
-import { getTables, type DiningTable } from "../../../lib/tablesApi";
 import { getOrders } from "../../Table_Management/Components/Dashboard/ordersApi";
 import {
   orderViewSchema,
@@ -107,22 +106,32 @@ function deriveFallbackFloorState(order: OrderView | null): FloorState {
   return balance > 0 ? "BILL_DUE" : "OCCUPIED";
 }
 
-function buildFallbackLiveTables(
-  tables: DiningTable[],
+const FallbackChairSchema = z.object({
+  id: z.string().min(1),
+  chairCode: z.string().trim().min(1),
+  active: z.boolean().default(true),
+  createdAt: z.string().nullable().optional(),
+  updatedAt: z.string().nullable().optional(),
+});
+
+type FallbackChair = z.infer<typeof FallbackChairSchema>;
+
+function buildFallbackLiveChairs(
+  chairs: FallbackChair[],
   openOrders: OrderView[],
 ): LiveTableStatusDto[] {
-  const orderByTableCode = new Map<string, OrderView>();
+  const orderByChairCode = new Map<string, OrderView>();
   for (const order of openOrders) {
     if (order.status === "CANCELLED") continue;
-    const code = order.tableCode?.trim();
-    if (!code || orderByTableCode.has(code)) continue;
-    orderByTableCode.set(code, order);
+    const code = (order.chairCode ?? order.tableCode)?.trim();
+    if (!code || orderByChairCode.has(code)) continue;
+    orderByChairCode.set(code, order);
   }
 
-  return tables
-    .filter((table) => table.active)
-    .map((table) => {
-      const activeOrder = orderByTableCode.get(table.tableCode) ?? null;
+  return chairs
+    .filter((chair) => chair.active)
+    .map((chair) => {
+      const activeOrder = orderByChairCode.get(chair.chairCode) ?? null;
       const grandTotal = activeOrder?.grandTotal ?? 0;
       const paidAmount = activeOrder?.paidAmount ?? 0;
       const balanceDue =
@@ -133,10 +142,11 @@ function buildFallbackLiveTables(
         : 0;
 
       return {
-        tableId: table.id,
-        tableCode: table.tableCode,
-        tableLabel: table.label?.trim() || table.tableCode,
-        active: table.active,
+        tableId: chair.id,
+        tableCode: chair.chairCode,
+        chairCode: chair.chairCode,
+        tableLabel: chair.chairCode,
+        active: chair.active,
         floorState: deriveFallbackFloorState(activeOrder),
         orderId: activeOrder?.id ?? null,
         orderNumber: activeOrder?.orderNumber ?? null,
@@ -149,20 +159,33 @@ function buildFallbackLiveTables(
         paidAmount,
         balanceDue,
         customerName: activeOrder?.customerName ?? null,
-        createdAt: activeOrder?.createdAt ?? table.createdAt ?? null,
-        updatedAt: activeOrder?.updatedAt ?? table.updatedAt ?? null,
+        createdAt: activeOrder?.createdAt ?? chair.createdAt ?? null,
+        updatedAt: activeOrder?.updatedAt ?? chair.updatedAt ?? null,
         items: activeOrder
           ? activeOrder.items.map((line) => ({
-              id: line.id,
-              menuItemId: line.menuItemId ?? null,
-              name: line.name,
-              quantity: line.quantity,
-              price: line.price,
-              lineTotal: line.lineTotal,
-            }))
+            id: line.id,
+            menuItemId: line.menuItemId ?? null,
+            name: line.name,
+            quantity: line.quantity,
+            price: line.price,
+            lineTotal: line.lineTotal,
+          }))
           : [],
       };
     });
+}
+
+async function fetchFallbackChairs(signal?: AbortSignal): Promise<FallbackChair[]> {
+  try {
+    const response = await apiClient.get<unknown>("/chairs/assigned", { signal });
+    return z.array(FallbackChairSchema).parse(response.data);
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 403) {
+      const response = await apiClient.get<unknown>("/chairs", { signal });
+      return z.array(FallbackChairSchema).parse(response.data);
+    }
+    throw error;
+  }
 }
 
 function isMissingLiveEndpointError(error: unknown): boolean {
@@ -177,27 +200,27 @@ function isMissingLiveEndpointError(error: unknown): boolean {
 }
 
 /**
- * Fetches live floor status for all active dining tables (`GET /api/v1/tables/live`).
- * Falls back cleanly to combining `GET /tables` + `GET /orders` if running
- * against an older backend container build without `/tables/live`.
+ * Fetches live floor status for active chairs (`GET /api/v1/chairs/live`).
+ * Falls back cleanly to combining `GET /chairs/assigned` (or `/chairs`) + `GET /orders`
+ * if running against an older backend container build without `/chairs/live`.
  */
 export async function fetchLiveTables(
   signal?: AbortSignal,
 ): Promise<LiveTableStatusDto[]> {
   try {
-    const response = await apiClient.get<unknown>("/tables/live", { signal });
+    const response = await apiClient.get<unknown>("/chairs/live", { signal });
     return LiveTableStatusListSchema.parse(response.data);
   } catch (error) {
     if (!isMissingLiveEndpointError(error)) {
       throw error;
     }
-    const [tables, ordersPage] = await Promise.all([
-      getTables(signal),
+    const [chairs, ordersPage] = await Promise.all([
+      fetchFallbackChairs(signal),
       getOrders({ status: "OPEN", size: 100 }, signal).catch(() => ({
         content: [] as OrderView[],
       })),
     ]);
-    return buildFallbackLiveTables(tables, ordersPage.content);
+    return buildFallbackLiveChairs(chairs, ordersPage.content);
   }
 }
 
@@ -334,8 +357,8 @@ export async function fetchOpenTableOrders(
   return orders.filter(
     (order) =>
       order.status === "OPEN" &&
-      order.tableCode?.trim().toLocaleLowerCase() ===
-        cleanTableCode.toLocaleLowerCase(),
+      (order.chairCode ?? order.tableCode)?.trim().toLocaleLowerCase() ===
+      cleanTableCode.toLocaleLowerCase(),
   );
 }
 

@@ -1,11 +1,15 @@
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useAuthStore } from "../../../lib/authStore";
 import { useCentrifugoStore } from "../../../lib/centrifugo/centrifugoStore";
 import { updateKitchenItemStatus } from "../../Kitchen/kitchenApi";
 import { useKitchenRealtime } from "../../Kitchen/Hooks/useKitchenRealtime";
 import { useCentrifugo } from "../../Table_Management/Hooks/useCentrifugo";
-import { matchesFloorFilter } from "../Config/WaiterTabletFloorStatusConfig";
+import {
+  getWaiterFloorChairSearchText,
+  matchesFloorFilter,
+} from "../Config/WaiterTabletFloorStatusConfig";
 import {
   WAITER_CUSTOMER_CALLS_KEY,
   WAITER_KITCHEN_TICKETS_KEY,
@@ -45,6 +49,10 @@ export function useWaiterTabletFloorData({
 }: UseWaiterTabletFloorDataParams) {
   const queryClient = useQueryClient();
   const centrifugoStatus = useCentrifugoStore((state) => state.status);
+  const userRole = useAuthStore((state) => state.user?.role);
+  const normalizedRole = userRole?.trim().toUpperCase();
+  const isWaiterRole =
+    normalizedRole === "WAITER" || normalizedRole === "ROLE_WAITER";
 
   const invalidateWaiterQueries = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
@@ -66,7 +74,7 @@ export function useWaiterTabletFloorData({
   });
 
   useKitchenRealtime({
-    enabled: realtimeEnabled,
+    enabled: realtimeEnabled && !isWaiterRole,
     onKitchenEvent: invalidateWaiterQueries,
     onOrderCancelled: invalidateWaiterQueries,
     onReconnect: invalidateWaiterQueries,
@@ -104,6 +112,7 @@ export function useWaiterTabletFloorData({
       (customerCallsQuery.data ?? []).map((call) => ({
         id: call.id,
         tableCode: call.tableCode,
+        chairCode: call.chairCode ?? null,
         tableLabel: call.tableLabel,
         message: call.message,
         timestamp: new Date(call.createdAt).toLocaleTimeString([], {
@@ -140,6 +149,7 @@ export function useWaiterTabletFloorData({
           kitchenUpdatedAt: table.updatedAt ?? undefined,
           orderSource: table.orderSource,
           tableCode: table.tableCode,
+          chairCode: table.chairCode ?? table.tableCode,
           tableLabel: table.tableLabel,
           items: table.items.map((line) => ({
             ...(line.id ? { id: line.id } : {}),
@@ -210,8 +220,9 @@ export function useWaiterTabletFloorData({
       const hasCall = callsByTableCode.has(table.tableCode);
       if (!matchesFloorFilter(table.floorState, filterTab, hasCall)) return false;
       if (needle) {
+        const chairAliases = getWaiterFloorChairSearchText(table.tableCode);
         const hay =
-          `${table.tableCode} ${table.tableLabel} ${table.orderNumber ?? ""}`.toLowerCase();
+          `${table.tableCode} ${chairAliases} ${table.tableLabel} ${table.orderNumber ?? ""}`.toLowerCase();
         if (!hay.includes(needle)) return false;
       }
       return true;

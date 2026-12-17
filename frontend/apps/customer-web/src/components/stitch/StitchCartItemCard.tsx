@@ -45,7 +45,10 @@ export function StitchCartItemCard({
               {item.name}
             </h2>
             <p className="mt-0.5 truncate text-[11px] text-[var(--urqr-text-muted)]">
-              {subtitleParts.join(" · ")} · {formatINR(item.unitPricePaise)} each
+              {subtitleParts.join(" · ")}
+              {item.quantity > 1 && (
+                <> · {formatINR(item.unitPricePaise)} each</>
+              )}
             </p>
           </div>
 

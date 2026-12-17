@@ -1,0 +1,306 @@
+import {
+  Armchair,
+  BellRing,
+  ChefHat,
+  Flame,
+  Receipt,
+  Search,
+  X,
+} from "lucide-react";
+
+import { Button } from "../../../components/Buttons/Button";
+import { formatInr } from "../../Table_Management/Types/Orders";
+import {
+  FLOOR_FILTER_TABS,
+  FLOOR_STATE_META,
+  formatWaiterFloorChairLabel,
+  getWaiterMobileFloorEmptyCopy,
+} from "../Config/WaiterMobileConfig";
+import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
+import type {
+  CustomerCallItem,
+  FloorFilterTab,
+  LiveTableStatusDto,
+} from "../Types/waiterMobile.types";
+
+export interface WaiterMobileFloorGridProps {
+  filterTab: FloorFilterTab;
+  onFilterTabChange: (tab: FloorFilterTab) => void;
+  countsByFilter: Record<FloorFilterTab, number>;
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
+  totalChairCount: number;
+  filteredTables: LiveTableStatusDto[];
+  callsByTableCode: Map<string, CustomerCallItem>;
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  onRetry: () => void;
+  onSelectChair: (chairCode: string) => void;
+}
+
+function renderEmptyIcon(filterTab: FloorFilterTab) {
+  switch (filterTab) {
+    case "COOKING":
+      return <Flame size={26} aria-hidden="true" />;
+    case "READY":
+      return <ChefHat size={26} aria-hidden="true" />;
+    case "BILL_DUE":
+      return <Receipt size={26} aria-hidden="true" />;
+    case "CALLS":
+      return <BellRing size={26} aria-hidden="true" />;
+    default:
+      return <Armchair size={26} aria-hidden="true" />;
+  }
+}
+
+export function WaiterMobileFloorGrid({
+  filterTab,
+  onFilterTabChange,
+  countsByFilter,
+  searchQuery,
+  onSearchChange,
+  totalChairCount,
+  filteredTables,
+  callsByTableCode,
+  isPending,
+  isError,
+  error,
+  onRetry,
+  onSelectChair,
+}: WaiterMobileFloorGridProps) {
+  const emptyCopy = getWaiterMobileFloorEmptyCopy(
+    filterTab,
+    searchQuery,
+    totalChairCount,
+  );
+
+  return (
+    <div className="flex-1 flex flex-col gap-3 min-w-0">
+      {/* Standalone Search Bar + Filter Pills (no background card wrapper) */}
+      <div className="space-y-2.5 min-w-0">
+        <div className="relative w-full">
+          <Search
+            size={20}
+            strokeWidth={2.2}
+            className="pointer-events-none w-5 h-5 text-[#8A5634]/85 dark:text-[#D7CBB5] absolute left-3.5 top-1/2 -translate-y-1/2 z-10"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Search chair (C01) or order #..."
+            aria-label="Search chairs by code or order number"
+            className="w-full pl-11 pr-9 py-2.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] text-xs sm:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634] shadow-2xs"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearchChange("")}
+              aria-label="Clear chair search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#78695B] hover:text-[#2B1F17] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Filter chairs by floor status"
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {FLOOR_FILTER_TABS.map((tab) => {
+            const active = filterTab === tab.key;
+            const count = countsByFilter[tab.key];
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onFilterTabChange(tab.key)}
+                className={`px-3 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap transition cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${
+                  active
+                    ? "bg-[#8A5634] border-[#8A5634] text-[#FFFDF9] shadow-xs"
+                    : "bg-[#FFFDF9] dark:bg-[#251D17] border-[#E6DEC8] dark:border-[#43352A] text-[#78695B] dark:text-[#E6D8C8]"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono text-[11px] font-extrabold tabular-nums ${
+                    active ? "text-[#FFFDF9]/90" : "text-[#8A5634] dark:text-[#D7CBB5]"
+                  }`}
+                >
+                  ({count})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2-Column Chair Grid */}
+      <section aria-label="Floor chairs" className="flex-1 flex flex-col min-w-0">
+        {isPending ? (
+          <div
+            role="status"
+            aria-label="Loading floor chairs"
+            className="grid grid-cols-2 gap-2.5 animate-pulse"
+          >
+            {[0, 1, 2, 3, 4, 5].map((idx) => (
+              <div
+                key={idx}
+                className="h-[146px] rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9]"
+              />
+            ))}
+          </div>
+        ) : isError ? (
+          <div className="flex-1 min-h-[260px] rounded-2xl border border-[#F2C9C6] bg-[#FFFDF9] p-6 text-center flex flex-col items-center justify-center gap-3">
+            <p className="text-sm font-semibold text-[#C53939]">
+              {extractWaiterApiErrorMessage(error, "Unable to load live chairs.")}
+            </p>
+            <Button type="button" variant="primary" size="sm" onClick={onRetry}>
+              Retry
+            </Button>
+          </div>
+        ) : filteredTables.length === 0 ? (
+          <div
+            data-testid="waiter-mobile-floor-empty"
+            className="flex-1 min-h-[calc(100dvh-290px)] rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] p-6 flex flex-col items-center justify-center text-center gap-3"
+          >
+            <div className="w-14 h-14 rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] dark:text-[#D7CBB5]">
+              {renderEmptyIcon(filterTab)}
+            </div>
+            <div className="space-y-1 max-w-xs">
+              <p className="text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                {emptyCopy.title}
+              </p>
+              <p className="text-xs text-[#78695B] dark:text-[#BFAEA0]">
+                {emptyCopy.subtitle}
+              </p>
+            </div>
+            {(filterTab !== "ALL" || searchQuery.trim().length > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onFilterTabChange("ALL");
+                  onSearchChange("");
+                }}
+                className="mt-1 px-[16px] py-[8px] rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#8A5634] border border-[#E6DEC8] text-xs font-bold transition cursor-pointer"
+              >
+                Show All Chairs
+              </button>
+            )}
+          </div>
+        ) : (
+          <div
+            data-testid="waiter-mobile-chairs-grid"
+            className="grid grid-cols-2 gap-2.5 items-stretch"
+          >
+            {filteredTables.map((table) => {
+              const stateMeta = FLOOR_STATE_META[table.floorState];
+              const isFree = table.floorState === "FREE";
+              const activeCall = callsByTableCode.get(table.tableCode);
+              const chairDisplay = formatWaiterFloorChairLabel(table.tableCode);
+              const iconColorClass = activeCall
+                ? "text-[#C53939]"
+                : table.floorState === "READY"
+                  ? "text-[#2A7B46]"
+                  : table.floorState === "COOKING"
+                    ? "text-[#D9821E]"
+                    : table.floorState === "BILL_DUE"
+                      ? "text-[#2B1F17] dark:text-[#F5EEE0]"
+                      : table.floorState === "OCCUPIED"
+                        ? "text-[#8A5634]"
+                        : "text-[#78695B] dark:text-[#BFAEA0]";
+
+              return (
+                <button
+                  key={table.tableId}
+                  type="button"
+                  data-testid={`waiter-mobile-chair-card-${table.tableCode}`}
+                  onClick={() => onSelectChair(table.tableCode)}
+                  className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border shadow-xs active:scale-[0.98] transition-all text-left flex flex-col justify-between min-w-0 h-full min-h-[146px] ${
+                    activeCall
+                      ? "border-[#C53939] bg-[#FDF1F0]/40 dark:bg-[#361A1A]/30"
+                      : stateMeta.cardAccentClass
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute inset-y-0 left-0 w-1.5 ${
+                      activeCall ? "bg-[#C53939]" : stateMeta.stripeClass
+                    }`}
+                  />
+
+                  <div className="pl-3 pr-2 pt-2.5 pb-1 flex items-center justify-between gap-1 min-w-0">
+                    <div className="flex items-center gap-1 min-w-0">
+                      {activeCall && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#C53939] text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none">
+                          CALL
+                        </span>
+                      )}
+                      {table.orderSource === "QR_CUSTOMER" && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#FAF3E6] border border-[#E6DEC8] text-[9px] font-extrabold text-[#8A5634] shrink-0 leading-none">
+                          QR
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-bold border shrink-0 leading-none truncate max-w-[92px] ${stateMeta.badgeClass}`}
+                    >
+                      {stateMeta.label}
+                    </span>
+                  </div>
+
+                  <div className="pl-3 pr-2 py-3 flex flex-col items-center justify-center gap-1.5 min-w-0">
+                    <Armchair
+                      size={40}
+                      strokeWidth={2}
+                      className={`transition ${iconColorClass}`}
+                      aria-hidden="true"
+                    />
+                    <span className="text-lg font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0] truncate max-w-full">
+                      {chairDisplay}
+                    </span>
+                  </div>
+
+                  <div className="pl-3 pr-2.5 py-2 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-t border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-1 text-[11px] min-w-0">
+                    <div className="min-w-0">
+                      {isFree ? (
+                        <span className="text-[10px] text-[#9E8E7E] truncate block">
+                          Empty
+                        </span>
+                      ) : (
+                        <span
+                          className={`px-1.5 py-0.5 rounded font-bold text-[9px] leading-none inline-block ${
+                            table.floorState === "READY"
+                              ? "bg-[#EEF7F0] text-[#2A7B46]"
+                              : table.floorState === "BILL_DUE"
+                                ? "bg-[#2B1F17] text-[#FFFDF9]"
+                                : "bg-[#FEF6E7] text-[#B56E18]"
+                          }`}
+                        >
+                          {table.floorState === "READY"
+                            ? "Ready"
+                            : table.floorState === "BILL_DUE"
+                              ? "Bill Due"
+                              : "Cooking"}
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="font-mono font-extrabold text-xs text-[#2B1F17] dark:text-[#F5EEE0] shrink-0 tabular-nums">
+                      {isFree ? "—" : formatInr(table.grandTotal)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

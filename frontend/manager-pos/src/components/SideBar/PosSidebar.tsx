@@ -1,7 +1,7 @@
 // src/components/SideBar/PosSidebar.tsx
 import "../../Styles/PosNavigation.css";
 import { useEffect, useState } from "react";
-import { ChefHat, LayoutGrid, Utensils, UtensilsCrossed } from "lucide-react";
+import { Armchair, ChefHat, Users, Utensils, UtensilsCrossed } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
@@ -163,13 +163,13 @@ export function PosSidebar({
             <Link
               className="dashboard-nav-link"
               to="/pos/tables"
-              aria-label="Tables"
-              title="Tables"
+              aria-label="Chairs"
+              title="Chairs"
               activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
               activeOptions={{ exact: true, includeSearch: false }}
             >
-              <LayoutGrid size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
-              <span>Tables</span>
+              <Armchair size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>Chairs</span>
             </Link>
           )}
           {isManager && (
@@ -184,6 +184,19 @@ export function PosSidebar({
             >
               <UtensilsCrossed size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
               <span>Menu</span>
+            </Link>
+          )}
+          {isManager && (
+            <Link
+              className="dashboard-nav-link"
+              to={"/pos/staff" as "/pos/billing"}
+              aria-label="Staff"
+              title="Staff"
+              activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+              activeOptions={{ exact: true, includeSearch: false }}
+            >
+              <Users size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+              <span>Staff</span>
             </Link>
           )}
           {isManager && (

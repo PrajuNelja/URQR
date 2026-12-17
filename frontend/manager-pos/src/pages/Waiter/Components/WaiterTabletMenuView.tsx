@@ -2,7 +2,10 @@ import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 
+import { AddonSelectionModal } from "../../../components/MenuManagement/AddonSelectionModal";
+
 import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
+import { formatWaiterFloorChairLabel } from "../Config/WaiterTabletFloorStatusConfig";
 import {
   WAITER_LIVE_TABLES_KEY,
   WAITER_KITCHEN_TICKETS_KEY,
@@ -62,6 +65,10 @@ export function WaiterMenuView({
   const [viewMode, setViewMode] = useState<"menu" | "cart">("menu");
   const [activeCategoryId, setActiveCategoryId] = useState<string>("ALL");
   const [draftQtyByItemId, setDraftQtyByItemId] = useState<Record<string, number>>({});
+  const [selectedAddonIdsByItemId, setSelectedAddonIdsByItemId] = useState<
+    Record<string, string[]>
+  >({});
+  const [addonModalItem, setAddonModalItem] = useState<WaiterMenuItem | null>(null);
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
   const selectedTable = useMemo(
@@ -133,8 +140,13 @@ export function WaiterMenuView({
     for (const [itemId, qty] of selectedEntries) {
       const item = menuById.get(itemId);
       if (!item) continue;
+      const selectedSet = new Set(selectedAddonIdsByItemId[itemId] ?? []);
+      const addonDelta = (item.addons ?? []).reduce(
+        (sum, addon) => (selectedSet.has(addon.id) ? sum + addon.priceDelta : sum),
+        0,
+      );
       const net =
-        item.price *
+        (item.price + addonDelta) *
         qty *
         (1 - Math.min(100, Math.max(0, item.discountPercent ?? 0)) / 100);
       const rate =
@@ -147,15 +159,19 @@ export function WaiterMenuView({
       basketTax: Number(tax.toFixed(2)),
       basketTotal: Number((sub + tax).toFixed(2)),
     };
-  }, [menuById, selectedEntries]);
+  }, [menuById, selectedEntries, selectedAddonIdsByItemId]);
 
   const submitMutation = useMutation({
     mutationFn: async () => {
       if (!selectedTable) throw new Error("Select a chair first.");
-      const addedItems = selectedEntries.map(([menuItemId, quantity]) => ({
-        menuItemId,
-        quantity,
-      }));
+      const addedItems = selectedEntries.map(([menuItemId, quantity]) => {
+        const addonIds = selectedAddonIdsByItemId[menuItemId];
+        return {
+          menuItemId,
+          quantity,
+          ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
+        };
+      });
 
       const signature = `menu-create:${selectedTable.tableCode}:${JSON.stringify(addedItems)}`;
       if (
@@ -167,10 +183,11 @@ export function WaiterMenuView({
           key: buildIdempotencyKey(`waiter-${selectedTable.tableCode}`),
         };
       }
+      const chairCode = selectedTable.chairCode ?? selectedTable.tableCode;
       return createWaiterOrder(
         {
           orderType: "DINE_IN",
-          tableCode: selectedTable.tableCode,
+          chairCode,
           items: addedItems,
           payments: [],
         },
@@ -180,6 +197,7 @@ export function WaiterMenuView({
     onSuccess: async (savedOrder) => {
       idempotencyRef.current = null;
       setDraftQtyByItemId({});
+      setSelectedAddonIdsByItemId({});
       setViewMode("menu");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
@@ -189,7 +207,9 @@ export function WaiterMenuView({
         queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
       ]);
       onOrderSuccess(
-        `Order #${savedOrder.orderNumber} sent to Kitchen for ${selectedTable?.tableCode ?? "the chair"}.`,
+        `Order #${savedOrder.orderNumber} sent to Kitchen for ${
+          selectedTable ? formatWaiterFloorChairLabel(selectedTable.tableCode) : "the chair"
+        }.`,
       );
       if (!embedded) {
         onBackToFloor();
@@ -202,25 +222,43 @@ export function WaiterMenuView({
     },
   });
 
-  const updateQty = (item: WaiterMenuItem, delta: number) => {
-    if (!item.available && delta > 0) return;
+  const applyQtyDelta = (item: WaiterMenuItem, delta: number) => {
     setDraftQtyByItemId((prev) => {
       const current = prev[item.id] ?? 0;
       const next = Math.max(0, Math.min(999, current + delta));
       if (next === 0) {
         const rest = { ...prev };
         delete rest[item.id];
+        setSelectedAddonIdsByItemId((addonPrev) => {
+          if (!(item.id in addonPrev)) return addonPrev;
+          const nextAddons = { ...addonPrev };
+          delete nextAddons[item.id];
+          return nextAddons;
+        });
         return rest;
       }
       return { ...prev, [item.id]: next };
     });
   };
 
+  const updateQty = (item: WaiterMenuItem, delta: number) => {
+    if (!item.available && delta > 0) return;
+    const current = draftQtyByItemId[item.id] ?? 0;
+    const hasAvailableAddons = (item.addons ?? []).some(
+      (addon) => addon.available !== false,
+    );
+    if (delta > 0 && current === 0 && hasAvailableAddons) {
+      setAddonModalItem(item);
+      return;
+    }
+    applyQtyDelta(item, delta);
+  };
+
   return (
     <section
       data-testid="waiter-menu-view"
       aria-label="Menu and KOT Order"
-      className="flex flex-col gap-3.5 sm:gap-4"
+      className={`flex flex-col ${embedded ? "flex-1 min-h-0" : "gap-3.5 sm:gap-4"}`}
     >
       {!embedded && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -250,7 +288,7 @@ export function WaiterMenuView({
             >
               {tables.map((t) => (
                 <option key={t.tableId} value={t.tableCode}>
-                  {t.tableCode}
+                  {formatWaiterFloorChairLabel(t.tableCode)}
                 </option>
               ))}
             </select>
@@ -259,20 +297,26 @@ export function WaiterMenuView({
       )}
 
       {viewMode === "cart" ? (
-        <WaiterTabletKotBasket
-          selectedEntries={selectedEntries}
-          totalSelectedCount={totalSelectedCount}
-          menuById={menuById}
-          basketSubtotal={basketSubtotal}
-          basketTax={basketTax}
-          basketTotal={basketTotal}
-          canSubmit={selectedEntries.length > 0 && Boolean(selectedTable)}
-          isSubmitting={submitMutation.isPending}
-          onBackToMenu={() => setViewMode("menu")}
-          onClear={() => setDraftQtyByItemId({})}
-          onUpdateQty={updateQty}
-          onSubmit={() => submitMutation.mutate()}
-        />
+        <div className={embedded ? "flex-1 min-h-0 flex flex-col" : "rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] overflow-hidden flex flex-col"}>
+          <WaiterTabletKotBasket
+            selectedEntries={selectedEntries}
+            selectedAddonIdsByItemId={selectedAddonIdsByItemId}
+            totalSelectedCount={totalSelectedCount}
+            menuById={menuById}
+            basketSubtotal={basketSubtotal}
+            basketTax={basketTax}
+            basketTotal={basketTotal}
+            canSubmit={selectedEntries.length > 0 && Boolean(selectedTable)}
+            isSubmitting={submitMutation.isPending}
+            onBackToMenu={() => setViewMode("menu")}
+            onClear={() => {
+              setDraftQtyByItemId({});
+              setSelectedAddonIdsByItemId({});
+            }}
+            onUpdateQty={updateQty}
+            onSubmit={() => submitMutation.mutate()}
+          />
+        </div>
       ) : (
         <WaiterTabletMenuCatalog
           searchQuery={searchQuery}
@@ -289,14 +333,38 @@ export function WaiterMenuView({
           onSelectCategory={setActiveCategoryId}
           filteredItems={filteredItems}
           draftQtyByItemId={draftQtyByItemId}
+          selectedAddonIdsByItemId={selectedAddonIdsByItemId}
           isPending={menuQuery.isPending}
           isError={menuQuery.isError}
           error={menuQuery.error}
           isSubmitting={submitMutation.isPending}
           onRetry={() => void menuQuery.refetch()}
           onUpdateQty={updateQty}
+          onCustomizeAddons={(item) => setAddonModalItem(item)}
         />
       )}
+
+      <AddonSelectionModal
+        isOpen={addonModalItem !== null}
+        itemName={addonModalItem?.name ?? ""}
+        basePrice={addonModalItem?.price ?? 0}
+        addons={addonModalItem?.addons ?? []}
+        initialSelectedIds={
+          addonModalItem ? selectedAddonIdsByItemId[addonModalItem.id] ?? [] : []
+        }
+        onClose={() => setAddonModalItem(null)}
+        onConfirm={(selectedIds) => {
+          if (!addonModalItem) return;
+          setSelectedAddonIdsByItemId((prev) => ({
+            ...prev,
+            [addonModalItem.id]: selectedIds,
+          }));
+          if ((draftQtyByItemId[addonModalItem.id] ?? 0) === 0) {
+            applyQtyDelta(addonModalItem, 1);
+          }
+          setAddonModalItem(null);
+        }}
+      />
     </section>
   );
 }

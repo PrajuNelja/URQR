@@ -132,6 +132,8 @@ describe("Billing Phase 3 Task 2 fixes", () => {
       loadConfirmedReceipt: vi.fn().mockResolvedValue(null),
       isReceiptOpen: false,
       setIsReceiptOpen: vi.fn(),
+      selectedAddonIdsByDishId: {},
+      setDishAddons: vi.fn(),
     };
 
     vi.spyOn(useBillingModule, "useBilling").mockImplementation(
@@ -144,12 +146,12 @@ describe("Billing Phase 3 Task 2 fixes", () => {
     } as ReturnType<typeof hotelProfileModule.useHotelProfile>);
 
     vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
-      if (url === "/tables") {
+      if (url === "/chairs/live") {
         return {
           data: [
-            { id: "tbl-1", tableCode: "T01", label: "Window 1", active: true },
-            { id: "tbl-4", tableCode: "T04", label: "Patio 4", active: true },
-            { id: "tbl-9", tableCode: "T09", label: "Closed", active: false },
+            { chairId: "ch-1", chairCode: "URQRA1", active: true, floorState: "FREE" },
+            { chairId: "ch-4", chairCode: "URQRA4", active: true, floorState: "FREE" },
+            { chairId: "ch-9", chairCode: "URQRA9", active: false, floorState: "FREE" },
           ],
         };
       }
@@ -158,14 +160,14 @@ describe("Billing Phase 3 Task 2 fixes", () => {
 
     const { queryClient, layoutValue, rerender } = renderBilling();
 
-    // Wait for /tables dropdown options (active tables only)
-    const tableSelect = (await screen.findByTestId(
-      "billing-table-select",
+    // Wait for /chairs/live dropdown options (active chairs only)
+    const chairSelect = (await screen.findByTestId(
+      "billing-chair-select",
     )) as HTMLSelectElement;
     await waitFor(() => {
-      expect(tableSelect.options.length).toBe(3); // default + T01 + T04 (T09 inactive filtered out)
+      expect(chairSelect.options.length).toBe(3); // default + URQRA1 + URQRA4 (URQRA9 inactive filtered out)
     });
-    expect(screen.queryByText(/T09/)).toBeNull();
+    expect(screen.queryByText(/URQRA9/)).toBeNull();
 
     // Dynamic hotelName appears in Preview receipt instead of hardcoded "GRAND HORIZON"
     fireEvent.click(screen.getByRole("button", { name: /Preview/i }));
@@ -175,16 +177,16 @@ describe("Billing Phase 3 Task 2 fixes", () => {
     expect(screen.queryByText("GRAND HORIZON")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Close Preview" }));
 
-    // Toggle Takeaway hides table selector, then toggle back to Dine-In and choose T04
+    // Toggle Takeaway hides chair selector, then toggle back to Dine-In and choose URQRA4
     fireEvent.click(screen.getByTestId("order-type-takeaway"));
-    expect(screen.queryByTestId("billing-table-select")).toBeNull();
+    expect(screen.queryByTestId("billing-chair-select")).toBeNull();
     fireEvent.click(screen.getByTestId("order-type-dine-in"));
 
     const selectAfterToggle = screen.getByTestId(
-      "billing-table-select",
+      "billing-chair-select",
     ) as HTMLSelectElement;
-    fireEvent.change(selectAfterToggle, { target: { value: "T04" } });
-    expect(selectAfterToggle.value).toBe("T04");
+    fireEvent.change(selectAfterToggle, { target: { value: "URQRA4" } });
+    expect(selectAfterToggle.value).toBe("URQRA4");
 
     // Open Proceed to Pay -> modal must NOT show random fake 4-digit #orderId before confirmation
     fireEvent.click(screen.getByRole("button", { name: /Proceed to Pay/i }));
@@ -192,7 +194,7 @@ describe("Billing Phase 3 Task 2 fixes", () => {
     expect(modal.textContent).toContain("POS Checkout & Tender");
     expect(modal.textContent).not.toMatch(/Order #\d{4}\b/);
 
-    // Complete Cash payment -> passes DINE_IN + T04, and Checkout Status displays real backend orderNumber
+    // Complete Cash payment -> passes DINE_IN + URQRA4, and Checkout Status displays real backend orderNumber
     const cashInput = screen.getByRole("textbox", { name: /CASH RECEIVED/i });
     fireEvent.change(cashInput, { target: { value: "150" } });
 
@@ -210,7 +212,7 @@ describe("Billing Phase 3 Task 2 fixes", () => {
       }),
       undefined,
       undefined,
-      { orderType: "DINE_IN", tableCode: "T04" },
+      { orderType: "DINE_IN", chairCode: "URQRA4" },
     );
 
     // Rerender so Billing reads updated getter receipt -> passes ORD-20261209-0042 to PosCheckoutModal

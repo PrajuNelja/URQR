@@ -3,9 +3,11 @@ package com.nelja.urqr.billing.catalog.item;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -33,6 +35,28 @@ public class MenuItemAddonService {
         rls.bindHotel(hotelId);
         requireItem(hotelId, itemId);
         return readActiveOptions(hotelId, itemId);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, List<AddonOptionDto>> listForHotel(String hotelId) {
+        rls.bindHotel(hotelId);
+        Map<String, List<AddonOptionDto>> grouped = new HashMap<>();
+        jdbc.query("""
+                SELECT menu_item_id, id, name, price_delta, available, sort_order
+                  FROM menu_item_addon
+                 WHERE hotel_id = ? AND active = TRUE
+                 ORDER BY sort_order, name, id
+                """, rs -> {
+            String menuItemId = rs.getString("menu_item_id");
+            AddonOptionDto dto = new AddonOptionDto(
+                    rs.getObject("id", UUID.class).toString(),
+                    rs.getString("name"),
+                    rs.getBigDecimal("price_delta"),
+                    rs.getBoolean("available"),
+                    rs.getInt("sort_order"));
+            grouped.computeIfAbsent(menuItemId, ignored -> new ArrayList<>()).add(dto);
+        }, hotelId);
+        return grouped;
     }
 
     /** Replaces the active option list, preserving IDs supplied for existing options. */

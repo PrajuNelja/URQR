@@ -6,6 +6,7 @@ import com.nelja.urqr.auth.access.user.StaffUser;
 import com.nelja.urqr.auth.access.user.StaffUserRepository;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.dto.HotelBranding;
+import com.nelja.urqr.common.exception.HotelSubscriptionInactiveException;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -91,11 +92,11 @@ public class AuthController {
         // Email login identifiers are case-insensitive; normalize consistently with staff creation.
         String username = request.username().trim().toLowerCase(java.util.Locale.ROOT);
         List<StaffPrincipal> matchingAccounts = new ArrayList<>();
+        int matchingInactiveHotelAccounts = 0;
         Hotel matchedHotel = null;
 
         // User accounts are protected by RLS, so probe each hotel in its own RLS context.
         for (var hotel : hotels.findAll()) {
-            if (!"ACTIVE".equals(hotel.getStatus())) continue;
             rls.bindHotel(hotel.getId());
             var account = users.findByHotelIdAndUsernameIgnoreCase(hotel.getId(), username);
             if (account.isEmpty()) continue;
@@ -104,13 +105,20 @@ public class AuthController {
                 Authentication authentication = authenticationManager.authenticate(
                         new UsernamePasswordAuthenticationToken(principal, request.password()));
                 StaffPrincipal staff = (StaffPrincipal) authentication.getPrincipal();
-                matchingAccounts.add(staff);
-                matchedHotel = hotel;
+                if ("ACTIVE".equals(hotel.getStatus())) {
+                    matchingAccounts.add(staff);
+                    matchedHotel = hotel;
+                } else {
+                    matchingInactiveHotelAccounts++;
+                }
             } catch (AuthenticationException ignored) {
                 // A username can exist in multiple hotels; check each account without revealing which matched.
             }
         }
 
+        if (matchingAccounts.isEmpty() && matchingInactiveHotelAccounts == 1) {
+            throw new HotelSubscriptionInactiveException();
+        }
         if (matchingAccounts.size() != 1) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
         }

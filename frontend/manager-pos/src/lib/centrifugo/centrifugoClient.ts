@@ -17,6 +17,7 @@ import {
 import {
   clearRealtimeTokenCache,
   fetchCatalogSubscriptionToken,
+  fetchChairSubscriptionToken,
   fetchKitchenSubscriptionToken,
   fetchOrdersSubscriptionToken,
   fetchRealtimeConnectionToken,
@@ -421,6 +422,19 @@ export class CentrifugoClientManager {
     return this.getOrCreateSubscription(channel, fetchKitchenSubscriptionToken, (ctx) => {
       onKitchenPublication?.(ctx.data);
     });
+  }
+
+  public subscribeToChair(
+    channel: string,
+    onOrder?: (event: OrderCreatedEvent) => void,
+  ): Subscription {
+    return this.getOrCreateSubscription(
+      channel,
+      (forceRefresh) => fetchChairSubscriptionToken(channel, forceRefresh),
+      (ctx) => {
+        this.handleOrderPublication(ctx.data, onOrder);
+      },
+    );
   }
 
   private isDuplicateEvent(eventId?: string): boolean {

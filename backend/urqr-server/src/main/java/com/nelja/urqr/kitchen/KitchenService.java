@@ -112,7 +112,7 @@ public class KitchenService {
                  WHERE hotel_id = ? AND assigned_waiter_id = ? AND active = TRUE
                 """, String.class, hotelId, waiterId);
         List<KitchenOrderTicketDto> all = tickets(hotelId, station, includeServed).stream()
-                .filter(ticket -> ticket.chairCode() != null && assignedCodes.contains(ticket.chairCode())).toList();
+                .filter(ticket -> ticket.chairCode() == null || assignedCodes.contains(ticket.chairCode())).toList();
         if (page == null && size == null) return all;
         int pageNumber = page == null ? 0 : page;
         int pageSize = size == null ? 200 : size;
@@ -468,7 +468,8 @@ public class KitchenService {
         String filter = orderId == null
                 ? includeServed
                         ? " AND o.kitchen_status <> 'CANCELLED'"
-                        : " AND EXISTS (SELECT 1 FROM order_item active_item"
+                        : " AND o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                                + " AND EXISTS (SELECT 1 FROM order_item active_item"
                                 + " WHERE active_item.hotel_id = o.hotel_id AND active_item.order_id = o.id"
                                 + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED'))"
                 : " AND o.id = ?";
