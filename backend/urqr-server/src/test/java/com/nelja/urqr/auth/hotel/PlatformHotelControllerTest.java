@@ -3,6 +3,8 @@ package com.nelja.urqr.auth.hotel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,6 +18,9 @@ import com.nelja.urqr.auth.hotel.dto.CreateHotelRequest;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.RedisAuthStateService;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
+import java.time.LocalTime;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,5 +108,23 @@ class PlatformHotelControllerTest {
     void onboardingMethodHasSingleTransactionalBoundary() throws ReflectiveOperationException {
         assertEquals(true, PlatformHotelController.class.getMethod("create", CreateHotelRequest.class)
                 .isAnnotationPresent(Transactional.class));
+    }
+
+    @Test
+    void confirmingRenewalRestoresAnInactiveHotelAndClearsSubscriptionNotices() {
+        Hotel hotel = Hotel.create("HOTEL001", "Hotel", "INR", "Asia/Kolkata", LocalTime.of(4, 0), Map.of());
+        hotel.setStatus("INACTIVE");
+        when(hotels.findById("HOTEL001")).thenReturn(Optional.of(hotel));
+        when(hotels.save(any(Hotel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jdbc.update(anyString(), eq("HOTEL001"))).thenReturn(1);
+
+        var result = controller.confirmRenewal("HOTEL001");
+
+        assertEquals("HOTEL001", result.hotelId());
+        assertEquals("ACTIVE", result.status());
+        assertEquals(1, result.clearedSubscriptionNotices());
+        verify(authState).invalidateHotelAuthorization("HOTEL001");
+        verify(audit).recordSystem("HOTEL001", "PLATFORM_HOTEL_RENEWAL_CONFIRMED", "Hotel", "HOTEL001",
+                "INACTIVE -> ACTIVE;clearedSubscriptionNotices=1");
     }
 }

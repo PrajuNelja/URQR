@@ -1,6 +1,45 @@
 export type PlatformHotelStatus = "ACTIVE" | "INACTIVE";
 export type PlatformGroupStatus = "ACTIVE" | "SUSPENDED";
 export type PlatformOutboxState = "PENDING" | "PROCESSING" | "DELIVERED" | "DEAD";
+export type PlatformMessageCategory = "GENERAL" | "SUBSCRIPTION" | "FESTIVAL" | "OFFER";
+
+export interface PlatformMessageSendRequest {
+  subject: string;
+  body: string;
+  category: PlatformMessageCategory;
+  sendToAll: boolean;
+  hotelIds: string[];
+  validUntil: string;
+  renewBy?: string;
+}
+
+export interface PlatformMessageSendResponse {
+  messageId: string;
+  category: PlatformMessageCategory;
+  audience: "ALL" | "SELECTED";
+  recipientCount: number;
+  createdAt: string;
+  validUntil: string;
+  renewBy: string | null;
+}
+
+export interface PlatformAdminHotelMessage {
+  messageId: string;
+  subject: string;
+  body: string;
+  category: PlatformMessageCategory;
+  createdAt: string;
+  validUntil: string;
+  renewBy: string | null;
+  readAt: string | null;
+}
+
+export interface PlatformHotelRenewalConfirmation {
+  hotelId: string;
+  status: PlatformHotelStatus;
+  clearedSubscriptionNotices: number;
+  confirmedAt: string;
+}
 
 export interface PlatformAuthResponse {
   accessToken: string;
