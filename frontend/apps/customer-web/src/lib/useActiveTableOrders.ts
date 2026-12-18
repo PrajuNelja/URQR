@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  fetchPublicChairActiveOrders,
+  fetchPublicChairOrdersByOrder,
   fetchPublicOrder,
   isCustomerApiError,
+  isMockApiEnabled,
+  type ActiveChairOrderSummary,
   type PublicOrderTrackingExtended,
 } from "./customerApi";
 import { isOrderSettledPaid } from "./money";
 import { subscribeToPublicOrder } from "./publicRealtimeClient";
 import { customerQueryKeys } from "./queryClient";
-import { useSessionStore } from "../stores/sessionStore";
+import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 export interface ActiveTableOrderEntry {
   order: PublicOrderTrackingExtended;
@@ -22,6 +26,11 @@ export interface UseActiveTableOrdersOptions {
    * customer never visited PaymentPage) and automatically redirects to Payment Confirmed.
    */
   redirectOnSettlement?: boolean;
+  /** Verified order + trackingToken for discovering sibling chair rounds directly. */
+  sourceOrder?: {
+    orderId: string;
+    trackingToken: string;
+  } | null;
 }
 
 /**
@@ -40,8 +49,11 @@ export function useActiveTableOrders(
   const redirectOnSettlement = Boolean(options?.redirectOnSettlement);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const activeOrder = useSessionStore((state) => state.activeOrder);
   const orderHistory = useSessionStore((state) => state.orderHistory);
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
+  const qrToken = useSessionStore((state) => state.qrToken);
+  const setActiveOrder = useSessionStore((state) => state.setActiveOrder);
   const recordSettledBillBatch = useSessionStore(
     (state) => state.recordSettledBillBatch,
   );
@@ -52,6 +64,120 @@ export function useActiveTableOrders(
   const [connectedByOrderId, setConnectedByOrderId] = useState<
     Record<string, boolean>
   >({});
+
+  const isChairSession = hotelCode?.trim() === CHAIR_ROUTE_SENTINEL;
+  const cleanChairCode = tableCode?.trim() ?? "";
+
+  const fallbackSessionOrder =
+    isChairSession &&
+    cleanChairCode &&
+    activeOrder &&
+    activeOrder.hotelCode === CHAIR_ROUTE_SENTINEL &&
+    activeOrder.tableCode === cleanChairCode &&
+    activeOrder.orderId &&
+    activeOrder.trackingToken
+      ? {
+          orderId: activeOrder.orderId,
+          trackingToken: activeOrder.trackingToken,
+        }
+      : null;
+  const sourceOrderId =
+    options?.sourceOrder?.orderId?.trim() ||
+    fallbackSessionOrder?.orderId ||
+    "";
+  const sourceTrackingToken =
+    options?.sourceOrder?.trackingToken?.trim() ||
+    fallbackSessionOrder?.trackingToken ||
+    "";
+
+  const { data: chairActiveOrders } = useQuery({
+    queryKey: ["public-chair-active-orders", cleanChairCode, qrToken ?? ""] as const,
+    queryFn: ({ signal }) =>
+      fetchPublicChairActiveOrders(cleanChairCode, signal, qrToken ?? undefined),
+    enabled: Boolean(
+      isChairSession &&
+        cleanChairCode &&
+        (isMockApiEnabled() || Boolean(qrToken?.trim())),
+    ),
+    staleTime: 4_000,
+    refetchInterval: isMockApiEnabled() ? false : 5_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    retry: false,
+  });
+
+  const { data: chairOrdersByToken } = useQuery({
+    queryKey: [
+      "public-order-chair-orders",
+      sourceOrderId,
+      sourceTrackingToken,
+    ] as const,
+    queryFn: ({ signal }) =>
+      fetchPublicChairOrdersByOrder(sourceOrderId, sourceTrackingToken, signal),
+    enabled: Boolean(
+      isChairSession && sourceOrderId && sourceTrackingToken,
+    ),
+    staleTime: 4_000,
+    refetchInterval: isMockApiEnabled() ? false : 5_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (!isChairSession || !cleanChairCode) {
+      return;
+    }
+    const mergedById = new Map<string, ActiveChairOrderSummary>();
+    for (const entry of chairActiveOrders?.orders ?? []) {
+      mergedById.set(entry.orderId, entry);
+    }
+    for (const entry of chairOrdersByToken?.orders ?? []) {
+      const existing = mergedById.get(entry.orderId);
+      if (!existing || (!existing.trackingToken && entry.trackingToken)) {
+        mergedById.set(entry.orderId, entry);
+      }
+    }
+    if (mergedById.size === 0) {
+      return;
+    }
+    const storeState = useSessionStore.getState();
+    const existingIds = new Set(
+      storeState.orderHistory.map((entry) => entry.orderId),
+    );
+    const settledSet = new Set(storeState.settledOrderIds);
+    const originalActiveOrder = storeState.activeOrder;
+    const discovered = Array.from(mergedById.values()).filter(
+      (entry) =>
+        Boolean(entry.trackingToken?.trim()) &&
+        entry.kitchenStatus !== "CANCELLED" &&
+        !settledSet.has(entry.orderId) &&
+        !existingIds.has(entry.orderId),
+    );
+    if (discovered.length === 0) return;
+
+    for (const entry of discovered) {
+      const token = entry.trackingToken?.trim();
+      if (!token) continue;
+      setActiveOrder({
+        orderId: entry.orderId,
+        orderNumber: entry.orderNumber,
+        trackingToken: token,
+        hotelCode: CHAIR_ROUTE_SENTINEL,
+        tableCode: cleanChairCode,
+        createdAt: entry.createdAt,
+      });
+    }
+    if (originalActiveOrder) {
+      setActiveOrder(originalActiveOrder);
+    }
+  }, [
+    chairActiveOrders,
+    chairOrdersByToken,
+    cleanChairCode,
+    isChairSession,
+    setActiveOrder,
+  ]);
 
   const candidates = useMemo(() => {
     const hCode = hotelCode?.trim();
@@ -161,12 +287,21 @@ export function useActiveTableOrders(
                 : prev,
           );
           if (
-            event.paymentStatus?.toUpperCase() === "PAID" &&
-            (!event.paymentMode || !event.receiptNumber)
+            event.itemsUpdated ||
+            (event.paymentStatus?.toUpperCase() === "PAID" &&
+              (!event.paymentMode || !event.receiptNumber))
           ) {
             void queryClient.invalidateQueries({
               queryKey: customerQueryKeys.order(orderId, trackingToken),
             });
+            if (event.itemsUpdated) {
+              void queryClient.invalidateQueries({
+                queryKey: ["public-chair-active-orders"],
+              });
+              void queryClient.invalidateQueries({
+                queryKey: ["public-order-chair-orders"],
+              });
+            }
           }
         },
       }),
