@@ -37,6 +37,7 @@ interface DashboardOrderDrawerProps {
   onClose: () => void;
   onCancelClick?: (order: OrderView) => void;
   onSettled?: () => void;
+  onVacated?: () => void;
 }
 
 function getDrawerStatusStyles(status: BackendOrderStatus) {
@@ -109,6 +110,7 @@ export function DashboardOrderDrawer({
   onClose,
   onCancelClick,
   onSettled,
+  onVacated,
 }: DashboardOrderDrawerProps) {
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
@@ -1000,17 +1002,33 @@ export function DashboardOrderDrawer({
                   Payment enables after all items are served ({order.kitchenStatus ?? "QUEUED"}).
                 </p>
               )}
-            {isPaidAndServedChair && (
+            {canVacateChair && (
               <div
                 data-testid="drawer-vacate-chair-panel"
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#3F6B3A]/25 bg-[#EEF3E8]/65 px-3 py-2.5"
+                className="flex flex-col gap-2 rounded-xl border border-[#3F6B3A]/25 bg-[#EEF3E8]/65 p-3"
               >
-                <span className="text-xs font-bold text-[#284724]">
-                  Paid &amp; Served • Chair {targetChairCode}
-                </span>
-                <span className="rounded-full border border-[#3F6B3A]/25 bg-white px-2.5 py-0.5 text-[10.5px] font-bold text-[#284724]">
-                  Waiter Vacates Chair
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#284724]">
+                    Paid &amp; Served • Chair {targetChairCode}
+                  </span>
+                </div>
+                {vacateError && (
+                  <p role="alert" className="text-[11px] font-semibold text-[#B91C1C]">
+                    {vacateError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  data-testid="drawer-vacate-chair-btn"
+                  disabled={!isOnline || vacateMutation.isPending}
+                  isLoading={vacateMutation.isPending}
+                  onClick={() => vacateMutation.mutate()}
+                  className="!bg-[#3F6B3A] hover:!bg-[#284724]"
+                >
+                  Vacate Chair
+                </Button>
               </div>
             )}
             {hasOtherChairBalanceDue && (
