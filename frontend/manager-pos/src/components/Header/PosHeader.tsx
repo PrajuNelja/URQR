@@ -24,6 +24,8 @@ import "../../Styles/PosNavigation.css";
 export interface PosHeaderProps {
   searchText: string;
   onSearchChange: (value: string) => void;
+  searchPlaceholder?: string;
+  searchAriaLabel?: string;
 
   searchInputRef: RefObject<HTMLInputElement | null>;
 
@@ -64,6 +66,8 @@ function getPosPageTitle(pathname?: string): string {
 export function PosHeader({
   searchText,
   onSearchChange,
+  searchPlaceholder = "Search items",
+  searchAriaLabel = "Search catalog products",
   searchInputRef,
   onMenuClick,
   menuOpen,
@@ -338,11 +342,11 @@ export function PosHeader({
 
               onClear={handleClearSearch}
 
-              placeholder="Search items"
+              placeholder={searchPlaceholder}
 
               shortcutHint="F2"
 
-              aria-label="Search catalog products"
+              aria-label={searchAriaLabel}
 
               fieldSize="sm"
 

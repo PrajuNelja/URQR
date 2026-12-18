@@ -3,12 +3,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
+import { LIVE_CHAIRS_KEY } from "../../lib/chairsApi";
+import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
+import { syncWaiterPaymentSelection } from "../../pages/Waiter/Services/WaiterTabletApi";
+import type { PaymentSettlementMode } from "../../pages/Waiter/Types/waiterTablet.types";
+import { WaiterTabletPaymentPanel } from "../../pages/Waiter/Components/WaiterTabletPaymentPanel";
 import { DASHBOARD_QUERY_KEY } from "../../queryClient";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import { recordPayment } from "../../pages/Table_Management/Components/Billing/orderApi";
 import { getOrderDetailQueryKey } from "../../pages/Table_Management/Components/Dashboard/useOrders";
 import { PopupModal } from "../PopupModal/PopupModal";
-import { Button } from "../Buttons/Button";
 import {
   formatInr,
   formatIstDate,
@@ -165,13 +169,50 @@ export function DashboardOrdersTable({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("ALL");
   const [collectOrder, setCollectOrder] = useState<OrderView | null>(null);
-  const [collectMethod, setCollectMethod] = useState<PaymentMethod>("CASH");
+  const [collectMethod, setCollectMethod] = useState<PaymentSettlementMode>("UPI");
+  const [collectCashTendered, setCollectCashTendered] = useState("");
   const [collectReference, setCollectReference] = useState("");
+  const [collectLiveUpiUri, setCollectLiveUpiUri] = useState<string | null>(null);
   const [collectError, setCollectError] = useState<string | null>(null);
   const [collectSuccessMsg, setCollectSuccessMsg] = useState<string | null>(null);
 
+  const syncCollectSelection = (
+    targetOrderId: string | undefined,
+    mode: PaymentSettlementMode | "NONE",
+  ) => {
+    if (!targetOrderId) return;
+    void syncWaiterPaymentSelection([targetOrderId], mode).then((result) => {
+      if (mode === "UPI" && result?.upiUri) {
+        setCollectLiveUpiUri(result.upiUri);
+      } else if (mode !== "UPI") {
+        setCollectLiveUpiUri(null);
+      }
+    });
+  };
+
+  const closeCollectModal = (orderToClear?: OrderView | null) => {
+    if (orderToClear?.id) {
+      syncCollectSelection(orderToClear.id, "NONE");
+    }
+    setCollectOrder(null);
+    setCollectMethod("UPI");
+    setCollectCashTendered("");
+    setCollectReference("");
+    setCollectLiveUpiUri(null);
+    setCollectError(null);
+  };
+
   const collectPaymentMutation = useMutation({
     mutationFn: async (order: OrderView) => {
+      const amountToCollect = Math.max(
+        0,
+        Number(
+          (
+            order.balanceDue ??
+            order.grandTotal - (order.paidAmount ?? 0)
+          ).toFixed(2),
+        ),
+      );
       const idempotencyKey =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
@@ -180,7 +221,7 @@ export function DashboardOrdersTable({
         order.id,
         collectMethod,
         idempotencyKey,
-        order.grandTotal,
+        amountToCollect,
         collectReference.trim() || undefined,
       );
     },
@@ -195,9 +236,29 @@ export function DashboardOrdersTable({
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, order.id),
       });
-      setCollectSuccessMsg(`Collected ${formatInr(order.grandTotal)} via ${collectMethod} for ${order.orderNumber}.`);
+      void queryClient.invalidateQueries({
+        queryKey: LIVE_CHAIRS_KEY,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: WAITER_LIVE_TABLES_KEY,
+      });
+      const amountToCollect = Math.max(
+        0,
+        Number(
+          (
+            order.balanceDue ??
+            order.grandTotal - (order.paidAmount ?? 0)
+          ).toFixed(2),
+        ),
+      );
+      setCollectSuccessMsg(
+        `Collected ${formatInr(amountToCollect)} via ${collectMethod} for ${order.orderNumber}.`,
+      );
       setCollectOrder(null);
+      setCollectMethod("UPI");
+      setCollectCashTendered("");
       setCollectReference("");
+      setCollectLiveUpiUri(null);
       setCollectError(null);
     },
     onError: (err) => {
@@ -647,10 +708,13 @@ export function DashboardOrdersTable({
                             disabled={!isOnline}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setCollectMethod("CASH");
+                              setCollectMethod("UPI");
+                              setCollectCashTendered("");
                               setCollectReference("");
+                              setCollectLiveUpiUri(null);
                               setCollectError(null);
                               setCollectOrder(order);
+                              syncCollectSelection(order.id, "UPI");
                             }}
                             className="px-2.5 py-1 rounded-lg bg-[#3F6B3A] hover:bg-[#284724] text-white text-[11px] font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
@@ -758,8 +822,7 @@ export function DashboardOrdersTable({
         isOpen={Boolean(collectOrder)}
         onClose={() => {
           if (!collectPaymentMutation.isPending) {
-            setCollectOrder(null);
-            setCollectError(null);
+            closeCollectModal(collectOrder);
           }
         }}
         title={
@@ -770,96 +833,87 @@ export function DashboardOrdersTable({
         headerMeta={
           collectOrder ? (
             <span className="rounded-full border border-[#E4D8C3] bg-[#FAF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#5C3D26]">
-              {formatInr(collectOrder.grandTotal)}
-              {collectOrder.tableCode ? ` · ${collectOrder.tableCode}` : ""}
+              {formatInr(
+                Math.max(
+                  0,
+                  Number(
+                    (
+                      collectOrder.balanceDue ??
+                      collectOrder.grandTotal - (collectOrder.paidAmount ?? 0)
+                    ).toFixed(2),
+                  ),
+                ),
+              )}
+              {collectOrder.chairCode || collectOrder.tableCode
+                ? ` · ${collectOrder.chairCode ?? collectOrder.tableCode}`
+                : ""}
             </span>
           ) : undefined
         }
-        size="sm"
+        size="lg"
       >
-        {collectOrder && (
-          <div data-testid="collect-payment-modal" className="flex flex-col gap-3.5 p-1">
-            <div
-              role="radiogroup"
-              aria-label="Settlement payment method"
-              className="grid grid-cols-3 gap-2"
-            >
-              {(["CASH", "UPI", "CARD"] as const).map((method) => {
-                const active = collectMethod === method;
-                return (
-                  <button
-                    key={method}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    data-testid={`collect-method-${method}`}
-                    onClick={() => setCollectMethod(method)}
-                    className={`min-h-[42px] rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
-                      active
-                        ? "bg-[#5C3D26] border-[#5C3D26] text-white shadow-sm"
-                        : "bg-[#FAF3E6] border-[#E4D8C3] text-[#3B2A1E] hover:border-[#8B5E3C]"
-                    }`}
-                  >
-                    {method}
-                  </button>
-                );
-              })}
+        {collectOrder && (() => {
+          const collectDue = Math.max(
+            0,
+            Number(
+              (
+                collectOrder.balanceDue ??
+                collectOrder.grandTotal - (collectOrder.paidAmount ?? 0)
+              ).toFixed(2),
+            ),
+          );
+          const parsedCash = Number.parseFloat(collectCashTendered);
+          const cashAmount = Number.isFinite(parsedCash) ? parsedCash : 0;
+          const cashShort =
+            collectMethod === "CASH" && cashAmount < collectDue
+              ? Number((collectDue - cashAmount).toFixed(2))
+              : 0;
+          const cashChange =
+            collectMethod === "CASH" && cashAmount > collectDue
+              ? Number((cashAmount - collectDue).toFixed(2))
+              : 0;
+          return (
+            <div data-testid="collect-payment-modal" className="min-h-[460px] flex flex-col">
+              <WaiterTabletPaymentPanel
+                tableCode={
+                  collectOrder.chairCode ??
+                  collectOrder.tableCode ??
+                  collectOrder.orderNumber
+                }
+                paymentOrders={[collectOrder]}
+                paymentTotal={collectDue}
+                paymentSubtotal={collectOrder.subtotal}
+                paymentDiscountTotal={collectOrder.discountTotal}
+                paymentTaxTotal={collectOrder.taxTotal}
+                paymentPaidTotal={collectOrder.paidAmount ?? 0}
+                hasOutstandingOrders={collectDue > 0}
+                paymentMode={collectMethod}
+                onPaymentModeChange={(mode) => {
+                  setCollectMethod(mode);
+                  setCollectError(null);
+                  syncCollectSelection(collectOrder.id, mode);
+                }}
+                paymentRef={collectReference}
+                onPaymentRefChange={setCollectReference}
+                cashTendered={collectCashTendered}
+                onCashTenderedChange={setCollectCashTendered}
+                cashShort={cashShort}
+                cashChange={cashChange}
+                upiQrUri={collectLiveUpiUri}
+                paymentError={collectError}
+                isSubmitting={collectPaymentMutation.isPending}
+                canConfirm={
+                  isOnline &&
+                  !collectPaymentMutation.isPending &&
+                  collectDue > 0 &&
+                  (collectMethod !== "CASH" || cashShort === 0)
+                }
+                onBack={() => closeCollectModal(collectOrder)}
+                onConfirm={() => collectPaymentMutation.mutate(collectOrder)}
+              />
             </div>
-
-            {collectMethod !== "CASH" && (
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor="collect-payment-ref"
-                  className="text-xs font-semibold text-[#5E5042]"
-                >
-                  Reference / Transaction ID (Optional)
-                </label>
-                <input
-                  id="collect-payment-ref"
-                  data-testid="collect-payment-ref"
-                  type="text"
-                  maxLength={120}
-                  value={collectReference}
-                  onChange={(e) => setCollectReference(e.target.value)}
-                  placeholder="UTR / Auth code"
-                  className="h-10 rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] px-3 text-sm text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
-                />
-              </div>
-            )}
-
-            {collectError && (
-              <p
-                role="alert"
-                data-testid="collect-payment-error"
-                className="text-xs font-semibold text-[#B91C1C]"
-              >
-                {collectError}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={collectPaymentMutation.isPending}
-                onClick={() => setCollectOrder(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                data-testid="confirm-collect-payment-btn"
-                isLoading={collectPaymentMutation.isPending}
-                onClick={() => collectPaymentMutation.mutate(collectOrder)}
-              >
-                Confirm {collectMethod} · {formatInr(collectOrder.grandTotal)}
-              </Button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </PopupModal>
     </div>
   );

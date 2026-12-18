@@ -141,7 +141,7 @@ describe("V8: Live Payment Settlement Sync, Auto-Print Dedupe & Bridge Diagnosti
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("drawer-collect-payment")).toBeTruthy();
+      expect(screen.getByTestId("drawer-open-payment-btn")).toBeTruthy();
     });
     expect(document.getElementById("drawerStatusText")?.textContent).toBe("Open");
 
@@ -174,7 +174,7 @@ describe("V8: Live Payment Settlement Sync, Auto-Print Dedupe & Bridge Diagnosti
     });
 
     await waitFor(() => {
-      expect(screen.queryByTestId("drawer-collect-payment")).toBeNull();
+      expect(screen.queryByTestId("drawer-open-payment-btn")).toBeNull();
     });
     expect(document.getElementById("drawerStatusText")?.textContent).toBe("Completed");
     const cachedDetail = queryClient.getQueryData<OrderView>(

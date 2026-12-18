@@ -283,18 +283,22 @@ export function WaiterMobileFloorGrid({
                       ) : (
                         <span
                           className={`px-1.5 py-0.5 rounded font-bold text-[9px] leading-none inline-block ${
-                            table.floorState === "READY"
-                              ? "bg-[#EEF7F0] text-[#2A7B46]"
-                              : table.floorState === "BILL_DUE"
-                                ? "bg-[#2B1F17] text-[#FFFDF9]"
-                                : "bg-[#FEF6E7] text-[#B56E18]"
+                            table.floorState === "VACATE_PENDING"
+                              ? "bg-[#EEF3E8] text-[#2F5B2B]"
+                              : table.floorState === "READY"
+                                ? "bg-[#EEF7F0] text-[#2A7B46]"
+                                : table.floorState === "BILL_DUE"
+                                  ? "bg-[#2B1F17] text-[#FFFDF9]"
+                                  : "bg-[#FEF6E7] text-[#B56E18]"
                           }`}
                         >
-                          {table.floorState === "READY"
-                            ? "Ready"
-                            : table.floorState === "BILL_DUE"
-                              ? "Bill Due"
-                              : "Cooking"}
+                          {table.floorState === "VACATE_PENDING"
+                            ? "Paid • Vacate"
+                            : table.floorState === "READY"
+                              ? "Ready"
+                              : table.floorState === "BILL_DUE"
+                                ? "Bill Due"
+                                : "Cooking"}
                         </span>
                       )}
                     </div>

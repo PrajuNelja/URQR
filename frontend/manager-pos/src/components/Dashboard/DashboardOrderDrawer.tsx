@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { XCircle } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Wallet, XCircle } from "lucide-react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
-import { LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
+import { getLiveChairs, LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
+import type { ChairFloorState } from "../../pages/Table_Management/Types/chairs";
 import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
+import { syncWaiterPaymentSelection } from "../../pages/Waiter/Services/WaiterTabletApi";
+import type { PaymentSettlementMode } from "../../pages/Waiter/Types/waiterTablet.types";
+import { WaiterTabletPaymentPanel } from "../../pages/Waiter/Components/WaiterTabletPaymentPanel";
 import { DASHBOARD_QUERY_KEY } from "../../queryClient";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import { recordPayment } from "../../pages/Table_Management/Components/Billing/orderApi";
@@ -27,6 +31,8 @@ import { Button } from "../Buttons/Button";
 interface DashboardOrderDrawerProps {
   orderId: string | null;
   chairCode?: string | null;
+  chairFloorState?: ChairFloorState | null;
+  chairBalanceDue?: number | null;
   isOpen: boolean;
   onClose: () => void;
   onCancelClick?: (order: OrderView) => void;
@@ -98,6 +104,8 @@ function resolveDrawerPaymentMethod(raw?: string | null): PaymentMethod | null {
 export function DashboardOrderDrawer({
   orderId,
   chairCode,
+  chairFloorState = null,
+  chairBalanceDue = null,
   isOpen,
   onClose,
   onCancelClick,
@@ -106,6 +114,7 @@ export function DashboardOrderDrawer({
 }: DashboardOrderDrawerProps) {
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
+  const [drawerView, setDrawerView] = useState<"details" | "payment">("details");
 
   const userRole = useAuthStore((state) => state.user?.role);
   const normalizedRole = userRole?.trim().toUpperCase();
@@ -119,7 +128,7 @@ export function DashboardOrderDrawer({
   const order = detailQuery.data;
   const shouldRender = isOpen || rendered;
   const canShowCancelOrder =
-    Boolean(order) && isManager && order?.status !== "CANCELLED";
+    Boolean(order) && isManager && !chairCode && order?.status !== "CANCELLED";
   const isDineInOrder = Boolean(
     chairCode || order?.chairCode || order?.tableCode,
   );
@@ -129,14 +138,44 @@ export function DashboardOrderDrawer({
     order?.status === "OPEN" &&
     order?.paymentStatus !== "PAID" &&
     (!isDineInOrder || isServed);
-  const canVacateChair =
-    Boolean(chairCode || order?.chairCode) &&
-    order?.paymentStatus === "PAID" &&
-    isServed;
-
-  const [settleMethod, setSettleMethod] = useState<PaymentMethod>("CASH");
-  const [settleError, setSettleError] = useState<string | null>(null);
   const targetChairCode = (chairCode ?? order?.chairCode ?? "").trim();
+  const liveChairsQuery = useQuery({
+    queryKey: LIVE_CHAIRS_KEY,
+    queryFn: ({ signal }) => getLiveChairs(signal),
+    enabled: isOpen && Boolean(targetChairCode) && chairFloorState === null,
+    staleTime: 10_000,
+  });
+  const matchedLiveChair = targetChairCode
+    ? liveChairsQuery.data?.find((c) => c.chairCode === targetChairCode)
+    : undefined;
+  const effectiveChairFloorState =
+    chairFloorState ?? matchedLiveChair?.floorState ?? null;
+  const effectiveChairBalanceDue =
+    chairBalanceDue ?? matchedLiveChair?.balanceDue ?? null;
+  const chairMatchesOrder =
+    !matchedLiveChair?.activeOrderId ||
+    !order?.id ||
+    matchedLiveChair.activeOrderId === order.id;
+  const canVacateChair =
+    Boolean(targetChairCode) &&
+    order?.paymentStatus === "PAID" &&
+    isServed &&
+    effectiveChairFloorState === "VACATE_PENDING" &&
+    chairMatchesOrder;
+  const hasOtherChairBalanceDue =
+    Boolean(targetChairCode) &&
+    order?.paymentStatus === "PAID" &&
+    isServed &&
+    effectiveChairFloorState !== null &&
+    effectiveChairFloorState !== "FREE" &&
+    effectiveChairFloorState !== "VACATE_PENDING" &&
+    (chairFloorState !== null || chairMatchesOrder);
+
+  const [paymentMode, setPaymentMode] = useState<PaymentSettlementMode>("UPI");
+  const [cashTendered, setCashTendered] = useState("");
+  const [paymentRef, setPaymentRef] = useState("");
+  const [liveUpiUri, setLiveUpiUri] = useState<string | null>(null);
+  const [settleError, setSettleError] = useState<string | null>(null);
   const [vacateError, setVacateError] = useState<string | null>(null);
   const vacateMutation = useMutation({
     mutationFn: async () => {
@@ -152,6 +191,13 @@ export function DashboardOrderDrawer({
       onVacated?.();
     },
     onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg = (err.response?.data as { message?: string } | undefined)?.message;
+        if (typeof msg === "string" && msg.trim()) {
+          setVacateError(msg);
+          return;
+        }
+      }
       setVacateError(
         err instanceof Error ? err.message : "Failed to vacate chair.",
       );
@@ -171,6 +217,49 @@ export function DashboardOrderDrawer({
         ),
       )
     : 0;
+  const parsedCashTendered = Number.parseFloat(cashTendered);
+  const cashTenderedAmount = Number.isFinite(parsedCashTendered)
+    ? parsedCashTendered
+    : 0;
+  const cashShort =
+    paymentMode === "CASH" && cashTenderedAmount < balanceDue
+      ? Number((balanceDue - cashTenderedAmount).toFixed(2))
+      : 0;
+  const cashChange =
+    paymentMode === "CASH" && cashTenderedAmount > balanceDue
+      ? Number((cashTenderedAmount - balanceDue).toFixed(2))
+      : 0;
+
+  const syncPaymentSelection = (
+    targetOrderId: string | undefined,
+    mode: PaymentSettlementMode | "NONE",
+  ) => {
+    if (!targetOrderId) return;
+    void syncWaiterPaymentSelection([targetOrderId], mode).then((result) => {
+      if (mode === "UPI" && result?.upiUri) {
+        setLiveUpiUri(result.upiUri);
+      } else if (mode !== "UPI") {
+        setLiveUpiUri(null);
+      }
+    });
+  };
+
+  const resetPaymentState = () => {
+    setDrawerView("details");
+    setPaymentMode("UPI");
+    setCashTendered("");
+    setPaymentRef("");
+    setLiveUpiUri(null);
+    setSettleError(null);
+  };
+
+  const handleCloseDrawer = () => {
+    if (drawerView === "payment" && order?.id) {
+      syncPaymentSelection(order.id, "NONE");
+    }
+    resetPaymentState();
+    onClose();
+  };
 
   const settleMutation = useMutation({
     mutationFn: async (target: OrderView) => {
@@ -183,7 +272,8 @@ export function DashboardOrderDrawer({
           ).toFixed(2),
         ),
       );
-      const signature = `${target.id}:${settleMethod}:${amountToCollect}`;
+      const trimmedRef = paymentRef.trim() || undefined;
+      const signature = `${target.id}:${paymentMode}:${amountToCollect}:${trimmedRef ?? ""}`;
       if (
         !settleIdempotencyRef.current ||
         settleIdempotencyRef.current.signature !== signature
@@ -196,14 +286,15 @@ export function DashboardOrderDrawer({
       }
       return recordPayment(
         target.id,
-        settleMethod,
+        paymentMode,
         settleIdempotencyRef.current.key,
         amountToCollect,
+        trimmedRef,
       );
     },
     onSuccess: (_res, target) => {
       settleIdempotencyRef.current = null;
-      setSettleError(null);
+      resetPaymentState();
       const tenantKey = tenantId ?? "anonymous";
       void queryClient.invalidateQueries({
         queryKey: [...DASHBOARD_QUERY_KEY, "orders", tenantKey],
@@ -216,6 +307,12 @@ export function DashboardOrderDrawer({
       });
       void queryClient.invalidateQueries({
         queryKey: ["pos", "live-tables"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: LIVE_CHAIRS_KEY,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: WAITER_LIVE_TABLES_KEY,
       });
       onSettled?.();
     },
@@ -309,7 +406,7 @@ export function DashboardOrderDrawer({
       {/* Dimmed & subtle blur backdrop overlay */}
       <div
         id="orderDrawerOverlay"
-        onClick={onClose}
+        onClick={handleCloseDrawer}
         className={`absolute inset-0 bg-[#3B2A1E]/45 backdrop-blur-[2px] transition-opacity duration-300 ${
           visible ? "opacity-100" : "opacity-0"
         }`}
@@ -318,10 +415,51 @@ export function DashboardOrderDrawer({
       <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
         <div
           id="orderDrawerPanel"
-          className={`w-screen max-w-[520px] bg-[#FFFDF8] border-l border-[#E4D8C3] shadow-[-8px_0_30px_rgba(59,42,30,0.15)] flex flex-col justify-between transform transition-transform duration-300 ease-out ${
+          className={`w-screen ${
+            drawerView === "payment" ? "max-w-[560px]" : "max-w-[520px]"
+          } bg-[#FFFDF8] border-l border-[#E4D8C3] shadow-[-8px_0_30px_rgba(59,42,30,0.15)] flex flex-col justify-between transform transition-transform duration-300 ease-out ${
             visible ? "translate-x-0" : "translate-x-full"
           }`}
         >
+          {drawerView === "payment" && order ? (
+            <WaiterTabletPaymentPanel
+              tableCode={targetChairCode || order.orderNumber}
+              paymentOrders={[order]}
+              paymentTotal={balanceDue}
+              paymentSubtotal={order.subtotal}
+              paymentDiscountTotal={order.discountTotal}
+              paymentTaxTotal={order.taxTotal}
+              paymentPaidTotal={order.paidAmount ?? 0}
+              hasOutstandingOrders={balanceDue > 0}
+              paymentMode={paymentMode}
+              onPaymentModeChange={(mode) => {
+                setPaymentMode(mode);
+                setSettleError(null);
+                syncPaymentSelection(order.id, mode);
+              }}
+              paymentRef={paymentRef}
+              onPaymentRefChange={setPaymentRef}
+              cashTendered={cashTendered}
+              onCashTenderedChange={setCashTendered}
+              cashShort={cashShort}
+              cashChange={cashChange}
+              upiQrUri={liveUpiUri}
+              paymentError={settleError}
+              isSubmitting={settleMutation.isPending}
+              canConfirm={
+                isOnline &&
+                !settleMutation.isPending &&
+                balanceDue > 0 &&
+                (paymentMode !== "CASH" || cashShort === 0)
+              }
+              onBack={() => {
+                syncPaymentSelection(order.id, "NONE");
+                resetPaymentState();
+              }}
+              onConfirm={() => settleMutation.mutate(order)}
+            />
+          ) : (
+          <>
           {/* Top Drawer Header */}
           <div className="px-6 py-5 border-b border-[#E4D8C3] bg-[#FFFDF8] sticky top-0 z-20">
             <div className="flex items-start justify-between gap-4">
@@ -388,7 +526,7 @@ export function DashboardOrderDrawer({
               <button
                 type="button"
                 id="closeOrderDrawerBtn"
-                onClick={onClose}
+                onClick={handleCloseDrawer}
                 aria-label="Close Order Detail Drawer"
                 className="w-8 h-8 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] text-[#7A6A5A] hover:text-[#3B2A1E] hover:bg-[#E4D8C3]/40 flex items-center justify-center transition-all cursor-pointer shadow-sm"
               >
@@ -583,7 +721,20 @@ export function DashboardOrderDrawer({
                     className="border border-[#E4D8C3] rounded-xl overflow-hidden divide-y divide-[#E4D8C3]/70 bg-[#FFFDF8]"
                     id="drawerItemsList"
                   >
-                    {order.items.map((item) => (
+                    {order.items.map((item) => {
+                      const preTaxAmount = Math.max(
+                        0,
+                        Number(
+                          (
+                            item.lineTotal -
+                            item.cgst -
+                            item.sgst -
+                            item.vat +
+                            item.discount
+                          ).toFixed(2),
+                        ),
+                      );
+                      return (
                       <div
                         key={item.id}
                         className="p-3.5 flex items-start justify-between gap-3 hover:bg-[#FAF3E6]/40 transition-colors"
@@ -615,11 +766,12 @@ export function DashboardOrderDrawer({
                           style={{ fontFamily: "'JetBrains Mono', monospace" }}
                         >
                           <span className="font-bold text-xs text-[#3B2A1E]">
-                            {formatInr(item.lineTotal)}
+                            {formatInr(preTaxAmount)}
                           </span>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -779,52 +931,36 @@ export function DashboardOrderDrawer({
                 </Button>
               </div>
             )}
-            {canCollectPayment && order && (
-              <div
-                data-testid="drawer-collect-payment"
-                className="flex flex-col gap-2 rounded-xl border border-[#3F6B3A]/25 bg-[#EEF3E8]/55 p-3"
+            {hasOtherChairBalanceDue && (
+              <p
+                data-testid="drawer-chair-other-balance-hint"
+                className="rounded-xl border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2 text-[11px] font-semibold text-[#9A5B13]"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#284724]">
-                    Collect Payment ({formatInr(balanceDue)})
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {(["CASH", "UPI", "CARD"] as const).map((method) => (
-                      <button
-                        key={method}
-                        type="button"
-                        data-testid={`drawer-collect-method-${method}`}
-                        aria-pressed={settleMethod === method}
-                        onClick={() => setSettleMethod(method)}
-                        className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer border transition-colors ${
-                          settleMethod === method
-                            ? "bg-[#3F6B3A] border-[#3F6B3A] text-white"
-                            : "bg-white border-[#D9CDB8] text-[#3B2A1E]"
-                        }`}
-                      >
-                        {method}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {settleError && (
-                  <p role="alert" className="text-[11px] font-semibold text-[#B91C1C]">
-                    {settleError}
-                  </p>
-                )}
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  data-testid="drawer-confirm-collect-btn"
-                  disabled={!isOnline || settleMutation.isPending || balanceDue <= 0}
-                  isLoading={settleMutation.isPending}
-                  onClick={() => settleMutation.mutate(order)}
-                  className="!bg-[#3F6B3A] hover:!bg-[#284724]"
-                >
-                  Confirm &amp; Mark Paid via {settleMethod}
-                </Button>
-              </div>
+                {effectiveChairBalanceDue && effectiveChairBalanceDue > 0
+                  ? `Chair ${targetChairCode} still has ${formatInr(effectiveChairBalanceDue)} unpaid on another order.`
+                  : `Chair ${targetChairCode} still has unserved or unpaid items on another order.`}
+              </p>
+            )}
+            {canCollectPayment && order && (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                data-testid="drawer-open-payment-btn"
+                disabled={!isOnline || balanceDue <= 0}
+                leftIcon={<Wallet size={16} aria-hidden="true" />}
+                onClick={() => {
+                  setSettleError(null);
+                  setPaymentMode("UPI");
+                  setCashTendered("");
+                  setPaymentRef("");
+                  setDrawerView("payment");
+                  syncPaymentSelection(order.id, "UPI");
+                }}
+                className="w-full !bg-[#3F6B3A] hover:!bg-[#284724]"
+              >
+                Payment ({formatInr(balanceDue)})
+              </Button>
             )}
             {canShowCancelOrder && !isOnline && (
               <p
@@ -865,6 +1001,8 @@ export function DashboardOrderDrawer({
               )}
             </div>
           </div>
+          </>
+          )}
         </div>
       </div>
     </div>
