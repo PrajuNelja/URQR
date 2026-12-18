@@ -123,7 +123,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                          WHEN active_order.kitchen_status = 'READY' THEN 'READY'
                          WHEN active_order.kitchen_status IN ('QUEUED', 'PREPARING') THEN 'COOKING'
                          WHEN active_order.balance_due > 0 THEN 'BILL_DUE'
-                         ELSE 'FREE'
+                         ELSE 'VACATE_PENDING'
                        END AS floor_state,
                        active_order.id AS active_order_id, active_order.order_number,
                        active_order.order_source, active_order.kitchen_status,
@@ -160,7 +160,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                          FROM pos_order o
                         WHERE o.hotel_id = c.hotel_id AND o.chair_id = c.id
                           AND o.status <> 'CANCELLED'
-                          AND (o.status = 'OPEN' OR o.payment_status <> 'PAID')
+                          AND o.vacated_at IS NULL
                        HAVING COUNT(*) > 0
                   ) active_order ON TRUE
                  WHERE c.hotel_id = ? AND c.active = TRUE
@@ -293,6 +293,44 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);
         }
+    }
+
+    @Transactional
+    public LiveChairStatusDto vacate(String hotelId, String userId, String role, String chairCode) {
+        rls.bindHotel(hotelId);
+        DiningChair chair = chair(hotelId, chairCode);
+        boolean isWaiter = role != null && ("WAITER".equalsIgnoreCase(role) || "ROLE_WAITER".equalsIgnoreCase(role));
+        if (isWaiter && chair.getAssignedWaiterId() != null && !chair.getAssignedWaiterId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chair is not assigned to this waiter");
+        }
+        Integer unservedCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM pos_order
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status <> 'CANCELLED' AND vacated_at IS NULL
+                   AND kitchen_status NOT IN ('SERVED', 'CANCELLED')
+                """, Integer.class, hotelId, chair.getId());
+        if (unservedCount != null && unservedCount > 0) {
+            throw conflict("Cannot vacate chair while items are still in the kitchen or unserved");
+        }
+        Integer unpaidCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM pos_order
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status <> 'CANCELLED' AND vacated_at IS NULL
+                   AND payment_status <> 'PAID'
+                """, Integer.class, hotelId, chair.getId());
+        if (unpaidCount != null && unpaidCount > 0) {
+            throw conflict("Cannot vacate chair until all orders are paid");
+        }
+        jdbc.update("""
+                UPDATE pos_order
+                   SET vacated_at = NOW(), updated_at = NOW()
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status <> 'CANCELLED' AND vacated_at IS NULL
+                """, hotelId, chair.getId());
+        jdbc.update("UPDATE dining_chair SET updated_at = NOW() WHERE hotel_id = ? AND id = ?",
+                hotelId, chair.getId());
+        return new LiveChairStatusDto(chair.getId(), chair.getChairCode(), chair.isActive(),
+                "FREE", null, null, null, null, null, 0, null, null, Instant.now());
     }
 
     private static ResponseStatusException bad(String message) {

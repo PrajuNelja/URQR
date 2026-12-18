@@ -99,6 +99,9 @@ public class CustomerGroupedPaymentService {
                     || (order.tableId() == null && order.chairId() == null)) {
                 throw conflict("Every selected order must be an unpaid, open customer order");
             }
+            if (!"SERVED".equalsIgnoreCase(order.kitchenStatus())) {
+                throw conflict("Order must be SERVED before payment");
+            }
             boolean orderChairScoped = order.chairId() != null;
             if (chairScoped == null) {
                 chairScoped = orderChairScoped;
@@ -492,7 +495,7 @@ public class CustomerGroupedPaymentService {
         arguments[0] = hotelId;
         for (int index = 0; index < orderIds.size(); index++) arguments[index + 1] = orderIds.get(index);
         return jdbc.query("""
-                SELECT id, table_id, chair_id, order_source, status, payment_status, grand_total,
+                SELECT id, table_id, chair_id, order_source, status, payment_status, kitchen_status, grand_total,
                        active_customer_payment_id, active_customer_payment_expires_at
                   FROM pos_order
                  WHERE hotel_id = ? AND id IN (%s)
@@ -500,7 +503,7 @@ public class CustomerGroupedPaymentService {
                  FOR UPDATE
                 """.formatted(placeholders), (rs, row) -> new OrderForCreation(rs.getString("id"),
                 rs.getString("table_id"), rs.getString("chair_id"), rs.getString("order_source"), rs.getString("status"),
-                rs.getString("payment_status"), rs.getBigDecimal("grand_total"),
+                rs.getString("payment_status"), rs.getString("kitchen_status"), rs.getBigDecimal("grand_total"),
                 rs.getString("active_customer_payment_id"),
                 rs.getTimestamp("active_customer_payment_expires_at") == null ? null
                         : rs.getTimestamp("active_customer_payment_expires_at").toInstant()), arguments);
@@ -753,7 +756,8 @@ public class CustomerGroupedPaymentService {
             String requestDigest, long amountPaise, String currency, String method, String status,
             String providerTransactionId, String providerPaymentId, String paymentUrl, Instant expiresAt) { }
     private record OrderForCreation(String orderId, String tableId, String chairId, String orderSource, String status,
-            String paymentStatus, BigDecimal grandTotal, String activePaymentId, Instant activePaymentExpiresAt) { }
+            String paymentStatus, String kitchenStatus, BigDecimal grandTotal, String activePaymentId,
+            Instant activePaymentExpiresAt) { }
     private record GroupOrder(String orderId, String tableId, String chairId, String orderSource, String status,
             String paymentStatus, BigDecimal grandTotal, String activePaymentId, long amountPaise,
             String paymentReference) { }

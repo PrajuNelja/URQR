@@ -7,8 +7,12 @@ import {
   useState,
   useMemo,
   useCallback,
+  useContext,
   useRef,
 } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { LIVE_CHAIRS_KEY } from "../../../lib/chairsApi";
+import { WAITER_LIVE_TABLES_KEY } from "../../Waiter/waiterApi";
 
 import { useCatalogSync } from "./useCatalogSync";
 import { useCentrifugo } from "./useCentrifugo";
@@ -98,6 +102,7 @@ export const useBilling = () => {
 
 
   const { printConfirmedReceipt } = useAutoReceiptPrint();
+  const queryClient = useContext(QueryClientContext);
 
   // Prevent duplicate checkout submission.
 
@@ -466,6 +471,10 @@ export const useBilling = () => {
         return;
       }
       clearCart();
+      if (queryClient) {
+        void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
+      }
     },
   });
 

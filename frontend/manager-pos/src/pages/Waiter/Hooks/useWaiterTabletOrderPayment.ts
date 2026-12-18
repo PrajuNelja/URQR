@@ -84,7 +84,6 @@ export function useWaiterTabletOrderPayment({
   setServedTicketHistory,
   invalidateFloorQueries,
   onClose,
-  onVacateTable,
   onOrderSuccess,
 }: UseWaiterTabletOrderPaymentParams) {
   const queryClient = useQueryClient();
@@ -413,7 +412,6 @@ export function useWaiterTabletOrderPayment({
             ),
         );
         if (settledLastOutstandingOrder) {
-          onVacateTable?.(table.tableCode);
           onClose();
         }
       }

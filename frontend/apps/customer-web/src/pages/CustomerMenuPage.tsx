@@ -377,6 +377,27 @@ export function CustomerMenuPage({
 
           {menu ? (
             <>
+              {menu.vacatePending ? (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="chair-occupied-title"
+                  data-testid="customer-chair-occupied-dialog"
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+                >
+                  <div className="w-full max-w-sm rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 text-center shadow-xl space-y-3">
+                    <h2
+                      id="chair-occupied-title"
+                      className="text-lg font-bold text-[var(--urqr-text)]"
+                    >
+                      Chair Occupied
+                    </h2>
+                    <p className="text-sm text-[var(--urqr-text-muted)]">
+                      Chair is occupied, please move to another chair.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
               {/* Search & Filter Bar */}
               <section aria-label="Filter menu items" className="flex flex-col gap-2">
                 <div role="search">

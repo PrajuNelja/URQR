@@ -168,9 +168,8 @@ describe("WaiterMobileFloorPage", () => {
     // 2 chairs per row & displays C01/C02 only
     const grid = screen.getByTestId("waiter-mobile-chairs-grid");
     expect(grid.className).toContain("grid-cols-2");
-    expect(c01Card.textContent).toContain("C01");
-    expect(c01Card.textContent).not.toContain("GRAA1");
-    expect(c02Card.textContent).toContain("C02");
+    expect(c01Card.textContent).toContain("GRAA1");
+    expect(c02Card.textContent).toContain("GRAA2");
 
     // Sound mute button toggles cleanly
     const soundBtn = screen.getByTestId("waiter-mobile-sound-toggle");
@@ -333,7 +332,7 @@ describe("WaiterMobileFloorPage", () => {
 
     const basket = await screen.findByTestId("waiter-mobile-kot-basket-screen");
     expect(basket.textContent).toContain("KOT Order Basket");
-    expect(basket.textContent).toContain("C01");
+    expect(basket.textContent).toContain("GRAA1");
     expect(basket.textContent).toContain("Paneer Butter Masala");
     expect(within(basket).getByTestId("waiter-mobile-basket-add-items-btn")).toBeTruthy();
     expect(within(basket).getByTestId("waiter-mobile-basket-back-btn").textContent?.trim()).toBe("");
@@ -522,7 +521,7 @@ describe("WaiterMobileFloorPage", () => {
     // Open full-screen Payment view, switch payment method & settle
     fireEvent.click(payBtn);
     const paymentScreen = await screen.findByTestId("waiter-mobile-payment-screen");
-    expect(paymentScreen.textContent).toContain("C02");
+    expect(paymentScreen.textContent).toContain("GRAA2");
     expect(paymentScreen.textContent).toContain("336.00");
 
     fireEvent.click(within(paymentScreen).getByTestId("waiter-mobile-pay-mode-CASH"));

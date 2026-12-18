@@ -11,8 +11,10 @@ import {
   AlertDialogTitle,
 } from "../../../components/ui/alert-dialog";
 import { useAuthStore } from "../../../lib/authStore";
+import { LIVE_CHAIRS_KEY, vacateChair } from "../../../lib/chairsApi";
 import { teardownCentrifugoSession } from "../../../lib/centrifugo/centrifugoClient";
 import { useHotelProfile } from "../../../lib/useHotelProfile";
+import { WAITER_LIVE_TABLES_KEY } from "../Services/WaiterTabletApi";
 import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import {
   WAITER_THEME,
@@ -143,7 +145,16 @@ export function WaiterMobileFloorPage({
   };
 
   const handleVacateChair = useCallback(
-    (chairCode: string) => {
+    async (chairCode: string) => {
+      try {
+        await vacateChair(chairCode);
+      } catch (err) {
+        setToastMessage({
+          kind: "error",
+          text: err instanceof Error ? err.message : "Failed to vacate chair.",
+        });
+        return;
+      }
       nav.clearChairOrderedFlag(chairCode);
       const targetChair = floorData.liveTables.find(
         (t) => t.tableCode === chairCode,
@@ -165,8 +176,14 @@ export function WaiterMobileFloorPage({
         saveTableChairMap(tenantId, next);
         return next;
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+      ]);
+      nav.backToFloor();
+      setToastMessage({ kind: "success", text: `Chair ${chairCode} vacated.` });
     },
-    [floorData.liveTables, nav, tenantId],
+    [floorData.liveTables, nav, queryClient, tenantId],
   );
 
   const handleAttendCall = useCallback(
