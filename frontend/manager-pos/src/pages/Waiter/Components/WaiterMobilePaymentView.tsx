@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Armchair,
   ArrowLeft,
@@ -6,7 +7,6 @@ import {
   Check,
   ChevronDown,
   CreditCard,
-  QrCode,
   ReceiptText,
   Smartphone,
 } from "lucide-react";
@@ -19,6 +19,10 @@ import {
   formatWaiterFloorChairLabel,
 } from "../Config/WaiterMobileConfig";
 import type { PaymentSettlementMode } from "../Types/waiterMobile.types";
+import {
+  getCustomerBillCallMeta,
+  type CustomerBillSettlementMode,
+} from "../Services/WaiterTabletApiHelpers";
 
 export interface WaiterMobilePaymentViewProps {
   chairCode: string;
@@ -30,6 +34,7 @@ export interface WaiterMobilePaymentViewProps {
   paymentPaidTotal?: number;
   hasOutstandingOrders: boolean;
   isCustomerCashRequested?: boolean;
+  customerRequestedMode?: CustomerBillSettlementMode | null;
   paymentMode: PaymentSettlementMode;
   onPaymentModeChange: (mode: PaymentSettlementMode) => void;
   paymentRef: string;
@@ -38,6 +43,7 @@ export interface WaiterMobilePaymentViewProps {
   onCashTenderedChange: (val: string) => void;
   cashShort: number;
   cashChange: number;
+  upiQrUri?: string | null;
   paymentError: string | null;
   isSubmitting: boolean;
   canConfirm: boolean;
@@ -55,6 +61,7 @@ export function WaiterMobilePaymentView({
   paymentPaidTotal = 0,
   hasOutstandingOrders,
   isCustomerCashRequested = false,
+  customerRequestedMode = null,
   paymentMode,
   onPaymentModeChange,
   paymentRef,
@@ -63,12 +70,33 @@ export function WaiterMobilePaymentView({
   onCashTenderedChange,
   cashShort,
   cashChange,
+  upiQrUri = null,
   paymentError,
   isSubmitting,
   canConfirm,
   onBackToOrder,
   onConfirm,
 }: WaiterMobilePaymentViewProps) {
+  const resolvedRequestedMode: CustomerBillSettlementMode | null =
+    customerRequestedMode ?? null;
+  const requestedCallMeta = isCustomerCashRequested
+    ? getCustomerBillCallMeta({
+        requestType: "BILL_SETTLEMENT",
+        message: resolvedRequestedMode
+          ? `${resolvedRequestedMode} Settlement Requested`
+          : "Pay via Waiter Requested",
+      })
+    : resolvedRequestedMode
+      ? getCustomerBillCallMeta({
+          requestType: "BILL_SETTLEMENT",
+          message: `${resolvedRequestedMode} Settlement Requested`,
+        })
+      : null;
+  const shouldUseCustomerAccent = Boolean(
+    requestedCallMeta &&
+      (requestedCallMeta.requestedMode === null ||
+        requestedCallMeta.requestedMode === paymentMode),
+  );
   const chairLabel = formatWaiterFloorChairLabel(chairCode);
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const combinedBillItems = paymentOrders.flatMap((order) =>
@@ -232,6 +260,15 @@ export function WaiterMobilePaymentView({
           </div>
         )}
 
+        {requestedCallMeta && (
+          <div
+            data-testid="waiter-mobile-customer-mode-banner"
+            className={`rounded-[12px] border px-3.5 py-2.5 text-xs font-semibold ${requestedCallMeta.innerBoxClass} ${requestedCallMeta.titleTextClass}`}
+          >
+            {requestedCallMeta.customerModeHint}
+          </div>
+        )}
+
         {/* Method Selector Grid */}
         <div className="w-full space-y-[10px] min-w-0">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#78695B] dark:text-[#BFAEA0]">
@@ -287,14 +324,24 @@ export function WaiterMobilePaymentView({
         {paymentMode === "UPI" && (
           <div className="w-full min-w-0 p-[16px] rounded-[12px] bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] space-y-[14px] shadow-2xs">
             <div className="flex flex-col items-center text-center gap-[10px]">
-              <div className="w-[112px] h-[112px] bg-[#FAF3E6] rounded-[12px] border border-[#E6DEC8] flex flex-col items-center justify-center gap-1 text-[#8A5634]">
-                <QrCode size={48} aria-hidden="true" />
-                <span className="text-[11px] font-mono font-extrabold tabular-nums">
+              <div className="inline-flex flex-col items-center justify-center gap-1.5 rounded-[12px] border border-[#E6DEC8] bg-white p-3 shadow-2xs">
+                <QRCodeSVG
+                  value={
+                    upiQrUri ||
+                    `upi://pay?pa=urqr@upi&pn=URQR&am=${paymentTotal.toFixed(2)}&cu=INR`
+                  }
+                  size={120}
+                  level="M"
+                  includeMargin={false}
+                  role="img"
+                  aria-label={`Waiter UPI QR code for ${formatInr(paymentTotal)}`}
+                />
+                <span className="text-[11px] font-mono font-extrabold text-[#8A5634] tabular-nums">
                   {formatInr(paymentTotal)}
                 </span>
               </div>
               <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] leading-relaxed max-w-[260px]">
-                Collect payment via UPI QR and enter UTR if available.
+                UPI QR is synced to the customer chair screen. Enter UTR if available.
               </p>
             </div>
 
@@ -436,15 +483,15 @@ export function WaiterMobilePaymentView({
             onClick={onConfirm}
             leftIcon={<Check size={16} aria-hidden="true" />}
             className={`!min-h-[48px] !rounded-[12px] !text-[#FFFDF9] !text-sm !font-extrabold ${
-              isCustomerCashRequested && paymentMode === "CASH"
-                ? "!bg-[#D97706] hover:!bg-[#B45309] !border-[#D97706]"
+              shouldUseCustomerAccent && requestedCallMeta
+                ? requestedCallMeta.confirmButtonClass
                 : "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]"
             }`}
           >
             {isSubmitting
               ? "Processing Payment..."
-              : isCustomerCashRequested && paymentMode === "CASH"
-                ? `Confirm Cash Received (${formatInr(paymentTotal)})`
+              : shouldUseCustomerAccent && requestedCallMeta
+                ? requestedCallMeta.paymentConfirmLabel(formatInr(paymentTotal), paymentMode)
                 : `Complete Payment (${formatInr(paymentTotal)})`}
           </Button>
         </div>

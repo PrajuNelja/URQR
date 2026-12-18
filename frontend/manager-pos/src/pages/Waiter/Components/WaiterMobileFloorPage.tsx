@@ -24,9 +24,11 @@ import {
 } from "../Config/WaiterMobileConfig";
 import { useWaiterMobileFloorData } from "../Hooks/useWaiterMobileFloorData";
 import { useWaiterMobileNavigation } from "../Hooks/useWaiterMobileNavigation";
+import { parseBillSettlementMode } from "../Services/WaiterTabletApiHelpers";
 import type {
   FloorFilterTab,
   LiveTableStatusDto,
+  PaymentSettlementMode,
   TableChairConfig,
   WaiterMobileFloorPageProps,
 } from "../Types/waiterMobile.types";
@@ -77,6 +79,9 @@ export function WaiterMobileFloorPage({
 
   const [filterTab, setFilterTab] = useState<FloorFilterTab>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [autoOpenPaymentMode, setAutoOpenPaymentMode] = useState<
+    PaymentSettlementMode | "OPEN" | null
+  >(null);
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [isSoundMuted, setIsSoundMuted] = useState(() =>
     loadWaiterMobileSoundMuted(tenantId),
@@ -256,7 +261,11 @@ export function WaiterMobileFloorPage({
                 isAttendingCall={floorData.attendCustomerCallMutation.isPending}
                 onRetry={() => void floorData.customerCallsQuery.refetch()}
                 onSelectChair={nav.openChair}
-                onSettleBillCall={(call) => nav.openOrderDetails(call.tableCode)}
+                onSettleBillCall={(call) => {
+                  const mode = parseBillSettlementMode(call.message);
+                  setAutoOpenPaymentMode(mode ?? "OPEN");
+                  nav.openOrderDetails(call.chairCode ?? call.tableCode);
+                }}
                 onAttendCall={handleAttendCall}
               />
             ) : (
@@ -319,7 +328,12 @@ export function WaiterMobileFloorPage({
               liveTables={floorData.liveTables}
               activeCall={floorData.callsByTableCode.get(orderScreen.chairCode) ?? null}
               activeSubView={orderScreen.view === "payment" ? "payment" : "order"}
-              onBackToFloor={nav.backToFloor}
+              autoOpenPaymentMode={autoOpenPaymentMode}
+              onAutoOpenPaymentHandled={() => setAutoOpenPaymentMode(null)}
+              onBackToFloor={() => {
+                setAutoOpenPaymentMode(null);
+                nav.backToFloor();
+              }}
               onAddItems={() => nav.openAddMoreItems(orderScreen.chairCode)}
               onOpenPaymentScreen={() => nav.openPayment(orderScreen.chairCode)}
               onBackToOrderDetails={nav.backFromPayment}

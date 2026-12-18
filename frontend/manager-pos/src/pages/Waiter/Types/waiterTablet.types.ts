@@ -156,7 +156,7 @@ export interface WaiterKitchenTicket {
   kitchenStatus: KitchenStatus;
   createdAt: string;
   kitchenUpdatedAt?: string | null;
-  orderSource?: "POS" | "QR_CUSTOMER" | null;
+  orderSource?: "POS" | "QR_CUSTOMER" | "WAITER" | null;
   tableCode?: string | null;
   chairCode?: string | null;
   tableLabel?: string | null;
@@ -191,7 +191,7 @@ export interface WaiterOrderSheetProps {
   onToggleChairSeat?: (tableCode: string, chairIndex: number) => void;
   onVacateTable?: (tableCode: string) => void;
   onAttendCall?: (callId: string) => void;
-  autoOpenPaymentMode?: PaymentSettlementMode | null;
+  autoOpenPaymentMode?: PaymentSettlementMode | "OPEN" | null;
   onAutoOpenPaymentHandled?: () => void;
   onOrderSuccess?: (message: string) => void;
   onOrderError?: (message: string) => void;

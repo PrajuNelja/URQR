@@ -26,6 +26,9 @@ export interface PublicOrderStatusEvent {
   paymentMode?: string;
   receiptNumber?: string;
   settledBy?: string;
+  waiterPaymentMode?: "CASH" | "UPI" | "CARD" | null;
+  waiterUpiUri?: string | null;
+  waiterPaymentAmountPaise?: number | null;
   updatedAt?: string;
 }
 
@@ -121,7 +124,40 @@ export function parsePublicOrderPublication(
       ? settledByRaw.trim()
       : undefined;
 
-  if (!parsedStatus.success && !parsedItemStatus.success && !paymentStatus) {
+  const hasWaiterSelectionKey =
+    "waiterPaymentMode" in payload || "waiterPaymentMode" in raw;
+  const rawWaiterMode = payload.waiterPaymentMode ?? raw.waiterPaymentMode;
+  const waiterPaymentMode: "CASH" | "UPI" | "CARD" | null | undefined =
+    typeof rawWaiterMode === "string" &&
+    ["CASH", "UPI", "CARD"].includes(rawWaiterMode.trim().toUpperCase())
+      ? (rawWaiterMode.trim().toUpperCase() as "CASH" | "UPI" | "CARD")
+      : hasWaiterSelectionKey && rawWaiterMode === null
+        ? null
+        : undefined;
+
+  const rawWaiterUpiUri = payload.waiterUpiUri ?? raw.waiterUpiUri;
+  const waiterUpiUri: string | null | undefined =
+    typeof rawWaiterUpiUri === "string" && rawWaiterUpiUri.trim()
+      ? rawWaiterUpiUri.trim()
+      : "waiterUpiUri" in payload || "waiterUpiUri" in raw
+        ? null
+        : undefined;
+
+  const rawWaiterAmount =
+    payload.waiterPaymentAmountPaise ?? raw.waiterPaymentAmountPaise;
+  const waiterPaymentAmountPaise: number | null | undefined =
+    typeof rawWaiterAmount === "number" && Number.isFinite(rawWaiterAmount)
+      ? rawWaiterAmount
+      : "waiterPaymentAmountPaise" in payload || "waiterPaymentAmountPaise" in raw
+        ? null
+        : undefined;
+
+  if (
+    !parsedStatus.success &&
+    !parsedItemStatus.success &&
+    !paymentStatus &&
+    !hasWaiterSelectionKey
+  ) {
     return null;
   }
 
@@ -160,6 +196,11 @@ export function parsePublicOrderPublication(
     ...(paymentMode ? { paymentMode } : {}),
     ...(receiptNumber ? { receiptNumber } : {}),
     ...(settledBy ? { settledBy } : {}),
+    ...(waiterPaymentMode !== undefined ? { waiterPaymentMode } : {}),
+    ...(waiterUpiUri !== undefined ? { waiterUpiUri } : {}),
+    ...(waiterPaymentAmountPaise !== undefined
+      ? { waiterPaymentAmountPaise }
+      : {}),
     ...(updatedAt ? { updatedAt } : {}),
   };
 }

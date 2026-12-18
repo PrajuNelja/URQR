@@ -13,6 +13,7 @@ import {
   resetMockCustomerStore,
   setMockApiModeForTests,
   setMockOrderPaymentStatus,
+  setMockWaiterPaymentSelection,
 } from "../lib/customerApi";
 import { createCustomerQueryClient } from "../lib/queryClient";
 import { createCustomerMemoryRouter } from "../lib/router";
@@ -94,12 +95,14 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByText("Bill & Tax Breakdown")).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
     fireEvent.click(screen.getByTestId("payment-option-UPI"));
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
       expect(screen.getByTestId("payment-intent-panel")).toBeInTheDocument();
     });
+    expect(screen.getByTestId("self-pay-upi-qr-card")).toBeInTheDocument();
     expect(intentSpy).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("upi-deeplink-anchor")).toHaveAttribute(
       "href",
@@ -199,12 +202,15 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
 
     await screen.findByTestId("unified-chair-bill");
     expect(screen.getByTestId("selected-payment-total")).toHaveTextContent("210.00");
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
+    fireEvent.click(screen.getByTestId("payment-option-UPI"));
     expect(screen.getByTestId("confirm-payment-btn")).toBeEnabled();
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
       expect(screen.getByTestId("group-payment-intent-panel")).toBeInTheDocument();
     });
+    expect(screen.getByTestId("self-pay-upi-qr-card")).toBeInTheDocument();
     expect(intentSpy).not.toHaveBeenCalled();
   });
 
@@ -229,7 +235,7 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByTestId("confirm-payment-btn")).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTestId("payment-option-CASH"));
+    fireEvent.click(screen.getByTestId("payment-category-WAITER_PAY"));
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
@@ -302,6 +308,7 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByTestId("confirm-payment-btn")).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
     fireEvent.click(screen.getByTestId("payment-option-UPI"));
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
@@ -496,8 +503,8 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expectedCombinedRupees,
     );
 
-    // 2. Select Cash and submit waiter Cash settlement -> combined amount MUST stay identical
-    fireEvent.click(screen.getByTestId("payment-option-CASH"));
+    // 2. Submit Pay via Waiter -> combined amount MUST stay identical
+    fireEvent.click(screen.getByTestId("payment-category-WAITER_PAY"));
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
 
     await waitFor(() => {
@@ -813,5 +820,163 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(receiptText).toContain("₹9.72");
     expect(receiptText).toContain("₹127.44");
     expect(receiptText).not.toContain("CGST (2.5%)");
+  });
+
+  it("enforces Self Pay (UPI/Card with standard Card details) vs Pay via Waiter (no customer method picker) and reflects live Waiter UPI QR / Card / Cash selection identically", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-c01",
+    });
+
+    const created = await createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    const serviceReqSpy = vi.spyOn(customerApi, "createCustomerServiceRequest");
+    const intentSpy = vi.spyOn(customerApi, "createPublicPaymentIntent");
+
+    let triggerEvent:
+      | ((event: realtimeClient.PublicOrderStatusEvent) => void)
+      | undefined;
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation((opts) => {
+      triggerEvent = opts.onStatusChange;
+      opts.onConnectionStateChange?.("connected");
+      return () => {};
+    });
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-category-SELF_PAY")).toBeInTheDocument();
+      expect(screen.getByTestId("payment-category-WAITER_PAY")).toBeInTheDocument();
+    });
+
+    // Self Pay exposes ONLY UPI and Card (no Cash)
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
+    expect(screen.queryByTestId("payment-option-CASH")).not.toBeInTheDocument();
+    expect(screen.getByTestId("payment-option-UPI")).toBeInTheDocument();
+    expect(screen.getByTestId("payment-option-CARD")).toBeInTheDocument();
+
+    // Selecting Self Pay Card immediately displays standard Card details & verification requirements
+    fireEvent.click(screen.getByTestId("payment-option-CARD"));
+    const standardCardPanel = await screen.findByTestId("self-pay-card-standard-details");
+    expect(standardCardPanel).toHaveTextContent("Credit / Debit Card Details");
+    expect(standardCardPanel).toHaveTextContent("Visa");
+    expect(standardCardPanel).toHaveTextContent("Mastercard");
+    expect(standardCardPanel).toHaveTextContent("RuPay");
+    expect(standardCardPanel).toHaveTextContent("16-digit Card Number");
+    expect(standardCardPanel).toHaveTextContent("Expiry (MM/YY)");
+    expect(standardCardPanel).toHaveTextContent("3D Secure");
+
+    // Confirming Self Pay Card creates intent and displays checkout details
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("self-pay-card-details")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("Card Checkout Amount");
+    expect(intentSpy).toHaveBeenCalledWith(
+      created.orderId,
+      created.trackingToken,
+      { method: "CARD" },
+      expect.any(String),
+    );
+
+    // Switching to Pay via Waiter hides Cash/UPI/Card options (waiter confirms face-to-face)
+    fireEvent.click(screen.getByTestId("payment-category-WAITER_PAY"));
+    expect(screen.queryByTestId("payment-option-CASH")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("payment-option-UPI")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("payment-option-CARD")).not.toBeInTheDocument();
+    expect(screen.getByTestId("waiter-pay-guidance-banner")).toHaveTextContent(
+      "Pay Directly to Your Waiter",
+    );
+
+    // Sending Pay via Waiter notification notifies waiter without picking method upfront
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("cash-awaiting-waiter-panel")).toHaveTextContent(
+        "Request Sent to Waiter",
+      );
+    });
+    expect(serviceReqSpy).toHaveBeenCalledWith(
+      "CHAIR",
+      "GRAA1",
+      expect.objectContaining({
+        requestType: "BILL_SETTLEMENT",
+        message: expect.stringContaining("Pay via Waiter Requested"),
+      }),
+      expect.objectContaining({ qrToken: "tok-c01" }),
+    );
+
+    // 1. Waiter selects UPI -> Customer screen immediately displays live UPI QR & Open UPI App
+    setMockWaiterPaymentSelection(created.orderId, "UPI");
+    triggerEvent?.({
+      eventId: "evt-waiter-mode-upi",
+      orderId: created.orderId,
+      waiterPaymentMode: "UPI",
+      waiterUpiUri: "upi://pay?pa=grandhorizon@upi&pn=Grand%20Horizon&am=147.00&cu=INR",
+      waiterPaymentAmountPaise: created.totalPaise,
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("waiter-live-upi-qr-card")).toBeInTheDocument();
+      expect(screen.getByTestId("waiter-live-upi-link")).toHaveAttribute(
+        "href",
+        expect.stringContaining("upi://pay?"),
+      );
+    });
+
+    // 2. Waiter switches to CARD -> Customer screen updates to Card POS Terminal panel
+    setMockWaiterPaymentSelection(created.orderId, "CARD");
+    triggerEvent?.({
+      eventId: "evt-waiter-mode-card",
+      orderId: created.orderId,
+      waiterPaymentMode: "CARD",
+      waiterUpiUri: null,
+      waiterPaymentAmountPaise: created.totalPaise,
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("waiter-live-card-panel")).toBeInTheDocument();
+      expect(screen.getByTestId("waiter-live-selection-panel")).toHaveTextContent(
+        "Waiter Selected Card Payment",
+      );
+    });
+
+    // 3. Waiter switches to CASH -> Customer screen updates to Cash Payment panel
+    setMockWaiterPaymentSelection(created.orderId, "CASH");
+    triggerEvent?.({
+      eventId: "evt-waiter-mode-cash",
+      orderId: created.orderId,
+      waiterPaymentMode: "CASH",
+      waiterUpiUri: null,
+      waiterPaymentAmountPaise: created.totalPaise,
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("waiter-live-cash-panel")).toBeInTheDocument();
+      expect(screen.getByTestId("waiter-live-selection-panel")).toHaveTextContent(
+        "Waiter Selected Cash Payment",
+      );
+    });
+
+    // 4. Waiter completes payment as CARD -> Customer Confirmation & Receipt match CARD identically
+    setMockOrderPaymentStatus(created.orderId, "PAID", "CARD", "Nayana");
+    triggerEvent?.({
+      eventId: "evt-paid-card",
+      orderId: created.orderId,
+      paymentStatus: "PAID",
+      paymentMode: "CARD",
+      settledBy: "Nayana",
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("Card");
+    });
+
+    fireEvent.click(screen.getByTestId("view-receipt-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("receipt-payment-mode")).toHaveTextContent("Card");
+    });
   });
 });

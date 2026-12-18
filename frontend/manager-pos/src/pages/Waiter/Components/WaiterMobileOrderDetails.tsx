@@ -4,7 +4,9 @@ import {
   Banknote,
   BellRing,
   CheckCheck,
+  CreditCard,
   Plus,
+  Smartphone,
   UtensilsCrossed,
   Wallet,
 } from "lucide-react";
@@ -20,6 +22,7 @@ import {
   getOrderSourceMeta,
 } from "../Config/WaiterMobileConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
+import { getCustomerBillCallMeta } from "../Services/WaiterTabletApiHelpers";
 import type {
   BackendKitchenStatus,
   BackendOrderSource,
@@ -176,7 +179,17 @@ export function WaiterMobileOrderDetails({
     itemCountOverride ?? existingLines.reduce((sum, l) => sum + l.quantity, 0);
   const hasOrders =
     isOccupied || groupedKitchenOrders.length > 0 || outstandingOrderCount > 0;
-  const isCustomerCashCall = activeCall?.requestType === "BILL_SETTLEMENT";
+  const billCallMeta = getCustomerBillCallMeta(activeCall);
+  const isCustomerCashCall = billCallMeta.isBillSettlement;
+  const BillCallIcon = !isCustomerCashCall
+    ? BellRing
+    : billCallMeta.requestedMode === "UPI"
+      ? Smartphone
+      : billCallMeta.requestedMode === "CARD"
+        ? CreditCard
+        : billCallMeta.requestedMode === "CASH"
+          ? Banknote
+          : Wallet;
   const hasMultipleOrders = groupedKitchenOrders.length > 1;
   const allUnservedItems = groupedKitchenOrders.flatMap((group) =>
     group.tickets.flatMap((ticket) =>
@@ -271,34 +284,26 @@ export function WaiterMobileOrderDetails({
       {activeCall && onAttendCall && (
         <div
           className={`shrink-0 border-b ${
-            isCustomerCashCall
-              ? "bg-[#FEF6E7] border-[#F3D9A4]"
-              : "bg-[#FDF1F0] border-[#F2C9C6]"
+            billCallMeta.innerBoxClass
           }`}
         >
           <div className="max-w-2xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2.5">
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                  isCustomerCashCall
-                    ? "bg-[#D97706] text-[#FFFDF9]"
-                    : "bg-[#C53939] text-[#FFFDF9]"
+                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-[#FFFDF9] ${
+                  billCallMeta.accentBgClass
                 }`}
               >
-                {isCustomerCashCall ? (
-                  <Banknote size={14} aria-hidden="true" />
-                ) : (
-                  <BellRing size={14} aria-hidden="true" />
-                )}
+                <BillCallIcon size={14} aria-hidden="true" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <p
                     className={`text-[11px] font-extrabold truncate ${
-                      isCustomerCashCall ? "text-[#92400E]" : "text-[#C53939]"
+                      billCallMeta.titleTextClass
                     }`}
                   >
-                    {isCustomerCashCall ? "Settle Cash Bill Request" : "Customer Call"}
+                    {billCallMeta.orderBannerTitle}
                   </p>
                   <span className="text-[10px] font-mono text-[#78695B] shrink-0 whitespace-nowrap">
                     {headerOrderLabel ? `${headerOrderLabel} • ` : ""}
@@ -314,9 +319,7 @@ export function WaiterMobileOrderDetails({
               type="button"
               onClick={() => onAttendCall(activeCall.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap ${
-                isCustomerCashCall
-                  ? "bg-[#FFFDF9] text-[#92400E] border border-[#F3D9A4]"
-                  : "bg-[#C53939] text-[#FFFDF9]"
+                billCallMeta.outlineBtnClass
               }`}
             >
               Attend Call
@@ -589,24 +592,24 @@ export function WaiterMobileOrderDetails({
               onClick={onOpenPayment}
               className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-[16px] py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
                 allTableOrdersServed && !isBusy
-                  ? `${isCustomerCashCall ? WAITER_THEME.customerCashBtn : WAITER_THEME.successBtn} shadow-sm`
+                  ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} shadow-sm`
                   : isCustomerCashCall
-                    ? "cursor-not-allowed border border-[#F3D9A4] bg-[#FEF6E7] text-[#92400E]"
+                    ? `cursor-not-allowed border ${billCallMeta.pillClass}`
                     : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
               }`}
             >
               {isCustomerCashCall ? (
-                <Banknote size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                <BillCallIcon size={WAITER_ICON_SIZES.md} aria-hidden="true" />
               ) : (
                 <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
               )}
               <span>
                 {allTableOrdersServed
                   ? isCustomerCashCall
-                    ? "Settle Cash Bill"
+                    ? billCallMeta.bottomBtnLabel
                     : "Payment"
                   : isCustomerCashCall
-                    ? "Cash Request • Pending Serve"
+                    ? billCallMeta.pendingServeLabel
                     : "Payment Pending"}
               </span>
             </button>

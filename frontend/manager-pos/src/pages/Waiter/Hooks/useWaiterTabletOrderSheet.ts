@@ -417,6 +417,7 @@ export function useWaiterTabletOrderSheet({
     currentSessionKey,
     activeCallId: activeCall?.id ?? null,
     activeCallRequestType: activeCall?.requestType ?? null,
+    activeCallMessage: activeCall?.message ?? null,
     outstandingOrders,
     servedOutstandingOrders,
     allTableOrdersServed,

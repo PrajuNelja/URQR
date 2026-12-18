@@ -41,6 +41,9 @@ export function formatCustomerSeatLabel(params: {
   return cleanCode ? `Table ${cleanCode}` : "Table";
 }
 
+export type CustomerPaymentCategory = "SELF_PAY" | "WAITER_PAY";
+export type WaiterRequestedMode = "WAITER" | "CASH" | "UPI" | "CARD";
+
 interface SessionState {
   hotelCode: string | null;
   tableCode: string | null;
@@ -49,6 +52,7 @@ interface SessionState {
   hotelName: string | null;
   tableLabel: string | null;
   customerName: string | null;
+  selectedPaymentCategory: CustomerPaymentCategory;
   selectedPaymentMethod: "CASH" | "UPI" | "CARD";
   rating: number | null;
   feedbackTags: string[];
@@ -56,10 +60,14 @@ interface SessionState {
   orderHistory: ActiveCustomerOrder[];
   settledOrderIds: string[];
   cashSubmittedOrderIds: string[];
+  waiterRequestedModes: Record<string, WaiterRequestedMode>;
   pendingBillBatches: Record<string, string[]>;
   settledBillBatches: Record<string, string[]>;
   setCustomerName: (name: string) => void;
-  setPaymentSelection: (method: "CASH" | "UPI" | "CARD") => void;
+  setPaymentSelection: (
+    method: "CASH" | "UPI" | "CARD",
+    category?: CustomerPaymentCategory,
+  ) => void;
   setExperienceFeedback: (rating: number | null, tags: string[]) => void;
   setTableSession: (params: {
     hotelCode: string;
@@ -80,6 +88,10 @@ interface SessionState {
   getPendingBillOrderIds: (orderId: string) => string[];
   getSettledBillOrderIds: (orderId: string) => string[];
   markCashSubmitted: (orderIds: string[]) => void;
+  markWaiterPaymentRequested: (
+    orderIds: string[],
+    mode?: WaiterRequestedMode,
+  ) => void;
   getTrackingTokenForOrder: (orderId: string) => string | null;
   clearActiveOrder: () => void;
   clearSession: () => void;
@@ -140,6 +152,7 @@ export const useSessionStore = create<SessionState>()(
       hotelName: null,
       tableLabel: null,
       customerName: null,
+      selectedPaymentCategory: "WAITER_PAY",
       selectedPaymentMethod: "CASH",
       rating: null,
       feedbackTags: [],
@@ -147,6 +160,7 @@ export const useSessionStore = create<SessionState>()(
       orderHistory: [],
       settledOrderIds: [],
       cashSubmittedOrderIds: [],
+      waiterRequestedModes: {},
       pendingBillBatches: {},
       settledBillBatches: {},
 
@@ -155,8 +169,17 @@ export const useSessionStore = create<SessionState>()(
         set({ customerName: trimmed || null });
       },
 
-      setPaymentSelection: (method) => {
-        set({ selectedPaymentMethod: method });
+      setPaymentSelection: (method, category) => {
+        set((state) => {
+          const nextCategory: CustomerPaymentCategory =
+            method === "CASH"
+              ? "WAITER_PAY"
+              : category ?? state.selectedPaymentCategory;
+          return {
+            selectedPaymentMethod: method,
+            selectedPaymentCategory: nextCategory,
+          };
+        });
       },
 
       setExperienceFeedback: (rating, tags) => {
@@ -319,8 +342,10 @@ export const useSessionStore = create<SessionState>()(
           ).slice(0, MAX_ORDER_HISTORY);
           const nextPendingBatches = { ...state.pendingBillBatches };
           const nextSettledBatches = { ...state.settledBillBatches };
+          const nextWaiterModes = { ...state.waiterRequestedModes };
           for (const id of batchIds) {
             delete nextPendingBatches[id];
+            delete nextWaiterModes[id];
             nextSettledBatches[id] = batchIds;
           }
           return {
@@ -328,6 +353,7 @@ export const useSessionStore = create<SessionState>()(
             cashSubmittedOrderIds: state.cashSubmittedOrderIds.filter(
               (id) => !batchIds.includes(id),
             ),
+            waiterRequestedModes: nextWaiterModes,
             pendingBillBatches: nextPendingBatches,
             settledBillBatches: nextSettledBatches,
             activeOrder: activeOrderCleared ? state.activeOrder : null,
@@ -347,6 +373,9 @@ export const useSessionStore = create<SessionState>()(
       },
 
       markCashSubmitted: (orderIds) =>
+        get().markWaiterPaymentRequested(orderIds, "WAITER"),
+
+      markWaiterPaymentRequested: (orderIds, mode = "WAITER") =>
         set((state) => {
           const batchIds = Array.from(
             new Set(orderIds.map((id) => id.trim()).filter(Boolean)),
@@ -355,13 +384,16 @@ export const useSessionStore = create<SessionState>()(
             new Set([...batchIds, ...state.cashSubmittedOrderIds]),
           ).slice(0, MAX_ORDER_HISTORY);
           const nextPendingBatches = { ...state.pendingBillBatches };
+          const nextWaiterModes = { ...state.waiterRequestedModes };
           if (batchIds.length > 0) {
             for (const id of batchIds) {
               nextPendingBatches[id] = batchIds;
+              nextWaiterModes[id] = mode;
             }
           }
           return {
             cashSubmittedOrderIds: merged,
+            waiterRequestedModes: nextWaiterModes,
             pendingBillBatches: nextPendingBatches,
             activeOrder:
               state.activeOrder && merged.includes(state.activeOrder.orderId)
@@ -392,10 +424,13 @@ export const useSessionStore = create<SessionState>()(
           qrToken: null,
           hotelName: null,
           tableLabel: null,
+          selectedPaymentCategory: "WAITER_PAY",
+          selectedPaymentMethod: "CASH",
           activeOrder: null,
           orderHistory: [],
           settledOrderIds: [],
           cashSubmittedOrderIds: [],
+          waiterRequestedModes: {},
           pendingBillBatches: {},
           settledBillBatches: {},
         }),

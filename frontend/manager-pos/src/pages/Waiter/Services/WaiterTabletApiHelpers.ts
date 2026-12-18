@@ -168,6 +168,227 @@ export function expandOrderItemsWithAddonCounts(
   );
 }
 
+export type CustomerBillSettlementMode = "CASH" | "UPI" | "CARD";
+
+export interface CustomerBillCallMeta {
+  isBillSettlement: boolean;
+  requestedMode: CustomerBillSettlementMode | null;
+  modeLabel: string;
+  badgeLabel: string;
+  floorPillLabel: string;
+  headline: string;
+  orderBannerTitle: string;
+  bottomBtnLabel: string;
+  pendingServeLabel: string;
+  ctaLabel: string;
+  customerModeHint: string;
+  paymentConfirmLabel: (
+    formattedTotal: string,
+    activeMode?: CustomerBillSettlementMode,
+  ) => string;
+  accentBgClass: string;
+  floorCardClass: string;
+  floorIconClass: string;
+  softBorderBgClass: string;
+  innerBoxClass: string;
+  titleTextClass: string;
+  pillClass: string;
+  buttonClass: string;
+  confirmButtonClass: string;
+  outlineBtnClass: string;
+}
+
+/**
+ * Parses an optional customer-requested settlement mode (`CASH` | `UPI` | `CARD`) from a
+ * `BILL_SETTLEMENT` service call message. Returns `null` for face-to-face "Pay via Waiter"
+ * notifications where the waiter asks and selects Cash/UPI/Card directly at the chair.
+ */
+export function parseBillSettlementMode(
+  message?: string | null,
+): CustomerBillSettlementMode | null {
+  const clean = (message ?? "").trim();
+  if (!clean) return null;
+  if (/^\s*UPI\b/i.test(clean) || /\bUPI\s+Settlement\b/i.test(clean)) {
+    return "UPI";
+  }
+  if (/^\s*CARD\b/i.test(clean) || /\bCard\s+Settlement\b/i.test(clean)) {
+    return "CARD";
+  }
+  if (
+    /^\s*CASH\b/i.test(clean) ||
+    /\bCash\s+Settlement\b/i.test(clean) ||
+    /\bpay\s+bill\s+by\s+Cash\b/i.test(clean)
+  ) {
+    return "CASH";
+  }
+  return null;
+}
+
+function formatModeTitle(mode: CustomerBillSettlementMode): string {
+  return mode === "UPI" ? "UPI" : mode === "CARD" ? "Card" : "Cash";
+}
+
+/**
+ * Returns unified display labels and mode-specific Tailwind theme classes for Waiter Tablet & Mobile
+ * customer calls and settlement panels.
+ */
+export function getCustomerBillCallMeta(
+  call?: { requestType?: "WAITER_CALL" | "BILL_SETTLEMENT" | null; message?: string | null } | null,
+): CustomerBillCallMeta {
+  const isBillSettlement = call?.requestType === "BILL_SETTLEMENT";
+  const requestedMode = isBillSettlement ? parseBillSettlementMode(call?.message) : null;
+
+  if (!isBillSettlement) {
+    return {
+      isBillSettlement: false,
+      requestedMode: null,
+      modeLabel: "Assistance",
+      badgeLabel: "CALLING",
+      floorPillLabel: "CALL",
+      headline: "Customer Assistance",
+      orderBannerTitle: "Customer Call",
+      bottomBtnLabel: "Payment",
+      pendingServeLabel: "Payment Pending",
+      ctaLabel: "Open Chair",
+      customerModeHint: "",
+      paymentConfirmLabel: (formattedTotal) => `Complete Payment (${formattedTotal})`,
+      accentBgClass: "bg-[#C53939]",
+      floorCardClass: "border-[#C53939] bg-[#FDF1F0]/40 dark:bg-[#361A1A]/30",
+      floorIconClass: "text-[#C53939]",
+      softBorderBgClass: "border-[#C53939]/65 bg-[#FDF1F0]/30",
+      innerBoxClass:
+        "border-[#F2C9C6] bg-[#FDF1F0]/75 dark:bg-[#3A1E1E]/40 dark:border-[#8E3535]/50",
+      titleTextClass: "text-[#9B1C1C]",
+      pillClass: "bg-[#FDF1F0] text-[#C53939] border-[#F2C9C6]",
+      buttonClass: "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]",
+      confirmButtonClass: "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]",
+      outlineBtnClass: "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]",
+    };
+  }
+
+  if (requestedMode === "UPI") {
+    return {
+      isBillSettlement: true,
+      requestedMode: "UPI",
+      modeLabel: "UPI",
+      badgeLabel: "SETTLE BILL • UPI",
+      floorPillLabel: "BILL • UPI",
+      headline: "UPI Settlement Requested",
+      orderBannerTitle: "Settle UPI Bill Request",
+      bottomBtnLabel: "Settle UPI Bill",
+      pendingServeLabel: "UPI Request • Pending Serve",
+      ctaLabel: "Settle Bill (UPI)",
+      customerModeHint:
+        "Customer requested UPI payment — show store UPI QR at the chair & confirm once received.",
+      paymentConfirmLabel: (formattedTotal) =>
+        `Confirm UPI Received (${formattedTotal})`,
+      accentBgClass: "bg-[#2563EB]",
+      floorCardClass: "border-[#2563EB] bg-[#EFF6FF]/45 dark:bg-[#1E293B]/35",
+      floorIconClass: "text-[#2563EB]",
+      softBorderBgClass: "border-[#2563EB]/80 bg-[#EFF6FF]/45",
+      innerBoxClass:
+        "border-[#BFDBFE] bg-[#EFF6FF]/80 dark:bg-[#1E293B]/55 dark:border-[#3B82F6]/45",
+      titleTextClass: "text-[#1E40AF] dark:text-[#93C5FD]",
+      pillClass: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]",
+      buttonClass: "bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFDF9]",
+      confirmButtonClass: "!bg-[#2563EB] hover:!bg-[#1D4ED8] !border-[#2563EB]",
+      outlineBtnClass:
+        "bg-[#FFFDF9] hover:bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]",
+    };
+  }
+
+  if (requestedMode === "CARD") {
+    return {
+      isBillSettlement: true,
+      requestedMode: "CARD",
+      modeLabel: "Card",
+      badgeLabel: "SETTLE BILL • CARD",
+      floorPillLabel: "BILL • CARD",
+      headline: "Card Settlement Requested",
+      orderBannerTitle: "Settle Card Bill Request",
+      bottomBtnLabel: "Settle Card Bill",
+      pendingServeLabel: "Card Request • Pending Serve",
+      ctaLabel: "Settle Bill (Card)",
+      customerModeHint:
+        "Customer requested Card payment — take POS card machine to the chair & confirm after approval.",
+      paymentConfirmLabel: (formattedTotal) =>
+        `Confirm Card Received (${formattedTotal})`,
+      accentBgClass: "bg-[#6D28D9]",
+      floorCardClass: "border-[#6D28D9] bg-[#F5F3FF]/45 dark:bg-[#2E1065]/30",
+      floorIconClass: "text-[#6D28D9]",
+      softBorderBgClass: "border-[#6D28D9]/80 bg-[#F5F3FF]/45",
+      innerBoxClass:
+        "border-[#DDD6FE] bg-[#F5F3FF]/80 dark:bg-[#2E1065]/40 dark:border-[#8B5CF6]/45",
+      titleTextClass: "text-[#5B21B6] dark:text-[#C4B5FD]",
+      pillClass: "bg-[#F5F3FF] text-[#5B21B6] border-[#DDD6FE]",
+      buttonClass: "bg-[#6D28D9] hover:bg-[#5B21B6] text-[#FFFDF9]",
+      confirmButtonClass: "!bg-[#6D28D9] hover:!bg-[#5B21B6] !border-[#6D28D9]",
+      outlineBtnClass:
+        "bg-[#FFFDF9] hover:bg-[#F5F3FF] text-[#5B21B6] border border-[#DDD6FE]",
+    };
+  }
+
+  if (requestedMode === "CASH") {
+    return {
+      isBillSettlement: true,
+      requestedMode: "CASH",
+      modeLabel: "Cash",
+      badgeLabel: "SETTLE BILL • CASH",
+      floorPillLabel: "BILL • CASH",
+      headline: "Cash Settlement Requested",
+      orderBannerTitle: "Settle Cash Bill Request",
+      bottomBtnLabel: "Settle Cash Bill",
+      pendingServeLabel: "Cash Request • Pending Serve",
+      ctaLabel: "Settle Bill (Cash)",
+      customerModeHint:
+        "Customer requested Cash settlement — collect cash at the chair & confirm below.",
+      paymentConfirmLabel: (formattedTotal) =>
+        `Confirm Cash Received (${formattedTotal})`,
+      accentBgClass: "bg-[#D97706]",
+      floorCardClass: "border-[#D97706] bg-[#FEF6E7]/40 dark:bg-[#3A2B18]/30",
+      floorIconClass: "text-[#D97706]",
+      softBorderBgClass: "border-[#D97706]/80 bg-[#FEF6E7]/35",
+      innerBoxClass:
+        "border-[#F3D9A4] bg-[#FEF6E7]/75 dark:bg-[#3A2B18]/45 dark:border-[#8A5634]/60",
+      titleTextClass: "text-[#92400E] dark:text-[#F3D9A4]",
+      pillClass: "bg-[#FEF6E7] text-[#B45309] border-[#F3D9A4]",
+      buttonClass: "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]",
+      confirmButtonClass: "!bg-[#D97706] hover:!bg-[#B45309] !border-[#D97706]",
+      outlineBtnClass:
+        "bg-[#FFFDF9] hover:bg-[#FAF3E6] text-[#92400E] border border-[#F3D9A4]",
+    };
+  }
+
+  return {
+    isBillSettlement: true,
+    requestedMode: null,
+    modeLabel: "Cash / UPI / Card",
+    badgeLabel: "PAY VIA WAITER",
+    floorPillLabel: "PAY BILL",
+    headline: "Pay via Waiter Requested",
+    orderBannerTitle: "Pay via Waiter Request",
+    bottomBtnLabel: "Settle Bill",
+    pendingServeLabel: "Bill Requested • Pending Serve",
+    ctaLabel: "Settle Bill",
+    customerModeHint:
+      "Customer chose Pay via Waiter — ask face-to-face at the chair and select Cash, UPI, or Card below.",
+    paymentConfirmLabel: (formattedTotal, activeMode = "CASH") =>
+      `Confirm ${formatModeTitle(activeMode)} Received (${formattedTotal})`,
+    accentBgClass: "bg-[#D97706]",
+    floorCardClass: "border-[#D97706] bg-[#FEF6E7]/40 dark:bg-[#3A2B18]/30",
+    floorIconClass: "text-[#D97706]",
+    softBorderBgClass: "border-[#D97706]/80 bg-[#FEF6E7]/35",
+    innerBoxClass:
+      "border-[#F3D9A4] bg-[#FEF6E7]/75 dark:bg-[#3A2B18]/45 dark:border-[#8A5634]/60",
+    titleTextClass: "text-[#92400E] dark:text-[#F3D9A4]",
+    pillClass: "bg-[#FEF6E7] text-[#B45309] border-[#F3D9A4]",
+    buttonClass: "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]",
+    confirmButtonClass: "!bg-[#D97706] hover:!bg-[#B45309] !border-[#D97706]",
+    outlineBtnClass:
+      "bg-[#FFFDF9] hover:bg-[#FAF3E6] text-[#92400E] border border-[#F3D9A4]",
+  };
+}
+
 /** Formats concise add-on labels showing partial counts (e.g., `4× Sherva`). */
 export function formatAddonCountsSummary(
   addons: ReadonlyArray<AddonCountPriceItem>,
