@@ -68,8 +68,7 @@ describe("KitchenBoardPage", () => {
     expect(screen.queryByTestId("kitchen-status-pill")).toBeNull();
     expect(screen.queryByTestId("kitchen-stage-tabs")).toBeNull();
     expect(screen.queryByTestId("kitchen-total-orders")).toBeNull();
-    const drawerToggleBtn = screen.getByTestId("toggle-served-drawer-btn");
-    expect(drawerToggleBtn.className).toContain("min-h-[48px]");
+    expect(screen.queryByTestId("toggle-served-drawer-btn")).toBeNull();
     expect(screen.getByRole("heading", { name: "Queued" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Preparing" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Served" })).toBeTruthy();
@@ -327,30 +326,19 @@ describe("KitchenBoardPage", () => {
       fireEvent.click(serveBtn);
     });
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
-    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("1");
-
-    // ServedDrawer shows completed/served orders cleanly when toggled
-    fireEvent.click(screen.getByTestId("toggle-served-drawer-btn"));
-    const servedDrawer = screen.getByTestId("kitchen-served-drawer");
-    expect(servedDrawer.textContent).toContain("ORD-2001");
-    expect(servedDrawer.textContent).toContain("2x Wagyu Ribeye");
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByTestId("kitchen-served-drawer")).toBeNull();
 
     // Undo toast restores ticket back to Served (READY) column
     const undoBtn = screen.getByRole("button", { name: "Undo" });
     fireEvent.click(undoBtn);
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
-    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("0");
 
-    // Serve again to clear back out of Ready column into ServedDrawer
+    // Serve again to clear back out of Ready column
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Serve — Wagyu Ribeye" }),
       );
     });
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
-    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("1");
   });
 
   it("wires offline and Centrifugo reconnecting banners automatically", () => {

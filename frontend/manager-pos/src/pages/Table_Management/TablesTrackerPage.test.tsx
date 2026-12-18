@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockNavigate } = vi.hoisted(() => ({
@@ -19,6 +19,10 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
 }));
 
+import {
+  PosLayoutContext,
+  type PosPageHeader,
+} from "../../components/Layout/PosLayoutContext";
 import { apiClient } from "../../lib/apiClient";
 import { useAuthStore } from "../../lib/authStore";
 import * as chairsApi from "../../lib/chairsApi";
@@ -28,8 +32,24 @@ import type { ChairResponse, LiveChairStatusDto } from "./Types/chairs";
 
 function createWrapper(client: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }) {
+    const [pageHeader, setPageHeader] = useState<PosPageHeader | null>(null);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     return (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <PosLayoutContext.Provider
+          value={{ setPageHeader, sidebarCollapsed, setSidebarCollapsed }}
+        >
+          {pageHeader?.onSearchChange && (
+            <input
+              type="search"
+              aria-label={pageHeader.searchAriaLabel ?? "Search"}
+              value={pageHeader.searchText ?? ""}
+              onChange={(e) => pageHeader.onSearchChange?.(e.target.value)}
+            />
+          )}
+          {children}
+        </PosLayoutContext.Provider>
+      </QueryClientProvider>
     );
   };
 }

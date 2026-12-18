@@ -797,10 +797,10 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     expect(screen.getByTestId("drawer-order-source-badge").textContent).toBe("QR");
     expect(screen.getByTestId("drawer-table-badge").textContent).toContain("T04");
 
-    // Collect Payment via UPI from table action
+    // Collect Payment via UPI from table action (WaiterTabletPaymentPanel)
     fireEvent.click(screen.getByTestId("collect-payment-btn-ORD-QR-101"));
-    fireEvent.click(screen.getByRole("button", { name: /UPI \/ QR/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Complete Payment/i }));
+    fireEvent.click(screen.getByTestId("waiter-pay-mode-UPI"));
+    fireEvent.click(screen.getByTestId("waiter-confirm-payment-btn"));
 
     await waitFor(() => {
       expect(recordSpy).toHaveBeenCalledWith(
@@ -834,7 +834,12 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(paidFeedbackOrder);
 
     render(
-      <DashboardOrderDrawer orderId="ORD-FB-1" isOpen={true} onClose={vi.fn()} />,
+      <DashboardOrderDrawer
+        orderId="ORD-FB-1"
+        chairFloorState="VACATE_PENDING"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
       { wrapper: createWrapper(client) },
     );
 
@@ -846,7 +851,7 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     expect(feedbackSection.textContent).toContain("Quick Service");
 
     const vacatePanel = screen.getByTestId("drawer-vacate-chair-panel");
-    expect(vacatePanel.textContent).toContain("Waiter Vacates Chair");
-    expect(screen.queryByTestId("drawer-vacate-chair-btn")).toBeNull();
+    expect(vacatePanel.textContent).toContain("Paid & Served • Chair GRHA1");
+    expect(screen.getByTestId("drawer-vacate-chair-btn")).toBeTruthy();
   });
 });
