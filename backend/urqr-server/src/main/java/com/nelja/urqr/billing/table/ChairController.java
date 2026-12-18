@@ -113,6 +113,15 @@ public class ChairController {
         return chairs.vacate(currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt), chairCode);
     }
 
+    @PostMapping("/chairs/{chairCode}/reset-lock")
+    @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
+    @Operation(summary = "Clear the active customer device lock on a chair",
+            description = "Allows a manager or assigned waiter to unlock a chair if a customer's phone dies mid-meal.")
+    public ChairService.ChairResponse resetLock(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode) {
+        return chairs.resetDeviceLock(
+                currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt), chairCode);
+    }
+
     public record BulkCreateRequest(@NotBlank @Pattern(regexp = "[A-Za-z]") String section,
             @Min(1) @Max(99_999) int firstNumber, @Min(1) @Max(99_999) int lastNumber) { }
     public record RangeAssignmentRequest(@NotBlank @Pattern(regexp = "[A-Za-z]{4}[1-9][0-9]{0,4}")

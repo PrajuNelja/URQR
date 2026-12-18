@@ -345,6 +345,24 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                 "FREE", null, null, null, null, null, 0, null, null, Instant.now());
     }
 
+    @Transactional
+    public ChairResponse resetDeviceLock(String hotelId, String userId, String role, String chairCode) {
+        rls.bindHotel(hotelId);
+        DiningChair chair = chair(hotelId, chairCode);
+        boolean isWaiter = role != null && ("WAITER".equalsIgnoreCase(role) || "ROLE_WAITER".equalsIgnoreCase(role));
+        if (isWaiter && chair.getAssignedWaiterId() != null && !chair.getAssignedWaiterId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chair is not assigned to this waiter");
+        }
+        jdbc.update("""
+                UPDATE dining_chair
+                   SET active_session_token_hash = NULL,
+                       session_locked_at = NULL,
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND id = ?
+                """, hotelId, chair.getId());
+        return response(chair, null);
+    }
+
     private static ResponseStatusException bad(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }

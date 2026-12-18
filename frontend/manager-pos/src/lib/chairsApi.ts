@@ -195,6 +195,21 @@ export async function vacateChair(
 }
 
 /**
+ * Clear the active customer device lock on a chair (`POST /api/v1/chairs/{chairCode}/reset-lock`).
+ */
+export async function resetChairDeviceLock(
+  chairCode: string,
+  signal?: AbortSignal,
+): Promise<ChairResponse> {
+  const response = await apiClient.post<unknown>(
+    `/chairs/${encodeURIComponent(chairCode)}/reset-lock`,
+    {},
+    { signal },
+  );
+  return ChairResponseSchema.parse(response.data);
+}
+
+/**
  * List active chairs assigned to the signed-in waiter (`GET /api/v1/chairs/assigned`).
  */
 export async function getAssignedChairs(
