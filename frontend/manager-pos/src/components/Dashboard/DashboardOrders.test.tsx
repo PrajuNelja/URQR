@@ -799,8 +799,8 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
 
     // Collect Payment via UPI from table action
     fireEvent.click(screen.getByTestId("collect-payment-btn-ORD-QR-101"));
-    fireEvent.click(screen.getByTestId("collect-method-UPI"));
-    fireEvent.click(screen.getByTestId("confirm-collect-payment-btn"));
+    fireEvent.click(screen.getByRole("button", { name: /UPI \/ QR/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Complete Payment/i }));
 
     await waitFor(() => {
       expect(recordSpy).toHaveBeenCalledWith(
