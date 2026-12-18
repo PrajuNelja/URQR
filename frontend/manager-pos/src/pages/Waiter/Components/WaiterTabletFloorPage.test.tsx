@@ -2381,6 +2381,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       );
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-upi-1/attend");
     });
+    await waitFor(() => {
+      expect(screen.queryByTestId("waiter-order-sheet")).not.toBeInTheDocument();
+    });
 
     // 2. Tap Settle Bill (Card) -> jumps straight to GRAA2 Payment Panel in CARD mode
     fireEvent.click(screen.getByTestId("waiter-tab-calls"));

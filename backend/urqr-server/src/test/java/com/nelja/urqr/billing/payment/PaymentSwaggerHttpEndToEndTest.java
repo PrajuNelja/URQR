@@ -132,6 +132,24 @@ class PaymentSwaggerHttpEndToEndTest {
                 Map.of("username", cashierUsername, "password", cashierPassword), 200);
         String cashierToken = cashierLogin.path("accessToken").asText();
 
+        JsonNode cookRole = postJson(base, "/api/v1/roles", managerToken, Map.of("name", "COOK"), 200);
+        String cookUsername = "payment-e2e-cook-" + suffix + "@example.test";
+        String cookPassword = "CookPassword#2026";
+        postJson(base, "/api/v1/users", managerToken,
+                Map.of("username", cookUsername, "password", cookPassword, "roleId", cookRole.path("id").asText()),
+                201);
+        String cookToken = postJson(base, "/api/v1/auth/login", null,
+                Map.of("username", cookUsername, "password", cookPassword), 200).path("accessToken").asText();
+
+        JsonNode waiterRole = postJson(base, "/api/v1/roles", managerToken, Map.of("name", "WAITER"), 200);
+        String waiterUsername = "payment-e2e-waiter-" + suffix + "@example.test";
+        String waiterPassword = "WaiterPassword#2026";
+        String waiterUserId = postJson(base, "/api/v1/users", managerToken,
+                Map.of("username", waiterUsername, "password", waiterPassword, "roleId", waiterRole.path("id").asText()),
+                201).path("id").asText();
+        String waiterToken = postJson(base, "/api/v1/auth/login", null,
+                Map.of("username", waiterUsername, "password", waiterPassword), 200).path("accessToken").asText();
+
         JsonNode category = postJson(base, "/api/v1/menu/categories", managerToken,
                 Map.of("name", "Payment E2E " + suffix), 200);
         String categoryId = category.path("id").asText();
@@ -147,6 +165,13 @@ class PaymentSwaggerHttpEndToEndTest {
         assertTrue(getJson(base, "/api/v1/menu/items", managerToken).toString().contains(itemId));
 
         ChairQr chairQr = createChairQr(base, managerToken);
+        HttpRequest assignReq = HttpRequest.newBuilder(base.resolve("/api/v1/chairs/" + chairQr.chairCode() + "/assignment"))
+                .header("Authorization", "Bearer " + managerToken)
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(
+                        Map.of("waiterId", waiterUserId))))
+                .build();
+        assertEquals(200, http.send(assignReq, HttpResponse.BodyHandlers.ofString()).statusCode());
 
         for (String method : List.of("CASH", "CARD", "UPI")) {
             JsonNode order = postJson(base, "/api/v1/orders", managerToken, Map.of(
@@ -155,7 +180,7 @@ class PaymentSwaggerHttpEndToEndTest {
             String orderId = order.path("id").asText();
             assertTrue(order.path("paymentMethod").isNull());
             assertEquals("UNPAID", order.path("paymentStatus").asText());
-            markOrderServed(base, orderId, managerToken);
+            markOrderServed(base, orderId, cookToken, waiterToken);
 
             JsonNode payment = postJson(base, "/api/v1/orders/" + orderId + "/payments", managerToken,
                     Map.of("method", method, "amount", new BigDecimal("105.00"), "referenceNo", "E2E-" + method), 201);
@@ -177,7 +202,7 @@ class PaymentSwaggerHttpEndToEndTest {
                 Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)),
                         "chairCode", chairQr.chairCode()), 201);
         String partialOrderId = partialOrder.path("id").asText();
-        markOrderServed(base, partialOrderId, managerToken);
+        markOrderServed(base, partialOrderId, cookToken, waiterToken);
         JsonNode partialPayment = postJson(base, "/api/v1/orders/" + partialOrderId + "/payments", managerToken,
                 Map.of("method", "UPI", "amount", new BigDecimal("40.00"), "referenceNo", "PARTIAL-UPI-" + suffix),
                 201);
@@ -205,7 +230,7 @@ class PaymentSwaggerHttpEndToEndTest {
                 Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)),
                         "chairCode", chairQr.chairCode()), 201);
         String paidOrderId = paidOrder.path("id").asText();
-        markOrderServed(base, paidOrderId, managerToken);
+        markOrderServed(base, paidOrderId, cookToken, waiterToken);
         postJson(base, "/api/v1/orders/" + paidOrderId + "/payments", managerToken,
                 Map.of("method", "CARD", "amount", new BigDecimal("105.00"), "referenceNo", "PAID-CARD-" + suffix),
                 201);
@@ -244,15 +269,6 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals(145.00, dailySales.path("refundedAmount").asDouble(), 0.001);
         assertEquals(315.00, dailySales.path("totalPayments").asDouble(), 0.001);
 
-        JsonNode cookRole = postJson(base, "/api/v1/roles", managerToken, Map.of("name", "COOK"), 200);
-        String cookUsername = "payment-e2e-cook-" + suffix + "@example.test";
-        String cookPassword = "CookPassword#2026";
-        postJson(base, "/api/v1/users", managerToken,
-                Map.of("username", cookUsername, "password", cookPassword, "roleId", cookRole.path("id").asText()),
-                201);
-        String cookToken = postJson(base, "/api/v1/auth/login", null,
-                Map.of("username", cookUsername, "password", cookPassword), 200).path("accessToken").asText();
-
         String qrOrdersPath = chairQr.orderPath();
         JsonNode qrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "Task 4 Guest",
@@ -285,7 +301,7 @@ class PaymentSwaggerHttpEndToEndTest {
         JsonNode advancedTicket = patchJson(base, "/api/v1/kitchen/orders/" + qrOrderId + "/status", cookToken,
                 Map.of("kitchenStatus", "PREPARING"), 200);
         assertEquals("PREPARING", advancedTicket.path("kitchenStatus").asText());
-        markOrderServed(base, qrOrderId, managerToken);
+        markOrderServed(base, qrOrderId, cookToken, waiterToken);
         JsonNode settledQrOrder = postJson(base, "/api/v1/orders/" + qrOrderId + "/payments", cashierToken,
                 Map.of("method", "CASH", "amount", new BigDecimal("105.00"),
                         "referenceNo", "QR-CASH-" + suffix), 201);
@@ -330,6 +346,22 @@ class PaymentSwaggerHttpEndToEndTest {
         String managerToken = postJson(base, "/api/v1/auth/login", null,
                 Map.of("username", managerUsername, "password", managerPassword), 200)
                 .path("accessToken").asText();
+        JsonNode cookRole = postJson(base, "/api/v1/roles", managerToken, Map.of("name", "COOK"), 200);
+        String cookUsername = "pf-cook-" + suffix + "@example.test";
+        String cookPassword = "CookPassword#2026";
+        postJson(base, "/api/v1/users", managerToken,
+                Map.of("username", cookUsername, "password", cookPassword, "roleId", cookRole.path("id").asText()),
+                201);
+        String cookToken = postJson(base, "/api/v1/auth/login", null,
+                Map.of("username", cookUsername, "password", cookPassword), 200).path("accessToken").asText();
+        JsonNode waiterRole = postJson(base, "/api/v1/roles", managerToken, Map.of("name", "WAITER"), 200);
+        String waiterUsername = "pf-waiter-" + suffix + "@example.test";
+        String waiterPassword = "WaiterPassword#2026";
+        String waiterUserId = postJson(base, "/api/v1/users", managerToken,
+                Map.of("username", waiterUsername, "password", waiterPassword, "roleId", waiterRole.path("id").asText()),
+                201).path("id").asText();
+        String waiterToken = postJson(base, "/api/v1/auth/login", null,
+                Map.of("username", waiterUsername, "password", waiterPassword), 200).path("accessToken").asText();
         String categoryId = postJson(base, "/api/v1/menu/categories", managerToken,
                 Map.of("name", "Payment Feedback " + suffix), 200).path("id").asText();
         String itemId = postJson(base, "/api/v1/menu/items", managerToken, Map.of(
@@ -341,6 +373,13 @@ class PaymentSwaggerHttpEndToEndTest {
                 "sgstRate", new BigDecimal("2.50"),
                 "vatRate", BigDecimal.ZERO), 200).path("id").asText();
         ChairQr chairQr = createChairQr(base, managerToken);
+        HttpRequest assignReq = HttpRequest.newBuilder(base.resolve("/api/v1/chairs/" + chairQr.chairCode() + "/assignment"))
+                .header("Authorization", "Bearer " + managerToken)
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(
+                        Map.of("waiterId", waiterUserId))))
+                .build();
+        assertEquals(200, http.send(assignReq, HttpResponse.BodyHandlers.ofString()).statusCode());
         String qrOrdersPath = chairQr.orderPath();
 
         JsonNode upiQrOrder = postJson(base, qrOrdersPath, null, Map.of(
@@ -348,7 +387,7 @@ class PaymentSwaggerHttpEndToEndTest {
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
         String upiOrderId = upiQrOrder.path("orderId").asText();
         String upiTrackingToken = upiQrOrder.path("trackingToken").asText();
-        markOrderServed(base, upiOrderId, managerToken);
+        markOrderServed(base, upiOrderId, cookToken, waiterToken);
         String idempotencyKey = "upi-intent-" + UUID.randomUUID();
         JsonNode upiIntent = createPaymentIntent(base, upiOrderId, upiTrackingToken, "UPI", idempotencyKey, 200);
         JsonNode upiIntentReplay = createPaymentIntent(base, upiOrderId, upiTrackingToken, "UPI", idempotencyKey, 200);
@@ -430,7 +469,7 @@ class PaymentSwaggerHttpEndToEndTest {
                 "customerName", "Failed Payment Guest",
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
         String failedOrderId = failedQrOrder.path("orderId").asText();
-        markOrderServed(base, failedOrderId, managerToken);
+        markOrderServed(base, failedOrderId, cookToken, waiterToken);
         JsonNode failedIntent = createPaymentIntent(base, failedOrderId,
                 failedQrOrder.path("trackingToken").asText(), "UPI",
                 "failed-intent-" + UUID.randomUUID(), 200);
@@ -460,7 +499,7 @@ class PaymentSwaggerHttpEndToEndTest {
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
         String cardOrderId = cardQrOrder.path("orderId").asText();
         String cardToken = cardQrOrder.path("trackingToken").asText();
-        markOrderServed(base, cardOrderId, managerToken);
+        markOrderServed(base, cardOrderId, cookToken, waiterToken);
         JsonNode cardIntent = createPaymentIntent(base, cardOrderId, cardToken, "CARD",
                 "card-intent-" + UUID.randomUUID(), 200);
         String cardCaptureBody = objectMapper.writeValueAsString(Map.of(
@@ -587,10 +626,20 @@ class PaymentSwaggerHttpEndToEndTest {
         return objectMapper.readTree(response.body());
     }
 
-    private void markOrderServed(URI base, String orderId, String token) throws Exception {
-        JsonNode served = patchJson(base, "/api/v1/kitchen/orders/" + orderId + "/status", token,
-                Map.of("kitchenStatus", "SERVED"), 200);
-        assertEquals("SERVED", served.path("kitchenStatus").asText());
+    private void markOrderServed(URI base, String orderId, String cookToken, String waiterToken) throws Exception {
+        JsonNode order = getJson(base, "/api/v1/orders/" + orderId, waiterToken);
+        if ("QUEUED".equals(order.path("kitchenStatus").asText())) {
+            patchJson(base, "/api/v1/kitchen/orders/" + orderId + "/status", cookToken,
+                    Map.of("kitchenStatus", "PREPARING"), 200);
+        }
+        patchJson(base, "/api/v1/kitchen/orders/" + orderId + "/status", cookToken,
+                Map.of("kitchenStatus", "READY"), 200);
+        for (JsonNode item : order.path("items")) {
+            JsonNode served = patchJson(base,
+                    "/api/v1/kitchen/orders/" + orderId + "/items/" + item.path("id").asText() + "/status",
+                    waiterToken, Map.of("kitchenStatus", "SERVED"), 200);
+            assertEquals("SERVED", served.path("kitchenStatus").asText());
+        }
     }
 
     private void vacateChair(URI base, String chairCode, String token) throws Exception {

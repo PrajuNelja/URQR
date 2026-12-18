@@ -839,7 +839,7 @@ class UrqrServerApplicationTests {
 
         // Verify the standalone UPI payment response and persisted receipt fields.
         String upiBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "payments", List.of(),
-                "chairCode", chairCode));
+                "orderType", "TAKEAWAY"));
         MvcResult upiOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", "day78-upi-" + suffix).contentType(MediaType.APPLICATION_JSON)
                         .content(upiBody))
@@ -848,10 +848,6 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
         String upiOrderId = objectMapper.readTree(upiOrderResponse.getResponse().getContentAsString())
                 .path("id").asText();
-        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", upiOrderId).header("Authorization", auth)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
-                .andExpect(status().isOk());
         MvcResult upiPaymentResponse = mockMvc.perform(post("/api/v1/orders/{orderId}/payments", upiOrderId)
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("method", "UPI",
