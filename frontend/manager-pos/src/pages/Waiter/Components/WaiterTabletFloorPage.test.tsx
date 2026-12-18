@@ -2371,6 +2371,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(within(sheetUpi).getByTestId("waiter-customer-mode-banner").textContent).toContain(
       "UPI payment",
     );
+    await waitFor(() => {
+      expect(confirmUpiBtn).toBeEnabled();
+    });
     fireEvent.click(confirmUpiBtn);
 
     await waitFor(() => {
@@ -2381,6 +2384,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       );
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-upi-1/attend");
     });
+    await waitFor(() => {
+      expect(screen.queryByTestId("waiter-order-sheet")).not.toBeInTheDocument();
+    });
 
     // 2. Tap Settle Bill (Card) -> jumps straight to GRAA2 Payment Panel in CARD mode
     fireEvent.click(screen.getByTestId("waiter-tab-calls"));
@@ -2389,6 +2395,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     const sheetCard = await screen.findByTestId("waiter-order-sheet");
     const confirmCardBtn = await within(sheetCard).findByTestId("waiter-confirm-payment-btn");
     expect(confirmCardBtn.textContent).toContain("Confirm Card Received");
+    await waitFor(() => {
+      expect(confirmCardBtn).toBeEnabled();
+    });
     fireEvent.click(confirmCardBtn);
 
     await waitFor(() => {
