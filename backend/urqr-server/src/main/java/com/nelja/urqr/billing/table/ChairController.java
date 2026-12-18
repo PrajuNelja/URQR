@@ -105,6 +105,14 @@ public class ChairController {
         return chairs.setActive(currentHotel.hotelId(jwt), chairCode, request.active());
     }
 
+    @PostMapping("/chairs/{chairCode}/vacate")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @Operation(summary = "Vacate a paid and served chair",
+            description = "Marks settled orders on the chair as vacated so the chair returns to FREE.")
+    public ChairService.LiveChairStatusDto vacate(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode) {
+        return chairs.vacate(currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt), chairCode);
+    }
+
     public record BulkCreateRequest(@NotBlank @Pattern(regexp = "[A-Za-z]") String section,
             @Min(1) @Max(99_999) int firstNumber, @Min(1) @Max(99_999) int lastNumber) { }
     public record RangeAssignmentRequest(@NotBlank @Pattern(regexp = "[A-Za-z]{4}[1-9][0-9]{0,4}")

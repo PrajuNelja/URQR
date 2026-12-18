@@ -41,6 +41,7 @@ const CHAIR_FILTER_TABS: ReadonlyArray<{
   { key: "COOKING", label: "Cooking" },
   { key: "READY", label: "Ready to Serve" },
   { key: "BILL_DUE", label: "Bill Due" },
+  { key: "VACATE_PENDING", label: "Paid • Vacate" },
 ];
 
 const CHAIR_STATE_META: Record<
@@ -94,6 +95,16 @@ const CHAIR_STATE_META: Record<
     cardBorderClass:
       "border-[#8A5634]/70 hover:border-[#2B1F17] dark:border-[#B07C54]",
   },
+  VACATE_PENDING: {
+    label: "Paid • Vacate",
+    footerLabel: "Ready to Vacate",
+    badgeClass:
+      "bg-[#EEF3E8] text-[#2F5B2B] border-[#9FD0AE] dark:bg-[#192B18] dark:text-[#9EE299] dark:border-[#2F5E2D]",
+    stripeClass: "bg-[#3F6B3A] dark:bg-[#68A362]",
+    iconClass: "text-[#3F6B3A] dark:text-[#9EE299]",
+    cardBorderClass:
+      "border-[#3F6B3A]/70 hover:border-[#284724] dark:border-[#68A362]",
+  },
 };
 
 export interface TablesTrackerPageProps {
@@ -115,6 +126,7 @@ export function TablesTrackerPage({
   const [filterTab, setFilterTab] = useState<ChairFilterTab>("ALL");
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedChairCode, setSelectedChairCode] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [chairsModalOpen, setChairsModalOpen] = useState(false);
   const [focusedChairCode, setFocusedChairCode] = useState<string | null>(null);
@@ -184,6 +196,7 @@ export function TablesTrackerPage({
       COOKING: 0,
       READY: 0,
       BILL_DUE: 0,
+      VACATE_PENDING: 0,
     };
     for (const chair of liveChairs) {
       counts[chair.floorState] += 1;
@@ -208,6 +221,7 @@ export function TablesTrackerPage({
   const handleChairClick = (chair: LiveChairStatusDto) => {
     if (chair.activeOrderId) {
       setSelectedOrderId(chair.activeOrderId);
+      setSelectedChairCode(chair.chairCode);
       setDrawerOpen(true);
       return;
     }
@@ -442,15 +456,21 @@ export function TablesTrackerPage({
 
       <DashboardOrderDrawer
         orderId={selectedOrderId}
+        chairCode={selectedChairCode}
         isOpen={drawerOpen}
         onClose={() => {
           setDrawerOpen(false);
           setSelectedOrderId(null);
+          setSelectedChairCode(null);
         }}
         onSettled={() => {
           invalidateLiveChairs();
+        }}
+        onVacated={() => {
+          invalidateLiveChairs();
           setDrawerOpen(false);
           setSelectedOrderId(null);
+          setSelectedChairCode(null);
         }}
       />
 

@@ -85,6 +85,10 @@ public class WaiterPaymentSelectionService {
         List<String> orderNumbers = new ArrayList<>();
         for (SelectedOrderRow row : rows) {
             if (!"CANCELLED".equals(row.status()) && !"PAID".equals(row.paymentStatus())) {
+                if (!"SERVED".equalsIgnoreCase(row.kitchenStatus())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Order must be SERVED before payment");
+                }
                 BigDecimal due = row.grandTotal().subtract(row.paidAmount());
                 if (due.signum() > 0) {
                     totalDuePaise += due.movePointRight(2).longValueExact();

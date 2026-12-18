@@ -93,8 +93,9 @@ public class CustomerPublicApiService {
         if (chairTokens == null) throw new IllegalStateException("Public chair ordering is not configured");
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
         PublicMenuCacheService.MenuSnapshot menu = publicMenus.forHotel(chair.hotelId());
+        boolean vacatePending = isChairAwaitingVacate(chair.hotelId(), chair.chairId());
         return new ChairMenuResponse(menu.hotelName(), chair.hotelId(), chair.chairCode(),
-                menu.categories(), menu.items());
+                menu.categories(), menu.items(), vacatePending);
     }
 
     @Transactional
@@ -119,6 +120,10 @@ public class CustomerPublicApiService {
             String chairCode, String tableCode, String idempotencyKey, CreateOrderRequest request) {
         Hotel hotel = activeHotel(hotelId);
         rls.bindHotel(hotel.getId());
+        if (chairId != null && isChairAwaitingVacate(hotel.getId(), chairId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chair is occupied, please move to another chair");
+        }
         String keyHash = sha256(idempotencyKey.trim());
         String requestHash = hashRequest(request);
 
@@ -603,8 +608,25 @@ public class CustomerPublicApiService {
             this(hotelName, hotelCode, tableCode, tableLabel, categories, items, null);
         }
     }
+    private boolean isChairAwaitingVacate(String hotelId, String chairId) {
+        rls.bindHotel(hotelId);
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM pos_order
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status <> 'CANCELLED' AND vacated_at IS NULL
+                   AND payment_status = 'PAID' AND kitchen_status = 'SERVED'
+                """, Integer.class, hotelId, chairId);
+        return count != null && count > 0;
+    }
+
     public record ChairMenuResponse(String hotelName, String hotelCode, String chairCode,
-            List<CategoryResponse> categories, List<MenuItemResponse> items) implements java.io.Serializable { }
+            List<CategoryResponse> categories, List<MenuItemResponse> items, boolean vacatePending)
+            implements java.io.Serializable {
+        public ChairMenuResponse(String hotelName, String hotelCode, String chairCode,
+                List<CategoryResponse> categories, List<MenuItemResponse> items) {
+            this(hotelName, hotelCode, chairCode, categories, items, false);
+        }
+    }
     public record CategoryResponse(String id, String name) implements java.io.Serializable { }
     public record MenuItemResponse(String id, String categoryId, String name, long pricePaise,
             BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description,

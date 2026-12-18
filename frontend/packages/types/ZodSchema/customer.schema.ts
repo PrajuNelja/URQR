@@ -50,6 +50,7 @@ export const PublicMenuResponseSchema = z.object({
   tableLabel: z.string().min(1),
   categories: z.array(PublicMenuCategorySchema),
   items: z.array(PublicMenuItemSchema),
+  vacatePending: z.boolean().optional(),
 });
 export type PublicMenuResponse = z.infer<typeof PublicMenuResponseSchema>;
 

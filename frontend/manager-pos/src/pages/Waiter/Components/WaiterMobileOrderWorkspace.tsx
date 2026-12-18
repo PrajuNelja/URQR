@@ -241,6 +241,7 @@ export function WaiterMobileOrderWorkspace({
         );
         onOpenPaymentScreen();
       }}
+      onVacate={() => void onVacateChair(resolvedChair.tableCode)}
     />
   );
 }

@@ -249,9 +249,15 @@ function validateLivePayload(
     }
   }
 
+  const allowDeferredDineInPayment =
+    payload.orderType === "DINE_IN" &&
+    Array.isArray(payload.payments) &&
+    payload.payments.length === 0;
+
   if (
-    !Array.isArray(payload.payments) ||
-    payload.payments.length !== 1
+    !allowDeferredDineInPayment &&
+    (!Array.isArray(payload.payments) ||
+      payload.payments.length !== 1)
   ) {
     throw new Error(
       "A single payment is required.",
@@ -499,30 +505,39 @@ export async function submitOrder(
     );
   }
 
-  // A successful checkout requires
-  // a completed order and full payment.
+  const isDeferredDineIn =
+    payload.orderType === "DINE_IN" && payload.payments.length === 0;
 
-  if (
-    data.status !== "COMPLETED" ||
-    data.paymentStatus !== "PAID"
-  ) {
-    throw new Error(
-      "Order payment is not fully confirmed. Verify the existing order before retrying.",
+  if (isDeferredDineIn) {
+    if (data.status !== "OPEN" && data.status !== "COMPLETED") {
+      throw new Error(
+        "Unexpected Dine-In order status. Verify the existing order before retrying.",
+      );
+    }
+  } else {
+    // A successful prepaid checkout requires a completed order and full payment.
+    if (
+      data.status !== "COMPLETED" ||
+      data.paymentStatus !== "PAID"
+    ) {
+      throw new Error(
+        "Order payment is not fully confirmed. Verify the existing order before retrying.",
+      );
+    }
+
+    const requestedPaise = Math.round(
+      payload.payments[0].amount * 100,
     );
-  }
 
-  const requestedPaise = Math.round(
-    payload.payments[0].amount * 100,
-  );
-
-  const confirmedPaise = Math.round(
-    data.grandTotal * 100,
-  );
-
-  if (requestedPaise !== confirmedPaise) {
-    throw new Error(
-      "Backend order total differs from the checkout amount. Verify the existing order before retrying.",
+    const confirmedPaise = Math.round(
+      data.grandTotal * 100,
     );
+
+    if (requestedPaise !== confirmedPaise) {
+      throw new Error(
+        "Backend order total differs from the checkout amount. Verify the existing order before retrying.",
+      );
+    }
   }
 
   console.info(
