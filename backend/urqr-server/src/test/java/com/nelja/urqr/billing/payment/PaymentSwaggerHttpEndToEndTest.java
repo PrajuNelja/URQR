@@ -511,7 +511,6 @@ class PaymentSwaggerHttpEndToEndTest {
         HttpResponse<String> cardCapture = postPaymentWebhook(base, cardCaptureBody, signWebhook(cardCaptureBody));
         assertEquals(200, cardCapture.statusCode(), cardCapture.body());
         assertPersistedPayment(hotelId, cardOrderId, "CARD");
-        vacateChair(base, chairQr.chairCode(), managerToken);
 
         JsonNode cancelledQrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "Cancelled Guest",
