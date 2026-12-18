@@ -51,6 +51,8 @@ export interface ReceiptProps {
   cashCollected?: number;
   change?: number;
   status?: string;
+  orderTypeLabel?: string;
+  chairCode?: string;
   isReprint?: boolean;
   reprintedAt?: string;
   currency?: string;

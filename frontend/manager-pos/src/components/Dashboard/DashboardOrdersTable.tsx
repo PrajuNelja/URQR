@@ -34,8 +34,10 @@ import { SearchInput } from "../InputField/SearchInput";
 interface DashboardOrdersTableProps {
   from?: string;
   to?: string;
+  searchQuery?: string;
   isOfflineSkeleton?: boolean;
   onSelectOrder?: (orderId: string) => void;
+  onSelectSession?: (orders: OrderView[]) => void;
 }
 
 type StatusFilterMode = "ALL" | BackendOrderStatus;
@@ -156,11 +158,86 @@ function summarizeItems(order: OrderView): string {
     : summary;
 }
 
+interface OrderSessionGroup {
+  key: string;
+  chairCode: string | null;
+  orders: OrderView[];
+  primaryOrder: OrderView;
+  totalSubtotal: number;
+  totalGrandTotal: number;
+}
+
+function summarizeOrdersItems(orders: OrderView[]): string {
+  const allItems = orders.flatMap((o) => o.items);
+  if (allItems.length === 0) return "No items";
+  const summary = allItems
+    .slice(0, 2)
+    .map((item) => `${item.quantity}x ${item.name}`)
+    .join(", ");
+  return allItems.length > 2 ? `${summary} +${allItems.length - 2} more` : summary;
+}
+
+function groupOrdersByChairSession(orders: OrderView[]): OrderSessionGroup[] {
+  const groups: OrderSessionGroup[] = [];
+  const SETTLEMENT_WINDOW_MS = 120_000;
+
+  for (const order of orders) {
+    const chairKey = (order.chairCode || order.tableCode || "").trim().toUpperCase();
+    const orderUpdatedMs = Date.parse(order.updatedAt);
+
+    const matchingGroup =
+      chairKey && order.status !== "CANCELLED"
+        ? groups.find((g) => {
+            if (g.chairCode !== chairKey) return false;
+            const rep = g.primaryOrder;
+            if (rep.status === "CANCELLED") return false;
+            if (rep.paymentStatus === "PAID" && order.paymentStatus === "PAID") {
+              const repMs = Date.parse(rep.updatedAt);
+              return (
+                (rep.paymentMethod ?? null) === (order.paymentMethod ?? null) &&
+                Number.isFinite(repMs) &&
+                Number.isFinite(orderUpdatedMs) &&
+                Math.abs(repMs - orderUpdatedMs) <= SETTLEMENT_WINDOW_MS
+              );
+            }
+            return (
+              rep.status === "OPEN" &&
+              order.status === "OPEN" &&
+              rep.paymentStatus !== "PAID" &&
+              order.paymentStatus !== "PAID"
+            );
+          })
+        : undefined;
+
+    if (matchingGroup) {
+      matchingGroup.orders.push(order);
+      matchingGroup.totalSubtotal = Number(
+        (matchingGroup.totalSubtotal + order.subtotal).toFixed(2),
+      );
+      matchingGroup.totalGrandTotal = Number(
+        (matchingGroup.totalGrandTotal + order.grandTotal).toFixed(2),
+      );
+    } else {
+      groups.push({
+        key: order.id,
+        chairCode: chairKey || null,
+        orders: [order],
+        primaryOrder: order,
+        totalSubtotal: order.subtotal,
+        totalGrandTotal: order.grandTotal,
+      });
+    }
+  }
+  return groups;
+}
+
 export function DashboardOrdersTable({
   from,
   to,
+  searchQuery,
   isOfflineSkeleton = false,
   onSelectOrder,
+  onSelectSession,
 }: DashboardOrdersTableProps) {
   const isOnline = useNetworkStatus();
   const queryClient = useQueryClient();
@@ -168,6 +245,7 @@ export function DashboardOrdersTable({
   const showTableSkeleton = isOfflineSkeleton || !isOnline;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("ALL");
+  const [groupSessions, setGroupSessions] = useState(true);
   const [collectOrder, setCollectOrder] = useState<OrderView | null>(null);
   const [collectMethod, setCollectMethod] = useState<PaymentSettlementMode>("UPI");
   const [collectCashTendered, setCollectCashTendered] = useState("");
@@ -326,16 +404,17 @@ export function DashboardOrdersTable({
   const totalPages = Math.max(1, ordersQuery.data?.totalPages ?? 1);
   const currentPage = ordersQuery.data?.number ?? page;
 
+  const effectiveSearch = searchQuery ?? search;
   const visibleOrders = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = effectiveSearch.trim().toLowerCase();
     if (!query) return rawOrders;
     return rawOrders.filter((order) => {
       const itemsText = order.items.map((item) => item.name).join(" ");
       const haystack =
-        `${order.orderNumber} ${order.id} ${order.tableCode ?? ""} ${order.tableLabel ?? ""} ${order.orderSource ?? ""} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
+        `${order.orderNumber} ${order.id} ${order.chairCode ?? ""} ${order.tableCode ?? ""} ${order.tableLabel ?? ""} ${order.orderSource ?? ""} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
       return haystack.includes(query);
     });
-  }, [rawOrders, search]);
+  }, [rawOrders, effectiveSearch]);
 
   const handleExportCsv = () => {
     const csvRows = visibleOrders.map((order) => {
@@ -355,6 +434,21 @@ export function DashboardOrdersTable({
     });
     downloadDashboardOrdersCsv(csvRows);
   };
+
+  const sessionGroups = useMemo(
+    () =>
+      groupSessions
+        ? groupOrdersByChairSession(visibleOrders)
+        : visibleOrders.map((order) => ({
+            key: order.id,
+            chairCode: (order.chairCode || order.tableCode || "").trim().toUpperCase() || null,
+            orders: [order],
+            primaryOrder: order,
+            totalSubtotal: order.subtotal,
+            totalGrandTotal: order.grandTotal,
+          })),
+    [visibleOrders, groupSessions],
+  );
 
   const rangeStart = totalElements > 0 ? currentPage * pageSize + 1 : 0;
   const rangeEnd = Math.min((currentPage + 1) * pageSize, totalElements);
@@ -377,37 +471,77 @@ export function DashboardOrdersTable({
           >
             {totalElements === 1 ? "1 Order" : `${totalElements} Orders`}
           </span>
+          <button
+            type="button"
+            data-testid="toggle-group-sessions-btn"
+            aria-pressed={groupSessions}
+            onClick={() => setGroupSessions((prev) => !prev)}
+            className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+              groupSessions
+                ? "bg-[#5C3D26] border-[#5C3D26] text-white"
+                : "bg-[#FAF3E6] border-[#E4D8C3] text-[#5C3D26] hover:border-[#8B5E3C]"
+            }`}
+          >
+            {groupSessions ? "Grouped by Chair" : "Individual Rounds"}
+          </button>
         </div>
 
         <div className="flex items-center flex-wrap gap-2.5">
-          {/* Reusable Search + Status Filter Dropdown */}
-          <div className="relative flex items-center w-64" id="orderSearchFilterWrapper">
-            <SearchInput
-              id="orderSearchInput"
-              aria-label="Search orders by Order ID or items"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch("")}
-              placeholder="Search by Order ID, Items..."
-              fieldSize="sm"
-              wrapperClassName="w-64"
-              className="!h-9 !pl-10 !rounded-lg !bg-[#FAF3E6] !border-[#E4D8C3] font-body-md !text-xs !text-[#3B2A1E] placeholder:!text-[#7A6A5A] focus:!bg-[#FFFDF8] focus:!border-[#8B5E3C]"
-              endAdornment={
-                <button
-                  ref={dropdownBtnRef}
-                  id="orderFilterDropdownBtn"
-                  type="button"
-                  aria-label="Filter order statuses"
-                  aria-expanded={dropdownOpen}
-                  onClick={() => setDropdownOpen((open) => !open)}
-                  className="text-[#7A6A5A] hover:text-[#3B2A1E] flex items-center justify-center p-0.5 rounded cursor-pointer transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[18px]">
-                    filter_list
-                  </span>
-                </button>
-              }
-            />
+          {/* Status Filter Dropdown (standalone when header search is wired, or inside SearchInput) */}
+          <div
+            className={`relative flex items-center ${searchQuery === undefined ? "w-64" : ""}`}
+            id="orderSearchFilterWrapper"
+          >
+            {searchQuery === undefined ? (
+              <SearchInput
+                id="orderSearchInput"
+                aria-label="Search orders by Order ID or items"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch("")}
+                placeholder="Search by Order ID, Items..."
+                fieldSize="sm"
+                wrapperClassName="w-64"
+                className="!h-9 !pl-10 !rounded-lg !bg-[#FAF3E6] !border-[#E4D8C3] font-body-md !text-xs !text-[#3B2A1E] placeholder:!text-[#7A6A5A] focus:!bg-[#FFFDF8] focus:!border-[#8B5E3C]"
+                endAdornment={
+                  <button
+                    ref={dropdownBtnRef}
+                    id="orderFilterDropdownBtn"
+                    type="button"
+                    aria-label="Filter order statuses"
+                    aria-expanded={dropdownOpen}
+                    onClick={() => setDropdownOpen((open) => !open)}
+                    className="text-[#7A6A5A] hover:text-[#3B2A1E] flex items-center justify-center p-0.5 rounded cursor-pointer transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      filter_list
+                    </span>
+                  </button>
+                }
+              />
+            ) : (
+              <button
+                ref={dropdownBtnRef}
+                id="orderFilterDropdownBtn"
+                type="button"
+                aria-label="Filter order statuses"
+                aria-expanded={dropdownOpen}
+                onClick={() => setDropdownOpen((open) => !open)}
+                className={`h-9 px-3 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  statusFilter === "ALL"
+                    ? "bg-[#FAF3E6] border-[#E4D8C3] text-[#3B2A1E] hover:border-[#8B5E3C]"
+                    : "bg-[#5C3D26] border-[#5C3D26] text-white"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[17px]">
+                  filter_list
+                </span>
+                <span>
+                  {filterOptions.find((o) => o.mode === statusFilter)?.label ??
+                    "All Statuses"}
+                </span>
+              </button>
+            )}
 
             {dropdownOpen && (
               <div
@@ -545,7 +679,9 @@ export function DashboardOrdersTable({
                 </td>
               </tr>
             ) : (
-              visibleOrders.map((order) => {
+              sessionGroups.map((group) => {
+                const isGroupSummary = group.orders.length > 1;
+                const order = group.primaryOrder;
                 const isCancelled = order.status === "CANCELLED";
                 const statusBadge = getOrderStatusBadge(
                   order.status,
@@ -556,16 +692,47 @@ export function DashboardOrdersTable({
                 const methodBadge = paymentMethod
                   ? PAYMENT_METHOD_BADGE[paymentMethod]
                   : null;
+                const isDineInOrder = Boolean(
+                  order.chairCode ||
+                    order.tableCode ||
+                    order.orderSource === "QR_CUSTOMER" ||
+                    order.orderSource === "WAITER",
+                );
+                const isServed =
+                  order.kitchenStatus?.toUpperCase() === "SERVED";
                 const canCollectPayment =
-                  order.status === "OPEN" && order.paymentStatus !== "PAID";
+                  !isGroupSummary &&
+                  order.status === "OPEN" &&
+                  order.paymentStatus !== "PAID" &&
+                  (!isDineInOrder || isServed);
+                const displayChair = order.chairCode || order.tableCode;
+                const rowSubtotal = isGroupSummary ? group.totalSubtotal : order.subtotal;
+                const rowGrandTotal = isGroupSummary ? group.totalGrandTotal : order.grandTotal;
+                const rowItemsSummary = isGroupSummary
+                  ? summarizeOrdersItems(group.orders)
+                  : summarizeItems(order);
+
                 return (
                   <tr
-                    key={order.id}
+                    key={isGroupSummary ? `group-${group.key}` : order.id}
                     data-order-id={order.id}
                     data-status={order.status}
-                    onClick={() => onSelectOrder?.(order.id)}
-                    className={`order-table-row hover:bg-[#FAF3E6]/60 transition-colors cursor-pointer ${
-                      isCancelled ? "bg-[#FAF3E6]/35" : ""
+                    data-testid={
+                      isGroupSummary
+                        ? `order-session-row-${group.key}`
+                        : `order-row-${order.id}`
+                    }
+                    onClick={() => {
+                      if (isGroupSummary && onSelectSession) {
+                        onSelectSession(group.orders);
+                      } else {
+                        onSelectOrder?.(order.id);
+                      }
+                    }}
+                    className={`order-table-row transition-colors cursor-pointer ${
+                      isCancelled
+                        ? "bg-[#FAF3E6]/35 hover:bg-[#FAF3E6]/60"
+                        : "hover:bg-[#FAF3E6]/60"
                     }`}
                   >
                     <td className="py-3 px-space-md whitespace-nowrap font-medium">
@@ -581,7 +748,11 @@ export function DashboardOrdersTable({
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span>{order.orderNumber}</span>
+                        <span>
+                          {isGroupSummary
+                            ? `Chair ${group.chairCode} (${group.orders.length} rounds)`
+                            : order.orderNumber}
+                        </span>
                         {order.orderSource === "QR_CUSTOMER" && (
                           <span
                             data-testid={`order-source-badge-${order.id}`}
@@ -590,12 +761,12 @@ export function DashboardOrdersTable({
                             QR
                           </span>
                         )}
-                        {order.tableCode && (
+                        {displayChair && (
                           <span
                             data-testid={`order-table-badge-${order.id}`}
                             className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] font-sans text-[10px] font-bold text-[#5C3D26]"
                           >
-                            {order.tableCode}
+                            {displayChair}
                           </span>
                         )}
                       </div>
@@ -605,7 +776,7 @@ export function DashboardOrdersTable({
                         isCancelled ? "text-[#5E5042]" : "text-[#3B2A1E]"
                       }`}
                     >
-                      {summarizeItems(order)}
+                      {rowItemsSummary}
                     </td>
                     <td
                       className={`py-3 px-space-md whitespace-nowrap text-right font-ticket-mono tabular-nums ${
@@ -615,7 +786,7 @@ export function DashboardOrdersTable({
                       }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {formatInr(order.subtotal)}
+                      {formatInr(rowSubtotal)}
                     </td>
                     <td
                       data-testid={`order-grand-total-${order.id}`}
@@ -626,7 +797,7 @@ export function DashboardOrdersTable({
                       }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {formatInr(order.grandTotal)}
+                      {formatInr(rowGrandTotal)}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
@@ -728,7 +899,11 @@ export function DashboardOrdersTable({
                           title="View Order Check"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onSelectOrder?.(order.id);
+                            if (isGroupSummary && onSelectSession) {
+                              onSelectSession(group.orders);
+                            } else {
+                              onSelectOrder?.(order.id);
+                            }
                           }}
                           className="view-order-btn w-7 h-7 rounded hover:bg-[#FAF3E6] text-[#7A6A5A] hover:text-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
                         >

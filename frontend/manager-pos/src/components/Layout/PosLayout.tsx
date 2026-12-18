@@ -12,6 +12,7 @@ import {
 import { PosHeader } from "../Header/PosHeader";
 import { PosSidebar } from "../SideBar/PosSidebar";
 import { ErrorBoundary } from "../ErrorBoundary/ErrorBoundary";
+import { PlatformMessageBanner } from "../../pages/Table_Management/Components/MessageInbox/PlatformMessageBanner";
 import { useAuthStore } from "../../lib/authStore";
 import { useDeviceHeartbeat } from "../../lib/bridge/useDeviceHeartbeat";
 import { useCentrifugo } from "../../pages/Table_Management/Hooks/useCentrifugo";
@@ -138,6 +139,7 @@ export default function PosLayout() {
                 : "flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-clip"
           }
         >
+          <PlatformMessageBanner />
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>

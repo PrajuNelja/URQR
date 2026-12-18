@@ -60,6 +60,7 @@ export default function Dashboard() {
 
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedSessionOrders, setSelectedSessionOrders] = useState<OrderView[] | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [tablesModalOpen, setTablesModalOpen] = useState(false);
   const [cancellingOrder, setCancellingOrder] = useState<OrderView | null>(null);
@@ -134,6 +135,8 @@ export default function Dashboard() {
   const pageHeader = useMemo(() => ({
     searchText,
     onSearchChange: setSearchText,
+    searchPlaceholder: "Search by Order ID, chair, or items...",
+    searchAriaLabel: "Search orders by Order ID, chair, or items",
     searchInputRef,
     isKeyboardOpen: keyboardOpen,
     onToggleKeyboard: () => setKeyboardOpen((open) => !open),
@@ -388,8 +391,17 @@ export default function Dashboard() {
         <DashboardOrdersTable
           from={from}
           to={to}
+          searchQuery={searchText}
           isOfflineSkeleton={isOfflineSkeleton}
-          onSelectOrder={handleSelectOrder}
+          onSelectOrder={(orderId) => {
+            setSelectedSessionOrders(null);
+            handleSelectOrder(orderId);
+          }}
+          onSelectSession={(orders) => {
+            if (orders.length === 0) return;
+            setSelectedSessionOrders(orders);
+            handleSelectOrder(orders[0].id);
+          }}
         />
       </div>
 
@@ -412,8 +424,12 @@ export default function Dashboard() {
       {/* ================= ORDER DETAIL DRAWER ================= */}
       <DashboardOrderDrawer
         orderId={selectedOrderId}
+        sessionOrders={selectedSessionOrders}
         isOpen={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={() => {
+          setDrawerOpen(false);
+          setSelectedSessionOrders(null);
+        }}
         onCancelClick={(order) => setCancellingOrder(order)}
       />
 
