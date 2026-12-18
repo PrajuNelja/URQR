@@ -123,8 +123,8 @@ export function WaiterTabletFloorGrid({
             ))}
           </div>
         ) : isError ? (
-          <div className="rounded-2xl border border-[#F2C9C6] bg-[#FFFDF9] p-6 text-center flex flex-col items-center gap-3">
-            <p className="text-sm font-semibold text-[#C53939]">
+          <div className="rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] p-6 text-center flex flex-col items-center gap-3">
+            <p className="text-sm font-semibold text-[#92400E]">
               {extractWaiterApiErrorMessage(error, "Unable to load live chairs.")}
             </p>
             <Button type="button" variant="primary" size="sm" onClick={onRetry}>
@@ -155,9 +155,14 @@ export function WaiterTabletFloorGrid({
               const isSelected = selectedTableCode === table.tableCode;
               const isFree = table.floorState === "FREE";
               const activeCall = callsByTableCode.get(table.tableCode);
-              const callMeta = activeCall ? getCustomerBillCallMeta(activeCall) : null;
+              const rawCallMeta = activeCall ? getCustomerBillCallMeta(activeCall) : null;
+              const callMeta =
+                rawCallMeta && (!isFree || !rawCallMeta.isBillSettlement)
+                  ? rawCallMeta
+                  : null;
+              const showActiveCall = Boolean(activeCall && callMeta);
               const iconColorClass =
-                activeCall && callMeta
+                showActiveCall && callMeta
                   ? callMeta.floorIconClass
                   : table.floorState === "READY"
                     ? "text-[#2A7B46]"
@@ -177,7 +182,7 @@ export function WaiterTabletFloorGrid({
                   aria-pressed={isSelected}
                   onClick={() => onSelectChair(table.tableCode)}
                   className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border shadow-xs hover:shadow-md active:scale-[0.99] transition-all text-left flex flex-col justify-between min-w-0 ${
-                    activeCall && callMeta
+                    showActiveCall && callMeta
                       ? callMeta.floorCardClass
                       : stateMeta.cardAccentClass
                   } ${
@@ -189,13 +194,13 @@ export function WaiterTabletFloorGrid({
                   <span
                     aria-hidden="true"
                     className={`absolute inset-y-0 left-0 w-1.5 ${
-                      activeCall && callMeta ? callMeta.accentBgClass : stateMeta.stripeClass
+                      showActiveCall && callMeta ? callMeta.accentBgClass : stateMeta.stripeClass
                     }`}
                   />
 
                   <div className="pl-3.5 pr-2.5 pt-2.5 pb-1 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                     <div className="flex items-center gap-1 min-w-0">
-                      {activeCall && callMeta && (
+                      {showActiveCall && callMeta && (
                         <span
                           className={`px-1.5 py-0.5 rounded text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none ${
                             callMeta.accentBgClass
@@ -204,7 +209,7 @@ export function WaiterTabletFloorGrid({
                           {callMeta.floorPillLabel}
                         </span>
                       )}
-                      {table.orderSource === "QR_CUSTOMER" && (
+                      {!isFree && table.orderSource === "QR_CUSTOMER" && (
                         <span className="px-1.5 py-0.5 rounded bg-[#FAF3E6] border border-[#E6DEC8] text-[9px] font-extrabold text-[#8A5634] shrink-0 leading-none">
                           QR
                         </span>

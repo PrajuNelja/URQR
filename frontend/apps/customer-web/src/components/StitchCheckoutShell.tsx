@@ -60,7 +60,7 @@ export function StitchCheckoutShell({
           {headerRight ? <div className="shrink-0">{headerRight}</div> : null}
         </header>
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain bg-[var(--urqr-bg)] px-3.5 py-3">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain bg-[var(--urqr-bg)] px-3.5 pt-3 pb-5">
           {children}
         </main>
 

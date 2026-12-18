@@ -135,7 +135,8 @@ function normalizeLiveFloorState(
   kitchenStatus: BackendKitchenStatus | null,
   balanceDue: number,
 ): FloorState {
-  if (!orderId) return rawState;
+  if (!orderId || rawState === "FREE") return "FREE";
+  if (rawState === "VACATE_PENDING") return "VACATE_PENDING";
   if (kitchenStatus === "QUEUED" || kitchenStatus === "PREPARING") {
     return "COOKING";
   }
@@ -143,7 +144,7 @@ function normalizeLiveFloorState(
     return "READY";
   }
   if (kitchenStatus === "SERVED") {
-    return balanceDue > 0 ? "BILL_DUE" : rawState === "FREE" ? "FREE" : "VACATE_PENDING";
+    return balanceDue > 0 ? "BILL_DUE" : "VACATE_PENDING";
   }
   return rawState;
 }
@@ -161,6 +162,15 @@ export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
         : Math.max(0, Number((grandTotal - paidAmount).toFixed(2))));
     const orderId = raw.orderId ?? raw.activeOrderId ?? null;
     const kitchenStatus = raw.kitchenStatus ?? null;
+    const orderStatus = raw.orderStatus ?? null;
+    const paymentStatus = raw.paymentStatus ?? null;
+    const floorState = normalizeLiveFloorState(
+      raw.floorState,
+      orderId,
+      kitchenStatus,
+      balanceDue,
+    );
+    const isFree = floorState === "FREE";
 
     const resolvedCode = (raw.chairCode ?? raw.tableCode ?? "").trim();
 
@@ -170,26 +180,21 @@ export const LiveTableStatusSchema = LiveTableStatusRawSchema.transform(
       chairCode: raw.chairCode ?? resolvedCode,
       tableLabel: (raw.tableLabel ?? raw.label)?.trim() || resolvedCode,
       active: raw.active ?? true,
-      floorState: normalizeLiveFloorState(
-        raw.floorState,
-        orderId,
-        kitchenStatus,
-        balanceDue,
-      ),
-      orderId,
-      orderNumber: raw.orderNumber ?? null,
-      orderStatus: raw.orderStatus ?? null,
-      orderSource: raw.orderSource ?? null,
-      kitchenStatus,
-      paymentStatus: raw.paymentStatus ?? null,
-      itemCount: raw.itemCount ?? fallbackItemCount,
-      grandTotal,
-      paidAmount,
-      balanceDue,
-      customerName: raw.customerName ?? null,
+      floorState,
+      orderId: isFree ? null : orderId,
+      orderNumber: isFree ? null : raw.orderNumber ?? null,
+      orderStatus: isFree ? null : orderStatus,
+      orderSource: isFree ? null : raw.orderSource ?? null,
+      kitchenStatus: isFree ? null : kitchenStatus,
+      paymentStatus: isFree ? null : paymentStatus,
+      itemCount: isFree ? 0 : raw.itemCount ?? fallbackItemCount,
+      grandTotal: isFree ? 0 : grandTotal,
+      paidAmount: isFree ? 0 : paidAmount,
+      balanceDue: isFree ? 0 : balanceDue,
+      customerName: isFree ? null : raw.customerName ?? null,
       createdAt: raw.createdAt ?? null,
       updatedAt: raw.updatedAt ?? null,
-      items,
+      items: isFree ? [] : items,
     };
   },
 );

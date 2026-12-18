@@ -132,7 +132,10 @@ public class CustomerPublicApiController {
                 payment == null ? null : payment.settledBy(),
                 waiterSelection == null ? null : waiterSelection.mode(),
                 waiterSelection == null ? null : waiterSelection.upiUri(),
-                waiterSelection == null ? null : waiterSelection.amountPaise());
+                waiterSelection == null ? null : waiterSelection.amountPaise(),
+                order.feedbackRating(),
+                order.feedbackTags() == null ? List.of() : order.feedbackTags(),
+                order.feedbackCreatedAt());
     }
 
     @PostMapping("/orders/{orderId}/payment-intent")
@@ -229,7 +232,21 @@ public class CustomerPublicApiController {
             String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
             Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
             String hotelGstin, String hotelAddress, String hotelPhone, String chairCode, String settledBy,
-            String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise) {
+            String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise,
+            Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
+                long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
+                String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
+                Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+                String hotelGstin, String hotelAddress, String hotelPhone, String chairCode, String settledBy,
+                String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise, totalPaise,
+                    createdAt, updatedAt, hotelName, tableCode, tableLabel, paymentStatus, paymentMethod,
+                    receiptNumber, receiptCreatedAt, cgstPaise, sgstPaise, vatPaise, discountPaise,
+                    hotelGstin, hotelAddress, hotelPhone, chairCode, settledBy,
+                    waiterPaymentMode, waiterUpiUri, waiterPaymentAmountPaise, null, List.of(), null);
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
                 long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,

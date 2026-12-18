@@ -5,6 +5,7 @@ import { QRCodeSVG } from "qrcode.react";
 import {
   AlertCircle,
   ArrowRight,
+  Camera,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -14,6 +15,14 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
+import {
+  detectCardNetwork,
+  formatCardExpiryInput,
+  formatCardNumberGroups,
+  sanitizeCardCvvInput,
+  validateCardFormFields,
+  type SelfPayCardFormState,
+} from "../lib/cardValidation";
 import {
   CardPaymentIcon,
   CashPayIcon,
@@ -58,8 +67,6 @@ export interface PaymentPageProps {
   orderId: string;
   searchToken?: string;
 }
-
-const ACCEPTED_CARD_NETWORKS = ["Visa", "Mastercard", "RuPay"] as const;
 
 export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const navigate = useNavigate();
@@ -144,6 +151,35 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const idempotencyKeysRef = useRef<
     Partial<Record<PublicPaymentIntentMethod, string>>
   >({});
+  const upiScanInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [selfPayCardForm, setSelfPayCardForm] = useState<SelfPayCardFormState>({
+    holderName: "",
+    cardNumber: "",
+    expiry: "",
+    cvv: "",
+  });
+  const [cardValidationNudgeState, setCardValidationNudgeState] = useState<{
+    orderId: string;
+    message: string;
+  } | null>(null);
+  const [upiScanFeedbackState, setUpiScanFeedbackState] = useState<{
+    orderId: string;
+    message: string;
+  } | null>(null);
+  const cardValidationNudge =
+    cardValidationNudgeState?.orderId === orderId
+      ? cardValidationNudgeState.message
+      : null;
+  const upiScanFeedback =
+    upiScanFeedbackState?.orderId === orderId
+      ? upiScanFeedbackState.message
+      : null;
+  const setCardValidationNudge = (message: string | null) =>
+    setCardValidationNudgeState(message ? { orderId, message } : null);
+  const setUpiScanFeedback = (message: string | null) =>
+    setUpiScanFeedbackState(message ? { orderId, message } : null);
+  const detectedCardNetwork = detectCardNetwork(selfPayCardForm.cardNumber);
 
   const { activeOrders: activeTableOrders } = useActiveTableOrders(
     hotelCode ?? "",
@@ -361,15 +397,31 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       const formattedTotal = formatINR(selectedTotalPaise);
       const message = `Pay via Waiter Requested (${formattedTotal}) for ${orderNumbers || `#${order?.orderNumber ?? orderId}`} — Confirm Cash / UPI / Card at chair`;
 
-      return createCustomerServiceRequest(
-        resolvedHotel,
-        resolvedTable,
-        {
-          requestType: "BILL_SETTLEMENT",
-          message: message.slice(0, 500),
-        },
-        { qrToken: qrToken ?? undefined },
-      );
+      const payloadMessage = message.slice(0, 500);
+      try {
+        return await createCustomerServiceRequest(
+          resolvedHotel,
+          resolvedTable,
+          {
+            requestType: "BILL_SETTLEMENT",
+            message: payloadMessage,
+          },
+          { qrToken: qrToken ?? undefined },
+        );
+      } catch (err) {
+        if (isCustomerApiError(err) && err.status === 409) {
+          return createCustomerServiceRequest(
+            resolvedHotel,
+            resolvedTable,
+            {
+              requestType: "WAITER_CALL",
+              message: payloadMessage,
+            },
+            { qrToken: qrToken ?? undefined },
+          );
+        }
+        throw err;
+      }
     },
     onSuccess: () => {
       setPaymentSelection("CASH", "WAITER_PAY");
@@ -538,18 +590,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           ? UpiQrIcon
           : CardPaymentIcon;
 
-  const selectedSubtotalPaise = selectedPaymentOrders.reduce(
-    (sum, entry) => sum + entry.order.subtotalPaise,
-    0,
-  );
-  const selectedDiscountPaise = selectedPaymentOrders.reduce(
-    (sum, entry) => sum + (entry.order.discountPaise ?? 0),
-    0,
-  );
-  const selectedTaxPaise = selectedPaymentOrders.reduce(
-    (sum, entry) => sum + entry.order.taxPaise,
-    0,
-  );
   const selectedOrderNumbersText =
     selectedPaymentOrders.map((entry) => `#${entry.order.orderNumber}`).join(", ") ||
     `#${order?.orderNumber ?? orderId}`;
@@ -564,6 +604,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const handleSelectCategory = (nextCategory: CustomerPaymentCategory) => {
     if (isPaymentBusy || nextCategory === category) return;
     setCategory(nextCategory);
+    setCardValidationNudge(null);
+    setUpiScanFeedback(null);
     intentMutation.reset();
     groupedIntentMutation.reset();
     waiterSettlementMutation.reset();
@@ -582,6 +624,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       return;
     }
     setMethod(nextMethod);
+    setCardValidationNudge(null);
+    setUpiScanFeedback(null);
     intentMutation.reset();
     groupedIntentMutation.reset();
     waiterSettlementMutation.reset();
@@ -615,6 +659,15 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       void refetch();
       return;
     }
+
+    if (selfPayMethod === "CARD") {
+      const validationMessage = validateCardFormFields(selfPayCardForm);
+      if (validationMessage) {
+        setCardValidationNudge(validationMessage);
+        return;
+      }
+    }
+    setCardValidationNudge(null);
 
     if (selectedPaymentOrders.length > 1) {
       groupedIntentMutation.mutate(selfPayMethod);
@@ -745,7 +798,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
             <section
               role="alert"
               data-testid="payment-cancelled-banner"
-              className="flex items-start gap-2.5 rounded-[12px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] p-3.5 text-[var(--urqr-error)]"
+              className="flex items-start gap-2.5 rounded-[12px] border border-[#F3D9A4] bg-[#FEF6E7] p-3.5 text-[#92400E]"
             >
               <XCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
               <div>
@@ -835,7 +888,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               <div
                 role="alert"
                 data-testid="payment-intent-error"
-                className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-3.5 py-3 text-xs text-[var(--urqr-error)]"
+                className="flex flex-col gap-2 rounded-[12px] border border-[#F3D9A4] bg-[#FEF6E7] px-3.5 py-3 text-xs text-[#92400E]"
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex min-w-0 items-start gap-2">
@@ -969,7 +1022,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                         }`}
                       >
                         {waiterLiveMode === "UPI"
-                          ? "Waiter Selected UPI · Scan QR"
+                          ? "Waiter Selected UPI — Scan & Pay"
                           : waiterLiveMode === "CARD"
                             ? "Waiter Selected Card Payment"
                             : "Waiter Selected Cash Payment"}
@@ -1013,31 +1066,80 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                         Scan this QR code with GPay, PhonePe, Paytm, or any UPI app to complete your payment.
                       </p>
                     </div>
-                    <a
-                      href={waiterLiveUpiUri}
-                      data-testid="waiter-live-upi-link"
-                      className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Open UPI App</span>
-                    </a>
+                    <input
+                      ref={upiScanInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      aria-label="Scan UPI QR with phone camera"
+                      className="hidden"
+                      onChange={() => {
+                        setUpiScanFeedback(
+                          "Camera capture received — or tap Open UPI App / scan the QR above directly in your UPI app.",
+                        );
+                      }}
+                    />
+                    <div className="flex w-full flex-col gap-2 sm:flex-row">
+                      <a
+                        href={waiterLiveUpiUri}
+                        data-testid="waiter-live-upi-link"
+                        className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Open UPI App</span>
+                      </a>
+                      <button
+                        type="button"
+                        data-testid="waiter-live-upi-scan-btn"
+                        onClick={() => {
+                          setUpiScanFeedback(
+                            "Opening camera scanner — if your browser blocks camera QR scanning, scan the QR above with GPay / PhonePe or tap Open UPI App.",
+                          );
+                          try {
+                            upiScanInputRef.current?.click();
+                          } catch {
+                            // Non-camera test or restricted browser fallback already shown
+                          }
+                        }}
+                        className="inline-flex min-h-[38px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-2 text-xs font-semibold text-[#1D4ED8] transition hover:bg-[#DBEAFE]"
+                      >
+                        <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Scan UPI QR</span>
+                      </button>
+                    </div>
+                    {upiScanFeedback ? (
+                      <p
+                        role="status"
+                        className="w-full rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-2 text-[11px] font-medium text-[#1E40AF]"
+                      >
+                        {upiScanFeedback}
+                      </p>
+                    ) : null}
                   </div>
                 ) : waiterLiveMode === "CARD" ? (
                   <div
                     data-testid="waiter-live-card-panel"
-                    className="flex flex-col gap-2 rounded-[12px] border border-[#DDD6FE] bg-white p-3.5 text-left text-xs text-[#3B2A1E]"
+                    className="flex flex-col gap-2.5 rounded-[12px] border border-[#DDD6FE] bg-white p-3.5 text-left text-xs text-[#3B2A1E]"
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-dashed border-[#DDD6FE] pb-2">
-                      <span className="font-semibold text-[#5B21B6]">Card Terminal Ready</span>
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#5B21B6]">
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin text-[#6D28D9]"
+                          aria-hidden="true"
+                        />
+                        <span>Payment Processing by Card</span>
+                      </span>
                       <span className="rounded-md bg-[#F5F3FF] px-2 py-0.5 text-[10.5px] font-bold text-[#5B21B6]">
-                        Visa · Mastercard · RuPay
+                        Waiting for Waiter
                       </span>
                     </div>
                     <p className="text-[11.5px] leading-relaxed text-[#4C1D95]">
-                      Your waiter has selected Card settlement and is bringing the POS terminal to your chair. Tap, swipe, or insert your card and enter your PIN/OTP.
+                      Your waiter is processing your Card payment. Waiting for waiter verification &amp; confirmation...
                     </p>
                     <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#DDD6FE] pt-2 text-[11px]">
-                      <span className="font-medium text-[#6B5A4D]">Amount on Terminal</span>
+                      <span className="font-medium text-[#6B5A4D]">
+                        {displayTable} · {selectedOrderNumbersText}
+                      </span>
                       <span className="font-mono font-extrabold tabular-nums text-[#5B21B6]">
                         {formatINR(waiterLiveAmountPaise)}
                       </span>
@@ -1103,12 +1205,12 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   </span>
                 </div>
                 <p className="text-xs sm:text-[13px] font-medium leading-relaxed text-[#7C4A0B]">
-                  Your waiter has been notified and will ask you face-to-face whether you prefer Cash, UPI QR, or Card. As soon as your waiter selects a mode on their device, it will appear right here.
+                  Your waiter has been notified and will attend your chair shortly. Your waiter will confirm whether you prefer Cash, UPI QR, or Card and update your bill here.
                 </p>
                 <div className="flex items-center gap-2 border-t border-[#F3D9A4]/80 pt-2.5 text-[11px] font-semibold leading-snug text-[#92400E]">
                   <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Whatever payment method your waiter completes will appear automatically on your confirmation &amp; receipt.
+                    Waiting for waiter response... Confirmation and digital receipt will appear automatically once settled.
                   </span>
                 </div>
               </div>
@@ -1159,92 +1261,168 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
             !activeSelfPayIntent ? (
               <div
                 data-testid="self-pay-card-standard-details"
-                className="flex flex-col gap-3 rounded-[14px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]/75 p-4 text-xs text-[var(--urqr-text)]"
+                className="flex flex-col gap-3 rounded-[14px] border border-[#DDD6FE] bg-[#F5F3FF]/65 p-4 text-xs text-[var(--urqr-text)]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--urqr-border)]/70 pb-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DDD6FE]/80 pb-2.5">
                   <div className="flex items-center gap-2 min-w-0">
                     <CardPaymentIcon
                       size={18}
                       strokeWidth={1.7}
-                      className="shrink-0 text-[var(--urqr-primary)]"
+                      className="shrink-0 text-[#6D28D9]"
                     />
-                    <span className="font-[var(--urqr-font-display)] text-sm font-bold text-[var(--urqr-text)]">
+                    <span className="font-[var(--urqr-font-display)] text-sm font-bold text-[#4C1D95]">
                       Credit / Debit Card Details
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--urqr-primary-active)]">
+                  <span
+                    data-testid="self-pay-card-network-badge"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#DDD6FE] bg-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#5B21B6]"
+                  >
                     <Lock className="h-3 w-3" aria-hidden="true" />
-                    256-bit TLS · 3DS
+                    {detectedCardNetwork === "Card"
+                      ? "Visa · Mastercard · RuPay"
+                      : `${detectedCardNetwork} · 3DS`}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[var(--urqr-text-muted)]">
-                    Accepted Card Networks
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {ACCEPTED_CARD_NETWORKS.map((network) => (
-                      <span
-                        key={network}
-                        className="rounded-md border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-2 py-0.5 text-[10.5px] font-bold tracking-wide text-[var(--urqr-text)]"
+                <div className="grid grid-cols-1 gap-2.5 rounded-[12px] border border-[#DDD6FE] bg-white p-3.5">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="self-pay-card-holder"
+                      className="text-[11px] font-semibold text-[#5B21B6]"
+                    >
+                      Cardholder Name
+                    </label>
+                    <input
+                      id="self-pay-card-holder"
+                      data-testid="self-pay-card-holder-input"
+                      type="text"
+                      autoComplete="off"
+                      value={selfPayCardForm.holderName}
+                      onChange={(e) => {
+                        setCardValidationNudge(null);
+                        setSelfPayCardForm((prev) => ({
+                          ...prev,
+                          holderName: e.target.value,
+                        }));
+                      }}
+                      placeholder="Name on card"
+                      className="h-10 w-full rounded-[10px] border border-[#DDD6FE] bg-[#FAF9FF] px-3 text-xs font-medium text-[#2B1F17] placeholder:text-[#8E829E] focus:border-[#6D28D9] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="self-pay-card-number"
+                        className="text-[11px] font-semibold text-[#5B21B6]"
                       >
-                        {network}
+                        Card Number
+                      </label>
+                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#6D28D9]">
+                        {detectedCardNetwork}
                       </span>
-                    ))}
+                    </div>
+                    <input
+                      id="self-pay-card-number"
+                      data-testid="self-pay-card-number-input"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={19}
+                      value={selfPayCardForm.cardNumber}
+                      onChange={(e) => {
+                        setCardValidationNudge(null);
+                        setSelfPayCardForm((prev) => ({
+                          ...prev,
+                          cardNumber: formatCardNumberGroups(e.target.value),
+                        }));
+                      }}
+                      placeholder="0000 0000 0000 0000"
+                      className="h-10 w-full rounded-[10px] border border-[#DDD6FE] bg-[#FAF9FF] px-3 font-[var(--urqr-font-mono)] text-xs font-semibold tracking-wider text-[#2B1F17] placeholder:text-[#8E829E] focus:border-[#6D28D9] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="self-pay-card-expiry"
+                        className="text-[11px] font-semibold text-[#5B21B6]"
+                      >
+                        Expiry
+                      </label>
+                      <input
+                        id="self-pay-card-expiry"
+                        data-testid="self-pay-card-expiry-input"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={5}
+                        value={selfPayCardForm.expiry}
+                        onChange={(e) => {
+                          setCardValidationNudge(null);
+                          setSelfPayCardForm((prev) => ({
+                            ...prev,
+                            expiry: formatCardExpiryInput(e.target.value),
+                          }));
+                        }}
+                        placeholder="MM/YY"
+                        className="h-10 w-full rounded-[10px] border border-[#DDD6FE] bg-[#FAF9FF] px-3 font-[var(--urqr-font-mono)] text-xs font-semibold text-[#2B1F17] placeholder:text-[#8E829E] focus:border-[#6D28D9] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="self-pay-card-cvv"
+                        className="text-[11px] font-semibold text-[#5B21B6]"
+                      >
+                        CVV / CVC
+                      </label>
+                      <input
+                        id="self-pay-card-cvv"
+                        data-testid="self-pay-card-cvv-input"
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={4}
+                        value={selfPayCardForm.cvv}
+                        onChange={(e) => {
+                          setCardValidationNudge(null);
+                          setSelfPayCardForm((prev) => ({
+                            ...prev,
+                            cvv: sanitizeCardCvvInput(e.target.value),
+                          }));
+                        }}
+                        placeholder="CVV"
+                        className="h-10 w-full rounded-[10px] border border-[#DDD6FE] bg-[#FAF9FF] px-3 font-[var(--urqr-font-mono)] text-xs font-semibold tracking-widest text-[#2B1F17] placeholder:text-[#8E829E] focus:border-[#6D28D9] focus:outline-none"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-1.5 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-3 text-[11.5px]">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[var(--urqr-text-muted)]">Merchant</span>
-                    <span className="font-semibold text-right text-[var(--urqr-text)]">
-                      {order.hotelName || "Grand Horizon"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[var(--urqr-text-muted)]">Seat &amp; Order</span>
-                    <span className="font-mono font-semibold text-right text-[var(--urqr-text)]">
-                      {displayTable} · {selectedOrderNumbersText}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[var(--urqr-text-muted)]">Supported Cards</span>
-                    <span className="font-medium text-right text-[var(--urqr-text)]">
-                      Credit · Debit · Prepaid Cards
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[var(--urqr-text-muted)]">Bill Breakdown</span>
-                    <span className="font-mono tabular-nums text-right text-[var(--urqr-text-secondary)]">
-                      Sub {formatINR(selectedSubtotalPaise)}
-                      {selectedDiscountPaise > 0
-                        ? ` − Disc ${formatINR(selectedDiscountPaise)}`
-                        : ""}
-                      {" + "}Tax {formatINR(selectedTaxPaise)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 border-t border-dashed border-[var(--urqr-border)] pt-1.5">
-                    <span className="font-bold text-[var(--urqr-text)]">
-                      Card Payable Total
-                    </span>
-                    <span className="font-mono text-sm font-extrabold tabular-nums text-[var(--urqr-primary-active)]">
-                      {formatINR(selectedTotalPaise)}
-                    </span>
-                  </div>
+                {cardValidationNudge ? (
+                  <p
+                    role="status"
+                    data-testid="card-validation-nudge"
+                    className="flex items-start gap-2 rounded-[10px] border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2 text-[11.5px] font-medium text-[#92400E]"
+                  >
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{cardValidationNudge}</span>
+                  </p>
+                ) : null}
+
+                <div className="flex items-center justify-between gap-2 rounded-[10px] border border-dashed border-[#DDD6FE] bg-white/85 px-3 py-2 text-[11px]">
+                  <span className="font-medium text-[#5B21B6]">
+                    Card Payable Total
+                  </span>
+                  <span className="font-mono text-sm font-extrabold tabular-nums text-[#5B21B6]">
+                    {formatINR(selectedTotalPaise)}
+                  </span>
                 </div>
 
-                <div className="space-y-1 rounded-[10px] border border-dashed border-[var(--urqr-border)] bg-[var(--urqr-surface)]/80 px-3 py-2 text-[11px] text-[var(--urqr-text-secondary)]">
-                  <p className="font-semibold text-[var(--urqr-text)]">
-                    Standard Card Verification Required at Checkout
-                  </p>
-                  <p className="leading-relaxed">
-                    You will enter your <strong>16-digit Card Number</strong>,{" "}
-                    <strong>Expiry (MM/YY)</strong>, <strong>CVV / CVC</strong>,{" "}
-                    <strong>Cardholder Name</strong>, and complete{" "}
-                    <strong>3D Secure OTP / PIN</strong> on the encrypted payment
-                    gateway. Card credentials are never stored on URQR.
-                  </p>
-                </div>
+                <p className="text-[10.5px] leading-relaxed text-[#5B21B6]/85">
+                  Card inputs remain strictly in-memory for 3D Secure checkout and are never stored on this device or sent unencrypted.
+                </p>
               </div>
             ) : category === "SELF_PAY" &&
             !activeSelfPayIntent &&

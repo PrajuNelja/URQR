@@ -182,7 +182,7 @@ export function WaiterOrderSheet({
               <span
                 className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
                   activeCall
-                    ? "bg-[#FDF1F0] border-[#C53939] text-[#C53939]"
+                    ? "bg-[#FEF6E7] border-[#D97706] text-[#B45309]"
                     : stateMeta.tabletopClass
                 }`}
               >
@@ -223,53 +223,79 @@ export function WaiterOrderSheet({
           <div className="flex flex-col md:flex-1 md:min-h-0">
             {activeCall && (
               <section
+                data-testid="waiter-tablet-customer-waiting-banner"
                 aria-label={
                   isCustomerCashCall
                     ? "Active bill settlement request"
                     : "Active customer assistance call"
                 }
-                className={`shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
+                className={`shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl border flex flex-col gap-2.5 ${
                   billCallMeta.innerBoxClass
                 }`}
               >
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  <div
-                    className={`w-[34px] h-[34px] rounded-xl text-[#FFFDF9] flex items-center justify-center shrink-0 ${
-                      billCallMeta.accentBgClass
-                    }`}
-                  >
-                    <BillCallIcon size={17} className="w-[17px] h-[17px]" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <p
-                        className={`text-xs font-extrabold ${
-                          billCallMeta.titleTextClass
-                        }`}
-                      >
-                        {billCallMeta.orderBannerTitle}
-                      </p>
-                      <span className="text-[11px] font-mono text-[#78695B] whitespace-nowrap">
-                        {displayOrderNumber ? `#${displayOrderNumber} • ` : ""}
-                        {activeCall.timestamp}
-                      </span>
+                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div
+                      className={`w-[34px] h-[34px] rounded-xl text-[#FFFDF9] flex items-center justify-center shrink-0 ${
+                        billCallMeta.accentBgClass
+                      }`}
+                    >
+                      <BillCallIcon size={17} className="w-[17px] h-[17px]" aria-hidden="true" />
                     </div>
-                    <p className="text-xs text-[#2B1F17] font-semibold mt-0.5 break-words">
-                      {activeCall.message}
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p
+                          className={`text-xs font-extrabold ${
+                            billCallMeta.titleTextClass
+                          }`}
+                        >
+                          {billCallMeta.orderBannerTitle}
+                        </p>
+                        <span className="text-[11px] font-mono text-[#78695B] whitespace-nowrap">
+                          {displayOrderNumber ? `#${displayOrderNumber} • ` : ""}
+                          {activeCall.timestamp}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#2B1F17] font-semibold mt-0.5 break-words">
+                        {activeCall.message}
+                      </p>
+                      <p className={`text-[11px] font-bold mt-1 ${billCallMeta.titleTextClass}`}>
+                        Customer is waiting for your response / payment option
+                      </p>
+                    </div>
                   </div>
+                  {onAttendCall && (
+                    <button
+                      type="button"
+                      onClick={() => onAttendCall(activeCall.id)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition whitespace-nowrap ${
+                        billCallMeta.outlineBtnClass
+                      }`}
+                    >
+                      Attend Call
+                    </button>
+                  )}
                 </div>
-                {onAttendCall && (
-                  <button
-                    type="button"
-                    onClick={() => onAttendCall(activeCall.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition whitespace-nowrap ${
-                      billCallMeta.outlineBtnClass
-                    }`}
-                  >
-                    Attend Call
-                  </button>
-                )}
+                {isCustomerCashCall &&
+                  state.allTableOrdersServed &&
+                  state.tableOrdersQuery.isSuccess && (
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F3D9A4]/70">
+                      <span className="text-[11px] font-bold text-[#7C4A0B]">
+                        Open Payment Option:
+                      </span>
+                      {(["CASH", "UPI", "CARD"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          data-testid={`waiter-tablet-quick-mode-${mode}`}
+                          onClick={() => state.openCompleteTablePayment(mode)}
+                          className="px-3 py-1 rounded-lg border border-[#F3D9A4] bg-[#FFFDF9] hover:bg-[#FAF3E6] text-[11px] font-extrabold text-[#92400E] cursor-pointer transition"
+                        >
+                          {mode === "UPI" ? "UPI QR" : mode === "CARD" ? "Card" : "Cash"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
               </section>
             )}
 
@@ -412,16 +438,18 @@ export function WaiterOrderSheet({
                 </span>
               </button>
             ) : (
-              (occupiedChairs > 0 || table.floorState === "VACATE_PENDING") &&
+              (isPaid ||
+                occupiedChairs > 0 ||
+                table.floorState === "VACATE_PENDING") &&
               onVacateTable && (
                 <div className="flex justify-end">
                   <button
                     type="button"
                     data-testid="waiter-vacate-table-btn"
                     onClick={() => onVacateTable(table.tableCode)}
-                    className="py-2.5 px-[16px] rounded-xl bg-[#FFFDF9] hover:bg-[#F5ECE4] dark:bg-[#251D17] text-[#78695B] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A] font-bold text-xs sm:text-sm transition cursor-pointer shrink-0"
+                    className={`py-2.5 px-[16px] rounded-xl font-extrabold text-xs sm:text-sm transition cursor-pointer shrink-0 ${WAITER_THEME.successBtn} shadow-sm`}
                   >
-                    Vacate
+                    Vacate Chair
                   </button>
                 </div>
               )
@@ -453,6 +481,11 @@ export function WaiterOrderSheet({
                 }}
                 paymentRef={state.paymentRef}
                 onPaymentRefChange={state.setPaymentRef}
+                cardDetails={state.cardDetails}
+                onCardDetailsChange={(next) => {
+                  state.setCardDetails(next);
+                  state.setPaymentError(null);
+                }}
                 cashTendered={state.cashTendered}
                 onCashTenderedChange={state.setCashTendered}
                 cashShort={cashShort}
@@ -467,6 +500,7 @@ export function WaiterOrderSheet({
                 onBack={() => {
                   state.setShowPaymentModal(false);
                   state.setPaymentOrderIds([]);
+                  state.setPaymentError(null);
                 }}
                 onConfirm={() => state.recordPaymentMutation.mutate()}
               />

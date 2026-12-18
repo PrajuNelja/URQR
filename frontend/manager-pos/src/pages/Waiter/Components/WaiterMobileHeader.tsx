@@ -34,7 +34,7 @@ export function WaiterMobileHeader({
               {!isOnline ? (
                 <span
                   aria-label="Offline"
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#FDF1F0] border border-[#F2C9C6] text-[9px] font-bold text-[#C53939] shrink-0 leading-none"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] text-[9px] font-bold text-[#92400E] shrink-0 leading-none"
                 >
                   <WifiOff className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>Offline</span>
@@ -84,7 +84,7 @@ export function WaiterMobileHeader({
             onClick={onRequestLogout}
             aria-label="Logout"
             title="Logout"
-            className="w-9 h-9 rounded-xl bg-[#FDF1F0] hover:bg-[#FCE2E0] text-[#C53939] border border-[#F2C9C6] flex items-center justify-center transition cursor-pointer"
+            className="w-9 h-9 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#8A5634] border border-[#E6DEC8] flex items-center justify-center transition cursor-pointer"
           >
             <LogOut size={17} aria-hidden="true" />
           </button>

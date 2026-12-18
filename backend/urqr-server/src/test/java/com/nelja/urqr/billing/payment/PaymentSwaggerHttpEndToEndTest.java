@@ -194,7 +194,8 @@ class PaymentSwaggerHttpEndToEndTest {
             assertEquals(105.0, receipt.path("snapshot").path("grandTotal").asDouble(), 0.001);
             assertEquals(5.0, receipt.path("snapshot").path("taxTotal").asDouble(), 0.001);
             assertPersistedPayment(provisioned.path("hotelId").asText(), orderId, method);
-            vacateChair(base, chairQr.chairCode(), managerToken);
+            postJson(base, "/api/v1/chairs/" + chairQr.chairCode() + "/vacate", managerToken, Map.of(), 403);
+            vacateChair(base, chairQr.chairCode(), waiterToken);
         }
 
         String hotelId = provisioned.path("hotelId").asText();
@@ -449,7 +450,12 @@ class PaymentSwaggerHttpEndToEndTest {
         JsonNode platformFeedback = getJson(base, "/api/v1/reports/feedback", platformToken);
         assertTrue(platformFeedback.path("allHotels").asBoolean());
         assertEquals(1, platformFeedback.path("totalFeedback").asInt());
-        vacateChair(base, chairQr.chairCode(), managerToken);
+        JsonNode publicWithFeedback = getJson(base, "/api/v1/public/orders/" + upiOrderId + "?token=" + upiTrackingToken, null);
+        assertEquals(4, publicWithFeedback.path("feedbackRating").asInt());
+        JsonNode managerOrderWithFeedback = getJson(base, "/api/v1/orders/" + upiOrderId, managerToken);
+        assertEquals(4, managerOrderWithFeedback.path("feedbackRating").asInt());
+        postJson(base, "/api/v1/chairs/" + chairQr.chairCode() + "/vacate", managerToken, Map.of(), 403);
+        vacateChair(base, chairQr.chairCode(), waiterToken);
 
         String refundBody = objectMapper.writeValueAsString(Map.of(
                 "event", "refund.processed",

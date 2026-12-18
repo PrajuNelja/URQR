@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AppRouter } from "../AppRouter";
+import * as customerApi from "../lib/customerApi";
 import {
   createPublicOrder,
   resetMockCustomerStore,
   setMockApiModeForTests,
+  setMockServiceRequestStatusForTests,
 } from "../lib/customerApi";
 import { createCustomerQueryClient } from "../lib/queryClient";
 import { createCustomerMemoryRouter } from "../lib/router";
@@ -136,6 +138,17 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     expect(useSessionStore.getState().tableCode).toBe("T01");
   });
 
+  it("redirects /order/:chairCode?t=... to the Chair Welcome screen with Chair label", async () => {
+    renderWithQuery(["/order/GRHA1?t=tok-chair-grha1"]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText("Chair GRHA1")).toBeInTheDocument();
+    expect(useSessionStore.getState().chairCode).toBe("GRHA1");
+    expect(useSessionStore.getState().qrToken).toBe("tok-chair-grha1");
+  });
+
   it("renders chair-specific labels (no Table wording) on /c/:chairCode/assistance", async () => {
     useSessionStore.getState().setChairSession({
       chairCode: "GRAA1",
@@ -150,5 +163,29 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     expect(screen.getByText("Chair Cleaning")).toBeInTheDocument();
     expect(screen.getByText("Call waiter to chair")).toBeInTheDocument();
     expect(screen.queryByText("Table Cleaning")).not.toBeInTheDocument();
+
+    const createSpy = vi.spyOn(customerApi, "createCustomerServiceRequest");
+    fireEvent.click(screen.getByRole("button", { name: "Drinking Water" }));
+    fireEvent.click(screen.getByRole("button", { name: "Call waiter to chair" }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Waiter notified · Send another" })).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Your request was sent to the waiter.")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("assistance-attended-status")).not.toBeInTheDocument();
+
+    const createdResp = await createSpy.mock.results[0].value;
+    setMockServiceRequestStatusForTests(createdResp.id, "ATTENDED");
+
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("assistance-attended-status")).toHaveTextContent(
+          "Your request has been attended.",
+        );
+      },
+      { timeout: 4000 },
+    );
+    createSpy.mockRestore();
   });
 });

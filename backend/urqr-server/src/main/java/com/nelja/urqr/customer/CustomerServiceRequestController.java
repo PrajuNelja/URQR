@@ -60,6 +60,23 @@ public class CustomerServiceRequestController {
         return requests.createForChair(chairCode, secret, request);
     }
 
+    @GetMapping("/public/h/{hotelCode}/t/{tableCode}/service-requests/{requestId}")
+    @Operation(summary = "Check whether a customer table call has been attended by a waiter")
+    public ServiceRequestResponse statusForTable(@PathVariable String hotelCode, @PathVariable String tableCode,
+            @PathVariable String requestId,
+            @RequestParam(name = "qr_token", required = false) String qrToken) {
+        tableOrdering.requireEnabled();
+        return requests.getForTable(hotelCode, tableCode, qrToken, requestId);
+    }
+
+    @GetMapping("/public/c/{chairCode}/service-requests/{requestId}")
+    @Operation(summary = "Check whether a customer chair call has been attended by a waiter")
+    public ServiceRequestResponse statusForChair(@PathVariable String chairCode,
+            @PathVariable String requestId,
+            @RequestParam(name = "t", required = false) String secret) {
+        return requests.getForChair(chairCode, secret, requestId);
+    }
+
     @GetMapping("/waiter/customer-calls")
     @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
     @Operation(summary = "List active customer table and chair calls for the signed-in hotel")

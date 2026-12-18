@@ -35,6 +35,7 @@ export interface UseWaiterTabletOrderSheetParams {
   liveTables: LiveTableStatusDto[];
   activeCall?: CustomerCallItem | null;
   onClose: () => void;
+  onPaymentSettled?: () => void;
   onVacateTable?: (tableCode: string) => void;
   onOrderSuccess?: (message: string) => void;
 }
@@ -44,6 +45,7 @@ export function useWaiterTabletOrderSheet({
   liveTables,
   activeCall = null,
   onClose,
+  onPaymentSettled,
   onVacateTable,
   onOrderSuccess,
 }: UseWaiterTabletOrderSheetParams) {
@@ -425,6 +427,7 @@ export function useWaiterTabletOrderSheet({
     setServedTicketHistory,
     invalidateFloorQueries,
     onClose,
+    onPaymentSettled,
     onVacateTable,
     onOrderSuccess,
   });

@@ -7,8 +7,19 @@ import "./index.css";
 import { customerQueryClient } from "./lib/queryClient";
 
 async function bootstrapCustomerApp() {
-  const { registerSW } = await import("virtual:pwa-register");
-  registerSW({ immediate: true });
+  if (import.meta.env.DEV) {
+    if ("serviceWorker" in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((registration) => registration.unregister()));
+    }
+    if ("caches" in window) {
+      const cacheKeys = await window.caches.keys();
+      await Promise.all(cacheKeys.map((key) => window.caches.delete(key)));
+    }
+  } else {
+    const { registerSW } = await import("virtual:pwa-register");
+    registerSW({ immediate: true });
+  }
 
   const rootElement = document.getElementById("root");
   if (!rootElement) {

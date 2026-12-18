@@ -161,6 +161,9 @@ export const PublicOrderTrackingExtendedSchema =
     waiterPaymentAmountPaise: z.number().int().nonnegative().nullable().optional(),
     receiptCreatedAt: z.string().nullable().optional(),
     paidAt: z.string().nullable().optional(),
+    feedbackRating: z.number().int().min(1).max(5).nullable().optional(),
+    feedbackTags: z.array(z.string()).nullable().optional(),
+    feedbackCreatedAt: z.string().nullable().optional(),
   });
 export type PublicOrderTrackingExtended = z.infer<
   typeof PublicOrderTrackingExtendedSchema
@@ -575,6 +578,7 @@ const mockOrdersById = new Map<string, MockOrderRecord>();
 const mockIdempotencyCache = new Map<string, CreatePublicOrderResponse>();
 const mockPaymentIntentCache = new Map<string, PublicPaymentIntentResponse>();
 const mockFeedbackByOrderId = new Map<string, SubmitOrderFeedbackRequest>();
+const mockServiceRequestsById = new Map<string, CustomerServiceRequestResponse>();
 
 function resolveMockHotel(hotelCode: string): {
   hotelId: string;
@@ -625,6 +629,7 @@ export function resetMockCustomerStore(): void {
   mockIdempotencyCache.clear();
   mockPaymentIntentCache.clear();
   mockFeedbackByOrderId.clear();
+  mockServiceRequestsById.clear();
   publicRealtimeTokenCache.clear();
   publicRealtimeTokenInFlight.clear();
 }
@@ -790,7 +795,7 @@ export async function createCustomerServiceRequest(
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
     if (isMockApiEnabled()) {
-      return CustomerServiceRequestResponseSchema.parse({
+      const created = CustomerServiceRequestResponseSchema.parse({
         id: `call_mock_${Date.now()}`,
         tableCode: isChairRequest ? null : cleanTable,
         chairCode: isChairRequest ? cleanTable : null,
@@ -800,12 +805,69 @@ export async function createCustomerServiceRequest(
         status: "OPEN",
         createdAt: new Date().toISOString(),
       });
+      mockServiceRequestsById.set(created.id, created);
+      return created;
     }
     const response = await publicApiClient.post<unknown>(
       isChairRequest
         ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`
         : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
       body,
+      {
+        params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        signal,
+      },
+    );
+    return CustomerServiceRequestResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export function setMockServiceRequestStatusForTests(
+  requestId: string,
+  status: "OPEN" | "ATTENDED",
+): void {
+  const existing = mockServiceRequestsById.get(requestId);
+  if (existing) {
+    mockServiceRequestsById.set(requestId, { ...existing, status });
+  }
+}
+
+/**
+ * `GET /api/v1/public/c/{chairCode}/service-requests/{requestId}`
+ * or `GET /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests/{requestId}`
+ */
+export async function fetchCustomerServiceRequestStatus(
+  hotelCode: string,
+  tableCode: string,
+  requestId: string,
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
+): Promise<CustomerServiceRequestResponse> {
+  const cleanHotel = hotelCode.trim();
+  const cleanTable = tableCode.trim();
+  const cleanRequestId = requestId.trim();
+  const { signal, qrToken: explicitQrToken } =
+    normalizeRequestOptions(signalOrOptions);
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable, explicitQrToken);
+  const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
+
+  try {
+    if (isMockApiEnabled()) {
+      const existing = mockServiceRequestsById.get(cleanRequestId);
+      if (!existing) {
+        throw new CustomerApiError({
+          code: "NOT_FOUND",
+          status: 404,
+          message: "Customer service request was not found.",
+        });
+      }
+      return CustomerServiceRequestResponseSchema.parse(existing);
+    }
+    const response = await publicApiClient.get<unknown>(
+      isChairRequest
+        ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests/${encodeURIComponent(cleanRequestId)}`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests/${encodeURIComponent(cleanRequestId)}`,
       {
         params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
         signal,
@@ -1023,7 +1085,16 @@ export async function fetchPublicOrder(
           message: "Invalid tracking token for this order.",
         });
       }
-      return PublicOrderTrackingExtendedSchema.parse(record.data);
+      const savedFeedback = mockFeedbackByOrderId.get(cleanOrderId);
+      return PublicOrderTrackingExtendedSchema.parse({
+        ...record.data,
+        ...(savedFeedback
+          ? {
+              feedbackRating: savedFeedback.rating,
+              feedbackTags: savedFeedback.tags ?? [],
+            }
+          : {}),
+      });
     }
 
     const response = await publicApiClient.get<unknown>(
@@ -1262,6 +1333,12 @@ export async function submitOrderFeedback(
         });
       }
       mockFeedbackByOrderId.set(cleanOrderId, validatedBody);
+      record.data = {
+        ...record.data,
+        feedbackRating: validatedBody.rating,
+        feedbackTags: validatedBody.tags ?? [],
+        feedbackCreatedAt: new Date().toISOString(),
+      };
       return SubmitOrderFeedbackResponseSchema.parse({
         saved: true,
         orderId: cleanOrderId,

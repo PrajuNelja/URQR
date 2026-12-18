@@ -92,7 +92,7 @@ export function WaiterMobileFloorGrid({
             inputMode="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search chair (C01) or order #..."
+            placeholder="Search chair (GRHA1) or order #..."
             aria-label="Search chairs by code or order number"
             className="w-full pl-11 pr-9 py-2.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] text-xs sm:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634] shadow-2xs"
           />
@@ -158,8 +158,8 @@ export function WaiterMobileFloorGrid({
             ))}
           </div>
         ) : isError ? (
-          <div className="flex-1 min-h-[260px] rounded-2xl border border-[#F2C9C6] bg-[#FFFDF9] p-6 text-center flex flex-col items-center justify-center gap-3">
-            <p className="text-sm font-semibold text-[#C53939]">
+          <div className="flex-1 min-h-[260px] rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] p-6 text-center flex flex-col items-center justify-center gap-3">
+            <p className="text-sm font-semibold text-[#92400E]">
               {extractWaiterApiErrorMessage(error, "Unable to load live chairs.")}
             </p>
             <Button type="button" variant="primary" size="sm" onClick={onRetry}>
@@ -204,10 +204,15 @@ export function WaiterMobileFloorGrid({
               const stateMeta = FLOOR_STATE_META[table.floorState];
               const isFree = table.floorState === "FREE";
               const activeCall = callsByTableCode.get(table.tableCode);
-              const callMeta = activeCall ? getCustomerBillCallMeta(activeCall) : null;
+              const rawCallMeta = activeCall ? getCustomerBillCallMeta(activeCall) : null;
+              const callMeta =
+                rawCallMeta && (!isFree || !rawCallMeta.isBillSettlement)
+                  ? rawCallMeta
+                  : null;
+              const showActiveCall = Boolean(activeCall && callMeta);
               const chairDisplay = formatWaiterFloorChairLabel(table.tableCode);
               const iconColorClass =
-                activeCall && callMeta
+                showActiveCall && callMeta
                   ? callMeta.floorIconClass
                   : table.floorState === "READY"
                     ? "text-[#2A7B46]"
@@ -226,7 +231,7 @@ export function WaiterMobileFloorGrid({
                   data-testid={`waiter-mobile-chair-card-${table.tableCode}`}
                   onClick={() => onSelectChair(table.tableCode)}
                   className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border shadow-xs active:scale-[0.98] transition-all text-left flex flex-col justify-between min-w-0 h-full min-h-[146px] ${
-                    activeCall && callMeta
+                    showActiveCall && callMeta
                       ? callMeta.floorCardClass
                       : stateMeta.cardAccentClass
                   }`}
@@ -234,13 +239,13 @@ export function WaiterMobileFloorGrid({
                   <span
                     aria-hidden="true"
                     className={`absolute inset-y-0 left-0 w-1.5 ${
-                      activeCall && callMeta ? callMeta.accentBgClass : stateMeta.stripeClass
+                      showActiveCall && callMeta ? callMeta.accentBgClass : stateMeta.stripeClass
                     }`}
                   />
 
                   <div className="pl-3 pr-2.5 pt-2.5 pb-1 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                     <div className="flex items-center gap-1 min-w-0">
-                      {activeCall && callMeta && (
+                      {showActiveCall && callMeta && (
                         <span
                           className={`px-1.5 py-0.5 rounded text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none ${
                             callMeta.accentBgClass
@@ -249,7 +254,7 @@ export function WaiterMobileFloorGrid({
                           {callMeta.floorPillLabel}
                         </span>
                       )}
-                      {table.orderSource === "QR_CUSTOMER" && (
+                      {!isFree && table.orderSource === "QR_CUSTOMER" && (
                         <span className="px-1.5 py-0.5 rounded bg-[#FAF3E6] border border-[#E6DEC8] text-[9px] font-extrabold text-[#8A5634] shrink-0 leading-none">
                           QR
                         </span>

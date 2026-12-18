@@ -61,7 +61,7 @@ export function getWaiterMobileFloorEmptyCopy(
   if (cleanSearch) {
     return {
       title: `No chairs match "${cleanSearch}"`,
-      subtitle: "Try searching by chair number like C01 or an order number.",
+      subtitle: "Try searching by chair code like GRHA1 or an order number.",
     };
   }
 

@@ -163,6 +163,19 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       );
     });
     expect(screen.getByText("Receipt shared")).toBeInTheDocument();
+
+    // Navigating back from Receipt keeps the persisted star rating & saved note intact
+    fireEvent.click(screen.getByRole("link", { name: "Back to Payment Confirmed" }));
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("radio", { name: "5 star" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByTestId("feedback-saved-note")).toHaveTextContent(
+      "Feedback saved",
+    );
   });
 
   it("selects multiple unpaid table orders and shows the combined amount", async () => {
@@ -272,6 +285,9 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+      expect(screen.getByTestId("payment-done-method-banner")).toHaveTextContent(
+        "Payment Done by Cash",
+      );
     });
     expect(useSessionStore.getState().selectedPaymentMethod).toBe("CASH");
     expect(useSessionStore.getState().settledOrderIds).toContain(
@@ -858,18 +874,35 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(screen.getByTestId("payment-option-UPI")).toBeInTheDocument();
     expect(screen.getByTestId("payment-option-CARD")).toBeInTheDocument();
 
-    // Selecting Self Pay Card immediately displays standard Card details & verification requirements
+    // Selecting Self Pay Card displays interactive Card inputs with standard placeholders (never hardcoded)
     fireEvent.click(screen.getByTestId("payment-option-CARD"));
     const standardCardPanel = await screen.findByTestId("self-pay-card-standard-details");
     expect(standardCardPanel).toHaveTextContent("Credit / Debit Card Details");
-    expect(standardCardPanel).toHaveTextContent("Visa");
-    expect(standardCardPanel).toHaveTextContent("Mastercard");
-    expect(standardCardPanel).toHaveTextContent("RuPay");
-    expect(standardCardPanel).toHaveTextContent("16-digit Card Number");
-    expect(standardCardPanel).toHaveTextContent("Expiry (MM/YY)");
-    expect(standardCardPanel).toHaveTextContent("3D Secure");
+    const holderInput = screen.getByPlaceholderText("Name on card") as HTMLInputElement;
+    const cardNumberInput = screen.getByPlaceholderText("0000 0000 0000 0000") as HTMLInputElement;
+    const expiryInput = screen.getByPlaceholderText("MM/YY") as HTMLInputElement;
+    const cvvInput = screen.getByPlaceholderText("CVV") as HTMLInputElement;
+    expect(holderInput.value).toBe("");
+    expect(cardNumberInput.value).toBe("");
+    expect(expiryInput.value).toBe("");
+    expect(cvvInput.value).toBe("");
 
-    // Confirming Self Pay Card creates intent and displays checkout details
+    // Confirming with blank Card details displays soft warm-amber validation without calling API
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+    const cardNudge = await screen.findByTestId("card-validation-nudge");
+    expect(cardNudge.className).toContain("bg-[#FEF6E7]");
+    expect(intentSpy).not.toHaveBeenCalled();
+
+    // Entering valid Card details detects Visa and starts encrypted Card payment intent
+    fireEvent.change(holderInput, { target: { value: "Swaroopa Rao" } });
+    fireEvent.change(cardNumberInput, { target: { value: "4111111111114242" } });
+    fireEvent.change(expiryInput, { target: { value: "0929" } });
+    fireEvent.change(cvvInput, { target: { value: "742" } });
+    expect(cardNumberInput.value).toBe("4111 1111 1111 4242");
+    expect(expiryInput.value).toBe("09/29");
+    expect(screen.getByTestId("self-pay-card-network-badge")).toHaveTextContent("Visa");
+
+    // Confirming Self Pay Card creates intent and displays checkout details (without sending raw PAN/CVV)
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("self-pay-card-details")).toBeInTheDocument();
@@ -891,11 +924,14 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       "Pay Directly to Your Waiter",
     );
 
-    // Sending Pay via Waiter notification notifies waiter without picking method upfront
+    // Sending Pay via Waiter notification notifies waiter with calm amber awaiting panel
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("cash-awaiting-waiter-panel")).toHaveTextContent(
         "Request Sent to Waiter",
+      );
+      expect(screen.getByTestId("cash-awaiting-waiter-panel")).toHaveTextContent(
+        "Waiting for waiter response...",
       );
     });
     expect(serviceReqSpy).toHaveBeenCalledWith(
@@ -908,7 +944,7 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect.objectContaining({ qrToken: "tok-c01" }),
     );
 
-    // 1. Waiter selects UPI -> Customer screen immediately displays live UPI QR & Open UPI App
+    // 1. Waiter selects UPI -> Customer screen immediately displays live UPI QR, Open UPI App & Scan UPI QR camera trigger
     setMockWaiterPaymentSelection(created.orderId, "UPI");
     triggerEvent?.({
       eventId: "evt-waiter-mode-upi",
@@ -923,9 +959,12 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
         "href",
         expect.stringContaining("upi://pay?"),
       );
+      expect(screen.getByTestId("waiter-live-upi-scan-btn")).toHaveTextContent(
+        "Scan UPI QR",
+      );
     });
 
-    // 2. Waiter switches to CARD -> Customer screen updates to Card POS Terminal panel
+    // 2. Waiter switches to CARD -> Customer screen updates to "Payment Processing by Card" (NO card input fields on customer screen)
     setMockWaiterPaymentSelection(created.orderId, "CARD");
     triggerEvent?.({
       eventId: "evt-waiter-mode-card",
@@ -936,10 +975,14 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     });
     await waitFor(() => {
       expect(screen.getByTestId("waiter-live-card-panel")).toBeInTheDocument();
+      expect(screen.getByTestId("waiter-live-card-panel")).toHaveTextContent(
+        "Payment Processing by Card",
+      );
       expect(screen.getByTestId("waiter-live-selection-panel")).toHaveTextContent(
         "Waiter Selected Card Payment",
       );
     });
+    expect(screen.queryByPlaceholderText("0000 0000 0000 0000")).not.toBeInTheDocument();
 
     // 3. Waiter switches to CASH -> Customer screen updates to Cash Payment panel
     setMockWaiterPaymentSelection(created.orderId, "CASH");
@@ -969,6 +1012,9 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+      expect(screen.getByTestId("payment-done-method-banner")).toHaveTextContent(
+        "Paid via Card",
+      );
     });
     await waitFor(() => {
       expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("Card");

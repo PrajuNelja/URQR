@@ -178,7 +178,13 @@ export function useWaiterTabletFloorData({
   }, [customerCallsQuery.data]);
 
   const liveTables = useMemo(
-    () => liveTablesQuery.data ?? [],
+    () =>
+      [...(liveTablesQuery.data ?? [])].sort((left, right) =>
+        left.tableCode.localeCompare(right.tableCode, undefined, {
+          numeric: true,
+          sensitivity: "base",
+        }),
+      ),
     [liveTablesQuery.data],
   );
 
