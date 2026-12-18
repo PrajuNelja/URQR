@@ -94,7 +94,6 @@ export function KitchenTicketCard({
       ? undefined
       : ACTION_CONFIG[ticket.kitchenStatus];
   const isCancelledMidPrep = Boolean(ticket.cancelledMidPrep);
-  const isReadyCard = ticket.kitchenStatus === "READY" && !isCancelledMidPrep;
   const isReadyOrServed =
     (ticket.kitchenStatus === "READY" || ticket.kitchenStatus === "SERVED") &&
     !isCancelledMidPrep;
@@ -111,7 +110,7 @@ export function KitchenTicketCard({
 
   const cardBorderClass = isCancelledMidPrep
     ? "border-2 border-[var(--color-error)]"
-    : isReadyCard
+    : isReadyOrServed
       ? "border border-[var(--color-success)]"
       : "border border-[var(--color-border)]";
 

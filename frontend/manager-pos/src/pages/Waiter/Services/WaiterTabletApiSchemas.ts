@@ -291,6 +291,7 @@ export const WaiterKitchenTicketSchema = z.object({
   createdAt: z.string().min(1),
   kitchenUpdatedAt: z.string().nullable().optional(),
   orderSource: z.enum(["POS", "QR_CUSTOMER", "WAITER"]).nullable().optional(),
+  orderType: z.string().nullable().optional(),
   tableCode: z.string().nullable().optional(),
   chairCode: z.string().nullable().optional(),
   tableLabel: z.string().nullable().optional(),

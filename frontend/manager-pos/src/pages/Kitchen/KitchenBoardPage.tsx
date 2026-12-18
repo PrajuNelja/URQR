@@ -83,6 +83,7 @@ export function KitchenBoardPage({
 
   const {
     groupedTickets,
+    readyColumnTickets,
     activeCount,
     isLoading,
     nowMs,
@@ -290,7 +291,7 @@ export function KitchenBoardPage({
             <KitchenColumn
               status="READY"
               title="Served"
-              tickets={groupedTickets.READY}
+              tickets={readyColumnTickets}
               nowMs={nowMs}
               emptyMessage="No items currently in Served."
               onTransition={transitionTicket}

@@ -22,6 +22,7 @@ import {
 } from "./kitchenTypes";
 
 const MAX_SEEN_EVENT_IDS = 500;
+const TAKEAWAY_SERVED_HOLD_MS = 5000;
 const FALLBACK_STAGE_STORAGE_PREFIX = "urqr:kds:fallback-stage:";
 export const KITCHEN_STATION_STORAGE_KEY = "urqr:kds:station";
 
@@ -359,6 +360,7 @@ export function useKitchenBoard({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [hasInitialLoaded, setHasInitialLoaded] = useState(false);
   const [updatingTicketIds, setUpdatingTicketIds] = useState<string[]>([]);
+  const [heldTakeawayTicketIds, setHeldTakeawayTicketIds] = useState<string[]>([]);
   const [toast, setToast] = useState<KitchenToastState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -424,11 +426,37 @@ export function useKitchenBoard({
     setToast(null);
   }, []);
 
+  const heldTakeawayIdsRef = useRef<string[]>(heldTakeawayTicketIds);
+  useEffect(() => {
+    heldTakeawayIdsRef.current = heldTakeawayTicketIds;
+  }, [heldTakeawayTicketIds]);
+
+  const takeawayHoldTimersRef = useRef<Map<string, number>>(new Map());
+
+  const holdCompletedTakeawayTicket = useCallback((ticketId: string) => {
+    const existingTimer = takeawayHoldTimersRef.current.get(ticketId);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+    }
+    setHeldTakeawayTicketIds((prev) =>
+      prev.includes(ticketId) ? prev : [...prev, ticketId],
+    );
+    const timerId = window.setTimeout(() => {
+      takeawayHoldTimersRef.current.delete(ticketId);
+      setHeldTakeawayTicketIds((prev) => prev.filter((id) => id !== ticketId));
+    }, TAKEAWAY_SERVED_HOLD_MS);
+    takeawayHoldTimersRef.current.set(ticketId, timerId);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
+      for (const timerId of takeawayHoldTimersRef.current.values()) {
+        window.clearTimeout(timerId);
+      }
+      takeawayHoldTimersRef.current.clear();
     };
   }, []);
 
@@ -437,15 +465,16 @@ export function useKitchenBoard({
       fetched: KitchenDisplayTicket[],
       previous: KitchenDisplayTicket[],
     ): KitchenDisplayTicket[] => {
-      const lockedCancelled = previous.filter(
+      const heldSet = new Set(heldTakeawayIdsRef.current);
+      const preserved = previous.filter(
         (ticket) =>
-          Boolean(ticket.cancelledMidPrep) &&
+          (Boolean(ticket.cancelledMidPrep) || heldSet.has(ticket.id)) &&
           !fetched.some((remote) => remote.id === ticket.id),
       );
-      if (lockedCancelled.length === 0) {
+      if (preserved.length === 0) {
         return fetched;
       }
-      return [...fetched, ...lockedCancelled];
+      return [...fetched, ...preserved];
     },
     [],
   );
@@ -653,6 +682,7 @@ export function useKitchenBoard({
         READY: [],
       };
 
+      const isTakeaway = ticket.orderType?.trim().toUpperCase() === "TAKEAWAY";
       let anyActiveItem = false;
       let anyServedItem = false;
 
@@ -662,6 +692,9 @@ export function useKitchenBoard({
           stageOverrides?.[uiKey] ?? item.kitchenStatus ?? ticket.kitchenStatus;
         if (itemStage === "SERVED") {
           anyServedItem = true;
+          if (isTakeaway) {
+            byStage.READY.push({ ...item, uiKey });
+          }
           return;
         }
         anyActiveItem = true;
@@ -784,6 +817,12 @@ export function useKitchenBoard({
               ticket.id === ticketId ? { ...ticket, ...persisted } : ticket,
             ),
           );
+          if (
+            persisted.kitchenStatus === "SERVED" &&
+            persisted.orderType?.trim().toUpperCase() === "TAKEAWAY"
+          ) {
+            holdCompletedTakeawayTicket(ticketId);
+          }
         }
         if (targetStatus === "SERVED") {
           lastCompletedRef.current = {
@@ -876,12 +915,17 @@ export function useKitchenBoard({
         [ticketId]: updatedStages,
       }));
       if (!resolvedUpdateItemStatus) {
+        const isTakeawayReady =
+          ticket.orderType?.trim().toUpperCase() === "TAKEAWAY" &&
+          nextStage === "READY";
         const label =
           nextStage === "PREPARING"
             ? "Preparing"
-            : nextStage === "READY"
-              ? "Ready"
-              : "Served";
+            : isTakeawayReady
+              ? "Completed"
+              : nextStage === "READY"
+                ? "Ready"
+                : "Served";
         if (nextStage === "SERVED") {
           lastCompletedRef.current = {
             ticket,
@@ -918,13 +962,24 @@ export function useKitchenBoard({
             delete next[ticketId];
             return next;
           });
+          if (
+            persisted.kitchenStatus === "SERVED" &&
+            persisted.orderType?.trim().toUpperCase() === "TAKEAWAY"
+          ) {
+            holdCompletedTakeawayTicket(ticketId);
+          }
         }
+        const isTakeawayReady =
+          ticket.orderType?.trim().toUpperCase() === "TAKEAWAY" &&
+          nextStage === "READY";
         const label =
           nextStage === "PREPARING"
             ? "Preparing"
-            : nextStage === "READY"
-              ? "Ready"
-              : "Served";
+            : isTakeawayReady
+              ? "Completed"
+              : nextStage === "READY"
+                ? "Ready"
+                : "Served";
         if (nextStage === "SERVED") {
           lastCompletedRef.current = {
             ticket,
@@ -1243,11 +1298,28 @@ export function useKitchenBoard({
     setSearchQuery("");
   }, []);
 
+  const readyColumnTickets = useMemo(() => {
+    if (heldTakeawayTicketIds.length === 0) {
+      return groupedTickets.READY;
+    }
+    const heldSet = new Set(heldTakeawayTicketIds);
+    const heldTakeaway = groupedTickets.SERVED.filter(
+      (ticket) =>
+        heldSet.has(ticket.id) &&
+        ticket.orderType?.trim().toUpperCase() === "TAKEAWAY",
+    );
+    if (heldTakeaway.length === 0) {
+      return groupedTickets.READY;
+    }
+    return [...groupedTickets.READY, ...heldTakeaway];
+  }, [groupedTickets.READY, groupedTickets.SERVED, heldTakeawayTicketIds]);
+
   const activeCount = activeOrderCount;
 
   return {
     tickets: filteredTickets,
     groupedTickets,
+    readyColumnTickets,
     activeCount,
     totalOrdersCount: activeCount + groupedTickets.SERVED.length,
     isLoading: Boolean(onFetchOrders || shouldUseLiveApi) && !hasInitialLoaded,

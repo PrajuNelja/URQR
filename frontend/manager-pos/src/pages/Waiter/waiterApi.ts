@@ -309,6 +309,7 @@ export const WaiterKitchenTicketSchema = z.object({
   createdAt: z.string().min(1),
   kitchenUpdatedAt: z.string().nullable().optional(),
   orderSource: z.enum(["POS", "QR_CUSTOMER", "WAITER"]).nullable().optional(),
+  orderType: z.string().nullable().optional(),
   tableCode: z.string().nullable().optional(),
   tableLabel: z.string().nullable().optional(),
   tableNumber: z.string().nullable().optional(),
@@ -637,7 +638,9 @@ export async function fetchKitchenTickets(
     signal,
     params: { includeServed: true },
   });
-  return WaiterKitchenTicketListSchema.parse(response.data);
+  return WaiterKitchenTicketListSchema.parse(response.data).filter(
+    (ticket) => ticket.orderType?.trim().toUpperCase() !== "TAKEAWAY",
+  );
 }
 
 /**
