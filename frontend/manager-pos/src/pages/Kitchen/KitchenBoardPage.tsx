@@ -19,6 +19,7 @@ import { useAuthStore } from "../../lib/authStore";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
 import {
+  KITCHEN_STATION_OPTIONS,
   type KitchenCancelledAlert,
   type KitchenDisplayTicket,
   type KitchenStation,
@@ -85,6 +86,8 @@ export function KitchenBoardPage({
     activeCount,
     isLoading,
     nowMs,
+    selectedStation,
+    setSelectedStation,
     searchQuery,
     setSearchQuery,
     clearSearch,
@@ -105,7 +108,6 @@ export function KitchenBoardPage({
   } = useKitchenBoard({
     initialTickets,
     initialCancelledAlert,
-    initialStation: "ALL",
     enableApi,
     onFetchOrders,
     onUpdateStatus,
@@ -201,6 +203,38 @@ export function KitchenBoardPage({
           cancelledAlert={cancelledAlert}
           onDismissCancelledAlert={dismissCancelledAlert}
         />
+
+        <div className="flex justify-end" data-testid="kitchen-station-filter">
+          <span className="relative inline-flex h-[44px] items-center">
+            <select
+              data-testid="kitchen-station-select"
+              aria-label="Kitchen station"
+              value={selectedStation}
+              onChange={(event) => setSelectedStation(event.currentTarget.value)}
+              className="h-[40px] min-w-[180px] cursor-pointer appearance-none rounded-[var(--radius-xl,12px)] border border-[var(--color-border)] bg-transparent pl-[14px] pr-[38px] text-[13px] font-medium text-[var(--color-text)] outline-none transition-colors hover:border-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            >
+              {KITCHEN_STATION_OPTIONS.map((station) => (
+                <option key={station.value} value={station.value}>
+                  {station.label}
+                </option>
+              ))}
+            </select>
+            <svg
+              aria-hidden="true"
+              className="pointer-events-none absolute right-[12px] h-[14px] w-[14px] text-[var(--color-text-secondary)]"
+              viewBox="0 0 20 20"
+              fill="none"
+            >
+              <path
+                d="m5 7.5 5 5 5-5"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+        </div>
 
         {/* Loading Skeleton | Empty Search State | 3-Column Wireframe Queue */}
         {isLoading ? (
