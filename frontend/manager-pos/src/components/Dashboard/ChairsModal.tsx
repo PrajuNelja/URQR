@@ -271,6 +271,17 @@ export function ChairsModal({
   >([]);
   const printSheetRef = useRef<HTMLDivElement | null>(null);
 
+  const chairs = useMemo(() => chairsQuery.data ?? [], [chairsQuery.data]);
+  const waiters = useMemo(() => waitersQuery.data ?? [], [waitersQuery.data]);
+  const hotelChairCode = hotelChairCodeQuery.data ?? null;
+  const assignedCount = useMemo(
+    () => chairs.filter((c) => Boolean(c.assignedWaiterId)).length,
+    [chairs],
+  );
+  const selectedQrUrl = selectedChairCode
+    ? qrUrlsByCode[selectedChairCode] ?? null
+    : null;
+
   const handlePrintAllActiveQrs = async () => {
     const activeChairs = chairs.filter((c) => c.active);
     if (activeChairs.length === 0) {
@@ -356,17 +367,6 @@ export function ChairsModal({
       setIsPrintingAllQrs(false);
     }
   };
-
-  const chairs = useMemo(() => chairsQuery.data ?? [], [chairsQuery.data]);
-  const waiters = useMemo(() => waitersQuery.data ?? [], [waitersQuery.data]);
-  const hotelChairCode = hotelChairCodeQuery.data ?? null;
-  const assignedCount = useMemo(
-    () => chairs.filter((c) => Boolean(c.assignedWaiterId)).length,
-    [chairs],
-  );
-  const selectedQrUrl = selectedChairCode
-    ? qrUrlsByCode[selectedChairCode] ?? null
-    : null;
 
   const handleBulkSubmit = (e: FormEvent) => {
     e.preventDefault();
