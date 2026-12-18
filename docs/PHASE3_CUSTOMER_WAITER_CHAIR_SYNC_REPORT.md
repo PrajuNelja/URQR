@@ -1,8 +1,8 @@
 # URQR Phase 3 — Today's Customer Web, Chair Session & Waiter-Sync Changes Report
 
-**Branch:** `phase3/nayana` (working tree changes on top of `75a3b50e`)  
+**Branch:** `phase3/nayana` (commits pushed on top of `75a3b50e` through `5056f089` + this report update)  
 **Report Date:** 2026-12-18  
-**Working Tree Status:** Uncommitted (ready for review / manual push; includes today's backend chair-sync fixes, Customer Web UI & chair-bill updates, Band 1 `< 768px` Mobile responsive fixes, Band 2 `>= 768px` Tablet/Desktop responsive fixes across Waiter & KDS, and regression tests — excluding pre-existing deleted `install-windows-service.ps1`).
+**Working Tree Note:** All feature, sync, responsive, and test changes are committed to `phase3/nayana`. Note that `backend/urqr-bridge/scripts/install-windows-service.ps1` remains intact in git (`HEAD` & `origin/phase3/nayana`, blob `03357fdc961efde0ee8d1380fd8497703b909a54`), while RAV Endpoint Protection on this Windows machine repeatedly quarantines the checked-out `.ps1` file on disk (`Suspicious.Powershell!PSAA`). Never stage/commit its deletion.
 
 ---
 
@@ -83,6 +83,21 @@
 - **Band 2 — Kitchen Display System (`frontend/apps/Kitchen_Display_System`, `>= 768px`)**:
   - `styles.css`: Scoped `box-sizing: border-box` inside `.kds-root`, added `width: 100%; max-width: 100vw; overflow-x: clip;` on `.kds-root` and wrapping on `.brand-subtitle`; added `@media (max-width: 1260px)` rules so `.item-main` wraps `.item-action`/`.item-status` cleanly below `.item-description` even in 3-column `901px–1260px` viewports and `.menu-summary`/`.menu-summary-tools` stack cleanly; added `@media (max-width: 1023px)` to render `.menu-grid` as 2 columns (`768px–1023px`) instead of crowding 3 columns; added `@media (max-width: 820px)` header refinements for `768px–820px`; and moved `.toast-viewport` to bottom-right (`top: auto; bottom: 18px; right: 18px;`) at `@media (min-width: 601px)` so toast notifications never cover header navigation tabs or station filters on `768px–1440px` viewports.
 
+### 1.8 Additional Chair-Sync Fixes & Manager Drawer Updates Added After Initial Report Draft
+- **Root Cause Fix — PostgreSQL Constraint vs. Waiter Order Tracking Tokens**:
+  - Live end-to-end testing revealed that `CustomerPublicApiService.ensureWaiterOrderTrackingToken` previously tried to `UPDATE pos_order SET tracking_token_hash = ...` on `WAITER`/`POS` chair orders, triggering a PostgreSQL `ck_pos_order_customer_qr_fields` check-constraint violation (`409 Conflict`) because only `QR_CUSTOMER` rows may hold `tracking_token_hash`.
+  - Fixed by issuing deterministic `chair:<orderId>` HMAC-signed JWT tracking tokens in memory (no DB write to `WAITER`/`POS` rows) and updating `PublicTableTokenService.verifyOrderTrackingToken` to accept verified `chair:<orderId>` tokens for chair-attached `WAITER`/`POS` orders.
+- **Root Cause Fix — Order-Scoped Sibling Discovery Without Cookie/QR-Secret Gaps**:
+  - Added `GET /api/v1/public/orders/{orderId}/chair-orders?token={trackingToken}` (`CustomerPublicApiController.activeChairOrdersByOrder` & `CustomerPublicApiService.activeChairOrdersByOrder`) and permitted `/api/v1/public/orders/*/chair-orders` in `SecurityConfig.java`.
+  - Updated `customerApi.ts` (`fetchPublicChairOrdersByOrder` + `withCredentials: true` on `fetchPublicChairActiveOrders`) and `useActiveTableOrders.ts` (`sourceOrder` polling & realtime invalidation) so `OrderTrackingPage.tsx` and `PaymentPage.tsx` automatically discover Waiter/POS rounds added to the same chair even across reloads or missing `qrToken`.
+- **Backend Realtime Sibling Notification**:
+  - Updated `PosOrderService.create` to enqueue `CUSTOMER_ORDER_STATUS_CHANGED` (`itemsUpdated: true`) on pre-existing open chair orders whenever staff adds a new round to that chair.
+- **Customer Web Combined Tracking & Strict `SERVED` Payment Gate**:
+  - Updated `OrderTrackingPage.tsx` and `PaymentPage.tsx` to fall back to `order.chairCode`, show combined order numbers (`Orders #...`), keep combined item tracking and GST totals updated live, and keep `Proceed to Pay` / `Confirm Payment` strictly disabled (`payment-awaiting-served-banner`) whenever any item in any active chair order is not yet `SERVED`.
+- **Manager Live Chairs Drawer Multi-Order Synchronization (`frontend/manager-pos`)**:
+  - Updated `DashboardOrderDrawer.tsx` to load all open chair orders via `fetchOpenTableOrders`, display all Customer + Waiter items with `#orderNumber`, `Waiter`, and per-item kitchen status tags, compute `Combined Chair Total (N Orders)`, enforce strict `SERVED` + live chair `COOKING`/`READY` gating before enabling `Payment`, sync all order IDs via `syncWaiterPaymentSelection`, and settle all unpaid orders on the chair together cleanly.
+  - Updated `Types/Orders.ts` to normalize `MIXED` `paymentMethod` in `orderViewSchema`, and added explicit regression tests in `TablesTrackerPage.test.tsx`, `cartAndTracking.test.tsx`, `customerPaymentFlow.test.tsx`, `CustomerPublicApiControllerTest.java`, and `CustomerSecurityTest.java`.
+
 ---
 
 ## 2. Modified & Added Files Inventory
@@ -156,23 +171,22 @@
 ## 3. Verification Results Observed
 
 1. **`customer-web` Typecheck, ESLint, Vitest & Build** *(after final edit)*:
-   - `pnpm exec tsc --noEmit` -> **0 errors**
-   - `pnpm exec eslint .` -> **0 errors, 0 warnings**
-   - `pnpm exec vitest run --isolate=false` -> **9 test files passed, 61/61 tests passed**
+   - `npx tsc --noEmit` -> **0 errors**
+   - `npx eslint .` -> **0 errors, 0 warnings**
+   - `npx vitest run --isolate=false` -> **9 test files passed, 63/63 tests passed**
    - `pnpm run build` (`tsc -b tsconfig.json && vite build`) -> **succeeded (2473 modules transformed)**
-2. **`manager-pos` (Waiter Mobile & Tablet) Typecheck, ESLint, Vitest & Build** *(after final edit)*:
-   - `pnpm run typecheck` -> **0 errors**
-   - `pnpm run lint` (`eslint manager-pos`) -> **0 errors** (`1` pre-existing warning in unrelated `Table_Management/Hooks/useBilling.ts:1090`)
-   - `pnpm exec vitest run --config manager-pos/vite.config.ts --isolate=false manager-pos/src/pages/Waiter/Components/WaiterMobileFloorPage.test.tsx manager-pos/src/pages/Waiter/Components/WaiterTabletFloorPage.test.tsx` -> **2 test files passed, 24/24 tests passed**
-   - `pnpm run build` (`tsc -b manager-pos/tsconfig.json && vite build --config manager-pos/vite.config.ts manager-pos`) -> **succeeded (3470 modules transformed)**
+2. **`manager-pos` (Waiter Mobile, Tablet & Manager Tables/Drawer) Typecheck, ESLint, Vitest & Build** *(after final edit)*:
+   - `npx tsc --noEmit` -> **0 errors** (`tsc -b` inside `pnpm run build` also **0 errors**)
+   - `npx eslint .` -> **0 errors** (`1` pre-existing warning in unrelated `Table_Management/Hooks/useBilling.ts:1090`)
+   - `npx vitest run src/pages/Table_Management/TablesTrackerPage.test.tsx src/pages/Table_Management/Components/Dashboard/DashboardCancelFlow.test.tsx src/pages/Waiter/Components/WaiterMobileFloorPage.test.tsx src/pages/Waiter/Components/WaiterTabletFloorPage.test.tsx` -> **4 test files passed, 34/34 tests passed**
+   - `pnpm run build` (`tsc -b && vite build`) -> **succeeded (3470 modules transformed)**
 3. **`Kitchen_Display_System` Typecheck & Build** *(after final edit)*:
    - `pnpm run typecheck` (`tsc --noEmit`) -> **0 errors**
    - `pnpm run build` (`tsc --noEmit && vite build`) -> **succeeded (2314 modules transformed)**
-4. **Live Chromium Playwright Multi-Viewport Pixel Audit** *(after final edit, `@playwright/test@1.65.1`, Chromium-1255)*:
+4. **Live Chromium Playwright Multi-Viewport Pixel Audit** *(across Band 1 & Band 2 CSS fixes, `@playwright/test@1.65.1`, Chromium-1255)*:
    - `.\node_modules\.bin\playwright.cmd test tests/responsive-viewports-audit.spec.ts --project=chromium --workers=1` -> **4/4 suites passed** (`0` horizontal overflow, `0` viewport/card edge clipping, `0` same-layer button overlaps across Band 1 `[360, 375, 390, 412, 480, 540, 640, 767]` and Band 2 `[768, 820, 900, 1024, 1220, 1280, 1440]`).
-5. **`urqr-server` Backend Tests**:
-   - `.\mvnw.cmd test "-Dtest=CustomerPublicApiControllerTest,CustomerOrderServiceTest,CustomerServiceRequestServiceTest,CustomerSecurityTest,WaiterPaymentSelectionServiceTest,KitchenServiceTest,PosOrderServiceTest,WaiterFlowE2EIntegrationTest" "-Djacoco.skip=true" "-DargLine=-XX:+EnableDynamicAgentLoading"` -> **76 tests run, 0 failures, 0 errors, 0 skipped**.
-6. **Live Runtime & Provisioning Verification**:
-   - Rebuilt and started `urqr-server-api-1` (Docker Compose, Flyway migrated to `v48`).
-   - Provisioned free chair `GRHA2` assigned to waiter `WTRGRA02` (`waiter@example.com`).
-   - Verified HTTP `200` on Customer Web (`http://localhost:5174/c/GRHA2/welcome?t=kVSsYnHAogeQYjI_J8k0w7oe-xh2J4IF7vAMahyvLI8`), Waiter (`http://localhost:5173/waiter`), Manager POS (`http://localhost:5173/pos/billing`), Admin Web (`http://localhost:5175/`), and KDS (`http://localhost:5176/`).
+5. **`urqr-server` Backend Tests** *(after final backend edit)*:
+   - `.\mvnw.cmd --batch-mode test "-Dtest=CustomerPublicApiControllerTest,CustomerOrderServiceTest,CustomerServiceRequestServiceTest,CustomerSecurityTest,ChairServiceTest,PosOrderServiceTest,CustomerPaymentServiceTest,KitchenServiceTest,WaiterPaymentSelectionServiceTest" "-Djacoco.skip=true" "-DargLine=-XX:+EnableDynamicAgentLoading"` -> **79 tests run, 0 failures, 0 errors, 0 skipped**.
+6. **Live Runtime & End-to-End Sync Verification (`GRHT1` / `GRHA2`)**:
+   - Rebuilt and started `urqr-server-api-1` (Docker Compose).
+   - Verified live Chromium E2E flow on temporary chair `GRHT1`: Customer Order #1 (`ORD-GRA202612180019`) + Staff/Waiter Order #2 (`ORD-GRA202612180020`) appeared together live on Customer Web `OrderTrackingPage` (`2 items`, `₹115.50`, `Proceed to Pay` disabled while unserved) with `0` API errors, and simultaneously in Manager's `/pos/tables` `DashboardOrderDrawer` (both items + `Payment` disabled until served); cleaned up `GRHT1` afterwards.
