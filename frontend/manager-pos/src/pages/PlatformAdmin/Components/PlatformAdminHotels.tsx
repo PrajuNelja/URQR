@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
-import type { ChangeEvent, FormEvent } from "react";
+import { useRef, useState } from "react";
+import type { ChangeEvent, FormEvent, KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, BellPlus, Building2, ChevronLeft, ChevronRight, CirclePlus, Search, ShieldCheck, UserPlus, X } from "lucide-react";
+import { BadgeCheck, BellPlus, Building2, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, Search, ShieldCheck, UserPlus, X } from "lucide-react";
 import type { CreateHotelRequest, CreateHotelStaffRequest, PlatformHotelStatus, PlatformHotelSummary, PlatformMessageCategory } from "../Types/platformAdmin.types";
 import { platformAdminApi, getPlatformApiError } from "../Services/platformAdminApi";
 import { ErrorPanel, EmptyState, LoadingPanel, StatusPill } from "./PlatformAdminPrimitives";
@@ -41,21 +41,19 @@ export function PlatformAdminHotels() {
 
   const created = useMutation({
     mutationFn: platformAdminApi.createHotel,
-    onSuccess: (result) => {
+    onSuccess: () => {
       setShowCreate(false);
       setPage(0);
-      setNotice(`Hotel ${result.hotelId} was created. The initial Manager account is ready.`);
+      setNotice("Hotel created. The initial Manager account is ready.");
       void queryClient.invalidateQueries({ queryKey: ["platform-admin", "hotels"] });
       window.setTimeout(() => setNotice(""), 6000);
     },
   });
 
-  const activeCount = useMemo(() => list.data?.content.filter((hotel) => hotel.status === "ACTIVE").length ?? 0, [list.data]);
-
   return (
     <div className="pa-stack">
       <div className="pa-inline-toolbar">
-        <div className="pa-search-field"><Search size={17} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search by hotel name or code" aria-label="Search hotels" /></div>
+        <div className="pa-search-field"><Search size={17} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Search by hotel name" aria-label="Search hotels" /></div>
         <select className="pa-select" value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(0); }} aria-label="Filter hotel status">
           <option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option>
         </select>
@@ -66,23 +64,23 @@ export function PlatformAdminHotels() {
       <div className={`pa-hotels-layout ${selectedHotel ? "pa-hotels-layout--detail" : ""}`}>
         <section className="pa-panel pa-hotels-panel">
           <div className="pa-panel-heading">
-            <div><h2>Hotel portfolio</h2><p>{list.data ? `${formatNumber(list.data.totalElements)} properties · ${activeCount} shown active` : "Search and manage platform properties"}</p></div>
+            <div><h2>Hotel portfolio</h2></div>
             <span className="pa-count-chip">{list.data?.totalElements ?? "—"} total</span>
           </div>
-          {list.isLoading ? <LoadingPanel label="Loading hotels…" /> : list.isError ? <ErrorPanel message={getPlatformApiError(list.error)} onRetry={() => void list.refetch()} /> : !list.data ? <LoadingPanel label="Waiting for hotel data…" /> : list.data.content.length === 0 ? <EmptyState title="No hotels found" detail={search || status ? "Try changing your search or status filter." : "Create the first hotel to start your portfolio."} /> : (
+          {list.isLoading ? <LoadingPanel label="Loading hotels…" /> : list.isError ? <ErrorPanel message={getPlatformApiError(list.error)} onRetry={() => void list.refetch()} /> : !list.data ? <LoadingPanel label="Waiting for hotel data…" /> : list.data.content.length === 0 ? <EmptyState title="No hotels found" /> : (
             <div className="pa-table-wrap">
               <table className="pa-table pa-hotel-table">
-                <thead><tr><th>PROPERTY</th><th>STATUS</th><th>TABLES</th><th>ORDERS TODAY</th><th>CREATED</th></tr></thead>
+                <thead><tr><th>PROPERTY</th><th>STATUS</th><th>ACTIVE CHAIRS</th><th>ORDERS TODAY</th><th>CREATED</th></tr></thead>
                 <tbody>{list.data.content.map((hotel) => (
                   <tr key={hotel.hotelId} className={`pa-clickable-row ${selectedHotel?.hotelId === hotel.hotelId ? "is-selected" : ""}`} onClick={() => setSelectedHotel(hotel)}>
-                    <td><div className="pa-hotel-name"><span className="pa-hotel-icon"><Building2 size={17} /></span><span><strong>{hotel.name}</strong><small>{hotel.hotelId} · {hotel.currencyCode}</small></span></div></td>
-                    <td><StatusPill status={hotel.status} /></td><td>{formatNumber(hotel.activeTableCount)}</td><td>{formatNumber(hotel.todayOrderCount)}</td><td>{formatDate(hotel.createdAt)}</td>
+                    <td><div className="pa-hotel-name"><span className="pa-hotel-icon"><Building2 size={17} /></span><span><strong>{hotel.name}</strong><small>{hotel.currencyCode}</small></span></div></td>
+                    <td><StatusPill status={hotel.status} /></td><td>{formatNumber(hotel.activeChairCount)}</td><td>{formatNumber(hotel.todayOrderCount)}</td><td>{formatDate(hotel.createdAt)}</td>
                   </tr>
                 ))}</tbody>
               </table>
               <div className="pa-mobile-hotel-list">{list.data.content.map((hotel) => (
                 <button key={hotel.hotelId} className={`pa-mobile-hotel-card ${selectedHotel?.hotelId === hotel.hotelId ? "is-selected" : ""}`} onClick={() => setSelectedHotel(hotel)}>
-                  <span className="pa-hotel-icon"><Building2 size={17} /></span><span className="pa-mobile-hotel-copy"><strong>{hotel.name}</strong><small>{hotel.hotelId} · {hotel.currencyCode}</small><small>{formatNumber(hotel.activeTableCount)} tables · {formatNumber(hotel.todayOrderCount)} orders today</small></span><StatusPill status={hotel.status} />
+                  <span className="pa-hotel-icon"><Building2 size={17} /></span><span className="pa-mobile-hotel-copy"><strong>{hotel.name}</strong><small>{hotel.currencyCode}</small><small>{formatNumber(hotel.activeChairCount)} active chairs · {formatNumber(hotel.todayOrderCount)} orders today</small></span><StatusPill status={hotel.status} />
                 </button>
               ))}</div>
             </div>
@@ -128,10 +126,10 @@ function CreateHotelDialog({ onClose, onSubmit, busy, error }: { onClose: () => 
   return (
     <div className="pa-modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section className="pa-modal" role="dialog" aria-modal="true" aria-labelledby="pa-create-hotel-title">
-        <div className="pa-modal-heading"><div><div className="pa-eyebrow">PROPERTY SETUP</div><h2 id="pa-create-hotel-title">Add a hotel</h2><p>Create the property and its initial Manager account.</p></div><button className="pa-icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
+        <div className="pa-modal-heading"><div><div className="pa-eyebrow">PROPERTY SETUP</div><h2 id="pa-create-hotel-title">Add a hotel</h2></div><button className="pa-icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
         <form onSubmit={submit} className="pa-form-grid">
           <label className="pa-field pa-field--wide"><span>Hotel name</span><input value={form.name} onChange={set("name")} required maxLength={120} placeholder="Grand Horizon Hotel" /></label>
-          <label className="pa-field"><span>Hotel code</span><input value={form.code} onChange={set("code")} required maxLength={64} placeholder="GRAND01" /><small>Unique identifier used across the platform.</small></label>
+          <label className="pa-field"><span>Hotel code</span><input value={form.code} onChange={set("code")} required maxLength={64} placeholder="GRAND01" /></label>
           <label className="pa-field"><span>Timezone</span><input value={form.timezone} onChange={set("timezone")} required placeholder="Asia/Kolkata" /></label>
           <label className="pa-field"><span>Currency</span><input value={form.currency} onChange={set("currency")} required minLength={3} maxLength={3} placeholder="INR" /></label>
           <div className="pa-form-section pa-field--wide"><span>Initial Manager account</span></div>
@@ -186,21 +184,19 @@ function HotelDetail({ hotel, onClose, onNotify, onUpdated }: { hotel: PlatformH
   return (
     <aside className="pa-hotel-detail pa-panel">
       <div className="pa-detail-heading"><span className="pa-hotel-icon"><Building2 size={18} /></span><div className="pa-inline-actions"><button className="pa-button pa-button--secondary" onClick={onNotify}><BellPlus size={15} /> Notify</button><button className="pa-icon-button" onClick={onClose} aria-label="Close hotel details"><X size={18} /></button></div></div>
-      <div className="pa-detail-title"><div><div className="pa-eyebrow">HOTEL PROFILE</div><h2>{hotel.name}</h2><p>{hotel.hotelId}</p></div><StatusPill status={hotel.status} /></div>
-      <div className="pa-detail-facts"><div><span>Currency</span><strong>{hotel.currencyCode}</strong></div><div><span>Timezone</span><strong>{hotel.timezone}</strong></div><div><span>Active tables</span><strong>{formatNumber(hotel.activeTableCount)}</strong></div><div><span>Orders today</span><strong>{formatNumber(hotel.todayOrderCount)}</strong></div></div>
-      <div className="pa-detail-section"><div className="pa-section-title"><h3>Property access</h3></div><p className="pa-muted-copy">{hotel.status === "ACTIVE" ? "Staff can sign in and use this property." : "Access is suspended and hotel tokens have been revoked."}</p><button className={`pa-button ${hotel.status === "ACTIVE" ? "pa-button--danger-quiet" : "pa-button--secondary"}`} disabled={status.isPending} onClick={() => status.mutate(hotel.status !== "ACTIVE")}>{status.isPending ? "Updating…" : hotel.status === "ACTIVE" ? "Deactivate hotel" : "Reactivate hotel"}</button>{status.isError && <div className="pa-form-error">{getPlatformApiError(status.error)}</div>}</div>
+      <div className="pa-detail-title"><div><div className="pa-eyebrow">HOTEL PROFILE</div><h2>{hotel.name}</h2></div><StatusPill status={hotel.status} /></div>
+      <div className="pa-detail-facts"><div><span>Currency</span><strong>{hotel.currencyCode}</strong></div><div><span>Timezone</span><strong>{hotel.timezone}</strong></div><div><span>Active chairs</span><strong>{formatNumber(hotel.activeChairCount)}</strong></div><div><span>Orders today</span><strong>{formatNumber(hotel.todayOrderCount)}</strong></div></div>
+      <div className="pa-detail-section"><div className="pa-section-title"><h3>Property access</h3></div><button className={`pa-button ${hotel.status === "ACTIVE" ? "pa-button--danger-quiet" : "pa-button--secondary"}`} disabled={status.isPending} onClick={() => status.mutate(hotel.status !== "ACTIVE")}>{status.isPending ? "Updating…" : hotel.status === "ACTIVE" ? "Deactivate hotel" : "Reactivate hotel"}</button>{status.isError && <div className="pa-form-error">{getPlatformApiError(status.error)}</div>}</div>
       <div className="pa-detail-section">
         <div className="pa-section-title"><h3>Renewal confirmation</h3><BadgeCheck size={16} /></div>
-        <p className="pa-muted-copy">Use this after confirming renewal outside the app. It clears subscription reminders and restores Manager access if the hotel was deactivated. It does not create a subscription record.</p>
+        
         <button className="pa-button pa-button--primary" disabled={renewal.isPending} onClick={() => renewal.mutate()}>{renewal.isPending ? "Confirming…" : hotel.status === "ACTIVE" ? "Confirm renewal" : "Confirm renewal & reactivate"}</button>
         {renewalNotice && <div className="pa-success-banner"><ShieldCheck size={16} />{renewalNotice}</div>}
         {renewal.isError && <div className="pa-form-error" role="alert">{getPlatformApiError(renewal.error)}</div>}
       </div>
       <div className="pa-detail-section">
         <div className="pa-section-title"><h3>Current notices</h3><BellPlus size={16} /></div>
-        {currentMessages.isLoading && <p className="pa-muted-copy">Loading current notices…</p>}
         {currentMessages.isError && <div className="pa-form-error" role="alert">{getPlatformApiError(currentMessages.error)}</div>}
-        {currentMessages.data?.length === 0 && <p className="pa-muted-copy">No current notices for this hotel.</p>}
         {currentMessages.data && currentMessages.data.length > 0 && <div className="pa-admin-notice-list">{currentMessages.data.map((message) => <article className="pa-admin-notice" key={message.messageId}>
           <div className="pa-admin-notice-heading"><strong>{message.subject}</strong><StatusPill status={message.readAt ? "READ" : "UNREAD"} /></div>
           <span className="pa-admin-notice-category">{message.category}</span>
@@ -273,18 +269,18 @@ function NotifyHotelsDialog({ initialHotelId, onClose, onSent }: { initialHotelI
   return (
     <div className="pa-modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !send.isPending && onClose()}>
       <section className="pa-modal" role="dialog" aria-modal="true" aria-labelledby="pa-notify-title">
-        <div className="pa-modal-heading"><div><div className="pa-eyebrow">HOTEL MESSAGING</div><h2 id="pa-notify-title">Send a hotel notification</h2><p>Send an in-app message to all hotels or one selected hotel.</p></div><button className="pa-icon-button" onClick={onClose} aria-label="Close notification form" disabled={send.isPending}><X size={18} /></button></div>
+        <div className="pa-modal-heading"><div><div className="pa-eyebrow">HOTEL MESSAGING</div><h2 id="pa-notify-title">Send a hotel notification</h2></div><button className="pa-icon-button" onClick={onClose} aria-label="Close notification form" disabled={send.isPending}><X size={18} /></button></div>
         <form onSubmit={submit} className="pa-form-grid">
-          <label className="pa-field"><span>Recipients</span><select value={scope} onChange={(event) => setScope(event.target.value as typeof scope)}><option value="ALL" disabled={category === "SUBSCRIPTION"}>All hotels</option><option value="HOTEL">One hotel</option></select></label>
-          {scope === "HOTEL" && <label className="pa-field"><span>Select hotel</span><select value={hotelId} onChange={(event) => setHotelId(event.target.value)} required disabled={hotels.isLoading || hotels.isError}><option value="">{hotels.isLoading ? "Loading hotels…" : "Choose a hotel"}</option>{hotels.data?.map((hotel) => <option key={hotel.hotelId} value={hotel.hotelId}>{hotel.name} · {hotel.hotelId}</option>)}</select></label>}
+          <div className="pa-field"><span id="pa-notify-recipients-label">Recipients</span><PlatformDropdown options={[{ value: "ALL", label: "All hotels", disabled: category === "SUBSCRIPTION" }, { value: "HOTEL", label: "One hotel" }]} value={scope} onChange={(value) => setScope(value as typeof scope)} ariaLabelledby="pa-notify-recipients-label" /></div>
+          {scope === "HOTEL" && <div className="pa-field"><span id="pa-notify-hotel-label">Select hotel</span><PlatformDropdown options={(hotels.data ?? []).map((hotel) => ({ value: hotel.hotelId, label: hotel.name }))} value={hotelId} onChange={setHotelId} ariaLabelledby="pa-notify-hotel-label" disabled={hotels.isLoading || hotels.isError} placeholder="Choose a hotel" /></div>}
           {hotels.isError && <div className="pa-form-error pa-field--wide" role="alert">Could not load hotels: {getPlatformApiError(hotels.error)}</div>}
-          <label className="pa-field"><span>Message type</span><select value={category} onChange={(event) => changeCategory(event.target.value as PlatformMessageCategory)}><option value="GENERAL">General</option><option value="SUBSCRIPTION">Subscription alert</option><option value="FESTIVAL">Festival</option><option value="OFFER">Offer</option></select></label>
+          <div className="pa-field"><span id="pa-notify-category-label">Message type</span><PlatformDropdown options={[{ value: "GENERAL", label: "General" }, { value: "SUBSCRIPTION", label: "Subscription alert" }, { value: "FESTIVAL", label: "Festival" }, { value: "OFFER", label: "Offer" }]} value={category} onChange={(value) => changeCategory(value as PlatformMessageCategory)} ariaLabelledby="pa-notify-category-label" /></div>
           <label className="pa-field"><span>Visible for</span><input type="number" min={1} max={visibilityUnit === "DAYS" ? 365 : 24} value={visibility} onChange={(event) => setVisibility(Number(event.target.value))} required /></label>
-          <label className="pa-field"><span>Duration unit</span><select value={visibilityUnit} onChange={(event) => { const unit = event.target.value as typeof visibilityUnit; setVisibilityUnit(unit); setVisibility((value) => Math.min(value, unit === "DAYS" ? 365 : 24)); }}><option value="DAYS">Days</option><option value="MONTHS">Months</option></select></label>
-          <p className="pa-muted-copy pa-field--wide">The Platform Admin sets how long each message remains available. Expired messages no longer appear in the Manager inbox.</p>
+          <div className="pa-field"><span id="pa-notify-duration-label">Duration unit</span><PlatformDropdown options={[{ value: "DAYS", label: "Days" }, { value: "MONTHS", label: "Months" }]} value={visibilityUnit} onChange={(value) => { const unit = value as typeof visibilityUnit; setVisibilityUnit(unit); setVisibility((current) => Math.min(current, unit === "DAYS" ? 365 : 24)); }} ariaLabelledby="pa-notify-duration-label" /></div>
+          
           {category === "SUBSCRIPTION" && <>
             <label className="pa-field pa-field--wide"><span>Renew by / grace deadline</span><input type="datetime-local" value={renewBy} onChange={(event) => setRenewBy(event.target.value)} min={toLocalDateTimeInput(new Date())} required /></label>
-            <p className="pa-muted-copy pa-field--wide">Subscription reminders target one hotel. Sending a reminder leaves it active during the grace period. After the deadline, deactivate it manually if renewal is unconfirmed. Use Confirm renewal on the hotel profile to clear the warning and restore access when needed.</p>
+            
           </>}
           <label className="pa-field pa-field--wide"><span>Subject</span><input value={subject} onChange={(event) => setSubject(event.target.value)} required maxLength={160} placeholder={category === "SUBSCRIPTION" ? "Your subscription renewal is coming up" : "A message from Nelja Tech"} /></label>
           <label className="pa-field pa-field--wide"><span>Message</span><textarea value={body} onChange={(event) => setBody(event.target.value)} required maxLength={4000} rows={5} placeholder="Write the message that the hotel Manager will see." /></label>
@@ -292,6 +288,127 @@ function NotifyHotelsDialog({ initialHotelId, onClose, onSent }: { initialHotelI
           <div className="pa-modal-actions pa-field--wide"><button type="button" className="pa-button pa-button--quiet" onClick={onClose} disabled={send.isPending}>Cancel</button><button className="pa-button pa-button--primary" disabled={!canSubmit}>{send.isPending ? "Sending…" : "Send notification"}</button></div>
         </form>
       </section>
+    </div>
+  );
+}
+
+function PlatformDropdown({ options, value, onChange, ariaLabelledby, disabled = false, placeholder }: { options: { value: string; label: string; disabled?: boolean }[]; value: string; onChange: (value: string) => void; ariaLabelledby: string; disabled?: boolean; placeholder?: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [opensUp, setOpensUp] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const selectedOption = options.find((option) => option.value === value);
+  const optionsId = `${ariaLabelledby}-options`;
+
+  function getAvailableOptions() {
+    return Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("[role='option']") ?? [])
+      .filter((option) => option.getAttribute("aria-disabled") !== "true");
+  }
+
+  function openPicker(focus?: "first" | "last") {
+    const triggerRect = triggerRef.current?.getBoundingClientRect();
+    const dialogRect = pickerRef.current?.closest(".pa-modal")?.getBoundingClientRect();
+    const availableBelow = triggerRect ? (dialogRect?.bottom ?? window.innerHeight) - triggerRect.bottom : 0;
+    const availableAbove = triggerRect ? triggerRect.top - (dialogRect?.top ?? 0) : 0;
+    const expectedHeight = Math.min(190, options.length * 40);
+    setOpensUp(availableBelow < expectedHeight && availableAbove > availableBelow);
+    setIsOpen(true);
+    if (focus) {
+      window.requestAnimationFrame(() => {
+        const availableOptions = getAvailableOptions();
+        const target = focus === "last" ? availableOptions[availableOptions.length - 1] : availableOptions[0];
+        target?.focus();
+      });
+    }
+  }
+
+  function closePicker(returnFocus = false) {
+    setIsOpen(false);
+    if (returnFocus) window.requestAnimationFrame(() => triggerRef.current?.focus());
+  }
+
+  function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === "Escape" && isOpen) {
+      event.preventDefault();
+      closePicker();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!isOpen) openPicker(event.key === "ArrowUp" ? "last" : "first");
+      else getAvailableOptions()[0]?.focus();
+    }
+  }
+
+  function handleOptionKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const allOptions = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("[role='option']") ?? []);
+    const availableOptions = getAvailableOptions();
+    if (!allOptions.length || !availableOptions.length) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closePicker(true);
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      for (let step = 1; step <= allOptions.length; step += 1) {
+        const next = allOptions[(index + direction * step + allOptions.length) % allOptions.length];
+        if (next?.getAttribute("aria-disabled") !== "true") {
+          next?.focus();
+          break;
+        }
+      }
+    }
+  }
+
+  return (
+    <div
+      className={`pa-dropdown-picker ${isOpen ? "is-open" : ""}`}
+      ref={pickerRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsOpen(false);
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        className="pa-dropdown-picker__trigger"
+        aria-labelledby={ariaLabelledby}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={optionsId}
+        disabled={disabled}
+        onClick={() => isOpen ? closePicker() : openPicker()}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span className={selectedOption ? "" : "is-placeholder"}>{selectedOption?.label ?? placeholder ?? "Choose an option"}</span>
+        <ChevronDown size={17} aria-hidden="true" />
+      </button>
+      {isOpen && (
+        <div
+          ref={listRef}
+          id={optionsId}
+          className={`pa-dropdown-picker__options ${opensUp ? "opens-up" : ""}`}
+          role="listbox"
+          aria-labelledby={ariaLabelledby}
+        >
+          {options.map((option, index) => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              aria-disabled={option.disabled || undefined}
+              className="pa-dropdown-picker__option"
+              tabIndex={option.disabled ? -1 : 0}
+              onClick={() => { if (!option.disabled) { onChange(option.value); closePicker(true); } }}
+              onKeyDown={(event) => handleOptionKeyDown(event, index)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

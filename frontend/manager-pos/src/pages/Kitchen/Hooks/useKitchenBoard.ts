@@ -359,6 +359,7 @@ export function useKitchenBoard({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [hasInitialLoaded, setHasInitialLoaded] = useState(false);
   const [updatingTicketIds, setUpdatingTicketIds] = useState<string[]>([]);
+  const [updatingItemKeys, setUpdatingItemKeys] = useState<string[]>([]);
   const [toast, setToast] = useState<KitchenToastState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -896,9 +897,10 @@ export function useKitchenBoard({
         );
         return true;
       }
+      const updatingKey = `${ticketId}::${itemKey}`;
       inFlightRef.current.add(ticketId);
-      setUpdatingTicketIds((prev) =>
-        prev.includes(ticketId) ? prev : [...prev, ticketId],
+      setUpdatingItemKeys((prev) =>
+        prev.includes(updatingKey) ? prev : [...prev, updatingKey],
       );
 
       try {
@@ -957,7 +959,7 @@ export function useKitchenBoard({
         return false;
       } finally {
         inFlightRef.current.delete(ticketId);
-        setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
+        setUpdatingItemKeys((prev) => prev.filter((key) => key !== updatingKey));
       }
     },
     [guardKitchenAction, resolvedUpdateItemStatus, showToast],
@@ -1270,6 +1272,7 @@ export function useKitchenBoard({
     syncTickets,
     transitionTicket,
     advanceItem,
+    updatingItemKeys,
     undoLastCompleted,
     updatingTicketIds,
     errorMessage,

@@ -17,6 +17,7 @@ export interface KitchenColumnProps {
   onAdvanceItem?: (ticketId: string, itemKey: string) => void;
   onDiscardCancelled?: (ticketId: string) => void;
   updatingTicketIds?: string[];
+  updatingItemKeys?: string[];
   canServe?: boolean;
 }
 
@@ -79,6 +80,7 @@ export function KitchenColumn({
   onAdvanceItem,
   onDiscardCancelled,
   updatingTicketIds = [],
+  updatingItemKeys = [],
   canServe = true,
 }: KitchenColumnProps) {
   const style = COLUMN_STYLES[status];
@@ -153,6 +155,7 @@ export function KitchenColumn({
               onAdvanceItem={onAdvanceItem}
               onDiscardCancelled={onDiscardCancelled}
               isUpdating={updatingTicketIds.includes(ticket.id)}
+              updatingItemKeys={updatingItemKeys}
               canServe={canServe}
             />
           ))

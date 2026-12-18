@@ -58,7 +58,7 @@ export interface PlatformHotelSummary {
   timezone: string;
   status: PlatformHotelStatus;
   createdAt: string;
-  activeTableCount: number;
+  activeChairCount: number;
   todayOrderCount: number;
 }
 
@@ -147,8 +147,19 @@ export interface PlatformGroupLinkResponse {
 export interface PlatformOverview {
   orderCount: number;
   grossSales: number;
-  activeTables: number;
+  activeChairs: number;
   onlineBridges: number;
+  totalChairs: number;
+}
+
+export interface PlatformHotelAnalytics {
+  hotelId: string;
+  hotelName: string;
+  currencyCode: string;
+  orderCount: number;
+  grossSales: number;
+  activeChairs: number;
+  totalChairs: number;
 }
 
 export interface PlatformTelemetry {
