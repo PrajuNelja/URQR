@@ -195,6 +195,19 @@ class WaiterFlowE2EIntegrationTest {
         assertEquals("DINE_IN", ownerJdbc.queryForObject(
                 "SELECT order_type FROM pos_order WHERE id = ? AND hotel_id = ?", String.class, orderId, HOTEL_ID));
 
+        HttpResponse<String> kitchenTickets = send("GET", "/api/v1/kitchen/orders", waiterToken, null, null);
+        assertEquals(200, kitchenTickets.statusCode());
+        Map<String, Object> waiterTicket = jsonList(kitchenTickets.body()).stream()
+                .filter(ticket -> orderId.equals(ticket.get("id"))).findFirst().orElseThrow();
+        assertEquals(CHAIR_CODE, waiterTicket.get("chairCode"));
+
+        HttpResponse<String> waiterPrep = send("PATCH", "/api/v1/kitchen/orders/" + orderId + "/status",
+                waiterToken, Map.of("kitchenStatus", "PREPARING"), null);
+        assertEquals(403, waiterPrep.statusCode());
+        assertKitchenItemStatus(orderId, orderItemId, "PREPARING", cookToken);
+        assertKitchenItemStatus(orderId, orderItemId, "READY", cookToken);
+        assertKitchenItemStatus(orderId, orderItemId, "SERVED", waiterToken);
+
         HttpResponse<String> waiterPayment = send("POST", "/api/v1/orders/" + orderId + "/payments", waiterToken,
                 Map.of("method", "CASH", "amount", 50, "referenceNo", "WAITER-PAYMENT"), null);
         assertEquals(201, waiterPayment.statusCode(), waiterPayment.body());
@@ -218,19 +231,6 @@ class WaiterFlowE2EIntegrationTest {
         HttpResponse<String> waiterBill = send("GET", "/api/v1/orders/" + orderId + "/bill", waiterToken, null, null);
         assertEquals(200, waiterBill.statusCode(), waiterBill.body());
         assertEquals(CHAIR_CODE, jsonMap(waiterBill.body()).get("chairCode"));
-
-        HttpResponse<String> kitchenTickets = send("GET", "/api/v1/kitchen/orders", waiterToken, null, null);
-        assertEquals(200, kitchenTickets.statusCode());
-        Map<String, Object> waiterTicket = jsonList(kitchenTickets.body()).stream()
-                .filter(ticket -> orderId.equals(ticket.get("id"))).findFirst().orElseThrow();
-        assertEquals(CHAIR_CODE, waiterTicket.get("chairCode"));
-
-        HttpResponse<String> waiterPrep = send("PATCH", "/api/v1/kitchen/orders/" + orderId + "/status",
-                waiterToken, Map.of("kitchenStatus", "PREPARING"), null);
-        assertEquals(403, waiterPrep.statusCode());
-        assertKitchenItemStatus(orderId, orderItemId, "PREPARING", cookToken);
-        assertKitchenItemStatus(orderId, orderItemId, "READY", cookToken);
-        assertKitchenItemStatus(orderId, orderItemId, "SERVED", waiterToken);
 
         HttpResponse<String> cookTableRead = send("GET", "/api/v1/tables/live", cookToken, null, null);
         assertEquals(403, cookTableRead.statusCode());

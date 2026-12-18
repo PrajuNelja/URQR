@@ -8,6 +8,7 @@ import {
   ChairResponseSchema,
   ChairStatusRequestSchema,
   LiveChairStatusListSchema,
+  LiveChairStatusSchema,
   RangeAssignmentRequestSchema,
   type BulkCreateRequest,
   type ChairResponse,
@@ -176,6 +177,21 @@ export async function setChairStatus(
     { signal },
   );
   return ChairResponseSchema.parse(response.data);
+}
+
+/**
+ * Vacate a paid and served chair (`POST /api/v1/chairs/{chairCode}/vacate`).
+ */
+export async function vacateChair(
+  chairCode: string,
+  signal?: AbortSignal,
+): Promise<LiveChairStatusDto> {
+  const response = await apiClient.post<unknown>(
+    `/chairs/${encodeURIComponent(chairCode)}/vacate`,
+    {},
+    { signal },
+  );
+  return LiveChairStatusSchema.parse(response.data);
 }
 
 /**

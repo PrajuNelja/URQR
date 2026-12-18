@@ -64,7 +64,7 @@ const BASE_QR_ORDER: OrderView = {
   tableId: "TBL-01",
   tableCode: "T01",
   tableLabel: "Window 1",
-  kitchenStatus: "QUEUED",
+  kitchenStatus: "SERVED",
   items: [
     {
       id: "LINE-1",

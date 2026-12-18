@@ -8,6 +8,7 @@ export const ChairFloorStateSchema = z.enum([
   "COOKING",
   "READY",
   "BILL_DUE",
+  "VACATE_PENDING",
 ]);
 export type ChairFloorState = z.infer<typeof ChairFloorStateSchema>;
 

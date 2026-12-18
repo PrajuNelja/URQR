@@ -27,6 +27,7 @@ export const FLOOR_FILTER_TABS: ReadonlyArray<{
   { key: "COOKING", label: "Cooking" },
   { key: "READY", label: "Ready" },
   { key: "BILL_DUE", label: "Bill Due" },
+  { key: "VACATE_PENDING", label: "Vacate" },
   { key: "CALLS", label: "Calls" },
 ];
 
@@ -85,6 +86,17 @@ export const FLOOR_STATE_META: Record<FloorState, FloorStateMeta> = {
       "bg-[#F5ECE4] border-[#8A5634] text-[#2B1F17] dark:bg-[#2E241C] dark:border-[#B07C54] dark:text-[#F5EEE0]",
     cardAccentClass:
       "border-[#8A5634]/70 hover:border-[#2B1F17] dark:border-[#B07C54]",
+  },
+  VACATE_PENDING: {
+    label: "Paid • Vacate",
+    badgeClass:
+      "bg-[#EEF3E8] text-[#2F5B2B] border-[#9FD0AE] dark:bg-[#192B18] dark:text-[#9EE299] dark:border-[#2F5E2D]",
+    dotClass: "bg-[#3F6B3A] dark:bg-[#68A362]",
+    stripeClass: "bg-[#3F6B3A] dark:bg-[#68A362]",
+    tabletopClass:
+      "bg-[#EEF7F0] border-[#9FD0AE] text-[#1D5B32] dark:bg-[#192B18] dark:border-[#2F5E2D] dark:text-[#9EE299]",
+    cardAccentClass:
+      "border-[#3F6B3A]/70 hover:border-[#284724] dark:border-[#68A362]",
   },
 };
 
@@ -276,10 +288,9 @@ function extractChairNumber(code: string): string | null {
   return match ? match[1].padStart(2, "0") : null;
 }
 
-/** Formats backend chair codes (`GRAA1`) or legacy `T01`/`C01` codes into `C01`. */
+/** Displays the exact backend chair code (e.g. `URQA1`, `GRHA1`) so Waiter Floor matches Manager Chair Floor. */
 export function formatWaiterFloorChairLabel(code: string): string {
-  const num = extractChairNumber(code);
-  return num ? `C${num}` : code.trim();
+  return code.trim();
 }
 
 /** Returns searchable chair aliases (`Chair 01`, `Chair01`, `C01`) for a floor chair code. */

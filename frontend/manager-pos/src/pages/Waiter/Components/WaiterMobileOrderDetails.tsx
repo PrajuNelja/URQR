@@ -76,6 +76,7 @@ export interface WaiterMobileOrderDetailsProps {
     items: Array<{ ticketId: string; itemId: string }>,
   ) => void;
   onOpenPayment: () => void;
+  onVacate?: () => void;
 }
 
 function kitchenStatusLabel(status: WaiterKitchenTicket["kitchenStatus"]): string {
@@ -158,6 +159,7 @@ export function WaiterMobileOrderDetails({
   onServeItem,
   onServeAll,
   onOpenPayment,
+  onVacate,
 }: WaiterMobileOrderDetailsProps) {
   const chairLabel = formatWaiterFloorChairLabel(chair.tableCode);
   const allTickets = groupedKitchenOrders.flatMap((g) => g.tickets);
@@ -585,34 +587,47 @@ export function WaiterMobileOrderDetails({
               <span>Add Items</span>
             </button>
 
-            <button
-              type="button"
-              data-testid="waiter-mobile-payment-btn"
-              disabled={!tableOrdersSuccess || !allTableOrdersServed || isBusy}
-              onClick={onOpenPayment}
-              className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-[16px] py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                allTableOrdersServed && !isBusy
-                  ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} shadow-sm`
-                  : isCustomerCashCall
-                    ? `cursor-not-allowed border ${billCallMeta.pillClass}`
-                    : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
-              }`}
-            >
-              {isCustomerCashCall ? (
-                <BillCallIcon size={WAITER_ICON_SIZES.md} aria-hidden="true" />
-              ) : (
-                <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
-              )}
-              <span>
-                {allTableOrdersServed
-                  ? isCustomerCashCall
-                    ? billCallMeta.bottomBtnLabel
-                    : "Payment"
-                  : isCustomerCashCall
-                    ? billCallMeta.pendingServeLabel
-                    : "Payment Pending"}
-              </span>
-            </button>
+            {(chair.floorState === "VACATE_PENDING" || (isPaid && outstandingOrderCount === 0)) && onVacate ? (
+              <button
+                type="button"
+                data-testid="waiter-mobile-vacate-btn"
+                disabled={isBusy}
+                onClick={onVacate}
+                className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-[16px] py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${WAITER_THEME.successBtn} shadow-sm`}
+              >
+                <CheckCheck size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                <span>Vacate Chair</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="waiter-mobile-payment-btn"
+                disabled={!tableOrdersSuccess || !allTableOrdersServed || isBusy}
+                onClick={onOpenPayment}
+                className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-[16px] py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                  allTableOrdersServed && !isBusy
+                    ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} shadow-sm`
+                    : isCustomerCashCall
+                      ? `cursor-not-allowed border ${billCallMeta.pillClass}`
+                      : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
+                }`}
+              >
+                {isCustomerCashCall ? (
+                  <BillCallIcon size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                ) : (
+                  <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                )}
+                <span>
+                  {allTableOrdersServed
+                    ? isCustomerCashCall
+                      ? billCallMeta.bottomBtnLabel
+                      : "Payment"
+                    : isCustomerCashCall
+                      ? billCallMeta.pendingServeLabel
+                      : "Payment Pending"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </footer>

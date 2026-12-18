@@ -18,6 +18,7 @@ export type FloorFilterTab =
   | "COOKING"
   | "READY"
   | "BILL_DUE"
+  | "VACATE_PENDING"
   | "CALLS";
 
 export type FloorState =
@@ -25,7 +26,8 @@ export type FloorState =
   | "OCCUPIED"
   | "COOKING"
   | "READY"
-  | "BILL_DUE";
+  | "BILL_DUE"
+  | "VACATE_PENDING";
 
 export interface SyncTickerEvent {
   timestamp: string;

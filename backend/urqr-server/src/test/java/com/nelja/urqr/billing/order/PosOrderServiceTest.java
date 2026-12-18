@@ -229,7 +229,7 @@ class PosOrderServiceTest {
         List<PosOrderService.PaymentInput> paymentsList = List.of(
                 new PosOrderService.PaymentInput(method, new BigDecimal("126.00"), method + "-001"));
 
-        PosOrderService.OrderView view = service.create(HOTEL_ID, USER_ID, inputs, paymentsList);
+        PosOrderService.OrderView view = service.create(HOTEL_ID, USER_ID, inputs, paymentsList, null, "TAKEAWAY");
 
         assertNotNull(view);
         assertEquals(OrderStatus.COMPLETED, view.status());
@@ -282,7 +282,7 @@ class PosOrderServiceTest {
         List<PosOrderService.PaymentInput> paymentsList = List.of(
                 new PosOrderService.PaymentInput(PaymentMethod.UPI, new BigDecimal("50.00"), "UPI-REF"));
 
-        PosOrderService.OrderView view = service.create(HOTEL_ID, USER_ID, inputs, paymentsList);
+        PosOrderService.OrderView view = service.create(HOTEL_ID, USER_ID, inputs, paymentsList, null, "TAKEAWAY");
 
         assertNotNull(view);
         assertEquals(OrderStatus.OPEN, view.status());
@@ -711,7 +711,8 @@ class PosOrderServiceTest {
 
         service.create(HOTEL_ID, USER_ID,
                 List.of(new PosOrderService.LineInput(ITEM_ID, 1)),
-                List.of(new PosOrderService.PaymentInput(method, new BigDecimal("126.00"), "INIT-REF")));
+                List.of(new PosOrderService.PaymentInput(method, new BigDecimal("126.00"), "INIT-REF")),
+                null, "TAKEAWAY");
 
         ArgumentCaptor<String> auditValue = ArgumentCaptor.forClass(String.class);
         verify(audit).record(eq(HOTEL_ID), eq(USER_ID), eq("PAYMENT_RECORDED"), eq("Payment"),

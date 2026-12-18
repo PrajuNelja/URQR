@@ -236,6 +236,7 @@ export function useWaiterTabletFloorData({
       COOKING: 0,
       READY: 0,
       BILL_DUE: 0,
+      VACATE_PENDING: 0,
       CALLS: 0,
     };
     for (const table of liveTables) {
@@ -245,6 +246,7 @@ export function useWaiterTabletFloorData({
         counts.COOKING += 1;
       } else if (table.floorState === "READY") counts.READY += 1;
       else if (table.floorState === "BILL_DUE") counts.BILL_DUE += 1;
+      else if (table.floorState === "VACATE_PENDING") counts.VACATE_PENDING += 1;
     }
     return counts;
   }, [liveTables, callsByTableCode]);

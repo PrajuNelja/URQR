@@ -412,7 +412,7 @@ export function WaiterOrderSheet({
                 </span>
               </button>
             ) : (
-              occupiedChairs > 0 &&
+              (occupiedChairs > 0 || table.floorState === "VACATE_PENDING") &&
               onVacateTable && (
                 <div className="flex justify-end">
                   <button
