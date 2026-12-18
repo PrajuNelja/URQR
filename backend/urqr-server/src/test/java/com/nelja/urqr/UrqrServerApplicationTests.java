@@ -802,7 +802,7 @@ class UrqrServerApplicationTests {
         assertEquals(6, countOutboxEvents(hotelId, "CATALOG_UPDATED"));
 
         Map<String, Object> lines = Map.of("items", List.of(Map.of("menuItemId", itemId, "quantity", 1)));
-        String cardBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "chairCode", chairCode,
+        String cardBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "orderType", "TAKEAWAY",
                 "payments", List.of(
                 Map.of("method", "CARD", "amount", new BigDecimal("105.00"), "reference", "CARD-DAY8"))));
         String cardKey = "day78-card-" + suffix;
@@ -817,7 +817,7 @@ class UrqrServerApplicationTests {
                         .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON).content(cardBody))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(cardOrderId));
         String changedTenderBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"),
-                "chairCode", chairCode, "payments", List.of(
+                "orderType", "TAKEAWAY", "payments", List.of(
                 Map.of("method", "UPI", "amount", new BigDecimal("105.00"), "reference", "UPI-DAY8"))));
         mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
                         .header("Idempotency-Key", cardKey).contentType(MediaType.APPLICATION_JSON)
@@ -848,6 +848,10 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$.openCashDrawer").value(false)).andReturn();
         String upiOrderId = objectMapper.readTree(upiOrderResponse.getResponse().getContentAsString())
                 .path("id").asText();
+        mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", upiOrderId).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "SERVED"))))
+                .andExpect(status().isOk());
         MvcResult upiPaymentResponse = mockMvc.perform(post("/api/v1/orders/{orderId}/payments", upiOrderId)
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("method", "UPI",
@@ -864,7 +868,7 @@ class UrqrServerApplicationTests {
         assertEquals("UPI", upiPaidEvent.path("paymentMethod").asText());
         assertEquals(false, upiPaidEvent.path("openCashDrawer").asBoolean());
 
-        String cashBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "chairCode", chairCode,
+        String cashBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "orderType", "TAKEAWAY",
                 "payments", List.of(
                 Map.of("method", "CASH", "amount", new BigDecimal("105.00"), "reference", "CASH-DAY8"))));
         MvcResult cashOrderResponse = mockMvc.perform(post("/api/v1/orders").header("Authorization", auth)
@@ -880,7 +884,7 @@ class UrqrServerApplicationTests {
         assertEquals("CASH", cashPaidEvent.path("paymentMethod").asText());
         assertEquals(true, cashPaidEvent.path("openCashDrawer").asBoolean());
 
-        String mixedBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "chairCode", chairCode,
+        String mixedBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "orderType", "TAKEAWAY",
                 "payments", List.of(
                 Map.of("method", "CASH", "amount", new BigDecimal("50.00"), "reference", "CASH-SPLIT"),
                 Map.of("method", "UPI", "amount", new BigDecimal("55.00"), "reference", "UPI-SPLIT"))));
