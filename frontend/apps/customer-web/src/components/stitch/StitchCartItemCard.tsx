@@ -64,8 +64,8 @@ export function StitchCartItemCard({
           </button>
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[13px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+          <span className="inline-flex max-w-full shrink-0 items-center whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[13px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
             {formatINR(item.unitPricePaise * item.quantity)}
           </span>
 

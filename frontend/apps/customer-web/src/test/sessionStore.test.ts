@@ -56,4 +56,26 @@ describe("customer sessionStore", () => {
       "trk_1",
     );
   });
+
+  it("preserves activeOrder and orderHistory on chair page refresh even when chairCode starts null", () => {
+    const store = useSessionStore.getState();
+    store.setChairSession({ chairCode: "GRHA2", qrToken: "secret-2" });
+    store.setActiveOrder({
+      orderId: "ORD-CHAIR-1",
+      orderNumber: "ORD-C1",
+      trackingToken: "trk_chair_1",
+      hotelCode: "CHAIR",
+      tableCode: "GRHA2",
+      createdAt: "2026-12-18T10:00:00Z",
+    });
+
+    // Simulate reload where chairCode might initially be null before route sync runs
+    useSessionStore.setState({ chairCode: null });
+    expect(
+      useSessionStore.getState().setChairSession({ chairCode: "GRHA2", qrToken: "secret-2" }),
+    ).toBe(false);
+    expect(useSessionStore.getState().activeOrder?.orderId).toBe("ORD-CHAIR-1");
+    expect(useSessionStore.getState().chairCode).toBe("GRHA2");
+    expect(useSessionStore.getState().qrToken).toBe("secret-2");
+  });
 });
