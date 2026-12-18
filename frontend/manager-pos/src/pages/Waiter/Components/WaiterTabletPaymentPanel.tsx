@@ -167,7 +167,7 @@ export function WaiterTabletPaymentPanel({
       </header>
 
       <div className="space-y-[16px] p-5">
-        <div className={`p-[16px] flex items-center justify-between gap-3 ${WAITER_THEME.summaryDarkBox}`}>
+        <div className={`p-[16px] flex flex-wrap items-center justify-between gap-3 ${WAITER_THEME.summaryDarkBox}`}>
           <div>
             <span className="text-xs text-[#D7CBB5]">Total Payable</span>
             <div className="text-2xl font-extrabold font-mono text-[#FEF6E7] tabular-nums">
@@ -191,10 +191,10 @@ export function WaiterTabletPaymentPanel({
         {paymentOrders.length > 1 && (
           <div
             data-testid="waiter-single-chair-bill-banner"
-            className="flex items-center justify-between gap-2 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] px-3.5 py-2 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] px-3.5 py-2 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
           >
             <span>Single Chair Bill ({paymentOrders.length} orders combined)</span>
-            <span className="font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
+            <span className="min-w-0 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
               {paymentOrders.map((o) => `#${o.orderNumber}`).join(", ")}
             </span>
           </div>
