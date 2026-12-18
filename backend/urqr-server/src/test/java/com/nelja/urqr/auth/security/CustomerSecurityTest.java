@@ -14,6 +14,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nelja.urqr.common.realtime.CentrifugoChannels;
 import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -23,10 +24,14 @@ import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 class CustomerSecurityTest {
 
@@ -134,6 +139,39 @@ class CustomerSecurityTest {
 
         assertTrue(continued[0]);
         assertEquals(200, response.getStatus());
+    }
+
+    @Test
+    void verifyOrderTrackingTokenAcceptsChairScopedWaiterOrderWithNullHash() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        HotelRlsContext rls = mock(HotelRlsContext.class);
+        PublicTableTokenService service = new PublicTableTokenService(
+                objectMapper, SECRET, 86_400, 300,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                mock(com.nelja.urqr.auth.hotel.HotelRepository.class),
+                jdbc,
+                rls,
+                new CentrifugoTokenService(objectMapper, SECRET, 300, Clock.fixed(NOW, ZoneOffset.UTC)));
+        String waiterToken = service.issueTrackingToken(HOTEL, ORDER, NOW, "chair:" + ORDER);
+        String wrongJtiToken = service.issueTrackingToken(HOTEL, ORDER, NOW, "arbitrary-jti");
+
+        org.mockito.Mockito.when(jdbc.query(
+                ArgumentMatchers.anyString(),
+                ArgumentMatchers.<RowMapper<Object>>any(),
+                ArgumentMatchers.eq(ORDER),
+                ArgumentMatchers.eq(HOTEL)))
+                .thenAnswer(invocation -> {
+                    RowMapper<?> mapper = invocation.getArgument(1);
+                    ResultSet rs = mock(ResultSet.class);
+                    org.mockito.Mockito.when(rs.getString("order_source")).thenReturn("WAITER");
+                    org.mockito.Mockito.when(rs.getString("chair_id")).thenReturn("chair-grha2");
+                    org.mockito.Mockito.when(rs.getString("tracking_token_hash")).thenReturn(null);
+                    return List.of(mapper.mapRow(rs, 0));
+                });
+
+        assertEquals(HOTEL, service.verifyOrderTrackingToken(ORDER, waiterToken));
+        assertThrows(ResponseStatusException.class,
+                () -> service.verifyOrderTrackingToken(ORDER, wrongJtiToken));
     }
 
     private PublicTableTokenService tokens(Clock clock) {
