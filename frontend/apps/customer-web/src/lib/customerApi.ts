@@ -742,10 +742,17 @@ export async function fetchPublicMenu(
     }
 
     if (cleanHotel === CHAIR_ROUTE_SENTINEL) {
+      const sessionToken = useSessionStore
+        .getState()
+        .getChairSessionToken(cleanTable);
       const chairResponse = await publicApiClient.get<Record<string, unknown>>(
         `/public/c/${encodeURIComponent(cleanTable)}/menu`,
         {
           ...(qrToken ? { params: { t: qrToken } } : {}),
+          ...(sessionToken
+            ? { headers: { "X-Chair-Session": sessionToken } }
+            : {}),
+          withCredentials: true,
           signal,
         },
       );
@@ -1028,6 +1035,9 @@ export async function createPublicOrder(
     }
 
     const isChairOrder = cleanHotel === CHAIR_ROUTE_SENTINEL;
+    const chairSessionToken = isChairOrder
+      ? useSessionStore.getState().getChairSessionToken(cleanTable)
+      : null;
     const response = await publicApiClient.post<unknown>(
       isChairOrder
         ? `/public/c/${encodeURIComponent(cleanTable)}/orders`
@@ -1037,13 +1047,23 @@ export async function createPublicOrder(
         ...(qrToken
           ? { params: isChairOrder ? { t: qrToken } : { qr_token: qrToken } }
           : {}),
+        ...(isChairOrder ? { withCredentials: true } : {}),
         signal,
         headers: {
           "Idempotency-Key": cleanKey,
+          ...(chairSessionToken
+            ? { "X-Chair-Session": chairSessionToken }
+            : {}),
         },
       },
     );
-    return CreatePublicOrderResponseSchema.parse(response.data);
+    const parsed = CreatePublicOrderResponseSchema.parse(response.data);
+    if (isChairOrder && parsed.chairSessionToken) {
+      useSessionStore
+        .getState()
+        .setChairSessionToken(cleanTable, parsed.chairSessionToken);
+    }
+    return parsed;
   } catch (error) {
     throw mapCustomerApiError(error);
   }

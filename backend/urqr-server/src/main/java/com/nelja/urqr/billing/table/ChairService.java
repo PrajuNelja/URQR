@@ -195,6 +195,13 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         } catch (DataIntegrityViolationException exception) {
             throw conflict("Could not regenerate chair QR token");
         }
+        jdbc.update("""
+                UPDATE dining_chair
+                   SET active_session_token_hash = NULL,
+                       session_locked_at = NULL,
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND id = ?
+                """, hotelId, chair.getId());
         return response(chair, qrUrl(chair, secret));
     }
 
@@ -327,8 +334,13 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                  WHERE hotel_id = ? AND chair_id = ?
                    AND status <> 'CANCELLED' AND vacated_at IS NULL
                 """, hotelId, chair.getId());
-        jdbc.update("UPDATE dining_chair SET updated_at = NOW() WHERE hotel_id = ? AND id = ?",
-                hotelId, chair.getId());
+        jdbc.update("""
+                UPDATE dining_chair
+                   SET active_session_token_hash = NULL,
+                       session_locked_at = NULL,
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND id = ?
+                """, hotelId, chair.getId());
         return new LiveChairStatusDto(chair.getId(), chair.getChairCode(), chair.isActive(),
                 "FREE", null, null, null, null, null, 0, null, null, Instant.now());
     }

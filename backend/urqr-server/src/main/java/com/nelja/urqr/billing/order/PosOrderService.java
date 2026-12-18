@@ -388,6 +388,22 @@ public class PosOrderService {
         }
 
         orders.save(order);
+        if (order.getChairId() != null) {
+            Integer remainingActive = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM pos_order
+                     WHERE hotel_id = ? AND chair_id = ?
+                       AND status <> 'CANCELLED' AND vacated_at IS NULL
+                    """, Integer.class, hotelId, order.getChairId());
+            if (remainingActive != null && remainingActive == 0) {
+                jdbc.update("""
+                        UPDATE dining_chair
+                           SET active_session_token_hash = NULL,
+                               session_locked_at = NULL,
+                               updated_at = NOW()
+                         WHERE hotel_id = ? AND id = ?
+                        """, hotelId, order.getChairId());
+            }
+        }
         String afterStatus = order.getRefundStatus() == RefundStatus.REFUNDED
                 ? "CANCELLED; REFUNDED " + order.getRefundedAmount().toPlainString() + ": " + reason.trim()
                 : "CANCELLED: " + reason.trim();

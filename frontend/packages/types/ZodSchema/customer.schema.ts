@@ -90,6 +90,7 @@ export const CreatePublicOrderResponseSchema = z.object({
   taxPaise: z.number().int().nonnegative(),
   totalPaise: z.number().int().nonnegative(),
   createdAt: z.string().min(1),
+  chairSessionToken: z.string().nullable().optional(),
 });
 export type CreatePublicOrderResponse = z.infer<
   typeof CreatePublicOrderResponseSchema

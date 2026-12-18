@@ -43,6 +43,9 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
     isCustomerApiError(error) &&
     (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
 
+  const isChairOccupiedError =
+    isError && isCustomerApiError(error) && error.code === "CONFLICT";
+
   useEffect(() => {
     if (isExpiredOrInvalidQr) {
       clearCart();
@@ -52,6 +55,32 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
   if (isExpiredOrInvalidQr) {
     return <Navigate to="/invalid-qr" replace />;
+  }
+
+  if (isChairOccupiedError) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="chair-occupied-title"
+        data-testid="customer-chair-occupied-dialog"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      >
+        <div className="w-full max-w-sm rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 text-center shadow-xl space-y-3">
+          <h2
+            id="chair-occupied-title"
+            className="text-lg font-bold text-[var(--urqr-text)]"
+          >
+            Chair Occupied
+          </h2>
+          <p className="text-sm text-[var(--urqr-text-muted)]">
+            {error instanceof Error
+              ? error.message
+              : "Chair is occupied, please move to another chair."}
+          </p>
+        </div>
+      </div>
+    );
   }
 
   const displayHotelName =

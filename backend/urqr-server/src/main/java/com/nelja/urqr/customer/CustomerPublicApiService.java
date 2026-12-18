@@ -14,10 +14,12 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -88,10 +90,18 @@ public class CustomerPublicApiService {
                 menu.categories(), menu.items(), null);
     }
 
+    private static final SecureRandom CHAIR_SESSION_RANDOM = new SecureRandom();
+
     @Transactional(readOnly = true)
     public ChairMenuResponse chairMenu(String chairCode, String qrSecret) {
+        return chairMenu(chairCode, qrSecret, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ChairMenuResponse chairMenu(String chairCode, String qrSecret, String chairSessionToken) {
         if (chairTokens == null) throw new IllegalStateException("Public chair ordering is not configured");
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
+        verifyChairSessionAccess(chair.hotelId(), chair.chairId(), chairSessionToken);
         PublicMenuCacheService.MenuSnapshot menu = publicMenus.forHotel(chair.hotelId());
         boolean vacatePending = isChairAwaitingVacate(chair.hotelId(), chair.chairId());
         return new ChairMenuResponse(menu.hotelName(), chair.hotelId(), chair.chairCode(),
@@ -103,27 +113,38 @@ public class CustomerPublicApiService {
             String idempotencyKey, CreateOrderRequest request) {
         validateCreateRequest(idempotencyKey, request);
         PublicTableTokenService.ResolvedTable table = tokens.resolveTable(hotelCode, tableCode, qrToken);
-        return createOrderFor(table.hotelId(), table.tableId(), null, null, table.tableCode(), idempotencyKey, request);
+        return createOrderFor(table.hotelId(), table.tableId(), null, null, table.tableCode(),
+                idempotencyKey, request, null);
     }
 
     @Transactional
     public OrderCreatedResponse createChairOrder(String chairCode, String qrSecret,
             String idempotencyKey, CreateOrderRequest request) {
+        return createChairOrder(chairCode, qrSecret, idempotencyKey, request, null);
+    }
+
+    @Transactional
+    public OrderCreatedResponse createChairOrder(String chairCode, String qrSecret,
+            String idempotencyKey, CreateOrderRequest request, String chairSessionToken) {
         validateCreateRequest(idempotencyKey, request);
         if (chairTokens == null) throw new IllegalStateException("Public chair ordering is not configured");
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
         return createOrderFor(chair.hotelId(), null, chair.chairId(), chair.chairCode(),
-                null, idempotencyKey, request);
+                null, idempotencyKey, request, chairSessionToken);
     }
 
     private OrderCreatedResponse createOrderFor(String hotelId, String tableId, String chairId,
-            String chairCode, String tableCode, String idempotencyKey, CreateOrderRequest request) {
+            String chairCode, String tableCode, String idempotencyKey, CreateOrderRequest request,
+            String chairSessionToken) {
         Hotel hotel = activeHotel(hotelId);
         rls.bindHotel(hotel.getId());
         if (chairId != null && isChairAwaitingVacate(hotel.getId(), chairId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Chair is occupied, please move to another chair");
         }
+        String issuedChairSessionToken = chairId == null
+                ? null
+                : acquireOrVerifyChairSessionLock(hotel.getId(), chairId, chairSessionToken);
         String keyHash = sha256(idempotencyKey.trim());
         String requestHash = hashRequest(request);
 
@@ -142,7 +163,7 @@ public class CustomerPublicApiService {
             }
             return new OrderCreatedResponse(previous.id(), previous.orderNumber(), trackingToken,
                     "QUEUED", toPaise(previous.subtotal()), toPaise(previous.taxTotal()),
-                    toPaise(previous.total()), previous.createdAt(), chairCode);
+                    toPaise(previous.total()), previous.createdAt(), chairCode, issuedChairSessionToken);
         }
 
         List<String> uniqueItemIds = request.items().stream().map(OrderLineRequest::menuItemId)
@@ -231,7 +252,8 @@ public class CustomerPublicApiService {
 
         for (CalculatedLine line : lines) insertOrderLine(orderId, hotel.getId(), line);
         return new OrderCreatedResponse(orderId, orderNumber, trackingToken, "QUEUED",
-                toPaise(subtotal), toPaise(taxTotal), toPaise(grandTotal), createdAt, chairCode);
+                toPaise(subtotal), toPaise(taxTotal), toPaise(grandTotal), createdAt, chairCode,
+                issuedChairSessionToken);
     }
 
     @Transactional(readOnly = true)
@@ -627,6 +649,69 @@ public class CustomerPublicApiService {
             this(hotelName, hotelCode, tableCode, tableLabel, categories, items, null);
         }
     }
+    private void verifyChairSessionAccess(String hotelId, String chairId, String chairSessionToken) {
+        rls.bindHotel(hotelId);
+        List<String> hashes = jdbc.query("""
+                SELECT active_session_token_hash FROM dining_chair
+                 WHERE hotel_id = ? AND id = ?
+                """, (rs, rowNum) -> rs.getString("active_session_token_hash"), hotelId, chairId);
+        if (hashes.isEmpty()) return;
+        String activeHash = hashes.get(0);
+        if (activeHash != null && !matchesChairSessionToken(chairSessionToken, activeHash)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chair is occupied, please move to another chair");
+        }
+    }
+
+    private String acquireOrVerifyChairSessionLock(String hotelId, String chairId, String chairSessionToken) {
+        rls.bindHotel(hotelId);
+        List<String> hashes = jdbc.query("""
+                SELECT active_session_token_hash FROM dining_chair
+                 WHERE hotel_id = ? AND id = ?
+                 FOR UPDATE
+                """, (rs, rowNum) -> rs.getString("active_session_token_hash"), hotelId, chairId);
+        if (hashes.isEmpty()) {
+            throw notFound();
+        }
+        String activeHash = hashes.get(0);
+        if (activeHash != null) {
+            if (!matchesChairSessionToken(chairSessionToken, activeHash)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Chair is occupied, please move to another chair");
+            }
+            return chairSessionToken.trim();
+        }
+        String newSessionToken = newChairSessionToken();
+        int updated = jdbc.update("""
+                UPDATE dining_chair
+                   SET active_session_token_hash = ?,
+                       session_locked_at = NOW(),
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND id = ? AND active_session_token_hash IS NULL
+                """, sha256(newSessionToken), hotelId, chairId);
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chair is occupied, please move to another chair");
+        }
+        return newSessionToken;
+    }
+
+    private static boolean matchesChairSessionToken(String rawToken, String expectedHash) {
+        if (rawToken == null || rawToken.isBlank() || expectedHash == null || expectedHash.isBlank()) {
+            return false;
+        }
+        String providedHash = sha256(rawToken.trim());
+        return MessageDigest.isEqual(
+                providedHash.getBytes(StandardCharsets.US_ASCII),
+                expectedHash.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static String newChairSessionToken() {
+        byte[] bytes = new byte[32];
+        CHAIR_SESSION_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     private boolean isChairAwaitingVacate(String hotelId, String chairId) {
         rls.bindHotel(hotelId);
         Integer count = jdbc.queryForObject("""
@@ -668,11 +753,18 @@ public class CustomerPublicApiService {
             @Size(max = 20) List<@NotBlank @Size(max = 80) String> addons) { }
     public record OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
             String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt,
-            String chairCode) {
+            String chairCode, String chairSessionToken) {
+        public OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
+                String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt,
+                String chairCode) {
+            this(orderId, orderNumber, trackingToken, kitchenStatus,
+                    subtotalPaise, taxPaise, totalPaise, createdAt, chairCode, null);
+        }
+
         public OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
                 String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt) {
             this(orderId, orderNumber, trackingToken, kitchenStatus,
-                    subtotalPaise, taxPaise, totalPaise, createdAt, null);
+                    subtotalPaise, taxPaise, totalPaise, createdAt, null, null);
         }
     }
     public record OrderItemResponse(String id, String menuItemId, String name, int quantity,

@@ -64,6 +64,7 @@ interface SessionState {
   waiterRequestedModes: Record<string, WaiterRequestedMode>;
   pendingBillBatches: Record<string, string[]>;
   settledBillBatches: Record<string, string[]>;
+  chairSessionTokens: Record<string, string>;
   setCustomerName: (name: string) => void;
   setPaymentSelection: (
     method: "CASH" | "UPI" | "CARD",
@@ -95,6 +96,8 @@ interface SessionState {
     mode?: WaiterRequestedMode,
   ) => void;
   getTrackingTokenForOrder: (orderId: string) => string | null;
+  setChairSessionToken: (chairCode: string, token: string) => void;
+  getChairSessionToken: (chairCode: string) => string | null;
   clearActiveOrder: () => void;
   clearSession: () => void;
 }
@@ -166,6 +169,7 @@ export const useSessionStore = create<SessionState>()(
       waiterRequestedModes: {},
       pendingBillBatches: {},
       settledBillBatches: {},
+      chairSessionTokens: {},
 
       setCustomerName: (name) => {
         const trimmed = name.trim();
@@ -436,6 +440,24 @@ export const useSessionStore = create<SessionState>()(
         );
       },
 
+      setChairSessionToken: (chairCode, token) => {
+        const cleanChair = chairCode.trim().toUpperCase();
+        const cleanToken = token.trim();
+        if (!cleanChair || !cleanToken) return;
+        set((state) => ({
+          chairSessionTokens: {
+            ...state.chairSessionTokens,
+            [cleanChair]: cleanToken,
+          },
+        }));
+      },
+
+      getChairSessionToken: (chairCode) => {
+        const cleanChair = chairCode.trim().toUpperCase();
+        if (!cleanChair) return null;
+        return get().chairSessionTokens[cleanChair] ?? null;
+      },
+
       clearActiveOrder: () => set({ activeOrder: null }),
 
       clearSession: () =>
@@ -473,6 +495,7 @@ export const useSessionStore = create<SessionState>()(
         pendingBillBatches: state.pendingBillBatches,
         settledBillBatches: state.settledBillBatches,
         orderFeedbacks: state.orderFeedbacks,
+        chairSessionTokens: state.chairSessionTokens,
       }),
     },
   ),
