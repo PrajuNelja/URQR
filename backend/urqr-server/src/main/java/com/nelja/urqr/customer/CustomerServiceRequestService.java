@@ -103,7 +103,7 @@ public class CustomerServiceRequestService {
                     SELECT COUNT(*) > 0
                            AND COALESCE(BOOL_AND(kitchen_status = 'SERVED'), FALSE)
                       FROM pos_order
-                     WHERE hotel_id = ? AND chair_id = ? AND order_source = 'QR_CUSTOMER'
+                     WHERE hotel_id = ? AND chair_id = ?
                        AND status <> 'CANCELLED'
                        AND (status = 'OPEN' OR payment_status <> 'PAID')
                     """, Boolean.class, chair.hotelId(), chair.chairId());
