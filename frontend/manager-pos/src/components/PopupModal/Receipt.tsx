@@ -22,6 +22,8 @@ export const Receipt = ({
   transactionId,
   cashCollected,
   change,
+  orderTypeLabel = "Dine In",
+  chairCode,
   isReprint = false,
   currency,
   className = "",
@@ -106,8 +108,13 @@ export const Receipt = ({
             <span className="font-semibold">Time</span><span>:</span><span className="text-right tabular-nums">{time}</span>
           </div>
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Order Type</span><span>:</span><span className="text-right tabular-nums">Dine In</span>
+            <span className="font-semibold">Order Type</span><span>:</span><span className="text-right tabular-nums">{orderTypeLabel}</span>
           </div>
+          {chairCode && (
+            <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
+              <span className="font-semibold">Chair / Table</span><span>:</span><span className="text-right tabular-nums">{chairCode}</span>
+            </div>
+          )}
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
             <span className="font-semibold">Order No.</span><span>:</span><span className="text-right tabular-nums font-bold">{orderId}</span>
           </div>

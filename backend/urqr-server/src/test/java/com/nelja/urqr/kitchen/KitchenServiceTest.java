@@ -313,6 +313,55 @@ class KitchenServiceTest {
         assertTrue(jdbc.updates.isEmpty());
     }
 
+    @Test
+    void listForWaiterExcludesTakeawayOrdersAndKeepsDineInOrders() {
+        jdbc.assignedChairCodes.add("ROYA1");
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-takeaway", "ORD-TW", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(1), null, "item-Soup", "Soup", 1,
+                "POS", null, null, null, null, null, "[]", "TAKEAWAY"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-dinein", "ORD-DI", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(2), null, "item-Rice", "Rice", 1,
+                "POS", null, "T1", "Table 1", "ROYA1", null, "[]", "DINE_IN"));
+
+        List<KitchenOrderTicketDto> tickets = service.listForWaiter(HOTEL_A, "waiter-1", null, null, null, false);
+
+        assertEquals(1, tickets.size());
+        assertEquals("order-dinein", tickets.get(0).id());
+        assertEquals("DINE_IN", tickets.get(0).orderType());
+    }
+
+    @Test
+    void cookMarkingTakeawayReadyAutoCompletesToServedWhileDineInStopsAtReady() {
+        jdbc.lockedOrders.add(new LockedOrderRow(HOTEL_A, "order-tw", "ORD-TW", "COMPLETED",
+                KitchenStatus.PREPARING.name(), "POS", "TAKEAWAY"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-tw", "ORD-TW", KitchenStatus.SERVED.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(1), null, "item-Soup", "Soup", 1,
+                "POS", null, null, null, null, null, "[]", "TAKEAWAY"));
+
+        KitchenOrderTicketDto takeawayResult = service.updateStatus(HOTEL_A, USER_ID, "order-tw",
+                KitchenStatus.READY, "COOK");
+
+        assertEquals(KitchenStatus.SERVED, takeawayResult.kitchenStatus());
+        assertTrue(jdbc.updates.stream().anyMatch(call ->
+                call.sql().contains("UPDATE pos_order") && "SERVED".equals(call.args()[0])));
+        assertTrue(jdbc.updates.stream().anyMatch(call ->
+                call.sql().contains("UPDATE order_item") && "SERVED".equals(call.args()[0])));
+
+        jdbc.updates.clear();
+        jdbc.lockedOrders.add(new LockedOrderRow(HOTEL_A, "order-di", "ORD-DI", "OPEN",
+                KitchenStatus.PREPARING.name(), "POS", "DINE_IN"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-di", "ORD-DI", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(1), null, "item-Rice", "Rice", 1,
+                "POS", null, "T1", "Table 1", "ROYA1", null, "[]", "DINE_IN"));
+
+        KitchenOrderTicketDto dineInResult = service.updateStatus(HOTEL_A, USER_ID, "order-di",
+                KitchenStatus.READY, "COOK");
+
+        assertEquals(KitchenStatus.READY, dineInResult.kitchenStatus());
+        assertTrue(jdbc.updates.stream().anyMatch(call ->
+                call.sql().contains("UPDATE pos_order") && "READY".equals(call.args()[0])));
+    }
+
     static TicketRow row(String hotelId, String orderId, String orderNumber, KitchenStatus status,
             String itemName, int quantity) {
         return new TicketRow(hotelId, orderId, orderNumber, status.name(), CREATED_AT,
@@ -329,20 +378,34 @@ class KitchenServiceTest {
     }
 
     record LockedOrderRow(String hotelId, String id, String orderNumber, String orderStatus, String kitchenStatus,
-            String orderSource) {
+            String orderSource, String orderType) {
+        LockedOrderRow(String hotelId, String id, String orderNumber, String orderStatus, String kitchenStatus,
+                String orderSource) {
+            this(hotelId, id, orderNumber, orderStatus, kitchenStatus, orderSource, "DINE_IN");
+        }
+
         LockedOrderRow(String hotelId, String id, String orderNumber, String orderStatus, String kitchenStatus) {
-            this(hotelId, id, orderNumber, orderStatus, kitchenStatus, "POS");
+            this(hotelId, id, orderNumber, orderStatus, kitchenStatus, "POS", "DINE_IN");
         }
     }
 
     record TicketRow(String hotelId, String id, String orderNumber, String kitchenStatus, Instant createdAt,
             Instant kitchenUpdatedAt, String notes, String itemId, String itemName, int quantity,
             String orderSource, String customerName, String tableCode, String tableLabel, String chairCode,
-            String customerNote, String addons) {
+            String customerNote, String addons, String orderType) {
+        TicketRow(String hotelId, String id, String orderNumber, String kitchenStatus, Instant createdAt,
+                Instant kitchenUpdatedAt, String notes, String itemId, String itemName, int quantity,
+                String orderSource, String customerName, String tableCode, String tableLabel, String chairCode,
+                String customerNote, String addons) {
+            this(hotelId, id, orderNumber, kitchenStatus, createdAt, kitchenUpdatedAt, notes, itemId,
+                    itemName, quantity, orderSource, customerName, tableCode, tableLabel, chairCode,
+                    customerNote, addons, "DINE_IN");
+        }
+
         TicketRow(String hotelId, String id, String orderNumber, String kitchenStatus, Instant createdAt,
                 Instant kitchenUpdatedAt, String notes, String itemId, String itemName, int quantity) {
             this(hotelId, id, orderNumber, kitchenStatus, createdAt, kitchenUpdatedAt, notes, itemId,
-                    itemName, quantity, "POS", null, null, null, null, null, "[]");
+                    itemName, quantity, "POS", null, null, null, null, null, "[]", "DINE_IN");
         }
     }
 
@@ -351,6 +414,7 @@ class KitchenServiceTest {
     static final class RecordingJdbcTemplate extends JdbcTemplate {
         final List<LockedOrderRow> lockedOrders = new ArrayList<>();
         final List<TicketRow> ticketRows = new ArrayList<>();
+        final List<String> assignedChairCodes = new ArrayList<>();
         final List<UpdateCall> updates = new ArrayList<>();
         String lastLockSql;
         Object[] lastLockArgs;
@@ -378,6 +442,7 @@ class KitchenServiceTest {
                 when(rs.getString("status")).thenReturn(order.orderStatus());
                 when(rs.getString("kitchen_status")).thenReturn(order.kitchenStatus());
                 when(rs.getString("order_source")).thenReturn(order.orderSource());
+                when(rs.getString("order_type")).thenReturn(order.orderType());
                 return List.of(rowMapper.mapRow(rs, 0));
             } catch (SQLException exception) {
                 throw new IllegalStateException(exception);
@@ -421,6 +486,9 @@ class KitchenServiceTest {
         @Override
         @SuppressWarnings("unchecked")
         public <T> List<T> queryForList(String sql, Class<T> elementType, Object... args) {
+            if (sql.contains("SELECT chair_code FROM dining_chair")) {
+                return (List<T>) List.copyOf(assignedChairCodes);
+            }
             if (sql.contains("SELECT kitchen_status")) {
                 return (List<T>) ticketRows.stream()
                         .filter(row -> args.length < 2 || row.hotelId().equals(args[1]))
@@ -501,7 +569,7 @@ class KitchenServiceTest {
                 putString(result, 19, row.id());
                 result.updateInt(20, 1);
                 putString(result, 21, row.chairCode());
-                putString(result, 22, "DINE_IN");
+                putString(result, 22, row.orderType());
                 result.insertRow();
             }
             result.moveToCurrentRow();

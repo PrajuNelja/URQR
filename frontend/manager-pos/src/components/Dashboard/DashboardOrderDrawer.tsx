@@ -4,6 +4,7 @@ import { Star, Wallet, XCircle } from "lucide-react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
+import { useHotelProfile } from "../../lib/useHotelProfile";
 import { getLiveChairs, LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
 import type { ChairFloorState } from "../../pages/Table_Management/Types/chairs";
 import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
@@ -15,12 +16,15 @@ import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkS
 import { recordPayment } from "../../pages/Table_Management/Components/Billing/orderApi";
 import {
   formatInr,
+  formatIstDate,
   formatIstDateTime,
+  formatIstTime,
   resolveOrderRefundSummary,
   type BackendOrderStatus,
   type BackendPaymentStatus,
   type OrderView,
 } from "../../pages/Table_Management/Types/Orders";
+import { Receipt } from "../PopupModal/Receipt";
 import {
   getOrderDetailQueryKey,
   getOrdersErrorMessage,
@@ -30,6 +34,7 @@ import { Button } from "../Buttons/Button";
 
 interface DashboardOrderDrawerProps {
   orderId: string | null;
+  sessionOrders?: OrderView[] | null;
   chairCode?: string | null;
   chairFloorState?: ChairFloorState | null;
   chairBalanceDue?: number | null;
@@ -103,6 +108,7 @@ function resolveDrawerPaymentMethod(raw?: string | null): PaymentMethod | null {
 
 export function DashboardOrderDrawer({
   orderId,
+  sessionOrders = null,
   chairCode,
   chairFloorState = null,
   chairBalanceDue = null,
@@ -115,6 +121,7 @@ export function DashboardOrderDrawer({
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
   const [drawerView, setDrawerView] = useState<"details" | "payment">("details");
+  const [selectedSessionOrderId, setSelectedSessionOrderId] = useState<string | null>(null);
 
   const userRole = useAuthStore((state) => state.user?.role);
   const normalizedRole = userRole?.trim().toUpperCase();
@@ -123,12 +130,53 @@ export function DashboardOrderDrawer({
   const isOnline = useNetworkStatus();
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
+  const { hotelName } = useHotelProfile();
 
   const detailQuery = useOrderDetail(orderId, isOpen);
-  const order = detailQuery.data;
+  const fetchedOrder = detailQuery.data;
+  const hasSessionRounds = Boolean(sessionOrders && sessionOrders.length > 1);
+  const selectedRoundOrder =
+    hasSessionRounds && selectedSessionOrderId
+      ? sessionOrders!.find((o) => o.id === selectedSessionOrderId)
+      : undefined;
+  const isCombinedSession = hasSessionRounds && !selectedRoundOrder;
+  const combinedSessionGrandTotal = hasSessionRounds
+    ? Number(
+        sessionOrders!.reduce((sum, o) => sum + o.grandTotal, 0).toFixed(2),
+      )
+    : 0;
+  const order: OrderView | undefined = selectedRoundOrder
+    ? selectedRoundOrder
+    : isCombinedSession && sessionOrders
+      ? {
+          ...sessionOrders[0],
+          orderNumber: `${sessionOrders[0].chairCode || sessionOrders[0].tableCode || "Session"} (${sessionOrders.length} orders)`,
+          subtotal: Number(
+            sessionOrders.reduce((sum, o) => sum + o.subtotal, 0).toFixed(2),
+          ),
+          discountTotal: Number(
+            sessionOrders.reduce((sum, o) => sum + o.discountTotal, 0).toFixed(2),
+          ),
+          taxTotal: Number(
+            sessionOrders.reduce((sum, o) => sum + o.taxTotal, 0).toFixed(2),
+          ),
+          grandTotal: combinedSessionGrandTotal,
+          paidAmount: Number(
+            sessionOrders.reduce((sum, o) => sum + (o.paidAmount ?? 0), 0).toFixed(2),
+          ),
+          balanceDue: Number(
+            sessionOrders.reduce((sum, o) => sum + (o.balanceDue ?? 0), 0).toFixed(2),
+          ),
+          items: sessionOrders.flatMap((o) => o.items),
+        }
+      : fetchedOrder;
   const shouldRender = isOpen || rendered;
   const canShowCancelOrder =
-    Boolean(order) && isManager && !chairCode && order?.status !== "CANCELLED";
+    Boolean(order) &&
+    isManager &&
+    !chairCode &&
+    !isCombinedSession &&
+    order?.status !== "CANCELLED";
   const isDineInOrder = Boolean(
     chairCode || order?.chairCode || order?.tableCode,
   );
@@ -246,6 +294,7 @@ export function DashboardOrderDrawer({
 
   const resetPaymentState = () => {
     setDrawerView("details");
+    setSelectedSessionOrderId(null);
     setPaymentMode("UPI");
     setCashTendered("");
     setPaymentRef("");
@@ -401,18 +450,72 @@ export function DashboardOrderDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="drawerOrderId"
-      className="fixed inset-0 z-50 overflow-hidden"
+      className="fixed inset-0 z-50 overflow-hidden print:static print:overflow-visible"
     >
+      {order && (
+        <div
+          data-testid="drawer-print-receipt"
+          className="hidden print:block print-receipt"
+        >
+          <Receipt
+            business={{
+              name: hotelName || "Grand Horizon",
+            }}
+            orderId={order.orderNumber}
+            date={formatIstDate(order.createdAt)}
+            time={formatIstTime(order.createdAt)}
+            items={order.items.map((item) => {
+              const preTaxAmount = Math.max(
+                0,
+                Number(
+                  (
+                    item.lineTotal -
+                    item.cgst -
+                    item.sgst -
+                    item.vat +
+                    item.discount
+                  ).toFixed(2),
+                ),
+              );
+              const unitPrice =
+                item.quantity > 0
+                  ? Number((preTaxAmount / item.quantity).toFixed(2))
+                  : item.price;
+              return {
+                name: item.name,
+                price: unitPrice,
+                quantity: item.quantity,
+              };
+            })}
+            subtotal={order.subtotal}
+            taxRate={
+              order.subtotal > 0
+                ? Number(((order.taxTotal / order.subtotal) * 100).toFixed(2))
+                : 5
+            }
+            tax={order.taxTotal}
+            total={order.grandTotal}
+            paymentMethod={paymentMethod ?? order.paymentStatus}
+            cashCollected={hasCashTendered ? order.cashTendered! : undefined}
+            change={hasChangeDue ? order.changeDue! : undefined}
+            orderTypeLabel={
+              targetChairCode || order.tableCode ? "Dine In" : "Takeaway"
+            }
+            chairCode={targetChairCode || order.tableCode || undefined}
+          />
+        </div>
+      )}
+
       {/* Dimmed & subtle blur backdrop overlay */}
       <div
         id="orderDrawerOverlay"
         onClick={handleCloseDrawer}
-        className={`absolute inset-0 bg-[#3B2A1E]/45 backdrop-blur-[2px] transition-opacity duration-300 ${
+        className={`no-print absolute inset-0 bg-[#3B2A1E]/45 backdrop-blur-[2px] transition-opacity duration-300 ${
           visible ? "opacity-100" : "opacity-0"
         }`}
       />
 
-      <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
+      <div className="no-print fixed inset-y-0 right-0 flex max-w-full pl-10">
         <div
           id="orderDrawerPanel"
           className={`w-screen ${
@@ -795,6 +898,54 @@ export function DashboardOrderDrawer({
                         </div>
                       );
                     })()}
+                  </section>
+                )}
+
+                {hasSessionRounds && sessionOrders && (
+                  <section
+                    data-testid="drawer-session-rounds"
+                    className="p-3.5 rounded-xl bg-[#FAF3E6]/75 border border-[#E4D8C3] flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#5C3D26]">
+                        Session Rounds ({sessionOrders.length})
+                      </span>
+                      <span className="text-[11px] text-[#7A6A5A]">
+                        Select a round to inspect or cancel
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="drawer-session-combined-pill"
+                        onClick={() => setSelectedSessionOrderId(null)}
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                          isCombinedSession
+                            ? "bg-[#5C3D26] border-[#5C3D26] text-white"
+                            : "bg-white border-[#D9CDB8] text-[#3B2A1E] hover:border-[#8B5E3C]"
+                        }`}
+                      >
+                        Combined Bill · {formatInr(combinedSessionGrandTotal)}
+                      </button>
+                      {sessionOrders.map((round) => {
+                        const isSelected = selectedSessionOrderId === round.id;
+                        return (
+                          <button
+                            key={round.id}
+                            type="button"
+                            data-testid={`drawer-session-round-${round.id}`}
+                            onClick={() => setSelectedSessionOrderId(round.id)}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                              isSelected
+                                ? "bg-[#5C3D26] border-[#5C3D26] text-white"
+                                : "bg-white border-[#D9CDB8] text-[#3B2A1E] hover:border-[#8B5E3C]"
+                            }`}
+                          >
+                            {round.orderNumber} · {formatInr(round.grandTotal)}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </section>
                 )}
 

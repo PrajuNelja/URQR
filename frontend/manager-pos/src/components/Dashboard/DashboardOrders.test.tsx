@@ -382,11 +382,13 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
       { wrapper: createWrapper(client) },
     );
 
-    await waitFor(() => expect(screen.getByText("CASH")).toBeTruthy());
-    expect(screen.getByText("Cash Tendered")).toBeTruthy();
-    expect(screen.getByText("₹300.00")).toBeTruthy();
-    expect(screen.getByText("Change Due")).toBeTruthy();
-    expect(screen.getByText("₹90.00")).toBeTruthy();
+    await waitFor(() =>
+      expect(document.getElementById("drawerPaymentMethodBadge")?.textContent).toContain("CASH"),
+    );
+    expect(screen.getAllByText("Cash Tendered").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("₹300.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Change Due").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("₹90.00").length).toBeGreaterThan(0);
   });
 
   it.each(["UPI", "CARD"] as const)(
@@ -409,7 +411,9 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
         { wrapper: createWrapper(client) },
       );
 
-      await waitFor(() => expect(screen.getByText(method)).toBeTruthy());
+      await waitFor(() =>
+        expect(document.getElementById("drawerPaymentMethodBadge")?.textContent).toContain(method),
+      );
       expect(screen.queryByText("Cash Tendered")).toBeNull();
       expect(screen.queryByText("Change Due")).toBeNull();
     },
@@ -752,6 +756,7 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
       id: "ORD-QR-101",
       orderNumber: "ORD-QR-101",
       status: "OPEN",
+      kitchenStatus: "SERVED",
       paymentStatus: "UNPAID",
       orderSource: "QR_CUSTOMER",
       tableCode: "T04",
@@ -853,5 +858,41 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     const vacatePanel = screen.getByTestId("drawer-vacate-chair-panel");
     expect(vacatePanel.textContent).toContain("Paid & Served • Chair GRHA1");
     expect(screen.getByTestId("drawer-vacate-chair-btn")).toBeTruthy();
+  });
+
+  it("hides Collect Payment on Order Details rows when a Dine-In/QR order is not yet SERVED", async () => {
+    const queuedQrOrder: OrderView = {
+      ...sampleOrders[1],
+      id: "ORD-QR-QUEUED",
+      orderNumber: "ORD-QR-QUEUED",
+      status: "OPEN",
+      kitchenStatus: "QUEUED",
+      paymentStatus: "UNPAID",
+      orderSource: "QR_CUSTOMER",
+      chairCode: "URQA4",
+      grandTotal: 320,
+    };
+
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: [queuedQrOrder],
+      number: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => {
+      expect(screen.getByText("ORD-QR-QUEUED")).toBeTruthy();
+    });
+    expect(screen.queryByTestId("collect-payment-btn-ORD-QR-QUEUED")).toBeNull();
   });
 });
