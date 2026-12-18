@@ -109,6 +109,9 @@ public class CustomerPaymentService {
         if (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())) {
             throw conflict("Payment intents are available only for unpaid open orders");
         }
+        if (!"SERVED".equalsIgnoreCase(order.kitchenStatus())) {
+            throw conflict("Order must be SERVED before payment");
+        }
         BigDecimal alreadyPaid = jdbc.queryForObject(
                 "SELECT COALESCE(SUM(amount), 0) FROM payment WHERE hotel_id = ? AND order_id = ?",
                 BigDecimal.class, hotelId, orderId);
@@ -418,11 +421,12 @@ public class CustomerPaymentService {
     private OrderPaymentState loadOrderState(String hotelId, String orderId, boolean forUpdate) {
         String lock = forUpdate ? " FOR UPDATE" : "";
         List<OrderPaymentState> orders = jdbc.query("""
-                SELECT status, payment_status, order_source, grand_total
+                SELECT status, payment_status, order_source, kitchen_status, grand_total
                   FROM pos_order
                  WHERE hotel_id = ? AND id = ?
                 """ + lock, (rs, row) -> new OrderPaymentState(rs.getString("status"),
-                rs.getString("payment_status"), rs.getString("order_source"), rs.getBigDecimal("grand_total")),
+                rs.getString("payment_status"), rs.getString("order_source"),
+                rs.getString("kitchen_status"), rs.getBigDecimal("grand_total")),
                 hotelId, orderId);
         return orders.stream().findFirst().orElseThrow(CustomerPaymentService::notFound);
     }
@@ -518,7 +522,8 @@ public class CustomerPaymentService {
         return formatted.isEmpty() ? null : formatted;
     }
 
-    private record OrderPaymentState(String status, String paymentStatus, String orderSource, BigDecimal grandTotal) { }
+    private record OrderPaymentState(String status, String paymentStatus, String orderSource,
+            String kitchenStatus, BigDecimal grandTotal) { }
     private record ExistingPayment(String hotelId, String orderId, String method, BigDecimal amount,
             String refundStatus) { }
     private record PaymentIntentRecord(String intentId, String hotelId, String orderId, long amountPaise,

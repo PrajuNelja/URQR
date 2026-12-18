@@ -96,8 +96,14 @@ public class PosOrderService {
             throw bad("Provide chairCode instead of tableCode when creating a chair-level order");
         }
         String normalizedOrderType = normalizeOrderType(orderType);
+        if ("DINE_IN".equals(normalizedOrderType) && initialPayments != null && !initialPayments.isEmpty()) {
+            throw bad("Dine-in orders are paid after all items are served");
+        }
         String tableId = resolveTableId(hotelId, normalizedTableCode);
         ChairContext chair = resolveChair(hotelId, normalizedChairCode);
+        if (chair != null && isChairAwaitingVacate(hotelId, chair.id())) {
+            throw conflict("Chair is occupied, please move to another chair");
+        }
         if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
             if (chair == null) throw forbidden("Waiters must create orders for an assigned chair");
             assertChairAssignment(hotelId, userId, chair.id());
@@ -581,6 +587,7 @@ public class PosOrderService {
             PaymentMethod method, BigDecimal amount, String reference) {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
+        assertDineInServedBeforePayment(hotelId, order);
         money(amount, "Payment amount");
         BigDecimal paid = payments.sumAmount(hotelId, orderId);
         BigDecimal outstanding = order.getGrandTotal().subtract(paid);
@@ -623,6 +630,7 @@ public class PosOrderService {
             List<String> itemIds, PaymentMethod method, String reference) {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
+        assertDineInServedBeforePayment(hotelId, order);
         if (itemIds == null || itemIds.isEmpty()) throw bad("At least one order item is required");
         String normalizedRef = normalizeAndCheckReference(hotelId, reference);
 
@@ -1239,6 +1247,28 @@ public class PosOrderService {
                 order.getRefundStatus(), order.getRefundedAmount(), order.getTableId(), tableCode,
                 order.getOrderSource(), order.getKitchenStatus(), order.getCustomerName(), order.getCustomerPhone(),
                 paidAmount, balanceDue, chairCode);
+    }
+
+    private boolean isChairAwaitingVacate(String hotelId, String chairId) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM pos_order
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status <> 'CANCELLED' AND vacated_at IS NULL
+                   AND payment_status = 'PAID' AND kitchen_status = 'SERVED'
+                """, Integer.class, hotelId, chairId);
+        return count != null && count > 0;
+    }
+
+    private void assertDineInServedBeforePayment(String hotelId, Order order) {
+        String orderType = jdbc.query(
+                "SELECT order_type FROM pos_order WHERE hotel_id = ? AND id = ?",
+                rs -> rs.next() ? rs.getString("order_type") : null,
+                hotelId, order.getId());
+        boolean isDineIn = "DINE_IN".equalsIgnoreCase(orderType)
+                || (orderType == null && (order.getChairId() != null || order.getTableId() != null));
+        if (isDineIn && !"SERVED".equalsIgnoreCase(order.getKitchenStatus())) {
+            throw conflict("Order must be SERVED before payment");
+        }
     }
 
     private static ResponseStatusException missing(String message) {

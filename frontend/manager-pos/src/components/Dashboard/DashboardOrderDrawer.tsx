@@ -4,6 +4,8 @@ import { XCircle } from "lucide-react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
+import { LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
+import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
 import { DASHBOARD_QUERY_KEY } from "../../queryClient";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import { recordPayment } from "../../pages/Table_Management/Components/Billing/orderApi";
@@ -24,10 +26,12 @@ import { Button } from "../Buttons/Button";
 
 interface DashboardOrderDrawerProps {
   orderId: string | null;
+  chairCode?: string | null;
   isOpen: boolean;
   onClose: () => void;
   onCancelClick?: (order: OrderView) => void;
   onSettled?: () => void;
+  onVacated?: () => void;
 }
 
 function getDrawerStatusStyles(status: BackendOrderStatus) {
@@ -93,10 +97,12 @@ function resolveDrawerPaymentMethod(raw?: string | null): PaymentMethod | null {
 
 export function DashboardOrderDrawer({
   orderId,
+  chairCode,
   isOpen,
   onClose,
   onCancelClick,
   onSettled,
+  onVacated,
 }: DashboardOrderDrawerProps) {
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
@@ -114,11 +120,44 @@ export function DashboardOrderDrawer({
   const shouldRender = isOpen || rendered;
   const canShowCancelOrder =
     Boolean(order) && isManager && order?.status !== "CANCELLED";
+  const isDineInOrder = Boolean(
+    chairCode || order?.chairCode || order?.tableCode,
+  );
+  const isServed = order?.kitchenStatus?.toUpperCase() === "SERVED";
   const canCollectPayment =
-    Boolean(order) && order?.status === "OPEN" && order?.paymentStatus !== "PAID";
+    Boolean(order) &&
+    order?.status === "OPEN" &&
+    order?.paymentStatus !== "PAID" &&
+    (!isDineInOrder || isServed);
+  const canVacateChair =
+    Boolean(chairCode || order?.chairCode) &&
+    order?.paymentStatus === "PAID" &&
+    isServed;
 
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>("CASH");
   const [settleError, setSettleError] = useState<string | null>(null);
+  const targetChairCode = (chairCode ?? order?.chairCode ?? "").trim();
+  const [vacateError, setVacateError] = useState<string | null>(null);
+  const vacateMutation = useMutation({
+    mutationFn: async () => {
+      if (!targetChairCode) throw new Error("Chair code missing.");
+      return vacateChair(targetChairCode);
+    },
+    onSuccess: async () => {
+      setVacateError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+      ]);
+      onVacated?.();
+    },
+    onError: (err) => {
+      setVacateError(
+        err instanceof Error ? err.message : "Failed to vacate chair.",
+      );
+    },
+  });
+
   const settleIdempotencyRef = useRef<{ signature: string; key: string } | null>(
     null,
   );
@@ -699,6 +738,47 @@ export function DashboardOrderDrawer({
 
           {/* Action Footer */}
           <div className="p-5 border-t border-[#E4D8C3] bg-[#FFFDF8] flex flex-col gap-2.5 sticky bottom-0 z-20">
+            {order &&
+              order.status === "OPEN" &&
+              order.paymentStatus !== "PAID" &&
+              isDineInOrder &&
+              !isServed && (
+                <p
+                  data-testid="drawer-awaiting-served-hint"
+                  className="rounded-xl border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2 text-[11px] font-semibold text-[#9A5B13]"
+                >
+                  Payment enables after all items are served ({order.kitchenStatus ?? "QUEUED"}).
+                </p>
+              )}
+            {canVacateChair && (
+              <div
+                data-testid="drawer-vacate-chair-panel"
+                className="flex flex-col gap-2 rounded-xl border border-[#3F6B3A]/25 bg-[#EEF3E8]/65 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#284724]">
+                    Paid &amp; Served • Chair {targetChairCode}
+                  </span>
+                </div>
+                {vacateError && (
+                  <p role="alert" className="text-[11px] font-semibold text-[#B91C1C]">
+                    {vacateError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  data-testid="drawer-vacate-chair-btn"
+                  disabled={!isOnline || vacateMutation.isPending}
+                  isLoading={vacateMutation.isPending}
+                  onClick={() => vacateMutation.mutate()}
+                  className="!bg-[#3F6B3A] hover:!bg-[#284724]"
+                >
+                  Vacate Chair
+                </Button>
+              </div>
+            )}
             {canCollectPayment && order && (
               <div
                 data-testid="drawer-collect-payment"

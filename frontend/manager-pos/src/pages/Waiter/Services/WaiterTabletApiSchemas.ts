@@ -47,6 +47,7 @@ export const FLOOR_STATES = [
   "COOKING",
   "READY",
   "BILL_DUE",
+  "VACATE_PENDING",
 ] as const;
 
 const FLOOR_STATE_ALIAS_MAP: Record<string, FloorState> = {
@@ -61,6 +62,7 @@ const FLOOR_STATE_ALIAS_MAP: Record<string, FloorState> = {
   BILL_DUE: "BILL_DUE",
   BILLDUE: "BILL_DUE",
   SERVED: "BILL_DUE",
+  VACATE_PENDING: "VACATE_PENDING",
 };
 
 export const FloorStateSchema = z.preprocess((raw) => {
@@ -141,7 +143,7 @@ function normalizeLiveFloorState(
     return "READY";
   }
   if (kitchenStatus === "SERVED") {
-    return balanceDue > 0 ? "BILL_DUE" : rawState;
+    return balanceDue > 0 ? "BILL_DUE" : rawState === "FREE" ? "FREE" : "VACATE_PENDING";
   }
   return rawState;
 }

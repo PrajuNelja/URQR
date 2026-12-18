@@ -29,6 +29,7 @@ import { WAITER_LIVE_TABLES_KEY } from "../../../Waiter/waiterApi";
 import { useAuthStore } from "../../../../lib/authStore";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import { fetchCategories } from "./catalogApi";
+import { submitOrder } from "./orderApi";
 
 import { usePosPageHeader } from "../../../../components/Layout/PosLayoutContext";
 import { BillingCatalog } from "./BillingCatalog";
@@ -375,11 +376,67 @@ export default function Billing() {
   // OPEN PAYMENT MODAL
   // ==========================================
 
-  const openPaymentModal = () => {
+  const [dineInSubmitting, setDineInSubmitting] = useState(false);
+
+  const openPaymentModal = async () => {
     if (
       !hasItems ||
-      billingLocked
+      billingLocked ||
+      dineInSubmitting
     ) {
+      return;
+    }
+
+    if (orderType === "DINE_IN") {
+      if (!selectedChairCode) {
+        notification.warning(
+          "Select a free chair for Dine-In, or switch to Takeaway.",
+        );
+        return;
+      }
+      setDineInSubmitting(true);
+      try {
+        const keySuffix =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const result = await submitOrder(
+          {
+            orderType: "DINE_IN",
+            chairCode: selectedChairCode,
+            items: totals.items.map(({ dish, quantity, notes }) => {
+              const addonIds = selectedAddonIdsByDishId[String(dish.id)];
+              const cleanNote = notes?.trim();
+              return {
+                menuItemId: String(dish.id),
+                quantity,
+                ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
+                ...(cleanNote ? { notes: cleanNote } : {}),
+              };
+            }),
+            payments: [],
+          },
+          {
+            "Idempotency-Key": `dinein-${keySuffix}`,
+          },
+        );
+        clearCart();
+        const placedChair = selectedChairCode;
+        setSelectedChairCode("");
+        void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
+        notification.success(
+          `Order #${result.orderNumber} sent to Kitchen for ${placedChair}. Payment enables after served.`,
+        );
+      } catch (err) {
+        notification.error(
+          err instanceof Error
+            ? err.message
+            : "Failed to send Dine-In order to kitchen.",
+        );
+      } finally {
+        setDineInSubmitting(false);
+      }
       return;
     }
 
@@ -867,13 +924,13 @@ export default function Billing() {
                     htmlFor="billing-chair-select"
                     className="text-[11px] font-semibold uppercase tracking-wide text-text-secondary"
                   >
-                    Chair (Optional)
+                    Chair (Required for Dine-In)
                   </label>
                   <select
                     id="billing-chair-select"
                     data-testid="billing-chair-select"
                     aria-label="Select Chair"
-                    disabled={billingLocked}
+                    disabled={billingLocked || dineInSubmitting}
                     value={selectedChairCode}
                     onChange={(event) => setSelectedChairCode(event.target.value)}
                     className="min-h-[38px] w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
@@ -881,15 +938,24 @@ export default function Billing() {
                     <option value="">
                       {chairsQuery.isLoading
                         ? "Loading chairs..."
-                        : "Select Chair (Optional / Walk-in)"}
+                        : "Select Free Chair"}
                     </option>
-                    {activeChairs.map((chair) => (
-                      <option key={chair.chairId} value={chair.chairCode}>
-                        {chair.floorState && chair.floorState !== "FREE"
-                          ? `${chair.chairCode} · ${chair.floorState}`
-                          : chair.chairCode}
-                      </option>
-                    ))}
+                    {activeChairs.map((chair) => {
+                      const isOccupied = Boolean(
+                        chair.floorState && chair.floorState !== "FREE",
+                      );
+                      return (
+                        <option
+                          key={chair.chairId}
+                          value={chair.chairCode}
+                          disabled={isOccupied}
+                        >
+                          {isOccupied
+                            ? `${chair.chairCode} · ${chair.floorState} (Occupied)`
+                            : chair.chairCode}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}
@@ -1116,16 +1182,21 @@ export default function Billing() {
 
               disabled={
                 !hasItems ||
-                billingLocked
+                billingLocked ||
+                dineInSubmitting
               }
 
-              isLoading={isCheckoutSubmitting}
+              isLoading={isCheckoutSubmitting || dineInSubmitting}
 
-              onClick={openPaymentModal}
+              onClick={() => void openPaymentModal()}
             >
-              {isCheckoutSubmitting
-                ? "PROCESSING PAYMENT..."
-                : "Proceed to Pay"}
+              {orderType === "DINE_IN"
+                ? dineInSubmitting
+                  ? "SENDING TO KITCHEN..."
+                  : "Send to Kitchen"
+                : isCheckoutSubmitting
+                  ? "PROCESSING PAYMENT..."
+                  : "Proceed to Pay"}
             </Button>
 
           </div>
