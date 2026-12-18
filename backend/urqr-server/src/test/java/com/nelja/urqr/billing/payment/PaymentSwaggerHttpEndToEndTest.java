@@ -506,16 +506,6 @@ class PaymentSwaggerHttpEndToEndTest {
         return objectMapper.readTree(response.body());
     }
 
-    private void markOrderServed(URI base, String orderId, String token) throws Exception {
-        JsonNode served = patchJson(base, "/api/v1/kitchen/orders/" + orderId + "/status", token,
-                Map.of("kitchenStatus", "SERVED"), 200);
-        assertEquals("SERVED", served.path("kitchenStatus").asText());
-    }
-
-    private void vacateChair(URI base, String chairCode, String token) throws Exception {
-        postJson(base, "/api/v1/chairs/" + chairCode + "/vacate", token, Map.of(), 200);
-    }
-
     private HttpResponse<String> postPaymentWebhook(URI base, String body, String signature) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(base.resolve("/api/v1/webhooks/payments"))
                 .header("Content-Type", "application/json");
