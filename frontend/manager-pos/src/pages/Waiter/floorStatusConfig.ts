@@ -173,7 +173,7 @@ export function getPaymentStatusBadge(
       return {
         label: "Unpaid",
         badgeClass:
-          "bg-[#FEE2E2] text-[#B91C1C] border-[#FCA5A5] dark:bg-[#361A1A] dark:text-[#FCA5A5] dark:border-[#7F1D1D]",
+          "bg-[#FEF6E7] text-[#92400E] border-[#F3D9A4] dark:bg-[#3A2B18] dark:text-[#F3D9A4] dark:border-[#8A5634]/60",
       };
     default:
       return null;

@@ -466,12 +466,6 @@ export function TablesTrackerPage({
         onSettled={() => {
           invalidateLiveChairs();
         }}
-        onVacated={() => {
-          invalidateLiveChairs();
-          setDrawerOpen(false);
-          setSelectedOrderId(null);
-          setSelectedChairCode(null);
-        }}
       />
 
       <ChairsModal

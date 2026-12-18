@@ -56,6 +56,7 @@ interface SessionState {
   selectedPaymentMethod: "CASH" | "UPI" | "CARD";
   rating: number | null;
   feedbackTags: string[];
+  orderFeedbacks: Record<string, { rating: number; tags: string[] }>;
   activeOrder: ActiveCustomerOrder | null;
   orderHistory: ActiveCustomerOrder[];
   settledOrderIds: string[];
@@ -69,6 +70,7 @@ interface SessionState {
     category?: CustomerPaymentCategory,
   ) => void;
   setExperienceFeedback: (rating: number | null, tags: string[]) => void;
+  setOrderFeedback: (orderId: string, rating: number | null, tags: string[]) => void;
   setTableSession: (params: {
     hotelCode: string;
     tableCode: string;
@@ -156,6 +158,7 @@ export const useSessionStore = create<SessionState>()(
       selectedPaymentMethod: "CASH",
       rating: null,
       feedbackTags: [],
+      orderFeedbacks: {},
       activeOrder: null,
       orderHistory: [],
       settledOrderIds: [],
@@ -184,6 +187,24 @@ export const useSessionStore = create<SessionState>()(
 
       setExperienceFeedback: (rating, tags) => {
         set({ rating, feedbackTags: [...tags] });
+      },
+
+      setOrderFeedback: (orderId, rating, tags) => {
+        const cleanId = orderId.trim();
+        if (!cleanId) return;
+        set((state) => {
+          const nextFeedbacks = { ...state.orderFeedbacks };
+          if (rating && rating >= 1) {
+            nextFeedbacks[cleanId] = { rating, tags: [...tags] };
+          } else {
+            delete nextFeedbacks[cleanId];
+          }
+          return {
+            rating,
+            feedbackTags: [...tags],
+            orderFeedbacks: nextFeedbacks,
+          };
+        });
       },
 
       setTableSession: ({ hotelCode, tableCode, qrToken, hotelName, tableLabel }) => {
@@ -433,6 +454,7 @@ export const useSessionStore = create<SessionState>()(
           waiterRequestedModes: {},
           pendingBillBatches: {},
           settledBillBatches: {},
+          orderFeedbacks: {},
         }),
     }),
     {
@@ -450,6 +472,7 @@ export const useSessionStore = create<SessionState>()(
         cashSubmittedOrderIds: state.cashSubmittedOrderIds,
         pendingBillBatches: state.pendingBillBatches,
         settledBillBatches: state.settledBillBatches,
+        orderFeedbacks: state.orderFeedbacks,
       }),
     },
   ),

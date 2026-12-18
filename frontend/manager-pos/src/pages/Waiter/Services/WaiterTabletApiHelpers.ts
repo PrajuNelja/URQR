@@ -235,7 +235,11 @@ function formatModeTitle(mode: CustomerBillSettlementMode): string {
 export function getCustomerBillCallMeta(
   call?: { requestType?: "WAITER_CALL" | "BILL_SETTLEMENT" | null; message?: string | null } | null,
 ): CustomerBillCallMeta {
-  const isBillSettlement = call?.requestType === "BILL_SETTLEMENT";
+  const isBillMessage = Boolean(
+    call?.message && /\b(Pay via Waiter|Settlement Requested)\b/i.test(call.message),
+  );
+  const isBillSettlement =
+    call?.requestType === "BILL_SETTLEMENT" || isBillMessage;
   const requestedMode = isBillSettlement ? parseBillSettlementMode(call?.message) : null;
 
   if (!isBillSettlement) {
@@ -246,23 +250,30 @@ export function getCustomerBillCallMeta(
       badgeLabel: "CALLING",
       floorPillLabel: "CALL",
       headline: "Customer Assistance",
-      orderBannerTitle: "Customer Call",
+      orderBannerTitle: "Customer Waiting for Your Response",
       bottomBtnLabel: "Payment",
       pendingServeLabel: "Payment Pending",
       ctaLabel: "Open Chair",
-      customerModeHint: "",
-      paymentConfirmLabel: (formattedTotal) => `Complete Payment (${formattedTotal})`,
-      accentBgClass: "bg-[#C53939]",
-      floorCardClass: "border-[#C53939] bg-[#FDF1F0]/40 dark:bg-[#361A1A]/30",
-      floorIconClass: "text-[#C53939]",
-      softBorderBgClass: "border-[#C53939]/65 bg-[#FDF1F0]/30",
+      customerModeHint: "Customer is waiting for your response / payment option.",
+      paymentConfirmLabel: (formattedTotal, activeMode) =>
+        activeMode === "CARD"
+          ? `Confirm & Approve Card Payment (${formattedTotal})`
+          : activeMode === "UPI"
+            ? `Confirm UPI Received (${formattedTotal})`
+            : activeMode === "CASH"
+              ? `Confirm Cash Payment (${formattedTotal})`
+              : `Complete Payment (${formattedTotal})`,
+      accentBgClass: "bg-[#D97706]",
+      floorCardClass: "border-[#D97706] bg-[#FEF6E7]/40 dark:bg-[#3A2B18]/30",
+      floorIconClass: "text-[#D97706]",
+      softBorderBgClass: "border-[#D97706]/80 bg-[#FEF6E7]/35",
       innerBoxClass:
-        "border-[#F2C9C6] bg-[#FDF1F0]/75 dark:bg-[#3A1E1E]/40 dark:border-[#8E3535]/50",
-      titleTextClass: "text-[#9B1C1C]",
-      pillClass: "bg-[#FDF1F0] text-[#C53939] border-[#F2C9C6]",
-      buttonClass: "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]",
+        "border-[#F3D9A4] bg-[#FEF6E7]/75 dark:bg-[#3A2B18]/45 dark:border-[#8A5634]/60",
+      titleTextClass: "text-[#92400E] dark:text-[#F3D9A4]",
+      pillClass: "bg-[#FEF6E7] text-[#B45309] border-[#F3D9A4]",
+      buttonClass: "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]",
       confirmButtonClass: "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]",
-      outlineBtnClass: "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]",
+      outlineBtnClass: "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]",
     };
   }
 
@@ -312,7 +323,7 @@ export function getCustomerBillCallMeta(
       customerModeHint:
         "Customer requested Card payment — take POS card machine to the chair & confirm after approval.",
       paymentConfirmLabel: (formattedTotal) =>
-        `Confirm Card Received (${formattedTotal})`,
+        `Confirm & Approve Card Payment (${formattedTotal})`,
       accentBgClass: "bg-[#6D28D9]",
       floorCardClass: "border-[#6D28D9] bg-[#F5F3FF]/45 dark:bg-[#2E1065]/30",
       floorIconClass: "text-[#6D28D9]",
@@ -343,7 +354,7 @@ export function getCustomerBillCallMeta(
       customerModeHint:
         "Customer requested Cash settlement — collect cash at the chair & confirm below.",
       paymentConfirmLabel: (formattedTotal) =>
-        `Confirm Cash Received (${formattedTotal})`,
+        `Confirm Cash Payment (${formattedTotal})`,
       accentBgClass: "bg-[#D97706]",
       floorCardClass: "border-[#D97706] bg-[#FEF6E7]/40 dark:bg-[#3A2B18]/30",
       floorIconClass: "text-[#D97706]",
@@ -366,14 +377,18 @@ export function getCustomerBillCallMeta(
     badgeLabel: "PAY VIA WAITER",
     floorPillLabel: "PAY BILL",
     headline: "Pay via Waiter Requested",
-    orderBannerTitle: "Pay via Waiter Request",
+    orderBannerTitle: "Customer Waiting for Response · Pay via Waiter",
     bottomBtnLabel: "Settle Bill",
     pendingServeLabel: "Bill Requested • Pending Serve",
     ctaLabel: "Settle Bill",
     customerModeHint:
-      "Customer chose Pay via Waiter — ask face-to-face at the chair and select Cash, UPI, or Card below.",
+      "Customer is waiting for your response / payment option — confirm Cash, UPI, or Card face-to-face at the chair below.",
     paymentConfirmLabel: (formattedTotal, activeMode = "CASH") =>
-      `Confirm ${formatModeTitle(activeMode)} Received (${formattedTotal})`,
+      activeMode === "CARD"
+        ? `Confirm & Approve Card Payment (${formattedTotal})`
+        : activeMode === "CASH"
+          ? `Confirm Cash Payment (${formattedTotal})`
+          : `Confirm ${formatModeTitle(activeMode)} Received (${formattedTotal})`,
     accentBgClass: "bg-[#D97706]",
     floorCardClass: "border-[#D97706] bg-[#FEF6E7]/40 dark:bg-[#3A2B18]/30",
     floorIconClass: "text-[#D97706]",

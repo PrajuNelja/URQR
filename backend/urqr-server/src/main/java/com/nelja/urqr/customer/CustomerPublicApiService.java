@@ -285,6 +285,7 @@ public class CustomerPublicApiService {
         }
         Hotel hotel = activeHotel(hotelId);
         Map<String, Object> receiptDetails = hotel.getReceiptDetails();
+        OrderFeedbackRow feedback = loadOrderFeedback(hotelId, orderId);
         return new OrderStatusResponse(order.id(), order.orderNumber(), status, status, items,
                 toPaise(order.subtotal()), toPaise(order.taxTotal()), toPaise(order.total()),
                 order.createdAt(), order.updatedAt(), hotel.getName(),
@@ -292,7 +293,24 @@ public class CustomerPublicApiService {
                 toPaise(cgstTotal), toPaise(sgstTotal), toPaise(vatTotal), toPaise(discountTotal),
                 cleanDetail(receiptDetails.get("gstin")),
                 cleanDetail(receiptDetails.get("address")),
-                cleanDetail(receiptDetails.get("phone")), order.chairCode());
+                cleanDetail(receiptDetails.get("phone")), order.chairCode(),
+                feedback == null ? null : feedback.rating(),
+                feedback == null ? List.of() : feedback.tags(),
+                feedback == null ? null : feedback.createdAt());
+    }
+
+    private OrderFeedbackRow loadOrderFeedback(String hotelId, String orderId) {
+        List<OrderFeedbackRow> rows = jdbc.query("""
+                SELECT rating, tags::text AS tags, created_at
+                  FROM order_feedback
+                 WHERE hotel_id = ? AND order_id = ?
+                 LIMIT 1
+                """, (rs, rowNum) -> new OrderFeedbackRow(
+                        rs.getInt("rating"),
+                        readAddons(rs.getString("tags")),
+                        rs.getTimestamp("created_at") == null ? null : rs.getTimestamp("created_at").toInstant()),
+                hotelId, orderId);
+        return rows.isEmpty() ? null : rows.getFirst();
     }
 
     private static BigDecimal nonNullAmount(BigDecimal value) {
@@ -596,6 +614,7 @@ public class CustomerPublicApiService {
             BigDecimal sgst, BigDecimal vat, BigDecimal tax, BigDecimal total) { }
     private record ExistingOrder(String id, String orderNumber, Instant createdAt, BigDecimal subtotal,
             BigDecimal taxTotal, BigDecimal total, String trackingTokenHash, String requestHash) { }
+    private record OrderFeedbackRow(int rating, List<String> tags, Instant createdAt) { }
     private record CustomerOrder(String id, String orderNumber, String orderStatus, String kitchenStatus,
             BigDecimal subtotal, BigDecimal taxTotal, BigDecimal total, String trackingTokenHash,
             Instant createdAt, Instant updatedAt, String tableCode, String tableLabel, String chairCode) { }
@@ -683,7 +702,18 @@ public class CustomerPublicApiService {
             List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
             Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,
             Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
-            String hotelGstin, String hotelAddress, String hotelPhone, String chairCode) {
+            String hotelGstin, String hotelAddress, String hotelPhone, String chairCode,
+            Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
+                Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,
+                Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+                String hotelGstin, String hotelAddress, String hotelPhone, String chairCode) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise,
+                    totalPaise, createdAt, updatedAt, hotelName, tableCode, tableLabel,
+                    cgstPaise, sgstPaise, vatPaise, discountPaise, hotelGstin, hotelAddress,
+                    hotelPhone, chairCode, null, List.of(), null);
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
                 Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel) {

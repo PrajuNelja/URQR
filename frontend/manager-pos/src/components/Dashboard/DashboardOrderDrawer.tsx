@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { XCircle } from "lucide-react";
+import { Star, XCircle } from "lucide-react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
-import { LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
-import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
 import { DASHBOARD_QUERY_KEY } from "../../queryClient";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import { recordPayment } from "../../pages/Table_Management/Components/Billing/orderApi";
@@ -31,7 +29,6 @@ interface DashboardOrderDrawerProps {
   onClose: () => void;
   onCancelClick?: (order: OrderView) => void;
   onSettled?: () => void;
-  onVacated?: () => void;
 }
 
 function getDrawerStatusStyles(status: BackendOrderStatus) {
@@ -102,7 +99,6 @@ export function DashboardOrderDrawer({
   onClose,
   onCancelClick,
   onSettled,
-  onVacated,
 }: DashboardOrderDrawerProps) {
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
@@ -129,34 +125,14 @@ export function DashboardOrderDrawer({
     order?.status === "OPEN" &&
     order?.paymentStatus !== "PAID" &&
     (!isDineInOrder || isServed);
-  const canVacateChair =
-    Boolean(chairCode || order?.chairCode) &&
+  const targetChairCode = (chairCode ?? order?.chairCode ?? "").trim();
+  const isPaidAndServedChair =
+    Boolean(targetChairCode) &&
     order?.paymentStatus === "PAID" &&
     isServed;
 
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>("CASH");
   const [settleError, setSettleError] = useState<string | null>(null);
-  const targetChairCode = (chairCode ?? order?.chairCode ?? "").trim();
-  const [vacateError, setVacateError] = useState<string | null>(null);
-  const vacateMutation = useMutation({
-    mutationFn: async () => {
-      if (!targetChairCode) throw new Error("Chair code missing.");
-      return vacateChair(targetChairCode);
-    },
-    onSuccess: async () => {
-      setVacateError(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
-        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
-      ]);
-      onVacated?.();
-    },
-    onError: (err) => {
-      setVacateError(
-        err instanceof Error ? err.message : "Failed to vacate chair.",
-      );
-    },
-  });
 
   const settleIdempotencyRef = useRef<{ signature: string; key: string } | null>(
     null,
@@ -507,6 +483,106 @@ export function DashboardOrderDrawer({
                   </div>
                 </div>
 
+                {/* Customer Details & Experience Feedback */}
+                <section
+                  data-testid="drawer-customer-feedback-section"
+                  aria-label="Customer details and feedback"
+                  className="p-3.5 rounded-xl bg-[#FAF3E6]/80 border border-[#E4D8C3] text-xs flex flex-col gap-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="min-w-0">
+                      <span className="block text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider">
+                        Customer Details
+                      </span>
+                      <span
+                        data-testid="drawer-customer-name"
+                        className="font-bold text-[#3B2A1E] text-xs"
+                      >
+                        {order.customerName?.trim() || "Dining Guest"}
+                        {order.customerPhone?.trim()
+                          ? ` · ${order.customerPhone.trim()}`
+                          : ""}
+                      </span>
+                    </div>
+                    {(order.chairCode || order.tableCode) && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFFDF8] border border-[#E4D8C3] text-[10.5px] font-bold text-[#5C3D26]">
+                        {order.chairCode
+                          ? `Chair ${order.chairCode}`
+                          : `Table ${order.tableCode}`}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-dashed border-[#E4D8C3] flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider">
+                        Customer Feedback
+                      </span>
+                      {order.feedbackCreatedAt && (
+                        <span
+                          className="font-ticket-mono text-[10px] text-[#7A6A5A]"
+                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        >
+                          {formatIstDateTime(order.feedbackCreatedAt)}
+                        </span>
+                      )}
+                    </div>
+
+                    {order.feedbackRating ? (
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div
+                            className="flex items-center gap-1"
+                            aria-label={`Rated ${order.feedbackRating} out of 5 stars`}
+                          >
+                            {[1, 2, 3, 4, 5].map((starVal) => {
+                              const filled = starVal <= (order.feedbackRating ?? 0);
+                              return (
+                                <Star
+                                  key={starVal}
+                                  size={14}
+                                  className={
+                                    filled
+                                      ? "text-[#D97706] fill-[#D97706]"
+                                      : "text-[#D9CDB8]"
+                                  }
+                                  aria-hidden="true"
+                                />
+                              );
+                            })}
+                          </div>
+                          <span
+                            data-testid="drawer-feedback-rating"
+                            className="px-2 py-0.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] text-[11px] font-extrabold text-[#92400E] font-mono"
+                          >
+                            {order.feedbackRating} / 5
+                          </span>
+                        </div>
+
+                        {order.feedbackTags && order.feedbackTags.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {order.feedbackTags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="px-2 py-0.5 rounded-full bg-[#FFFDF8] border border-[#E4D8C3] text-[10.5px] font-semibold text-[#5C3D26]"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p
+                        data-testid="drawer-feedback-empty"
+                        className="text-[11px] text-[#7A6A5A]"
+                      >
+                        No customer rating submitted yet.
+                      </p>
+                    )}
+                  </div>
+                </section>
+
                 {order.status === "CANCELLED" && (
                   <section
                     data-testid="drawer-cancellation-section"
@@ -750,33 +826,17 @@ export function DashboardOrderDrawer({
                   Payment enables after all items are served ({order.kitchenStatus ?? "QUEUED"}).
                 </p>
               )}
-            {canVacateChair && (
+            {isPaidAndServedChair && (
               <div
                 data-testid="drawer-vacate-chair-panel"
-                className="flex flex-col gap-2 rounded-xl border border-[#3F6B3A]/25 bg-[#EEF3E8]/65 p-3"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#3F6B3A]/25 bg-[#EEF3E8]/65 px-3 py-2.5"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#284724]">
-                    Paid &amp; Served • Chair {targetChairCode}
-                  </span>
-                </div>
-                {vacateError && (
-                  <p role="alert" className="text-[11px] font-semibold text-[#B91C1C]">
-                    {vacateError}
-                  </p>
-                )}
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  data-testid="drawer-vacate-chair-btn"
-                  disabled={!isOnline || vacateMutation.isPending}
-                  isLoading={vacateMutation.isPending}
-                  onClick={() => vacateMutation.mutate()}
-                  className="!bg-[#3F6B3A] hover:!bg-[#284724]"
-                >
-                  Vacate Chair
-                </Button>
+                <span className="text-xs font-bold text-[#284724]">
+                  Paid &amp; Served • Chair {targetChairCode}
+                </span>
+                <span className="rounded-full border border-[#3F6B3A]/25 bg-white px-2.5 py-0.5 text-[10.5px] font-bold text-[#284724]">
+                  Waiter Vacates Chair
+                </span>
               </div>
             )}
             {canCollectPayment && order && (

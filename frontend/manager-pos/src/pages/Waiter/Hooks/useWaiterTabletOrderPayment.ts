@@ -6,6 +6,7 @@ import { formatInr, type OrderView } from "../../Table_Management/Types/Orders";
 import {
   WAITER_CUSTOMER_CALLS_KEY,
   WAITER_KITCHEN_TICKETS_KEY,
+  WAITER_LIVE_TABLES_KEY,
   WAITER_TABLE_ORDERS_KEY,
   attendCustomerCall,
   extractWaiterApiErrorMessage,
@@ -18,6 +19,12 @@ import type {
 } from "../Types/waiterTablet.types";
 
 import { parseBillSettlementMode } from "../Services/WaiterTabletApiHelpers";
+import {
+  buildSanitizedCardPaymentRef,
+  createEmptyWaiterCardDetails,
+  validateWaiterCardDetails,
+  type WaiterCardFormDetails,
+} from "../Services/WaiterCardValidation";
 import { buildIdempotencyKey, orderBalanceDue } from "./waiterTabletOrderHelpers";
 
 export interface UseWaiterTabletOrderPaymentParams {
@@ -35,6 +42,7 @@ export interface UseWaiterTabletOrderPaymentParams {
   >;
   invalidateFloorQueries: () => Promise<void>;
   onClose: () => void;
+  onPaymentSettled?: () => void;
   onVacateTable?: (tableCode: string) => void;
   onOrderSuccess?: (message: string) => void;
 }
@@ -46,6 +54,7 @@ interface SessionPaymentState {
   paymentMode: PaymentSettlementMode;
   cashTendered: string;
   paymentRef: string;
+  cardDetails: WaiterCardFormDetails;
   paymentError: string | null;
   liveUpiUri: string | null;
 }
@@ -60,6 +69,7 @@ function createDefaultSessionPaymentState(
     paymentMode: "UPI",
     cashTendered: "",
     paymentRef: "",
+    cardDetails: createEmptyWaiterCardDetails(),
     paymentError: null,
     liveUpiUri: null,
   };
@@ -83,7 +93,7 @@ export function useWaiterTabletOrderPayment({
   orderIsServed,
   setServedTicketHistory,
   invalidateFloorQueries,
-  onClose,
+  onPaymentSettled,
   onOrderSuccess,
 }: UseWaiterTabletOrderPaymentParams) {
   const queryClient = useQueryClient();
@@ -109,6 +119,7 @@ export function useWaiterTabletOrderPayment({
     paymentMode,
     cashTendered,
     paymentRef,
+    cardDetails,
     paymentError,
     liveUpiUri,
   } = resolvedState;
@@ -207,6 +218,16 @@ export function useWaiterTabletOrderPayment({
     [updateSessionState],
   );
 
+  const setCardDetails = useCallback(
+    (action: SetStateAction<WaiterCardFormDetails>) => {
+      updateSessionState((prev) => ({
+        ...prev,
+        cardDetails: resolveStateAction(action, prev.cardDetails),
+      }));
+    },
+    [updateSessionState],
+  );
+
   const setPaymentError = useCallback(
     (action: SetStateAction<string | null>) => {
       updateSessionState((prev) => ({
@@ -265,6 +286,7 @@ export function useWaiterTabletOrderPayment({
       setPaymentError(null);
       setCashTendered(nextMode === "CASH" ? String(dueTotal) : "");
       setPaymentRef("");
+      setCardDetails(createEmptyWaiterCardDetails());
       if (resolvedMode) {
         setPaymentMode(resolvedMode);
       }
@@ -278,6 +300,7 @@ export function useWaiterTabletOrderPayment({
       broadcastSelection,
       paymentMode,
       servedOutstandingOrders,
+      setCardDetails,
       setCashTendered,
       setPaymentError,
       setPaymentMode,
@@ -303,7 +326,17 @@ export function useWaiterTabletOrderPayment({
       if (paymentMode === "CASH" && Number(cashTendered) < dueTotal) {
         throw new Error("Cash tendered is less than the amount due.");
       }
-      const trimmedRef = paymentRef.trim() || undefined;
+      let trimmedRef: string | undefined;
+      if (paymentMode === "CARD") {
+        const cardError = validateWaiterCardDetails(cardDetails);
+        if (cardError) {
+          throw new Error(cardError);
+        }
+        trimmedRef = buildSanitizedCardPaymentRef(cardDetails);
+      } else {
+        const cleaned = paymentRef.trim().replace(/[^A-Za-z0-9_-]/g, "");
+        trimmedRef = cleaned || undefined;
+      }
       const settlements: Array<{
         orderId: string;
         orderNumber: string;
@@ -339,7 +372,12 @@ export function useWaiterTabletOrderPayment({
           amount: due,
         });
       }
-      if (activeCallId && activeCallRequestType === "BILL_SETTLEMENT") {
+      if (
+        activeCallId &&
+        (activeCallRequestType === "BILL_SETTLEMENT" ||
+          (activeCallMessage &&
+            /\b(Pay via Waiter|Settlement Requested)\b/i.test(activeCallMessage)))
+      ) {
         try {
           await attendCustomerCall(activeCallId);
         } catch {
@@ -363,6 +401,7 @@ export function useWaiterTabletOrderPayment({
       setPaymentOrderIds([]);
       setCashTendered("");
       setPaymentRef("");
+      setCardDetails(createEmptyWaiterCardDetails());
       const settledLastOutstandingOrder = outstandingOrders.every((order) =>
         settledOrderIds.has(order.id),
       );
@@ -412,10 +451,29 @@ export function useWaiterTabletOrderPayment({
             ),
         );
         if (settledLastOutstandingOrder) {
-          onClose();
+          queryClient.setQueriesData<LiveTableStatusDto[]>(
+            { queryKey: WAITER_LIVE_TABLES_KEY },
+            (current) =>
+              current?.map((entry) =>
+                entry.tableCode.trim().toLocaleLowerCase() === normalizedTableCode
+                  ? {
+                      ...entry,
+                      floorState: "VACATE_PENDING",
+                      paymentStatus: "PAID",
+                      balanceDue: 0,
+                    }
+                  : entry,
+              ),
+          );
         }
       }
-      if (activeCallId && activeCallRequestType === "BILL_SETTLEMENT") {
+      onPaymentSettled?.();
+      if (
+        activeCallId &&
+        (activeCallRequestType === "BILL_SETTLEMENT" ||
+          (activeCallMessage &&
+            /\b(Pay via Waiter|Settlement Requested)\b/i.test(activeCallMessage)))
+      ) {
         await queryClient.invalidateQueries({
           queryKey: WAITER_CUSTOMER_CALLS_KEY,
         });
@@ -460,6 +518,8 @@ export function useWaiterTabletOrderPayment({
     setCashTendered,
     paymentRef,
     setPaymentRef,
+    cardDetails,
+    setCardDetails,
     paymentError,
     setPaymentError,
     paymentOrders,

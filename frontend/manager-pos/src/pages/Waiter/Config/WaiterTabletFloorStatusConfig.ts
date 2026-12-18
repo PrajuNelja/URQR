@@ -174,7 +174,7 @@ export function getPaymentStatusBadge(
       return {
         label: "Unpaid",
         badgeClass:
-          "bg-[#FEE2E2] text-[#B91C1C] border-[#FCA5A5] dark:bg-[#361A1A] dark:text-[#FCA5A5] dark:border-[#7F1D1D]",
+          "bg-[#FEF6E7] text-[#92400E] border-[#F3D9A4] dark:bg-[#3A2B18] dark:text-[#F3D9A4] dark:border-[#8A5634]/60",
       };
     default:
       return null;
@@ -283,18 +283,27 @@ export function matchesFloorFilter(
   return floorState === filter;
 }
 
-function extractChairNumber(code: string): string | null {
-  const match = /^(?:[A-Z]{4}|[TC])0*(\d+)$/i.exec(code.trim());
-  return match ? match[1].padStart(2, "0") : null;
+function extractChairSectionAndNumber(
+  code: string,
+): { section: string; numberText: string; num: number } | null {
+  const match = /^(?:[A-Z]{3}([A-Z])|([A-Z]))0*(\d+)$/i.exec(code.trim());
+  if (!match) return null;
+  const section = (match[1] ?? match[2] ?? "").toUpperCase();
+  const num = Number(match[3]);
+  if (!Number.isFinite(num)) return null;
+  return { section, numberText: String(num), num };
 }
 
-/** Displays the exact backend chair code (e.g. `URQA1`, `GRHA1`) so Waiter Floor matches Manager Chair Floor. */
+/** Preserves the exact backend/manager chair code (`GRHA1`, `GRHB1`, `T01`) across all Waiter views. */
 export function formatWaiterFloorChairLabel(code: string): string {
   return code.trim();
 }
 
-/** Returns searchable chair aliases (`Chair 01`, `Chair01`, `C01`) for a floor chair code. */
+/** Returns searchable chair aliases (`GRHA1`, `A1`, `Chair 01`) for a floor chair code. */
 export function getWaiterFloorChairSearchText(code: string): string {
-  const num = extractChairNumber(code);
-  return num ? `Chair ${num} Chair${num} C${num}` : "";
+  const clean = code.trim();
+  const parsed = extractChairSectionAndNumber(clean);
+  if (!parsed) return clean;
+  const padded = parsed.numberText.padStart(2, "0");
+  return `${clean} ${parsed.section}${parsed.numberText} ${parsed.section}${padded} Chair ${padded} C${padded}`.trim();
 }

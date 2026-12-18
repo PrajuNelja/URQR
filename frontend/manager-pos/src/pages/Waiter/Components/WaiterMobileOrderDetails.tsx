@@ -30,6 +30,7 @@ import type {
   CustomerCallItem,
   FloorState,
   LiveTableStatusDto,
+  PaymentSettlementMode,
   WaiterKitchenTicket,
 } from "../Types/waiterMobile.types";
 
@@ -75,7 +76,7 @@ export interface WaiterMobileOrderDetailsProps {
     orderNumber: string,
     items: Array<{ ticketId: string; itemId: string }>,
   ) => void;
-  onOpenPayment: () => void;
+  onOpenPayment: (mode?: PaymentSettlementMode) => void;
   onVacate?: () => void;
 }
 
@@ -285,47 +286,71 @@ export function WaiterMobileOrderDetails({
       {/* Active Customer Assistance Banner (if chair has an open call) */}
       {activeCall && onAttendCall && (
         <div
+          data-testid="waiter-mobile-customer-waiting-banner"
           className={`shrink-0 border-b ${
             billCallMeta.innerBoxClass
           }`}
         >
-          <div className="max-w-2xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2.5">
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-[#FFFDF9] ${
-                  billCallMeta.accentBgClass
+          <div className="max-w-2xl mx-auto px-3.5 py-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <div
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-[#FFFDF9] ${
+                    billCallMeta.accentBgClass
+                  }`}
+                >
+                  <BillCallIcon size={14} aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p
+                      className={`text-[11px] font-extrabold truncate ${
+                        billCallMeta.titleTextClass
+                      }`}
+                    >
+                      {billCallMeta.orderBannerTitle}
+                    </p>
+                    <span className="text-[10px] font-mono text-[#78695B] shrink-0 whitespace-nowrap">
+                      {headerOrderLabel ? `${headerOrderLabel} • ` : ""}
+                      {activeCall.timestamp}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#2B1F17] truncate mt-0.5">
+                    {activeCall.message}
+                  </p>
+                  <p className={`text-[11px] font-bold mt-0.5 ${billCallMeta.titleTextClass}`}>
+                    Customer is waiting for your response / payment option
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onAttendCall(activeCall.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap ${
+                  billCallMeta.outlineBtnClass
                 }`}
               >
-                <BillCallIcon size={14} aria-hidden="true" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <p
-                    className={`text-[11px] font-extrabold truncate ${
-                      billCallMeta.titleTextClass
-                    }`}
-                  >
-                    {billCallMeta.orderBannerTitle}
-                  </p>
-                  <span className="text-[10px] font-mono text-[#78695B] shrink-0 whitespace-nowrap">
-                    {headerOrderLabel ? `${headerOrderLabel} • ` : ""}
-                    {activeCall.timestamp}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold text-[#2B1F17] truncate mt-0.5">
-                  {activeCall.message}
-                </p>
-              </div>
+                Attend Call
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onAttendCall(activeCall.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap ${
-                billCallMeta.outlineBtnClass
-              }`}
-            >
-              Attend Call
-            </button>
+            {isCustomerCashCall && allTableOrdersServed && tableOrdersSuccess && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#F3D9A4]/70">
+                <span className="text-[10.5px] font-bold text-[#7C4A0B] mr-1">
+                  Respond with:
+                </span>
+                {(["CASH", "UPI", "CARD"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    data-testid={`waiter-mobile-quick-mode-${mode}`}
+                    onClick={() => onOpenPayment(mode)}
+                    className="px-2.5 py-1 rounded-lg border border-[#F3D9A4] bg-[#FFFDF9] hover:bg-[#FAF3E6] text-[11px] font-extrabold text-[#92400E] cursor-pointer transition"
+                  >
+                    {mode === "UPI" ? "UPI QR" : mode === "CARD" ? "Card" : "Cash"}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -384,8 +409,8 @@ export function WaiterMobileOrderDetails({
           isError &&
           existingLines.length === 0 &&
           groupedKitchenOrders.length === 0 ? (
-          <div className="rounded-[12px] border border-[#F2C9C6] bg-[#FFFDF9] p-[16px]">
-            <p className="text-xs font-semibold text-[#C53939]">
+          <div className="rounded-[12px] border border-[#F3D9A4] bg-[#FEF6E7] p-[16px]">
+            <p className="text-xs font-semibold text-[#92400E]">
               {extractWaiterApiErrorMessage(
                 error,
                 "Unable to load existing order items.",
@@ -603,7 +628,7 @@ export function WaiterMobileOrderDetails({
                 type="button"
                 data-testid="waiter-mobile-payment-btn"
                 disabled={!tableOrdersSuccess || !allTableOrdersServed || isBusy}
-                onClick={onOpenPayment}
+                onClick={() => onOpenPayment()}
                 className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-[16px] py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
                   allTableOrdersServed && !isBusy
                     ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} shadow-sm`

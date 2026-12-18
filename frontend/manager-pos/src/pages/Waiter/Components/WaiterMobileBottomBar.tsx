@@ -44,8 +44,8 @@ export function WaiterMobileBottomBar({
       label: "Calls",
       Icon: BellRing,
       badgeCount: callsCount,
-      badgeClass: "bg-[#C53939] text-[#FFFDF9]",
-      activeClass: "text-[#C53939] dark:text-[#FCA5A5]",
+      badgeClass: "bg-[#D97706] text-[#FFFDF9]",
+      activeClass: "text-[#B45309] dark:text-[#F3D9A4]",
     },
   ];
 

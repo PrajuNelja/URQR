@@ -812,4 +812,41 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
       );
     });
   });
+
+  it("displays customer details and persisted feedback rating/tags and keeps vacate restricted to Waiter", async () => {
+    const paidFeedbackOrder: OrderView = {
+      ...sampleOrders[0],
+      id: "ORD-FB-1",
+      orderNumber: "ORD-FB-1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      orderSource: "QR_CUSTOMER",
+      chairCode: "GRHA1",
+      kitchenStatus: "SERVED",
+      customerName: "Ananya Rao",
+      customerPhone: "9876543210",
+      feedbackRating: 4,
+      feedbackTags: ["Great Food", "Quick Service"],
+      feedbackCreatedAt: "2026-12-18T08:00:00Z",
+    };
+
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(paidFeedbackOrder);
+
+    render(
+      <DashboardOrderDrawer orderId="ORD-FB-1" isOpen={true} onClose={vi.fn()} />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const feedbackSection = await screen.findByTestId("drawer-customer-feedback-section");
+    expect(feedbackSection.textContent).toContain("Ananya Rao");
+    expect(feedbackSection.textContent).toContain("Chair GRHA1");
+    expect(screen.getByTestId("drawer-feedback-rating").textContent).toContain("4 / 5");
+    expect(feedbackSection.textContent).toContain("Great Food");
+    expect(feedbackSection.textContent).toContain("Quick Service");
+
+    const vacatePanel = screen.getByTestId("drawer-vacate-chair-panel");
+    expect(vacatePanel.textContent).toContain("Waiter Vacates Chair");
+    expect(screen.queryByTestId("drawer-vacate-chair-btn")).toBeNull();
+  });
 });

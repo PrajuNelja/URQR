@@ -73,6 +73,9 @@ export const orderViewSchema = z.object({
   customerName: z.string().nullable().optional(),
   customerPhone: z.string().nullable().optional(),
   kitchenStatus: kitchenStatusSchema.nullable().optional(),
+  feedbackRating: z.number().int().min(1).max(5).nullable().optional(),
+  feedbackTags: z.array(z.string()).nullable().optional(),
+  feedbackCreatedAt: z.string().datetime({ offset: true }).nullable().optional(),
   items: z.array(orderLineViewSchema),
   openCashDrawer: z.boolean().optional(),
 });

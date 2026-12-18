@@ -59,13 +59,22 @@ export function PaymentConfirmedPage({
   const setExperienceFeedback = useSessionStore(
     (state) => state.setExperienceFeedback,
   );
+  const setOrderFeedback = useSessionStore(
+    (state) => state.setOrderFeedback,
+  );
+  const storedOrderFeedback = useSessionStore(
+    (state) => state.orderFeedbacks[orderId] ?? null,
+  );
   const markOrderSettled = useSessionStore((state) => state.markOrderSettled);
 
   const trackingToken = searchToken ?? storedToken ?? "";
-  const [stars, setStars] = useState<number>(0);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [localFeedback, setLocalFeedback] = useState<{
+    orderId: string;
+    stars: number;
+    tags: string[];
+    saved: boolean;
+  } | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [feedbackSaved, setFeedbackSaved] = useState(false);
 
   const { data: order, isLoading } = useQuery({
     queryKey: customerQueryKeys.order(orderId, trackingToken),
@@ -168,15 +177,53 @@ export function PaymentConfirmedPage({
     }
   }, [markOrderSettled, order, orderId]);
 
+  const activeLocalFeedback =
+    localFeedback && localFeedback.orderId === orderId ? localFeedback : null;
+  const stars =
+    activeLocalFeedback?.stars ??
+    order?.feedbackRating ??
+    storedOrderFeedback?.rating ??
+    0;
+  const selectedTags =
+    activeLocalFeedback?.tags ??
+    (order?.feedbackRating
+      ? (order.feedbackTags ?? [])
+      : (storedOrderFeedback?.tags ?? []));
+  const feedbackSaved =
+    activeLocalFeedback?.saved ??
+    Boolean(order?.feedbackRating || storedOrderFeedback?.rating);
+
   const feedbackMutation = useMutation({
     mutationFn: (payload: { rating: number; tags: string[] }) =>
       submitOrderFeedback(orderId, trackingToken, payload),
-    onSuccess: () => {
+    onSuccess: (_res, variables) => {
       setFeedbackError(null);
-      setFeedbackSaved(true);
+      setOrderFeedback(orderId, variables.rating, variables.tags);
+      setLocalFeedback({
+        orderId,
+        stars: variables.rating,
+        tags: variables.tags,
+        saved: true,
+      });
+      queryClient.setQueryData<PublicOrderTrackingExtended>(
+        customerQueryKeys.order(orderId, trackingToken),
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                feedbackRating: variables.rating,
+                feedbackTags: variables.tags,
+              }
+            : prev,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: customerQueryKeys.order(orderId, trackingToken),
+      });
     },
     onError: (err) => {
-      setFeedbackSaved(false);
+      setLocalFeedback((prev) =>
+        prev && prev.orderId === orderId ? { ...prev, saved: false } : prev,
+      );
       setFeedbackError(
         isCustomerApiError(err)
           ? err.message
@@ -260,7 +307,12 @@ export function PaymentConfirmedPage({
   };
 
   const handleStarSelect = (val: number) => {
-    setStars(val);
+    setLocalFeedback({
+      orderId,
+      stars: val,
+      tags: selectedTags,
+      saved: false,
+    });
     setExperienceFeedback(val, selectedTags);
     persistFeedback(val, selectedTags);
   };
@@ -269,8 +321,12 @@ export function PaymentConfirmedPage({
     const next = selectedTags.includes(chip)
       ? selectedTags.filter((t) => t !== chip)
       : [...selectedTags, chip];
-    setSelectedTags(next);
-    setExperienceFeedback(stars || null, next);
+    setLocalFeedback({
+      orderId,
+      stars,
+      tags: next,
+      saved: stars > 0 ? false : feedbackSaved,
+    });
     if (stars > 0) {
       persistFeedback(stars, next);
     }
@@ -340,11 +396,13 @@ export function PaymentConfirmedPage({
           <PaymentCelebrationHero
             totalFormatted={totalFormatted}
             isPendingCounter={!isPaid}
+            paymentMethod={confirmedPaymentMethod}
+            settledByName={settledByName}
           />
 
           <section
             aria-label="Payment reference"
-            className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 text-xs"
+            className="flex shrink-0 flex-col gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 text-xs"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-[var(--urqr-text-muted)]">
@@ -400,7 +458,7 @@ export function PaymentConfirmedPage({
 
       <section
         aria-label="Rate your experience"
-        className="flex flex-col items-center gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 text-center"
+        className="flex shrink-0 flex-col items-center gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 text-center"
       >
         <div className="flex flex-col gap-0.5">
           <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">

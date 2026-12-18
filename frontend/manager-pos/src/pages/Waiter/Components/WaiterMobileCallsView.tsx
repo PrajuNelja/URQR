@@ -40,7 +40,7 @@ export function WaiterMobileCallsView({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <BellRing size={18} className="text-[#C53939]" aria-hidden="true" />
+          <BellRing size={18} className="text-[#D97706]" aria-hidden="true" />
           <h2 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
             Customer Calls
           </h2>
@@ -51,7 +51,7 @@ export function WaiterMobileCallsView({
       </div>
 
       {isError ? (
-        <div className="rounded-[12px] border border-[#F2C9C6] bg-[#FDF1F0] p-[16px] text-xs text-[#C53939]">
+        <div className="rounded-[12px] border border-[#F3D9A4] bg-[#FEF6E7] p-[16px] text-xs text-[#92400E]">
           Customer calls could not be loaded. {extractWaiterApiErrorMessage(error)}
           <button
             type="button"
@@ -66,7 +66,7 @@ export function WaiterMobileCallsView({
           data-testid="waiter-mobile-calls-empty"
           className="flex-1 min-h-[calc(100dvh-220px)] rounded-[14px] border border-[#E6DEC8] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] p-[28px] flex flex-col items-center justify-center text-center gap-3"
         >
-          <div className="w-14 h-14 rounded-full bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-center text-[#C53939] shadow-xs">
+          <div className="w-14 h-14 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] flex items-center justify-center text-[#D97706] shadow-xs">
             <BellRing size={24} aria-hidden="true" />
           </div>
           <div className="space-y-1 max-w-xs">
@@ -168,7 +168,7 @@ export function WaiterMobileCallsView({
                           className={`pt-1.5 mt-1 flex items-center justify-between gap-2 border-t text-xs ${
                             isBillSettlement
                               ? "border-[#E6DEC8]/80 dark:border-[#43352A]"
-                              : "border-[#F2C9C6]/80 dark:border-[#8E3535]/40"
+                              : "border-[#F3D9A4]/80 dark:border-[#8A5634]/40"
                           }`}
                         >
                           <span className="font-semibold text-[#78695B] dark:text-[#BFAEA0]">
@@ -215,11 +215,20 @@ export function WaiterMobileCallsView({
                     type="button"
                     data-testid={`waiter-mobile-attend-call-${call.id}`}
                     disabled={isAttendingCall}
-                    onClick={() => onAttendCall(call.id)}
+                    onClick={() => {
+                      onAttendCall(call.id);
+                      if (isBillSettlement) {
+                        if (onSettleBillCall) {
+                          onSettleBillCall(call);
+                        } else {
+                          onSelectChair(call.tableCode);
+                        }
+                      }
+                    }}
                     className={`flex-1 min-w-[115px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
                       isBillSettlement
                         ? "bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8]"
-                        : "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]"
+                        : "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]"
                     }`}
                   >
                     <Check size={14} aria-hidden="true" />
