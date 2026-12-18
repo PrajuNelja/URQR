@@ -110,6 +110,9 @@ public class PosOrderService {
         }
         String orderId = ids.nextOrderId(hotelId);
         Order newOrder = new Order(orderId, hotelId, userId, "ORD-" + orderId);
+        if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
+            newOrder.setOrderSource("WAITER");
+        }
         if (chair != null) newOrder.setDiningChair(chair.id(), chair.chairCode());
         else if (normalizedTableCode != null) newOrder.setDiningTable(tableId, normalizedTableCode);
         Order order = orders.save(newOrder);
