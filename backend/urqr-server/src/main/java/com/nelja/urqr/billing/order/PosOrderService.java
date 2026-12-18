@@ -145,6 +145,21 @@ public class PosOrderService {
         kitchenPayload.put("chairCode", chair == null ? null : chair.chairCode());
         kitchenPayload.put("orderType", normalizedOrderType);
         outbox.enqueue(hotelId, "KITCHEN_ORDER_CREATED", "Order", order.getId(), kitchenPayload);
+        if (chair != null) {
+            List<String> existingChairOrderIds = jdbc.query("""
+                    SELECT id FROM pos_order
+                     WHERE hotel_id = ? AND chair_id = ? AND id <> ?
+                       AND status <> 'CANCELLED' AND vacated_at IS NULL
+                       AND order_source IN ('QR_CUSTOMER', 'WAITER', 'POS')
+                    """, (rs, rowNum) -> rs.getString("id"), hotelId, chair.id(), order.getId());
+            for (String existingOrderId : existingChairOrderIds) {
+                outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", existingOrderId,
+                        Map.of("orderId", existingOrderId,
+                                "itemsUpdated", true,
+                                "chairCode", chair.chairCode(),
+                                "updatedAt", order.getCreatedAt().toString()));
+            }
+        }
         if (order.getPaymentStatus() == PaymentStatus.PAID && initialPayments != null && !initialPayments.isEmpty()) {
             enqueueOrderPaid(hotelId, order);
         }
@@ -275,11 +290,12 @@ public class PosOrderService {
             kitchenPayload.put("orderSource", order.getOrderSource());
             outbox.enqueue(hotelId, "KITCHEN_ORDER_CREATED", "Order", order.getId(), kitchenPayload);
         }
-        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+        if (isCustomerAccessibleOrder(order)) {
             outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", id,
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
                             "status", order.getKitchenStatus(), "kitchenStatus", order.getKitchenStatus(),
                             "paymentStatus", order.getPaymentStatus().name(),
+                            "itemsUpdated", true,
                             "updatedAt", order.getUpdatedAt().toString()));
         }
         return get(hotelId, id);
@@ -359,7 +375,7 @@ public class PosOrderService {
             Instant refundedAt = order.getRefundConfirmedAt() != null ? order.getRefundConfirmedAt() : Instant.now();
             order.cancel(reason, recordedTotal, userId, refundedAt);
         } else {
-            boolean hasGatewayCapture = "QR_CUSTOMER".equals(order.getOrderSource())
+            boolean hasGatewayCapture = isCustomerAccessibleOrder(order)
                     && orderPayments.stream().anyMatch(payment -> payment.getMethod() != PaymentMethod.CASH
                             && payment.getReferenceNo() != null
                             && (payment.getReferenceNo().startsWith("pay_")
@@ -416,7 +432,7 @@ public class PosOrderService {
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
                             "kitchenStatus", kitchenStatus, "reason", reason.trim()));
         }
-        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+        if (isCustomerAccessibleOrder(order)) {
             outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", id,
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
                             "status", "CANCELLED", "kitchenStatus", "CANCELLED",
@@ -536,13 +552,14 @@ public class PosOrderService {
                     Map.of("orderId", orderId, "status", OrderStatus.CANCELLED.name(),
                             "reason", "All order items cancelled"));
         }
-        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+        if (isCustomerAccessibleOrder(order)) {
             outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", orderId,
                     Map.of("orderId", orderId, "orderNumber", order.getOrderNumber(),
                             "status", order.getStatus() == OrderStatus.CANCELLED
                                     ? "CANCELLED" : order.getKitchenStatus(),
                             "kitchenStatus", order.getKitchenStatus(),
                             "paymentStatus", order.getPaymentStatus().name(),
+                            "itemsUpdated", true,
                             "updatedAt", order.getUpdatedAt().toString()));
         }
         return get(hotelId, orderId);
@@ -1028,9 +1045,14 @@ public class PosOrderService {
         }
     }
 
+    private static boolean isCustomerAccessibleOrder(Order order) {
+        return "QR_CUSTOMER".equals(order.getOrderSource())
+                || (order.getChairId() != null && !order.getChairId().isBlank());
+    }
+
     private void enqueueCustomerPaymentPaid(String hotelId, Order order, PaymentMethod method,
             String settledByUserId) {
-        if (!"QR_CUSTOMER".equals(order.getOrderSource())) return;
+        if (!isCustomerAccessibleOrder(order)) return;
         String receiptNo = receipts.findByHotelIdAndOrderId(hotelId, order.getId())
                 .map(Receipt::getReceiptNumber).orElse(null);
         PaymentSummary summary = paymentSummary(hotelId, order.getId());

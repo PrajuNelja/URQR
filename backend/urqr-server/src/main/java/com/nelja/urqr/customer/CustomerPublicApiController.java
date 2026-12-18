@@ -99,6 +99,16 @@ public class CustomerPublicApiController {
         return customerApi.chairMenu(chairCode, secret, sessionToken);
     }
 
+    @GetMapping("/c/{chairCode}/active-orders")
+    @Operation(summary = "List active customer and waiter-placed orders for one QR chair")
+    public CustomerPublicApiService.ActiveChairOrdersResponse activeChairOrders(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret,
+            @RequestHeader(name = "X-Chair-Session", required = false) String chairSessionHeader,
+            HttpServletRequest httpRequest) {
+        String sessionToken = resolveChairSessionToken(chairCode, chairSessionHeader, httpRequest);
+        return customerApi.activeChairOrders(chairCode, secret, sessionToken);
+    }
+
     @PostMapping("/h/{hotelCode}/t/{tableCode}/orders")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create an idempotent customer QR order")
@@ -184,6 +194,13 @@ public class CustomerPublicApiController {
                 order.feedbackRating(),
                 order.feedbackTags() == null ? List.of() : order.feedbackTags(),
                 order.feedbackCreatedAt());
+    }
+
+    @GetMapping("/orders/{orderId}/chair-orders")
+    @Operation(summary = "List active chair sibling orders using an order tracking token")
+    public CustomerPublicApiService.ActiveChairOrdersResponse activeChairOrdersByOrder(@PathVariable String orderId,
+            @RequestParam("token") String trackingToken) {
+        return customerApi.activeChairOrdersByOrder(orderId, trackingToken);
     }
 
     @PostMapping("/orders/{orderId}/payment-intent")

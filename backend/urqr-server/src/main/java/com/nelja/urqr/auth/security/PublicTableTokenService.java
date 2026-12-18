@@ -66,7 +66,7 @@ public class PublicTableTokenService {
                 null, null, null, null);
     }
 
-    private PublicTableTokenService(ObjectMapper objectMapper, String hmacSecret, long trackingTtlSeconds,
+    PublicTableTokenService(ObjectMapper objectMapper, String hmacSecret, long trackingTtlSeconds,
             long realtimeTtlSeconds, Clock clock, HotelRepository hotels, JdbcTemplate jdbc,
             HotelRlsContext rls, CentrifugoTokenService centrifugoTokens) {
         if (trackingTtlSeconds < 60 || trackingTtlSeconds > 2_592_000) {
@@ -179,7 +179,7 @@ public class PublicTableTokenService {
                 storedHash.getBytes(StandardCharsets.US_ASCII));
     }
 
-    /** Verifies both the signed token and its digest persisted on the matching QR order. */
+    /** Verifies the signed tracking token for QR orders or chair-scoped Waiter/POS orders. */
     @Transactional(readOnly = true)
     public String verifyOrderTrackingToken(String orderId, String trackingToken) {
         String hotelId = hotelIdForTrackingToken(trackingToken, orderId);
@@ -190,15 +190,39 @@ public class PublicTableTokenService {
             throw new IllegalStateException("Customer order token verification is not configured");
         }
         rls.bindHotel(hotelId);
-        List<String> hashes = jdbc.query("""
-                SELECT tracking_token_hash FROM pos_order
-                 WHERE id = ? AND hotel_id = ? AND order_source = 'QR_CUSTOMER'
-                """, (rs, row) -> rs.getString("tracking_token_hash"), orderId, hotelId);
-        if (hashes.isEmpty() || !matchesTrackingTokenHash(trackingToken, hashes.getFirst())) {
+        List<TrackedOrderTokenRow> rows = jdbc.query("""
+                SELECT order_source, chair_id, tracking_token_hash FROM pos_order
+                 WHERE id = ? AND hotel_id = ? AND (order_source = 'QR_CUSTOMER' OR chair_id IS NOT NULL)
+                """, (rs, row) -> new TrackedOrderTokenRow(
+                rs.getString("order_source"),
+                rs.getString("chair_id"),
+                rs.getString("tracking_token_hash")), orderId, hotelId);
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired order tracking token");
+        }
+        TrackedOrderTokenRow matched = rows.getFirst();
+        if ("QR_CUSTOMER".equals(matched.orderSource())) {
+            if (!matchesTrackingTokenHash(trackingToken, matched.trackingTokenHash())) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired order tracking token");
+            }
+            return hotelId;
+        }
+        if (matched.chairId() == null || !isChairDerivedTrackingToken(trackingToken, orderId)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired order tracking token");
         }
         return hotelId;
     }
+
+    private boolean isChairDerivedTrackingToken(String token, String orderId) {
+        try {
+            Map<String, Object> claims = verify(token);
+            return ("chair:" + orderId).equals(claims.get("jti"));
+        } catch (RuntimeException | GeneralSecurityException | IOException exception) {
+            return false;
+        }
+    }
+
+    private record TrackedOrderTokenRow(String orderSource, String chairId, String trackingTokenHash) {}
 
     /** The returned JWT is a Centrifugo subscribe token for exactly one guest order channel. */
     public GuestRealtimeToken issueGuestRealtimeToken(String trackingToken, String hotelId, String orderId) {
