@@ -395,6 +395,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
+    expect(
+      within(menuView).getByTestId("waiter-menu-item-MENU-1").closest(".grid")?.className,
+    ).toContain("lg:grid-cols-2");
 
     // Unavailable item cannot be incremented
     const soldOutBtn = within(menuView).getByTestId("waiter-menu-item-MENU-4") as HTMLButtonElement;
@@ -558,6 +561,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
+    expect(
+      within(menuView).getByTestId("waiter-menu-item-MENU-1").closest(".grid")?.className,
+    ).toContain("lg:grid-cols-2");
 
     // The new submission is posted as its own order even though T02 is occupied.
     fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-1"));
@@ -1666,6 +1672,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
+    expect(
+      within(menuView).getByTestId("waiter-menu-item-MENU-1").closest(".grid")?.className,
+    ).toContain("lg:grid-cols-2");
     fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-1"));
     fireEvent.click(within(menuView).getByTestId("waiter-menu-cart-btn"));
     fireEvent.click(within(menuView).getByTestId("waiter-submit-order-btn"));
@@ -1927,6 +1936,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
+    expect(
+      within(menuView).getByTestId("waiter-menu-item-MENU-1").closest(".grid")?.className,
+    ).toContain("lg:grid-cols-2");
 
     // Dietary filter closes when clicking outside
     fireEvent.click(within(menuView).getByRole("button", { name: "Filter dietary options" }));
@@ -2631,6 +2643,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(
       (await within(sheet).findByTestId("waiter-tablet-customer-waiting-banner")).textContent,
     ).toContain("Customer is waiting for your response / payment option");
+    expect(
+      within(sheet).getByTestId("waiter-tablet-customer-waiting-banner").innerHTML,
+    ).toContain("xl:flex-nowrap");
     expect(
       (await within(sheet).findByTestId("waiter-customer-mode-banner")).textContent,
     ).toContain("Customer is waiting for your response / payment option");

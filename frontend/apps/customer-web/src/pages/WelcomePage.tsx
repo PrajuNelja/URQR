@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
+import { ChairOccupiedDialog } from "../components/ChairOccupiedDialog";
 import { StoreEmblemIcon } from "../components/icons/UrqrCustomerIcons";
 import { StitchDishThumb } from "../components/stitch/StitchDishThumb";
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
@@ -59,27 +60,14 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
   if (isChairOccupiedError) {
     return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="chair-occupied-title"
-        data-testid="customer-chair-occupied-dialog"
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-      >
-        <div className="w-full max-w-sm rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 text-center shadow-xl space-y-3">
-          <h2
-            id="chair-occupied-title"
-            className="text-lg font-bold text-[var(--urqr-text)]"
-          >
-            Chair Occupied
-          </h2>
-          <p className="text-sm text-[var(--urqr-text-muted)]">
-            {error instanceof Error
-              ? error.message
-              : "Chair is occupied, please move to another chair."}
-          </p>
-        </div>
-      </div>
+      <ChairOccupiedDialog
+        chairCode={hotelCode === CHAIR_ROUTE_SENTINEL ? tableCode : null}
+        message={
+          error instanceof Error
+            ? error.message
+            : "Chair is occupied, please move to another chair."
+        }
+      />
     );
   }
 

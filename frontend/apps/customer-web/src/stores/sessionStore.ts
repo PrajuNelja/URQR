@@ -250,8 +250,13 @@ export const useSessionStore = create<SessionState>()(
           return false;
         }
         const prev = get();
+        const prevChairCode =
+          prev.chairCode ??
+          (prev.hotelCode === CHAIR_ROUTE_SENTINEL ? prev.tableCode : null);
         const hasContextChanged =
-          prev.chairCode !== nextChair || prev.hotelCode !== CHAIR_ROUTE_SENTINEL;
+          prevChairCode !== null &&
+          (prevChairCode !== nextChair ||
+            (prev.hotelCode !== null && prev.hotelCode !== CHAIR_ROUTE_SENTINEL));
         const normalizedToken =
           typeof qrToken === "string" && qrToken.trim().length > 0
             ? qrToken.trim()
@@ -464,6 +469,7 @@ export const useSessionStore = create<SessionState>()(
         set({
           hotelCode: null,
           tableCode: null,
+          chairCode: null,
           qrToken: null,
           hotelName: null,
           tableLabel: null,
@@ -485,6 +491,7 @@ export const useSessionStore = create<SessionState>()(
       partialize: (state) => ({
         hotelCode: state.hotelCode,
         tableCode: state.tableCode,
+        chairCode: state.chairCode,
         qrToken: state.qrToken,
         hotelName: state.hotelName,
         tableLabel: state.tableLabel,

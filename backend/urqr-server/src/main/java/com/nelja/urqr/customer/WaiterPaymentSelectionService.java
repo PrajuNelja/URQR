@@ -74,7 +74,7 @@ public class WaiterPaymentSelectionService {
             clearKeys(hotelId, orderIds);
             Instant now = Instant.now();
             for (SelectedOrderRow row : rows) {
-                if ("QR_CUSTOMER".equals(row.orderSource())) {
+                if (isCustomerSyncable(row)) {
                     publishSelectionEvent(hotelId, row, null, null, null, now);
                 }
             }
@@ -110,7 +110,7 @@ public class WaiterPaymentSelectionService {
 
         for (SelectedOrderRow row : rows) {
             writeSnapshot(hotelId, row.orderId(), snapshot);
-            if ("QR_CUSTOMER".equals(row.orderSource())) {
+            if (isCustomerSyncable(row)) {
                 publishSelectionEvent(hotelId, row, method, upiUri, totalDuePaise, updatedAt);
             }
         }
@@ -194,7 +194,7 @@ public class WaiterPaymentSelectionService {
             params[1 + i] = orderIds.get(i);
         }
         return jdbc.query("""
-                SELECT o.id, o.order_number, o.order_source, o.status, o.kitchen_status,
+                SELECT o.id, o.order_number, o.order_source, o.chair_id, o.status, o.kitchen_status,
                        o.payment_status, o.grand_total,
                        COALESCE((SELECT SUM(p.amount) FROM payment p
                                   WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id
@@ -206,6 +206,7 @@ public class WaiterPaymentSelectionService {
                         rs.getString("id"),
                         rs.getString("order_number"),
                         rs.getString("order_source"),
+                        rs.getString("chair_id"),
                         rs.getString("status"),
                         rs.getString("kitchen_status"),
                         rs.getString("payment_status"),
@@ -295,10 +296,16 @@ public class WaiterPaymentSelectionService {
         return KEY_PREFIX + hotelId + ":" + orderId;
     }
 
+    private static boolean isCustomerSyncable(SelectedOrderRow row) {
+        return "QR_CUSTOMER".equals(row.orderSource())
+                || (row.chairId() != null && !row.chairId().isBlank());
+    }
+
     private record SelectedOrderRow(
             String orderId,
             String orderNumber,
             String orderSource,
+            String chairId,
             String status,
             String kitchenStatus,
             String paymentStatus,

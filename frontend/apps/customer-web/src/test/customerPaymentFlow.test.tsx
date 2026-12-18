@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AppRouter } from "../AppRouter";
 import * as customerApi from "../lib/customerApi";
 import * as realtimeClient from "../lib/publicRealtimeClient";
@@ -819,7 +819,8 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     await waitFor(() => {
       expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
     });
-    expect(screen.getByText(/127\.44/)).toBeInTheDocument();
+    expect(screen.getAllByText(/127\.44/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("confirmed-bill-summary")).toHaveTextContent("₹127.44");
     expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("UPI");
 
     fireEvent.click(screen.getByTestId("view-receipt-btn"));
@@ -1018,11 +1019,97 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     });
     await waitFor(() => {
       expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("Card");
+      const summary = screen.getByTestId("confirmed-bill-summary");
+      expect(summary).toHaveTextContent("Item Subtotal");
+      expect(summary).toHaveTextContent("Taxes (GST)");
+      expect(summary).toHaveTextContent("Total Paid");
     });
 
     fireEvent.click(screen.getByTestId("view-receipt-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("receipt-payment-mode")).toHaveTextContent("Card");
+    });
+    const receiptOrderNos = screen.getByTestId("receipt-order-numbers");
+    expect(receiptOrderNos.className).toContain("min-w-0");
+  });
+
+  it("includes waiter-added chair items in bill total and disables payment until waiter items are SERVED", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-grha2",
+    });
+
+    const customerOrder = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    advanceMockOrderStatus(customerOrder.orderId, "SERVED");
+    useSessionStore.getState().setActiveOrder({
+      orderId: customerOrder.orderId,
+      orderNumber: customerOrder.orderNumber,
+      trackingToken: customerOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRHA2",
+      createdAt: customerOrder.createdAt,
+    });
+
+    customerApi.seedMockWaiterChairOrderForTests({
+      chairCode: "GRHA2",
+      orderId: "ORD-WAITER-PAY-2",
+      orderNumber: "ORD-W303",
+      items: [
+        {
+          menuItemId: "MENUGRA0101",
+          name: "Chicken Kabab",
+          quantity: 1,
+          pricePaise: 20000,
+          kitchenStatus: "QUEUED",
+        },
+      ],
+    });
+
+    let triggerWaiterEvent:
+      | ((event: realtimeClient.PublicOrderStatusEvent) => void)
+      | undefined;
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation(
+      (opts) => {
+        if (opts.orderId === "ORD-WAITER-PAY-2") {
+          triggerWaiterEvent = opts.onStatusChange;
+        }
+        opts.onConnectionStateChange?.("connected");
+        return () => {};
+      },
+    );
+
+    renderWithQuery([
+      `/order/${customerOrder.orderId}/payment?token=${customerOrder.trackingToken}`,
+    ]);
+
+    // 147.00 + 210.00 = 357.00 combined, but payment disabled while waiter round is QUEUED
+    await waitFor(() => {
+      expect(screen.getByTestId("selected-payment-total")).toHaveTextContent(
+        "357.00",
+      );
+      expect(
+        screen.getByTestId("payment-awaiting-served-banner"),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("confirm-payment-btn")).toBeDisabled();
+
+    // Mark waiter round SERVED -> payment unlocks automatically
+    advanceMockOrderStatus("ORD-WAITER-PAY-2", "SERVED");
+    act(() => {
+      triggerWaiterEvent?.({
+        eventId: "evt-waiter-pay-served",
+        orderId: "ORD-WAITER-PAY-2",
+        kitchenStatus: "SERVED",
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("payment-awaiting-served-banner"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("confirm-payment-btn")).toBeEnabled();
     });
   });
 });

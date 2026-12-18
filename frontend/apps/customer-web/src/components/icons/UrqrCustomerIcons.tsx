@@ -384,3 +384,41 @@ export function StoreEmblemIcon({
     </svg>
   );
 }
+
+/**
+ * Live Kitchen Order Tracker cloche + radar signal icon matching header action buttons.
+ */
+export function OrderTrackerIcon({
+  size = 18,
+  strokeWidth = 1.85,
+  tone = "inherit",
+  className,
+  style,
+  ...props
+}: UrqrIconProps) {
+  const color = tone === "inherit" ? "currentColor" : URQR_ICON_TONES[tone];
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      style={style}
+      {...props}
+    >
+      <path d="M3.5 18.5h17" />
+      <path d="M5.5 18.5a6.5 6.5 0 0 1 13 0" />
+      <path d="M12 10v2" />
+      <path d="M10.2 10h3.6" />
+      <path d="M16.2 5.8a4.2 4.2 0 0 1 2.8 2.8" />
+      <path d="M17.8 3.2a7 7 0 0 1 3.8 3.8" />
+    </svg>
+  );
+}

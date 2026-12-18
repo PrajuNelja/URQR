@@ -331,7 +331,7 @@ export function AddonSelectionModal({
                   return (
                     <div
                       key={addon.id}
-                      className={`w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 transition-all ${
+                      className={`w-full rounded-xl px-3 sm:px-3.5 py-2.5 flex items-center justify-between gap-2 sm:gap-3 transition-all ${
                         checked
                           ? "bg-[#F4DFC4] text-[#80451F] ring-1 ring-[#C58B55]"
                           : "bg-[#FBF4E9]/90 border border-[#E6D7C3] hover:border-[#C58B55]"
@@ -373,7 +373,7 @@ export function AddonSelectionModal({
                         <div
                           role="group"
                           aria-label={`${addon.name} quantity`}
-                          className="inline-flex h-10 shrink-0 items-center overflow-hidden rounded-xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
+                          className="inline-flex h-9 sm:h-10 shrink-0 items-center overflow-hidden rounded-xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
                         >
                           <button
                             type="button"
@@ -381,13 +381,13 @@ export function AddonSelectionModal({
                             aria-label={`Decrease ${addon.name}`}
                             disabled={count <= 0}
                             onClick={() => stepAddonCount(addon.id, -1)}
-                            className="inline-flex h-full w-10 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
+                            className="inline-flex h-full w-9 sm:w-10 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
                           >
                             <Minus size={18} strokeWidth={2.6} aria-hidden="true" />
                           </button>
                           <span
                             data-testid={`addon-qty-val-${addon.id}`}
-                            className="min-w-[32px] px-1.5 text-center font-mono text-sm font-extrabold text-[#261D16] tabular-nums"
+                            className="min-w-[26px] sm:min-w-[32px] px-1 sm:px-1.5 text-center font-mono text-sm font-extrabold text-[#261D16] tabular-nums"
                           >
                             {count}
                           </span>
@@ -397,7 +397,7 @@ export function AddonSelectionModal({
                             aria-label={`Increase ${addon.name}`}
                             disabled={count >= itemQuantity}
                             onClick={() => stepAddonCount(addon.id, 1)}
-                            className="inline-flex h-full w-10 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
+                            className="inline-flex h-full w-9 sm:w-10 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
                           >
                             <Plus size={18} strokeWidth={2.6} aria-hidden="true" />
                           </button>
@@ -443,7 +443,7 @@ export function AddonSelectionModal({
         </div>
 
         {/* Fixed Warm Gradient Footer */}
-        <footer className="shrink-0 bg-gradient-to-r from-[#FFF8EC] to-[#F5E7D5] px-5 sm:px-6 py-4 shadow-[0_-6px_20px_rgba(92,57,25,0.06)] space-y-3">
+        <footer className="shrink-0 bg-gradient-to-r from-[#FFF8EC] to-[#F5E7D5] px-4 sm:px-6 py-3.5 sm:py-4 shadow-[0_-6px_20px_rgba(92,57,25,0.06)] space-y-3">
           {onConfirmSelection ? (
             <>
               <div className="flex items-center justify-between gap-3">
@@ -453,7 +453,7 @@ export function AddonSelectionModal({
                 <div
                   role="group"
                   aria-label="Select item quantity"
-                  className="inline-flex h-[46px] shrink-0 items-center overflow-hidden rounded-2xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
+                  className="inline-flex h-[42px] sm:h-[46px] shrink-0 items-center overflow-hidden rounded-2xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
                 >
                   <button
                     type="button"
@@ -461,13 +461,13 @@ export function AddonSelectionModal({
                     aria-label="Decrease item quantity"
                     disabled={itemQuantity <= 1}
                     onClick={() => updateItemQty(-1)}
-                    className="inline-flex h-full w-11 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
+                    className="inline-flex h-full w-10 sm:w-11 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
                   >
                     <Minus size={20} strokeWidth={2.6} aria-hidden="true" />
                   </button>
                   <span
                     data-testid="addon-item-qty-val"
-                    className="min-w-[36px] px-2 text-center font-[var(--urqr-font-mono)] text-[15px] font-extrabold tabular-nums text-[#261D16]"
+                    className="min-w-[32px] sm:min-w-[36px] px-1.5 sm:px-2 text-center font-[var(--urqr-font-mono)] text-[15px] font-extrabold tabular-nums text-[#261D16]"
                   >
                     {itemQuantity}
                   </span>
@@ -477,19 +477,19 @@ export function AddonSelectionModal({
                     aria-label="Increase item quantity"
                     disabled={itemQuantity >= 999}
                     onClick={() => updateItemQty(1)}
-                    className="inline-flex h-full w-11 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
+                    className="inline-flex h-full w-10 sm:w-11 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
                   >
                     <Plus size={20} strokeWidth={2.6} aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   data-testid="addon-cancel-btn"
                   onClick={onClose}
-                  className="h-[46px] flex-[0.85] min-w-[100px] rounded-2xl border-[1.5px] border-[#D8C2A8] bg-white px-5 text-sm font-bold text-[#5C3D26] inline-flex items-center justify-center transition hover:bg-[#FAF3E6] cursor-pointer"
+                  className="h-[44px] sm:h-[46px] flex-[0.8] min-w-[82px] sm:min-w-[100px] rounded-2xl border-[1.5px] border-[#D8C2A8] bg-white px-3 sm:px-5 text-sm font-bold text-[#5C3D26] inline-flex items-center justify-center transition hover:bg-[#FAF3E6] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -497,10 +497,10 @@ export function AddonSelectionModal({
                   type="button"
                   data-testid="addon-confirm-btn"
                   onClick={handleApply}
-                  className="h-[46px] flex-[1.5] rounded-2xl bg-gradient-to-r from-[#A45E2B] to-[#87451F] px-5 text-sm font-bold text-white shadow-[0_5px_12px_rgba(132,69,31,0.22)] transition hover:brightness-105 inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-[44px] sm:h-[46px] min-w-0 flex-[1.5] rounded-2xl bg-gradient-to-r from-[#A45E2B] to-[#87451F] px-3.5 sm:px-5 text-sm font-bold text-white shadow-[0_5px_12px_rgba(132,69,31,0.22)] transition hover:brightness-105 inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
                 >
-                  <span>{confirmLabel}</span>
-                  <span data-testid="addon-modal-total" className="font-mono tabular-nums">
+                  <span className="truncate">{confirmLabel}</span>
+                  <span data-testid="addon-modal-total" className="shrink-0 whitespace-nowrap font-mono tabular-nums">
                     {formatRupees(grandTotal)}
                   </span>
                 </button>

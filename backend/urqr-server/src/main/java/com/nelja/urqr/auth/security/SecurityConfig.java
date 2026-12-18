@@ -104,8 +104,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
                                 "/api/v1/public/h/*/t/*/service-requests/*",
                                 "/api/v1/public/c/*/menu",
+                                "/api/v1/public/c/*/active-orders",
                                 "/api/v1/public/c/*/service-requests/*",
                                 "/api/v1/public/orders/*",
+                                "/api/v1/public/orders/*/chair-orders",
                                 "/api/v1/public/orders/*/group-payment-intents/*")
                         .permitAll()
                         .requestMatchers("/actuator/prometheus")

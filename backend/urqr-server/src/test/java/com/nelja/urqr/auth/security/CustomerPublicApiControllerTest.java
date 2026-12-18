@@ -12,6 +12,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.nelja.urqr.customer.CustomerPublicApiController;
 import com.nelja.urqr.customer.CustomerPublicApiService;
+import com.nelja.urqr.customer.CustomerPublicApiService.ActiveChairOrderSummary;
+import com.nelja.urqr.customer.CustomerPublicApiService.ActiveChairOrdersResponse;
 import com.nelja.urqr.customer.CustomerPublicApiService.CategoryResponse;
 import com.nelja.urqr.customer.CustomerPublicApiService.CreateOrderRequest;
 import com.nelja.urqr.customer.CustomerPublicApiService.MenuItemResponse;
@@ -108,6 +110,42 @@ class CustomerPublicApiControllerTest {
                         .contentType("application/json")
                         .content("{\"method\":\"UPI\"}"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void getChairActiveOrdersForwardsSecretAndSessionAndReturnsWaiterAndCustomerOrders() throws Exception {
+        when(service.activeChairOrders("GRHA1", "sec-1", "sess-1")).thenReturn(new ActiveChairOrdersResponse(
+                HOTEL, "GRHA1",
+                List.of(new ActiveChairOrderSummary("ORD-W1", "ORD-ORD-W1", "WAITER", "OPEN", "QUEUED",
+                        "UNPAID", Instant.parse("2026-12-18T10:00:00Z"), "waiter.tracking.jwt"))));
+
+        mvc.perform(get("/api/v1/public/c/{chairCode}/active-orders", "GRHA1")
+                        .param("t", "sec-1")
+                        .header("X-Chair-Session", "sess-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.chairCode").value("GRHA1"))
+                .andExpect(jsonPath("$.orders[0].orderId").value("ORD-W1"))
+                .andExpect(jsonPath("$.orders[0].orderSource").value("WAITER"))
+                .andExpect(jsonPath("$.orders[0].trackingToken").value("waiter.tracking.jwt"));
+
+        verify(service).activeChairOrders("GRHA1", "sec-1", "sess-1");
+    }
+
+    @Test
+    void getChairOrdersByOrderForwardsTrackingToken() throws Exception {
+        when(service.activeChairOrdersByOrder(ORDER, "tracking.jwt")).thenReturn(new ActiveChairOrdersResponse(
+                HOTEL, "GRHA2",
+                List.of(new ActiveChairOrderSummary("ORD-W2", "ORD-ORD-W2", "WAITER", "OPEN", "QUEUED",
+                        "UNPAID", Instant.parse("2026-12-18T10:00:00Z"), "waiter.tracking.jwt"))));
+
+        mvc.perform(get("/api/v1/public/orders/{orderId}/chair-orders", ORDER)
+                        .param("token", "tracking.jwt"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.chairCode").value("GRHA2"))
+                .andExpect(jsonPath("$.orders[0].orderId").value("ORD-W2"))
+                .andExpect(jsonPath("$.orders[0].trackingToken").value("waiter.tracking.jwt"));
+
+        verify(service).activeChairOrdersByOrder(ORDER, "tracking.jwt");
     }
 
 }

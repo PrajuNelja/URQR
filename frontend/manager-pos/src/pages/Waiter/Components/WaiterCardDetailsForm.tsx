@@ -151,7 +151,7 @@ export function WaiterCardDetailsForm({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
         <div className="space-y-1">
           <label
             htmlFor={`${idBase}-expiry`}

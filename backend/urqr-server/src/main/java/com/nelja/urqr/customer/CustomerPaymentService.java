@@ -83,7 +83,7 @@ public class CustomerPaymentService {
         String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
         rls.bindHotel(hotelId);
         OrderPaymentState order = loadOrderState(hotelId, orderId, true);
-        if (!"QR_CUSTOMER".equals(order.orderSource())) throw notFound();
+        if (!isCustomerAccessibleOrder(order)) throw notFound();
         long amountPaise = toPaise(order.grandTotal());
         if (amountPaise <= 0) throw conflict("A zero-value order does not need a payment intent");
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE").orElseThrow(CustomerPaymentService::notFound);
@@ -180,7 +180,8 @@ public class CustomerPaymentService {
                        ) AS settled_by
                   FROM pos_order o
                   LEFT JOIN receipt r ON r.hotel_id = o.hotel_id AND r.order_id = o.id
-                 WHERE o.hotel_id = ? AND o.id = ? AND o.order_source = 'QR_CUSTOMER'
+                 WHERE o.hotel_id = ? AND o.id = ?
+                   AND (o.order_source = 'QR_CUSTOMER' OR o.chair_id IS NOT NULL)
                 """, (rs, row) -> {
             var receiptTimestamp = rs.getTimestamp("receipt_created_at");
             return new OrderPaymentDetails(rs.getString("payment_status"), rs.getString("payment_method"),
@@ -222,7 +223,7 @@ public class CustomerPaymentService {
 
         rls.bindHotel(intent.hotelId());
         OrderPaymentState order = loadOrderState(intent.hotelId(), intent.orderId(), true);
-        if (!"QR_CUSTOMER".equals(order.orderSource())) throw notFound();
+        if (!isCustomerAccessibleOrder(order)) throw notFound();
         if ("CANCELLED".equals(order.status())) throw conflict("Cancelled orders cannot be settled");
         if (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())) {
             throw conflict("Order is no longer available for payment");
@@ -421,14 +422,19 @@ public class CustomerPaymentService {
     private OrderPaymentState loadOrderState(String hotelId, String orderId, boolean forUpdate) {
         String lock = forUpdate ? " FOR UPDATE" : "";
         List<OrderPaymentState> orders = jdbc.query("""
-                SELECT status, payment_status, order_source, kitchen_status, grand_total
+                SELECT status, payment_status, order_source, chair_id, kitchen_status, grand_total
                   FROM pos_order
                  WHERE hotel_id = ? AND id = ?
                 """ + lock, (rs, row) -> new OrderPaymentState(rs.getString("status"),
-                rs.getString("payment_status"), rs.getString("order_source"),
+                rs.getString("payment_status"), rs.getString("order_source"), rs.getString("chair_id"),
                 rs.getString("kitchen_status"), rs.getBigDecimal("grand_total")),
                 hotelId, orderId);
         return orders.stream().findFirst().orElseThrow(CustomerPaymentService::notFound);
+    }
+
+    private static boolean isCustomerAccessibleOrder(OrderPaymentState order) {
+        return "QR_CUSTOMER".equals(order.orderSource())
+                || (order.chairId() != null && !order.chairId().isBlank());
     }
 
     private void lockProviderPaymentId(String providerPaymentId) {
@@ -522,7 +528,7 @@ public class CustomerPaymentService {
         return formatted.isEmpty() ? null : formatted;
     }
 
-    private record OrderPaymentState(String status, String paymentStatus, String orderSource,
+    private record OrderPaymentState(String status, String paymentStatus, String orderSource, String chairId,
             String kitchenStatus, BigDecimal grandTotal) { }
     private record ExistingPayment(String hotelId, String orderId, String method, BigDecimal amount,
             String refundStatus) { }

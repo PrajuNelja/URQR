@@ -167,7 +167,7 @@ export function WaiterOrderSheet({
         {/* LEFT COLUMN */}
         <div className="md:col-span-5 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col md:h-full shadow-xs">
           {/* Pinned Chair Header (scoped to Orders column) */}
-          <div className="shrink-0 px-4 py-3 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2.5 min-w-0">
+          <div className="shrink-0 px-4 py-3 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-b border-[#E6DEC8] dark:border-[#43352A] flex flex-wrap items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -233,7 +233,7 @@ export function WaiterOrderSheet({
                   billCallMeta.innerBoxClass
                 }`}
               >
-                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <div
                       className={`w-[34px] h-[34px] rounded-xl text-[#FFFDF9] flex items-center justify-center shrink-0 ${

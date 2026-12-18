@@ -28,7 +28,7 @@ export function WaiterTabletHeader({
 }: WaiterTabletHeaderProps) {
   return (
     <header className="sticky top-0 z-30 w-full bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-b border-[#E6DEC8] dark:border-[#43352A]">
-      <div className="max-w-7xl mx-auto px-3 sm:px-[24px] lg:px-[32px] h-[56px] sm:h-[64px] flex items-center justify-between gap-2 min-w-0">
+      <div className="max-w-7xl mx-auto px-3 sm:px-[24px] lg:px-[32px] min-h-[56px] sm:min-h-[64px] py-1.5 flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-[36px] h-[36px] sm:w-[40px] sm:h-[40px] rounded-xl bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center shrink-0 shadow-xs">
             <Utensils

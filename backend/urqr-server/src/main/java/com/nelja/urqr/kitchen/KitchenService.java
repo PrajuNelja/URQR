@@ -159,7 +159,7 @@ public class KitchenService {
             List<LockedAddonTicket> addonRows = jdbc.query("""
                     SELECT ticket.id, ticket.order_id, order_row.order_number,
                            order_row.status AS order_status, ticket.kitchen_status,
-                           order_row.order_source, order_row.order_type
+                           order_row.order_source, order_row.order_type, order_row.chair_id
                       FROM kitchen_addon_ticket ticket
                       JOIN pos_order order_row
                         ON order_row.hotel_id = ticket.hotel_id AND order_row.id = ticket.order_id
@@ -168,7 +168,7 @@ public class KitchenService {
                     """, (rs, rowNum) -> new LockedAddonTicket(rs.getString("id"), rs.getString("order_id"),
                     rs.getString("order_number"), rs.getString("order_status"),
                     rs.getString("kitchen_status"), rs.getString("order_source"),
-                    rs.getString("order_type")), ticketId, hotelId);
+                    rs.getString("order_type"), rs.getString("chair_id")), ticketId, hotelId);
             if (!addonRows.isEmpty()) {
                 return updateAddonTicketStatus(hotelId, userId, addonRows.getFirst(), targetStatus, callerRole);
             }
@@ -210,7 +210,7 @@ public class KitchenService {
                 "previousKitchenStatus", current.name(),
                 "kitchenStatus", effectiveTarget.name(),
                 "kitchenUpdatedAt", changedAt.toString()));
-        if ("QR_CUSTOMER".equals(order.orderSource())) {
+        if ("QR_CUSTOMER".equals(order.orderSource()) || order.chairId() != null) {
             enqueueKitchenEvent(hotelId, ticketId, "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
                     "orderId", ticketId,
                     "orderNumber", order.orderNumber(),
@@ -269,7 +269,7 @@ public class KitchenService {
             List<LockedKitchenItem> addonItems = jdbc.query("""
                     SELECT item.id AS item_id, ticket.id AS ticket_id, ticket.order_id,
                            order_row.order_number, order_row.status AS order_status,
-                           item.kitchen_status, order_row.order_source, order_row.order_type
+                           item.kitchen_status, order_row.order_source, order_row.order_type, order_row.chair_id
                       FROM kitchen_addon_ticket_item item
                       JOIN kitchen_addon_ticket ticket
                         ON ticket.hotel_id = item.hotel_id AND ticket.id = item.ticket_id
@@ -280,7 +280,8 @@ public class KitchenService {
                     """, (rs, rowNum) -> new LockedKitchenItem(rs.getString("item_id"),
                     rs.getString("ticket_id"), rs.getString("order_id"), rs.getString("order_number"),
                     rs.getString("order_status"), rs.getString("kitchen_status"),
-                    rs.getString("order_source"), rs.getString("order_type"), true), itemId, ticketId, hotelId);
+                    rs.getString("order_source"), rs.getString("order_type"), rs.getString("chair_id"), true),
+                    itemId, ticketId, hotelId);
             if (addonItems.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order item not found");
             }
@@ -289,7 +290,7 @@ public class KitchenService {
             List<LockedKitchenItem> orderItems = jdbc.query("""
                     SELECT item.id AS item_id, item.order_id, order_row.order_number,
                            order_row.status AS order_status, item.kitchen_status,
-                           order_row.order_source, order_row.order_type
+                           order_row.order_source, order_row.order_type, order_row.chair_id
                       FROM order_item item
                       JOIN pos_order order_row
                         ON order_row.hotel_id = item.hotel_id AND order_row.id = item.order_id
@@ -298,7 +299,7 @@ public class KitchenService {
                     """, (rs, rowNum) -> new LockedKitchenItem(rs.getString("item_id"), ticketId,
                     rs.getString("order_id"), rs.getString("order_number"), rs.getString("order_status"),
                     rs.getString("kitchen_status"), rs.getString("order_source"),
-                    rs.getString("order_type"), false), itemId, ticketId, hotelId);
+                    rs.getString("order_type"), rs.getString("chair_id"), false), itemId, ticketId, hotelId);
             if (orderItems.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Kitchen order item not found");
             }
@@ -362,7 +363,7 @@ public class KitchenService {
                 "kitchenStatus", updatedTicket.kitchenStatus().name(),
                 "orderKitchenStatus", orderSummary.name(),
                 "kitchenUpdatedAt", changedAt.toString()));
-        if ("QR_CUSTOMER".equals(item.orderSource())) {
+        if ("QR_CUSTOMER".equals(item.orderSource()) || item.chairId() != null) {
             enqueueKitchenEvent(hotelId, item.orderId(), "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
                     "orderId", item.orderId(),
                     "orderNumber", item.orderNumber(),
@@ -421,7 +422,7 @@ public class KitchenService {
                 "kitchenStatus", effectiveTarget.name(),
                 "orderKitchenStatus", orderSummary.name(),
                 "kitchenUpdatedAt", changedAt.toString()));
-        if ("QR_CUSTOMER".equals(ticket.orderSource())) {
+        if ("QR_CUSTOMER".equals(ticket.orderSource()) || ticket.chairId() != null) {
             enqueueKitchenEvent(hotelId, ticket.orderId(), "CUSTOMER_ORDER_STATUS_CHANGED", Map.of(
                     "orderId", ticket.orderId(),
                     "orderNumber", ticket.orderNumber(),
@@ -684,13 +685,13 @@ public class KitchenService {
 
     private LockedOrder lockOrder(String hotelId, String orderId) {
         List<LockedOrder> orders = jdbc.query("""
-                SELECT id, order_number, status, kitchen_status, order_source, order_type
+                SELECT id, order_number, status, kitchen_status, order_source, order_type, chair_id
                   FROM pos_order
                  WHERE id = ? AND hotel_id = ?
                  FOR UPDATE
                 """, (rs, rowNum) -> new LockedOrder(rs.getString("id"), rs.getString("order_number"),
                 rs.getString("status"), rs.getString("kitchen_status"), rs.getString("order_source"),
-                rs.getString("order_type")),
+                rs.getString("order_type"), rs.getString("chair_id")),
                 orderId, hotelId);
         return orders.isEmpty() ? null : orders.getFirst();
     }
@@ -770,11 +771,12 @@ public class KitchenService {
     }
 
     private record LockedOrder(String id, String orderNumber, String orderStatus, String kitchenStatus,
-            String orderSource, String orderType) { }
+            String orderSource, String orderType, String chairId) { }
     private record LockedAddonTicket(String id, String orderId, String orderNumber, String orderStatus,
-            String kitchenStatus, String orderSource, String orderType) { }
+            String kitchenStatus, String orderSource, String orderType, String chairId) { }
     private record LockedKitchenItem(String itemId, String ticketId, String orderId, String orderNumber,
-            String orderStatus, String kitchenStatus, String orderSource, String orderType, boolean addonTicket) { }
+            String orderStatus, String kitchenStatus, String orderSource, String orderType, String chairId,
+            boolean addonTicket) { }
 
     private static final class TicketBuilder {
         private final String ticketId;

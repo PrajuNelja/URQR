@@ -94,7 +94,9 @@ public class CustomerGroupedPaymentService {
         long amountPaise = 0;
         for (OrderForCreation order : orders) {
             releaseExpiredReservationIfNeeded(hotelId, order.orderId());
-            if (!"QR_CUSTOMER".equals(order.orderSource()) || !"OPEN".equals(order.status())
+            boolean customerAccessible = "QR_CUSTOMER".equals(order.orderSource())
+                    || (order.chairId() != null && !order.chairId().isBlank());
+            if (!customerAccessible || !"OPEN".equals(order.status())
                     || !"UNPAID".equals(order.paymentStatus())
                     || (order.tableId() == null && order.chairId() == null)) {
                 throw conflict("Every selected order must be an unpaid, open customer order");
@@ -537,7 +539,9 @@ public class CustomerGroupedPaymentService {
             boolean sameScope = group.chairId() != null
                     ? group.chairId().equals(order.chairId())
                     : group.diningTableId() != null && group.diningTableId().equals(order.tableId());
-            if (!sameScope || !"QR_CUSTOMER".equals(order.orderSource())
+            boolean customerAccessible = "QR_CUSTOMER".equals(order.orderSource())
+                    || (order.chairId() != null && !order.chairId().isBlank());
+            if (!sameScope || !customerAccessible
                     || !"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())
                     || toPaise(order.grandTotal()) != order.amountPaise()
                     || (requireReservation && !group.id().equals(order.activePaymentId()))) {

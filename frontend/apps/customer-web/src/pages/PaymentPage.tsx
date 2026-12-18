@@ -181,18 +181,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     setUpiScanFeedbackState(message ? { orderId, message } : null);
   const detectedCardNetwork = detectCardNetwork(selfPayCardForm.cardNumber);
 
-  const { activeOrders: activeTableOrders } = useActiveTableOrders(
-    hotelCode ?? "",
-    tableCode ?? "",
-  );
-  const otherUnpaidOrders = activeTableOrders.filter(
-    (entry) =>
-      entry.order.orderId !== orderId &&
-      entry.order.kitchenStatus !== "CANCELLED" &&
-      !isOrderSettledPaid(entry.order) &&
-      !settledOrderIds.includes(entry.order.orderId),
-  );
-
   const hasPendingSelfPay =
     paymentIntent?.status === "PENDING" ||
     (groupPaymentIntent?.status === "PENDING" &&
@@ -210,6 +198,28 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
         ? 2500
         : false,
   });
+
+  const effectiveHotelCode =
+    hotelCode || (order?.chairCode ? CHAIR_ROUTE_SENTINEL : "");
+  const effectiveTableCode =
+    tableCode || order?.chairCode || order?.tableCode || "";
+
+  const { activeOrders: activeTableOrders } = useActiveTableOrders(
+    effectiveHotelCode,
+    effectiveTableCode,
+    undefined,
+    {
+      sourceOrder:
+        orderId && trackingToken ? { orderId, trackingToken } : undefined,
+    },
+  );
+  const otherUnpaidOrders = activeTableOrders.filter(
+    (entry) =>
+      entry.order.orderId !== orderId &&
+      entry.order.kitchenStatus !== "CANCELLED" &&
+      !isOrderSettledPaid(entry.order) &&
+      !settledOrderIds.includes(entry.order.orderId),
+  );
 
   const isCurrentOrderPaid = Boolean(
     order &&
@@ -229,6 +239,23 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     selectedPaymentOrders.length === 1 &&
     selectedPaymentOrders[0].order.orderId === orderId &&
     order?.kitchenStatus === "CANCELLED";
+  const isOrderFullyServed = (ord: PublicOrderTrackingExtended): boolean => {
+    if (ord.kitchenStatus === "CANCELLED") return true;
+    const activeItems = (ord.items ?? []).filter(
+      (item) => item.kitchenStatus !== "CANCELLED",
+    );
+    if (activeItems.length === 0) {
+      return ord.kitchenStatus?.trim().toUpperCase() === "SERVED";
+    }
+    return activeItems.every(
+      (item) =>
+        (item.kitchenStatus ?? ord.kitchenStatus)?.trim().toUpperCase() ===
+        "SERVED",
+    );
+  };
+  const hasMixedServedWithUnserved =
+    selectedPaymentOrders.some((entry) => isOrderFullyServed(entry.order)) &&
+    selectedPaymentOrders.some((entry) => !isOrderFullyServed(entry.order));
   const selectedTotalPaise = selectedPaymentOrders.reduce(
     (total, entry) => total + entry.order.totalPaise,
     0,
@@ -641,7 +668,13 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   };
 
   const handleConfirm = () => {
-    if (isPaymentBusy || selectedPaymentOrders.length === 0) return;
+    if (
+      isPaymentBusy ||
+      selectedPaymentOrders.length === 0 ||
+      hasMixedServedWithUnserved
+    ) {
+      return;
+    }
 
     if (category === "WAITER_PAY") {
       if (isWaiterRequested) {
@@ -725,7 +758,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               isPaymentBusy ||
               selectedPaymentOrders.length === 0 ||
               selectedPaymentOrders.length > 20 ||
-              selectedCurrentOrderCancelled
+              selectedCurrentOrderCancelled ||
+              hasMixedServedWithUnserved
             }
             onClick={handleConfirm}
             className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-full px-4 py-3 text-[14px] font-semibold leading-[20px] transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-70 ${
@@ -746,9 +780,13 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                 ? "Select an order"
                 : selectedCurrentOrderCancelled
                   ? "Order Cancelled"
-                  : ctaLabel}
+                  : hasMixedServedWithUnserved
+                    ? "Waiting for All Items to Be Served"
+                    : ctaLabel}
             </span>
-            {!isPaymentBusy && !selectedCurrentOrderCancelled ? (
+            {!isPaymentBusy &&
+            !selectedCurrentOrderCancelled &&
+            !hasMixedServedWithUnserved ? (
               <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
             ) : null}
           </button>
@@ -806,6 +844,28 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                 <p className="mt-0.5 text-xs">
                   This order was cancelled and cannot be paid. Please speak with
                   your server or place a new order.
+                </p>
+              </div>
+            </section>
+          ) : null}
+
+          {hasMixedServedWithUnserved ? (
+            <section
+              role="status"
+              data-testid="payment-awaiting-served-banner"
+              className="flex items-start gap-2.5 rounded-[12px] border border-[#F3D9A4] bg-[#FEF6E7] p-3.5 text-[#92400E]"
+            >
+              <AlertCircle
+                className="mt-0.5 h-5 w-5 shrink-0"
+                aria-hidden="true"
+              />
+              <div>
+                <h2 className="text-sm font-semibold">
+                  Additional Items Added to Your Chair
+                </h2>
+                <p className="mt-0.5 text-xs">
+                  Your total includes newly added items that are not served yet.
+                  Payment will unlock automatically once all items are served.
                 </p>
               </div>
             </section>
@@ -1121,26 +1181,26 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                     data-testid="waiter-live-card-panel"
                     className="flex flex-col gap-2.5 rounded-[12px] border border-[#DDD6FE] bg-white p-3.5 text-left text-xs text-[#3B2A1E]"
                   >
-                    <div className="flex items-center justify-between gap-2 border-b border-dashed border-[#DDD6FE] pb-2">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#5B21B6]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#DDD6FE] pb-2">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-[#5B21B6]">
                         <Loader2
-                          className="h-3.5 w-3.5 animate-spin text-[#6D28D9]"
+                          className="h-3.5 w-3.5 shrink-0 animate-spin text-[#6D28D9]"
                           aria-hidden="true"
                         />
                         <span>Payment Processing by Card</span>
                       </span>
-                      <span className="rounded-md bg-[#F5F3FF] px-2 py-0.5 text-[10.5px] font-bold text-[#5B21B6]">
+                      <span className="shrink-0 whitespace-nowrap rounded-md bg-[#F5F3FF] px-2 py-0.5 text-[10.5px] font-bold text-[#5B21B6]">
                         Waiting for Waiter
                       </span>
                     </div>
                     <p className="text-[11.5px] leading-relaxed text-[#4C1D95]">
                       Your waiter is processing your Card payment. Waiting for waiter verification &amp; confirmation...
                     </p>
-                    <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#DDD6FE] pt-2 text-[11px]">
-                      <span className="font-medium text-[#6B5A4D]">
+                    <div className="flex items-start justify-between gap-2 border-t border-dashed border-[#DDD6FE] pt-2 text-[11px]">
+                      <span className="min-w-0 break-words font-medium text-[#6B5A4D]">
                         {displayTable} · {selectedOrderNumbersText}
                       </span>
-                      <span className="font-mono font-extrabold tabular-nums text-[#5B21B6]">
+                      <span className="shrink-0 font-mono font-extrabold tabular-nums text-[#5B21B6]">
                         {formatINR(waiterLiveAmountPaise)}
                       </span>
                     </div>
@@ -1186,8 +1246,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                 data-testid="cash-awaiting-waiter-panel"
                 className="flex flex-col gap-3 rounded-[14px] border border-[#F3D9A4] bg-[#FEF6E7] p-4 text-left text-[#7C4A0B] shadow-xs"
               >
-                <div className="flex items-center justify-between gap-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D97706] text-white">
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     </span>
@@ -1200,7 +1260,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                       </span>
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-full border border-[#F3D9A4] bg-white px-2.5 py-1 font-[var(--urqr-font-mono)] text-xs font-extrabold tabular-nums text-[#B45309]">
+                  <span className="ml-auto shrink-0 rounded-full border border-[#F3D9A4] bg-white px-2.5 py-1 font-[var(--urqr-font-mono)] text-xs font-extrabold tabular-nums text-[#B45309]">
                     {formatINR(selectedTotalPaise)}
                   </span>
                 </div>
@@ -1517,33 +1577,33 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                         {formatINR(activeSelfPayIntent.amountPaise)}
                       </strong>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
-                      <span>Merchant</span>
-                      <span className="font-semibold text-[var(--urqr-text)]">
+                    <div className="flex items-start justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
+                      <span className="shrink-0">Merchant</span>
+                      <span className="min-w-0 break-words text-right font-semibold text-[var(--urqr-text)]">
                         {order.hotelName || "Grand Horizon"}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
-                      <span>Seat &amp; Order</span>
-                      <span className="font-mono font-semibold text-[var(--urqr-text)]">
+                    <div className="flex items-start justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
+                      <span className="shrink-0">Seat &amp; Order</span>
+                      <span className="min-w-0 break-words text-right font-mono font-semibold text-[var(--urqr-text)]">
                         {displayTable} · {selectedOrderNumbersText}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
-                      <span>Accepted Cards</span>
-                      <span className="font-semibold text-[var(--urqr-text)]">
+                    <div className="flex items-start justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
+                      <span className="shrink-0">Accepted Cards</span>
+                      <span className="min-w-0 break-words text-right font-semibold text-[var(--urqr-text)]">
                         Visa · Mastercard · RuPay (Credit &amp; Debit)
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
-                      <span>Gateway Verification</span>
-                      <span className="font-medium text-[var(--urqr-text)]">
+                    <div className="flex items-start justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
+                      <span className="shrink-0">Gateway Verification</span>
+                      <span className="min-w-0 break-words text-right font-medium text-[var(--urqr-text)]">
                         Card No · MM/YY · CVV · 3DS OTP
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
-                      <span>Payment Status</span>
-                      <span className="font-mono font-bold text-[var(--urqr-primary)]">
+                    <div className="flex items-start justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
+                      <span className="shrink-0">Payment Status</span>
+                      <span className="min-w-0 text-right font-mono font-bold text-[var(--urqr-primary)]">
                         {activeSelfPayIntent.status}
                       </span>
                     </div>

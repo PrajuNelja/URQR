@@ -266,6 +266,9 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
       name: /^Place Order$/i,
     });
     expect(placeOrderBtn).not.toHaveTextContent(/₹/);
+    // Cart summary displays combined Total Payable (First order ₹147.00 + Paneer ₹189.00 = ₹336.00)
+    expect(screen.getByTestId("cart-previous-orders-total")).toHaveTextContent("147.00");
+    expect(screen.getByTestId("cart-total")).toHaveTextContent("336.00");
 
     fireEvent.click(placeOrderBtn);
 
@@ -573,6 +576,143 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
     await waitFor(() => {
       expect(screen.getByTestId(`order-item-status-${firstItemId}`)).toHaveTextContent("Ready");
       expect(screen.getByTestId(`order-item-status-${secondItemId}`)).toHaveTextContent("Ready");
+    });
+  });
+
+  it("discovers waiter-added chair orders automatically and shows Total Payable without refresh", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA2",
+      qrToken: "tok-chair-2",
+    });
+
+    const customerOrder = await customerApi.createPublicOrder("CHAIR", "GRAA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: customerOrder.orderId,
+      orderNumber: customerOrder.orderNumber,
+      trackingToken: customerOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA2",
+      createdAt: customerOrder.createdAt,
+    });
+
+    // Waiter independently places a second order for the same chair
+    customerApi.seedMockWaiterChairOrderForTests({
+      chairCode: "GRAA2",
+      orderId: "ORD-WAITER-99",
+      orderNumber: "ORD-W99",
+      items: [
+        {
+          menuItemId: "MENUGRA0002",
+          name: "Crispy Paneer 65",
+          quantity: 1,
+          pricePaise: 18000,
+          kitchenStatus: "QUEUED",
+        },
+      ],
+    });
+
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation(
+      (opts) => {
+        opts.onConnectionStateChange?.("connected");
+        return () => {};
+      },
+    );
+
+    renderAt([`/order/${customerOrder.orderId}?token=${customerOrder.trackingToken}`]);
+
+    // Both customer item AND waiter-added item appear on OrderTrackingPage with combined Total Payable (147 + 189 = 336)
+    await waitFor(() => {
+      expect(screen.getByText("Ghee Roast Masala Dosa")).toBeInTheDocument();
+      expect(screen.getByText("Crispy Paneer 65")).toBeInTheDocument();
+      expect(screen.getByTestId("tracked-order-total")).toHaveTextContent("336.00");
+    });
+    expect(screen.getByText("Total Payable")).toBeInTheDocument();
+  });
+
+  it("disables Proceed to Pay when waiter adds unserved items to chair GRHA2 until all added items are SERVED", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-grha2",
+    });
+
+    const customerOrder = await customerApi.createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 2 }],
+    });
+    customerApi.advanceMockOrderStatus(customerOrder.orderId, "SERVED");
+    useSessionStore.getState().setActiveOrder({
+      orderId: customerOrder.orderId,
+      orderNumber: customerOrder.orderNumber,
+      trackingToken: customerOrder.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRHA2",
+      createdAt: customerOrder.createdAt,
+    });
+
+    // Waiter adds new items (Chicken Kabab + Pepper Dry) that are still QUEUED
+    customerApi.seedMockWaiterChairOrderForTests({
+      chairCode: "GRHA2",
+      orderId: "ORD-WAITER-GRHA2",
+      orderNumber: "ORD-W202",
+      items: [
+        {
+          menuItemId: "MENUGRA0101",
+          name: "Chicken Kabab",
+          quantity: 1,
+          pricePaise: 22000,
+          kitchenStatus: "QUEUED",
+        },
+        {
+          menuItemId: "MENUGRA0102",
+          name: "Pepper Dry",
+          quantity: 1,
+          pricePaise: 20000,
+          kitchenStatus: "QUEUED",
+        },
+      ],
+    });
+
+    const listenersByOrderId = new Map<
+      string,
+      (event: realtimeClient.PublicOrderStatusEvent) => void
+    >();
+    vi.spyOn(realtimeClient, "subscribeToPublicOrder").mockImplementation(
+      (opts) => {
+        if (opts.onStatusChange) {
+          listenersByOrderId.set(opts.orderId, opts.onStatusChange);
+        }
+        opts.onConnectionStateChange?.("connected");
+        return () => {};
+      },
+    );
+
+    renderAt([`/order/${customerOrder.orderId}?token=${customerOrder.trackingToken}`]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Ghee Roast Masala Dosa")).toBeInTheDocument();
+      expect(screen.getByText("Chicken Kabab")).toBeInTheDocument();
+      expect(screen.getByText("Pepper Dry")).toBeInTheDocument();
+    });
+
+    // Combined bill: 2 * 147 (294) + (420 + 5% = 441) = 735.00
+    expect(screen.getByTestId("tracked-order-total")).toHaveTextContent("735.00");
+    // Must disable Proceed to Pay while waiter-added items are QUEUED
+    const disabledPayBtn = screen.getByRole("button", { name: /Proceed to Pay/i });
+    expect(disabledPayBtn).toBeDisabled();
+
+    // Serve waiter items -> Proceed to Pay unlocks
+    customerApi.advanceMockOrderStatus("ORD-WAITER-GRHA2", "SERVED");
+    act(() => {
+      listenersByOrderId.get("ORD-WAITER-GRHA2")?.({
+        eventId: "evt-waiter-served-2",
+        orderId: "ORD-WAITER-GRHA2",
+        kitchenStatus: "SERVED",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /Proceed to Pay/i })).toBeInTheDocument();
     });
   });
 });
