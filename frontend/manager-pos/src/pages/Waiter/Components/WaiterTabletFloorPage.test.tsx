@@ -2371,6 +2371,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(within(sheetUpi).getByTestId("waiter-customer-mode-banner").textContent).toContain(
       "UPI payment",
     );
+    await waitFor(() => {
+      expect(confirmUpiBtn).toBeEnabled();
+    });
     fireEvent.click(confirmUpiBtn);
 
     await waitFor(() => {
@@ -2392,6 +2395,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     const sheetCard = await screen.findByTestId("waiter-order-sheet");
     const confirmCardBtn = await within(sheetCard).findByTestId("waiter-confirm-payment-btn");
     expect(confirmCardBtn.textContent).toContain("Confirm Card Received");
+    await waitFor(() => {
+      expect(confirmCardBtn).toBeEnabled();
+    });
     fireEvent.click(confirmCardBtn);
 
     await waitFor(() => {

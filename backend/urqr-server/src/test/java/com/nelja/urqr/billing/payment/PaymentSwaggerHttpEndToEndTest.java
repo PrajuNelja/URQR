@@ -511,11 +511,13 @@ class PaymentSwaggerHttpEndToEndTest {
         HttpResponse<String> cardCapture = postPaymentWebhook(base, cardCaptureBody, signWebhook(cardCaptureBody));
         assertEquals(200, cardCapture.statusCode(), cardCapture.body());
         assertPersistedPayment(hotelId, cardOrderId, "CARD");
+        vacateChair(base, chairQr.chairCode(), managerToken);
 
         JsonNode cancelledQrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "Cancelled Guest",
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
         String cancelledOrderId = cancelledQrOrder.path("orderId").asText();
+        markOrderServed(base, cancelledOrderId, cookToken, waiterToken);
         JsonNode cancelledIntent = createPaymentIntent(base, cancelledOrderId,
                 cancelledQrOrder.path("trackingToken").asText(), "CARD",
                 "cancelled-intent-" + UUID.randomUUID(), 200);
