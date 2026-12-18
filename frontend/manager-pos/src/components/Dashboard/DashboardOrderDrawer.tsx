@@ -7,7 +7,10 @@ import { useAuthStore } from "../../lib/authStore";
 import { getLiveChairs, LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
 import type { ChairFloorState } from "../../pages/Table_Management/Types/chairs";
 import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
-import { syncWaiterPaymentSelection } from "../../pages/Waiter/Services/WaiterTabletApi";
+import {
+  fetchOpenTableOrders,
+  syncWaiterPaymentSelection,
+} from "../../pages/Waiter/Services/WaiterTabletApi";
 import type { PaymentSettlementMode } from "../../pages/Waiter/Types/waiterTablet.types";
 import { WaiterTabletPaymentPanel } from "../../pages/Waiter/Components/WaiterTabletPaymentPanel";
 import { DASHBOARD_QUERY_KEY } from "../../queryClient";
@@ -132,13 +135,68 @@ export function DashboardOrderDrawer({
   const isDineInOrder = Boolean(
     chairCode || order?.chairCode || order?.tableCode,
   );
-  const isServed = order?.kitchenStatus?.toUpperCase() === "SERVED";
-  const canCollectPayment =
-    Boolean(order) &&
-    order?.status === "OPEN" &&
-    order?.paymentStatus !== "PAID" &&
-    (!isDineInOrder || isServed);
   const targetChairCode = (chairCode ?? order?.chairCode ?? "").trim();
+  const shouldLoadChairOrders =
+    isOpen &&
+    Boolean(targetChairCode) &&
+    order?.status !== "CANCELLED" &&
+    (Boolean(chairCode) || order?.status === "OPEN");
+  const chairOrdersQuery = useQuery({
+    queryKey: ["drawer-chair-orders", targetChairCode],
+    queryFn: ({ signal }) => fetchOpenTableOrders(targetChairCode, signal),
+    enabled: shouldLoadChairOrders,
+    staleTime: 4_000,
+    refetchInterval: shouldLoadChairOrders ? 5_000 : false,
+  });
+
+  const drawerOrders: OrderView[] = (() => {
+    if (!order && (!shouldLoadChairOrders || !chairOrdersQuery.data?.length)) {
+      return [];
+    }
+    if (order?.status === "CANCELLED") {
+      return [order];
+    }
+    const openChairOrders = shouldLoadChairOrders
+      ? chairOrdersQuery.data ?? []
+      : [];
+    if (
+      openChairOrders.length > 0 &&
+      (!order ||
+        order.status === "OPEN" ||
+        openChairOrders.some((entry) => entry.id === order.id))
+    ) {
+      const merged = new Map<string, OrderView>();
+      for (const chairOrd of openChairOrders) {
+        if (order && chairOrd.id === order.id) {
+          merged.set(chairOrd.id, {
+            ...order,
+            ...chairOrd,
+            feedbackRating: chairOrd.feedbackRating ?? order.feedbackRating,
+            feedbackTags:
+              chairOrd.feedbackTags && chairOrd.feedbackTags.length > 0
+                ? chairOrd.feedbackTags
+                : order.feedbackTags,
+            feedbackCreatedAt:
+              chairOrd.feedbackCreatedAt ?? order.feedbackCreatedAt,
+          });
+        } else {
+          merged.set(chairOrd.id, chairOrd);
+        }
+      }
+      if (order && order.status === "OPEN" && !merged.has(order.id)) {
+        merged.set(order.id, order);
+      }
+      return Array.from(merged.values());
+    }
+    return order ? [order] : [];
+  })();
+
+  const hasMultipleChairOrders = drawerOrders.length > 1;
+  const unpaidDrawerOrders = drawerOrders.filter(
+    (ord) => ord.status === "OPEN" && ord.paymentStatus !== "PAID",
+  );
+  const summaryOrders =
+    unpaidDrawerOrders.length > 0 ? unpaidDrawerOrders : drawerOrders;
   const liveChairsQuery = useQuery({
     queryKey: LIVE_CHAIRS_KEY,
     queryFn: ({ signal }) => getLiveChairs(signal),
@@ -152,6 +210,29 @@ export function DashboardOrderDrawer({
     chairFloorState ?? matchedLiveChair?.floorState ?? null;
   const effectiveChairBalanceDue =
     chairBalanceDue ?? matchedLiveChair?.balanceDue ?? null;
+  const isOrderServedState = (ord: OrderView) =>
+    ord.kitchenStatus?.toUpperCase() === "SERVED";
+  const isServed =
+    drawerOrders.length > 0
+      ? drawerOrders.every(isOrderServedState)
+      : order?.kitchenStatus?.toUpperCase() === "SERVED";
+  const firstUnservedStatus =
+    drawerOrders
+      .find((ord) => !isOrderServedState(ord) && ord.status !== "CANCELLED")
+      ?.kitchenStatus?.toUpperCase() ??
+    (effectiveChairFloorState === "READY"
+      ? "READY"
+      : effectiveChairFloorState === "COOKING"
+        ? "QUEUED"
+        : order?.kitchenStatus?.toUpperCase() ?? "QUEUED");
+  const isChairStillKitchenActive =
+    Boolean(targetChairCode) &&
+    (effectiveChairFloorState === "COOKING" ||
+      effectiveChairFloorState === "READY");
+  const canCollectPayment =
+    Boolean(order) &&
+    unpaidDrawerOrders.length > 0 &&
+    (!isDineInOrder || (isServed && !isChairStillKitchenActive));
   const chairMatchesOrder =
     !matchedLiveChair?.activeOrderId ||
     !order?.id ||
@@ -160,12 +241,14 @@ export function DashboardOrderDrawer({
     Boolean(targetChairCode) &&
     order?.paymentStatus === "PAID" &&
     isServed &&
+    unpaidDrawerOrders.length === 0 &&
     effectiveChairFloorState === "VACATE_PENDING" &&
     chairMatchesOrder;
   const hasOtherChairBalanceDue =
     Boolean(targetChairCode) &&
     order?.paymentStatus === "PAID" &&
     isServed &&
+    unpaidDrawerOrders.length === 0 &&
     effectiveChairFloorState !== null &&
     effectiveChairFloorState !== "FREE" &&
     effectiveChairFloorState !== "VACATE_PENDING" &&
@@ -204,19 +287,38 @@ export function DashboardOrderDrawer({
     },
   });
 
-  const settleIdempotencyRef = useRef<{ signature: string; key: string } | null>(
-    null,
+  const settleIdempotencyRef = useRef<Map<string, string>>(new Map());
+  const summarySubtotal = Number(
+    summaryOrders.reduce((sum, ord) => sum + ord.subtotal, 0).toFixed(2),
   );
-  const balanceDue = order
-    ? Math.max(
-        0,
-        Number(
-          (order.balanceDue ?? order.grandTotal - (order.paidAmount ?? 0)).toFixed(
-            2,
+  const summaryDiscountTotal = Number(
+    summaryOrders.reduce((sum, ord) => sum + ord.discountTotal, 0).toFixed(2),
+  );
+  const summaryTaxTotal = Number(
+    summaryOrders.reduce((sum, ord) => sum + ord.taxTotal, 0).toFixed(2),
+  );
+  const summaryGrandTotal = Number(
+    summaryOrders.reduce((sum, ord) => sum + ord.grandTotal, 0).toFixed(2),
+  );
+  const summaryPaidAmount = Number(
+    summaryOrders.reduce((sum, ord) => sum + (ord.paidAmount ?? 0), 0).toFixed(2),
+  );
+  const balanceDue =
+    summaryOrders.length > 0
+      ? Math.max(
+          0,
+          Number(
+            summaryOrders
+              .reduce(
+                (sum, ord) =>
+                  sum +
+                  Math.max(0, ord.balanceDue ?? ord.grandTotal - (ord.paidAmount ?? 0)),
+                0,
+              )
+              .toFixed(2),
           ),
-        ),
-      )
-    : 0;
+        )
+      : 0;
   const parsedCashTendered = Number.parseFloat(cashTendered);
   const cashTenderedAmount = Number.isFinite(parsedCashTendered)
     ? parsedCashTendered
@@ -231,11 +333,12 @@ export function DashboardOrderDrawer({
       : 0;
 
   const syncPaymentSelection = (
-    targetOrderId: string | undefined,
+    targetOrderIds: string[],
     mode: PaymentSettlementMode | "NONE",
   ) => {
-    if (!targetOrderId) return;
-    void syncWaiterPaymentSelection([targetOrderId], mode).then((result) => {
+    const cleanIds = targetOrderIds.map((id) => id.trim()).filter(Boolean);
+    if (cleanIds.length === 0) return;
+    void syncWaiterPaymentSelection(cleanIds, mode).then((result) => {
       if (mode === "UPI" && result?.upiUri) {
         setLiveUpiUri(result.upiUri);
       } else if (mode !== "UPI") {
@@ -254,46 +357,61 @@ export function DashboardOrderDrawer({
   };
 
   const handleCloseDrawer = () => {
-    if (drawerView === "payment" && order?.id) {
-      syncPaymentSelection(order.id, "NONE");
+    if (drawerView === "payment") {
+      const activeIds =
+        unpaidDrawerOrders.length > 0
+          ? unpaidDrawerOrders.map((ord) => ord.id)
+          : order?.id
+            ? [order.id]
+            : [];
+      syncPaymentSelection(activeIds, "NONE");
     }
     resetPaymentState();
     onClose();
   };
 
   const settleMutation = useMutation({
-    mutationFn: async (target: OrderView) => {
-      const amountToCollect = Math.max(
-        0,
-        Number(
-          (
-            target.balanceDue ??
-            target.grandTotal - (target.paidAmount ?? 0)
-          ).toFixed(2),
-        ),
-      );
+    mutationFn: async (targets: OrderView[]) => {
       const trimmedRef = paymentRef.trim() || undefined;
-      const signature = `${target.id}:${paymentMode}:${amountToCollect}:${trimmedRef ?? ""}`;
-      if (
-        !settleIdempotencyRef.current ||
-        settleIdempotencyRef.current.signature !== signature
-      ) {
-        const key =
-          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : `drawer-settle-${target.id}-${Date.now()}`;
-        settleIdempotencyRef.current = { signature, key };
+      const payableTargets = targets.filter((target) => {
+        const due = Math.max(
+          0,
+          Number(
+            (target.balanceDue ?? target.grandTotal - (target.paidAmount ?? 0)).toFixed(2),
+          ),
+        );
+        return due > 0;
+      });
+      const results = [];
+      for (const target of payableTargets) {
+        const amountToCollect = Math.max(
+          0,
+          Number(
+            (target.balanceDue ?? target.grandTotal - (target.paidAmount ?? 0)).toFixed(2),
+          ),
+        );
+        const signature = `${target.id}:${paymentMode}:${amountToCollect}:${trimmedRef ?? ""}`;
+        let key = settleIdempotencyRef.current.get(signature);
+        if (!key) {
+          key =
+            typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+              ? crypto.randomUUID()
+              : `drawer-settle-${target.id}-${Date.now()}`;
+          settleIdempotencyRef.current.set(signature, key);
+        }
+        const paid = await recordPayment(
+          target.id,
+          paymentMode,
+          key,
+          amountToCollect,
+          trimmedRef,
+        );
+        results.push(paid);
       }
-      return recordPayment(
-        target.id,
-        paymentMode,
-        settleIdempotencyRef.current.key,
-        amountToCollect,
-        trimmedRef,
-      );
+      return results;
     },
-    onSuccess: (_res, target) => {
-      settleIdempotencyRef.current = null;
+    onSuccess: (_res, targets) => {
+      settleIdempotencyRef.current.clear();
       resetPaymentState();
       const tenantKey = tenantId ?? "anonymous";
       void queryClient.invalidateQueries({
@@ -302,9 +420,16 @@ export function DashboardOrderDrawer({
       void queryClient.invalidateQueries({
         queryKey: [...DASHBOARD_QUERY_KEY, "summary", tenantKey],
       });
-      void queryClient.invalidateQueries({
-        queryKey: getOrderDetailQueryKey(tenantId, target.id),
-      });
+      for (const target of targets) {
+        void queryClient.invalidateQueries({
+          queryKey: getOrderDetailQueryKey(tenantId, target.id),
+        });
+      }
+      if (targetChairCode) {
+        void queryClient.invalidateQueries({
+          queryKey: ["drawer-chair-orders", targetChairCode],
+        });
+      }
       void queryClient.invalidateQueries({
         queryKey: ["pos", "live-tables"],
       });
@@ -385,21 +510,42 @@ export function DashboardOrderDrawer({
     paymentMethod === "CASH" &&
     typeof order?.changeDue === "number" &&
     Number.isFinite(order.changeDue);
-  const totalCgst = order
-    ? order.items.reduce((sum, item) => sum + item.cgst, 0)
-    : 0;
-  const totalSgst = order
-    ? order.items.reduce((sum, item) => sum + item.sgst, 0)
-    : 0;
-  const totalVat = order
-    ? order.items.reduce((sum, item) => sum + item.vat, 0)
-    : 0;
+  const totalCgst = summaryOrders.reduce(
+    (sum, ord) =>
+      sum + ord.items.reduce((itemSum, item) => itemSum + item.cgst, 0),
+    0,
+  );
+  const totalSgst = summaryOrders.reduce(
+    (sum, ord) =>
+      sum + ord.items.reduce((itemSum, item) => itemSum + item.sgst, 0),
+    0,
+  );
+  const totalVat = summaryOrders.reduce(
+    (sum, ord) =>
+      sum + ord.items.reduce((itemSum, item) => itemSum + item.vat, 0),
+    0,
+  );
+  const combinedDrawerItems = drawerOrders.flatMap((ord) =>
+    ord.items.map((item) => ({
+      orderId: ord.id,
+      orderNumber: ord.orderNumber,
+      orderSource: ord.orderSource,
+      kitchenStatus: ord.kitchenStatus,
+      item,
+    })),
+  );
+  const paymentTargetOrders =
+    unpaidDrawerOrders.length > 0
+      ? unpaidDrawerOrders
+      : order
+        ? [order]
+        : [];
 
   return (
     <div
       id="orderDrawerBackdrop"
-      role="dialog"
-      aria-modal="true"
+      role={isOpen ? "dialog" : undefined}
+      aria-modal={isOpen ? true : undefined}
       aria-labelledby="drawerOrderId"
       className="fixed inset-0 z-50 overflow-hidden"
     >
@@ -424,18 +570,21 @@ export function DashboardOrderDrawer({
           {drawerView === "payment" && order ? (
             <WaiterTabletPaymentPanel
               tableCode={targetChairCode || order.orderNumber}
-              paymentOrders={[order]}
+              paymentOrders={paymentTargetOrders}
               paymentTotal={balanceDue}
-              paymentSubtotal={order.subtotal}
-              paymentDiscountTotal={order.discountTotal}
-              paymentTaxTotal={order.taxTotal}
-              paymentPaidTotal={order.paidAmount ?? 0}
+              paymentSubtotal={summarySubtotal}
+              paymentDiscountTotal={summaryDiscountTotal}
+              paymentTaxTotal={summaryTaxTotal}
+              paymentPaidTotal={summaryPaidAmount}
               hasOutstandingOrders={balanceDue > 0}
               paymentMode={paymentMode}
               onPaymentModeChange={(mode) => {
                 setPaymentMode(mode);
                 setSettleError(null);
-                syncPaymentSelection(order.id, mode);
+                syncPaymentSelection(
+                  paymentTargetOrders.map((ord) => ord.id),
+                  mode,
+                );
               }}
               paymentRef={paymentRef}
               onPaymentRefChange={setPaymentRef}
@@ -453,10 +602,13 @@ export function DashboardOrderDrawer({
                 (paymentMode !== "CASH" || cashShort === 0)
               }
               onBack={() => {
-                syncPaymentSelection(order.id, "NONE");
+                syncPaymentSelection(
+                  paymentTargetOrders.map((ord) => ord.id),
+                  "NONE",
+                );
                 resetPaymentState();
               }}
-              onConfirm={() => settleMutation.mutate(order)}
+              onConfirm={() => settleMutation.mutate(paymentTargetOrders)}
             />
           ) : (
           <>
@@ -585,8 +737,11 @@ export function DashboardOrderDrawer({
                     id="drawerCheckToken"
                     className="font-ticket-mono text-[11px] font-bold text-[#8B5E3C] truncate mt-0.5"
                     style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    title={drawerOrders.map((ord) => ord.orderNumber).join(", ")}
                   >
-                    {order.orderNumber}
+                    {hasMultipleChairOrders
+                      ? `${drawerOrders.length} Orders · ${drawerOrders.map((ord) => ord.orderNumber).join(", ")}`
+                      : order.orderNumber}
                   </span>
                 </div>
               </div>
@@ -806,7 +961,7 @@ export function DashboardOrderDrawer({
                         restaurant_menu
                       </span>
                       Ordered Items (
-                      <span id="drawerItemCount">{order.items.length}</span>)
+                      <span id="drawerItemCount">{combinedDrawerItems.length}</span>)
                     </h4>
                     <span
                       className="text-[11px] font-ticket-mono text-[#7A6A5A]"
@@ -821,7 +976,7 @@ export function DashboardOrderDrawer({
                     className="border border-[#E4D8C3] rounded-xl overflow-hidden divide-y divide-[#E4D8C3]/70 bg-[#FFFDF8]"
                     id="drawerItemsList"
                   >
-                    {order.items.map((item) => {
+                    {combinedDrawerItems.map(({ orderId: lineOrderId, orderNumber: lineOrderNumber, orderSource: lineOrderSource, kitchenStatus: lineOrderKitchenStatus, item }) => {
                       const preTaxAmount = Math.max(
                         0,
                         Number(
@@ -836,11 +991,11 @@ export function DashboardOrderDrawer({
                       );
                       return (
                       <div
-                        key={item.id}
+                        key={`${lineOrderId}-${item.id}`}
                         className="p-3.5 flex items-start justify-between gap-3 hover:bg-[#FAF3E6]/40 transition-colors"
                       >
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-2">
+                        <div className="flex flex-col gap-0.5 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-bold text-xs text-[#3B2A1E]">
                               {item.name}
                             </span>
@@ -850,6 +1005,16 @@ export function DashboardOrderDrawer({
                             >
                               ×{item.quantity}
                             </span>
+                            {hasMultipleChairOrders && (
+                              <span
+                                className="px-1.5 py-0.2 rounded bg-[#EEF3E8] border border-[#3F6B3A]/20 text-[10px] font-semibold text-[#3F6B3A]"
+                                style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                              >
+                                {lineOrderNumber}
+                                {lineOrderSource === "WAITER" ? " · Waiter" : ""}
+                                {lineOrderKitchenStatus ? ` · ${lineOrderKitchenStatus}` : ""}
+                              </span>
+                            )}
                           </div>
                           <span
                             className="text-[10px] text-[#7A6A5A]"
@@ -862,7 +1027,7 @@ export function DashboardOrderDrawer({
                           </span>
                         </div>
                         <div
-                          className="text-right font-ticket-mono"
+                          className="text-right font-ticket-mono shrink-0"
                           style={{ fontFamily: "'JetBrains Mono', monospace" }}
                         >
                           <span className="font-bold text-xs text-[#3B2A1E]">
@@ -885,17 +1050,17 @@ export function DashboardOrderDrawer({
                       className="font-ticket-mono font-bold text-[#3B2A1E]"
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {formatInr(order.subtotal)}
+                      {formatInr(summarySubtotal)}
                     </span>
                   </div>
-                  {order.discountTotal > 0 && (
+                  {summaryDiscountTotal > 0 && (
                     <div className="flex items-center justify-between text-xs text-[#7A6A5A]">
                       <span>Discounts</span>
                       <span
                         className="font-ticket-mono text-[#3B2A1E]"
                         style={{ fontFamily: "'JetBrains Mono', monospace" }}
                       >
-                        -{formatInr(order.discountTotal)}
+                        -{formatInr(summaryDiscountTotal)}
                       </span>
                     </div>
                   )}
@@ -934,7 +1099,7 @@ export function DashboardOrderDrawer({
                       className="font-ticket-mono text-[#3B2A1E]"
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {formatInr(order.taxTotal)}
+                      {formatInr(summaryTaxTotal)}
                     </span>
                   </div>
 
@@ -942,7 +1107,9 @@ export function DashboardOrderDrawer({
                   <div className="pt-3 mt-1 border-t border-[#E4D8C3] flex items-center justify-between p-3 rounded-lg bg-[#FFFDF8] border border-[#8B5E3C]/30 shadow-sm">
                     <div className="flex flex-col">
                       <span className="text-xs uppercase font-bold text-[#5C3D26] tracking-wider">
-                        Grand Total (After Tax)
+                        {hasMultipleChairOrders
+                          ? `Combined Chair Total (${summaryOrders.length} Orders)`
+                          : "Grand Total (After Tax)"}
                       </span>
                       <span className="text-[11px] text-[#7A6A5A]">
                         Inclusive of all statutory levies
@@ -952,7 +1119,7 @@ export function DashboardOrderDrawer({
                       className="font-ticket-mono text-2xl font-bold text-[#5C3D26]"
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {formatInr(order.grandTotal)}
+                      {formatInr(summaryGrandTotal)}
                     </span>
                   </div>
 
@@ -991,15 +1158,14 @@ export function DashboardOrderDrawer({
           {/* Action Footer */}
           <div className="p-5 border-t border-[#E4D8C3] bg-[#FFFDF8] flex flex-col gap-2.5 sticky bottom-0 z-20">
             {order &&
-              order.status === "OPEN" &&
-              order.paymentStatus !== "PAID" &&
+              unpaidDrawerOrders.length > 0 &&
               isDineInOrder &&
-              !isServed && (
+              (!isServed || isChairStillKitchenActive) && (
                 <p
                   data-testid="drawer-awaiting-served-hint"
                   className="rounded-xl border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2 text-[11px] font-semibold text-[#9A5B13]"
                 >
-                  Payment enables after all items are served ({order.kitchenStatus ?? "QUEUED"}).
+                  Payment enables after all items are served ({firstUnservedStatus}).
                 </p>
               )}
             {canVacateChair && (
@@ -1055,7 +1221,10 @@ export function DashboardOrderDrawer({
                   setCashTendered("");
                   setPaymentRef("");
                   setDrawerView("payment");
-                  syncPaymentSelection(order.id, "UPI");
+                  syncPaymentSelection(
+                    paymentTargetOrders.map((ord) => ord.id),
+                    "UPI",
+                  );
                 }}
                 className="w-full !bg-[#3F6B3A] hover:!bg-[#284724]"
               >

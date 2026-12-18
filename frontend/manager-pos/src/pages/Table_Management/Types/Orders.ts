@@ -48,7 +48,11 @@ export const orderViewSchema = z.object({
   orderNumber: z.string(),
   status: orderStatusSchema,
   paymentStatus: paymentStatusSchema,
-  paymentMethod: PaymentMethodSchema.nullable().optional(),
+  paymentMethod: z
+    .union([PaymentMethodSchema, z.literal("MIXED")])
+    .transform((val) => (val === "MIXED" ? null : val))
+    .nullable()
+    .optional(),
   cashTendered: z.number().nonnegative().nullable().optional(),
   changeDue: z.number().nonnegative().nullable().optional(),
   subtotal: z.number(),
