@@ -148,9 +148,9 @@ export function WaiterMobileCallsView({
                       <CallIcon size={14} aria-hidden="true" />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                         <p
-                          className={`text-[10px] font-extrabold uppercase tracking-wider truncate ${
+                          className={`text-[10px] font-extrabold uppercase tracking-wider break-words ${
                             callMeta.titleTextClass
                           }`}
                         >
@@ -195,7 +195,7 @@ export function WaiterMobileCallsView({
                           onSelectChair(call.tableCode);
                         }
                       }}
-                      className={`flex-1 min-w-[125px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${callMeta.buttonClass}`}
+                      className={`flex-1 min-w-[min(125px,100%)] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${callMeta.buttonClass}`}
                     >
                       <CallIcon size={14} aria-hidden="true" />
                       <span>{callMeta.ctaLabel}</span>
@@ -204,7 +204,7 @@ export function WaiterMobileCallsView({
                     <button
                       type="button"
                       onClick={() => onSelectChair(call.tableCode)}
-                      className="flex-1 min-w-[115px] py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 min-w-[min(115px,100%)] py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Eye size={14} aria-hidden="true" />
                       <span>Open Chair</span>
@@ -225,7 +225,7 @@ export function WaiterMobileCallsView({
                         }
                       }
                     }}
-                    className={`flex-1 min-w-[115px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
+                    className={`flex-1 min-w-[min(115px,100%)] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
                       isBillSettlement
                         ? "bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8]"
                         : "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]"

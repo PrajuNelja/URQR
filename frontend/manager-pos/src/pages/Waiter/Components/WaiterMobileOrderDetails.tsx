@@ -292,8 +292,8 @@ export function WaiterMobileOrderDetails({
           }`}
         >
           <div className="max-w-2xl mx-auto px-3.5 py-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2.5">
-              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
+              <div className="flex items-start gap-2.5 min-w-0 flex-1 basis-[210px]">
                 <div
                   className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-[#FFFDF9] ${
                     billCallMeta.accentBgClass
@@ -302,9 +302,9 @@ export function WaiterMobileOrderDetails({
                   <BillCallIcon size={14} aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                     <p
-                      className={`text-[11px] font-extrabold truncate ${
+                      className={`text-[11px] font-extrabold leading-snug break-words ${
                         billCallMeta.titleTextClass
                       }`}
                     >
@@ -315,7 +315,7 @@ export function WaiterMobileOrderDetails({
                       {activeCall.timestamp}
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-[#2B1F17] truncate mt-0.5">
+                  <p className="text-xs font-semibold text-[#2B1F17] break-words mt-0.5">
                     {activeCall.message}
                   </p>
                   <p className={`text-[11px] font-bold mt-0.5 ${billCallMeta.titleTextClass}`}>
@@ -326,7 +326,7 @@ export function WaiterMobileOrderDetails({
               <button
                 type="button"
                 onClick={() => onAttendCall(activeCall.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap ml-auto ${
                   billCallMeta.outlineBtnClass
                 }`}
               >

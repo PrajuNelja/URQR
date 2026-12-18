@@ -540,6 +540,9 @@ describe("WaiterMobileFloorPage", () => {
 
     fireEvent.click(within(paymentScreen).getByTestId("waiter-mobile-pay-mode-CASH"));
     expect(within(paymentScreen).getByLabelText("Cash Tendered (₹)")).toBeTruthy();
+    const exactChip = within(paymentScreen).getByRole("button", { name: "Exact" });
+    expect(exactChip.parentElement?.className).toContain("grid-cols-2");
+    expect(exactChip.parentElement?.className).toContain("sm:grid-cols-4");
 
     fireEvent.click(within(paymentScreen).getByTestId("waiter-mobile-pay-mode-UPI"));
     fireEvent.change(within(paymentScreen).getByLabelText("UPI reference number"), {
@@ -1393,6 +1396,7 @@ describe("WaiterMobileFloorPage", () => {
     expect(cardNum.value).toBe("");
     expect(cardExp.value).toBe("");
     expect(cardAuth.value).toBe("");
+    expect(cardExp.closest(".grid")?.className).toContain("min-[420px]:grid-cols-2");
 
     // Clicking Confirm without entering Card details triggers calm warm-amber validation
     fireEvent.click(confirmCardBtn);

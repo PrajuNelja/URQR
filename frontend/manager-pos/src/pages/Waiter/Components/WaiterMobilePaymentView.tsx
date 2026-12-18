@@ -201,10 +201,10 @@ export function WaiterMobilePaymentView({
         {paymentOrders.length > 1 && (
           <div
             data-testid="waiter-mobile-single-chair-bill-banner"
-            className="flex items-center justify-between gap-2 rounded-[12px] border border-[#DFCBB3] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] px-3.5 py-2.5 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-[12px] border border-[#DFCBB3] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] px-3.5 py-2.5 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
           >
             <span>Single Chair Bill ({paymentOrders.length} orders combined)</span>
-            <span className="font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
+            <span className="min-w-0 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
               {paymentOrders.map((o) => `#${o.orderNumber}`).join(", ")}
             </span>
           </div>
@@ -283,7 +283,7 @@ export function WaiterMobilePaymentView({
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#78695B] dark:text-[#BFAEA0]">
             Select Payment Method
           </p>
-          <div className="grid grid-cols-3 gap-[10px] w-full">
+          <div className="grid grid-cols-3 gap-[8px] sm:gap-[10px] w-full">
             {(
               [
                 { id: "UPI", label: "UPI / QR", Icon: Smartphone },
@@ -299,7 +299,7 @@ export function WaiterMobilePaymentView({
                   data-testid={`waiter-mobile-pay-mode-${id}`}
                   aria-pressed={active}
                   onClick={() => onPaymentModeChange(id)}
-                  className={`relative py-[14px] px-[8px] rounded-[12px] border font-bold text-xs flex flex-col items-center justify-center gap-[6px] cursor-pointer transition min-w-0 ${
+                  className={`relative py-[12px] sm:py-[14px] px-[6px] sm:px-[8px] rounded-[12px] border font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-[6px] cursor-pointer transition min-w-0 ${
                     active
                       ? "border-2 border-[#8A5634] bg-[#FFFDF9] dark:bg-[#382A20] text-[#8A5634] dark:text-[#F5EEE0] ring-2 ring-[#8A5634]/15 shadow-xs"
                       : "border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9]/85 dark:bg-[#2E241C] text-[#78695B] dark:text-[#E6D8C8]"
@@ -308,9 +308,9 @@ export function WaiterMobilePaymentView({
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-[6px] right-[6px] w-[18px] h-[18px] rounded-full bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center"
+                      className="absolute top-[4px] right-[4px] sm:top-[6px] sm:right-[6px] w-[16px] h-[16px] sm:w-[18px] sm:h-[18px] rounded-full bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center"
                     >
-                      <Check size={11} strokeWidth={3} />
+                      <Check size={10} strokeWidth={3} />
                     </span>
                   )}
                   <span
@@ -396,7 +396,7 @@ export function WaiterMobilePaymentView({
               />
             </div>
 
-            <div className="grid grid-cols-4 gap-[8px]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-[8px]">
               {[
                 { label: "Exact", val: paymentTotal },
                 { label: "₹500", val: 500 },
