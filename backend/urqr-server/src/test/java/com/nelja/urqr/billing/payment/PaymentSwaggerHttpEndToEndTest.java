@@ -494,24 +494,6 @@ class PaymentSwaggerHttpEndToEndTest {
                         + failedQrOrder.path("trackingToken").asText(), null);
         assertEquals("UNPAID", unpaidGuestOrder.path("paymentStatus").asText());
 
-        JsonNode cardQrOrder = postJson(base, qrOrdersPath, null, Map.of(
-                "customerName", "Card Guest",
-                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
-        String cardOrderId = cardQrOrder.path("orderId").asText();
-        String cardToken = cardQrOrder.path("trackingToken").asText();
-        markOrderServed(base, cardOrderId, cookToken, waiterToken);
-        JsonNode cardIntent = createPaymentIntent(base, cardOrderId, cardToken, "CARD",
-                "card-intent-" + UUID.randomUUID(), 200);
-        String cardCaptureBody = objectMapper.writeValueAsString(Map.of(
-                "event", "CAPTURED",
-                "intentId", cardIntent.path("intentId").asText(),
-                "orderId", cardOrderId,
-                "providerPaymentId", "card-provider-" + UUID.randomUUID(),
-                "amountPaise", cardIntent.path("amountPaise").asLong()));
-        HttpResponse<String> cardCapture = postPaymentWebhook(base, cardCaptureBody, signWebhook(cardCaptureBody));
-        assertEquals(200, cardCapture.statusCode(), cardCapture.body());
-        assertPersistedPayment(hotelId, cardOrderId, "CARD");
-
         JsonNode cancelledQrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "Cancelled Guest",
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
@@ -531,6 +513,24 @@ class PaymentSwaggerHttpEndToEndTest {
         HttpResponse<String> cancelledCapture = postPaymentWebhook(base, cancelledCaptureBody,
                 signWebhook(cancelledCaptureBody));
         assertEquals(409, cancelledCapture.statusCode(), cancelledCapture.body());
+
+        JsonNode cardQrOrder = postJson(base, qrOrdersPath, null, Map.of(
+                "customerName", "Card Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String cardOrderId = cardQrOrder.path("orderId").asText();
+        String cardToken = cardQrOrder.path("trackingToken").asText();
+        markOrderServed(base, cardOrderId, cookToken, waiterToken);
+        JsonNode cardIntent = createPaymentIntent(base, cardOrderId, cardToken, "CARD",
+                "card-intent-" + UUID.randomUUID(), 200);
+        String cardCaptureBody = objectMapper.writeValueAsString(Map.of(
+                "event", "CAPTURED",
+                "intentId", cardIntent.path("intentId").asText(),
+                "orderId", cardOrderId,
+                "providerPaymentId", "card-provider-" + UUID.randomUUID(),
+                "amountPaise", cardIntent.path("amountPaise").asLong()));
+        HttpResponse<String> cardCapture = postPaymentWebhook(base, cardCaptureBody, signWebhook(cardCaptureBody));
+        assertEquals(200, cardCapture.statusCode(), cardCapture.body());
+        assertPersistedPayment(hotelId, cardOrderId, "CARD");
     }
 
     private JsonNode createPaymentIntent(URI base, String orderId, String trackingToken,
