@@ -1,14 +1,15 @@
-import type { ReactNode } from "react";
-import { LogOut, Building2, ChevronDown } from "lucide-react";
+import { useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { LogOut, Building2, ChevronDown, X } from "lucide-react";
 import { getPlatformUsername } from "../Services/platformAdminApi";
 import { platformAdminNavigation, type PlatformAdminSection } from "../Config/platformAdminNavigation";
 
-const sectionTitles: Record<PlatformAdminSection, { title: string; subtitle: string }> = {
-  overview: { title: "Platform overview", subtitle: "A live view of hotels, orders, and connected operations." },
-  hotels: { title: "Hotels", subtitle: "Provision properties and manage their platform access." },
-  groups: { title: "Hotel groups", subtitle: "Organize hotels into operational groups." },
-  operations: { title: "Operations", subtitle: "Monitor device connectivity and outbox health." },
-  audit: { title: "Audit log", subtitle: "Review platform changes across hotels." },
+const sectionTitles: Record<PlatformAdminSection, { title: string }> = {
+  overview: { title: "Platform overview" },
+  hotels: { title: "Hotels" },
+  groups: { title: "Hotel groups" },
+  operations: { title: "Operations" },
+  audit: { title: "Audit log" },
 };
 
 export function PlatformAdminShell({
@@ -23,6 +24,20 @@ export function PlatformAdminShell({
   children: ReactNode;
 }) {
   const current = sectionTitles[section];
+  const [isLogoutConfirmationOpen, setIsLogoutConfirmationOpen] = useState(false);
+  const signOutButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelLogoutButtonRef = useRef<HTMLButtonElement>(null);
+
+  function closeLogoutConfirmation() {
+    setIsLogoutConfirmationOpen(false);
+    window.requestAnimationFrame(() => signOutButtonRef.current?.focus());
+  }
+
+  function handleLogoutDialogKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "Escape") {
+      closeLogoutConfirmation();
+    }
+  }
 
   return (
     <div className="pa-app">
@@ -43,7 +58,7 @@ export function PlatformAdminShell({
         <div className="pa-sidebar-bottom">
           <button className="pa-user-menu" type="button" aria-label={`Signed in as ${getPlatformUsername()}`}>
             <span className="pa-avatar">{getPlatformUsername().slice(0, 1).toUpperCase()}</span>
-            <span className="pa-user-copy"><strong>{getPlatformUsername()}</strong><small>Platform Admin</small></span>
+            <span className="pa-user-copy"><strong>{getPlatformUsername()}</strong></span>
             <ChevronDown size={15} />
           </button>
         </div>
@@ -56,16 +71,34 @@ export function PlatformAdminShell({
             <span className="pa-breadcrumb">{current.title}</span>
           </div>
           <div className="pa-topbar__right">
-            <button className="pa-icon-button pa-logout" onClick={onLogout} title="Sign out" aria-label="Sign out"><LogOut size={17} /><span>Sign out</span></button>
+            <button ref={signOutButtonRef} className="pa-icon-button pa-logout" onClick={() => setIsLogoutConfirmationOpen(true)} title="Sign out" aria-label="Sign out"><LogOut size={17} /><span>Sign out</span></button>
           </div>
         </header>
 
         <main className="pa-content">
           <div className="pa-content-heading">
-            <div><div className="pa-eyebrow">PLATFORM ADMINISTRATION</div><h1>{current.title}</h1><p>{current.subtitle}</p></div>
+            <div><div className="pa-eyebrow">PLATFORM ADMINISTRATION</div><h1>{current.title}</h1></div>
           </div>
           {children}
         </main>
+
+        {isLogoutConfirmationOpen && (
+          <div className="pa-modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && closeLogoutConfirmation()}>
+            <section className="pa-modal pa-logout-confirm" role="alertdialog" aria-modal="true" aria-labelledby="pa-logout-title" onKeyDown={handleLogoutDialogKeyDown}>
+              <div className="pa-modal-heading">
+                <div>
+                  <div className="pa-eyebrow">PLATFORM ADMINISTRATION</div>
+                  <h2 id="pa-logout-title">Sign out?</h2>
+                </div>
+                <button type="button" className="pa-icon-button" onClick={closeLogoutConfirmation} aria-label="Close sign out confirmation"><X size={17} /></button>
+              </div>
+              <div className="pa-modal-actions">
+                <button ref={cancelLogoutButtonRef} type="button" className="pa-button pa-button--secondary" onClick={closeLogoutConfirmation} autoFocus>Cancel</button>
+                <button type="button" className="pa-button pa-button--primary" onClick={onLogout}>Sign out</button>
+              </div>
+            </section>
+          </div>
+        )}
 
         <nav className="pa-mobile-nav" aria-label="Platform sections">
           {platformAdminNavigation.map(({ id, label, icon: Icon }) => (

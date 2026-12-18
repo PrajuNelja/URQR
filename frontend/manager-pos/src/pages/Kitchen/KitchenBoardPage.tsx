@@ -99,6 +99,7 @@ export function KitchenBoardPage({
     syncTickets,
     transitionTicket,
     advanceItem,
+    updatingItemKeys,
     undoLastCompleted,
     updatingTicketIds,
     errorMessage: boardErrorMessage,
@@ -273,6 +274,7 @@ export function KitchenBoardPage({
               onAdvanceItem={advanceItem}
               onDiscardCancelled={discardCancelledTicket}
               updatingTicketIds={updatingTicketIds}
+              updatingItemKeys={updatingItemKeys}
               canServe={canServeFromKitchen}
             />
             <KitchenColumn
@@ -285,6 +287,7 @@ export function KitchenBoardPage({
               onAdvanceItem={advanceItem}
               onDiscardCancelled={discardCancelledTicket}
               updatingTicketIds={updatingTicketIds}
+              updatingItemKeys={updatingItemKeys}
               canServe={canServeFromKitchen}
             />
             <KitchenColumn
@@ -297,6 +300,7 @@ export function KitchenBoardPage({
               onAdvanceItem={advanceItem}
               onDiscardCancelled={discardCancelledTicket}
               updatingTicketIds={updatingTicketIds}
+              updatingItemKeys={updatingItemKeys}
               canServe={canServeFromKitchen}
             />
           </main>

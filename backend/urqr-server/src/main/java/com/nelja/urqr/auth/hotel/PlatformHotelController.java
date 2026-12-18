@@ -128,7 +128,7 @@ public class PlatformHotelController {
 
     @GetMapping
     @Transactional(readOnly = true)
-    @Operation(summary = "Search hotels with table and today's order counts")
+    @Operation(summary = "Search hotels with active chair and today's order counts")
     public Page<HotelSummary> list(@RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
@@ -151,12 +151,12 @@ public class PlatformHotelController {
         String countsSql = """
                 WITH page_hotels AS MATERIALIZED (
                     SELECT id, timezone FROM hotel WHERE id IN (%s)
-                ), active_table_counts AS (
-                    SELECT t.hotel_id, count(*) AS active_table_count
-                      FROM dining_table t
-                      JOIN page_hotels page ON page.id = t.hotel_id
-                     WHERE t.active
-                     GROUP BY t.hotel_id
+                ), active_chair_counts AS (
+                    SELECT chair.hotel_id, count(*) AS active_chair_count
+                      FROM dining_chair chair
+                      JOIN page_hotels page ON page.id = chair.hotel_id
+                     WHERE chair.active
+                     GROUP BY chair.hotel_id
                 ), today_order_counts AS (
                     SELECT page.id AS hotel_id, count(o.id) AS today_order_count
                       FROM page_hotels page
@@ -169,22 +169,22 @@ public class PlatformHotelController {
                      GROUP BY page.id
                 )
                 SELECT page.id,
-                       COALESCE(tables.active_table_count, 0) AS active_table_count,
+                       COALESCE(chairs.active_chair_count, 0) AS active_chair_count,
                        COALESCE(orders.today_order_count, 0) AS today_order_count
                   FROM page_hotels page
-                  LEFT JOIN active_table_counts tables ON tables.hotel_id = page.id
+                  LEFT JOIN active_chair_counts chairs ON chairs.hotel_id = page.id
                   LEFT JOIN today_order_counts orders ON orders.hotel_id = page.id
                 """.formatted(placeholders);
         Map<String, Counts> counts = new LinkedHashMap<>();
         jdbc.query(countsSql, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
             counts.put(rs.getString("id"),
-                    new Counts(rs.getLong("active_table_count"), rs.getLong("today_order_count")));
+                    new Counts(rs.getLong("active_chair_count"), rs.getLong("today_order_count")));
         }, hotelIds);
 
         List<HotelSummary> content = records.stream().map(hotel -> {
             Counts hotelCounts = counts.getOrDefault(hotel.getId(), new Counts(0, 0));
             return new HotelSummary(hotel.getId(), hotel.getName(), hotel.getCurrencyCode(), hotel.getTimezone(),
-                    hotel.getStatus(), hotel.getCreatedAt(), hotelCounts.activeTables(), hotelCounts.todayOrders());
+                    hotel.getStatus(), hotel.getCreatedAt(), hotelCounts.activeChairs(), hotelCounts.todayOrders());
         }).toList();
         return new PageImpl<>(content, pageable, result.getTotalElements());
     }
@@ -243,5 +243,5 @@ public class PlatformHotelController {
                 """, hotelId);
     }
 
-    private record Counts(long activeTables, long todayOrders) { }
+    private record Counts(long activeChairs, long todayOrders) { }
 }
