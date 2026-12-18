@@ -135,4 +135,20 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     );
     expect(useSessionStore.getState().tableCode).toBe("T01");
   });
+
+  it("renders chair-specific labels (no Table wording) on /c/:chairCode/assistance", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-chair-1",
+    });
+    renderWithQuery(["/c/GRAA1/assistance?t=tok-chair-1"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-assistance-page")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Chair GRAA1")).toBeInTheDocument();
+    expect(screen.getByText("Chair Cleaning")).toBeInTheDocument();
+    expect(screen.getByText("Call waiter to chair")).toBeInTheDocument();
+    expect(screen.queryByText("Table Cleaning")).not.toBeInTheDocument();
+  });
 });

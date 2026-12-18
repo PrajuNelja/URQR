@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, Download, Share2 } from "lucide-react";
 import {
@@ -8,10 +8,19 @@ import {
 } from "../components/CustomerStates";
 import { ThermalReceiptSheet } from "../components/ThermalReceiptSheet";
 import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
-import { formatINR, getOrderLineBasePaise, isOrderSettledPaid } from "../lib/money";
+import {
+  formatGstRateLabel,
+  formatINR,
+  getOrderLineBasePaise,
+  isOrderSettledPaid,
+} from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 function buildReceiptText(params: {
   hotelName: string;
@@ -24,19 +33,28 @@ function buildReceiptText(params: {
   displayTable: string;
   formattedTimestamp: string;
   paymentMode: string;
+  settledBy?: string | null;
   isPaid: boolean;
   items: Array<{
     name: string;
     quantity: number;
     unitPricePaise: number;
     lineTotalPaise: number;
+    preTaxTotalPaise?: number | null;
+    discountPaise?: number | null;
+    cgstPaise?: number | null;
+    sgstPaise?: number | null;
+    vatPaise?: number | null;
   }>;
   subtotalPaise: number;
+  discountPaise?: number;
   cgstPaise: number;
   sgstPaise: number;
   taxPaise: number;
   totalPaise: number;
 }): string {
+  const discountPaise = params.discountPaise ?? 0;
+  const taxablePaise = Math.max(0, params.subtotalPaise - discountPaise);
   const otherTaxPaise = Math.max(
     0,
     params.taxPaise - params.cgstPaise - params.sgstPaise,
@@ -54,15 +72,19 @@ function buildReceiptText(params: {
     `Order Type : Dine In (${params.displayTable})`,
     `Date/Time  : ${params.formattedTimestamp}`,
     `Pay Mode   : ${params.paymentMode}`,
+    ...(params.settledBy ? [`Settled By : ${params.settledBy}`] : []),
     "----------------------------------------",
-    ...params.items.map(
-      (item, idx) =>
-        `${idx + 1}. ${item.name} (${item.quantity} x ${formatINR(item.unitPricePaise)}) = ${formatINR(getOrderLineBasePaise(item))}`,
-    ),
+    ...params.items.map((item, idx) => {
+      const lineGross = getOrderLineBasePaise(item);
+      const effectiveUnit =
+        item.quantity > 0 ? Math.round(lineGross / item.quantity) : item.unitPricePaise;
+      return `${idx + 1}. ${item.name} (${item.quantity} x ${formatINR(effectiveUnit)}) = ${formatINR(lineGross)}`;
+    }),
     "----------------------------------------",
     `Subtotal   : ${formatINR(params.subtotalPaise)}`,
-    `CGST       : ${formatINR(params.cgstPaise)}`,
-    `SGST       : ${formatINR(params.sgstPaise)}`,
+    ...(discountPaise > 0 ? [`Discount   : -${formatINR(discountPaise)}`] : []),
+    `${formatGstRateLabel("CGST", params.cgstPaise, taxablePaise).padEnd(11, " ")}: ${formatINR(params.cgstPaise)}`,
+    `${formatGstRateLabel("SGST", params.sgstPaise, taxablePaise).padEnd(11, " ")}: ${formatINR(params.sgstPaise)}`,
     ...(otherTaxPaise > 0 ? [`Other Tax  : ${formatINR(otherTaxPaise)}`] : []),
     `GRAND TOTAL: ${formatINR(params.totalPaise)}`,
     "----------------------------------------",
@@ -79,14 +101,22 @@ export interface ReceiptPageProps {
 export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const storedToken = useSessionStore((state) =>
-    state.getTrackingTokenForOrder(orderId),
+  const getTrackingTokenForOrder = useSessionStore(
+    (state) => state.getTrackingTokenForOrder,
   );
+  const storedToken = getTrackingTokenForOrder(orderId);
   const hotelCode = useSessionStore((state) => state.hotelCode);
   const storedHotelName = useSessionStore((state) => state.hotelName);
   const tableCode = useSessionStore((state) => state.tableCode);
   const qrToken = useSessionStore((state) => state.qrToken);
   const paymentMethod = useSessionStore((state) => state.selectedPaymentMethod);
+  const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
+  const settledBillBatches = useSessionStore(
+    (state) => state.settledBillBatches,
+  );
+  const pendingBillBatches = useSessionStore(
+    (state) => state.pendingBillBatches,
+  );
   const trackingToken = searchToken ?? storedToken ?? "";
 
   const [toast, setToast] = useState<string | null>(null);
@@ -95,9 +125,60 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
     queryKey: customerQueryKeys.order(orderId, trackingToken),
     queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
     enabled: Boolean(orderId && trackingToken),
-    refetchInterval: (query) =>
-      isOrderSettledPaid(query.state.data) ? false : 4000,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return isOrderSettledPaid(data) && Boolean(data?.paymentMethod || data?.paymentMode)
+        ? false
+        : 2500;
+    },
   });
+
+  const batchSiblingIds = useMemo(() => {
+    const raw =
+      settledBillBatches[orderId] ?? pendingBillBatches[orderId] ?? [];
+    return raw.filter((id) => id && id !== orderId);
+  }, [orderId, pendingBillBatches, settledBillBatches]);
+
+  const siblingResults = useQueries({
+    queries: batchSiblingIds.map((sibId) => {
+      const sibToken = getTrackingTokenForOrder(sibId) ?? "";
+      return {
+        queryKey: customerQueryKeys.order(sibId, sibToken),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          fetchPublicOrder(sibId, sibToken, signal),
+        enabled: Boolean(sibId && sibToken),
+        staleTime: 0,
+        refetchOnMount: "always" as const,
+        refetchInterval: (query: { state: { data?: PublicOrderTrackingExtended } }) => {
+          const sib = query.state.data;
+          return isOrderSettledPaid(sib) &&
+            Boolean(sib?.paymentMethod || sib?.paymentMode)
+            ? false
+            : 2500;
+        },
+      };
+    }),
+  });
+
+  const isReceiptLoading =
+    isLoading ||
+    (batchSiblingIds.length > 0 && siblingResults.some((result) => result.isLoading));
+
+  const combinedReceiptOrders = useMemo(() => {
+    if (!order) return [];
+    const seen = new Set<string>([order.orderId]);
+    const list: PublicOrderTrackingExtended[] = [order];
+    for (const res of siblingResults) {
+      const sib = res.data;
+      if (sib && !seen.has(sib.orderId) && sib.kitchenStatus !== "CANCELLED") {
+        seen.add(sib.orderId);
+        list.push(sib);
+      }
+    }
+    return list;
+  }, [order, siblingResults]);
 
   useEffect(() => {
     if (!orderId || !trackingToken) return;
@@ -114,10 +195,17 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
                   ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
                   ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
                   ...(event.paymentMode ? { paymentMode: event.paymentMode, paymentMethod: event.paymentMode } : {}),
+                  ...(event.receiptNumber ? { receiptNumber: event.receiptNumber } : {}),
+                  ...(event.settledBy ? { settledBy: event.settledBy } : {}),
                   updatedAt: event.updatedAt ?? prev.updatedAt,
                 }
               : prev,
         );
+        if (event.paymentStatus?.toUpperCase() === "PAID") {
+          void queryClient.invalidateQueries({
+            queryKey: customerQueryKeys.order(orderId, trackingToken),
+          });
+        }
       },
     });
     return () => {
@@ -135,25 +223,90 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
   const hotelAddress = order?.hotelAddress?.trim() || null;
   const hotelPhone = order?.hotelPhone?.trim() || null;
   const hotelGstin = order?.hotelGstin?.trim() || null;
-  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
-  const displayTable =
-    order?.tableLabel ||
-    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
-  const orderNumber = order?.orderNumber ?? orderId;
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: order?.chairCode,
+    tableLabel: order?.tableLabel,
+  });
+  const primaryOrderNumber = order?.orderNumber ?? orderId;
+  const cleanCoreOrder = primaryOrderNumber.replace(/^ORD-/, "");
+  const receiptOrderNumbers =
+    combinedReceiptOrders.length > 1
+      ? combinedReceiptOrders.map((o) => o.orderNumber)
+      : [primaryOrderNumber];
+  const formattedOrderNumbers = receiptOrderNumbers
+    .map((num) => `#${num}`)
+    .join(", ");
+  const receiptNumber =
+    order?.receiptNumber?.trim() ||
+    combinedReceiptOrders
+      .map((o) => o.receiptNumber?.trim())
+      .find(Boolean) ||
+    `RCP-${cleanCoreOrder}`;
+  const rawServerBill =
+    order?.billNumber?.trim() ||
+    combinedReceiptOrders
+      .map((o) => o.billNumber?.trim())
+      .find(Boolean) ||
+    "";
   const billNumber =
-    order?.billNumber?.trim() || order?.receiptNumber?.trim() || orderNumber;
-  const receiptNumber = order?.receiptNumber?.trim() || orderNumber;
+    rawServerBill && rawServerBill !== receiptNumber
+      ? rawServerBill
+      : `BILL-${cleanCoreOrder}`;
+  const settledBy =
+    order?.settledBy?.trim() ||
+    combinedReceiptOrders
+      .map((o) => o.settledBy?.trim())
+      .find(Boolean) ||
+    null;
+  const receiptItems =
+    (combinedReceiptOrders.length > 0
+      ? combinedReceiptOrders.flatMap((o) => o.items)
+      : (order?.items ?? [])
+    ).filter((item) => item.kitchenStatus !== "CANCELLED");
+  const receiptSubtotalPaise =
+    combinedReceiptOrders.length > 0
+      ? combinedReceiptOrders.reduce((sum, o) => sum + o.subtotalPaise, 0)
+      : (order?.subtotalPaise ?? 0);
+  const receiptDiscountPaise =
+    combinedReceiptOrders.length > 0
+      ? combinedReceiptOrders.reduce((sum, o) => sum + (o.discountPaise ?? 0), 0)
+      : (order?.discountPaise ?? 0);
+  const receiptTaxPaise =
+    combinedReceiptOrders.length > 0
+      ? combinedReceiptOrders.reduce((sum, o) => sum + o.taxPaise, 0)
+      : (order?.taxPaise ?? 0);
+  const receiptTotalPaise =
+    combinedReceiptOrders.length > 0
+      ? combinedReceiptOrders.reduce((sum, o) => sum + o.totalPaise, 0)
+      : (order?.totalPaise ?? 0);
+
+  const serverModes = Array.from(
+    new Set(
+      [order, ...combinedReceiptOrders]
+        .map(
+          (entry) =>
+            entry?.paymentMethod?.trim() || entry?.paymentMode?.trim() || "",
+        )
+        .filter(Boolean)
+        .map((m) => m.toUpperCase()),
+    ),
+  );
+  const isPaidBadgeVisible =
+    isOrderSettledPaid(order) || settledOrderIds.includes(orderId);
   const rawMode =
-    order?.paymentMethod?.trim() ||
-    order?.paymentMode?.trim() ||
-    paymentMethod;
+    serverModes.length > 1
+      ? "MIXED"
+      : serverModes[0] || (isPaidBadgeVisible ? "" : paymentMethod);
   const resolvedMode =
-    rawMode.toUpperCase() === "CASH"
+    rawMode === "CASH"
       ? "Cash"
-      : rawMode.toUpperCase() === "CARD"
+      : rawMode === "CARD"
         ? "Card"
-        : rawMode;
-  const isPaidBadgeVisible = isOrderSettledPaid(order);
+        : rawMode === "MIXED"
+          ? "Mixed"
+          : rawMode || "Confirmed";
   const formattedTimestamp = (() => {
     const raw = order?.receiptCreatedAt ?? order?.paidAt ?? order?.createdAt;
     if (!raw) return new Date().toLocaleDateString("en-IN");
@@ -168,12 +321,20 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
       hour12: false,
     });
   })();
-  const cgstPaise = order
-    ? (order.cgstPaise ?? Math.round(order.taxPaise / 2))
-    : 0;
-  const sgstPaise = order
-    ? (order.sgstPaise ?? order.taxPaise - cgstPaise)
-    : 0;
+  const cgstPaise =
+    combinedReceiptOrders.length > 0
+      ? combinedReceiptOrders.reduce(
+          (sum, o) => sum + (o.cgstPaise ?? Math.round(o.taxPaise / 2)),
+          0,
+        )
+      : 0;
+  const sgstPaise =
+    combinedReceiptOrders.length > 0
+      ? combinedReceiptOrders.reduce((sum, o) => {
+          const c = o.cgstPaise ?? Math.round(o.taxPaise / 2);
+          return sum + (o.sgstPaise ?? o.taxPaise - c);
+        }, 0)
+      : 0;
 
   const handleDownloadReceipt = () => {
     const content = buildReceiptText({
@@ -183,17 +344,19 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
       hotelGstin,
       receiptNumber,
       billNumber,
-      orderNumber,
+      orderNumber: formattedOrderNumbers.replace(/^#/, ""),
       displayTable,
       formattedTimestamp,
       paymentMode: resolvedMode,
+      settledBy,
       isPaid: isPaidBadgeVisible,
-      items: order?.items ?? [],
-      subtotalPaise: order?.subtotalPaise ?? 0,
+      items: receiptItems,
+      subtotalPaise: receiptSubtotalPaise,
+      discountPaise: receiptDiscountPaise,
       cgstPaise,
       sgstPaise,
-      taxPaise: order?.taxPaise ?? 0,
-      totalPaise: order?.totalPaise ?? 0,
+      taxPaise: receiptTaxPaise,
+      totalPaise: receiptTotalPaise,
     });
 
     if (
@@ -241,7 +404,7 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
       try {
         await navigator.share({
           title: `${hotelName} Receipt #${receiptNumber}`,
-          text: `Receipt #${receiptNumber} · ${formatINR(order?.totalPaise ?? 0)} (${isPaidBadgeVisible ? "PAID" : "PAY TO WAITER"})`,
+          text: `Receipt #${receiptNumber} · ${formatINR(receiptTotalPaise)} (${isPaidBadgeVisible ? "PAID" : "PAY TO WAITER"})`,
           url: shareUrl,
         });
         setToast("Receipt shared");
@@ -277,7 +440,10 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
               {hotelName}
             </span>
             <span className="max-w-full truncate font-sans text-[12px] font-medium leading-tight text-[#FAF3E6]/90">
-              {displayTable} · #{orderNumber}
+              {displayTable} ·{" "}
+              {receiptOrderNumbers.length > 1
+                ? `${receiptOrderNumbers.length} orders`
+                : `#${primaryOrderNumber}`}
             </span>
           </div>
           {isPaidBadgeVisible ? (
@@ -330,7 +496,7 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
                 }
               />
             </div>
-          ) : isLoading ? (
+          ) : isReceiptLoading ? (
             <div className="py-4">
               <OrderTrackingSkeleton />
             </div>
@@ -355,15 +521,18 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
               billNumber={billNumber}
               formattedTimestamp={formattedTimestamp}
               displayTable={displayTable}
-              orderNumber={orderNumber}
-              items={order?.items ?? []}
-              subtotalPaise={order?.subtotalPaise ?? 0}
+              orderNumber={primaryOrderNumber}
+              orderNumbers={receiptOrderNumbers}
+              items={receiptItems}
+              subtotalPaise={receiptSubtotalPaise}
+              discountPaise={receiptDiscountPaise}
               cgstPaise={cgstPaise}
               sgstPaise={sgstPaise}
-              taxPaise={order?.taxPaise ?? 0}
-              totalPaise={order?.totalPaise ?? 0}
+              taxPaise={receiptTaxPaise}
+              totalPaise={receiptTotalPaise}
               hasOrder={Boolean(order)}
               paymentMode={resolvedMode}
+              settledBy={settledBy}
               isPaid={isPaidBadgeVisible}
               receiptNumber={receiptNumber}
             />

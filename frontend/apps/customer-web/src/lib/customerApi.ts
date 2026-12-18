@@ -105,7 +105,8 @@ export type CreateCustomerServiceRequest = z.infer<
 
 export const CustomerServiceRequestResponseSchema = z.object({
   id: z.string().min(1),
-  tableCode: z.string().min(1),
+  tableCode: z.string().nullable().optional(),
+  chairCode: z.string().nullable().optional(),
   tableLabel: z.string().min(1),
   requestType: z.enum(["WAITER_CALL", "BILL_SETTLEMENT"]),
   message: z.string(),
@@ -116,11 +117,36 @@ export type CustomerServiceRequestResponse = z.infer<
   typeof CustomerServiceRequestResponseSchema
 >;
 
+export const PublicOrderItemExtendedSchema = z.object({
+  id: z.string().min(1).optional(),
+  menuItemId: z.string().min(1),
+  name: z.string().min(1),
+  quantity: z.number().int().positive(),
+  unitPricePaise: z.number().int().nonnegative(),
+  lineTotalPaise: z.number().int().nonnegative(),
+  notes: z.string().nullable().optional(),
+  addons: z.array(z.string()).nullable().optional(),
+  kitchenStatus: z.enum(["QUEUED", "PREPARING", "READY", "SERVED", "CANCELLED"]).optional(),
+  kitchenUpdatedAt: z.string().nullable().optional(),
+  preTaxTotalPaise: z.number().int().nonnegative().nullable().optional(),
+  discountPaise: z.number().int().nonnegative().nullable().optional(),
+  cgstPaise: z.number().int().nonnegative().nullable().optional(),
+  sgstPaise: z.number().int().nonnegative().nullable().optional(),
+  vatPaise: z.number().int().nonnegative().nullable().optional(),
+});
+export type PublicOrderItemExtended = z.infer<
+  typeof PublicOrderItemExtendedSchema
+>;
+
 export const PublicOrderTrackingExtendedSchema =
   PublicOrderTrackingResponseSchema.extend({
+    items: z.array(PublicOrderItemExtendedSchema),
+    chairCode: z.string().nullable().optional(),
     status: z.string().nullable().optional(),
     cgstPaise: z.number().int().nonnegative().optional(),
     sgstPaise: z.number().int().nonnegative().optional(),
+    vatPaise: z.number().int().nonnegative().nullable().optional(),
+    discountPaise: z.number().int().nonnegative().nullable().optional(),
     hotelGstin: z.string().nullable().optional(),
     hotelAddress: z.string().nullable().optional(),
     hotelPhone: z.string().nullable().optional(),
@@ -129,6 +155,10 @@ export const PublicOrderTrackingExtendedSchema =
     paymentStatus: z.string().nullable().optional(),
     paymentMethod: z.string().nullable().optional(),
     paymentMode: z.string().nullable().optional(),
+    settledBy: z.string().nullable().optional(),
+    waiterPaymentMode: z.enum(["CASH", "UPI", "CARD"]).nullable().optional(),
+    waiterUpiUri: z.string().nullable().optional(),
+    waiterPaymentAmountPaise: z.number().int().nonnegative().nullable().optional(),
     receiptCreatedAt: z.string().nullable().optional(),
     paidAt: z.string().nullable().optional(),
   });
@@ -233,9 +263,10 @@ function resolveActiveQrToken(
   }
   const session = useSessionStore.getState();
   if (
-    session.hotelCode === hotelCode &&
-    session.tableCode === tableCode &&
-    session.qrToken?.trim()
+    session.qrToken?.trim() &&
+    (session.hotelCode === hotelCode ||
+      hotelCode === CHAIR_ROUTE_SENTINEL) &&
+    (!session.tableCode || session.tableCode === tableCode)
   ) {
     return session.qrToken.trim();
   }
@@ -594,12 +625,15 @@ export function resetMockCustomerStore(): void {
   mockIdempotencyCache.clear();
   mockPaymentIntentCache.clear();
   mockFeedbackByOrderId.clear();
+  publicRealtimeTokenCache.clear();
+  publicRealtimeTokenInFlight.clear();
 }
 
 export function setMockOrderPaymentStatus(
   orderId: string,
   paymentStatus: "OPEN" | "PAID",
   paymentMode?: "CASH" | "UPI" | "CARD",
+  settledBy?: string,
 ): PublicOrderTrackingExtended | null {
   const record = mockOrdersById.get(orderId);
   if (!record) return null;
@@ -607,8 +641,40 @@ export function setMockOrderPaymentStatus(
   record.data = {
     ...record.data,
     paymentStatus,
-    ...(paymentMode ? { paymentMode } : {}),
-    ...(paymentStatus === "PAID" ? { paidAt: now } : {}),
+    ...(paymentMode ? { paymentMode, paymentMethod: paymentMode } : {}),
+    ...(settledBy ? { settledBy } : {}),
+    ...(paymentStatus === "PAID"
+      ? {
+          paidAt: now,
+          waiterPaymentMode: null,
+          waiterUpiUri: null,
+          waiterPaymentAmountPaise: null,
+        }
+      : {}),
+    updatedAt: now,
+  };
+  return record.data;
+}
+
+export function setMockWaiterPaymentSelection(
+  orderId: string,
+  mode: "CASH" | "UPI" | "CARD" | null,
+  upiUri?: string | null,
+): PublicOrderTrackingExtended | null {
+  const record = mockOrdersById.get(orderId);
+  if (!record) return null;
+  const now = new Date().toISOString();
+  const amountPaise = record.data.totalPaise;
+  const resolvedUpi =
+    mode === "UPI"
+      ? upiUri ??
+        `upi://pay?pa=grandhorizon@upi&pn=Grand%20Horizon&am=${(amountPaise / 100).toFixed(2)}&cu=INR`
+      : null;
+  record.data = {
+    ...record.data,
+    waiterPaymentMode: mode,
+    waiterUpiUri: resolvedUpi,
+    waiterPaymentAmountPaise: mode ? amountPaise : null,
     updatedAt: now,
   };
   return record.data;
@@ -712,15 +778,29 @@ export async function createCustomerServiceRequest(
   hotelCode: string,
   tableCode: string,
   payload: CreateCustomerServiceRequest,
-  signal?: AbortSignal,
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
 ): Promise<CustomerServiceRequestResponse> {
   const cleanHotel = hotelCode.trim();
   const cleanTable = tableCode.trim();
-  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable);
+  const { signal, qrToken: explicitQrToken } =
+    normalizeRequestOptions(signalOrOptions);
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable, explicitQrToken);
   const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
 
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
+    if (isMockApiEnabled()) {
+      return CustomerServiceRequestResponseSchema.parse({
+        id: `call_mock_${Date.now()}`,
+        tableCode: isChairRequest ? null : cleanTable,
+        chairCode: isChairRequest ? cleanTable : null,
+        tableLabel: isChairRequest ? `Chair ${cleanTable}` : `Table ${cleanTable}`,
+        requestType: body.requestType,
+        message: body.message,
+        status: "OPEN",
+        createdAt: new Date().toISOString(),
+      });
+    }
     const response = await publicApiClient.post<unknown>(
       isChairRequest
         ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`
@@ -789,7 +869,16 @@ export async function createPublicOrder(
           });
         }
 
-        const lineSubtotal = menuItem.pricePaise * line.quantity;
+        const addonDeltaPaise = (line.addons ?? []).reduce((sum, rawAddon) => {
+          const match = (menuItem.addons ?? []).find(
+            (candidate) =>
+              candidate.id === rawAddon ||
+              candidate.name.toLowerCase() === rawAddon.toLowerCase(),
+          );
+          return sum + (match?.priceDeltaPaise ?? 0);
+        }, 0);
+        const lineSubtotal =
+          (menuItem.pricePaise + addonDeltaPaise) * line.quantity;
         const lineCgst = computeRatePaise(lineSubtotal, menuItem.cgstRate);
         const lineSgst = computeRatePaise(lineSubtotal, menuItem.sgstRate);
 
@@ -803,7 +892,12 @@ export async function createPublicOrder(
           name: menuItem.name,
           quantity: line.quantity,
           unitPricePaise: menuItem.pricePaise,
-          lineTotalPaise: lineSubtotal,
+          lineTotalPaise: lineSubtotal + lineCgst + lineSgst,
+          preTaxTotalPaise: lineSubtotal,
+          discountPaise: 0,
+          cgstPaise: lineCgst,
+          sgstPaise: lineSgst,
+          vatPaise: 0,
           notes: line.notes ?? null,
           addons: line.addons ?? null,
         };
@@ -856,8 +950,10 @@ export async function createPublicOrder(
           kitchenStatus: "QUEUED",
           items: trackedItems,
           subtotalPaise,
+          discountPaise: 0,
           cgstPaise,
           sgstPaise,
+          vatPaise: 0,
           taxPaise,
           totalPaise,
           createdAt,
@@ -1188,6 +1284,17 @@ export async function submitOrderFeedback(
   }
 }
 
+const REALTIME_TOKEN_CACHE_TTL_MS = 45_000;
+const REALTIME_TOKEN_EXPIRY_BUFFER_MS = 15_000;
+const publicRealtimeTokenCache = new Map<
+  string,
+  { response: PublicRealtimeTokenResponse; cachedAt: number }
+>();
+const publicRealtimeTokenInFlight = new Map<
+  string,
+  Promise<PublicRealtimeTokenResponse>
+>();
+
 /**
  * `POST /api/v1/public/realtime/token`
  * Returns a read-only Centrifugo token scoped strictly to `hotel:{hotelId}:order:{orderId}`.
@@ -1202,6 +1309,20 @@ export async function fetchPublicRealtimeToken(
       orderId: orderId.trim(),
       trackingToken: trackingToken.trim(),
     });
+    const cacheKey = `${body.orderId}:${body.trackingToken}`;
+    const now = Date.now();
+    const cached = publicRealtimeTokenCache.get(cacheKey);
+    if (cached) {
+      const expiresAtMs = Date.parse(cached.response.expiresAt);
+      const isWithinTtl = now - cached.cachedAt < REALTIME_TOKEN_CACHE_TTL_MS;
+      const isBeforeExpiry =
+        !Number.isFinite(expiresAtMs) ||
+        now + REALTIME_TOKEN_EXPIRY_BUFFER_MS < expiresAtMs;
+      if (isWithinTtl && isBeforeExpiry) {
+        return cached.response;
+      }
+      publicRealtimeTokenCache.delete(cacheKey);
+    }
 
     if (isMockApiEnabled()) {
       const record = mockOrdersById.get(body.orderId);
@@ -1228,12 +1349,31 @@ export async function fetchPublicRealtimeToken(
       });
     }
 
-    const response = await publicApiClient.post<unknown>(
-      "/public/realtime/token",
-      body,
-      { signal },
-    );
-    return PublicRealtimeTokenResponseSchema.parse(response.data);
+    const existingPromise = publicRealtimeTokenInFlight.get(cacheKey);
+    if (existingPromise) {
+      return await existingPromise;
+    }
+
+    const requestPromise = (async () => {
+      try {
+        const response = await publicApiClient.post<unknown>(
+          "/public/realtime/token",
+          body,
+          { signal },
+        );
+        const parsed = PublicRealtimeTokenResponseSchema.parse(response.data);
+        publicRealtimeTokenCache.set(cacheKey, {
+          response: parsed,
+          cachedAt: Date.now(),
+        });
+        return parsed;
+      } finally {
+        publicRealtimeTokenInFlight.delete(cacheKey);
+      }
+    })();
+
+    publicRealtimeTokenInFlight.set(cacheKey, requestPromise);
+    return await requestPromise;
   } catch (error) {
     throw mapCustomerApiError(error);
   }

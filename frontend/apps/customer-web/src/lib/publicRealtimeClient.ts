@@ -24,6 +24,11 @@ export interface PublicOrderStatusEvent {
   itemKitchenStatus?: PublicOrderStatus;
   paymentStatus?: string;
   paymentMode?: string;
+  receiptNumber?: string;
+  settledBy?: string;
+  waiterPaymentMode?: "CASH" | "UPI" | "CARD" | null;
+  waiterUpiUri?: string | null;
+  waiterPaymentAmountPaise?: number | null;
   updatedAt?: string;
 }
 
@@ -58,7 +63,7 @@ export function getPublicCentrifugoUrl(): string {
     !import.meta.env.VITEST &&
     typeof window !== "undefined" &&
     window.location?.host &&
-    (import.meta.env.DEV || window.location.protocol === "https:")
+    !("__TAURI_INTERNALS__" in window)
   ) {
     return resolveWebSocketUrl(CENTRIFUGO_WS_PATH);
   }
@@ -107,7 +112,52 @@ export function parsePublicOrderPublication(
       ? paymentModeRaw.trim()
       : undefined;
 
-  if (!parsedStatus.success && !parsedItemStatus.success && !paymentStatus) {
+  const receiptNumberRaw = payload.receiptNumber ?? raw.receiptNumber;
+  const receiptNumber =
+    typeof receiptNumberRaw === "string" && receiptNumberRaw.trim()
+      ? receiptNumberRaw.trim()
+      : undefined;
+
+  const settledByRaw = payload.settledBy ?? raw.settledBy;
+  const settledBy =
+    typeof settledByRaw === "string" && settledByRaw.trim()
+      ? settledByRaw.trim()
+      : undefined;
+
+  const hasWaiterSelectionKey =
+    "waiterPaymentMode" in payload || "waiterPaymentMode" in raw;
+  const rawWaiterMode = payload.waiterPaymentMode ?? raw.waiterPaymentMode;
+  const waiterPaymentMode: "CASH" | "UPI" | "CARD" | null | undefined =
+    typeof rawWaiterMode === "string" &&
+    ["CASH", "UPI", "CARD"].includes(rawWaiterMode.trim().toUpperCase())
+      ? (rawWaiterMode.trim().toUpperCase() as "CASH" | "UPI" | "CARD")
+      : hasWaiterSelectionKey && rawWaiterMode === null
+        ? null
+        : undefined;
+
+  const rawWaiterUpiUri = payload.waiterUpiUri ?? raw.waiterUpiUri;
+  const waiterUpiUri: string | null | undefined =
+    typeof rawWaiterUpiUri === "string" && rawWaiterUpiUri.trim()
+      ? rawWaiterUpiUri.trim()
+      : "waiterUpiUri" in payload || "waiterUpiUri" in raw
+        ? null
+        : undefined;
+
+  const rawWaiterAmount =
+    payload.waiterPaymentAmountPaise ?? raw.waiterPaymentAmountPaise;
+  const waiterPaymentAmountPaise: number | null | undefined =
+    typeof rawWaiterAmount === "number" && Number.isFinite(rawWaiterAmount)
+      ? rawWaiterAmount
+      : "waiterPaymentAmountPaise" in payload || "waiterPaymentAmountPaise" in raw
+        ? null
+        : undefined;
+
+  if (
+    !parsedStatus.success &&
+    !parsedItemStatus.success &&
+    !paymentStatus &&
+    !hasWaiterSelectionKey
+  ) {
     return null;
   }
 
@@ -144,6 +194,13 @@ export function parsePublicOrderPublication(
       : {}),
     ...(paymentStatus ? { paymentStatus } : {}),
     ...(paymentMode ? { paymentMode } : {}),
+    ...(receiptNumber ? { receiptNumber } : {}),
+    ...(settledBy ? { settledBy } : {}),
+    ...(waiterPaymentMode !== undefined ? { waiterPaymentMode } : {}),
+    ...(waiterUpiUri !== undefined ? { waiterUpiUri } : {}),
+    ...(waiterPaymentAmountPaise !== undefined
+      ? { waiterPaymentAmountPaise }
+      : {}),
     ...(updatedAt ? { updatedAt } : {}),
   };
 }
@@ -187,6 +244,7 @@ export function subscribeToPublicOrder(
         : getPublicCentrifugoUrl();
 
       client = new Centrifuge(resolvedUrl, {
+        token: tokenResponse.connectionToken,
         minReconnectDelay: 1000,
         maxReconnectDelay: 10000,
         getToken: async () => {
@@ -206,6 +264,7 @@ export function subscribeToPublicOrder(
       });
 
       subscription = client.newSubscription(tokenResponse.channel, {
+        token: tokenResponse.subscriptionToken,
         getToken: async () => {
           const fresh = await fetchPublicRealtimeToken(orderId, trackingToken);
           return fresh.subscriptionToken;

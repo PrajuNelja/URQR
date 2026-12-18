@@ -8,6 +8,7 @@ import {
   formatWaiterFloorChairLabel,
 } from "../Config/WaiterTabletFloorStatusConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterTabletApi";
+import { getCustomerBillCallMeta } from "../Services/WaiterTabletApiHelpers";
 import type {
   CustomerCallItem,
   FloorFilterTab,
@@ -84,7 +85,8 @@ export function WaiterTabletFloorGrid({
               aria-hidden="true"
             />
             <input
-              type="search"
+              type="text"
+              inputMode="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Chair or order #..."
@@ -95,7 +97,7 @@ export function WaiterTabletFloorGrid({
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
-                aria-label="Clear table search"
+                aria-label="Clear chair search"
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78695B] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -106,7 +108,7 @@ export function WaiterTabletFloorGrid({
       </div>
 
       {/* Chair Grid */}
-      <section aria-label="Floor tables">
+      <section aria-label="Floor chairs">
         {isPending ? (
           <div
             className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3 animate-pulse"
@@ -153,17 +155,19 @@ export function WaiterTabletFloorGrid({
               const isSelected = selectedTableCode === table.tableCode;
               const isFree = table.floorState === "FREE";
               const activeCall = callsByTableCode.get(table.tableCode);
-              const iconColorClass = activeCall
-                ? "text-[#C53939]"
-                : table.floorState === "READY"
-                  ? "text-[#2A7B46]"
-                  : table.floorState === "COOKING"
-                    ? "text-[#D9821E]"
-                    : table.floorState === "BILL_DUE"
-                      ? "text-[#2B1F17] dark:text-[#F5EEE0]"
-                      : table.floorState === "OCCUPIED"
-                        ? "text-[#8A5634]"
-                        : "text-[#78695B] dark:text-[#BFAEA0]";
+              const callMeta = activeCall ? getCustomerBillCallMeta(activeCall) : null;
+              const iconColorClass =
+                activeCall && callMeta
+                  ? callMeta.floorIconClass
+                  : table.floorState === "READY"
+                    ? "text-[#2A7B46]"
+                    : table.floorState === "COOKING"
+                      ? "text-[#D9821E]"
+                      : table.floorState === "BILL_DUE"
+                        ? "text-[#2B1F17] dark:text-[#F5EEE0]"
+                        : table.floorState === "OCCUPIED"
+                          ? "text-[#8A5634]"
+                          : "text-[#78695B] dark:text-[#BFAEA0]";
 
               return (
                 <button
@@ -173,8 +177,8 @@ export function WaiterTabletFloorGrid({
                   aria-pressed={isSelected}
                   onClick={() => onSelectChair(table.tableCode)}
                   className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border shadow-xs hover:shadow-md active:scale-[0.99] transition-all text-left flex flex-col justify-between min-w-0 ${
-                    activeCall
-                      ? "border-[#C53939] bg-[#FDF1F0]/40 dark:bg-[#361A1A]/30"
+                    activeCall && callMeta
+                      ? callMeta.floorCardClass
                       : stateMeta.cardAccentClass
                   } ${
                     isSelected
@@ -185,15 +189,19 @@ export function WaiterTabletFloorGrid({
                   <span
                     aria-hidden="true"
                     className={`absolute inset-y-0 left-0 w-1.5 ${
-                      activeCall ? "bg-[#C53939]" : stateMeta.stripeClass
+                      activeCall && callMeta ? callMeta.accentBgClass : stateMeta.stripeClass
                     }`}
                   />
 
-                  <div className="pl-3.5 pr-2.5 pt-2.5 pb-1 flex items-center justify-between gap-1.5 min-w-0">
+                  <div className="pl-3.5 pr-2.5 pt-2.5 pb-1 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                     <div className="flex items-center gap-1 min-w-0">
-                      {activeCall && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#C53939] text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none">
-                          CALL
+                      {activeCall && callMeta && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none ${
+                            callMeta.accentBgClass
+                          }`}
+                        >
+                          {callMeta.floorPillLabel}
                         </span>
                       )}
                       {table.orderSource === "QR_CUSTOMER" && (
@@ -203,7 +211,7 @@ export function WaiterTabletFloorGrid({
                       )}
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border shrink-0 leading-none ${stateMeta.badgeClass}`}
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] sm:text-[10px] font-bold border shrink-0 leading-tight whitespace-nowrap ${stateMeta.badgeClass}`}
                     >
                       {stateMeta.label}
                     </span>

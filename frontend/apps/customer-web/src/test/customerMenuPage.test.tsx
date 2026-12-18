@@ -134,13 +134,14 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     const sheet = screen.getByTestId("item-detail-sheet");
     expect(sheet).toBeVisible();
 
+    fireEvent.click(screen.getByRole("button", { name: "Increase sheet quantity" }));
+    expect(screen.getByTestId("sheet-quantity-value")).toHaveTextContent("2");
     fireEvent.click(screen.getByLabelText("Less Spicy"));
+    fireEvent.click(screen.getByRole("button", { name: "Increase Less Spicy" }));
     fireEvent.change(
       screen.getByLabelText("Cooking Instructions (Optional)"),
       { target: { value: "Serve hot" } },
     );
-    fireEvent.click(screen.getByRole("button", { name: "Increase sheet quantity" }));
-    expect(screen.getByTestId("sheet-quantity-value")).toHaveTextContent("2");
 
     fireEvent.click(screen.getByRole("button", { name: /^Add\s*₹/i }));
 
@@ -148,6 +149,83 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
       expect(useCartStore.getState().items).toHaveLength(2);
     });
     expect(screen.getByText("3 items")).toBeInTheDocument();
+  });
+
+  it("supports per-addon stepper on ItemDetailSheet (5 Biryanis with 4 Sherva splits cleanly)", async () => {
+    vi.spyOn(customerApi, "fetchPublicMenu").mockResolvedValueOnce({
+      hotelCode: "GRANDHORIZON",
+      hotelName: "Grand Horizon Hotel & Restaurant",
+      tableCode: "T04",
+      tableLabel: "Table 4",
+      categories: [{ id: "cat-mains", name: "Mains", sortOrder: 1 }],
+      items: [
+        {
+          id: "MENU-BIRYANI",
+          categoryId: "cat-mains",
+          name: "Biryani",
+          description: "Signature dum biryani",
+          pricePaise: 20000,
+          cgstRate: 2.5,
+          sgstRate: 2.5,
+          veg: false,
+          available: true,
+          addons: [
+            {
+              id: "addon-sherva",
+              name: "Sherva",
+              priceDeltaPaise: 3000,
+              available: true,
+              sortOrder: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    renderMenuRoute();
+    await screen.findByText("Biryani");
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Biryani" }));
+    expect(screen.getByTestId("item-detail-sheet")).toBeVisible();
+
+    const incItemBtn = screen.getByRole("button", { name: "Increase sheet quantity" });
+    fireEvent.click(screen.getByLabelText("Sherva"));
+    for (let i = 0; i < 4; i += 1) {
+      fireEvent.click(incItemBtn);
+    }
+    expect(screen.getByTestId("sheet-quantity-value")).toHaveTextContent("5");
+    const incShervaBtn = screen.getByRole("button", { name: "Increase Sherva" });
+    expect(incShervaBtn).toBeEnabled();
+    for (let i = 0; i < 3; i += 1) {
+      fireEvent.click(incShervaBtn);
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /^Add\s*₹1,120/i }));
+
+    await waitFor(() => {
+      expect(useCartStore.getState().items).toHaveLength(2);
+    });
+    const cartItems = useCartStore.getState().items;
+    expect(cartItems[0]).toMatchObject({ quantity: 4, addons: ["Sherva"], unitPricePaise: 23000 });
+    expect(cartItems[1]).toMatchObject({ quantity: 1, unitPricePaise: 20000 });
+    expect(cartItems[1].addons).toBeUndefined();
+
+    // No extra Add-ons button; tapping + on card stepper opens sheet with saved 5 qty & Sherva count preserved
+    expect(screen.queryByTestId("customer-menu-addons-MENU-BIRYANI")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Increase Biryani" }));
+    expect(screen.getByTestId("sheet-quantity-value")).toHaveTextContent("5");
+    expect(screen.getByLabelText("Sherva")).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Increase Sherva" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Update\s*₹1,150/i }));
+
+    await waitFor(() => {
+      expect(useCartStore.getState().items).toHaveLength(1);
+    });
+    expect(useCartStore.getState().items[0]).toMatchObject({
+      quantity: 5,
+      addons: ["Sherva"],
+      unitPricePaise: 23000,
+    });
   });
 
   it("shows offline banner when browser goes offline and error recovery when fetch fails", async () => {

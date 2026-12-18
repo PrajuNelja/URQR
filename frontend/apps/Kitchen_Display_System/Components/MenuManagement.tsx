@@ -1,8 +1,9 @@
-import { AlertCircle, Check, LoaderCircle, Search, Utensils, X } from "lucide-react";
+import { AlertCircle, LoaderCircle, Search, Utensils } from "lucide-react";
 import type { MenuItem } from "../Types/kitchen";
 
 interface Props {
   items: MenuItem[];
+  totalItemCount: number;
   search: string;
   onSearchChange: (value: string) => void;
   isLoading: boolean;
@@ -19,8 +20,6 @@ function formatPrice(price: number | string) {
 }
 
 export function MenuManagement(props: Props) {
-  const availableCount = props.items.filter((item) => item.available).length;
-  const unavailableCount = props.items.length - availableCount;
   return (
     <main className="menu-main">
       <section className="menu-summary">
@@ -31,8 +30,7 @@ export function MenuManagement(props: Props) {
           {!props.canEdit && <small className="permission-note">Availability changes require a cook or manager account.</small>}
         </div>
         <div className="menu-summary-tools">
-          <div className="menu-stat available-stat"><Check size={15} /><span>AVAILABLE</span><strong>{availableCount}</strong></div>
-          <div className="menu-stat unavailable-stat"><X size={15} /><span>UNAVAILABLE</span><strong>{unavailableCount}</strong></div>
+          <div className="menu-stat total-menu-stat"><Utensils size={15} /><span>TOTAL MENU ITEMS</span><strong>{props.totalItemCount}</strong></div>
           <label className="menu-search">
             <Search size={16} />
             <input value={props.search} onChange={(event) => props.onSearchChange(event.target.value)} placeholder="Search dish name..." />
@@ -51,28 +49,25 @@ export function MenuManagement(props: Props) {
             return (
               <article className={"menu-card " + (item.available ? "" : "menu-card-disabled")} key={item.id}>
                 <div className="menu-card-top">
-                  <span className="menu-item-icon"><Utensils size={17} /></span>
+                  <span className="menu-category">{item.categoryName || "Uncategorized"}</span>
                   <span className={"availability-badge " + (item.available ? "is-available" : "is-unavailable")}>
                     <i />{item.available ? "Available" : "Unavailable"}
                   </span>
                 </div>
                 <div className="menu-item-info">
                   <h2>{item.name}</h2>
-                  <p>{item.categoryName || "Uncategorized"}{item.kitchenStation && item.kitchenStation !== "ALL" ? " · " + item.kitchenStation.replaceAll("_", " ") : ""}</p>
+                  <p className="menu-item-price">{formatPrice(item.price)}</p>
                 </div>
                 <div className="menu-card-footer">
-                  <strong>{formatPrice(item.price)}</strong>
                   <button
-                    className={"availability-toggle " + (item.available ? "toggle-enabled" : "")}
+                    className={"availability-action " + (item.available ? "is-mark-unavailable" : "is-mark-available")}
                     type="button"
-                    role="switch"
-                    aria-checked={item.available}
-                    aria-label={item.name + " availability"}
+                    aria-label={(item.available ? "Mark unavailable" : "Mark available") + ": " + item.name}
                     title={props.canEdit ? "Change availability" : "A cook or manager account is required to change availability"}
                     disabled={!props.canEdit || busy}
                     onClick={() => props.onToggleAvailability(item)}
                   >
-                    {busy ? <span className="mini-spinner" /> : <span />}
+                    {busy ? <><LoaderCircle className="spin" size={15} /> Updating…</> : item.available ? "Mark unavailable" : "Mark available"}
                   </button>
                 </div>
               </article>

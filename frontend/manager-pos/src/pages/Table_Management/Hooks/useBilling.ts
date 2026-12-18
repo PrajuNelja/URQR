@@ -102,9 +102,24 @@ export const useBilling = () => {
   // Prevent duplicate checkout submission.
 
   const checkoutLock = useRef(false);
+  const [notesByDishId, setNotesByDishId] = useState<Record<string, string>>({});
   const [selectedAddonIdsByDishId, setSelectedAddonIdsByDishId] = useState<
     Record<string, string[]>
   >({});
+
+  const setDishNote = useCallback((dishId: string | number, note: string) => {
+    const key = String(dishId);
+    const cleanNote = note.slice(0, 500);
+    setNotesByDishId((previous) => {
+      if (!cleanNote.trim()) {
+        if (!(key in previous)) return previous;
+        const next = { ...previous };
+        delete next[key];
+        return next;
+      }
+      return { ...previous, [key]: cleanNote };
+    });
+  }, []);
 
   const setDishAddons = useCallback(
     (dishId: string | number, addonIds: string[]) => {
@@ -381,6 +396,15 @@ export const useBilling = () => {
         return;
       }
 
+      const currentQuantity = cart[String(dishId)] ?? 0;
+      if (currentQuantity + delta <= 0) {
+        setNotesByDishId((previous) => {
+          const next = { ...previous };
+          delete next[String(dishId)];
+          return next;
+        });
+      }
+
       setCart((previous) => {
         const next = { ...previous };
 
@@ -403,7 +427,7 @@ export const useBilling = () => {
         return next;
       });
     },
-    []
+    [cart]
   );
 
   // ==========================================
@@ -420,6 +444,7 @@ export const useBilling = () => {
 
     setCart({});
     setSelectedAddonIdsByDishId({});
+    setNotesByDishId({});
 
     setCashCollected("");
 
@@ -471,13 +496,14 @@ export const useBilling = () => {
 
     useCartStore
       .getState()
-      .holdCurrentCart();
+      .holdCurrentCart(notesByDishId);
 
     setCart({});
     setSelectedAddonIdsByDishId({});
+    setNotesByDishId({});
 
     setCashCollected("");
-  }, [cart]);
+  }, [cart, notesByDishId]);
 
   // RECALL CART
 
@@ -512,6 +538,7 @@ export const useBilling = () => {
       }
 
       setCart(restoredCart);
+      setNotesByDishId(target.itemNotes ?? {});
     },
     []
   );
@@ -534,7 +561,7 @@ export const useBilling = () => {
   const totals = useMemo(() => {
     const items: CartItem[] =
       Object.keys(cart)
-        .map((id) => {
+        .map((id): CartItem | null => {
           const dish = dishes.find(
             (product) =>
               String(product.id) === id
@@ -545,8 +572,8 @@ export const useBilling = () => {
           return {
             dish,
 
-            quantity:
-              cart[id],
+            quantity: cart[id],
+            notes: notesByDishId[id] ?? "",
           };
         })
         .filter(
@@ -638,7 +665,7 @@ export const useBilling = () => {
       tax,
       total,
     };
-  }, [cart, dishes, selectedAddonIdsByDishId]);
+  }, [cart, dishes, notesByDishId, selectedAddonIdsByDishId]);
 
   // ==========================================
   // CHANGE DUE CALCULATION
@@ -770,12 +797,14 @@ export const useBilling = () => {
 
       const basePayload: OrderPayload = {
         items: totals.items.map(
-          ({ dish, quantity }) => {
+          ({ dish, quantity, notes }) => {
             const addonIds = selectedAddonIdsByDishId[String(dish.id)];
+            const cleanNote = notes?.trim();
             return {
               menuItemId: String(dish.id),
               quantity,
               ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
+              ...(cleanNote ? { notes: cleanNote } : {}),
             };
           }
         ),
@@ -1087,6 +1116,8 @@ export const useBilling = () => {
     clearCart,
     selectedAddonIdsByDishId,
     setDishAddons,
+    notesByDishId,
+    setDishNote,
 
     heldCarts,
     holdCurrentCart,

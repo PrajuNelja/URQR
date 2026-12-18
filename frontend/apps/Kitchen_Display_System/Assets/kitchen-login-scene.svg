@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1600" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wall" x2="0" y2="1">
+      <stop stop-color="#27170f"/>
+      <stop offset=".48" stop-color="#4a2e1d"/>
+      <stop offset="1" stop-color="#24170f"/>
+    </linearGradient>
+    <linearGradient id="wood" x2="0" y2="1">
+      <stop stop-color="#9b6538"/>
+      <stop offset=".16" stop-color="#603b22"/>
+      <stop offset=".54" stop-color="#3e291a"/>
+      <stop offset=".8" stop-color="#714627"/>
+      <stop offset="1" stop-color="#311e13"/>
+    </linearGradient>
+    <linearGradient id="counter" x2="0" y2="1">
+      <stop stop-color="#bd8752"/>
+      <stop offset=".14" stop-color="#754925"/>
+      <stop offset=".2" stop-color="#4a2b17"/>
+      <stop offset="1" stop-color="#26170e"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="1" y2="0">
+      <stop stop-color="#151313"/>
+      <stop offset=".5" stop-color="#554235"/>
+      <stop offset="1" stop-color="#171514"/>
+    </linearGradient>
+    <radialGradient id="warmLight" cx=".62" cy=".65" r=".68">
+      <stop stop-color="#d58a42" stop-opacity=".52"/>
+      <stop offset="1" stop-color="#d58a42" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pepper" x2="1" y2="0">
+      <stop stop-color="#583216"/>
+      <stop offset=".45" stop-color="#b47a3d"/>
+      <stop offset=".75" stop-color="#73431f"/>
+      <stop offset="1" stop-color="#412611"/>
+    </linearGradient>
+    <radialGradient id="tomato" cx=".34" cy=".28" r=".8">
+      <stop stop-color="#ff8a46"/>
+      <stop offset=".42" stop-color="#c93820"/>
+      <stop offset="1" stop-color="#67190f"/>
+    </radialGradient>
+    <filter id="softBlur"><feGaussianBlur stdDeviation="24"/></filter>
+    <pattern id="tileLines" width="210" height="170" patternUnits="userSpaceOnUse">
+      <path d="M0 0H210M0 0V170" stroke="#d5a36a" stroke-opacity=".09" stroke-width="3"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="1600" fill="url(#wall)"/>
+  <rect width="1200" height="900" fill="url(#tileLines)"/>
+  <ellipse cx="790" cy="660" rx="560" ry="640" fill="url(#warmLight)"/>
+  <ellipse cx="80" cy="1360" rx="450" ry="360" fill="#d47c31" opacity=".22" filter="url(#softBlur)"/>
+
+  <!-- Shelves, jars, and cookware in a warmly lit working kitchen. -->
+  <path d="M0 395H1040V435H0Z" fill="#22160f"/>
+  <path d="M0 387H1040V405H0Z" fill="#9a6438"/>
+  <path d="M0 430H1040V449H0Z" fill="#684124"/>
+  <path d="M110 202V380M420 218V380M748 186V380" stroke="#21150e" stroke-width="24"/>
+  <rect x="110" y="238" width="100" height="145" rx="12" fill="#42503a" opacity=".8"/>
+  <rect x="126" y="214" width="68" height="32" rx="6" fill="#b9874c"/>
+  <rect x="275" y="275" width="70" height="108" rx="10" fill="#a16e37" opacity=".9"/>
+  <rect x="288" y="250" width="44" height="29" rx="5" fill="#d0a35f"/>
+  <rect x="493" y="242" width="84" height="141" rx="11" fill="#52604a" opacity=".82"/>
+  <rect x="510" y="216" width="50" height="31" rx="5" fill="#bd8650"/>
+  <rect x="842" y="268" width="74" height="115" rx="10" fill="#775132"/>
+  <rect x="856" y="244" width="46" height="29" rx="5" fill="#c0935a"/>
+  <path d="M0 516H1040V550H0Z" fill="#21150f"/>
+  <path d="M0 510H1040V528H0Z" fill="#a16b3d"/>
+  <path d="M178 550V714M592 550V714M953 550V714" stroke="#271910" stroke-width="24"/>
+  <path d="M268 528V587M363 528V579M727 528V588" stroke="#c49a6b" stroke-width="7"/>
+  <path d="M223 589C223 551 311 551 311 589V662C311 691 223 691 223 662Z" fill="url(#steel)" stroke="#a58564" stroke-width="8"/>
+  <path d="M310 603H356M178 620H223" stroke="#9a7655" stroke-width="12" stroke-linecap="round"/>
+  <path d="M680 583C680 550 754 550 754 583V654C754 681 680 681 680 654Z" fill="#171717" stroke="#a98766" stroke-width="8"/>
+  <path d="M754 596H794M636 615H680" stroke="#9a7655" stroke-width="12" stroke-linecap="round"/>
+
+  <!-- Lower cupboards and a broad wooden worktop. -->
+  <rect y="755" width="1200" height="300" fill="#28190f"/>
+  <path d="M0 788H1200V820H0Z" fill="#a97443"/>
+  <path d="M0 820H1200V1070H0Z" fill="url(#wood)"/>
+  <path d="M28 842V1040M319 842V1040M612 842V1040M904 842V1040M1175 842V1040" stroke="#25170f" stroke-width="13"/>
+  <path d="M147 916H208M440 916H501M735 916H797M1027 916H1088" stroke="#d6a66f" stroke-opacity=".6" stroke-width="13" stroke-linecap="round"/>
+  <rect y="1045" width="1200" height="32" fill="#d09a5e" opacity=".58"/>
+  <rect y="1077" width="1200" height="523" fill="url(#counter)"/>
+  <path d="M0 1111C273 1090 570 1130 1200 1096" fill="none" stroke="#e3b477" stroke-opacity=".42" stroke-width="12"/>
+  <path d="M0 1170C301 1150 733 1196 1200 1152M0 1272C391 1234 740 1295 1200 1250M0 1432C330 1393 785 1451 1200 1406" fill="none" stroke="#d49b5d" stroke-opacity=".2" stroke-width="8"/>
+
+  <!-- Pepper mill and fresh tomatoes echo the source artwork. -->
+  <ellipse cx="98" cy="1517" rx="142" ry="42" fill="#1b120d" opacity=".65"/>
+  <path d="M60 1060C49 1012 62 976 89 949C110 929 140 940 152 969C168 1007 150 1036 151 1071L172 1438C176 1486 149 1519 106 1521C62 1523 33 1493 40 1444Z" fill="url(#pepper)" stroke="#bd8952" stroke-opacity=".7" stroke-width="8"/>
+  <path d="M66 1067C51 1022 57 982 84 960C98 949 113 953 124 970C94 1004 99 1044 109 1071L127 1456C127 1476 119 1490 105 1493" fill="none" stroke="#e1af73" stroke-opacity=".45" stroke-width="13"/>
+  <ellipse cx="105" cy="947" rx="49" ry="23" fill="#d7a36b"/>
+  <path d="M86 925C83 898 96 882 107 863C119 883 132 901 128 926Z" fill="#87542c"/>
+  <ellipse cx="290" cy="1398" rx="89" ry="78" fill="url(#tomato)"/>
+  <ellipse cx="428" cy="1450" rx="77" ry="72" fill="url(#tomato)"/>
+  <ellipse cx="227" cy="1500" rx="67" ry="57" fill="url(#tomato)"/>
+  <path d="M288 1322l-9-29 25 17 25-18-5 30 29 11-31 9-8 29-15-26-30 8 17-25-18-24Z" fill="#48652f"/>
+  <path d="M427 1379l-7-27 24 17 24-17-5 29 27 10-29 10-8 27-14-24-28 8 16-24-17-22Z" fill="#526f36"/>
+  <path d="M225 1444l-6-25 22 15 22-15-5 26 25 9-26 9-7 25-13-22-25 7 14-22-15-20Z" fill="#48652f"/>
+  <rect width="1200" height="1600" fill="#190d08" opacity=".18"/>
+</svg>

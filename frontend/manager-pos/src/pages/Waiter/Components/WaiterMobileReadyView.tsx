@@ -144,7 +144,7 @@ export function WaiterMobileReadyView({
                     return (
                       <li
                         key={item.id ?? `${ticket.id}-${idx}`}
-                        className="flex items-center justify-between gap-3 rounded-xl bg-[#FAF3E6] p-3 text-xs sm:text-sm font-extrabold text-[#2B1F17] dark:bg-[#2E241C] dark:text-[#F5EEE0]"
+                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#FAF3E6] p-3 text-xs sm:text-sm font-extrabold text-[#2B1F17] dark:bg-[#2E241C] dark:text-[#F5EEE0]"
                       >
                         <div className="min-w-0 flex-1">
                           {item.quantity}× {item.name}
@@ -154,21 +154,17 @@ export function WaiterMobileReadyView({
                             </p>
                           )}
                         </div>
-                        {item.id ? (
+                        {item.id && (
                           <button
                             type="button"
                             data-testid={`waiter-mobile-ready-serve-item-${item.id}`}
                             aria-label={`Serve ${item.name}`}
                             disabled={isServingItem}
                             onClick={() => onServeItem(ticket.id, item.id!)}
-                            className="shrink-0 rounded-xl bg-[#2A7B46] px-3.5 py-2 text-xs font-extrabold text-[#FFFDF9] transition hover:bg-[#23663A] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                            className="shrink-0 min-h-[36px] rounded-xl bg-[#2A7B46] px-3.5 py-2 text-xs font-extrabold text-[#FFFDF9] whitespace-nowrap transition hover:bg-[#23663A] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                           >
                             {servingThis ? "Serving..." : "Serve"}
                           </button>
-                        ) : (
-                          <span className="shrink-0 text-[10px] font-semibold text-[#78695B]">
-                            No item ID
-                          </span>
                         )}
                       </li>
                     );

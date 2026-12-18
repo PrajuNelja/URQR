@@ -20,7 +20,11 @@ import {
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export function CartPage() {
   const navigate = useNavigate();
@@ -52,6 +56,8 @@ export function CartPage() {
   const { activeOrders: activeTableOrders } = useActiveTableOrders(
     hotelCode,
     tableCode,
+    undefined,
+    { redirectOnSettlement: true },
   );
   const previousOrdersTotalPaise = useMemo(
     () =>
@@ -144,10 +150,11 @@ export function CartPage() {
     triggerPlaceOrder();
   };
 
-  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
-  const displayTable =
-    tableLabel ??
-    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    tableLabel,
+  });
   const itemCountLabel =
     totals.itemCount === 1 ? "1 item" : `${totals.itemCount} items`;
 

@@ -1,4 +1,5 @@
-import { Armchair, ArrowLeft, BellRing, CheckCheck, Wallet } from "lucide-react";
+import { useEffect } from "react";
+import { Armchair, ArrowLeft, Banknote, BellRing, CheckCheck, CreditCard, Smartphone, Wallet } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
@@ -13,6 +14,7 @@ import {
   WAITER_TYPOGRAPHY,
 } from "../Config/WaiterTabletThemeConfig";
 import { useWaiterTabletOrderSheet } from "../Hooks/useWaiterTabletOrderSheet";
+import { getCustomerBillCallMeta } from "../Services/WaiterTabletApiHelpers";
 import type {
   PaymentSettlementMode,
   WaiterOrderSheetProps,
@@ -31,16 +33,42 @@ export function WaiterOrderSheet({
   onClose,
   onVacateTable,
   onAttendCall,
+  autoOpenPaymentMode = null,
+  onAutoOpenPaymentHandled,
   onOrderSuccess,
   onOrderError,
 }: WaiterOrderSheetProps) {
   const state = useWaiterTabletOrderSheet({
     table,
     liveTables,
+    activeCall,
     onClose,
     onVacateTable,
     onOrderSuccess,
   });
+
+  const {
+    allTableOrdersServed,
+    openCompleteTablePayment,
+    tableOrdersQuery,
+  } = state;
+
+  useEffect(() => {
+    if (!autoOpenPaymentMode || !table || !tableOrdersQuery.isSuccess) return;
+    if (allTableOrdersServed) {
+      openCompleteTablePayment(
+        autoOpenPaymentMode === "OPEN" ? undefined : autoOpenPaymentMode,
+      );
+    }
+    onAutoOpenPaymentHandled?.();
+  }, [
+    allTableOrdersServed,
+    autoOpenPaymentMode,
+    onAutoOpenPaymentHandled,
+    openCompleteTablePayment,
+    table,
+    tableOrdersQuery.isSuccess,
+  ]);
 
   if (!table) {
     return null;
@@ -73,14 +101,27 @@ export function WaiterOrderSheet({
   const parsedCash = Number(state.cashTendered) || 0;
   const cashChange = Math.max(0, parsedCash - state.paymentTotal);
   const cashShort = Math.max(0, state.paymentTotal - parsedCash);
-  const itemCount = state.existingLines.reduce((sum, line) => sum + line.quantity, 0);
+  const billCallMeta = getCustomerBillCallMeta(activeCall);
+  const isCustomerCashCall = billCallMeta.isBillSettlement;
+  const BillCallIcon = !isCustomerCashCall
+    ? BellRing
+    : billCallMeta.requestedMode === "UPI"
+      ? Smartphone
+      : billCallMeta.requestedMode === "CARD"
+        ? CreditCard
+        : billCallMeta.requestedMode === "CASH"
+          ? Banknote
+          : Wallet;
   const displayOrderNumber =
-    state.existingOrder?.orderNumber ?? table.orderNumber ?? null;
-  const displayGrandTotal = state.existingOrder?.grandTotal ?? table.grandTotal ?? 0;
+    state.chairBillOrderNumbers.length > 1
+      ? `Single Bill (${state.chairBillOrderNumbers.length} orders)`
+      : state.chairBillOrderNumbers[0] ?? null;
+  const displayGrandTotal = state.chairBillGrandTotal;
+  const displayItemCount = state.chairBillItemCount;
 
   const shouldShowExistingLines =
-    state.existingLines.length > 0 &&
-    state.currentOrderTickets.length === 0 &&
+    state.chairBillLines.length > 0 &&
+    state.tableKitchenTickets.length === 0 &&
     state.resolvedKitchenStatus !== "SERVED" &&
     (state.kitchenTicketsQuery.isSuccess || state.kitchenTicketsQuery.isError);
 
@@ -154,7 +195,9 @@ export function WaiterOrderSheet({
                 </h2>
                 {displayOrderNumber && (
                   <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight truncate">
-                    #{displayOrderNumber}
+                    {state.chairBillOrderNumbers.length > 1
+                      ? displayOrderNumber
+                      : `#${displayOrderNumber}`}
                   </p>
                 )}
               </div>
@@ -180,17 +223,37 @@ export function WaiterOrderSheet({
           <div className="flex flex-col md:flex-1 md:min-h-0">
             {activeCall && (
               <section
-                aria-label="Active customer assistance call"
-                className="shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-between gap-3"
+                aria-label={
+                  isCustomerCashCall
+                    ? "Active bill settlement request"
+                    : "Active customer assistance call"
+                }
+                className={`shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
+                  billCallMeta.innerBoxClass
+                }`}
               >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <div className="w-[32px] h-[32px] rounded-xl bg-[#C53939] text-[#FFFDF9] flex items-center justify-center shrink-0">
-                    <BellRing size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div
+                    className={`w-[34px] h-[34px] rounded-xl text-[#FFFDF9] flex items-center justify-center shrink-0 ${
+                      billCallMeta.accentBgClass
+                    }`}
+                  >
+                    <BillCallIcon size={17} className="w-[17px] h-[17px]" aria-hidden="true" />
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#C53939]">
-                      Customer Call • {activeCall.timestamp}
-                    </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p
+                        className={`text-xs font-extrabold ${
+                          billCallMeta.titleTextClass
+                        }`}
+                      >
+                        {billCallMeta.orderBannerTitle}
+                      </p>
+                      <span className="text-[11px] font-mono text-[#78695B] whitespace-nowrap">
+                        {displayOrderNumber ? `#${displayOrderNumber} • ` : ""}
+                        {activeCall.timestamp}
+                      </span>
+                    </div>
                     <p className="text-xs text-[#2B1F17] font-semibold mt-0.5 break-words">
                       {activeCall.message}
                     </p>
@@ -200,7 +263,9 @@ export function WaiterOrderSheet({
                   <button
                     type="button"
                     onClick={() => onAttendCall(activeCall.id)}
-                    className="px-3 py-1.5 rounded-xl bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9] text-xs font-bold shrink-0 cursor-pointer transition"
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition whitespace-nowrap ${
+                      billCallMeta.outlineBtnClass
+                    }`}
                   >
                     Attend Call
                   </button>
@@ -218,7 +283,7 @@ export function WaiterOrderSheet({
               }
               error={state.orderDetailQuery.error}
               groupedKitchenOrders={state.groupedKitchenOrders}
-              existingLines={state.existingLines}
+              existingLines={state.chairBillLines}
               shouldShowExistingLines={shouldShowExistingLines}
               isBusy={isBusy}
               servingVariable={state.serveItemMutation.variables}
@@ -236,16 +301,21 @@ export function WaiterOrderSheet({
           </div>
 
           <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-[16px] sm:px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2.5">
-            {/* Sticky Bill & Order ID Summary Box */}
-            <div className={`p-3.5 flex flex-wrap items-center justify-between gap-2.5 ${WAITER_THEME.summaryDarkBox}`}>
-              <div>
-                <div className="flex items-center gap-2">
+            {/* Sticky Single Chair Bill Summary Box */}
+            <div
+              data-testid="waiter-chair-bill-summary"
+              className={`p-3.5 flex flex-wrap items-center justify-between gap-2.5 ${WAITER_THEME.summaryDarkBox}`}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[11px] font-mono text-[#D7CBB5]">
                     {state.isOccupied
-                      ? `${displayOrderNumber ? `#${displayOrderNumber}` : "Active"} • ${itemCount} item(s)`
+                      ? state.chairBillOrderNumbers.length > 1
+                        ? `Single Chair Bill • ${state.chairBillOrderNumbers.length} orders • ${displayItemCount} item(s)`
+                        : `${displayOrderNumber ? `#${displayOrderNumber}` : "Active"} • ${displayItemCount} item(s)`
                       : "No Active Order"}
                   </span>
-                  {state.isOccupied && state.resolvedPaymentStatus && (
+                  {state.isOccupied && state.chairBillPaymentStatus && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
                         isPaid
@@ -253,7 +323,7 @@ export function WaiterOrderSheet({
                           : "bg-[#FEF6E7] text-[#B56E18]"
                       }`}
                     >
-                      {state.resolvedPaymentStatus}
+                      {state.chairBillPaymentStatus}
                     </span>
                   )}
                 </div>
@@ -262,11 +332,18 @@ export function WaiterOrderSheet({
                     {formatInr(state.isOccupied ? displayGrandTotal : 0)}
                   </span>
                   {state.isOccupied &&
-                    state.existingOrder?.subtotal !== undefined &&
-                    state.existingOrder?.taxTotal !== undefined && (
+                    state.chairBillSubtotal !== undefined &&
+                    state.chairBillTaxTotal !== undefined && (
                       <span className="text-[11px] font-mono text-[#D7CBB5] tabular-nums">
-                        (Sub {formatInr(state.existingOrder.subtotal)} + Tax{" "}
-                        {formatInr(state.existingOrder.taxTotal)})
+                        (Sub {formatInr(state.chairBillSubtotal)}
+                        {state.chairBillDiscountTotal > 0
+                          ? ` − Disc ${formatInr(state.chairBillDiscountTotal)}`
+                          : ""}
+                        {" + "}Tax {formatInr(state.chairBillTaxTotal)}
+                        {state.chairBillPaidTotal > 0
+                          ? ` − Paid ${formatInr(state.chairBillPaidTotal)}`
+                          : ""}
+                        )
                       </span>
                     )}
                 </div>
@@ -304,15 +381,35 @@ export function WaiterOrderSheet({
                   !state.allTableOrdersServed ||
                   isBusy
                 }
-                onClick={state.openCompleteTablePayment}
+                onClick={() =>
+                  state.openCompleteTablePayment(
+                    isCustomerCashCall && billCallMeta.requestedMode
+                      ? billCallMeta.requestedMode
+                      : undefined,
+                  )
+                }
                 className={`${WAITER_BUTTON_SIZES.primaryFull} ${
                   state.allTableOrdersServed && !isBusy
-                    ? `${WAITER_THEME.successBtn} shadow-sm`
-                    : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
+                    ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} shadow-sm`
+                    : isCustomerCashCall
+                      ? `cursor-not-allowed border ${billCallMeta.pillClass}`
+                      : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
                 }`}
               >
-                <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
-                {state.allTableOrdersServed ? "Payment" : "Payment Pending"}
+                {isCustomerCashCall ? (
+                  <BillCallIcon size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                ) : (
+                  <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                )}
+                <span>
+                  {state.allTableOrdersServed
+                    ? isCustomerCashCall
+                      ? billCallMeta.bottomBtnLabel
+                      : "Payment"
+                    : isCustomerCashCall
+                      ? billCallMeta.pendingServeLabel
+                      : "Payment Pending"}
+                </span>
               </button>
             ) : (
               occupiedChairs > 0 &&
@@ -341,8 +438,14 @@ export function WaiterOrderSheet({
                 paymentOrders={state.paymentOrders}
                 paymentTotal={state.paymentTotal}
                 paymentSubtotal={state.paymentSubtotal}
+                paymentDiscountTotal={state.paymentDiscountTotal}
                 paymentTaxTotal={state.paymentTaxTotal}
+                paymentPaidTotal={state.paymentPaidTotal}
                 hasOutstandingOrders={state.outstandingOrders.length > 0}
+                isCustomerCashRequested={isCustomerCashCall}
+                customerRequestedMode={
+                  isCustomerCashCall ? billCallMeta.requestedMode : null
+                }
                 paymentMode={state.paymentMode}
                 onPaymentModeChange={(mode) => {
                   state.setPaymentMode(mode);
@@ -354,6 +457,7 @@ export function WaiterOrderSheet({
                 onCashTenderedChange={state.setCashTendered}
                 cashShort={cashShort}
                 cashChange={cashChange}
+                upiQrUri={state.liveUpiUri}
                 paymentError={state.paymentError}
                 isSubmitting={state.recordPaymentMutation.isPending}
                 canConfirm={

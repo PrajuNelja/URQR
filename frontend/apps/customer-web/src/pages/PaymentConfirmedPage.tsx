@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { BadgeCheck, Clock, ReceiptText, Star, UtensilsCrossed } from "lucide-react";
+import { OrderTrackingSkeleton } from "../components/CustomerStates";
 import { PaymentCelebrationHero } from "../components/PaymentCelebrationHero";
 import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
@@ -13,7 +14,11 @@ import {
 import { formatINR, isOrderSettledPaid } from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 export interface PaymentConfirmedPageProps {
   orderId: string;
@@ -41,9 +46,16 @@ export function PaymentConfirmedPage({
   const qrToken = useSessionStore((state) => state.qrToken);
   const storedHotelName = useSessionStore((state) => state.hotelName);
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
-  const storedToken = useSessionStore((state) =>
-    state.getTrackingTokenForOrder(orderId),
+  const settledBillBatches = useSessionStore(
+    (state) => state.settledBillBatches,
   );
+  const pendingBillBatches = useSessionStore(
+    (state) => state.pendingBillBatches,
+  );
+  const getTrackingTokenForOrder = useSessionStore(
+    (state) => state.getTrackingTokenForOrder,
+  );
+  const storedToken = getTrackingTokenForOrder(orderId);
   const setExperienceFeedback = useSessionStore(
     (state) => state.setExperienceFeedback,
   );
@@ -55,13 +67,64 @@ export function PaymentConfirmedPage({
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSaved, setFeedbackSaved] = useState(false);
 
-  const { data: order } = useQuery({
+  const { data: order, isLoading } = useQuery({
     queryKey: customerQueryKeys.order(orderId, trackingToken),
     queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
     enabled: Boolean(orderId && trackingToken),
-    refetchInterval: (query) =>
-      isOrderSettledPaid(query.state.data) ? false : 4000,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return isOrderSettledPaid(data) && Boolean(data?.paymentMethod || data?.paymentMode)
+        ? false
+        : 2500;
+    },
   });
+
+  const batchSiblingIds = useMemo(() => {
+    const raw =
+      settledBillBatches[orderId] ?? pendingBillBatches[orderId] ?? [];
+    return raw.filter((id) => id && id !== orderId);
+  }, [orderId, pendingBillBatches, settledBillBatches]);
+
+  const siblingResults = useQueries({
+    queries: batchSiblingIds.map((sibId) => {
+      const sibToken = getTrackingTokenForOrder(sibId) ?? "";
+      return {
+        queryKey: customerQueryKeys.order(sibId, sibToken),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          fetchPublicOrder(sibId, sibToken, signal),
+        enabled: Boolean(sibId && sibToken),
+        staleTime: 0,
+        refetchOnMount: "always" as const,
+        refetchInterval: (query: { state: { data?: PublicOrderTrackingExtended } }) => {
+          const sib = query.state.data;
+          return isOrderSettledPaid(sib) &&
+            Boolean(sib?.paymentMethod || sib?.paymentMode)
+            ? false
+            : 2500;
+        },
+      };
+    }),
+  });
+
+  const isBatchLoading =
+    isLoading ||
+    (batchSiblingIds.length > 0 && siblingResults.some((result) => result.isLoading));
+
+  const combinedSettledOrders = useMemo(() => {
+    if (!order) return [];
+    const seen = new Set<string>([order.orderId]);
+    const list: PublicOrderTrackingExtended[] = [order];
+    for (const res of siblingResults) {
+      const sib = res.data;
+      if (sib && !seen.has(sib.orderId) && sib.kitchenStatus !== "CANCELLED") {
+        seen.add(sib.orderId);
+        list.push(sib);
+      }
+    }
+    return list;
+  }, [order, siblingResults]);
 
   useEffect(() => {
     if (!orderId || !trackingToken) return;
@@ -78,10 +141,17 @@ export function PaymentConfirmedPage({
                   ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
                   ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
                   ...(event.paymentMode ? { paymentMode: event.paymentMode, paymentMethod: event.paymentMode } : {}),
+                  ...(event.receiptNumber ? { receiptNumber: event.receiptNumber } : {}),
+                  ...(event.settledBy ? { settledBy: event.settledBy } : {}),
                   updatedAt: event.updatedAt ?? prev.updatedAt,
                 }
               : prev,
         );
+        if (event.paymentStatus?.toUpperCase() === "PAID") {
+          void queryClient.invalidateQueries({
+            queryKey: customerQueryKeys.order(orderId, trackingToken),
+          });
+        }
       },
     });
     return () => {
@@ -116,11 +186,70 @@ export function PaymentConfirmedPage({
   });
 
   const displayHotelName = order?.hotelName || storedHotelName || "Grand Horizon";
-  const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
-  const displayTable =
-    order?.tableLabel ||
-    (tableCode ? (isChairSession ? `Chair ${tableCode}` : `Table ${tableCode}`) : "Chair");
-  const totalFormatted = order ? formatINR(order.totalPaise) : "₹0.00";
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: order?.chairCode,
+    tableLabel: order?.tableLabel,
+  });
+  const combinedTotalPaise =
+    combinedSettledOrders.length > 0
+      ? combinedSettledOrders.reduce((sum, entry) => sum + entry.totalPaise, 0)
+      : (order?.totalPaise ?? 0);
+  const totalFormatted = order ? formatINR(combinedTotalPaise) : "₹0.00";
+  const subtitleOrders =
+    combinedSettledOrders.length > 1
+      ? `${combinedSettledOrders.length} orders`
+      : `#${order?.orderNumber ?? orderId}`;
+  const serverModes = Array.from(
+    new Set(
+      [order, ...combinedSettledOrders]
+        .map(
+          (entry) =>
+            entry?.paymentMethod?.trim() || entry?.paymentMode?.trim() || "",
+        )
+        .filter(Boolean)
+        .map((m) => m.toUpperCase()),
+    ),
+  );
+  const confirmedPaymentMethod =
+    serverModes.length > 1 ? "MIXED" : serverModes[0] || "";
+  const confirmedReceiptNumber =
+    order?.receiptNumber?.trim() ||
+    combinedSettledOrders
+      .map((entry) => entry.receiptNumber?.trim())
+      .find(Boolean) ||
+    order?.orderNumber ||
+    orderId;
+  const settledByName =
+    order?.settledBy?.trim() ||
+    combinedSettledOrders
+      .map((entry) => entry.settledBy?.trim())
+      .find(Boolean) ||
+    null;
+  const confirmedSubtotalPaise =
+    combinedSettledOrders.length > 0
+      ? combinedSettledOrders.reduce((sum, entry) => sum + entry.subtotalPaise, 0)
+      : (order?.subtotalPaise ?? 0);
+  const confirmedDiscountPaise =
+    combinedSettledOrders.length > 0
+      ? combinedSettledOrders.reduce(
+          (sum, entry) => sum + (entry.discountPaise ?? 0),
+          0,
+        )
+      : (order?.discountPaise ?? 0);
+  const confirmedTaxPaise =
+    combinedSettledOrders.length > 0
+      ? combinedSettledOrders.reduce((sum, entry) => sum + entry.taxPaise, 0)
+      : (order?.taxPaise ?? 0);
+  const formattedPaymentModeLabel =
+    confirmedPaymentMethod === "CASH"
+      ? "Cash"
+      : confirmedPaymentMethod === "CARD"
+        ? "Card"
+        : confirmedPaymentMethod === "MIXED"
+          ? "Mixed"
+          : confirmedPaymentMethod || (isPaid ? "Confirmed" : "Awaiting Confirmation");
 
   const persistFeedback = (ratingValue: number | null, tags: string[]) => {
     if (!ratingValue || ratingValue < 1 || !orderId || !trackingToken) {
@@ -150,7 +279,7 @@ export function PaymentConfirmedPage({
   return (
     <StitchCheckoutShell
       title={displayHotelName}
-      subtitle={`${displayTable} · #${order?.orderNumber ?? orderId}`}
+      subtitle={`${displayTable} · ${subtitleOrders}`}
       headerRight={
         isPaid ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[var(--urqr-on-success-container)]">
@@ -160,7 +289,11 @@ export function PaymentConfirmedPage({
         ) : (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[var(--urqr-primary-active)]">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="text-[12px] font-medium leading-none">Cash</span>
+            <span className="text-[12px] font-medium leading-none">
+              {formattedPaymentModeLabel === "Awaiting Confirmation"
+                ? "Pending"
+                : formattedPaymentModeLabel}
+            </span>
           </span>
         )
       }
@@ -200,29 +333,70 @@ export function PaymentConfirmedPage({
         </div>
       }
     >
-      <PaymentCelebrationHero
-        totalFormatted={totalFormatted}
-        isPendingCounter={!isPaid}
-      />
+      {isBatchLoading ? (
+        <OrderTrackingSkeleton />
+      ) : (
+        <>
+          <PaymentCelebrationHero
+            totalFormatted={totalFormatted}
+            isPendingCounter={!isPaid}
+          />
 
-      <section
-        aria-label="Payment reference"
-        className="flex items-center justify-between gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 text-xs"
-      >
-        <span className="font-medium text-[var(--urqr-text-muted)]">
-          {order?.paymentMethod === "UPI"
-            ? "UPI Transaction ID"
-            : order?.paymentMethod === "CARD"
-              ? "Card Reference ID"
-              : "Receipt Reference"}
-        </span>
-        <span
-          data-testid="payment-reference-id"
-          className="font-[var(--urqr-font-mono)] font-semibold text-[var(--urqr-text)]"
-        >
-          {order?.receiptNumber ?? order?.orderNumber ?? orderId}
-        </span>
-      </section>
+          <section
+            aria-label="Payment reference"
+            className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-[var(--urqr-text-muted)]">
+                {confirmedPaymentMethod === "UPI"
+                  ? "UPI Transaction ID"
+                  : confirmedPaymentMethod === "CARD"
+                    ? "Card Reference ID"
+                    : "Receipt Reference"}
+              </span>
+              <span
+                data-testid="payment-reference-id"
+                className="font-[var(--urqr-font-mono)] font-semibold text-[var(--urqr-text)]"
+              >
+                {confirmedReceiptNumber}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-dashed border-[var(--urqr-border)] pt-2">
+              <span className="font-medium text-[var(--urqr-text-muted)]">
+                Payment Mode
+              </span>
+              <span
+                data-testid="confirmed-payment-mode"
+                className="font-semibold text-[var(--urqr-text)]"
+              >
+                {formattedPaymentModeLabel}
+              </span>
+            </div>
+            {settledByName ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[var(--urqr-text-muted)]">
+                  Settled By
+                </span>
+                <span className="font-medium text-[var(--urqr-text)]">
+                  {settledByName}
+                </span>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-[var(--urqr-text-muted)]">
+                Bill Summary
+              </span>
+              <span className="font-[var(--urqr-font-mono)] tabular-nums text-[var(--urqr-text-muted)]">
+                Sub {formatINR(confirmedSubtotalPaise)}
+                {confirmedDiscountPaise > 0
+                  ? ` − Disc ${formatINR(confirmedDiscountPaise)}`
+                  : ""}
+                {" + "}Tax {formatINR(confirmedTaxPaise)}
+              </span>
+            </div>
+          </section>
+        </>
+      )}
 
       <section
         aria-label="Rate your experience"

@@ -14,6 +14,7 @@ interface BillingCartProps {
     id: string | number,
     delta: number
   ) => void;
+  onItemNoteChange?: (id: string | number, note: string) => void;
 
   orderId?: string | number | null;
 
@@ -33,6 +34,7 @@ const generateOrderId = (): string => {
 export function BillingCart({
   items,
   updateQuantity,
+  onItemNoteChange,
   orderId,
   activeDishId,
   onSelectDish,
@@ -202,7 +204,7 @@ export function BillingCart({
 
           /* REUSABLE CART ITEM ROWS */
 
-          items.map(({ dish, quantity }) => (
+          items.map(({ dish, quantity, notes }) => (
 
             <CartItemRow
               key={dish.id}
@@ -214,6 +216,8 @@ export function BillingCart({
               }
 
               quantity={quantity}
+              note={notes}
+              onNoteChange={onItemNoteChange ? (note) => onItemNoteChange(dish.id, note) : undefined}
 
               maxQuantity={
                 Math.min(15, dish.stock ?? 15)

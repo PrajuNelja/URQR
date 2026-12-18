@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import type { PublicOrderStatus } from "@urqr/types";
@@ -22,7 +22,7 @@ import {
 import { StitchOrderItemCard } from "../components/stitch/StitchOrderItemCard";
 import { StitchTopHeader } from "../components/stitch/StitchTopHeader";
 import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
-import { formatINR, isOrderSettledPaid } from "../lib/money";
+import { formatGstRateLabel, formatINR, isOrderSettledPaid } from "../lib/money";
 import {
   subscribeToPublicOrder,
   type PublicRealtimeConnectionState,
@@ -31,7 +31,11 @@ import { customerQueryKeys } from "../lib/queryClient";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
-import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
+import {
+  CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
+  useSessionStore,
+} from "../stores/sessionStore";
 
 const TRACKING_STEPS: Array<{
   status: Exclude<PublicOrderStatus, "CANCELLED">;
@@ -79,7 +83,16 @@ export function OrderTrackingPage({
 
   const trackingToken = searchToken ?? storedToken ?? "";
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
-  const cashSubmittedOrderIds = useSessionStore((state) => state.cashSubmittedOrderIds);
+  const savePendingBillBatch = useSessionStore(
+    (state) => state.savePendingBillBatch,
+  );
+  const recordSettledBillBatch = useSessionStore(
+    (state) => state.recordSettledBillBatch,
+  );
+  const getPendingBillOrderIds = useSessionStore(
+    (state) => state.getPendingBillOrderIds,
+  );
+  const settledBatchSavedRef = useRef<string | null>(null);
   const [realtimeState, setRealtimeState] =
     useState<PublicRealtimeConnectionState>("idle");
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
@@ -96,7 +109,16 @@ export function OrderTrackingPage({
     queryKey,
     queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
     enabled: Boolean(orderId && trackingToken),
-    refetchInterval: realtimeState === "connected" ? false : 15000,
+    staleTime: 5_000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: true,
+    refetchInterval: (query) => {
+      if (isCustomerApiError(query.state.error) && query.state.error.status === 429) {
+        return 30_000;
+      }
+      return realtimeState === "connected" ? 25_000 : 3_500;
+    },
   });
 
   useEffect(() => {
@@ -115,7 +137,9 @@ export function OrderTrackingPage({
                   ...prev,
                   ...(event.kitchenStatus ? { kitchenStatus: event.kitchenStatus } : {}),
                   ...(event.paymentStatus ? { paymentStatus: event.paymentStatus } : {}),
-                  ...(event.paymentMode ? { paymentMode: event.paymentMode } : {}),
+                  ...(event.paymentMode ? { paymentMode: event.paymentMode, paymentMethod: event.paymentMode } : {}),
+                  ...(event.receiptNumber ? { receiptNumber: event.receiptNumber } : {}),
+                  ...(event.settledBy ? { settledBy: event.settledBy } : {}),
                   ...(event.itemId && event.itemKitchenStatus
                     ? {
                         items: prev.items.map((item) =>
@@ -128,7 +152,34 @@ export function OrderTrackingPage({
                             : item,
                         ),
                       }
-                    : {}),
+                    : !event.itemId && event.kitchenStatus
+                      ? {
+                          items: prev.items.map((item) => {
+                            const currentItemStatus =
+                              item.kitchenStatus ?? prev.kitchenStatus;
+                            if (currentItemStatus === "CANCELLED") {
+                              return item;
+                            }
+                            if (
+                              event.kitchenStatus === "CANCELLED" ||
+                              event.kitchenStatus === "SERVED" ||
+                              (event.kitchenStatus === "READY" &&
+                                (currentItemStatus === "QUEUED" ||
+                                  currentItemStatus === "PREPARING")) ||
+                              (event.kitchenStatus === "PREPARING" &&
+                                currentItemStatus === "QUEUED")
+                            ) {
+                              return {
+                                ...item,
+                                kitchenStatus: event.kitchenStatus,
+                                kitchenUpdatedAt:
+                                  event.updatedAt ?? item.kitchenUpdatedAt,
+                              };
+                            }
+                            return item;
+                          }),
+                        }
+                      : {}),
                   kitchenUpdatedAt: event.updatedAt ?? prev.kitchenUpdatedAt,
                   updatedAt: event.updatedAt ?? prev.updatedAt,
                 }
@@ -141,6 +192,14 @@ export function OrderTrackingPage({
         } else if (event.paymentStatus) {
           setStatusAnnouncement(`Payment status updated to ${event.paymentStatus}.`);
         }
+        if (
+          event.paymentStatus?.toUpperCase() === "PAID" &&
+          (!event.paymentMode || !event.receiptNumber)
+        ) {
+          void queryClient.invalidateQueries({
+            queryKey: customerQueryKeys.order(orderId, trackingToken),
+          });
+        }
       },
     });
 
@@ -149,19 +208,6 @@ export function OrderTrackingPage({
     };
   }, [orderId, trackingToken, queryClient]);
 
-  const activeStepIndex = useMemo(() => {
-    if (!order || order.kitchenStatus === "CANCELLED") return -1;
-    return TRACKING_STEPS.findIndex(
-      (step) => step.status === order.kitchenStatus,
-    );
-  }, [order]);
-
-  const displayTable =
-    order?.tableLabel ?? tableLabel ?? (tableCode ? `Table ${tableCode}` : "Table");
-  const currentHeadline =
-    activeStepIndex >= 0
-      ? TRACKING_STEPS[activeStepIndex].headline
-      : "Order Cancelled";
   const combinedOrders = useMemo(() => {
     if (!order) return [];
     const seen = new Set<string>([order.orderId]);
@@ -175,17 +221,116 @@ export function OrderTrackingPage({
     return list;
   }, [order, siblingTableOrders]);
 
+  const activeStepIndex = useMemo(() => {
+    if (!order || order.kitchenStatus === "CANCELLED") return -1;
+    const activeOrders = combinedOrders.filter(
+      (ord) => ord.kitchenStatus !== "CANCELLED" && !isOrderSettledPaid(ord),
+    );
+    if (activeOrders.length > 1) {
+      const indices = activeOrders
+        .map((ord) =>
+          TRACKING_STEPS.findIndex((step) => step.status === ord.kitchenStatus),
+        )
+        .filter((idx) => idx >= 0);
+      if (indices.length > 0) {
+        return Math.min(...indices);
+      }
+    }
+    return TRACKING_STEPS.findIndex(
+      (step) => step.status === order.kitchenStatus,
+    );
+  }, [combinedOrders, order]);
+
+  const isChairOrder =
+    hotelCode === CHAIR_ROUTE_SENTINEL || Boolean(order?.chairCode);
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode,
+    chairCode: order?.chairCode,
+    tableLabel: order?.tableLabel ?? tableLabel,
+  });
+  const currentHeadline =
+    activeStepIndex >= 0
+      ? TRACKING_STEPS[activeStepIndex].status === "SERVED" && isChairOrder
+        ? "Served to Chair"
+        : TRACKING_STEPS[activeStepIndex].headline
+      : "Order Cancelled";
+
   const unpaidBillOrders = useMemo(
     () =>
       combinedOrders.filter(
         (ord) =>
           !isOrderSettledPaid(ord) &&
           ord.kitchenStatus !== "CANCELLED" &&
-          !settledOrderIds.includes(ord.orderId) &&
-          !cashSubmittedOrderIds.includes(ord.orderId),
+          !settledOrderIds.includes(ord.orderId),
       ),
-    [cashSubmittedOrderIds, combinedOrders, settledOrderIds],
+    [combinedOrders, settledOrderIds],
   );
+  const unpaidBillOrdersKey = unpaidBillOrders.map((o) => o.orderId).join(",");
+  const isCurrentTrackingOrderPaid = isOrderSettledPaid(order);
+
+  useEffect(() => {
+    if (!unpaidBillOrdersKey) return;
+    const ids = unpaidBillOrdersKey.split(",").filter(Boolean);
+    if (ids.length > 1) {
+      savePendingBillBatch(ids);
+    }
+  }, [savePendingBillBatch, unpaidBillOrdersKey]);
+
+  useEffect(() => {
+    if (!isCurrentTrackingOrderPaid || settledOrderIds.includes(orderId)) {
+      return;
+    }
+    const alreadyHandled = settledBatchSavedRef.current === orderId;
+    settledBatchSavedRef.current = orderId;
+    const paidCombinedIds = combinedOrders
+      .filter(
+        (ord) => ord.kitchenStatus !== "CANCELLED" && isOrderSettledPaid(ord),
+      )
+      .map((ord) => ord.orderId);
+    const unsettledSessionIds =
+      hotelCode && tableCode
+        ? useSessionStore
+            .getState()
+            .orderHistory.filter(
+              (entry) =>
+                entry.hotelCode === hotelCode &&
+                entry.tableCode === tableCode &&
+                !settledOrderIds.includes(entry.orderId),
+            )
+            .map((entry) => entry.orderId)
+        : [];
+    recordSettledBillBatch(
+      Array.from(
+        new Set([
+          orderId,
+          ...getPendingBillOrderIds(orderId),
+          ...paidCombinedIds,
+          ...unsettledSessionIds,
+        ]),
+      ),
+    );
+    if (!alreadyHandled) {
+      void navigate({
+        to: "/order/$orderId/confirmed",
+        params: { orderId },
+        search: trackingToken ? { token: trackingToken } : {},
+        replace: true,
+      });
+    }
+  }, [
+    combinedOrders,
+    getPendingBillOrderIds,
+    hotelCode,
+    isCurrentTrackingOrderPaid,
+    navigate,
+    orderId,
+    recordSettledBillBatch,
+    settledOrderIds,
+    tableCode,
+    trackingToken,
+  ]);
+
   const billOrders = unpaidBillOrders.length > 0 ? unpaidBillOrders : combinedOrders;
   const totalItems = combinedOrders.reduce(
     (sum, ord) =>
@@ -451,6 +596,14 @@ export function OrderTrackingPage({
                       (sum, entry) => sum + entry.subtotalPaise,
                       0,
                     );
+                    const billDiscountPaise = billOrders.reduce(
+                      (sum, entry) => sum + (entry.discountPaise ?? 0),
+                      0,
+                    );
+                    const billTaxablePaise = Math.max(
+                      0,
+                      billSubtotalPaise - billDiscountPaise,
+                    );
                     const billTaxPaise = billOrders.reduce(
                       (sum, entry) => sum + entry.taxPaise,
                       0,
@@ -477,14 +630,26 @@ export function OrderTrackingPage({
                             {formatINR(billSubtotalPaise)}
                           </span>
                         </div>
+                        {billDiscountPaise > 0 ? (
+                          <div className="flex justify-between">
+                            <span>Discount</span>
+                            <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-primary-active)]">
+                              −{formatINR(billDiscountPaise)}
+                            </span>
+                          </div>
+                        ) : null}
                         <div className="flex justify-between">
-                          <span>CGST (2.5%)</span>
+                          <span>
+                            {formatGstRateLabel("CGST", billCgstPaise, billTaxablePaise)}
+                          </span>
                           <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
                             {formatINR(billCgstPaise)}
                           </span>
                         </div>
                         <div className="flex justify-between">
-                          <span>SGST (2.5%)</span>
+                          <span>
+                            {formatGstRateLabel("SGST", billSgstPaise, billTaxablePaise)}
+                          </span>
                           <span className="font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
                             {formatINR(billSgstPaise)}
                           </span>

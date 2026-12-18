@@ -49,6 +49,10 @@ interface CartState {
   incrementItem: (lineKeyOrMenuItemId: string) => void;
   decrementItem: (lineKeyOrMenuItemId: string) => void;
   setQuantity: (lineKeyOrMenuItemId: string, quantity: number) => void;
+  replaceMenuItemLines: (
+    item: PublicMenuItem,
+    entries: AddCartItemOptions[],
+  ) => void;
   updateLineCustomization: (
     lineKey: string,
     options: { notes?: string; addons?: string[] },
@@ -324,6 +328,65 @@ export const useCartStore = create<CartState>()(
                 : entry,
             ),
           };
+        }),
+
+      replaceMenuItemLines: (item, entries) =>
+        set((state) => {
+          const remaining = state.items.filter(
+            (entry) => entry.menuItemId !== item.id,
+          );
+          if (!item.available || entries.length === 0) {
+            return { items: remaining };
+          }
+          const nextLines: CustomerCartItem[] = [...remaining];
+          for (const options of entries) {
+            const qty =
+              options.quantity !== undefined &&
+              Number.isSafeInteger(options.quantity) &&
+              options.quantity > 0
+                ? Math.min(options.quantity, MAX_CART_ITEM_QUANTITY)
+                : 0;
+            if (qty <= 0) continue;
+            const notes = normalizeNotes(options.notes);
+            const addons = normalizeAddons(options.addons);
+            const addonDeltaPaise = (addons ?? []).reduce((sum, name) => {
+              const match = (item.addons ?? []).find((a) => a.name === name);
+              return sum + (match?.priceDeltaPaise ?? 0);
+            }, 0);
+            const addonPricePaise =
+              options.addonPricePaise !== undefined &&
+              Number.isSafeInteger(options.addonPricePaise) &&
+              options.addonPricePaise >= 0
+                ? options.addonPricePaise
+                : addonDeltaPaise;
+            const lineKey = buildCartLineKey(item.id, notes, addons);
+            const existingIdx = nextLines.findIndex(
+              (entry) => entry.lineKey === lineKey,
+            );
+            if (existingIdx >= 0) {
+              nextLines[existingIdx] = {
+                ...nextLines[existingIdx],
+                quantity: Math.min(
+                  nextLines[existingIdx].quantity + qty,
+                  MAX_CART_ITEM_QUANTITY,
+                ),
+              };
+            } else {
+              nextLines.push({
+                lineKey,
+                menuItemId: item.id,
+                name: item.name,
+                unitPricePaise: item.pricePaise + addonPricePaise,
+                cgstRate: item.cgstRate,
+                sgstRate: item.sgstRate,
+                veg: item.veg,
+                quantity: qty,
+                ...(notes ? { notes } : {}),
+                ...(addons ? { addons } : {}),
+              });
+            }
+          }
+          return { items: nextLines };
         }),
 
       updateLineCustomization: (lineKey, options) =>

@@ -33,14 +33,57 @@ export function computeRatePaise(basePaise: number, ratePercent: number): number
 }
 
 /**
- * Returns the pre-tax item line subtotal (unit price x quantity) when available
- * so Menu, Cart, Order Tracking, and Receipt item rows always match Item Subtotal.
+ * Formats CGST/SGST label dynamically when a uniform GST slab matches the taxable total,
+ * avoiding a wrong hardcoded rate label on 12%/18%/mixed-rate dishes.
+ */
+export function formatGstRateLabel(
+  prefix: "CGST" | "SGST",
+  taxPaise: number,
+  taxablePaise: number,
+): string {
+  if (!Number.isFinite(taxPaise) || !Number.isFinite(taxablePaise) || taxPaise <= 0 || taxablePaise <= 0) {
+    return prefix;
+  }
+  const halfRates = [0.5, 1.5, 2.5, 6, 9, 14];
+  for (const rate of halfRates) {
+    if (Math.abs(computeRatePaise(taxablePaise, rate) - taxPaise) <= 2) {
+      return `${prefix} (${rate}%)`;
+    }
+  }
+  return prefix;
+}
+
+/**
+ * Returns the gross pre-tax item line subtotal (base + add-ons x quantity) when server
+ * item breakdown fields are present, falling back cleanly for legacy payloads.
  */
 export function getOrderLineBasePaise(item: {
   unitPricePaise: number;
   quantity: number;
   lineTotalPaise: number;
+  preTaxTotalPaise?: number | null;
+  discountPaise?: number | null;
+  cgstPaise?: number | null;
+  sgstPaise?: number | null;
+  vatPaise?: number | null;
 }): number {
+  if (typeof item.preTaxTotalPaise === "number" && Number.isFinite(item.preTaxTotalPaise)) {
+    return Math.max(0, item.preTaxTotalPaise + (item.discountPaise ?? 0));
+  }
+  if (
+    typeof item.cgstPaise === "number" ||
+    typeof item.sgstPaise === "number" ||
+    typeof item.vatPaise === "number"
+  ) {
+    return Math.max(
+      0,
+      item.lineTotalPaise -
+        (item.cgstPaise ?? 0) -
+        (item.sgstPaise ?? 0) -
+        (item.vatPaise ?? 0) +
+        (item.discountPaise ?? 0),
+    );
+  }
   if (item.unitPricePaise > 0 && item.quantity > 0) {
     return item.unitPricePaise * item.quantity;
   }

@@ -16,6 +16,7 @@ import {
   fetchWaiterOrderDetail,
 } from "../Services/WaiterTabletApi";
 import type {
+  CustomerCallItem,
   LiveTableStatusDto,
   WaiterKitchenTicket,
 } from "../Types/waiterTablet.types";
@@ -32,6 +33,7 @@ import {
 export interface UseWaiterTabletOrderSheetParams {
   table: LiveTableStatusDto | null;
   liveTables: LiveTableStatusDto[];
+  activeCall?: CustomerCallItem | null;
   onClose: () => void;
   onVacateTable?: (tableCode: string) => void;
   onOrderSuccess?: (message: string) => void;
@@ -40,6 +42,7 @@ export interface UseWaiterTabletOrderSheetParams {
 export function useWaiterTabletOrderSheet({
   table,
   liveTables,
+  activeCall = null,
   onClose,
   onVacateTable,
   onOrderSuccess,
@@ -93,6 +96,10 @@ export function useWaiterTabletOrderSheet({
     queryKey: [...WAITER_ORDER_DETAIL_KEY, orderId],
     enabled: Boolean(orderId),
     queryFn: ({ signal }) => fetchWaiterOrderDetail(orderId!, signal),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     refetchInterval: orderId ? 2_000 : false,
   });
 
@@ -100,6 +107,10 @@ export function useWaiterTabletOrderSheet({
     queryKey: [...WAITER_TABLE_ORDERS_KEY, table?.tableCode ?? "none"],
     enabled: Boolean(table?.tableCode),
     queryFn: ({ signal }) => fetchOpenTableOrders(table!.tableCode, signal),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     refetchInterval: table?.tableCode ? 2_000 : false,
   });
 
@@ -107,6 +118,10 @@ export function useWaiterTabletOrderSheet({
     queryKey: [...WAITER_KITCHEN_TICKETS_KEY, orderId],
     enabled: Boolean(table?.tableCode),
     queryFn: ({ signal }) => fetchKitchenTickets(signal),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     refetchInterval: table?.tableCode ? 2_000 : false,
   });
 
@@ -157,6 +172,10 @@ export function useWaiterTabletOrderSheet({
     [tableOrders, tableOrdersQuery.isSuccess],
   );
   const hasOutstandingTableBalance = outstandingOrders.length > 0;
+  const isOccupiedChair =
+    tableOrdersQuery.isSuccess
+      ? outstandingOrders.length > 0
+      : Boolean(table?.orderId && table.floorState !== "FREE");
   const tableOrderIds = useMemo(
     () =>
       new Set(
@@ -221,10 +240,83 @@ export function useWaiterTabletOrderSheet({
   const allTableOrdersServed =
     outstandingOrders.length > 0 &&
     servedOutstandingOrders.length === outstandingOrders.length;
-  const tableBalanceTotal = outstandingOrders.reduce(
-    (total, order) => total + orderBalanceDue(order),
+  const tableBalanceTotal = Number(
+    outstandingOrders
+      .reduce((total, order) => total + orderBalanceDue(order), 0)
+      .toFixed(2),
+  );
+
+  const ticketItemCount = tableKitchenTickets.reduce(
+    (sum, ticket) =>
+      sum + ticket.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
     0,
   );
+  const outstandingLinesCount = outstandingOrders.reduce(
+    (sum, order) =>
+      sum + order.items.reduce((itemSum, line) => itemSum + line.quantity, 0),
+    0,
+  );
+  const existingLinesCount = existingLines.reduce(
+    (sum, line) => sum + line.quantity,
+    0,
+  );
+
+  const chairBillGrandTotal = tableOrdersQuery.isSuccess
+    ? tableBalanceTotal
+    : existingOrder?.grandTotal ?? table?.grandTotal ?? 0;
+  const chairBillSubtotal = tableOrdersQuery.isSuccess
+    ? Number(
+        outstandingOrders
+          .reduce((total, order) => total + order.subtotal, 0)
+          .toFixed(2),
+      )
+    : existingOrder?.subtotal;
+  const chairBillTaxTotal = tableOrdersQuery.isSuccess
+    ? Number(
+        outstandingOrders
+          .reduce((total, order) => total + order.taxTotal, 0)
+          .toFixed(2),
+      )
+    : existingOrder?.taxTotal;
+  const chairBillDiscountTotal = tableOrdersQuery.isSuccess
+    ? Number(
+        outstandingOrders
+          .reduce((total, order) => total + (order.discountTotal ?? 0), 0)
+          .toFixed(2),
+      )
+    : existingOrder?.discountTotal ?? 0;
+  const chairBillPaidTotal = tableOrdersQuery.isSuccess
+    ? Number(
+        outstandingOrders
+          .reduce((total, order) => total + (order.paidAmount ?? 0), 0)
+          .toFixed(2),
+      )
+    : existingOrder?.paidAmount ?? 0;
+  const chairBillItemCount = tableOrdersQuery.isSuccess
+    ? outstandingLinesCount || ticketItemCount
+    : existingLinesCount || ticketItemCount || table?.itemCount || 0;
+  const chairBillOrderNumbers = tableOrdersQuery.isSuccess
+    ? outstandingOrders.map((order) => order.orderNumber)
+    : existingOrder?.orderNumber
+      ? [existingOrder.orderNumber]
+      : table?.orderNumber
+        ? [table.orderNumber]
+        : [];
+  const chairBillLines = tableOrdersQuery.isSuccess
+    ? outstandingOrders.flatMap((order) => order.items)
+    : existingLines;
+  const chairBillPaymentStatus = tableOrdersQuery.isSuccess
+    ? outstandingOrders.length === 0 && tableOrders.length > 0
+      ? ("PAID" as const)
+      : outstandingOrders.some(
+            (order) =>
+              order.paymentStatus === "PARTIAL" || (order.paidAmount ?? 0) > 0,
+          )
+        ? ("PARTIAL" as const)
+        : outstandingOrders.length > 0
+          ? ("UNPAID" as const)
+          : null
+    : resolvedPaymentStatus;
 
   const invalidateFloorQueries = async () => {
     await Promise.all([
@@ -323,6 +415,9 @@ export function useWaiterTabletOrderSheet({
   const payment = useWaiterTabletOrderPayment({
     table,
     currentSessionKey,
+    activeCallId: activeCall?.id ?? null,
+    activeCallRequestType: activeCall?.requestType ?? null,
+    activeCallMessage: activeCall?.message ?? null,
     outstandingOrders,
     servedOutstandingOrders,
     allTableOrdersServed,
@@ -337,7 +432,7 @@ export function useWaiterTabletOrderSheet({
   return {
     submitError,
     ...payment,
-    isOccupied,
+    isOccupied: isOccupiedChair,
     orderDetailQuery,
     tableOrdersQuery,
     kitchenTicketsQuery,
@@ -352,6 +447,15 @@ export function useWaiterTabletOrderSheet({
     orderIsServed,
     allTableOrdersServed,
     tableBalanceTotal,
+    chairBillGrandTotal,
+    chairBillSubtotal,
+    chairBillDiscountTotal,
+    chairBillTaxTotal,
+    chairBillPaidTotal,
+    chairBillItemCount,
+    chairBillOrderNumbers,
+    chairBillLines,
+    chairBillPaymentStatus,
     serveItemMutation,
     serveAllMutation,
   };

@@ -1,4 +1,5 @@
-import { AlertCircle, ChefHat, LoaderCircle, MapPin } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { AlertCircle, Check, ChefHat, ChevronDown, LoaderCircle } from "lucide-react";
 import { KITCHEN_LANES, KITCHEN_STATIONS, type KitchenStation } from "../Config/kitchenConfig";
 import type { KitchenTicket, KitchenLaneStatus, KitchenStatus } from "../Types/kitchen";
 import { KitchenTicketCard } from "./KitchenTicketCard";
@@ -22,17 +23,7 @@ export function KitchenBoard(props: Props) {
   return (
     <main className="board-main">
       <div className="board-toolbar">
-        <label className="station-filter">
-          <MapPin size={16} aria-hidden="true" />
-          <span>Kitchen station</span>
-          <select
-            value={props.station}
-            onChange={(event) => props.onStationChange(event.target.value as KitchenStation)}
-            aria-label="Filter kitchen orders by station"
-          >
-            {KITCHEN_STATIONS.map((station) => <option key={station.value} value={station.value}>{station.label}</option>)}
-          </select>
-        </label>
+        <StationSelector station={props.station} onStationChange={props.onStationChange} />
       </div>
       {!props.isConnected && (
         <div className="sync-banner">
@@ -80,6 +71,138 @@ export function KitchenBoard(props: Props) {
         </div>
       )}
     </main>
+  );
+}
+
+function StationSelector(props: {
+  station: KitchenStation;
+  onStationChange: (station: KitchenStation) => void;
+}) {
+  const selectedIndex = Math.max(0, KITCHEN_STATIONS.findIndex((option) => option.value === props.station));
+  const selectedStation = KITCHEN_STATIONS[selectedIndex];
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(selectedIndex);
+  const selectorRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeWhenOutside = (event: PointerEvent) => {
+      if (!selectorRef.current?.contains(event.target as Node)) setIsOpen(false);
+    };
+    document.addEventListener("pointerdown", closeWhenOutside);
+    return () => document.removeEventListener("pointerdown", closeWhenOutside);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) optionRefs.current[activeIndex]?.focus();
+  }, [activeIndex, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) setActiveIndex(selectedIndex);
+  }, [isOpen, selectedIndex]);
+
+  const chooseStation = (station: KitchenStation) => {
+    props.onStationChange(station);
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) return;
+    event.preventDefault();
+    if (isOpen) {
+      setIsOpen(false);
+    } else {
+      setActiveIndex(selectedIndex);
+      setIsOpen(true);
+    }
+  };
+
+  const handleOptionKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowDown") nextIndex = (index + 1) % KITCHEN_STATIONS.length;
+    if (event.key === "ArrowUp") nextIndex = (index - 1 + KITCHEN_STATIONS.length) % KITCHEN_STATIONS.length;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = KITCHEN_STATIONS.length - 1;
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      setActiveIndex(nextIndex);
+      optionRefs.current[nextIndex]?.focus();
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      chooseStation(KITCHEN_STATIONS[index].value);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    } else if (event.key === "Tab") {
+      setIsOpen(false);
+    }
+  };
+
+  return (
+    <div className={"station-filter" + (isOpen ? " is-open" : "")} ref={selectorRef}>
+      <button
+        className="station-select-trigger"
+        type="button"
+        ref={triggerRef}
+        aria-label={`Kitchen station: ${selectedStation.label}`}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls="kitchen-station-options"
+        onClick={() => {
+          if (isOpen) setIsOpen(false);
+          else {
+            setActiveIndex(selectedIndex);
+            setIsOpen(true);
+          }
+        }}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span className="station-select-current">
+          <span className={"station-dot station-dot-" + selectedStation.value.toLowerCase().replaceAll("_", "-")} aria-hidden="true" />
+          <span className="station-select-current-label">{selectedStation.label}</span>
+        </span>
+        <ChevronDown className="station-select-chevron" size={16} aria-hidden="true" />
+      </button>
+      {isOpen && (
+        <div
+          className="station-select-menu"
+          id="kitchen-station-options"
+          role="listbox"
+          aria-label="Kitchen station options"
+        >
+          <div className="station-select-menu-heading">Filter orders by station</div>
+          {KITCHEN_STATIONS.map((option, index) => {
+            const selected = option.value === props.station;
+            return (
+              <button
+                className={"station-option" + (index === activeIndex ? " is-active" : "") + (selected ? " is-selected" : "")}
+                key={option.value}
+                id={`kitchen-station-option-${option.value.toLowerCase()}`}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                tabIndex={index === activeIndex ? 0 : -1}
+                ref={(element) => { optionRefs.current[index] = element; }}
+                onFocus={() => setActiveIndex(index)}
+                onClick={() => chooseStation(option.value)}
+                onKeyDown={(event) => handleOptionKeyDown(event, index)}
+              >
+                <span className={"station-dot station-dot-" + option.value.toLowerCase().replaceAll("_", "-")} aria-hidden="true" />
+                <span>{option.label}</span>
+                {selected && <Check className="station-option-check" size={16} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 

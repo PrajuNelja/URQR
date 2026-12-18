@@ -111,7 +111,7 @@ export const LiveTableStatusRawSchema = z
     activeOrderId: z.string().min(1).nullable().optional(),
     orderNumber: z.string().nullable().optional(),
     orderStatus: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).nullable().optional(),
-    orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
+    orderSource: z.enum(["POS", "QR_CUSTOMER", "WAITER"]).nullable().optional(),
     kitchenStatus: KitchenStatusSchema.nullable().optional(),
     paymentStatus: z.enum(["UNPAID", "PARTIAL", "PAID"]).nullable().optional(),
     itemCount: OptionalIntCountSchema,
@@ -239,6 +239,7 @@ export const WaiterOrderLineInputSchema = z.object({
     ),
   quantity: z.number().int().min(1).max(999),
   addonIds: z.array(z.string().trim().min(1)).max(40).optional(),
+  notes: z.string().trim().max(500).optional(),
 });
 
 export const CreateWaiterOrderPayloadSchema = z
@@ -282,7 +283,7 @@ export const WaiterKitchenTicketSchema = z.object({
   kitchenStatus: KitchenStatusSchema,
   createdAt: z.string().min(1),
   kitchenUpdatedAt: z.string().nullable().optional(),
-  orderSource: z.enum(["POS", "QR_CUSTOMER"]).nullable().optional(),
+  orderSource: z.enum(["POS", "QR_CUSTOMER", "WAITER"]).nullable().optional(),
   tableCode: z.string().nullable().optional(),
   chairCode: z.string().nullable().optional(),
   tableLabel: z.string().nullable().optional(),
@@ -293,9 +294,14 @@ export const WaiterKitchenTicketSchema = z.object({
 export const WaiterKitchenTicketListSchema = z.array(WaiterKitchenTicketSchema);
 
 export function getReadyKitchenItems(ticket: WaiterKitchenTicket) {
-  return ticket.items.filter(
-    (item) => (item.kitchenStatus ?? ticket.kitchenStatus) === "READY",
-  );
+  const seenIds = new Set<string>();
+  return ticket.items.filter((item) => {
+    if (!item.id) return false;
+    if ((item.kitchenStatus ?? ticket.kitchenStatus) !== "READY") return false;
+    if (seenIds.has(item.id)) return false;
+    seenIds.add(item.id);
+    return true;
+  });
 }
 
 export const MarkServedRequestSchema = z.object({

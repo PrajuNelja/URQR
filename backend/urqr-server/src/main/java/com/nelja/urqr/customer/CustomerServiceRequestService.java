@@ -52,11 +52,28 @@ public class CustomerServiceRequestService {
                       FROM pos_order
                      WHERE hotel_id = ? AND table_id = ? AND order_source = 'QR_CUSTOMER'
                        AND status <> 'CANCELLED'
+                       AND (status = 'OPEN' OR payment_status <> 'PAID')
                     """, Boolean.class, table.hotelId(), table.tableId());
             if (!Boolean.TRUE.equals(allOrdersServed)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Bill settlement can be requested after all table orders are served");
             }
+        }
+
+        String cleanMessage = request.message().trim();
+        ServiceRequestResponse existing = findOpenTableCall(table.hotelId(), table.tableId(), request.requestType());
+        if (existing != null) {
+            if (!existing.message().equals(cleanMessage)) {
+                jdbc.update("""
+                        UPDATE customer_service_request
+                           SET message = ?
+                         WHERE hotel_id = ? AND id = ? AND status = 'OPEN'
+                        """, cleanMessage, table.hotelId(), existing.id());
+                return new ServiceRequestResponse(existing.id(), existing.tableCode(), existing.tableLabel(),
+                        existing.chairCode(), existing.requestType(), cleanMessage, existing.status(),
+                        existing.createdAt());
+            }
+            return existing;
         }
 
         String id = UUID.randomUUID().toString();
@@ -66,9 +83,9 @@ public class CustomerServiceRequestService {
                     (id, hotel_id, table_id, request_type, message, status, created_at)
                 VALUES (?, ?, ?, ?, ?, 'OPEN', ?)
                 """, id, table.hotelId(), table.tableId(), request.requestType(),
-                request.message().trim(), Timestamp.from(createdAt));
+                cleanMessage, Timestamp.from(createdAt));
         return new ServiceRequestResponse(id, table.tableCode(), table.tableLabel(), null, request.requestType(),
-                request.message().trim(), "OPEN", createdAt);
+                cleanMessage, "OPEN", createdAt);
     }
 
     @Transactional
@@ -88,11 +105,28 @@ public class CustomerServiceRequestService {
                       FROM pos_order
                      WHERE hotel_id = ? AND chair_id = ? AND order_source = 'QR_CUSTOMER'
                        AND status <> 'CANCELLED'
+                       AND (status = 'OPEN' OR payment_status <> 'PAID')
                     """, Boolean.class, chair.hotelId(), chair.chairId());
             if (!Boolean.TRUE.equals(allOrdersServed)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Bill settlement can be requested after all chair orders are served");
             }
+        }
+
+        String cleanMessage = request.message().trim();
+        ServiceRequestResponse existing = findOpenChairCall(chair.hotelId(), chair.chairId(), request.requestType());
+        if (existing != null) {
+            if (!existing.message().equals(cleanMessage)) {
+                jdbc.update("""
+                        UPDATE customer_service_request
+                           SET message = ?
+                         WHERE hotel_id = ? AND id = ? AND status = 'OPEN'
+                        """, cleanMessage, chair.hotelId(), existing.id());
+                return new ServiceRequestResponse(existing.id(), existing.tableCode(), existing.tableLabel(),
+                        existing.chairCode(), existing.requestType(), cleanMessage, existing.status(),
+                        existing.createdAt());
+            }
+            return existing;
         }
 
         String id = UUID.randomUUID().toString();
@@ -102,9 +136,9 @@ public class CustomerServiceRequestService {
                     (id, hotel_id, table_id, chair_id, request_type, message, status, created_at)
                 VALUES (?, ?, NULL, ?, ?, ?, 'OPEN', ?)
                 """, id, chair.hotelId(), chair.chairId(), request.requestType(),
-                request.message().trim(), Timestamp.from(createdAt));
+                cleanMessage, Timestamp.from(createdAt));
         return new ServiceRequestResponse(id, null, chair.chairCode(), chair.chairCode(),
-                request.requestType(), request.message().trim(), "OPEN", createdAt);
+                request.requestType(), cleanMessage, "OPEN", createdAt);
     }
 
     @Transactional(readOnly = true)
@@ -147,6 +181,40 @@ public class CustomerServiceRequestService {
                     ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
                  WHERE call.hotel_id = ? AND call.id = ?
                 """, rs -> rs.next() ? toResponse(rs) : null, hotelId, requestId);
+    }
+
+    private ServiceRequestResponse findOpenTableCall(String hotelId, String tableId, String requestType) {
+        List<ServiceRequestResponse> rows = jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  LEFT JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                 WHERE call.hotel_id = ? AND call.table_id = ? AND call.request_type = ? AND call.status = 'OPEN'
+                 ORDER BY call.created_at, call.id
+                 LIMIT 1
+                """, (rs, rowNum) -> toResponse(rs), hotelId, tableId, requestType);
+        return rows == null || rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    private ServiceRequestResponse findOpenChairCall(String hotelId, String chairId, String requestType) {
+        List<ServiceRequestResponse> rows = jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  LEFT JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                 WHERE call.hotel_id = ? AND call.chair_id = ? AND call.request_type = ? AND call.status = 'OPEN'
+                 ORDER BY call.created_at, call.id
+                 LIMIT 1
+                """, (rs, rowNum) -> toResponse(rs), hotelId, chairId, requestType);
+        return rows == null || rows.isEmpty() ? null : rows.getFirst();
     }
 
     private static ServiceRequestResponse toResponse(ResultSet rs) throws SQLException {

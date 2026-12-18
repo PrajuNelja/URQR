@@ -1,8 +1,9 @@
-import { BellRing, Check, Eye } from "lucide-react";
+import { Banknote, BellRing, Check, CreditCard, Eye, Smartphone, Wallet } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import { formatWaiterFloorChairLabel } from "../Config/WaiterMobileConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
+import { getCustomerBillCallMeta } from "../Services/WaiterTabletApiHelpers";
 import type {
   CustomerCallItem,
   LiveTableStatusDto,
@@ -16,6 +17,7 @@ export interface WaiterMobileCallsViewProps {
   isAttendingCall: boolean;
   onRetry: () => void;
   onSelectChair: (chairCode: string) => void;
+  onSettleBillCall?: (call: CustomerCallItem) => void;
   onAttendCall: (callId: string) => void;
 }
 
@@ -27,6 +29,7 @@ export function WaiterMobileCallsView({
   isAttendingCall,
   onRetry,
   onSelectChair,
+  onSettleBillCall,
   onAttendCall,
 }: WaiterMobileCallsViewProps) {
   return (
@@ -84,60 +87,140 @@ export function WaiterMobileCallsView({
             const displayChairCode = formatWaiterFloorChairLabel(
               call.chairCode ?? call.tableCode,
             );
+            const isBillSettlement = call.requestType === "BILL_SETTLEMENT";
+            const callMeta = getCustomerBillCallMeta(call);
+            const CallIcon = !isBillSettlement
+              ? BellRing
+              : callMeta.requestedMode === "UPI"
+                ? Smartphone
+                : callMeta.requestedMode === "CARD"
+                  ? CreditCard
+                  : callMeta.requestedMode === "CASH"
+                    ? Banknote
+                    : Wallet;
 
             return (
               <article
                 key={call.id}
                 data-testid={`waiter-mobile-call-card-${call.tableCode}`}
-                className="bg-[#FFFDF9] dark:bg-[#251D17] rounded-[12px] p-[16px] border-2 border-[#C53939]/65 flex flex-col justify-between gap-3.5 shadow-xs"
+                className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-[14px] p-[16px] border-2 flex flex-col justify-between gap-3.5 shadow-xs ${
+                  callMeta.softBorderBgClass
+                }`}
               >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span className="px-2.5 py-0.5 rounded-lg bg-[#C53939] text-[#FFFDF9] text-xs font-extrabold shrink-0">
+                <div className="space-y-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-2 min-w-0 flex-wrap">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span
+                        className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[#FFFDF9] text-xs font-extrabold tracking-wide shrink-0 ${
+                          callMeta.accentBgClass
+                        }`}
+                      >
                         {displayChairCode}
                       </span>
-                      <span className="text-xs font-mono text-[#78695B] dark:text-[#BFAEA0] whitespace-nowrap truncate">
-                        • {call.timestamp}
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-mono font-bold text-[#2B1F17] dark:text-[#F5EEE0] whitespace-nowrap truncate">
+                        {matchedChair?.orderNumber
+                          ? `#${matchedChair.orderNumber}`
+                          : `ID-${call.id.slice(0, 8)}`}
                       </span>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FDF1F0] text-[#C53939] border border-[#F2C9C6] shrink-0">
-                      CALLING
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wide border shrink-0 whitespace-nowrap ${
+                        callMeta.pillClass
+                      }`}
+                    >
+                      {isBillSettlement && (
+                        <CallIcon size={11} className="shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{callMeta.badgeLabel}</span>
                     </span>
                   </div>
 
-                  <p className="text-sm font-bold text-[#C53939] leading-snug">
-                    {call.message}
-                  </p>
-
-                  {matchedChair?.orderNumber && (
-                    <p className="flex items-center justify-between gap-2 text-xs font-mono text-[#78695B] dark:text-[#BFAEA0] min-w-0">
-                      <span className="whitespace-nowrap truncate">
-                        #{matchedChair.orderNumber}
-                      </span>
-                      <span className="shrink-0 font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                        ({formatInr(matchedChair.grandTotal)})
-                      </span>
-                    </p>
-                  )}
+                  <div
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 ${
+                      callMeta.innerBoxClass
+                    }`}
+                  >
+                    <div
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-[#FFFDF9] ${
+                        callMeta.accentBgClass
+                      }`}
+                    >
+                      <CallIcon size={14} aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p
+                          className={`text-[10px] font-extrabold uppercase tracking-wider truncate ${
+                            callMeta.titleTextClass
+                          }`}
+                        >
+                          {callMeta.headline}
+                        </p>
+                        <span className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] shrink-0 whitespace-nowrap">
+                          {call.timestamp}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm font-semibold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug break-words">
+                        {call.message}
+                      </p>
+                      {matchedChair?.orderNumber && (
+                        <div
+                          className={`pt-1.5 mt-1 flex items-center justify-between gap-2 border-t text-xs ${
+                            isBillSettlement
+                              ? "border-[#E6DEC8]/80 dark:border-[#43352A]"
+                              : "border-[#F2C9C6]/80 dark:border-[#8E3535]/40"
+                          }`}
+                        >
+                          <span className="font-semibold text-[#78695B] dark:text-[#BFAEA0]">
+                            Bill Amount
+                          </span>
+                          <span className="font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+                            {formatInr(matchedChair.grandTotal)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onSelectChair(call.tableCode)}
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Eye size={14} aria-hidden="true" />
-                    <span>Open Chair</span>
-                  </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {isBillSettlement ? (
+                    <button
+                      type="button"
+                      data-testid={`waiter-mobile-settle-bill-call-${call.id}`}
+                      onClick={() => {
+                        if (onSettleBillCall) {
+                          onSettleBillCall(call);
+                        } else {
+                          onSelectChair(call.tableCode);
+                        }
+                      }}
+                      className={`flex-1 min-w-[125px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${callMeta.buttonClass}`}
+                    >
+                      <CallIcon size={14} aria-hidden="true" />
+                      <span>{callMeta.ctaLabel}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSelectChair(call.tableCode)}
+                      className="flex-1 min-w-[115px] py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye size={14} aria-hidden="true" />
+                      <span>Open Chair</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
                     data-testid={`waiter-mobile-attend-call-${call.id}`}
                     disabled={isAttendingCall}
                     onClick={() => onAttendCall(call.id)}
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9] font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60"
+                    className={`flex-1 min-w-[115px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
+                      isBillSettlement
+                        ? "bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8]"
+                        : "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]"
+                    }`}
                   >
                     <Check size={14} aria-hidden="true" />
                     <span>Attend Call</span>

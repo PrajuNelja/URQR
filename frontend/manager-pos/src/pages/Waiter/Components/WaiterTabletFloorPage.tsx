@@ -21,9 +21,11 @@ import {
 } from "../Config/WaiterTabletFloorStatusConfig";
 import { WAITER_THEME } from "../Config/WaiterTabletThemeConfig";
 import { useWaiterTabletFloorData } from "../Hooks/useWaiterTabletFloorData";
+import { parseBillSettlementMode } from "../Services/WaiterTabletApiHelpers";
 import type {
   FloorFilterTab,
   LiveTableStatusDto,
+  PaymentSettlementMode,
   TableChairConfig,
   WaiterFloorPageProps,
   WaiterMainView,
@@ -80,6 +82,9 @@ export function WaiterFloorPage({
   const [filterTab, setFilterTab] = useState<FloorFilterTab>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTableCode, setSelectedTableCode] = useState<string | null>(null);
+  const [autoOpenPaymentMode, setAutoOpenPaymentMode] = useState<
+    PaymentSettlementMode | "OPEN" | null
+  >(null);
   const [menuTargetTableCode] = useState<string | null>(null);
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
   const [chairMap, setChairMap] = useState<Record<string, TableChairConfig>>(() =>
@@ -240,9 +245,14 @@ export function WaiterFloorPage({
             activeCall={
               floorData.callsByTableCode.get(selectedTable.tableCode) ?? null
             }
-            onClose={() => setSelectedTableCode(null)}
+            onClose={() => {
+              setSelectedTableCode(null);
+              setAutoOpenPaymentMode(null);
+            }}
             onVacateTable={handleVacateTable}
             onAttendCall={handleAttendCall}
+            autoOpenPaymentMode={autoOpenPaymentMode}
+            onAutoOpenPaymentHandled={() => setAutoOpenPaymentMode(null)}
             onOrderSuccess={(msg) => setToastMessage({ kind: "success", text: msg })}
             onOrderError={(msg) => setToastMessage({ kind: "error", text: msg })}
           />
@@ -282,7 +292,14 @@ export function WaiterFloorPage({
         onServeReadyItem={(ticketId, itemId) =>
           floorData.serveReadyItemMutation.mutate({ ticketId, itemId })
         }
-        onSelectChair={setSelectedTableCode}
+        onSelectChair={(code) => {
+          setAutoOpenPaymentMode(null);
+          setSelectedTableCode(code);
+        }}
+        onSettleBillCall={(call) => {
+          setSelectedTableCode(call.tableCode);
+          setAutoOpenPaymentMode(parseBillSettlementMode(call.message) ?? "OPEN");
+        }}
         onRetryCalls={() => void floorData.customerCallsQuery.refetch()}
         onAttendCall={handleAttendCall}
       />

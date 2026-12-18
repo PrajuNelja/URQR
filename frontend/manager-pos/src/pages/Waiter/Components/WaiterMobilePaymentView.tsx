@@ -1,10 +1,13 @@
+import { useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Armchair,
   ArrowLeft,
   Banknote,
   Check,
+  ChevronDown,
   CreditCard,
-  QrCode,
+  ReceiptText,
   Smartphone,
 } from "lucide-react";
 
@@ -16,14 +19,22 @@ import {
   formatWaiterFloorChairLabel,
 } from "../Config/WaiterMobileConfig";
 import type { PaymentSettlementMode } from "../Types/waiterMobile.types";
+import {
+  getCustomerBillCallMeta,
+  type CustomerBillSettlementMode,
+} from "../Services/WaiterTabletApiHelpers";
 
 export interface WaiterMobilePaymentViewProps {
   chairCode: string;
   paymentOrders: OrderView[];
   paymentTotal: number;
   paymentSubtotal: number;
+  paymentDiscountTotal?: number;
   paymentTaxTotal: number;
+  paymentPaidTotal?: number;
   hasOutstandingOrders: boolean;
+  isCustomerCashRequested?: boolean;
+  customerRequestedMode?: CustomerBillSettlementMode | null;
   paymentMode: PaymentSettlementMode;
   onPaymentModeChange: (mode: PaymentSettlementMode) => void;
   paymentRef: string;
@@ -32,6 +43,7 @@ export interface WaiterMobilePaymentViewProps {
   onCashTenderedChange: (val: string) => void;
   cashShort: number;
   cashChange: number;
+  upiQrUri?: string | null;
   paymentError: string | null;
   isSubmitting: boolean;
   canConfirm: boolean;
@@ -44,8 +56,12 @@ export function WaiterMobilePaymentView({
   paymentOrders,
   paymentTotal,
   paymentSubtotal,
+  paymentDiscountTotal = 0,
   paymentTaxTotal,
+  paymentPaidTotal = 0,
   hasOutstandingOrders,
+  isCustomerCashRequested = false,
+  customerRequestedMode = null,
   paymentMode,
   onPaymentModeChange,
   paymentRef,
@@ -54,13 +70,58 @@ export function WaiterMobilePaymentView({
   onCashTenderedChange,
   cashShort,
   cashChange,
+  upiQrUri = null,
   paymentError,
   isSubmitting,
   canConfirm,
   onBackToOrder,
   onConfirm,
 }: WaiterMobilePaymentViewProps) {
+  const resolvedRequestedMode: CustomerBillSettlementMode | null =
+    customerRequestedMode ?? null;
+  const requestedCallMeta = isCustomerCashRequested
+    ? getCustomerBillCallMeta({
+        requestType: "BILL_SETTLEMENT",
+        message: resolvedRequestedMode
+          ? `${resolvedRequestedMode} Settlement Requested`
+          : "Pay via Waiter Requested",
+      })
+    : resolvedRequestedMode
+      ? getCustomerBillCallMeta({
+          requestType: "BILL_SETTLEMENT",
+          message: `${resolvedRequestedMode} Settlement Requested`,
+        })
+      : null;
+  const shouldUseCustomerAccent = Boolean(
+    requestedCallMeta &&
+      (requestedCallMeta.requestedMode === null ||
+        requestedCallMeta.requestedMode === paymentMode),
+  );
   const chairLabel = formatWaiterFloorChairLabel(chairCode);
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const combinedBillItems = paymentOrders.flatMap((order) =>
+    order.items.map((item, idx) => {
+      const preTaxAmount = Math.max(
+        0,
+        Number(
+          (
+            item.lineTotal -
+            item.cgst -
+            item.sgst -
+            item.vat +
+            item.discount
+          ).toFixed(2),
+        ),
+      );
+      return {
+        key: `${order.id}-${item.id ?? item.menuItemId ?? idx}`,
+        orderNumber: order.orderNumber,
+        name: item.name,
+        quantity: item.quantity,
+        preTaxAmount,
+      };
+    }),
+  );
 
   return (
     <section
@@ -91,9 +152,11 @@ export function WaiterMobilePaymentView({
               </span>
             </div>
             <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] whitespace-nowrap truncate mt-0.5">
-              {paymentOrders.length > 0
-                ? paymentOrders.map((order) => `#${order.orderNumber}`).join(", ")
-                : "Ready for settlement"}
+              {paymentOrders.length > 1
+                ? `Single Chair Bill (${paymentOrders.length} orders)`
+                : paymentOrders.length > 0
+                  ? paymentOrders.map((order) => `#${order.orderNumber}`).join(", ")
+                  : "Ready for settlement"}
             </p>
           </div>
         </div>
@@ -113,12 +176,98 @@ export function WaiterMobilePaymentView({
           </div>
 
           {hasOutstandingOrders && (
-            <div className="pt-[10px] border-t border-[#4A3B31] flex items-center justify-between gap-2 text-[11px] font-mono text-[#D7CBB5] tabular-nums">
+            <div className="pt-[10px] border-t border-[#4A3B31] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#D7CBB5] tabular-nums">
               <span>Subtotal {formatInr(paymentSubtotal)}</span>
+              {paymentDiscountTotal > 0 && (
+                <span>Disc −{formatInr(paymentDiscountTotal)}</span>
+              )}
               <span>Taxes {formatInr(paymentTaxTotal)}</span>
+              {paymentPaidTotal > 0 && (
+                <span>Paid −{formatInr(paymentPaidTotal)}</span>
+              )}
             </div>
           )}
         </div>
+
+        {paymentOrders.length > 1 && (
+          <div
+            data-testid="waiter-mobile-single-chair-bill-banner"
+            className="flex items-center justify-between gap-2 rounded-[12px] border border-[#DFCBB3] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] px-3.5 py-2.5 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+          >
+            <span>Single Chair Bill ({paymentOrders.length} orders combined)</span>
+            <span className="font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
+              {paymentOrders.map((o) => `#${o.orderNumber}`).join(", ")}
+            </span>
+          </div>
+        )}
+
+        {combinedBillItems.length > 0 && (
+          <div
+            data-testid="waiter-mobile-payment-bill-breakdown"
+            className="rounded-[12px] border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] px-3.5 py-3 shadow-2xs"
+          >
+            <button
+              type="button"
+              onClick={() => setBreakdownOpen((prev) => !prev)}
+              aria-expanded={breakdownOpen}
+              className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                <ReceiptText size={14} className="text-[#8A5634]" aria-hidden="true" />
+                Bill &amp; Tax Breakdown ({combinedBillItems.length} item line
+                {combinedBillItems.length === 1 ? "" : "s"})
+              </span>
+              <ChevronDown
+                size={15}
+                className={`text-[#78695B] transition-transform ${
+                  breakdownOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+            {breakdownOpen && (
+              <div className="mt-2.5 pt-2.5 border-t border-dashed border-[#DFCBB3] dark:border-[#43352A] space-y-1.5 text-xs">
+                {combinedBillItems.map((entry) => (
+                  <div
+                    key={entry.key}
+                    className="flex items-center justify-between gap-2 text-[#2B1F17] dark:text-[#F5EEE0]"
+                  >
+                    <span className="min-w-0 truncate font-semibold">
+                      {entry.quantity}× {entry.name}
+                      {paymentOrders.length > 1 ? (
+                        <span className="ml-1.5 text-[10px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
+                          #{entry.orderNumber}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="shrink-0 font-mono font-bold tabular-nums">
+                      {formatInr(entry.preTaxAmount)}
+                    </span>
+                  </div>
+                ))}
+                <div className="pt-2 mt-1 border-t border-[#E6DEC8] dark:border-[#43352A] flex flex-wrap justify-between gap-2 text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
+                  <span>Subtotal {formatInr(paymentSubtotal)}</span>
+                  {paymentDiscountTotal > 0 && (
+                    <span>Disc −{formatInr(paymentDiscountTotal)}</span>
+                  )}
+                  <span>Taxes {formatInr(paymentTaxTotal)}</span>
+                  {paymentPaidTotal > 0 && (
+                    <span>Paid −{formatInr(paymentPaidTotal)}</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {requestedCallMeta && (
+          <div
+            data-testid="waiter-mobile-customer-mode-banner"
+            className={`rounded-[12px] border px-3.5 py-2.5 text-xs font-semibold ${requestedCallMeta.innerBoxClass} ${requestedCallMeta.titleTextClass}`}
+          >
+            {requestedCallMeta.customerModeHint}
+          </div>
+        )}
 
         {/* Method Selector Grid */}
         <div className="w-full space-y-[10px] min-w-0">
@@ -175,14 +324,24 @@ export function WaiterMobilePaymentView({
         {paymentMode === "UPI" && (
           <div className="w-full min-w-0 p-[16px] rounded-[12px] bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] space-y-[14px] shadow-2xs">
             <div className="flex flex-col items-center text-center gap-[10px]">
-              <div className="w-[112px] h-[112px] bg-[#FAF3E6] rounded-[12px] border border-[#E6DEC8] flex flex-col items-center justify-center gap-1 text-[#8A5634]">
-                <QrCode size={48} aria-hidden="true" />
-                <span className="text-[11px] font-mono font-extrabold tabular-nums">
+              <div className="inline-flex flex-col items-center justify-center gap-1.5 rounded-[12px] border border-[#E6DEC8] bg-white p-3 shadow-2xs">
+                <QRCodeSVG
+                  value={
+                    upiQrUri ||
+                    `upi://pay?pa=urqr@upi&pn=URQR&am=${paymentTotal.toFixed(2)}&cu=INR`
+                  }
+                  size={120}
+                  level="M"
+                  includeMargin={false}
+                  role="img"
+                  aria-label={`Waiter UPI QR code for ${formatInr(paymentTotal)}`}
+                />
+                <span className="text-[11px] font-mono font-extrabold text-[#8A5634] tabular-nums">
                   {formatInr(paymentTotal)}
                 </span>
               </div>
               <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] leading-relaxed max-w-[260px]">
-                Collect payment via UPI QR and enter UTR if available.
+                UPI QR is synced to the customer chair screen. Enter UTR if available.
               </p>
             </div>
 
@@ -323,11 +482,17 @@ export function WaiterMobilePaymentView({
             isLoading={isSubmitting}
             onClick={onConfirm}
             leftIcon={<Check size={16} aria-hidden="true" />}
-            className="!min-h-[48px] !rounded-[12px] !bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46] !text-[#FFFDF9] !text-sm !font-extrabold"
+            className={`!min-h-[48px] !rounded-[12px] !text-[#FFFDF9] !text-sm !font-extrabold ${
+              shouldUseCustomerAccent && requestedCallMeta
+                ? requestedCallMeta.confirmButtonClass
+                : "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]"
+            }`}
           >
             {isSubmitting
               ? "Processing Payment..."
-              : `Complete Payment (${formatInr(paymentTotal)})`}
+              : shouldUseCustomerAccent && requestedCallMeta
+                ? requestedCallMeta.paymentConfirmLabel(formatInr(paymentTotal), paymentMode)
+                : `Complete Payment (${formatInr(paymentTotal)})`}
           </Button>
         </div>
       </footer>

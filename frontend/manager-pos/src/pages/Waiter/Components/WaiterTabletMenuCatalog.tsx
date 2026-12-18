@@ -1,8 +1,11 @@
+import { useEffect, useRef } from "react";
 import {
+  ArrowRight,
   Filter,
   Minus,
   Plus,
   Search,
+  ShoppingBag,
   ShoppingCart,
   UtensilsCrossed,
   X,
@@ -15,6 +18,7 @@ import {
   WAITER_ICON_SIZES,
 } from "../Config/WaiterTabletThemeConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterTabletApi";
+import { formatAddonCountsSummary } from "../Services/WaiterTabletApiHelpers";
 import type { VegFilterMode, WaiterMenuItem } from "../Types/waiterTablet.types";
 
 export interface WaiterTabletMenuCatalogProps {
@@ -26,20 +30,21 @@ export interface WaiterTabletMenuCatalogProps {
   onToggleFilterMenu: () => void;
   onCloseFilterMenu: () => void;
   totalSelectedCount: number;
+  basketTotal?: number;
   onOpenCart: () => void;
   categories: Array<{ id: string; name: string }>;
   activeCategoryId: string;
   onSelectCategory: (id: string) => void;
   filteredItems: WaiterMenuItem[];
   draftQtyByItemId: Record<string, number>;
-  selectedAddonIdsByItemId?: Record<string, string[]>;
+  addonCountsByItemId?: Record<string, Record<string, number>>;
+  notesByItemId?: Record<string, string>;
   isPending: boolean;
   isError: boolean;
   error: unknown;
   isSubmitting: boolean;
   onRetry: () => void;
   onUpdateQty: (item: WaiterMenuItem, delta: number) => void;
-  onCustomizeAddons?: (item: WaiterMenuItem) => void;
 }
 
 function renderDietaryIcon(mode: VegFilterMode) {
@@ -84,21 +89,49 @@ export function WaiterTabletMenuCatalog({
   onToggleFilterMenu,
   onCloseFilterMenu,
   totalSelectedCount,
+  basketTotal = 0,
   onOpenCart,
   categories,
   activeCategoryId,
   onSelectCategory,
   filteredItems,
   draftQtyByItemId,
-  selectedAddonIdsByItemId = {},
+  addonCountsByItemId = {},
+  notesByItemId = {},
   isPending,
   isError,
   error,
   isSubmitting,
   onRetry,
   onUpdateQty,
-  onCustomizeAddons,
 }: WaiterTabletMenuCatalogProps) {
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showFilterMenu) return;
+    const handleOutsidePress = (event: Event) => {
+      if (
+        filterMenuRef.current &&
+        !filterMenuRef.current.contains(event.target as Node)
+      ) {
+        onCloseFilterMenu();
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onCloseFilterMenu();
+      }
+    };
+    document.addEventListener("pointerdown", handleOutsidePress);
+    document.addEventListener("mousedown", handleOutsidePress);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePress);
+      document.removeEventListener("mousedown", handleOutsidePress);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showFilterMenu, onCloseFilterMenu]);
+
   return (
     <div className="flex-1 min-h-0 flex flex-col min-w-0">
       {/* Pinned Search + Dietary Filter Icon + Cart Icon + Category Rail */}
@@ -111,7 +144,8 @@ export function WaiterTabletMenuCatalog({
               aria-hidden="true"
             />
             <input
-              type="search"
+              type="text"
+              inputMode="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search dishes..."
@@ -130,7 +164,7 @@ export function WaiterTabletMenuCatalog({
             )}
           </div>
 
-          <div className="relative shrink-0">
+          <div ref={filterMenuRef} className="relative shrink-0">
             <button
               type="button"
               onClick={onToggleFilterMenu}
@@ -287,6 +321,12 @@ export function WaiterTabletMenuCatalog({
             const qty = draftQtyByItemId[item.id] ?? 0;
             const veg = isMenuItemVeg(item);
             const soldOut = !item.available;
+            const itemAddonCounts = addonCountsByItemId[item.id];
+            const addonSummary =
+              qty > 0
+                ? formatAddonCountsSummary(item.addons ?? [], qty, itemAddonCounts)
+                : "";
+            const savedNote = qty > 0 ? notesByItemId[item.id] : undefined;
 
             return (
               <div
@@ -337,18 +377,15 @@ export function WaiterTabletMenuCatalog({
                     <p className="text-xs sm:text-sm font-extrabold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 font-mono tabular-nums">
                       {formatInr(item.price)}
                     </p>
-                    {(item.addons ?? []).some((a) => a.available !== false) && onCustomizeAddons ? (
-                      <button
-                        type="button"
-                        data-testid={`waiter-customize-${item.id}`}
-                        disabled={soldOut || isSubmitting}
-                        onClick={() => onCustomizeAddons(item)}
-                        className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-2 py-0.5 text-[10.5px] font-semibold text-[#5C3D26] dark:text-[#E6D8C8] hover:border-[#8A5634] cursor-pointer disabled:opacity-50"
-                      >
-                        {(selectedAddonIdsByItemId[item.id]?.length ?? 0) > 0
-                          ? `Add-ons (${selectedAddonIdsByItemId[item.id].length})`
-                          : "+ Add-ons"}
-                      </button>
+                    {addonSummary ? (
+                      <p className="text-[11px] font-semibold text-[#68482E] dark:text-[#E6D8C8] truncate mt-0.5">
+                        + {addonSummary}
+                      </p>
+                    ) : null}
+                    {savedNote ? (
+                      <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] truncate">
+                        &ldquo;{savedNote}&rdquo;
+                      </p>
                     ) : null}
                   </div>
                 </div>
@@ -401,6 +438,51 @@ export function WaiterTabletMenuCatalog({
           </div>
         )}
       </div>
+
+      {totalSelectedCount > 0 && (
+        <div
+          data-testid="waiter-menu-view-cart-bar"
+          className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 px-4 sm:px-5 py-3 backdrop-blur-sm"
+        >
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#8A5634] px-4 sm:px-5 py-3 text-[#FFFDF9] shadow-md">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/18 border border-white/15">
+                <ShoppingBag
+                  size={22}
+                  strokeWidth={2.2}
+                  className="h-[22px] w-[22px]"
+                  aria-hidden="true"
+                />
+              </span>
+              <div className="min-w-0 leading-tight space-y-0.5">
+                <p className="text-[11px] sm:text-xs font-semibold text-[#FAF3E6]/90 truncate">
+                  {totalSelectedCount === 1
+                    ? "1 item selected"
+                    : `${totalSelectedCount} items selected`}
+                </p>
+                <p className="font-mono text-sm sm:text-base font-extrabold tabular-nums text-[#FFFDF9] truncate">
+                  {formatInr(basketTotal)}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              data-testid="waiter-menu-view-cart-btn"
+              onClick={onOpenCart}
+              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FFFDF9] px-5 sm:px-6 py-2.5 text-xs sm:text-sm font-extrabold text-[#8A5634] transition hover:bg-[#FAF3E6] cursor-pointer shadow-xs whitespace-nowrap"
+            >
+              <span>View Cart</span>
+              <ArrowRight
+                size={22}
+                strokeWidth={2.5}
+                className="h-[22px] w-[22px] shrink-0"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

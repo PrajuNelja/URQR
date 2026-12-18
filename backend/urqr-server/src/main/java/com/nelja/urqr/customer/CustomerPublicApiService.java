@@ -243,18 +243,28 @@ public class CustomerPublicApiService {
                   FROM order_item
                  WHERE hotel_id = ? AND order_id = ?
                  ORDER BY id
-                """, (rs, row) -> new OrderItemTaxRow(
-                new OrderItemResponse(rs.getString("id"), rs.getString("menu_item_id"),
-                        rs.getString("name_snapshot"), rs.getInt("quantity"),
-                        toPaise(rs.getBigDecimal("price_snapshot")), toPaise(rs.getBigDecimal("line_total")),
-                        rs.getString("customer_note"), readAddons(rs.getString("addons")),
-                        rs.getString("kitchen_status"),
-                        rs.getTimestamp("kitchen_updated_at") == null
-                                ? null : rs.getTimestamp("kitchen_updated_at").toInstant()),
-                nonNullAmount(rs.getBigDecimal("tax_cgst")),
-                nonNullAmount(rs.getBigDecimal("tax_sgst")),
-                nonNullAmount(rs.getBigDecimal("tax_vat")),
-                nonNullAmount(rs.getBigDecimal("discount_amount"))), hotelId, orderId);
+                """, (rs, row) -> {
+            BigDecimal cgst = nonNullAmount(rs.getBigDecimal("tax_cgst"));
+            BigDecimal sgst = nonNullAmount(rs.getBigDecimal("tax_sgst"));
+            BigDecimal vat = nonNullAmount(rs.getBigDecimal("tax_vat"));
+            BigDecimal discount = nonNullAmount(rs.getBigDecimal("discount_amount"));
+            long lineCgstPaise = toPaise(cgst);
+            long lineSgstPaise = toPaise(sgst);
+            long lineVatPaise = toPaise(vat);
+            long lineDiscountPaise = toPaise(discount);
+            long lineTotalPaise = toPaise(rs.getBigDecimal("line_total"));
+            long preTaxTotalPaise = Math.max(0L, lineTotalPaise - lineCgstPaise - lineSgstPaise - lineVatPaise);
+            return new OrderItemTaxRow(
+                    new OrderItemResponse(rs.getString("id"), rs.getString("menu_item_id"),
+                            rs.getString("name_snapshot"), rs.getInt("quantity"),
+                            toPaise(rs.getBigDecimal("price_snapshot")), lineTotalPaise,
+                            rs.getString("customer_note"), readAddons(rs.getString("addons")),
+                            rs.getString("kitchen_status"),
+                            rs.getTimestamp("kitchen_updated_at") == null
+                                    ? null : rs.getTimestamp("kitchen_updated_at").toInstant(),
+                            preTaxTotalPaise, lineDiscountPaise, lineCgstPaise, lineSgstPaise, lineVatPaise),
+                    cgst, sgst, vat, discount);
+        }, hotelId, orderId);
         List<OrderItemResponse> items = new ArrayList<>(rows.size());
         BigDecimal cgstTotal = BigDecimal.ZERO;
         BigDecimal sgstTotal = BigDecimal.ZERO;
@@ -626,15 +636,25 @@ public class CustomerPublicApiService {
     }
     public record OrderItemResponse(String id, String menuItemId, String name, int quantity,
             long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus,
-            Instant kitchenUpdatedAt) {
+            Instant kitchenUpdatedAt, Long preTaxTotalPaise, Long discountPaise, Long cgstPaise,
+            Long sgstPaise, Long vatPaise) {
         public OrderItemResponse(String id, String menuItemId, String name, int quantity,
                 long unitPricePaise, long lineTotalPaise, String notes, List<String> addons) {
-            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons, "QUEUED", null);
+            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons,
+                    "QUEUED", null, null, null, null, null, null);
         }
 
         public OrderItemResponse(String id, String menuItemId, String name, int quantity,
                 long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus) {
-            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons, kitchenStatus, null);
+            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons,
+                    kitchenStatus, null, null, null, null, null, null);
+        }
+
+        public OrderItemResponse(String id, String menuItemId, String name, int quantity,
+                long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus,
+                Instant kitchenUpdatedAt) {
+            this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons,
+                    kitchenStatus, kitchenUpdatedAt, null, null, null, null, null);
         }
     }
     public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
