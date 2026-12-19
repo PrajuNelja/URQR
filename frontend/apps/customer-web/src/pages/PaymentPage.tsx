@@ -191,12 +191,16 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     queryFn: ({ signal }) => fetchPublicOrder(orderId, trackingToken, signal),
     enabled: Boolean(orderId && trackingToken),
     staleTime: 0,
-    refetchInterval:
-      hasPendingSelfPay ||
-      Boolean(requestedWaiterMode) ||
-      category === "WAITER_PAY"
-        ? 2500
-        : false,
+    refetchInterval: (query) => {
+      if (isCustomerApiError(query.state.error) && query.state.error.status === 429) {
+        return 30_000;
+      }
+      return hasPendingSelfPay ||
+        Boolean(requestedWaiterMode) ||
+        category === "WAITER_PAY"
+        ? 4_000
+        : false;
+    },
   });
 
   const effectiveHotelCode =
@@ -218,7 +222,11 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       entry.order.orderId !== orderId &&
       entry.order.kitchenStatus !== "CANCELLED" &&
       !isOrderSettledPaid(entry.order) &&
-      !settledOrderIds.includes(entry.order.orderId),
+      !settledOrderIds.includes(entry.order.orderId) &&
+      (!order?.chairCode ||
+        !entry.order.chairCode ||
+        entry.order.chairCode.trim().toUpperCase() ===
+          order.chairCode.trim().toUpperCase()),
   );
 
   const isCurrentOrderPaid = Boolean(
@@ -818,7 +826,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
 
       {trackingToken && isLoading ? <OrderTrackingSkeleton /> : null}
 
-      {trackingToken && isError ? (
+      {trackingToken && isError && !order ? (
         <ErrorRecoveryState
           title="Could not load bill details"
           message={

@@ -1,9 +1,10 @@
 import { useState, type CSSProperties } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BellRing,
   CheckCircle2,
+  Clock,
   CreditCard,
   Droplets,
   Moon,
@@ -15,8 +16,11 @@ import {
 import { MobileShell } from "../components/MobileShell";
 import {
   createCustomerServiceRequest,
+  fetchCustomerServiceRequests,
   fetchCustomerServiceRequestStatus,
+  isCustomerApiError,
   mapCustomerApiError,
+  type CustomerServiceRequestResponse,
 } from "../lib/customerApi";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import {
@@ -39,6 +43,7 @@ export interface CustomerAssistancePageProps {
 
 export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssistancePageProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const hotelName = useSessionStore((state) => state.hotelName);
   const tableLabel = useSessionStore((state) => state.tableLabel);
   const qrToken = useSessionStore((state) => state.qrToken);
@@ -48,6 +53,7 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
   const [submitted, setSubmitted] = useState(false);
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [isDark, setIsDark] = useState(false);
+  const serviceRequestsQueryKey = ["public-service-requests", hotelCode, tableCode] as const;
   const { activeOrders } = useActiveTableOrders(hotelCode, tableCode, undefined, {
     redirectOnSettlement: true,
   });
@@ -101,8 +107,40 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
       }
       setSubmitted(true);
       setActiveRequestId(response.id);
+      queryClient.setQueryData<CustomerServiceRequestResponse[]>(
+        serviceRequestsQueryKey,
+        (prev = []) => [response, ...prev.filter((item) => item.id !== response.id)],
+      );
+      void queryClient.invalidateQueries({ queryKey: serviceRequestsQueryKey });
       setSelectedActions([]);
       setCustomMessage("");
+    },
+  });
+
+  const serviceRequestsQuery = useQuery({
+    queryKey: serviceRequestsQueryKey,
+    queryFn: ({ signal }) =>
+      fetchCustomerServiceRequests(hotelCode, tableCode, {
+        signal,
+        qrToken: qrToken ?? undefined,
+      }),
+    enabled: Boolean(
+      hotelCode &&
+        tableCode &&
+        (hotelCode !== CHAIR_ROUTE_SENTINEL || Boolean(qrToken)),
+    ),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+    refetchInterval: (query) => {
+      if (isCustomerApiError(query.state.error) && query.state.error.status === 429) {
+        return 30_000;
+      }
+      const list = query.state.data ?? [];
+      if (list.some((item) => item.status === "OPEN")) {
+        return 3_000;
+      }
+      return list.length > 0 ? 8_000 : false;
     },
   });
 
@@ -116,11 +154,20 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
     enabled: Boolean(submitted && activeRequestId),
     staleTime: 0,
     refetchInterval: (query) => {
+      if (isCustomerApiError(query.state.error) && query.state.error.status === 429) {
+        return 30_000;
+      }
       const status = query.state.data?.status;
-      return status === "ATTENDED" ? false : 2500;
+      return status === "ATTENDED" ? false : 3_000;
     },
   });
-  const isRequestAttended = requestStatusQuery.data?.status === "ATTENDED";
+  const sentRequests = serviceRequestsQuery.data ?? [];
+  const activeFromList = activeRequestId
+    ? sentRequests.find((item) => item.id === activeRequestId)
+    : undefined;
+  const isRequestAttended =
+    requestStatusQuery.data?.status === "ATTENDED" ||
+    activeFromList?.status === "ATTENDED";
 
   const toggleAction = (action: string) => {
     setSubmitted(false);
@@ -299,6 +346,51 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
                     ? "Call waiter to chair"
                     : "Call waiter to table"}
             </button>
+
+            {sentRequests.length > 0 ? (
+              <div
+                data-testid="assistance-sent-requests"
+                className="mt-3 space-y-2 rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--urqr-text-muted)]">
+                    Requests to waiter ({sentRequests.length})
+                  </p>
+                  <span className="text-[10px] font-medium text-[var(--urqr-text-muted)]">
+                    Saved until vacate
+                  </span>
+                </div>
+                <ul className="space-y-1.5">
+                  {sentRequests.map((req) => {
+                    const attended = req.status === "ATTENDED";
+                    return (
+                      <li
+                        key={req.id}
+                        data-testid={`assistance-request-item-${req.id}`}
+                        className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-2.5 text-xs font-medium text-[var(--urqr-text)]"
+                      >
+                        <span className="min-w-0 flex-1 break-words">{req.message}</span>
+                        <span
+                          data-testid={`assistance-request-status-${req.id}`}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-bold ${
+                            attended
+                              ? "border-[#CBE3D1] bg-[#EEF7F0] text-[#2A7B46]"
+                              : "border-[#F3D9A4] bg-[#FEF6E7] text-[#B45309]"
+                          }`}
+                        >
+                          {attended ? (
+                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{attended ? "Attended" : "Sent"}</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
           </section>
 
         </div>

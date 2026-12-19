@@ -47,8 +47,12 @@ export function CartPage() {
   const clearCart = useCartStore((state) => state.clearCart);
 
   useEffect(() => {
-    if (!customerName && sessionCustomerName) {
-      setCustomerDetails({ customerName: sessionCustomerName });
+    if (sessionCustomerName === null) {
+      return;
+    }
+    const cleanSessionName = sessionCustomerName.trim();
+    if (customerName !== cleanSessionName) {
+      setCustomerDetails({ customerName: cleanSessionName });
     }
   }, [customerName, sessionCustomerName, setCustomerDetails]);
 
@@ -75,6 +79,9 @@ export function CartPage() {
   const isSubmittingRef = useRef(false);
 
   const placeOrderMutation = useMutation({
+    retry: (failureCount, err) =>
+      isCustomerApiError(err) && err.status === 429 && failureCount < 2,
+    retryDelay: (attemptIndex) => Math.min(2_500, 1_000 * (attemptIndex + 1)),
     mutationFn: async () => {
       if (
         !idempotencyStateRef.current ||
