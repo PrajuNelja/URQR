@@ -303,10 +303,10 @@ export function WaiterMenuView({
             <button
               type="button"
               onClick={onBackToFloor}
-              className="px-3.5 py-2 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+              aria-label="Back to Floor"
+              className="w-10 h-10 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
             >
-              <ArrowLeft size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
-              <span>Floor</span>
+              <ArrowLeft size={19} strokeWidth={2.2} aria-hidden="true" />
             </button>
             <h2 className="text-lg sm:text-2xl font-bold text-[#2B1F17] dark:text-[#F5EEE0] tracking-tight">
               Menu &amp; KOT Order
