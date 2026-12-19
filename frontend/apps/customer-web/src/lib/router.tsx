@@ -65,6 +65,8 @@ function sanitizeMenuSearch(
 const orderSearchSchema = z.object({
   token: z.string().min(1).optional(),
   t: z.string().trim().min(1).max(256).optional(),
+  shared: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  sib: z.string().max(4000).optional(),
 });
 
 function sanitizeOrderSearch(
@@ -307,7 +309,14 @@ const receiptRoute = createRoute({
   component: function ReceiptRouteComponent() {
     const { orderId } = receiptRoute.useParams();
     const search = receiptRoute.useSearch();
-    return <ReceiptPage orderId={orderId} searchToken={search.token} />;
+    return (
+      <ReceiptPage
+        orderId={orderId}
+        searchToken={search.token}
+        isShared={search.shared === "1" || search.shared === 1 || search.shared === true}
+        sharedSiblings={search.sib}
+      />
+    );
   },
   beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
 });

@@ -164,27 +164,29 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(screen.getByTestId("receipt-number")).toHaveTextContent(
       `REC-${created.orderNumber}`,
     );
+    const barcodeSvg = screen.getByTestId("receipt-barcode");
+    expect(barcodeSvg.tagName.toLowerCase()).toBe("svg");
+    const barcodePayload = barcodeSvg.getAttribute("data-barcode-payload") ?? "";
+    expect(barcodePayload).toContain("GRAND HORIZON HOTEL");
+    expect(barcodePayload).toContain(`ORDER : #${created.orderNumber}`);
+    expect(barcodePayload).toContain("MODE  : UPI");
+    expect(barcodePayload).toContain("TOTAL : INR ");
+    expect(barcodeSvg.querySelectorAll("rect").length).toBeGreaterThan(20);
+    expect(screen.queryByTestId("receipt-barcode-details")).not.toBeInTheDocument();
 
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
     fireEvent.click(screen.getByRole("button", { name: /Download/i }));
-    expect(printSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Receipt saved to device")).toBeInTheDocument();
-
-    const shareSpy = vi.fn().mockResolvedValueOnce(undefined);
-    Object.defineProperty(navigator, "share", {
-      configurable: true,
-      value: shareSpy,
+    await waitFor(() => {
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Receipt saved to device")).toBeInTheDocument();
     });
+
+    // When canvas is unavailable in jsdom fallback, Share opens print dialog cleanly without sending a URL link
     fireEvent.click(screen.getByRole("button", { name: /Share/i }));
     await waitFor(() => {
-      expect(shareSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: expect.stringContaining("Receipt"),
-          text: expect.stringContaining("PAID"),
-        }),
-      );
+      expect(printSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Receipt PDF ready")).toBeInTheDocument();
     });
-    expect(screen.getByText("Receipt shared")).toBeInTheDocument();
 
     // Navigating back from Receipt keeps the persisted star rating & saved note intact
     fireEvent.click(screen.getByRole("link", { name: "Back to Payment Confirmed" }));
@@ -1132,6 +1134,152 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
         screen.queryByTestId("payment-awaiting-served-banner"),
       ).not.toBeInTheDocument();
       expect(screen.getByTestId("confirm-payment-btn")).toBeEnabled();
+    });
+  });
+
+  it("renders item name left and quantity centered in Bill & Tax Breakdown on Payment screen", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const created = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 3 }],
+    });
+    advanceMockOrderStatus(created.orderId, "SERVED");
+    useSessionStore.getState().setActiveOrder({
+      orderId: created.orderId,
+      orderNumber: created.orderNumber,
+      trackingToken: created.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRHA2",
+      createdAt: created.createdAt,
+    });
+
+    renderWithQuery([`/order/${created.orderId}/payment?token=${created.trackingToken}`]);
+
+    const itemRow = await screen.findByTestId("bill-breakdown-item-0");
+    const cells = Array.from(itemRow.children);
+    expect(cells).toHaveLength(3);
+    expect(cells[0].textContent).toBe("Ghee Roast Masala Dosa");
+    expect(cells[1].textContent).toBe("3");
+    expect(cells[1].className).toContain("text-center");
+    expect(cells[2].textContent).toContain("420.00");
+  });
+
+  it("downloads direct PDF receipt without roller bar and shares direct PDF file instead of a URL link", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const first = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    setMockOrderPaymentStatus(first.orderId, "PAID", "UPI", "Self Checkout");
+    useSessionStore.getState().setActiveOrder({
+      orderId: first.orderId,
+      orderNumber: first.orderNumber,
+      trackingToken: first.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRHA2",
+      createdAt: first.createdAt,
+    });
+
+    const mockCtx = {
+      font: "",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      lineCap: "butt",
+      lineJoin: "miter",
+      textAlign: "left",
+      shadowColor: "",
+      shadowBlur: 0,
+      shadowOffsetY: 0,
+      measureText: (t: string) => ({ width: t.length * 6 }),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      stroke: vi.fn(),
+      fill: vi.fn(),
+      fillText: vi.fn(),
+      setLineDash: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      scale: vi.fn(),
+    };
+    const getCtxSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue(mockCtx as unknown as CanvasRenderingContext2D);
+    const toDataUrlSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+      .mockReturnValue("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/");
+
+    const capturedBlobs: Blob[] = [];
+    const origCreateObjectURL = URL.createObjectURL;
+    const createUrlSpy = vi.fn((blob: Blob) => {
+      capturedBlobs.push(blob);
+      return "blob:receipt-pdf";
+    });
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: createUrlSpy,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    renderWithQuery([
+      `/order/${first.orderId}/receipt?token=${first.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("receipt-number")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Download/i }));
+    await waitFor(() => {
+      expect(capturedBlobs).toHaveLength(1);
+      expect(capturedBlobs[0].type).toBe("application/pdf");
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+      expect(mockCtx.fillRect.mock.calls.length).toBeGreaterThan(30);
+    });
+
+    const shareCalls: Array<{ files?: File[]; url?: string }> = [];
+    Object.defineProperty(navigator, "canShare", {
+      configurable: true,
+      value: (data: { files?: File[] }) => Boolean(data.files && data.files.length > 0),
+    });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: vi.fn(async (payload: { files?: File[]; url?: string }) => {
+        shareCalls.push(payload);
+      }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Share/i }));
+    await waitFor(() => {
+      expect(shareCalls).toHaveLength(1);
+      expect(shareCalls[0].url).toBeUndefined();
+      expect(shareCalls[0].files).toHaveLength(1);
+      expect(shareCalls[0].files?.[0].type).toBe("application/pdf");
+      expect(shareCalls[0].files?.[0].name).toMatch(/\.pdf$/i);
+    });
+    expect(screen.getByText("Receipt shared")).toBeInTheDocument();
+
+    getCtxSpy.mockRestore();
+    toDataUrlSpy.mockRestore();
+    anchorClickSpy.mockRestore();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: origCreateObjectURL,
     });
   });
 });

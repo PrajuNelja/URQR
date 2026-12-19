@@ -9,96 +9,50 @@ import {
 import { ThermalReceiptSheet } from "../components/ThermalReceiptSheet";
 import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
 import {
-  formatGstRateLabel,
   formatINR,
-  getOrderLineBasePaise,
   isOrderSettledPaid,
 } from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
+import { renderThermalReceiptPdfBlob } from "../lib/receiptImage";
 import {
   CHAIR_ROUTE_SENTINEL,
   formatCustomerSeatLabel,
   useSessionStore,
 } from "../stores/sessionStore";
 
-function buildReceiptText(params: {
-  hotelName: string;
-  hotelAddress: string | null;
-  hotelPhone: string | null;
-  hotelGstin: string | null;
-  receiptNumber: string;
-  billNumber: string;
-  orderNumber: string;
-  displayTable: string;
-  formattedTimestamp: string;
-  paymentMode: string;
-  settledBy?: string | null;
-  isPaid: boolean;
-  items: Array<{
-    name: string;
-    quantity: number;
-    unitPricePaise: number;
-    lineTotalPaise: number;
-    preTaxTotalPaise?: number | null;
-    discountPaise?: number | null;
-    cgstPaise?: number | null;
-    sgstPaise?: number | null;
-    vatPaise?: number | null;
-  }>;
-  subtotalPaise: number;
-  discountPaise?: number;
-  cgstPaise: number;
-  sgstPaise: number;
-  taxPaise: number;
-  totalPaise: number;
-}): string {
-  const discountPaise = params.discountPaise ?? 0;
-  const taxablePaise = Math.max(0, params.subtotalPaise - discountPaise);
-  const otherTaxPaise = Math.max(
-    0,
-    params.taxPaise - params.cgstPaise - params.sgstPaise,
-  );
-  const lines = [
-    params.hotelName.toUpperCase(),
-    ...(params.hotelAddress ? [params.hotelAddress] : []),
-    ...(params.hotelPhone ? [`Tel: ${params.hotelPhone}`] : []),
-    ...(params.hotelGstin ? [`GSTIN: ${params.hotelGstin}`] : []),
-    "----------------------------------------",
-    `Status     : ${params.isPaid ? "PAID" : params.paymentMode.toUpperCase() === "CASH" ? "PAY AT COUNTER (UNPAID)" : "PENDING CONFIRMATION"}`,
-    `Receipt Ref: ${params.receiptNumber}`,
-    `Bill No.   : ${params.billNumber}`,
-    `Order No.  : #${params.orderNumber}`,
-    `Order Type : Dine In (${params.displayTable})`,
-    `Date/Time  : ${params.formattedTimestamp}`,
-    `Pay Mode   : ${params.paymentMode}`,
-    ...(params.settledBy ? [`Settled By : ${params.settledBy}`] : []),
-    "----------------------------------------",
-    ...params.items.map((item, idx) => {
-      const lineGross = getOrderLineBasePaise(item);
-      const effectiveUnit =
-        item.quantity > 0 ? Math.round(lineGross / item.quantity) : item.unitPricePaise;
-      return `${idx + 1}. ${item.name} (${item.quantity} x ${formatINR(effectiveUnit)}) = ${formatINR(lineGross)}`;
-    }),
-    "----------------------------------------",
-    `Subtotal   : ${formatINR(params.subtotalPaise)}`,
-    ...(discountPaise > 0 ? [`Discount   : -${formatINR(discountPaise)}`] : []),
-    `${formatGstRateLabel("CGST", params.cgstPaise, taxablePaise).padEnd(11, " ")}: ${formatINR(params.cgstPaise)}`,
-    `${formatGstRateLabel("SGST", params.sgstPaise, taxablePaise).padEnd(11, " ")}: ${formatINR(params.sgstPaise)}`,
-    ...(otherTaxPaise > 0 ? [`Other Tax  : ${formatINR(otherTaxPaise)}`] : []),
-    `GRAND TOTAL: ${formatINR(params.totalPaise)}`,
-    "----------------------------------------",
-    "THANK YOU, VISIT AGAIN!",
-  ];
-  return lines.join("\n");
+function parseSharedSiblings(
+  raw: string | undefined,
+  primaryOrderId: string,
+): Array<{ orderId: string; token: string }> {
+  if (!raw?.trim()) return [];
+  const entries: Array<{ orderId: string; token: string }> = [];
+  const seen = new Set<string>([primaryOrderId]);
+  for (const part of raw.split(",")) {
+    const sep = part.indexOf("~");
+    if (sep <= 0) continue;
+    const id = part.slice(0, sep).trim();
+    const token = part.slice(sep + 1).trim();
+    if (!id || !token || seen.has(id)) continue;
+    seen.add(id);
+    entries.push({ orderId: id, token });
+  }
+  return entries;
 }
 
 export interface ReceiptPageProps {
   orderId: string;
   searchToken?: string;
+  isShared?: boolean;
+  sharedSiblings?: string;
 }
 
-export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
+export function ReceiptPage({
+  orderId,
+  searchToken,
+  isShared = false,
+  sharedSiblings,
+}: ReceiptPageProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const getTrackingTokenForOrder = useSessionStore(
@@ -135,15 +89,39 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
     },
   });
 
-  const batchSiblingIds = useMemo(() => {
-    const raw =
+  const sharedSiblingEntries = useMemo(
+    () => parseSharedSiblings(sharedSiblings, orderId),
+    [sharedSiblings, orderId],
+  );
+
+  const siblingEntries = useMemo(() => {
+    const byId = new Map<string, string>();
+    const localIds =
       settledBillBatches[orderId] ?? pendingBillBatches[orderId] ?? [];
-    return raw.filter((id) => id && id !== orderId);
-  }, [orderId, pendingBillBatches, settledBillBatches]);
+    for (const id of localIds) {
+      if (!id || id === orderId) continue;
+      const tok = getTrackingTokenForOrder(id) ?? "";
+      if (tok) byId.set(id, tok);
+    }
+    for (const entry of sharedSiblingEntries) {
+      if (!byId.has(entry.orderId)) {
+        byId.set(entry.orderId, entry.token);
+      }
+    }
+    return Array.from(byId.entries()).map(([id, tok]) => ({
+      orderId: id,
+      token: tok,
+    }));
+  }, [
+    getTrackingTokenForOrder,
+    orderId,
+    pendingBillBatches,
+    settledBillBatches,
+    sharedSiblingEntries,
+  ]);
 
   const siblingResults = useQueries({
-    queries: batchSiblingIds.map((sibId) => {
-      const sibToken = getTrackingTokenForOrder(sibId) ?? "";
+    queries: siblingEntries.map(({ orderId: sibId, token: sibToken }) => {
       return {
         queryKey: customerQueryKeys.order(sibId, sibToken),
         queryFn: ({ signal }: { signal: AbortSignal }) =>
@@ -164,7 +142,7 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
 
   const isReceiptLoading =
     isLoading ||
-    (batchSiblingIds.length > 0 && siblingResults.some((result) => result.isLoading));
+    (siblingEntries.length > 0 && siblingResults.some((result) => result.isLoading));
 
   const combinedReceiptOrders = useMemo(() => {
     if (!order) return [];
@@ -336,8 +314,8 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
         }, 0)
       : 0;
 
-  const handleDownloadReceipt = () => {
-    const content = buildReceiptText({
+  const buildCurrentReceiptPdf = () =>
+    renderThermalReceiptPdfBlob({
       hotelName,
       hotelAddress,
       hotelPhone,
@@ -345,6 +323,7 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
       receiptNumber,
       billNumber,
       orderNumber: formattedOrderNumbers.replace(/^#/, ""),
+      orderNumbers: receiptOrderNumbers,
       displayTable,
       formattedTimestamp,
       paymentMode: resolvedMode,
@@ -357,32 +336,43 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
       sgstPaise,
       taxPaise: receiptTaxPaise,
       totalPaise: receiptTotalPaise,
+      hasOrder: Boolean(order),
     });
 
+  const triggerPdfDownload = (pdfBlob: Blob, fileName: string): boolean => {
     if (
-      typeof Blob !== "undefined" &&
-      typeof URL !== "undefined" &&
-      typeof URL.createObjectURL === "function"
+      typeof URL === "undefined" ||
+      typeof URL.createObjectURL !== "function"
     ) {
-      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-      const objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      const safeRef = receiptNumber.replace(/[^A-Za-z0-9_-]+/g, "-");
-      anchor.href = objectUrl;
-      anchor.download = `URQR-Receipt-${safeRef}.txt`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      if (typeof URL.revokeObjectURL === "function") {
-        URL.revokeObjectURL(objectUrl);
-      }
+      return false;
+    }
+    const objectUrl = URL.createObjectURL(pdfBlob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    if (typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(objectUrl);
+    }
+    return true;
+  };
+
+  const receiptPdfFileName = `URQR-Receipt-${receiptNumber.replace(/[^A-Za-z0-9_-]+/g, "-")}.pdf`;
+
+  const handleDownloadReceipt = async () => {
+    const pdfBlob = await buildCurrentReceiptPdf();
+    if (pdfBlob && triggerPdfDownload(pdfBlob, receiptPdfFileName)) {
+      setToast("Receipt saved to device");
+      return;
     }
 
     if (typeof window !== "undefined" && typeof window.print === "function") {
       try {
         window.print();
       } catch {
-        // Ignore browsers/WebViews where print dialog is unavailable; Blob download already succeeded.
+        // Ignore environments without print UI
       }
     }
 
@@ -390,51 +380,68 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
   };
 
   const handleShareReceipt = async () => {
-    const shareUrl = (() => {
-      if (typeof window === "undefined") return "";
-      try {
-        const parsed = new URL(window.location.href);
-        parsed.searchParams.delete("token");
-        return parsed.toString();
-      } catch {
-        return window.location.pathname;
-      }
-    })();
-    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-      try {
-        await navigator.share({
-          title: `${hotelName} Receipt #${receiptNumber}`,
-          text: `Receipt #${receiptNumber} · ${formatINR(receiptTotalPaise)} (${isPaidBadgeVisible ? "PAID" : "PAY TO WAITER"})`,
-          url: shareUrl,
-        });
-        setToast("Receipt shared");
-        return;
-      } catch (shareErr) {
-        if (shareErr instanceof Error && shareErr.name === "AbortError") {
+    const pdfBlob = await buildCurrentReceiptPdf();
+    if (pdfBlob) {
+      const pdfFile =
+        typeof File === "function"
+          ? new File([pdfBlob], receiptPdfFileName, { type: "application/pdf" })
+          : null;
+      const canShareFiles =
+        Boolean(pdfFile) &&
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function" &&
+        (typeof navigator.canShare !== "function" ||
+          navigator.canShare({ files: [pdfFile!] }));
+
+      if (canShareFiles && pdfFile) {
+        try {
+          await navigator.share({
+            title: `${hotelName} Receipt #${receiptNumber}`,
+            text: `Receipt #${receiptNumber} · ${formatINR(receiptTotalPaise)} (${isPaidBadgeVisible ? "PAID" : "PAY TO WAITER"})`,
+            files: [pdfFile],
+          });
+          setToast("Receipt shared");
           return;
+        } catch (shareErr) {
+          if (shareErr instanceof Error && shareErr.name === "AbortError") {
+            return;
+          }
         }
+      }
+
+      if (triggerPdfDownload(pdfBlob, receiptPdfFileName)) {
+        setToast("Receipt PDF saved for sharing");
+        return;
       }
     }
 
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      await navigator.clipboard.writeText(shareUrl).catch(() => {});
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      try {
+        window.print();
+      } catch {
+        // Ignore environments without print UI
+      }
     }
-    setToast("Share link copied");
+    setToast("Receipt PDF ready");
   };
 
   return (
     <div className="urqr-print-root urqr-print-shell h-dvh w-full overflow-hidden bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
       <div className="urqr-print-shell relative mx-auto flex h-dvh w-full max-w-[var(--urqr-shell-max-width)] flex-col overflow-hidden overflow-x-hidden bg-[var(--urqr-bg)]">
         <header className="urqr-print-hide z-20 flex shrink-0 items-center justify-between gap-2.5 bg-gradient-to-b from-[#8B5E3C] to-[#744D30] px-4 pb-3 pt-3 text-white">
-          <Link
-            to="/order/$orderId/confirmed"
-            params={{ orderId }}
-            search={trackingToken ? { token: trackingToken } : {}}
-            aria-label="Back to Payment Confirmed"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          </Link>
+          {!isShared ? (
+            <Link
+              to="/order/$orderId/confirmed"
+              params={{ orderId }}
+              search={trackingToken ? { token: trackingToken } : {}}
+              aria-label="Back to Payment Confirmed"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          ) : (
+            <span className="h-8 w-8 shrink-0" aria-hidden="true" />
+          )}
           <div className="flex min-w-0 flex-1 flex-col items-center px-1 text-center">
             <span className="max-w-full truncate font-display text-[15px] font-semibold leading-tight text-white">
               {hotelName}
@@ -479,14 +486,14 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
                 title="Receipt session expired"
                 message="Your order tracking link is missing or expired. Please scan the chair QR again."
                 onRetry={
-                  hotelCode === CHAIR_ROUTE_SENTINEL && tableCode
+                  !isShared && hotelCode === CHAIR_ROUTE_SENTINEL && tableCode
                     ? () =>
                         void navigate({
                           to: "/c/$chairCode",
                           params: { chairCode: tableCode },
                           ...(qrToken ? { search: { t: qrToken } } : {}),
                         })
-                    : hotelCode && tableCode
+                    : !isShared && hotelCode && tableCode
                       ? () =>
                           void navigate({
                             to: "/h/$hotelCode/t/$tableCode",
@@ -558,22 +565,26 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
         <footer className="urqr-print-hide z-20 flex shrink-0 items-center gap-2.5 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
           <button
             type="button"
-            onClick={handleDownloadReceipt}
+            onClick={() => {
+              void handleDownloadReceipt();
+            }}
             className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[14px] font-semibold leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
           >
             <Download className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
             <span>Download</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              void handleShareReceipt();
-            }}
-            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[14px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
-          >
-            <Share2 className="h-4 w-4" aria-hidden="true" />
-            <span>Share</span>
-          </button>
+          {!isShared ? (
+            <button
+              type="button"
+              onClick={() => {
+                void handleShareReceipt();
+              }}
+              className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2.5 text-[14px] font-semibold leading-[20px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+            >
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              <span>Share</span>
+            </button>
+          ) : null}
         </footer>
       </div>
     </div>
