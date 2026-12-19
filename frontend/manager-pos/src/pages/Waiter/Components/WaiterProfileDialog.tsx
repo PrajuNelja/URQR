@@ -81,9 +81,9 @@ export function WaiterProfileDialog({
               onClick={onClose}
               aria-label="Close waiter profile"
               data-testid="waiter-profile-close-btn"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-white transition hover:bg-white/30 cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-white transition hover:bg-white/30 cursor-pointer shrink-0"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
             </button>
           </div>
 
@@ -96,11 +96,10 @@ export function WaiterProfileDialog({
         </div>
 
         <div className="flex flex-col gap-3.5 px-5 pt-5 pb-7 text-left">
-          <div className="flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/35 bg-[#FEF3C7]/75 p-3.5">
-            <User
-              className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309]"
-              aria-hidden="true"
-            />
+          <div className="flex items-center gap-3 rounded-2xl border border-[#F59E0B]/35 bg-[#FEF3C7]/75 p-3.5">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#B45309]/12 text-[#B45309]">
+              <User className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+            </span>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#92400E]">
                 Name
@@ -114,11 +113,10 @@ export function WaiterProfileDialog({
             </div>
           </div>
 
-          <div className="flex items-start gap-2.5 rounded-2xl border border-[#E7D8C3] bg-white/85 px-3.5 py-3">
-            <Mail
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#8A5634]"
-              aria-hidden="true"
-            />
+          <div className="flex items-center gap-3 rounded-2xl border border-[#E7D8C3] bg-white/85 px-3.5 py-3.5">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#8A5634]/12 text-[#8A5634]">
+              <Mail className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+            </span>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#78695B]">
                 Email

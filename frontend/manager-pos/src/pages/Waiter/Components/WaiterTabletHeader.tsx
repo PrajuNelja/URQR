@@ -142,9 +142,9 @@ export function WaiterTabletHeader({
             onClick={onOpenProfile}
             aria-label="Waiter profile"
             title="Waiter Profile"
-            className="p-[8px] rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FAF3E6] text-[#8A5634] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FAF3E6] text-[#8A5634] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
           >
-            <User size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+            <User size={18} strokeWidth={2.1} className="w-[18px] h-[18px]" aria-hidden="true" />
           </button>
 
           <button
@@ -152,9 +152,9 @@ export function WaiterTabletHeader({
             onClick={onRequestLogout}
             aria-label="Logout"
             title="Logout"
-            className="p-[8px] rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FAF3E6] text-[#8A5634] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FAF3E6] text-[#8A5634] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
           >
-            <LogOut size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
+            <LogOut size={18} strokeWidth={2.1} className="w-[18px] h-[18px]" aria-hidden="true" />
           </button>
         </div>
       </div>

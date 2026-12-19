@@ -11,8 +11,8 @@ import {
 import { Button } from "../../../components/Buttons/Button";
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
-  FLOOR_FILTER_TABS,
   FLOOR_STATE_META,
+  WAITER_MOBILE_FLOOR_FILTER_TABS,
   formatWaiterFloorChairLabel,
   getWaiterMobileFloorEmptyCopy,
 } from "../Config/WaiterMobileConfig";
@@ -111,9 +111,9 @@ export function WaiterMobileFloorGrid({
         <div
           role="group"
           aria-label="Filter chairs by floor status"
-          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
-          {FLOOR_FILTER_TABS.map((tab) => {
+          {WAITER_MOBILE_FLOOR_FILTER_TABS.map((tab) => {
             const active = filterTab === tab.key;
             const count = countsByFilter[tab.key];
             return (
