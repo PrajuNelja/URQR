@@ -238,6 +238,7 @@ export const useSessionStore = create<SessionState>()(
             hotelName?.trim() || (hasContextChanged ? null : prev.hotelName),
           tableLabel:
             tableLabel?.trim() || (hasContextChanged ? null : prev.tableLabel),
+          customerName: hasContextChanged ? null : prev.customerName,
           activeOrder: hasContextChanged ? null : prev.activeOrder,
         });
 
@@ -269,6 +270,7 @@ export const useSessionStore = create<SessionState>()(
           qrToken: normalizedToken ?? (hasContextChanged ? null : prev.qrToken),
           hotelName: hasContextChanged ? null : prev.hotelName,
           tableLabel: `Chair ${nextChair}`,
+          customerName: hasContextChanged ? null : prev.customerName,
           activeOrder: hasContextChanged ? null : prev.activeOrder,
         });
 
