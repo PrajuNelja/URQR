@@ -14,7 +14,6 @@ import { useAuthStore } from "../../../lib/authStore";
 import { LIVE_CHAIRS_KEY, vacateChair } from "../../../lib/chairsApi";
 import { teardownCentrifugoSession } from "../../../lib/centrifugo/centrifugoClient";
 import { useHotelProfile } from "../../../lib/useHotelProfile";
-import { WAITER_LIVE_TABLES_KEY } from "../Services/WaiterTabletApi";
 import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import {
   WAITER_THEME,
@@ -26,6 +25,7 @@ import {
 } from "../Config/WaiterMobileConfig";
 import { useWaiterMobileFloorData } from "../Hooks/useWaiterMobileFloorData";
 import { useWaiterMobileNavigation } from "../Hooks/useWaiterMobileNavigation";
+import { WAITER_LIVE_TABLES_KEY } from "../Services/WaiterTabletApi";
 import { parseBillSettlementMode } from "../Services/WaiterTabletApiHelpers";
 import type {
   FloorFilterTab,
@@ -159,6 +159,31 @@ export function WaiterMobileFloorPage({
       const targetChair = floorData.liveTables.find(
         (t) => t.tableCode === chairCode,
       );
+      const normalizedCode = chairCode.trim().toLocaleLowerCase();
+      queryClient.setQueriesData<LiveTableStatusDto[]>(
+        { queryKey: WAITER_LIVE_TABLES_KEY },
+        (current) =>
+          current?.map((entry) =>
+            entry.tableCode.trim().toLocaleLowerCase() === normalizedCode
+              ? {
+                  ...entry,
+                  floorState: "FREE",
+                  orderId: null,
+                  orderNumber: null,
+                  orderStatus: null,
+                  orderSource: null,
+                  kitchenStatus: null,
+                  paymentStatus: null,
+                  itemCount: 0,
+                  grandTotal: 0,
+                  paidAmount: 0,
+                  balanceDue: 0,
+                  customerName: null,
+                  items: [],
+                }
+              : entry,
+          ),
+      );
       setChairMap((prev) => {
         const current = resolveTableChairConfig(
           chairCode,
@@ -223,7 +248,7 @@ export function WaiterMobileFloorPage({
       className={`rounded-2xl border px-3.5 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 shadow-xs ${
         toastMessage.kind === "success"
           ? "bg-[#EEF7F0] border-[#CBE3D1] text-[#2A7B46]"
-          : "bg-[#FDF1F0] border-[#F2C9C6] text-[#8E2424]"
+          : "bg-[#FEF6E7] border-[#F3D9A4] text-[#92400E]"
       }`}
     >
       <span>{toastMessage.text}</span>

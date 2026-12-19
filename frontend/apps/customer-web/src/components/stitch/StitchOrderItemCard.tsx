@@ -79,7 +79,7 @@ export function StitchOrderItemCard({
       </div>
 
       {/* Per-item Live Status Pill + Optional Round Tag + Highlighted Line Price */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span
             data-testid={`order-item-status-${item.id ?? item.menuItemId}`}
@@ -111,7 +111,7 @@ export function StitchOrderItemCard({
           ) : null}
         </div>
 
-        <span className="inline-flex items-center rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[12px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
+        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[12px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
           {formatINR(getOrderLineBasePaise(item))}
         </span>
       </div>

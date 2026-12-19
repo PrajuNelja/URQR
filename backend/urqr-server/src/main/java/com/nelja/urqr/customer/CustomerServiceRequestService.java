@@ -103,7 +103,7 @@ public class CustomerServiceRequestService {
                     SELECT COUNT(*) > 0
                            AND COALESCE(BOOL_AND(kitchen_status = 'SERVED'), FALSE)
                       FROM pos_order
-                     WHERE hotel_id = ? AND chair_id = ? AND order_source = 'QR_CUSTOMER'
+                     WHERE hotel_id = ? AND chair_id = ?
                        AND status <> 'CANCELLED'
                        AND (status = 'OPEN' OR payment_status <> 'PAID')
                     """, Boolean.class, chair.hotelId(), chair.chairId());
@@ -139,6 +139,54 @@ public class CustomerServiceRequestService {
                 cleanMessage, Timestamp.from(createdAt));
         return new ServiceRequestResponse(id, null, chair.chairCode(), chair.chairCode(),
                 request.requestType(), cleanMessage, "OPEN", createdAt);
+    }
+
+    @Transactional(readOnly = true)
+    public ServiceRequestResponse getForTable(String hotelCode, String tableCode, String qrToken,
+            String requestId) {
+        PublicTableTokenService.ResolvedTable table = tableTokens.resolveTable(hotelCode, tableCode, qrToken);
+        rls.bindHotel(table.hotelId());
+        List<ServiceRequestResponse> rows = jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  LEFT JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                 WHERE call.hotel_id = ? AND call.table_id = ? AND call.id = ?
+                 LIMIT 1
+                """, (rs, rowNum) -> toResponse(rs), table.hotelId(), table.tableId(), requestId);
+        if (rows == null || rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer service request not found");
+        }
+        return rows.getFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public ServiceRequestResponse getForChair(String chairCode, String qrToken, String requestId) {
+        if (chairTokens == null) {
+            throw new IllegalStateException("Chair QR service is not configured");
+        }
+        PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrToken);
+        rls.bindHotel(chair.hotelId());
+        List<ServiceRequestResponse> rows = jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  LEFT JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                 WHERE call.hotel_id = ? AND call.chair_id = ? AND call.id = ?
+                 LIMIT 1
+                """, (rs, rowNum) -> toResponse(rs), chair.hotelId(), chair.chairId(), requestId);
+        if (rows == null || rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer service request not found");
+        }
+        return rows.getFirst();
     }
 
     @Transactional(readOnly = true)

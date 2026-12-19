@@ -56,6 +56,7 @@ interface SessionState {
   selectedPaymentMethod: "CASH" | "UPI" | "CARD";
   rating: number | null;
   feedbackTags: string[];
+  orderFeedbacks: Record<string, { rating: number; tags: string[] }>;
   activeOrder: ActiveCustomerOrder | null;
   orderHistory: ActiveCustomerOrder[];
   settledOrderIds: string[];
@@ -63,12 +64,14 @@ interface SessionState {
   waiterRequestedModes: Record<string, WaiterRequestedMode>;
   pendingBillBatches: Record<string, string[]>;
   settledBillBatches: Record<string, string[]>;
+  chairSessionTokens: Record<string, string>;
   setCustomerName: (name: string) => void;
   setPaymentSelection: (
     method: "CASH" | "UPI" | "CARD",
     category?: CustomerPaymentCategory,
   ) => void;
   setExperienceFeedback: (rating: number | null, tags: string[]) => void;
+  setOrderFeedback: (orderId: string, rating: number | null, tags: string[]) => void;
   setTableSession: (params: {
     hotelCode: string;
     tableCode: string;
@@ -93,6 +96,8 @@ interface SessionState {
     mode?: WaiterRequestedMode,
   ) => void;
   getTrackingTokenForOrder: (orderId: string) => string | null;
+  setChairSessionToken: (chairCode: string, token: string) => void;
+  getChairSessionToken: (chairCode: string) => string | null;
   clearActiveOrder: () => void;
   clearSession: () => void;
 }
@@ -156,6 +161,7 @@ export const useSessionStore = create<SessionState>()(
       selectedPaymentMethod: "CASH",
       rating: null,
       feedbackTags: [],
+      orderFeedbacks: {},
       activeOrder: null,
       orderHistory: [],
       settledOrderIds: [],
@@ -163,6 +169,7 @@ export const useSessionStore = create<SessionState>()(
       waiterRequestedModes: {},
       pendingBillBatches: {},
       settledBillBatches: {},
+      chairSessionTokens: {},
 
       setCustomerName: (name) => {
         const trimmed = name.trim();
@@ -184,6 +191,24 @@ export const useSessionStore = create<SessionState>()(
 
       setExperienceFeedback: (rating, tags) => {
         set({ rating, feedbackTags: [...tags] });
+      },
+
+      setOrderFeedback: (orderId, rating, tags) => {
+        const cleanId = orderId.trim();
+        if (!cleanId) return;
+        set((state) => {
+          const nextFeedbacks = { ...state.orderFeedbacks };
+          if (rating && rating >= 1) {
+            nextFeedbacks[cleanId] = { rating, tags: [...tags] };
+          } else {
+            delete nextFeedbacks[cleanId];
+          }
+          return {
+            rating,
+            feedbackTags: [...tags],
+            orderFeedbacks: nextFeedbacks,
+          };
+        });
       },
 
       setTableSession: ({ hotelCode, tableCode, qrToken, hotelName, tableLabel }) => {
@@ -225,8 +250,13 @@ export const useSessionStore = create<SessionState>()(
           return false;
         }
         const prev = get();
+        const prevChairCode =
+          prev.chairCode ??
+          (prev.hotelCode === CHAIR_ROUTE_SENTINEL ? prev.tableCode : null);
         const hasContextChanged =
-          prev.chairCode !== nextChair || prev.hotelCode !== CHAIR_ROUTE_SENTINEL;
+          prevChairCode !== null &&
+          (prevChairCode !== nextChair ||
+            (prev.hotelCode !== null && prev.hotelCode !== CHAIR_ROUTE_SENTINEL));
         const normalizedToken =
           typeof qrToken === "string" && qrToken.trim().length > 0
             ? qrToken.trim()
@@ -415,12 +445,31 @@ export const useSessionStore = create<SessionState>()(
         );
       },
 
+      setChairSessionToken: (chairCode, token) => {
+        const cleanChair = chairCode.trim().toUpperCase();
+        const cleanToken = token.trim();
+        if (!cleanChair || !cleanToken) return;
+        set((state) => ({
+          chairSessionTokens: {
+            ...state.chairSessionTokens,
+            [cleanChair]: cleanToken,
+          },
+        }));
+      },
+
+      getChairSessionToken: (chairCode) => {
+        const cleanChair = chairCode.trim().toUpperCase();
+        if (!cleanChair) return null;
+        return get().chairSessionTokens[cleanChair] ?? null;
+      },
+
       clearActiveOrder: () => set({ activeOrder: null }),
 
       clearSession: () =>
         set({
           hotelCode: null,
           tableCode: null,
+          chairCode: null,
           qrToken: null,
           hotelName: null,
           tableLabel: null,
@@ -433,6 +482,7 @@ export const useSessionStore = create<SessionState>()(
           waiterRequestedModes: {},
           pendingBillBatches: {},
           settledBillBatches: {},
+          orderFeedbacks: {},
         }),
     }),
     {
@@ -441,6 +491,7 @@ export const useSessionStore = create<SessionState>()(
       partialize: (state) => ({
         hotelCode: state.hotelCode,
         tableCode: state.tableCode,
+        chairCode: state.chairCode,
         qrToken: state.qrToken,
         hotelName: state.hotelName,
         tableLabel: state.tableLabel,
@@ -450,6 +501,8 @@ export const useSessionStore = create<SessionState>()(
         cashSubmittedOrderIds: state.cashSubmittedOrderIds,
         pendingBillBatches: state.pendingBillBatches,
         settledBillBatches: state.settledBillBatches,
+        orderFeedbacks: state.orderFeedbacks,
+        chairSessionTokens: state.chairSessionTokens,
       }),
     },
   ),

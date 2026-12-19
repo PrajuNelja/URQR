@@ -18,6 +18,7 @@ import type {
   PlatformHotelStaffResponse,
   PlatformHotelSummary,
   PlatformAdminHotelMessage,
+  PlatformHotelAnalytics,
   PlatformHotelRenewalConfirmation,
   PlatformMessageSendRequest,
   PlatformMessageSendResponse,
@@ -135,6 +136,10 @@ export const platformAdminApi = {
 
   async overview(): Promise<PlatformOverview> {
     return (await client.get<PlatformOverview>("/platform/analytics/overview")).data;
+  },
+
+  async hotelAnalytics(hotelId: string): Promise<PlatformHotelAnalytics> {
+    return (await client.get<PlatformHotelAnalytics>(`/platform/analytics/hotels/${encodeURIComponent(hotelId)}`)).data;
   },
 
   async hotels(query: HotelQuery = {}): Promise<PlatformHotelPage> {

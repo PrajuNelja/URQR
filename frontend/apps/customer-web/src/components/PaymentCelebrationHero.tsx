@@ -4,6 +4,8 @@ import { Clock, PartyPopper } from "lucide-react";
 export interface PaymentCelebrationHeroProps {
   totalFormatted: string;
   isPendingCounter?: boolean;
+  paymentMethod?: string | null;
+  settledByName?: string | null;
 }
 
 function burstVars(
@@ -49,11 +51,17 @@ function sparkVars(
 export function PaymentCelebrationHero({
   totalFormatted,
   isPendingCounter = false,
+  paymentMethod = null,
+  settledByName = null,
 }: PaymentCelebrationHeroProps) {
+  const normalizedMethod = paymentMethod?.trim().toUpperCase() ?? "";
+  const isCashPaid = !isPendingCounter && normalizedMethod === "CASH";
+  const isCardPaid = !isPendingCounter && normalizedMethod === "CARD";
+  const isUpiPaid = !isPendingCounter && normalizedMethod === "UPI";
   return (
     <section
       aria-label={isPendingCounter ? "Cash payment confirmation" : "Payment celebration"}
-      className="relative flex flex-col items-center gap-3 overflow-hidden rounded-[12px] border border-[var(--urqr-success-border)] bg-[var(--urqr-surface)] px-4 py-6 text-center"
+      className="relative flex w-full shrink-0 flex-col items-center gap-3 overflow-hidden rounded-[12px] border border-[var(--urqr-success-border)] bg-[var(--urqr-surface)] px-4 py-6 text-center"
     >
       <div className="relative flex h-28 w-48 items-center justify-center">
         {/* Expanding warm amber blast ring behind animated check badge */}
@@ -283,6 +291,19 @@ export function PaymentCelebrationHero({
         <h1 className="font-[var(--urqr-font-display)] text-[24px] font-semibold leading-[32px] tracking-[-0.2px] text-[var(--urqr-text)]">
           {isPendingCounter ? "Cash Payment Confirmed" : "Payment Confirmed!"}
         </h1>
+        {!isPendingCounter && (isCashPaid || isCardPaid || isUpiPaid) ? (
+          <p
+            data-testid="payment-done-method-banner"
+            className="text-[14px] font-semibold leading-[20px] text-[var(--urqr-primary-active)]"
+          >
+            {isCashPaid
+              ? "Payment Done by Cash"
+              : isCardPaid
+                ? "Paid via Card"
+                : "Paid via UPI"}
+            {settledByName ? ` · Confirmed by ${settledByName}` : ""}
+          </p>
+        ) : null}
         <p className="text-[14px] leading-[20px] text-[var(--urqr-text-muted)]">
           {isPendingCounter
             ? "Thank you! Hand cash to your waiter — your receipt will update automatically."
@@ -297,7 +318,11 @@ export function PaymentCelebrationHero({
           <PartyPopper className="h-4 w-4 shrink-0" aria-hidden="true" />
         )}
         <span className="font-[var(--urqr-font-mono)] text-[15px] font-bold leading-[20px] tabular-nums">
-          {isPendingCounter ? `${totalFormatted} Cash` : `${totalFormatted} Paid`}
+          {isPendingCounter
+            ? `${totalFormatted} Cash`
+            : isCashPaid
+              ? `${totalFormatted} Paid by Cash`
+              : `${totalFormatted} Paid`}
         </span>
       </div>
     </section>

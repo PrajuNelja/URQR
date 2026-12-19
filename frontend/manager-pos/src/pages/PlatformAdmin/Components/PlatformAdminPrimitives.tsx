@@ -4,12 +4,10 @@ import { AlertCircle, LoaderCircle } from "lucide-react";
 export function PageTitle({
   eyebrow,
   title,
-  description,
   action,
 }: {
   eyebrow?: string;
   title: string;
-  description?: string;
   action?: ReactNode;
 }) {
   return (
@@ -17,7 +15,6 @@ export function PageTitle({
       <div>
         {eyebrow && <div className="pa-eyebrow">{eyebrow}</div>}
         <h1>{title}</h1>
-        {description && <p>{description}</p>}
       </div>
       {action && <div className="pa-page-title__action">{action}</div>}
     </div>
@@ -53,11 +50,10 @@ export function StatusPill({ status }: { status: string }) {
   return <span className={`pa-status pa-status--${tone}`}>{normalized}</span>;
 }
 
-export function EmptyState({ title, detail }: { title: string; detail: string }) {
+export function EmptyState({ title }: { title: string }) {
   return (
     <div className="pa-empty">
       <strong>{title}</strong>
-      <span>{detail}</span>
     </div>
   );
 }
@@ -65,13 +61,11 @@ export function EmptyState({ title, detail }: { title: string; detail: string })
 export function StatCard({
   label,
   value,
-  caption,
   icon,
   tone = "blue",
 }: {
   label: string;
   value: string | number;
-  caption?: string;
   icon: ReactNode;
   tone?: "blue" | "green" | "amber" | "red";
 }) {
@@ -82,7 +76,6 @@ export function StatCard({
         <span className="pa-stat-card__icon">{icon}</span>
       </div>
       <strong>{value}</strong>
-      {caption && <small>{caption}</small>}
     </article>
   );
 }

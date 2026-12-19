@@ -34,6 +34,18 @@ function statusLabel(status: KitchenStatus | undefined) {
   return status?.replace("_", " ") ?? "QUEUED";
 }
 
+function orderSourceLabel(orderSource: string | null | undefined) {
+  switch (orderSource?.trim().toUpperCase()) {
+    case "WAITER":
+      return "Waiter";
+    case "QR_CUSTOMER":
+      return "Customer";
+    case "POS":
+    default:
+      return "POS";
+  }
+}
+
 export function KitchenTicketCard(props: Props) {
   const ticket = props.ticket;
   const items = ticket.items.filter((item) => item.kitchenStatus === props.laneStatus);
@@ -62,8 +74,7 @@ export function KitchenTicketCard(props: Props) {
           <p className="ticket-meta">
             <strong>{ticket.orderNumber}</strong>
             <span aria-hidden="true">·</span>
-            <span>{ticket.customerName || "Customer"}</span>
-            {ticket.roundNumber ? <span>· Round {ticket.roundNumber}</span> : null}
+            <span>{orderSourceLabel(ticket.orderSource)}</span>
           </p>
         </div>
         <span className={"ticket-age " + age.level} title="Minutes and seconds since the order was placed">

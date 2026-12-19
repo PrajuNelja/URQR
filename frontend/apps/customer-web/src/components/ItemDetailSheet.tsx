@@ -322,18 +322,18 @@ function ItemDetailForm({
                   <div
                     role="group"
                     aria-label={`${addon.label} quantity`}
-                    className="inline-flex h-10 shrink-0 items-center overflow-hidden rounded-xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
+                    className="inline-flex h-9 sm:h-10 shrink-0 items-center overflow-hidden rounded-xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
                   >
                     <button
                       type="button"
                       aria-label={`Decrease ${addon.label}`}
                       disabled={count <= 0}
                       onClick={() => stepAddonCount(addon.label, -1)}
-                      className="inline-flex h-full w-10 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
+                      className="inline-flex h-full w-9 sm:w-10 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
                     >
                       <Minus className="h-[18px] w-[18px]" strokeWidth={2.6} aria-hidden="true" />
                     </button>
-                    <span className="min-w-[32px] px-1.5 text-center font-[var(--urqr-font-mono)] text-sm font-extrabold tabular-nums text-[#261D16]">
+                    <span className="min-w-[28px] sm:min-w-[32px] px-1 sm:px-1.5 text-center font-[var(--urqr-font-mono)] text-sm font-extrabold tabular-nums text-[#261D16]">
                       {count}
                     </span>
                     <button
@@ -341,7 +341,7 @@ function ItemDetailForm({
                       aria-label={`Increase ${addon.label}`}
                       disabled={count >= quantity}
                       onClick={() => stepAddonCount(addon.label, 1)}
-                      className="inline-flex h-full w-10 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
+                      className="inline-flex h-full w-9 sm:w-10 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
                     >
                       <Plus className="h-[18px] w-[18px]" strokeWidth={2.6} aria-hidden="true" />
                     </button>
@@ -372,24 +372,24 @@ function ItemDetailForm({
         </div>
       </div>
 
-      <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-[#E7D6C1] bg-gradient-to-r from-[#FFF8EC] to-[#F5E7D5] px-5 sm:px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-[0_-5px_18px_rgba(92,57,25,0.06)]">
+      <div className="sticky bottom-0 flex items-center justify-between gap-2.5 sm:gap-3 border-t border-[#E7D6C1] bg-gradient-to-r from-[#FFF8EC] to-[#F5E7D5] px-4 sm:px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-[0_-5px_18px_rgba(92,57,25,0.06)]">
         <div
           role="group"
           aria-label="Select item quantity"
-          className="inline-flex h-[46px] shrink-0 items-center overflow-hidden rounded-2xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
+          className="inline-flex h-[44px] sm:h-[46px] shrink-0 items-center overflow-hidden rounded-2xl border-[1.5px] border-[#DFCBB3] bg-white shadow-2xs"
         >
           <button
             type="button"
             aria-label="Decrease sheet quantity"
             disabled={quantity <= 1}
             onClick={() => updateItemQuantity(quantity - 1)}
-            className="urqr-focus inline-flex h-full w-11 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
+            className="urqr-focus inline-flex h-full w-10 sm:w-11 items-center justify-center border-r border-[#EFE2CE] text-[#5C3D26] hover:bg-[#FAF3E6] disabled:opacity-35 cursor-pointer transition"
           >
             <Minus className="h-[19px] w-[19px]" strokeWidth={2.6} aria-hidden="true" />
           </button>
           <span
             data-testid="sheet-quantity-value"
-            className="min-w-[36px] px-2 text-center font-[var(--urqr-font-mono)] text-[15px] font-extrabold tabular-nums text-[#261D16]"
+            className="min-w-[30px] sm:min-w-[36px] px-1.5 sm:px-2 text-center font-[var(--urqr-font-mono)] text-[15px] font-extrabold tabular-nums text-[#261D16]"
           >
             {quantity}
           </span>
@@ -398,7 +398,7 @@ function ItemDetailForm({
             aria-label="Increase sheet quantity"
             disabled={quantity >= MAX_CART_ITEM_QUANTITY}
             onClick={() => updateItemQuantity(quantity + 1)}
-            className="urqr-focus inline-flex h-full w-11 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
+            className="urqr-focus inline-flex h-full w-10 sm:w-11 items-center justify-center bg-[#87451F] hover:bg-[#6E3616] text-white disabled:opacity-35 cursor-pointer transition"
           >
             <Plus className="h-[19px] w-[19px]" strokeWidth={2.6} aria-hidden="true" />
           </button>
@@ -407,9 +407,18 @@ function ItemDetailForm({
         <button
           type="submit"
           disabled={!item.available}
-          className="urqr-focus h-[46px] min-h-[46px] flex-1 rounded-2xl bg-gradient-to-r from-[#A45E2B] to-[#87451F] px-4 py-2.5 text-sm font-bold text-white shadow-[0_5px_12px_rgba(132,69,31,0.22)] transition hover:brightness-105 disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)] cursor-pointer"
+          className="urqr-focus h-[44px] sm:h-[46px] min-h-[44px] sm:min-h-[46px] min-w-0 flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#A45E2B] to-[#87451F] px-3 sm:px-4 py-2.5 text-[13px] sm:text-sm font-bold text-white shadow-[0_5px_12px_rgba(132,69,31,0.22)] transition hover:brightness-105 disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)] cursor-pointer"
         >
-          {item.available ? <>{submitLabel}<span className="inline-block w-1.5" />{formatINR(grandTotalPaise)}</> : "Sold Out"}
+          {item.available ? (
+            <>
+              <span className="truncate">{submitLabel}</span>
+              <span className="shrink-0 whitespace-nowrap font-[var(--urqr-font-mono)] tabular-nums">
+                {formatINR(grandTotalPaise)}
+              </span>
+            </>
+          ) : (
+            "Sold Out"
+          )}
         </button>
       </div>
     </form>

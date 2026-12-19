@@ -68,8 +68,7 @@ describe("KitchenBoardPage", () => {
     expect(screen.queryByTestId("kitchen-status-pill")).toBeNull();
     expect(screen.queryByTestId("kitchen-stage-tabs")).toBeNull();
     expect(screen.queryByTestId("kitchen-total-orders")).toBeNull();
-    const drawerToggleBtn = screen.getByTestId("toggle-served-drawer-btn");
-    expect(drawerToggleBtn.className).toContain("min-h-[48px]");
+    expect(screen.queryByTestId("toggle-served-drawer-btn")).toBeNull();
     expect(screen.getByRole("heading", { name: "Queued" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Preparing" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Served" })).toBeTruthy();
@@ -327,30 +326,19 @@ describe("KitchenBoardPage", () => {
       fireEvent.click(serveBtn);
     });
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
-    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("1");
-
-    // ServedDrawer shows completed/served orders cleanly when toggled
-    fireEvent.click(screen.getByTestId("toggle-served-drawer-btn"));
-    const servedDrawer = screen.getByTestId("kitchen-served-drawer");
-    expect(servedDrawer.textContent).toContain("ORD-2001");
-    expect(servedDrawer.textContent).toContain("2x Wagyu Ribeye");
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByTestId("kitchen-served-drawer")).toBeNull();
 
     // Undo toast restores ticket back to Served (READY) column
     const undoBtn = screen.getByRole("button", { name: "Undo" });
     fireEvent.click(undoBtn);
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
-    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("0");
 
-    // Serve again to clear back out of Ready column into ServedDrawer
+    // Serve again to clear back out of Ready column
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Serve — Wagyu Ribeye" }),
       );
     });
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
-    expect(screen.getByTestId("kitchen-served-count").textContent).toBe("1");
   });
 
   it("wires offline and Centrifugo reconnecting banners automatically", () => {
@@ -870,5 +858,160 @@ describe("KitchenBoardPage", () => {
     expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("2");
     expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
     expect(screen.getByTestId("kitchen-cancelled-alert")).toBeTruthy();
+  });
+
+  it("holds a TAKEAWAY ticket in Served for 5 seconds after Mark Ready and then clears it", async () => {
+    vi.useFakeTimers();
+    try {
+      const takeawayTicket: KitchenDisplayTicket = {
+        id: "t-tw-1",
+        orderNumber: "ORD-TW-1",
+        kitchenStatus: "PREPARING",
+        status: "COMPLETED",
+        orderType: "TAKEAWAY",
+        createdAt: "2026-12-18T10:00:00Z",
+        updatedAt: "2026-12-18T10:01:00Z",
+        kitchenUpdatedAt: "2026-12-18T10:01:00Z",
+        items: [
+          {
+            id: "item-tw-1",
+            name: "Parcel Biryani",
+            quantity: 1,
+            kitchenStatus: "PREPARING",
+          },
+        ],
+      };
+
+      const onUpdateItemStatus = vi.fn().mockResolvedValue({
+        ...takeawayTicket,
+        kitchenStatus: "SERVED",
+        kitchenUpdatedAt: "2026-12-18T10:02:00Z",
+        items: [
+          {
+            ...takeawayTicket.items[0],
+            kitchenStatus: "SERVED",
+          },
+        ],
+      });
+
+      render(
+        <KitchenBoardPage
+          initialTickets={[takeawayTicket]}
+          onUpdateItemStatus={onUpdateItemStatus}
+        />,
+      );
+
+      expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
+      expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
+
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Mark Ready — Parcel Biryani" }),
+        );
+      });
+
+      expect(onUpdateItemStatus).toHaveBeenCalledWith(
+        "t-tw-1",
+        "item-tw-1",
+        "READY",
+      );
+      expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("0");
+      expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
+      expect(screen.getByTestId("kitchen-ticket-t-tw-1")).toBeTruthy();
+
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+
+      expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
+      expect(screen.queryByTestId("kitchen-ticket-t-tw-1")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("moves individual SERVED items of a multi-item TAKEAWAY order to Served and clears 5s after the last item", async () => {
+    vi.useFakeTimers();
+    try {
+      const multiTakeaway: KitchenDisplayTicket = {
+        id: "t-tw-multi",
+        orderNumber: "ORD-TW-2",
+        kitchenStatus: "PREPARING",
+        status: "COMPLETED",
+        orderType: "TAKEAWAY",
+        createdAt: "2026-12-18T10:00:00Z",
+        updatedAt: "2026-12-18T10:01:00Z",
+        kitchenUpdatedAt: "2026-12-18T10:01:00Z",
+        items: [
+          {
+            id: "item-tw-a",
+            name: "Veg Pulao",
+            quantity: 1,
+            kitchenStatus: "PREPARING",
+          },
+          {
+            id: "item-tw-b",
+            name: "Raita",
+            quantity: 1,
+            kitchenStatus: "PREPARING",
+          },
+        ],
+      };
+
+      const onUpdateItemStatus = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...multiTakeaway,
+          kitchenStatus: "PREPARING",
+          kitchenUpdatedAt: "2026-12-18T10:02:00Z",
+          items: [
+            { ...multiTakeaway.items[0], kitchenStatus: "SERVED" },
+            multiTakeaway.items[1],
+          ],
+        })
+        .mockResolvedValueOnce({
+          ...multiTakeaway,
+          kitchenStatus: "SERVED",
+          kitchenUpdatedAt: "2026-12-18T10:03:00Z",
+          items: [
+            { ...multiTakeaway.items[0], kitchenStatus: "SERVED" },
+            { ...multiTakeaway.items[1], kitchenStatus: "SERVED" },
+          ],
+        });
+
+      render(
+        <KitchenBoardPage
+          initialTickets={[multiTakeaway]}
+          onUpdateItemStatus={onUpdateItemStatus}
+        />,
+      );
+
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Mark Ready — Veg Pulao" }),
+        );
+      });
+
+      expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("1");
+      expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("1");
+
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Mark Ready — Raita" }),
+        );
+      });
+
+      expect(screen.getByTestId("kitchen-count-preparing").textContent).toBe("0");
+      expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("2");
+
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+
+      expect(screen.getByTestId("kitchen-count-ready").textContent).toBe("0");
+      expect(screen.queryByTestId("kitchen-ticket-t-tw-multi")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

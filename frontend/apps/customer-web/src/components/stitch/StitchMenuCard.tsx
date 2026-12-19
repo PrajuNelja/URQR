@@ -28,15 +28,11 @@ export function StitchMenuCard({
   return (
     <li
       data-testid={`menu-item-${item.id}`}
-      className={`flex min-w-0 flex-col justify-between gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-2.5 ${
+      className={`flex min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-2.5 ${
         !item.available ? "opacity-70" : ""
       }`}
     >
-      <button
-        type="button"
-        onClick={() => onOpenDetail(item)}
-        className="urqr-focus flex w-full cursor-pointer flex-col gap-2 text-left"
-      >
+      <div className="flex w-full flex-col gap-2 text-left">
         <div className="relative h-24 w-full overflow-hidden rounded-[10px] border border-[var(--urqr-border)]/60 bg-[var(--urqr-surface-alt)]">
           <StitchDishThumb
             name={item.name}
@@ -70,10 +66,10 @@ export function StitchMenuCard({
             </p>
           ) : null}
         </div>
-      </button>
+      </div>
 
-      <div className="flex items-center justify-between gap-1 border-t border-[var(--urqr-border)] pt-2">
-        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-1.5 py-0.5 font-[var(--urqr-font-mono)] text-[12px] font-bold leading-[16px] tabular-nums text-[var(--urqr-primary-active)]">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-1 gap-y-1.5 border-t border-[var(--urqr-border)] pt-2">
+        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-1.5 py-0.5 font-[var(--urqr-font-mono)] text-[11px] font-bold leading-[15px] tabular-nums text-[var(--urqr-primary-active)] sm:text-[12px]">
           {formatINR(item.pricePaise)}
         </span>
 
@@ -82,31 +78,33 @@ export function StitchMenuCard({
             type="button"
             disabled
             aria-label={`${item.name} is sold out`}
-            className="inline-flex shrink-0 items-center justify-center gap-1 rounded-full bg-[var(--urqr-disabled-bg)] px-2 py-1 text-[10px] font-semibold text-[var(--urqr-disabled-text)]"
+            className="ml-auto inline-flex max-w-full shrink-0 items-center justify-center gap-1 rounded-full bg-[var(--urqr-disabled-bg)] px-2 py-1 text-[10px] font-semibold text-[var(--urqr-disabled-text)]"
           >
-            <Ban className="h-3 w-3" aria-hidden="true" />
+            <Ban className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>Sold Out</span>
           </button>
         ) : displayedQuantity > 0 ? (
-          <StitchQuantityStepper
-            variant="menu-pill"
-            itemName={item.name}
-            quantity={displayedQuantity}
-            qtyTestId={`menu-qty-${item.id}`}
-            decrementDisabled={qtyInCart <= 0}
-            onDecrement={() => {
-              if (qtyInCart > 0) onDecrement(item.id);
-            }}
-            onIncrement={() => onOpenDetail(item)}
-          />
+          <div className="ml-auto flex max-w-full shrink-0 justify-end">
+            <StitchQuantityStepper
+              variant="menu-pill"
+              itemName={item.name}
+              quantity={displayedQuantity}
+              qtyTestId={`menu-qty-${item.id}`}
+              decrementDisabled={qtyInCart <= 0}
+              onDecrement={() => {
+                if (qtyInCart > 0) onDecrement(item.id);
+              }}
+              onIncrement={() => onOpenDetail(item)}
+            />
+          </div>
         ) : (
           <button
             type="button"
             aria-label={`Add ${item.name}`}
             onClick={() => onOpenDetail(item)}
-            className="urqr-focus inline-flex min-h-[32px] shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full bg-[var(--urqr-primary)] px-3 py-1.5 text-[12px] font-semibold leading-[16px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+            className="urqr-focus ml-auto inline-flex min-h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full bg-[var(--urqr-primary)] px-2.5 py-1 text-[11px] font-semibold leading-[15px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)] sm:min-h-[32px] sm:px-3 sm:py-1.5 sm:text-[12px]"
           >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Add</span>
           </button>
         )}

@@ -48,7 +48,11 @@ export const orderViewSchema = z.object({
   orderNumber: z.string(),
   status: orderStatusSchema,
   paymentStatus: paymentStatusSchema,
-  paymentMethod: PaymentMethodSchema.nullable().optional(),
+  paymentMethod: z
+    .union([PaymentMethodSchema, z.literal("MIXED")])
+    .transform((val) => (val === "MIXED" ? null : val))
+    .nullable()
+    .optional(),
   cashTendered: z.number().nonnegative().nullable().optional(),
   changeDue: z.number().nonnegative().nullable().optional(),
   subtotal: z.number(),
@@ -73,6 +77,9 @@ export const orderViewSchema = z.object({
   customerName: z.string().nullable().optional(),
   customerPhone: z.string().nullable().optional(),
   kitchenStatus: kitchenStatusSchema.nullable().optional(),
+  feedbackRating: z.number().int().min(1).max(5).nullable().optional(),
+  feedbackTags: z.array(z.string()).nullable().optional(),
+  feedbackCreatedAt: z.string().datetime({ offset: true }).nullable().optional(),
   items: z.array(orderLineViewSchema),
   openCashDrawer: z.boolean().optional(),
 });

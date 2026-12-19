@@ -161,6 +161,9 @@ export const PublicOrderTrackingExtendedSchema =
     waiterPaymentAmountPaise: z.number().int().nonnegative().nullable().optional(),
     receiptCreatedAt: z.string().nullable().optional(),
     paidAt: z.string().nullable().optional(),
+    feedbackRating: z.number().int().min(1).max(5).nullable().optional(),
+    feedbackTags: z.array(z.string()).nullable().optional(),
+    feedbackCreatedAt: z.string().nullable().optional(),
   });
 export type PublicOrderTrackingExtended = z.infer<
   typeof PublicOrderTrackingExtendedSchema
@@ -444,6 +447,7 @@ interface MockOrderRecord {
   tableCode: string;
   tableLabel: string;
   trackingToken: string;
+  orderSource?: "QR_CUSTOMER" | "WAITER" | "POS";
   data: PublicOrderTrackingExtended;
 }
 
@@ -575,6 +579,7 @@ const mockOrdersById = new Map<string, MockOrderRecord>();
 const mockIdempotencyCache = new Map<string, CreatePublicOrderResponse>();
 const mockPaymentIntentCache = new Map<string, PublicPaymentIntentResponse>();
 const mockFeedbackByOrderId = new Map<string, SubmitOrderFeedbackRequest>();
+const mockServiceRequestsById = new Map<string, CustomerServiceRequestResponse>();
 
 function resolveMockHotel(hotelCode: string): {
   hotelId: string;
@@ -625,6 +630,7 @@ export function resetMockCustomerStore(): void {
   mockIdempotencyCache.clear();
   mockPaymentIntentCache.clear();
   mockFeedbackByOrderId.clear();
+  mockServiceRequestsById.clear();
   publicRealtimeTokenCache.clear();
   publicRealtimeTokenInFlight.clear();
 }
@@ -737,10 +743,17 @@ export async function fetchPublicMenu(
     }
 
     if (cleanHotel === CHAIR_ROUTE_SENTINEL) {
+      const sessionToken = useSessionStore
+        .getState()
+        .getChairSessionToken(cleanTable);
       const chairResponse = await publicApiClient.get<Record<string, unknown>>(
         `/public/c/${encodeURIComponent(cleanTable)}/menu`,
         {
           ...(qrToken ? { params: { t: qrToken } } : {}),
+          ...(sessionToken
+            ? { headers: { "X-Chair-Session": sessionToken } }
+            : {}),
+          withCredentials: true,
           signal,
         },
       );
@@ -790,7 +803,7 @@ export async function createCustomerServiceRequest(
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
     if (isMockApiEnabled()) {
-      return CustomerServiceRequestResponseSchema.parse({
+      const created = CustomerServiceRequestResponseSchema.parse({
         id: `call_mock_${Date.now()}`,
         tableCode: isChairRequest ? null : cleanTable,
         chairCode: isChairRequest ? cleanTable : null,
@@ -800,12 +813,69 @@ export async function createCustomerServiceRequest(
         status: "OPEN",
         createdAt: new Date().toISOString(),
       });
+      mockServiceRequestsById.set(created.id, created);
+      return created;
     }
     const response = await publicApiClient.post<unknown>(
       isChairRequest
         ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`
         : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
       body,
+      {
+        params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        signal,
+      },
+    );
+    return CustomerServiceRequestResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export function setMockServiceRequestStatusForTests(
+  requestId: string,
+  status: "OPEN" | "ATTENDED",
+): void {
+  const existing = mockServiceRequestsById.get(requestId);
+  if (existing) {
+    mockServiceRequestsById.set(requestId, { ...existing, status });
+  }
+}
+
+/**
+ * `GET /api/v1/public/c/{chairCode}/service-requests/{requestId}`
+ * or `GET /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests/{requestId}`
+ */
+export async function fetchCustomerServiceRequestStatus(
+  hotelCode: string,
+  tableCode: string,
+  requestId: string,
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
+): Promise<CustomerServiceRequestResponse> {
+  const cleanHotel = hotelCode.trim();
+  const cleanTable = tableCode.trim();
+  const cleanRequestId = requestId.trim();
+  const { signal, qrToken: explicitQrToken } =
+    normalizeRequestOptions(signalOrOptions);
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable, explicitQrToken);
+  const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
+
+  try {
+    if (isMockApiEnabled()) {
+      const existing = mockServiceRequestsById.get(cleanRequestId);
+      if (!existing) {
+        throw new CustomerApiError({
+          code: "NOT_FOUND",
+          status: 404,
+          message: "Customer service request was not found.",
+        });
+      }
+      return CustomerServiceRequestResponseSchema.parse(existing);
+    }
+    const response = await publicApiClient.get<unknown>(
+      isChairRequest
+        ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests/${encodeURIComponent(cleanRequestId)}`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests/${encodeURIComponent(cleanRequestId)}`,
       {
         params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
         signal,
@@ -966,6 +1036,9 @@ export async function createPublicOrder(
     }
 
     const isChairOrder = cleanHotel === CHAIR_ROUTE_SENTINEL;
+    const chairSessionToken = isChairOrder
+      ? useSessionStore.getState().getChairSessionToken(cleanTable)
+      : null;
     const response = await publicApiClient.post<unknown>(
       isChairOrder
         ? `/public/c/${encodeURIComponent(cleanTable)}/orders`
@@ -975,13 +1048,23 @@ export async function createPublicOrder(
         ...(qrToken
           ? { params: isChairOrder ? { t: qrToken } : { qr_token: qrToken } }
           : {}),
+        ...(isChairOrder ? { withCredentials: true } : {}),
         signal,
         headers: {
           "Idempotency-Key": cleanKey,
+          ...(chairSessionToken
+            ? { "X-Chair-Session": chairSessionToken }
+            : {}),
         },
       },
     );
-    return CreatePublicOrderResponseSchema.parse(response.data);
+    const parsed = CreatePublicOrderResponseSchema.parse(response.data);
+    if (isChairOrder && parsed.chairSessionToken) {
+      useSessionStore
+        .getState()
+        .setChairSessionToken(cleanTable, parsed.chairSessionToken);
+    }
+    return parsed;
   } catch (error) {
     throw mapCustomerApiError(error);
   }
@@ -1023,7 +1106,16 @@ export async function fetchPublicOrder(
           message: "Invalid tracking token for this order.",
         });
       }
-      return PublicOrderTrackingExtendedSchema.parse(record.data);
+      const savedFeedback = mockFeedbackByOrderId.get(cleanOrderId);
+      return PublicOrderTrackingExtendedSchema.parse({
+        ...record.data,
+        ...(savedFeedback
+          ? {
+              feedbackRating: savedFeedback.rating,
+              feedbackTags: savedFeedback.tags ?? [],
+            }
+          : {}),
+      });
     }
 
     const response = await publicApiClient.get<unknown>(
@@ -1262,6 +1354,12 @@ export async function submitOrderFeedback(
         });
       }
       mockFeedbackByOrderId.set(cleanOrderId, validatedBody);
+      record.data = {
+        ...record.data,
+        feedbackRating: validatedBody.rating,
+        feedbackTags: validatedBody.tags ?? [],
+        feedbackCreatedAt: new Date().toISOString(),
+      };
       return SubmitOrderFeedbackResponseSchema.parse({
         saved: true,
         orderId: cleanOrderId,
@@ -1377,4 +1475,210 @@ export async function fetchPublicRealtimeToken(
   } catch (error) {
     throw mapCustomerApiError(error);
   }
+}
+
+const ActiveChairOrderSummarySchema = z.object({
+  orderId: z.string(),
+  orderNumber: z.string(),
+  orderSource: z.string(),
+  status: z.string(),
+  kitchenStatus: z.string(),
+  paymentStatus: z.string(),
+  createdAt: z.string(),
+  trackingToken: z.string().nullable().optional(),
+});
+
+const ActiveChairOrdersResponseSchema = z.object({
+  hotelCode: z.string(),
+  chairCode: z.string(),
+  orders: z.array(ActiveChairOrderSummarySchema),
+});
+
+export type ActiveChairOrderSummary = z.infer<
+  typeof ActiveChairOrderSummarySchema
+>;
+export type ActiveChairOrdersResponse = z.infer<
+  typeof ActiveChairOrdersResponseSchema
+>;
+
+/**
+ * `GET /api/v1/public/c/{chairCode}/active-orders`
+ * Discovers active customer & waiter-placed orders for a chair so waiter-added items
+ * automatically appear in the customer's tracking view and combined bill.
+ */
+export async function fetchPublicChairActiveOrders(
+  chairCode: string,
+  signal?: AbortSignal,
+  explicitQrToken?: string,
+): Promise<ActiveChairOrdersResponse> {
+  try {
+    const cleanChair = chairCode.trim();
+    if (isMockApiEnabled()) {
+      const orders: ActiveChairOrderSummary[] = [];
+      for (const record of mockOrdersById.values()) {
+        if (
+          record.tableCode === cleanChair &&
+          (record.orderSource === "WAITER" || record.orderSource === "POS") &&
+          record.data.kitchenStatus !== "CANCELLED"
+        ) {
+          orders.push({
+            orderId: record.data.orderId,
+            orderNumber: record.data.orderNumber,
+            orderSource: record.orderSource,
+            status: record.data.status ?? record.data.kitchenStatus,
+            kitchenStatus: record.data.kitchenStatus,
+            paymentStatus: record.data.paymentStatus ?? "UNPAID",
+            createdAt: record.data.createdAt,
+            trackingToken: record.trackingToken,
+          });
+        }
+      }
+      return {
+        hotelCode: CHAIR_ROUTE_SENTINEL,
+        chairCode: cleanChair,
+        orders,
+      };
+    }
+
+    const qrSecret = resolveActiveQrToken(
+      CHAIR_ROUTE_SENTINEL,
+      cleanChair,
+      explicitQrToken,
+    );
+    const sessionToken = useSessionStore
+      .getState()
+      .getChairSessionToken(cleanChair);
+    const response = await publicApiClient.get<unknown>(
+      `/public/c/${encodeURIComponent(cleanChair)}/active-orders`,
+      {
+        signal,
+        withCredentials: true,
+        ...(qrSecret ? { params: { t: qrSecret } } : {}),
+        ...(sessionToken
+          ? { headers: { "X-Chair-Session": sessionToken } }
+          : {}),
+      },
+    );
+    return ActiveChairOrdersResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+/**
+ * `GET /api/v1/public/orders/{orderId}/chair-orders?token={trackingToken}`
+ * Discovers active chair siblings using an already-verified order tracking token,
+ * ensuring waiter-added rounds always appear even after page reloads or cookie/qrToken gaps.
+ */
+export async function fetchPublicChairOrdersByOrder(
+  orderId: string,
+  trackingToken: string,
+  signal?: AbortSignal,
+): Promise<ActiveChairOrdersResponse> {
+  try {
+    const cleanOrderId = orderId.trim();
+    const cleanToken = trackingToken.trim();
+    if (!cleanOrderId || !cleanToken) {
+      return { hotelCode: CHAIR_ROUTE_SENTINEL, chairCode: "", orders: [] };
+    }
+    if (isMockApiEnabled()) {
+      const seed = mockOrdersById.get(cleanOrderId);
+      const cleanChair = seed?.tableCode?.trim() ?? "";
+      if (!cleanChair) {
+        return { hotelCode: CHAIR_ROUTE_SENTINEL, chairCode: "", orders: [] };
+      }
+      return fetchPublicChairActiveOrders(cleanChair, signal);
+    }
+
+    const response = await publicApiClient.get<unknown>(
+      `/public/orders/${encodeURIComponent(cleanOrderId)}/chair-orders`,
+      {
+        signal,
+        params: { token: cleanToken },
+      },
+    );
+    return ActiveChairOrdersResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export function seedMockWaiterChairOrderForTests(params: {
+  chairCode: string;
+  orderId?: string;
+  orderNumber?: string;
+  trackingToken?: string;
+  items: Array<{
+    menuItemId: string;
+    name: string;
+    quantity: number;
+    pricePaise: number;
+    kitchenStatus?: "QUEUED" | "PREPARING" | "READY" | "SERVED";
+  }>;
+}): { orderId: string; orderNumber: string; trackingToken: string } {
+  const hotel = MOCK_HOTEL_NAMES.GRANDHORIZON;
+  const orderId = params.orderId ?? `ORD-WAITER-${mockOrdersById.size + 1}`;
+  const orderNumber = params.orderNumber ?? `ORD-${orderId}`;
+  const trackingToken = params.trackingToken ?? `waiter-tok-${orderId}`;
+  const nowIso = new Date().toISOString();
+
+  let subtotalPaise = 0;
+  let cgstPaise = 0;
+  let sgstPaise = 0;
+  const trackedItems = params.items.map((entry, idx) => {
+    const gross = entry.pricePaise * entry.quantity;
+    const cgst = Math.round(gross * 0.025);
+    const sgst = Math.round(gross * 0.025);
+    subtotalPaise += gross;
+    cgstPaise += cgst;
+    sgstPaise += sgst;
+    return {
+      id: `${orderId}-item-${idx + 1}`,
+      menuItemId: entry.menuItemId,
+      name: entry.name,
+      quantity: entry.quantity,
+      unitPricePaise: entry.pricePaise,
+      lineTotalPaise: gross,
+      kitchenStatus: entry.kitchenStatus ?? ("QUEUED" as const),
+      kitchenUpdatedAt: nowIso,
+    };
+  });
+  const taxPaise = cgstPaise + sgstPaise;
+  const totalPaise = subtotalPaise + taxPaise;
+
+  mockOrdersById.set(orderId, {
+    hotelId: hotel.hotelId,
+    hotelName: hotel.hotelName,
+    hotelCode: CHAIR_ROUTE_SENTINEL,
+    tableCode: params.chairCode.trim(),
+    tableLabel: `Chair ${params.chairCode.trim()}`,
+    trackingToken,
+    orderSource: "WAITER",
+    data: {
+      orderId,
+      orderNumber,
+      status: "QUEUED",
+      kitchenStatus: "QUEUED",
+      paymentStatus: "UNPAID",
+      hotelName: hotel.hotelName,
+      hotelGstin: hotel.hotelGstin,
+      hotelAddress: hotel.hotelAddress,
+      hotelPhone: hotel.hotelPhone,
+      tableCode: params.chairCode.trim(),
+      tableLabel: `Chair ${params.chairCode.trim()}`,
+      chairCode: params.chairCode.trim(),
+      subtotalPaise,
+      cgstPaise,
+      sgstPaise,
+      taxPaise,
+      discountPaise: 0,
+      totalPaise,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      kitchenUpdatedAt: nowIso,
+      items: trackedItems,
+    },
+  });
+
+  return { orderId, orderNumber, trackingToken };
 }

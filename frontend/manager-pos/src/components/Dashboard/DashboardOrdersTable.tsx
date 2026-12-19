@@ -3,12 +3,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
+import { LIVE_CHAIRS_KEY } from "../../lib/chairsApi";
+import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
+import { syncWaiterPaymentSelection } from "../../pages/Waiter/Services/WaiterTabletApi";
+import type { PaymentSettlementMode } from "../../pages/Waiter/Types/waiterTablet.types";
+import { WaiterTabletPaymentPanel } from "../../pages/Waiter/Components/WaiterTabletPaymentPanel";
 import { DASHBOARD_QUERY_KEY } from "../../queryClient";
 import { useNetworkStatus } from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import { recordPayment } from "../../pages/Table_Management/Components/Billing/orderApi";
 import { getOrderDetailQueryKey } from "../../pages/Table_Management/Components/Dashboard/useOrders";
 import { PopupModal } from "../PopupModal/PopupModal";
-import { Button } from "../Buttons/Button";
 import {
   formatInr,
   formatIstDate,
@@ -30,8 +34,10 @@ import { SearchInput } from "../InputField/SearchInput";
 interface DashboardOrdersTableProps {
   from?: string;
   to?: string;
+  searchQuery?: string;
   isOfflineSkeleton?: boolean;
   onSelectOrder?: (orderId: string) => void;
+  onSelectSession?: (orders: OrderView[]) => void;
 }
 
 type StatusFilterMode = "ALL" | BackendOrderStatus;
@@ -152,11 +158,86 @@ function summarizeItems(order: OrderView): string {
     : summary;
 }
 
+interface OrderSessionGroup {
+  key: string;
+  chairCode: string | null;
+  orders: OrderView[];
+  primaryOrder: OrderView;
+  totalSubtotal: number;
+  totalGrandTotal: number;
+}
+
+function summarizeOrdersItems(orders: OrderView[]): string {
+  const allItems = orders.flatMap((o) => o.items);
+  if (allItems.length === 0) return "No items";
+  const summary = allItems
+    .slice(0, 2)
+    .map((item) => `${item.quantity}x ${item.name}`)
+    .join(", ");
+  return allItems.length > 2 ? `${summary} +${allItems.length - 2} more` : summary;
+}
+
+function groupOrdersByChairSession(orders: OrderView[]): OrderSessionGroup[] {
+  const groups: OrderSessionGroup[] = [];
+  const SETTLEMENT_WINDOW_MS = 120_000;
+
+  for (const order of orders) {
+    const chairKey = (order.chairCode || order.tableCode || "").trim().toUpperCase();
+    const orderUpdatedMs = Date.parse(order.updatedAt);
+
+    const matchingGroup =
+      chairKey && order.status !== "CANCELLED"
+        ? groups.find((g) => {
+            if (g.chairCode !== chairKey) return false;
+            const rep = g.primaryOrder;
+            if (rep.status === "CANCELLED") return false;
+            if (rep.paymentStatus === "PAID" && order.paymentStatus === "PAID") {
+              const repMs = Date.parse(rep.updatedAt);
+              return (
+                (rep.paymentMethod ?? null) === (order.paymentMethod ?? null) &&
+                Number.isFinite(repMs) &&
+                Number.isFinite(orderUpdatedMs) &&
+                Math.abs(repMs - orderUpdatedMs) <= SETTLEMENT_WINDOW_MS
+              );
+            }
+            return (
+              rep.status === "OPEN" &&
+              order.status === "OPEN" &&
+              rep.paymentStatus !== "PAID" &&
+              order.paymentStatus !== "PAID"
+            );
+          })
+        : undefined;
+
+    if (matchingGroup) {
+      matchingGroup.orders.push(order);
+      matchingGroup.totalSubtotal = Number(
+        (matchingGroup.totalSubtotal + order.subtotal).toFixed(2),
+      );
+      matchingGroup.totalGrandTotal = Number(
+        (matchingGroup.totalGrandTotal + order.grandTotal).toFixed(2),
+      );
+    } else {
+      groups.push({
+        key: order.id,
+        chairCode: chairKey || null,
+        orders: [order],
+        primaryOrder: order,
+        totalSubtotal: order.subtotal,
+        totalGrandTotal: order.grandTotal,
+      });
+    }
+  }
+  return groups;
+}
+
 export function DashboardOrdersTable({
   from,
   to,
+  searchQuery,
   isOfflineSkeleton = false,
   onSelectOrder,
+  onSelectSession,
 }: DashboardOrdersTableProps) {
   const isOnline = useNetworkStatus();
   const queryClient = useQueryClient();
@@ -164,14 +245,52 @@ export function DashboardOrdersTable({
   const showTableSkeleton = isOfflineSkeleton || !isOnline;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilterMode>("ALL");
+  const [groupSessions, setGroupSessions] = useState(true);
   const [collectOrder, setCollectOrder] = useState<OrderView | null>(null);
-  const [collectMethod, setCollectMethod] = useState<PaymentMethod>("CASH");
+  const [collectMethod, setCollectMethod] = useState<PaymentSettlementMode>("UPI");
+  const [collectCashTendered, setCollectCashTendered] = useState("");
   const [collectReference, setCollectReference] = useState("");
+  const [collectLiveUpiUri, setCollectLiveUpiUri] = useState<string | null>(null);
   const [collectError, setCollectError] = useState<string | null>(null);
   const [collectSuccessMsg, setCollectSuccessMsg] = useState<string | null>(null);
 
+  const syncCollectSelection = (
+    targetOrderId: string | undefined,
+    mode: PaymentSettlementMode | "NONE",
+  ) => {
+    if (!targetOrderId) return;
+    void syncWaiterPaymentSelection([targetOrderId], mode).then((result) => {
+      if (mode === "UPI" && result?.upiUri) {
+        setCollectLiveUpiUri(result.upiUri);
+      } else if (mode !== "UPI") {
+        setCollectLiveUpiUri(null);
+      }
+    });
+  };
+
+  const closeCollectModal = (orderToClear?: OrderView | null) => {
+    if (orderToClear?.id) {
+      syncCollectSelection(orderToClear.id, "NONE");
+    }
+    setCollectOrder(null);
+    setCollectMethod("UPI");
+    setCollectCashTendered("");
+    setCollectReference("");
+    setCollectLiveUpiUri(null);
+    setCollectError(null);
+  };
+
   const collectPaymentMutation = useMutation({
     mutationFn: async (order: OrderView) => {
+      const amountToCollect = Math.max(
+        0,
+        Number(
+          (
+            order.balanceDue ??
+            order.grandTotal - (order.paidAmount ?? 0)
+          ).toFixed(2),
+        ),
+      );
       const idempotencyKey =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
@@ -180,7 +299,7 @@ export function DashboardOrdersTable({
         order.id,
         collectMethod,
         idempotencyKey,
-        order.grandTotal,
+        amountToCollect,
         collectReference.trim() || undefined,
       );
     },
@@ -195,9 +314,29 @@ export function DashboardOrdersTable({
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, order.id),
       });
-      setCollectSuccessMsg(`Collected ${formatInr(order.grandTotal)} via ${collectMethod} for ${order.orderNumber}.`);
+      void queryClient.invalidateQueries({
+        queryKey: LIVE_CHAIRS_KEY,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: WAITER_LIVE_TABLES_KEY,
+      });
+      const amountToCollect = Math.max(
+        0,
+        Number(
+          (
+            order.balanceDue ??
+            order.grandTotal - (order.paidAmount ?? 0)
+          ).toFixed(2),
+        ),
+      );
+      setCollectSuccessMsg(
+        `Collected ${formatInr(amountToCollect)} via ${collectMethod} for ${order.orderNumber}.`,
+      );
       setCollectOrder(null);
+      setCollectMethod("UPI");
+      setCollectCashTendered("");
       setCollectReference("");
+      setCollectLiveUpiUri(null);
       setCollectError(null);
     },
     onError: (err) => {
@@ -265,16 +404,17 @@ export function DashboardOrdersTable({
   const totalPages = Math.max(1, ordersQuery.data?.totalPages ?? 1);
   const currentPage = ordersQuery.data?.number ?? page;
 
+  const effectiveSearch = searchQuery ?? search;
   const visibleOrders = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = effectiveSearch.trim().toLowerCase();
     if (!query) return rawOrders;
     return rawOrders.filter((order) => {
       const itemsText = order.items.map((item) => item.name).join(" ");
       const haystack =
-        `${order.orderNumber} ${order.id} ${order.tableCode ?? ""} ${order.tableLabel ?? ""} ${order.orderSource ?? ""} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
+        `${order.orderNumber} ${order.id} ${order.chairCode ?? ""} ${order.tableCode ?? ""} ${order.tableLabel ?? ""} ${order.orderSource ?? ""} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
       return haystack.includes(query);
     });
-  }, [rawOrders, search]);
+  }, [rawOrders, effectiveSearch]);
 
   const handleExportCsv = () => {
     const csvRows = visibleOrders.map((order) => {
@@ -294,6 +434,21 @@ export function DashboardOrdersTable({
     });
     downloadDashboardOrdersCsv(csvRows);
   };
+
+  const sessionGroups = useMemo(
+    () =>
+      groupSessions
+        ? groupOrdersByChairSession(visibleOrders)
+        : visibleOrders.map((order) => ({
+            key: order.id,
+            chairCode: (order.chairCode || order.tableCode || "").trim().toUpperCase() || null,
+            orders: [order],
+            primaryOrder: order,
+            totalSubtotal: order.subtotal,
+            totalGrandTotal: order.grandTotal,
+          })),
+    [visibleOrders, groupSessions],
+  );
 
   const rangeStart = totalElements > 0 ? currentPage * pageSize + 1 : 0;
   const rangeEnd = Math.min((currentPage + 1) * pageSize, totalElements);
@@ -316,37 +471,77 @@ export function DashboardOrdersTable({
           >
             {totalElements === 1 ? "1 Order" : `${totalElements} Orders`}
           </span>
+          <button
+            type="button"
+            data-testid="toggle-group-sessions-btn"
+            aria-pressed={groupSessions}
+            onClick={() => setGroupSessions((prev) => !prev)}
+            className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+              groupSessions
+                ? "bg-[#5C3D26] border-[#5C3D26] text-white"
+                : "bg-[#FAF3E6] border-[#E4D8C3] text-[#5C3D26] hover:border-[#8B5E3C]"
+            }`}
+          >
+            {groupSessions ? "Grouped by Chair" : "Individual Rounds"}
+          </button>
         </div>
 
         <div className="flex items-center flex-wrap gap-2.5">
-          {/* Reusable Search + Status Filter Dropdown */}
-          <div className="relative flex items-center w-64" id="orderSearchFilterWrapper">
-            <SearchInput
-              id="orderSearchInput"
-              aria-label="Search orders by Order ID or items"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch("")}
-              placeholder="Search by Order ID, Items..."
-              fieldSize="sm"
-              wrapperClassName="w-64"
-              className="!h-9 !pl-10 !rounded-lg !bg-[#FAF3E6] !border-[#E4D8C3] font-body-md !text-xs !text-[#3B2A1E] placeholder:!text-[#7A6A5A] focus:!bg-[#FFFDF8] focus:!border-[#8B5E3C]"
-              endAdornment={
-                <button
-                  ref={dropdownBtnRef}
-                  id="orderFilterDropdownBtn"
-                  type="button"
-                  aria-label="Filter order statuses"
-                  aria-expanded={dropdownOpen}
-                  onClick={() => setDropdownOpen((open) => !open)}
-                  className="text-[#7A6A5A] hover:text-[#3B2A1E] flex items-center justify-center p-0.5 rounded cursor-pointer transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[18px]">
-                    filter_list
-                  </span>
-                </button>
-              }
-            />
+          {/* Status Filter Dropdown (standalone when header search is wired, or inside SearchInput) */}
+          <div
+            className={`relative flex items-center ${searchQuery === undefined ? "w-64" : ""}`}
+            id="orderSearchFilterWrapper"
+          >
+            {searchQuery === undefined ? (
+              <SearchInput
+                id="orderSearchInput"
+                aria-label="Search orders by Order ID or items"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onClear={() => setSearch("")}
+                placeholder="Search by Order ID, Items..."
+                fieldSize="sm"
+                wrapperClassName="w-64"
+                className="!h-9 !pl-10 !rounded-lg !bg-[#FAF3E6] !border-[#E4D8C3] font-body-md !text-xs !text-[#3B2A1E] placeholder:!text-[#7A6A5A] focus:!bg-[#FFFDF8] focus:!border-[#8B5E3C]"
+                endAdornment={
+                  <button
+                    ref={dropdownBtnRef}
+                    id="orderFilterDropdownBtn"
+                    type="button"
+                    aria-label="Filter order statuses"
+                    aria-expanded={dropdownOpen}
+                    onClick={() => setDropdownOpen((open) => !open)}
+                    className="text-[#7A6A5A] hover:text-[#3B2A1E] flex items-center justify-center p-0.5 rounded cursor-pointer transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      filter_list
+                    </span>
+                  </button>
+                }
+              />
+            ) : (
+              <button
+                ref={dropdownBtnRef}
+                id="orderFilterDropdownBtn"
+                type="button"
+                aria-label="Filter order statuses"
+                aria-expanded={dropdownOpen}
+                onClick={() => setDropdownOpen((open) => !open)}
+                className={`h-9 px-3 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  statusFilter === "ALL"
+                    ? "bg-[#FAF3E6] border-[#E4D8C3] text-[#3B2A1E] hover:border-[#8B5E3C]"
+                    : "bg-[#5C3D26] border-[#5C3D26] text-white"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[17px]">
+                  filter_list
+                </span>
+                <span>
+                  {filterOptions.find((o) => o.mode === statusFilter)?.label ??
+                    "All Statuses"}
+                </span>
+              </button>
+            )}
 
             {dropdownOpen && (
               <div
@@ -484,7 +679,9 @@ export function DashboardOrdersTable({
                 </td>
               </tr>
             ) : (
-              visibleOrders.map((order) => {
+              sessionGroups.map((group) => {
+                const isGroupSummary = group.orders.length > 1;
+                const order = group.primaryOrder;
                 const isCancelled = order.status === "CANCELLED";
                 const statusBadge = getOrderStatusBadge(
                   order.status,
@@ -495,16 +692,47 @@ export function DashboardOrdersTable({
                 const methodBadge = paymentMethod
                   ? PAYMENT_METHOD_BADGE[paymentMethod]
                   : null;
+                const isDineInOrder = Boolean(
+                  order.chairCode ||
+                    order.tableCode ||
+                    order.orderSource === "QR_CUSTOMER" ||
+                    order.orderSource === "WAITER",
+                );
+                const isServed =
+                  order.kitchenStatus?.toUpperCase() === "SERVED";
                 const canCollectPayment =
-                  order.status === "OPEN" && order.paymentStatus !== "PAID";
+                  !isGroupSummary &&
+                  order.status === "OPEN" &&
+                  order.paymentStatus !== "PAID" &&
+                  (!isDineInOrder || isServed);
+                const displayChair = order.chairCode || order.tableCode;
+                const rowSubtotal = isGroupSummary ? group.totalSubtotal : order.subtotal;
+                const rowGrandTotal = isGroupSummary ? group.totalGrandTotal : order.grandTotal;
+                const rowItemsSummary = isGroupSummary
+                  ? summarizeOrdersItems(group.orders)
+                  : summarizeItems(order);
+
                 return (
                   <tr
-                    key={order.id}
+                    key={isGroupSummary ? `group-${group.key}` : order.id}
                     data-order-id={order.id}
                     data-status={order.status}
-                    onClick={() => onSelectOrder?.(order.id)}
-                    className={`order-table-row hover:bg-[#FAF3E6]/60 transition-colors cursor-pointer ${
-                      isCancelled ? "bg-[#FAF3E6]/35" : ""
+                    data-testid={
+                      isGroupSummary
+                        ? `order-session-row-${group.key}`
+                        : `order-row-${order.id}`
+                    }
+                    onClick={() => {
+                      if (isGroupSummary && onSelectSession) {
+                        onSelectSession(group.orders);
+                      } else {
+                        onSelectOrder?.(order.id);
+                      }
+                    }}
+                    className={`order-table-row transition-colors cursor-pointer ${
+                      isCancelled
+                        ? "bg-[#FAF3E6]/35 hover:bg-[#FAF3E6]/60"
+                        : "hover:bg-[#FAF3E6]/60"
                     }`}
                   >
                     <td className="py-3 px-space-md whitespace-nowrap font-medium">
@@ -520,7 +748,11 @@ export function DashboardOrdersTable({
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span>{order.orderNumber}</span>
+                        <span>
+                          {isGroupSummary
+                            ? `Chair ${group.chairCode} (${group.orders.length} rounds)`
+                            : order.orderNumber}
+                        </span>
                         {order.orderSource === "QR_CUSTOMER" && (
                           <span
                             data-testid={`order-source-badge-${order.id}`}
@@ -529,12 +761,12 @@ export function DashboardOrdersTable({
                             QR
                           </span>
                         )}
-                        {order.tableCode && (
+                        {displayChair && (
                           <span
                             data-testid={`order-table-badge-${order.id}`}
                             className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] font-sans text-[10px] font-bold text-[#5C3D26]"
                           >
-                            {order.tableCode}
+                            {displayChair}
                           </span>
                         )}
                       </div>
@@ -544,7 +776,7 @@ export function DashboardOrdersTable({
                         isCancelled ? "text-[#5E5042]" : "text-[#3B2A1E]"
                       }`}
                     >
-                      {summarizeItems(order)}
+                      {rowItemsSummary}
                     </td>
                     <td
                       className={`py-3 px-space-md whitespace-nowrap text-right font-ticket-mono tabular-nums ${
@@ -554,7 +786,7 @@ export function DashboardOrdersTable({
                       }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {formatInr(order.subtotal)}
+                      {formatInr(rowSubtotal)}
                     </td>
                     <td
                       data-testid={`order-grand-total-${order.id}`}
@@ -565,7 +797,7 @@ export function DashboardOrdersTable({
                       }`}
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
-                      {formatInr(order.grandTotal)}
+                      {formatInr(rowGrandTotal)}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
@@ -647,10 +879,13 @@ export function DashboardOrdersTable({
                             disabled={!isOnline}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setCollectMethod("CASH");
+                              setCollectMethod("UPI");
+                              setCollectCashTendered("");
                               setCollectReference("");
+                              setCollectLiveUpiUri(null);
                               setCollectError(null);
                               setCollectOrder(order);
+                              syncCollectSelection(order.id, "UPI");
                             }}
                             className="px-2.5 py-1 rounded-lg bg-[#3F6B3A] hover:bg-[#284724] text-white text-[11px] font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
@@ -664,7 +899,11 @@ export function DashboardOrdersTable({
                           title="View Order Check"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onSelectOrder?.(order.id);
+                            if (isGroupSummary && onSelectSession) {
+                              onSelectSession(group.orders);
+                            } else {
+                              onSelectOrder?.(order.id);
+                            }
                           }}
                           className="view-order-btn w-7 h-7 rounded hover:bg-[#FAF3E6] text-[#7A6A5A] hover:text-[#5C3D26] inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C]"
                         >
@@ -758,8 +997,7 @@ export function DashboardOrdersTable({
         isOpen={Boolean(collectOrder)}
         onClose={() => {
           if (!collectPaymentMutation.isPending) {
-            setCollectOrder(null);
-            setCollectError(null);
+            closeCollectModal(collectOrder);
           }
         }}
         title={
@@ -770,96 +1008,87 @@ export function DashboardOrdersTable({
         headerMeta={
           collectOrder ? (
             <span className="rounded-full border border-[#E4D8C3] bg-[#FAF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#5C3D26]">
-              {formatInr(collectOrder.grandTotal)}
-              {collectOrder.tableCode ? ` · ${collectOrder.tableCode}` : ""}
+              {formatInr(
+                Math.max(
+                  0,
+                  Number(
+                    (
+                      collectOrder.balanceDue ??
+                      collectOrder.grandTotal - (collectOrder.paidAmount ?? 0)
+                    ).toFixed(2),
+                  ),
+                ),
+              )}
+              {collectOrder.chairCode || collectOrder.tableCode
+                ? ` · ${collectOrder.chairCode ?? collectOrder.tableCode}`
+                : ""}
             </span>
           ) : undefined
         }
-        size="sm"
+        size="lg"
       >
-        {collectOrder && (
-          <div data-testid="collect-payment-modal" className="flex flex-col gap-3.5 p-1">
-            <div
-              role="radiogroup"
-              aria-label="Settlement payment method"
-              className="grid grid-cols-3 gap-2"
-            >
-              {(["CASH", "UPI", "CARD"] as const).map((method) => {
-                const active = collectMethod === method;
-                return (
-                  <button
-                    key={method}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    data-testid={`collect-method-${method}`}
-                    onClick={() => setCollectMethod(method)}
-                    className={`min-h-[42px] rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
-                      active
-                        ? "bg-[#5C3D26] border-[#5C3D26] text-white shadow-sm"
-                        : "bg-[#FAF3E6] border-[#E4D8C3] text-[#3B2A1E] hover:border-[#8B5E3C]"
-                    }`}
-                  >
-                    {method}
-                  </button>
-                );
-              })}
+        {collectOrder && (() => {
+          const collectDue = Math.max(
+            0,
+            Number(
+              (
+                collectOrder.balanceDue ??
+                collectOrder.grandTotal - (collectOrder.paidAmount ?? 0)
+              ).toFixed(2),
+            ),
+          );
+          const parsedCash = Number.parseFloat(collectCashTendered);
+          const cashAmount = Number.isFinite(parsedCash) ? parsedCash : 0;
+          const cashShort =
+            collectMethod === "CASH" && cashAmount < collectDue
+              ? Number((collectDue - cashAmount).toFixed(2))
+              : 0;
+          const cashChange =
+            collectMethod === "CASH" && cashAmount > collectDue
+              ? Number((cashAmount - collectDue).toFixed(2))
+              : 0;
+          return (
+            <div data-testid="collect-payment-modal" className="min-h-[460px] flex flex-col">
+              <WaiterTabletPaymentPanel
+                tableCode={
+                  collectOrder.chairCode ??
+                  collectOrder.tableCode ??
+                  collectOrder.orderNumber
+                }
+                paymentOrders={[collectOrder]}
+                paymentTotal={collectDue}
+                paymentSubtotal={collectOrder.subtotal}
+                paymentDiscountTotal={collectOrder.discountTotal}
+                paymentTaxTotal={collectOrder.taxTotal}
+                paymentPaidTotal={collectOrder.paidAmount ?? 0}
+                hasOutstandingOrders={collectDue > 0}
+                paymentMode={collectMethod}
+                onPaymentModeChange={(mode) => {
+                  setCollectMethod(mode);
+                  setCollectError(null);
+                  syncCollectSelection(collectOrder.id, mode);
+                }}
+                paymentRef={collectReference}
+                onPaymentRefChange={setCollectReference}
+                cashTendered={collectCashTendered}
+                onCashTenderedChange={setCollectCashTendered}
+                cashShort={cashShort}
+                cashChange={cashChange}
+                upiQrUri={collectLiveUpiUri}
+                paymentError={collectError}
+                isSubmitting={collectPaymentMutation.isPending}
+                canConfirm={
+                  isOnline &&
+                  !collectPaymentMutation.isPending &&
+                  collectDue > 0 &&
+                  (collectMethod !== "CASH" || cashShort === 0)
+                }
+                onBack={() => closeCollectModal(collectOrder)}
+                onConfirm={() => collectPaymentMutation.mutate(collectOrder)}
+              />
             </div>
-
-            {collectMethod !== "CASH" && (
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor="collect-payment-ref"
-                  className="text-xs font-semibold text-[#5E5042]"
-                >
-                  Reference / Transaction ID (Optional)
-                </label>
-                <input
-                  id="collect-payment-ref"
-                  data-testid="collect-payment-ref"
-                  type="text"
-                  maxLength={120}
-                  value={collectReference}
-                  onChange={(e) => setCollectReference(e.target.value)}
-                  placeholder="UTR / Auth code"
-                  className="h-10 rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] px-3 text-sm text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
-                />
-              </div>
-            )}
-
-            {collectError && (
-              <p
-                role="alert"
-                data-testid="collect-payment-error"
-                className="text-xs font-semibold text-[#B91C1C]"
-              >
-                {collectError}
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={collectPaymentMutation.isPending}
-                onClick={() => setCollectOrder(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                data-testid="confirm-collect-payment-btn"
-                isLoading={collectPaymentMutation.isPending}
-                onClick={() => collectPaymentMutation.mutate(collectOrder)}
-              >
-                Confirm {collectMethod} · {formatInr(collectOrder.grandTotal)}
-              </Button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
       </PopupModal>
     </div>
   );

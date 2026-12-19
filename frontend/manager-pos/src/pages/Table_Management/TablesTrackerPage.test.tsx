@@ -8,7 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockNavigate } = vi.hoisted(() => ({
@@ -19,17 +19,39 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
 }));
 
+import {
+  PosLayoutContext,
+  type PosPageHeader,
+} from "../../components/Layout/PosLayoutContext";
 import { apiClient } from "../../lib/apiClient";
 import { useAuthStore } from "../../lib/authStore";
 import * as chairsApi from "../../lib/chairsApi";
+import * as billingOrderApi from "./Components/Billing/orderApi";
 import * as ordersApi from "./Components/Dashboard/ordersApi";
 import { TablesTrackerPage } from "./TablesTrackerPage";
 import type { ChairResponse, LiveChairStatusDto } from "./Types/chairs";
+import type { OrderView } from "./Types/Orders";
 
 function createWrapper(client: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }) {
+    const [pageHeader, setPageHeader] = useState<PosPageHeader | null>(null);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     return (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <PosLayoutContext.Provider
+          value={{ setPageHeader, sidebarCollapsed, setSidebarCollapsed }}
+        >
+          {pageHeader?.onSearchChange && (
+            <input
+              type="search"
+              aria-label={pageHeader.searchAriaLabel ?? "Search"}
+              value={pageHeader.searchText ?? ""}
+              onChange={(e) => pageHeader.onSearchChange?.(e.target.value)}
+            />
+          )}
+          {children}
+        </PosLayoutContext.Provider>
+      </QueryClientProvider>
     );
   };
 }
@@ -264,5 +286,201 @@ describe("TablesTrackerPage (Chair-Centric Manager Floor)", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Bulk Create Chairs")).toBeTruthy();
     expect(await within(dialog).findByText("URQRA2")).toBeTruthy();
+  });
+
+  it("shows combined customer + waiter chair orders in Manager drawer and disables payment until all rounds are SERVED", async () => {
+    const grha2ChairCooking: LiveChairStatusDto = {
+      chairId: "chair-grha2",
+      chairCode: "GRHA2",
+      active: true,
+      floorState: "COOKING",
+      activeOrderId: "ord-waiter-2",
+      orderNumber: "ORD-W02",
+      orderSource: "WAITER",
+      kitchenStatus: "QUEUED",
+      paymentStatus: "UNPAID",
+      itemCount: 4,
+      grandTotal: 1060,
+      balanceDue: 1060,
+      updatedAt: TIMESTAMP,
+    };
+    const customerOrder: OrderView = {
+      id: "ord-cust-1",
+      orderNumber: "ORD-C01",
+      chairCode: "GRHA2",
+      orderSource: "QR_CUSTOMER",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      kitchenStatus: "SERVED",
+      subtotal: 609.52,
+      taxTotal: 30.48,
+      discountTotal: 0,
+      grandTotal: 640,
+      paidAmount: 0,
+      balanceDue: 640,
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      items: [
+        {
+          id: "line-c1",
+          menuItemId: "menu-biryani",
+          name: "Chicken Biryani",
+          price: 250,
+          quantity: 2,
+          discount: 0,
+          cgst: 12.5,
+          sgst: 12.5,
+          vat: 0,
+          lineTotal: 525,
+        },
+        {
+          id: "line-c2",
+          menuItemId: "menu-lemon",
+          name: "Fresh Lemon Juice",
+          price: 54.76,
+          quantity: 2,
+          discount: 0,
+          cgst: 2.74,
+          sgst: 2.74,
+          vat: 0,
+          lineTotal: 115,
+        },
+      ],
+    };
+    const waiterOrderQueued: OrderView = {
+      id: "ord-waiter-2",
+      orderNumber: "ORD-W02",
+      chairCode: "GRHA2",
+      orderSource: "WAITER",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      kitchenStatus: "QUEUED",
+      subtotal: 400,
+      taxTotal: 20,
+      discountTotal: 0,
+      grandTotal: 420,
+      paidAmount: 0,
+      balanceDue: 420,
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      items: [
+        {
+          id: "line-w1",
+          menuItemId: "menu-kabab",
+          name: "Chicken Kabab",
+          price: 220,
+          quantity: 1,
+          discount: 0,
+          cgst: 5.5,
+          sgst: 5.5,
+          vat: 0,
+          lineTotal: 231,
+        },
+        {
+          id: "line-w2",
+          menuItemId: "menu-pepper",
+          name: "Pepper Dry",
+          price: 180,
+          quantity: 1,
+          discount: 0,
+          cgst: 4.5,
+          sgst: 4.5,
+          vat: 0,
+          lineTotal: 189,
+        },
+      ],
+    };
+    const waiterOrderServed: OrderView = {
+      ...waiterOrderQueued,
+      kitchenStatus: "SERVED",
+    };
+
+    let currentWaiterOrder = waiterOrderQueued;
+    let currentChair = grha2ChairCooking;
+    vi.spyOn(chairsApi, "getLiveChairs").mockImplementation(async () => [
+      currentChair,
+    ]);
+    vi.spyOn(ordersApi, "getOrderById").mockImplementation(async (id) =>
+      id === "ord-cust-1" ? customerOrder : currentWaiterOrder,
+    );
+    vi.spyOn(ordersApi, "getOrders").mockImplementation(async () => ({
+      content: [customerOrder, currentWaiterOrder],
+      number: 0,
+      size: 100,
+      totalElements: 2,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    }));
+    const recordPaymentSpy = vi
+      .spyOn(billingOrderApi, "recordPayment")
+      .mockImplementation(async (id, method, _key, amount) => ({
+        id: `pay-${id}`,
+        orderId: id,
+        method,
+        amount: typeof amount === "number" ? amount : id === "ord-cust-1" ? 640 : 420,
+        referenceNo: null,
+        createdAt: TIMESTAMP,
+        paymentStatus: "PAID",
+        openCashDrawer: false,
+      }));
+
+    render(<TablesTrackerPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("pos-chair-card-GRHA2")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("pos-chair-card-GRHA2"));
+
+    // All 4 items (Customer + Waiter) visible in Manager drawer with combined 1,060 total and payment locked
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() => {
+      expect(within(drawer).getByText("Chicken Biryani")).toBeTruthy();
+      expect(within(drawer).getByText("Fresh Lemon Juice")).toBeTruthy();
+      expect(within(drawer).getByText("Chicken Kabab")).toBeTruthy();
+      expect(within(drawer).getByText("Pepper Dry")).toBeTruthy();
+    });
+    expect(within(drawer).getByText(/Combined Chair Total \(2 Orders\)/i)).toBeTruthy();
+    expect(within(drawer).getByText(/1,060\.00/)).toBeTruthy();
+    expect(within(drawer).getByTestId("drawer-awaiting-served-hint")).toBeTruthy();
+    expect(within(drawer).queryByTestId("drawer-open-payment-btn")).toBeNull();
+
+    // Serve Waiter order -> Manager can open payment and settle BOTH orders together
+    currentWaiterOrder = waiterOrderServed;
+    currentChair = {
+      ...grha2ChairCooking,
+      floorState: "BILL_DUE",
+      kitchenStatus: "SERVED",
+    };
+    await queryClient.invalidateQueries({ queryKey: chairsApi.LIVE_CHAIRS_KEY });
+    await queryClient.invalidateQueries({ queryKey: ["drawer-chair-orders", "GRHA2"] });
+    await queryClient.invalidateQueries({ queryKey: ["pos", "orders"] });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("drawer-open-payment-btn")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("drawer-open-payment-btn"));
+    fireEvent.click(screen.getByTestId("waiter-confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(recordPaymentSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(recordPaymentSpy).toHaveBeenCalledWith(
+      "ord-cust-1",
+      "UPI",
+      expect.any(String),
+      640,
+      undefined,
+    );
+    expect(recordPaymentSpy).toHaveBeenCalledWith(
+      "ord-waiter-2",
+      "UPI",
+      expect.any(String),
+      420,
+      undefined,
+    );
   });
 });

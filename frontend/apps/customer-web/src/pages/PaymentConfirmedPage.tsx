@@ -59,13 +59,22 @@ export function PaymentConfirmedPage({
   const setExperienceFeedback = useSessionStore(
     (state) => state.setExperienceFeedback,
   );
+  const setOrderFeedback = useSessionStore(
+    (state) => state.setOrderFeedback,
+  );
+  const storedOrderFeedback = useSessionStore(
+    (state) => state.orderFeedbacks[orderId] ?? null,
+  );
   const markOrderSettled = useSessionStore((state) => state.markOrderSettled);
 
   const trackingToken = searchToken ?? storedToken ?? "";
-  const [stars, setStars] = useState<number>(0);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [localFeedback, setLocalFeedback] = useState<{
+    orderId: string;
+    stars: number;
+    tags: string[];
+    saved: boolean;
+  } | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [feedbackSaved, setFeedbackSaved] = useState(false);
 
   const { data: order, isLoading } = useQuery({
     queryKey: customerQueryKeys.order(orderId, trackingToken),
@@ -168,15 +177,53 @@ export function PaymentConfirmedPage({
     }
   }, [markOrderSettled, order, orderId]);
 
+  const activeLocalFeedback =
+    localFeedback && localFeedback.orderId === orderId ? localFeedback : null;
+  const stars =
+    activeLocalFeedback?.stars ??
+    order?.feedbackRating ??
+    storedOrderFeedback?.rating ??
+    0;
+  const selectedTags =
+    activeLocalFeedback?.tags ??
+    (order?.feedbackRating
+      ? (order.feedbackTags ?? [])
+      : (storedOrderFeedback?.tags ?? []));
+  const feedbackSaved =
+    activeLocalFeedback?.saved ??
+    Boolean(order?.feedbackRating || storedOrderFeedback?.rating);
+
   const feedbackMutation = useMutation({
     mutationFn: (payload: { rating: number; tags: string[] }) =>
       submitOrderFeedback(orderId, trackingToken, payload),
-    onSuccess: () => {
+    onSuccess: (_res, variables) => {
       setFeedbackError(null);
-      setFeedbackSaved(true);
+      setOrderFeedback(orderId, variables.rating, variables.tags);
+      setLocalFeedback({
+        orderId,
+        stars: variables.rating,
+        tags: variables.tags,
+        saved: true,
+      });
+      queryClient.setQueryData<PublicOrderTrackingExtended>(
+        customerQueryKeys.order(orderId, trackingToken),
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                feedbackRating: variables.rating,
+                feedbackTags: variables.tags,
+              }
+            : prev,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: customerQueryKeys.order(orderId, trackingToken),
+      });
     },
     onError: (err) => {
-      setFeedbackSaved(false);
+      setLocalFeedback((prev) =>
+        prev && prev.orderId === orderId ? { ...prev, saved: false } : prev,
+      );
       setFeedbackError(
         isCustomerApiError(err)
           ? err.message
@@ -260,7 +307,12 @@ export function PaymentConfirmedPage({
   };
 
   const handleStarSelect = (val: number) => {
-    setStars(val);
+    setLocalFeedback({
+      orderId,
+      stars: val,
+      tags: selectedTags,
+      saved: false,
+    });
     setExperienceFeedback(val, selectedTags);
     persistFeedback(val, selectedTags);
   };
@@ -269,8 +321,12 @@ export function PaymentConfirmedPage({
     const next = selectedTags.includes(chip)
       ? selectedTags.filter((t) => t !== chip)
       : [...selectedTags, chip];
-    setSelectedTags(next);
-    setExperienceFeedback(stars || null, next);
+    setLocalFeedback({
+      orderId,
+      stars,
+      tags: next,
+      saved: stars > 0 ? false : feedbackSaved,
+    });
     if (stars > 0) {
       persistFeedback(stars, next);
     }
@@ -340,14 +396,16 @@ export function PaymentConfirmedPage({
           <PaymentCelebrationHero
             totalFormatted={totalFormatted}
             isPendingCounter={!isPaid}
+            paymentMethod={confirmedPaymentMethod}
+            settledByName={settledByName}
           />
 
           <section
             aria-label="Payment reference"
-            className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 text-xs"
+            className="flex shrink-0 flex-col gap-2.5 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-3 text-xs"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-[var(--urqr-text-muted)]">
+            <div className="flex items-start justify-between gap-3">
+              <span className="shrink-0 font-medium text-[var(--urqr-text-muted)]">
                 {confirmedPaymentMethod === "UPI"
                   ? "UPI Transaction ID"
                   : confirmedPaymentMethod === "CARD"
@@ -356,43 +414,63 @@ export function PaymentConfirmedPage({
               </span>
               <span
                 data-testid="payment-reference-id"
-                className="font-[var(--urqr-font-mono)] font-semibold text-[var(--urqr-text)]"
+                className="min-w-0 break-all text-right font-[var(--urqr-font-mono)] font-semibold text-[var(--urqr-text)]"
               >
                 {confirmedReceiptNumber}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-dashed border-[var(--urqr-border)] pt-2">
+            <div className="flex items-center justify-between gap-3 border-t border-dashed border-[var(--urqr-border)] pt-2">
               <span className="font-medium text-[var(--urqr-text-muted)]">
                 Payment Mode
               </span>
               <span
                 data-testid="confirmed-payment-mode"
-                className="font-semibold text-[var(--urqr-text)]"
+                className="text-right font-semibold text-[var(--urqr-text)]"
               >
                 {formattedPaymentModeLabel}
               </span>
             </div>
             {settledByName ? (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-3">
                 <span className="font-medium text-[var(--urqr-text-muted)]">
                   Settled By
                 </span>
-                <span className="font-medium text-[var(--urqr-text)]">
+                <span className="text-right font-medium text-[var(--urqr-text)]">
                   {settledByName}
                 </span>
               </div>
             ) : null}
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-[var(--urqr-text-muted)]">
+            <div
+              data-testid="confirmed-bill-summary"
+              className="flex flex-col gap-1.5 border-t border-dashed border-[var(--urqr-border)] pt-2.5"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--urqr-text-muted)]">
                 Bill Summary
               </span>
-              <span className="font-[var(--urqr-font-mono)] tabular-nums text-[var(--urqr-text-muted)]">
-                Sub {formatINR(confirmedSubtotalPaise)}
-                {confirmedDiscountPaise > 0
-                  ? ` − Disc ${formatINR(confirmedDiscountPaise)}`
-                  : ""}
-                {" + "}Tax {formatINR(confirmedTaxPaise)}
-              </span>
+              <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 text-[12px]">
+                <span className="text-[var(--urqr-text-muted)]">Item Subtotal</span>
+                <span className="text-right font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                  {formatINR(confirmedSubtotalPaise)}
+                </span>
+                {confirmedDiscountPaise > 0 ? (
+                  <>
+                    <span className="text-[var(--urqr-text-muted)]">Discount</span>
+                    <span className="text-right font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-primary-active)]">
+                      −{formatINR(confirmedDiscountPaise)}
+                    </span>
+                  </>
+                ) : null}
+                <span className="text-[var(--urqr-text-muted)]">Taxes (GST)</span>
+                <span className="text-right font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                  {formatINR(confirmedTaxPaise)}
+                </span>
+                <span className="border-t border-[var(--urqr-border)] pt-1.5 font-semibold text-[var(--urqr-text)]">
+                  {isPaid ? "Total Paid" : "Total Payable"}
+                </span>
+                <span className="border-t border-[var(--urqr-border)] pt-1.5 text-right font-[var(--urqr-font-mono)] font-bold tabular-nums text-[var(--urqr-primary-active)]">
+                  {totalFormatted}
+                </span>
+              </div>
             </div>
           </section>
         </>
@@ -400,7 +478,7 @@ export function PaymentConfirmedPage({
 
       <section
         aria-label="Rate your experience"
-        className="flex flex-col items-center gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 text-center"
+        className="flex shrink-0 flex-col items-center gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 text-center"
       >
         <div className="flex flex-col gap-0.5">
           <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">

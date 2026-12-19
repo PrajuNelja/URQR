@@ -201,7 +201,7 @@ export function WaiterTabletOrderPipeline({
                     return (
                       <li
                         key={item.id ?? `${ticket.id}-item-${index}`}
-                        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] px-3 py-2.5 text-xs sm:text-sm border border-[#E6DEC8]/60 dark:border-[#43352A]/60"
+                        className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] px-3 py-2.5 text-xs sm:text-sm border border-[#E6DEC8]/60 dark:border-[#43352A]/60"
                       >
                         <div className="min-w-0 flex-1 flex items-center gap-1.5">
                           <span

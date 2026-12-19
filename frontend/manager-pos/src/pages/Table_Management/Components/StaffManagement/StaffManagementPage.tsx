@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Edit2, Search, UserPlus, Users, X } from "lucide-react";
+import { Edit2, UserPlus, Users, X } from "lucide-react";
 
 import { Button } from "../../../../components/Buttons/Button";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
@@ -81,6 +81,8 @@ export function StaffManagementPage() {
     () => ({
       searchText: searchQuery,
       onSearchChange: setSearchQuery,
+      searchPlaceholder: "Search staff email or role...",
+      searchAriaLabel: "Search staff by email or role",
       searchInputRef,
       isKeyboardOpen: keyboardOpen,
       onToggleKeyboard: () => setKeyboardOpen((open) => !open),
@@ -254,32 +256,6 @@ export function StaffManagementPage() {
                 </button>
               );
             })}
-          </div>
-
-          <div className="relative w-full md:w-[260px]">
-            <Search
-              size={16}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-[#A39587]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search staff email..."
-              aria-label="Search staff by email or role"
-              className="w-full h-[38px] rounded-[10px] border border-[#D5C5AA] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#1F1813] pl-[36px] pr-[32px] text-[13.5px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] placeholder:text-[#A39587] focus:border-[#8B5E3C] focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]/15"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear staff search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 flex items-center justify-center text-[#7A6A5A] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
           </div>
         </div>
 

@@ -110,6 +110,9 @@ public class PosOrderService {
         }
         String orderId = ids.nextOrderId(hotelId);
         Order newOrder = new Order(orderId, hotelId, userId, "ORD-" + orderId);
+        if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
+            newOrder.setOrderSource("WAITER");
+        }
         if (chair != null) newOrder.setDiningChair(chair.id(), chair.chairCode());
         else if (normalizedTableCode != null) newOrder.setDiningTable(tableId, normalizedTableCode);
         Order order = orders.save(newOrder);
@@ -142,6 +145,21 @@ public class PosOrderService {
         kitchenPayload.put("chairCode", chair == null ? null : chair.chairCode());
         kitchenPayload.put("orderType", normalizedOrderType);
         outbox.enqueue(hotelId, "KITCHEN_ORDER_CREATED", "Order", order.getId(), kitchenPayload);
+        if (chair != null) {
+            List<String> existingChairOrderIds = jdbc.query("""
+                    SELECT id FROM pos_order
+                     WHERE hotel_id = ? AND chair_id = ? AND id <> ?
+                       AND status <> 'CANCELLED' AND vacated_at IS NULL
+                       AND order_source IN ('QR_CUSTOMER', 'WAITER', 'POS')
+                    """, (rs, rowNum) -> rs.getString("id"), hotelId, chair.id(), order.getId());
+            for (String existingOrderId : existingChairOrderIds) {
+                outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", existingOrderId,
+                        Map.of("orderId", existingOrderId,
+                                "itemsUpdated", true,
+                                "chairCode", chair.chairCode(),
+                                "updatedAt", order.getCreatedAt().toString()));
+            }
+        }
         if (order.getPaymentStatus() == PaymentStatus.PAID && initialPayments != null && !initialPayments.isEmpty()) {
             enqueueOrderPaid(hotelId, order);
         }
@@ -152,8 +170,9 @@ public class PosOrderService {
     @Transactional(readOnly = true)
     public OrderView get(String hotelId, String id) {
         Order order = order(hotelId, id);
+        FeedbackSnapshot feedback = loadFeedbackByOrderId(hotelId, List.of(id)).get(id);
         return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, id), null, false,
-                paymentSummary(hotelId, id).paymentMethod());
+                paymentSummary(hotelId, id).paymentMethod(), feedback);
     }
 
     @Transactional(readOnly = true)
@@ -185,8 +204,10 @@ public class PosOrderService {
                 paymentsByOrder.computeIfAbsent(payment.getOrderId(), ignored -> new ArrayList<>()).add(payment);
             }
         }
+        Map<String, FeedbackSnapshot> feedbackByOrder = loadFeedbackByOrderId(hotelId, orderIds);
         return page.map(order -> view(order, byOrder.getOrDefault(order.getId(), List.of()), null, false,
-                paymentMethodFromPayments(paymentsByOrder.getOrDefault(order.getId(), List.of()))));
+                paymentMethodFromPayments(paymentsByOrder.getOrDefault(order.getId(), List.of())),
+                feedbackByOrder.get(order.getId())));
     }
 
     /** Native SQL uses database column names, so translate the public entity sort names safely. */
@@ -269,11 +290,12 @@ public class PosOrderService {
             kitchenPayload.put("orderSource", order.getOrderSource());
             outbox.enqueue(hotelId, "KITCHEN_ORDER_CREATED", "Order", order.getId(), kitchenPayload);
         }
-        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+        if (isCustomerAccessibleOrder(order)) {
             outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", id,
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
                             "status", order.getKitchenStatus(), "kitchenStatus", order.getKitchenStatus(),
                             "paymentStatus", order.getPaymentStatus().name(),
+                            "itemsUpdated", true,
                             "updatedAt", order.getUpdatedAt().toString()));
         }
         return get(hotelId, id);
@@ -353,7 +375,7 @@ public class PosOrderService {
             Instant refundedAt = order.getRefundConfirmedAt() != null ? order.getRefundConfirmedAt() : Instant.now();
             order.cancel(reason, recordedTotal, userId, refundedAt);
         } else {
-            boolean hasGatewayCapture = "QR_CUSTOMER".equals(order.getOrderSource())
+            boolean hasGatewayCapture = isCustomerAccessibleOrder(order)
                     && orderPayments.stream().anyMatch(payment -> payment.getMethod() != PaymentMethod.CASH
                             && payment.getReferenceNo() != null
                             && (payment.getReferenceNo().startsWith("pay_")
@@ -382,6 +404,22 @@ public class PosOrderService {
         }
 
         orders.save(order);
+        if (order.getChairId() != null) {
+            Integer remainingActive = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM pos_order
+                     WHERE hotel_id = ? AND chair_id = ?
+                       AND status <> 'CANCELLED' AND vacated_at IS NULL
+                    """, Integer.class, hotelId, order.getChairId());
+            if (remainingActive != null && remainingActive == 0) {
+                jdbc.update("""
+                        UPDATE dining_chair
+                           SET active_session_token_hash = NULL,
+                               session_locked_at = NULL,
+                               updated_at = NOW()
+                         WHERE hotel_id = ? AND id = ?
+                        """, hotelId, order.getChairId());
+            }
+        }
         String afterStatus = order.getRefundStatus() == RefundStatus.REFUNDED
                 ? "CANCELLED; REFUNDED " + order.getRefundedAmount().toPlainString() + ": " + reason.trim()
                 : "CANCELLED: " + reason.trim();
@@ -394,7 +432,7 @@ public class PosOrderService {
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
                             "kitchenStatus", kitchenStatus, "reason", reason.trim()));
         }
-        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+        if (isCustomerAccessibleOrder(order)) {
             outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", id,
                     Map.of("orderId", id, "orderNumber", order.getOrderNumber(),
                             "status", "CANCELLED", "kitchenStatus", "CANCELLED",
@@ -514,13 +552,14 @@ public class PosOrderService {
                     Map.of("orderId", orderId, "status", OrderStatus.CANCELLED.name(),
                             "reason", "All order items cancelled"));
         }
-        if ("QR_CUSTOMER".equals(order.getOrderSource())) {
+        if (isCustomerAccessibleOrder(order)) {
             outbox.enqueue(hotelId, "CUSTOMER_ORDER_STATUS_CHANGED", "Order", orderId,
                     Map.of("orderId", orderId, "orderNumber", order.getOrderNumber(),
                             "status", order.getStatus() == OrderStatus.CANCELLED
                                     ? "CANCELLED" : order.getKitchenStatus(),
                             "kitchenStatus", order.getKitchenStatus(),
                             "paymentStatus", order.getPaymentStatus().name(),
+                            "itemsUpdated", true,
                             "updatedAt", order.getUpdatedAt().toString()));
         }
         return get(hotelId, orderId);
@@ -1006,9 +1045,14 @@ public class PosOrderService {
         }
     }
 
+    private static boolean isCustomerAccessibleOrder(Order order) {
+        return "QR_CUSTOMER".equals(order.getOrderSource())
+                || (order.getChairId() != null && !order.getChairId().isBlank());
+    }
+
     private void enqueueCustomerPaymentPaid(String hotelId, Order order, PaymentMethod method,
             String settledByUserId) {
-        if (!"QR_CUSTOMER".equals(order.getOrderSource())) return;
+        if (!isCustomerAccessibleOrder(order)) return;
         String receiptNo = receipts.findByHotelIdAndOrderId(hotelId, order.getId())
                 .map(Receipt::getReceiptNumber).orElse(null);
         PaymentSummary summary = paymentSummary(hotelId, order.getId());
@@ -1215,6 +1259,11 @@ public class PosOrderService {
 
     private OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer,
             String paymentMethod) {
+        return view(order, items, eventId, openCashDrawer, paymentMethod, null);
+    }
+
+    private OrderView view(Order order, List<OrderItem> items, UUID eventId, boolean openCashDrawer,
+            String paymentMethod, FeedbackSnapshot feedback) {
         String tableCode = order.getTableCode();
         if (tableCode == null && order.getTableId() != null) {
             List<String> tableCodes = jdbc.query("""
@@ -1246,7 +1295,48 @@ public class PosOrderService {
                         item.getAddons() == null ? List.of() : item.getAddons())).toList(), openCashDrawer,
                 order.getRefundStatus(), order.getRefundedAmount(), order.getTableId(), tableCode,
                 order.getOrderSource(), order.getKitchenStatus(), order.getCustomerName(), order.getCustomerPhone(),
-                paidAmount, balanceDue, chairCode);
+                paidAmount, balanceDue, chairCode,
+                feedback == null ? null : feedback.rating(),
+                feedback == null ? List.of() : feedback.tags(),
+                feedback == null ? null : feedback.createdAt());
+    }
+
+    private Map<String, FeedbackSnapshot> loadFeedbackByOrderId(String hotelId, List<String> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) return Map.of();
+        String placeholders = orderIds.stream().map(ignored -> "?").collect(Collectors.joining(","));
+        List<Object> params = new ArrayList<>(1 + orderIds.size());
+        params.add(hotelId);
+        params.addAll(orderIds);
+        Map<String, Integer> ratings = new LinkedHashMap<>();
+        Map<String, Instant> timestamps = new LinkedHashMap<>();
+        Map<String, List<String>> tagsByOrder = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT f.order_id, f.rating, f.created_at, tag_row.tag_value
+                  FROM order_feedback f
+                  LEFT JOIN LATERAL jsonb_array_elements_text(f.tags) AS tag_row(tag_value) ON TRUE
+                 WHERE f.hotel_id = ?
+                   AND f.order_id IN (""" + placeholders + ") ORDER BY f.order_id",
+                rs -> {
+                    String oid = rs.getString("order_id");
+                    ratings.putIfAbsent(oid, rs.getInt("rating"));
+                    Timestamp ts = rs.getTimestamp("created_at");
+                    if (ts != null) timestamps.putIfAbsent(oid, ts.toInstant());
+                    String tagValue = rs.getString("tag_value");
+                    if (tagValue != null && !tagValue.isBlank()) {
+                        tagsByOrder.computeIfAbsent(oid, ignored -> new ArrayList<>()).add(tagValue);
+                    }
+                },
+                params.toArray());
+        if (ratings.isEmpty()) return Map.of();
+        Map<String, FeedbackSnapshot> result = new HashMap<>(ratings.size());
+        for (Map.Entry<String, Integer> entry : ratings.entrySet()) {
+            String oid = entry.getKey();
+            result.put(oid, new FeedbackSnapshot(
+                    entry.getValue(),
+                    List.copyOf(tagsByOrder.getOrDefault(oid, List.of())),
+                    timestamps.get(oid)));
+        }
+        return result;
     }
 
     private boolean isChairAwaitingVacate(String hotelId, String chairId) {
@@ -1333,6 +1423,7 @@ public class PosOrderService {
             String nameSnapshot, BigDecimal unitPriceSnapshot, int quantity) { }
     private record KitchenAddonTicket(String id, int roundNumber, Instant createdAt) { }
     private record ChairContext(String id, String chairCode, String assignedWaiterId) { }
+    private record FeedbackSnapshot(int rating, List<String> tags, Instant createdAt) { }
     private record GroupPaymentReservation(String groupId, String status, Instant expiresAt) { }
     public record PaymentInput(PaymentMethod method, BigDecimal amount, String reference) { }
     public record LineView(String id, String menuItemId, String name, BigDecimal price, int quantity,
@@ -1357,7 +1448,20 @@ public class PosOrderService {
             List<LineView> items, boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount,
             String tableId, String tableCode, String orderSource, String kitchenStatus,
             String customerName, String customerPhone, BigDecimal paidAmount, BigDecimal balanceDue,
-            String chairCode) {
+            String chairCode, Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+        public OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
+                String paymentMethod,
+                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
+                String createdBy, String cancelReason, Instant cancelledAt, Instant createdAt, Instant updatedAt, UUID eventId,
+                List<LineView> items, boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount,
+                String tableId, String tableCode, String orderSource, String kitchenStatus,
+                String customerName, String customerPhone, BigDecimal paidAmount, BigDecimal balanceDue,
+                String chairCode) {
+            this(id, orderNumber, status, paymentStatus, paymentMethod, subtotal, discountTotal, taxTotal,
+                    grandTotal, createdBy, cancelReason, cancelledAt, createdAt, updatedAt, eventId, items,
+                    openCashDrawer, refundStatus, refundedAmount, tableId, tableCode, orderSource, kitchenStatus,
+                    customerName, customerPhone, paidAmount, balanceDue, chairCode, null, List.of(), null);
+        }
         public OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
                 String paymentMethod, BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal,
                 BigDecimal grandTotal, String createdBy, String cancelReason, Instant cancelledAt,

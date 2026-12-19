@@ -14,10 +14,12 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -88,10 +90,123 @@ public class CustomerPublicApiService {
                 menu.categories(), menu.items(), null);
     }
 
+    private static final SecureRandom CHAIR_SESSION_RANDOM = new SecureRandom();
+
+    /** Returns active unpaid/unvacated orders on a chair, issuing tracking tokens for waiter-placed orders. */
+    @Transactional
+    public ActiveChairOrdersResponse activeChairOrders(String chairCode, String qrSecret, String chairSessionToken) {
+        if (chairTokens == null) {
+            throw new IllegalStateException("Chair QR service is not configured");
+        }
+        PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
+        verifyChairSessionAccess(chair.hotelId(), chair.chairId(), chairSessionToken);
+        if (!hasChairSessionLock(chair.hotelId(), chair.chairId())
+                && isChairAwaitingVacate(chair.hotelId(), chair.chairId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chair is occupied, please move to another chair");
+        }
+        return loadActiveChairOrderSummaries(chair.hotelId(), chair.chairId(), chair.chairCode());
+    }
+
+    /** Returns active unvacated chair siblings using an already-issued order tracking token. */
+    @Transactional
+    public ActiveChairOrdersResponse activeChairOrdersByOrder(String orderId, String trackingToken) {
+        String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
+        rls.bindHotel(hotelId);
+        List<ChairOrderScope> scopes = jdbc.query("""
+                SELECT o.chair_id, c.chair_code, o.status, o.vacated_at
+                  FROM pos_order o
+                  LEFT JOIN dining_chair c ON c.hotel_id = o.hotel_id AND c.id = o.chair_id
+                 WHERE o.hotel_id = ? AND o.id = ?
+                   AND (o.order_source = 'QR_CUSTOMER' OR o.chair_id IS NOT NULL)
+                """, (rs, rowNum) -> new ChairOrderScope(
+                rs.getString("chair_id"),
+                rs.getString("chair_code"),
+                rs.getString("status"),
+                rs.getTimestamp("vacated_at")), hotelId, orderId);
+        if (scopes.isEmpty()) {
+            throw notFound();
+        }
+        ChairOrderScope scope = scopes.getFirst();
+        if (scope.chairId() == null || scope.chairCode() == null
+                || "CANCELLED".equalsIgnoreCase(scope.status())
+                || scope.vacatedAt() != null) {
+            return new ActiveChairOrdersResponse(hotelId, scope.chairCode() == null ? "" : scope.chairCode(), List.of());
+        }
+        return loadActiveChairOrderSummaries(hotelId, scope.chairId(), scope.chairCode());
+    }
+
+    private ActiveChairOrdersResponse loadActiveChairOrderSummaries(String hotelId, String chairId, String chairCode) {
+        List<ChairActiveOrderRow> rows = jdbc.query("""
+                SELECT o.id, o.order_number, o.order_source, o.status, o.kitchen_status,
+                       o.payment_status, o.created_at, o.tracking_token_hash
+                  FROM pos_order o
+                 WHERE o.hotel_id = ? AND o.chair_id = ?
+                   AND o.status <> 'CANCELLED'
+                   AND o.vacated_at IS NULL
+                   AND o.order_source IN ('QR_CUSTOMER', 'WAITER', 'POS')
+                 ORDER BY o.created_at ASC, o.id ASC
+                """, (rs, rowNum) -> new ChairActiveOrderRow(
+                rs.getString("id"),
+                rs.getString("order_number"),
+                rs.getString("order_source"),
+                rs.getString("status"),
+                rs.getString("kitchen_status"),
+                rs.getString("payment_status"),
+                rs.getTimestamp("created_at").toInstant(),
+                rs.getString("tracking_token_hash")),
+                hotelId, chairId);
+
+        List<ActiveChairOrderSummary> result = new ArrayList<>(rows.size());
+        for (ChairActiveOrderRow row : rows) {
+            String trackingToken = null;
+            if (!"QR_CUSTOMER".equals(row.orderSource())) {
+                trackingToken = ensureWaiterOrderTrackingToken(hotelId, row);
+            }
+            result.add(new ActiveChairOrderSummary(
+                    row.orderId(),
+                    row.orderNumber(),
+                    row.orderSource(),
+                    row.status(),
+                    row.kitchenStatus(),
+                    row.paymentStatus(),
+                    row.createdAt(),
+                    trackingToken));
+        }
+        return new ActiveChairOrdersResponse(hotelId, chairCode, result);
+    }
+
+    private record ChairOrderScope(String chairId, String chairCode, String status, java.sql.Timestamp vacatedAt) {}
+
+    private boolean hasChairSessionLock(String hotelId, String chairId) {
+        List<String> hashes = jdbc.query("""
+                SELECT active_session_token_hash FROM dining_chair
+                 WHERE hotel_id = ? AND id = ?
+                """, (rs, rowNum) -> rs.getString("active_session_token_hash"), hotelId, chairId);
+        return !hashes.isEmpty() && hashes.getFirst() != null;
+    }
+
+    private String ensureWaiterOrderTrackingToken(String hotelId, ChairActiveOrderRow row) {
+        Instant deterministicIssuedAt = row.createdAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        String tokenId = "chair:" + row.orderId();
+        String candidate = tokens.issueTrackingToken(hotelId, row.orderId(), deterministicIssuedAt, tokenId);
+        if (tokens.isValidTrackingToken(candidate, hotelId, row.orderId())) {
+            return candidate;
+        }
+        Instant currentBucket = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS);
+        return tokens.issueTrackingToken(hotelId, row.orderId(), currentBucket, tokenId);
+    }
+
     @Transactional(readOnly = true)
     public ChairMenuResponse chairMenu(String chairCode, String qrSecret) {
+        return chairMenu(chairCode, qrSecret, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ChairMenuResponse chairMenu(String chairCode, String qrSecret, String chairSessionToken) {
         if (chairTokens == null) throw new IllegalStateException("Public chair ordering is not configured");
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
+        verifyChairSessionAccess(chair.hotelId(), chair.chairId(), chairSessionToken);
         PublicMenuCacheService.MenuSnapshot menu = publicMenus.forHotel(chair.hotelId());
         boolean vacatePending = isChairAwaitingVacate(chair.hotelId(), chair.chairId());
         return new ChairMenuResponse(menu.hotelName(), chair.hotelId(), chair.chairCode(),
@@ -103,27 +218,38 @@ public class CustomerPublicApiService {
             String idempotencyKey, CreateOrderRequest request) {
         validateCreateRequest(idempotencyKey, request);
         PublicTableTokenService.ResolvedTable table = tokens.resolveTable(hotelCode, tableCode, qrToken);
-        return createOrderFor(table.hotelId(), table.tableId(), null, null, table.tableCode(), idempotencyKey, request);
+        return createOrderFor(table.hotelId(), table.tableId(), null, null, table.tableCode(),
+                idempotencyKey, request, null);
     }
 
     @Transactional
     public OrderCreatedResponse createChairOrder(String chairCode, String qrSecret,
             String idempotencyKey, CreateOrderRequest request) {
+        return createChairOrder(chairCode, qrSecret, idempotencyKey, request, null);
+    }
+
+    @Transactional
+    public OrderCreatedResponse createChairOrder(String chairCode, String qrSecret,
+            String idempotencyKey, CreateOrderRequest request, String chairSessionToken) {
         validateCreateRequest(idempotencyKey, request);
         if (chairTokens == null) throw new IllegalStateException("Public chair ordering is not configured");
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
         return createOrderFor(chair.hotelId(), null, chair.chairId(), chair.chairCode(),
-                null, idempotencyKey, request);
+                null, idempotencyKey, request, chairSessionToken);
     }
 
     private OrderCreatedResponse createOrderFor(String hotelId, String tableId, String chairId,
-            String chairCode, String tableCode, String idempotencyKey, CreateOrderRequest request) {
+            String chairCode, String tableCode, String idempotencyKey, CreateOrderRequest request,
+            String chairSessionToken) {
         Hotel hotel = activeHotel(hotelId);
         rls.bindHotel(hotel.getId());
         if (chairId != null && isChairAwaitingVacate(hotel.getId(), chairId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Chair is occupied, please move to another chair");
         }
+        String issuedChairSessionToken = chairId == null
+                ? null
+                : acquireOrVerifyChairSessionLock(hotel.getId(), chairId, chairSessionToken);
         String keyHash = sha256(idempotencyKey.trim());
         String requestHash = hashRequest(request);
 
@@ -142,7 +268,7 @@ public class CustomerPublicApiService {
             }
             return new OrderCreatedResponse(previous.id(), previous.orderNumber(), trackingToken,
                     "QUEUED", toPaise(previous.subtotal()), toPaise(previous.taxTotal()),
-                    toPaise(previous.total()), previous.createdAt(), chairCode);
+                    toPaise(previous.total()), previous.createdAt(), chairCode, issuedChairSessionToken);
         }
 
         List<String> uniqueItemIds = request.items().stream().map(OrderLineRequest::menuItemId)
@@ -231,7 +357,8 @@ public class CustomerPublicApiService {
 
         for (CalculatedLine line : lines) insertOrderLine(orderId, hotel.getId(), line);
         return new OrderCreatedResponse(orderId, orderNumber, trackingToken, "QUEUED",
-                toPaise(subtotal), toPaise(taxTotal), toPaise(grandTotal), createdAt, chairCode);
+                toPaise(subtotal), toPaise(taxTotal), toPaise(grandTotal), createdAt, chairCode,
+                issuedChairSessionToken);
     }
 
     @Transactional(readOnly = true)
@@ -285,6 +412,7 @@ public class CustomerPublicApiService {
         }
         Hotel hotel = activeHotel(hotelId);
         Map<String, Object> receiptDetails = hotel.getReceiptDetails();
+        OrderFeedbackRow feedback = loadOrderFeedback(hotelId, orderId);
         return new OrderStatusResponse(order.id(), order.orderNumber(), status, status, items,
                 toPaise(order.subtotal()), toPaise(order.taxTotal()), toPaise(order.total()),
                 order.createdAt(), order.updatedAt(), hotel.getName(),
@@ -292,7 +420,24 @@ public class CustomerPublicApiService {
                 toPaise(cgstTotal), toPaise(sgstTotal), toPaise(vatTotal), toPaise(discountTotal),
                 cleanDetail(receiptDetails.get("gstin")),
                 cleanDetail(receiptDetails.get("address")),
-                cleanDetail(receiptDetails.get("phone")), order.chairCode());
+                cleanDetail(receiptDetails.get("phone")), order.chairCode(),
+                feedback == null ? null : feedback.rating(),
+                feedback == null ? List.of() : feedback.tags(),
+                feedback == null ? null : feedback.createdAt());
+    }
+
+    private OrderFeedbackRow loadOrderFeedback(String hotelId, String orderId) {
+        List<OrderFeedbackRow> rows = jdbc.query("""
+                SELECT rating, tags::text AS tags, created_at
+                  FROM order_feedback
+                 WHERE hotel_id = ? AND order_id = ?
+                 LIMIT 1
+                """, (rs, rowNum) -> new OrderFeedbackRow(
+                        rs.getInt("rating"),
+                        readAddons(rs.getString("tags")),
+                        rs.getTimestamp("created_at") == null ? null : rs.getTimestamp("created_at").toInstant()),
+                hotelId, orderId);
+        return rows.isEmpty() ? null : rows.getFirst();
     }
 
     private static BigDecimal nonNullAmount(BigDecimal value) {
@@ -429,7 +574,7 @@ public class CustomerPublicApiService {
                   FROM pos_order o
                   LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
                   LEFT JOIN dining_chair c ON c.hotel_id = o.hotel_id AND c.id = o.chair_id
-                 WHERE o.id = ? AND o.hotel_id = ? AND o.order_source = 'QR_CUSTOMER'
+                 WHERE o.id = ? AND o.hotel_id = ? AND (o.order_source = 'QR_CUSTOMER' OR o.chair_id IS NOT NULL)
                 """, (rs, row) -> new CustomerOrder(rs.getString("id"), rs.getString("order_number"),
                 rs.getString("status"), rs.getString("kitchen_status"), rs.getBigDecimal("subtotal"),
                 rs.getBigDecimal("tax_total"), rs.getBigDecimal("grand_total"),
@@ -596,9 +741,17 @@ public class CustomerPublicApiService {
             BigDecimal sgst, BigDecimal vat, BigDecimal tax, BigDecimal total) { }
     private record ExistingOrder(String id, String orderNumber, Instant createdAt, BigDecimal subtotal,
             BigDecimal taxTotal, BigDecimal total, String trackingTokenHash, String requestHash) { }
+    private record OrderFeedbackRow(int rating, List<String> tags, Instant createdAt) { }
     private record CustomerOrder(String id, String orderNumber, String orderStatus, String kitchenStatus,
             BigDecimal subtotal, BigDecimal taxTotal, BigDecimal total, String trackingTokenHash,
             Instant createdAt, Instant updatedAt, String tableCode, String tableLabel, String chairCode) { }
+
+    public record ActiveChairOrderSummary(String orderId, String orderNumber, String orderSource, String status,
+            String kitchenStatus, String paymentStatus, Instant createdAt, String trackingToken) { }
+    public record ActiveChairOrdersResponse(String hotelCode, String chairCode,
+            List<ActiveChairOrderSummary> orders) { }
+    private record ChairActiveOrderRow(String orderId, String orderNumber, String orderSource, String status,
+            String kitchenStatus, String paymentStatus, Instant createdAt, String trackingTokenHash) { }
 
     public record MenuResponse(String hotelName, String hotelCode, String tableCode, String tableLabel,
             List<CategoryResponse> categories, List<MenuItemResponse> items, String chairCode)
@@ -608,6 +761,69 @@ public class CustomerPublicApiService {
             this(hotelName, hotelCode, tableCode, tableLabel, categories, items, null);
         }
     }
+    private void verifyChairSessionAccess(String hotelId, String chairId, String chairSessionToken) {
+        rls.bindHotel(hotelId);
+        List<String> hashes = jdbc.query("""
+                SELECT active_session_token_hash FROM dining_chair
+                 WHERE hotel_id = ? AND id = ?
+                """, (rs, rowNum) -> rs.getString("active_session_token_hash"), hotelId, chairId);
+        if (hashes.isEmpty()) return;
+        String activeHash = hashes.get(0);
+        if (activeHash != null && !matchesChairSessionToken(chairSessionToken, activeHash)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chair is occupied, please move to another chair");
+        }
+    }
+
+    private String acquireOrVerifyChairSessionLock(String hotelId, String chairId, String chairSessionToken) {
+        rls.bindHotel(hotelId);
+        List<String> hashes = jdbc.query("""
+                SELECT active_session_token_hash FROM dining_chair
+                 WHERE hotel_id = ? AND id = ?
+                 FOR UPDATE
+                """, (rs, rowNum) -> rs.getString("active_session_token_hash"), hotelId, chairId);
+        if (hashes.isEmpty()) {
+            throw notFound();
+        }
+        String activeHash = hashes.get(0);
+        if (activeHash != null) {
+            if (!matchesChairSessionToken(chairSessionToken, activeHash)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Chair is occupied, please move to another chair");
+            }
+            return chairSessionToken.trim();
+        }
+        String newSessionToken = newChairSessionToken();
+        int updated = jdbc.update("""
+                UPDATE dining_chair
+                   SET active_session_token_hash = ?,
+                       session_locked_at = NOW(),
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND id = ? AND active_session_token_hash IS NULL
+                """, sha256(newSessionToken), hotelId, chairId);
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Chair is occupied, please move to another chair");
+        }
+        return newSessionToken;
+    }
+
+    private static boolean matchesChairSessionToken(String rawToken, String expectedHash) {
+        if (rawToken == null || rawToken.isBlank() || expectedHash == null || expectedHash.isBlank()) {
+            return false;
+        }
+        String providedHash = sha256(rawToken.trim());
+        return MessageDigest.isEqual(
+                providedHash.getBytes(StandardCharsets.US_ASCII),
+                expectedHash.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private static String newChairSessionToken() {
+        byte[] bytes = new byte[32];
+        CHAIR_SESSION_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
     private boolean isChairAwaitingVacate(String hotelId, String chairId) {
         rls.bindHotel(hotelId);
         Integer count = jdbc.queryForObject("""
@@ -649,11 +865,18 @@ public class CustomerPublicApiService {
             @Size(max = 20) List<@NotBlank @Size(max = 80) String> addons) { }
     public record OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
             String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt,
-            String chairCode) {
+            String chairCode, String chairSessionToken) {
+        public OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
+                String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt,
+                String chairCode) {
+            this(orderId, orderNumber, trackingToken, kitchenStatus,
+                    subtotalPaise, taxPaise, totalPaise, createdAt, chairCode, null);
+        }
+
         public OrderCreatedResponse(String orderId, String orderNumber, String trackingToken,
                 String kitchenStatus, long subtotalPaise, long taxPaise, long totalPaise, Instant createdAt) {
             this(orderId, orderNumber, trackingToken, kitchenStatus,
-                    subtotalPaise, taxPaise, totalPaise, createdAt, null);
+                    subtotalPaise, taxPaise, totalPaise, createdAt, null, null);
         }
     }
     public record OrderItemResponse(String id, String menuItemId, String name, int quantity,
@@ -683,7 +906,18 @@ public class CustomerPublicApiService {
             List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
             Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,
             Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
-            String hotelGstin, String hotelAddress, String hotelPhone, String chairCode) {
+            String hotelGstin, String hotelAddress, String hotelPhone, String chairCode,
+            Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
+                Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,
+                Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+                String hotelGstin, String hotelAddress, String hotelPhone, String chairCode) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise,
+                    totalPaise, createdAt, updatedAt, hotelName, tableCode, tableLabel,
+                    cgstPaise, sgstPaise, vatPaise, discountPaise, hotelGstin, hotelAddress,
+                    hotelPhone, chairCode, null, List.of(), null);
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
                 Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel) {

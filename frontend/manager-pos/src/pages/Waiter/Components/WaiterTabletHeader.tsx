@@ -28,7 +28,7 @@ export function WaiterTabletHeader({
 }: WaiterTabletHeaderProps) {
   return (
     <header className="sticky top-0 z-30 w-full bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-b border-[#E6DEC8] dark:border-[#43352A]">
-      <div className="max-w-7xl mx-auto px-3 sm:px-[24px] lg:px-[32px] h-[56px] sm:h-[64px] flex items-center justify-between gap-2 min-w-0">
+      <div className="max-w-7xl mx-auto px-3 sm:px-[24px] lg:px-[32px] min-h-[56px] sm:min-h-[64px] py-1.5 flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-[36px] h-[36px] sm:w-[40px] sm:h-[40px] rounded-xl bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center shrink-0 shadow-xs">
             <Utensils
@@ -51,7 +51,7 @@ export function WaiterTabletHeader({
           <span
             className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold ${
               !isOnline
-                ? "bg-[#FDF1F0] border-[#F2C9C6] text-[#C53939]"
+                ? "bg-[#FEF6E7] border-[#F3D9A4] text-[#92400E]"
                 : isRealtimeConnected
                   ? "bg-[#EEF7F0] border-[#CBE3D1] text-[#2A7B46]"
                   : "bg-[#FAF3E6] border-[#E6DEC8] text-[#78695B]"
@@ -113,8 +113,8 @@ export function WaiterTabletHeader({
             onClick={() => onToggleDrawer("calls")}
             className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
               activeDrawer === "calls"
-                ? "bg-[#C53939] border-[#C53939] text-[#FFFDF9]"
-                : "bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#FDF1F0] text-[#2B1F17] dark:text-[#F5EEE0] border-[#E6DEC8] dark:border-[#43352A]"
+                ? "bg-[#D97706] border-[#D97706] text-[#FFFDF9]"
+                : "bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#FEF6E7] text-[#2B1F17] dark:text-[#F5EEE0] border-[#E6DEC8] dark:border-[#43352A]"
             }`}
           >
             <span>
@@ -124,9 +124,9 @@ export function WaiterTabletHeader({
             <span
               className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-extrabold font-mono tabular-nums leading-none ${
                 activeDrawer === "calls"
-                  ? "bg-[#FFFDF9] text-[#C53939]"
+                  ? "bg-[#FFFDF9] text-[#B45309]"
                   : callsCount > 0
-                    ? "bg-[#C53939] text-[#FFFDF9]"
+                    ? "bg-[#D97706] text-[#FFFDF9]"
                     : "bg-[#FFFDF9] text-[#78695B] border border-[#E6DEC8]"
               }`}
             >
@@ -139,7 +139,7 @@ export function WaiterTabletHeader({
             onClick={onRequestLogout}
             aria-label="Logout"
             title="Logout"
-            className="p-[8px] rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FDF1F0] text-[#C53939] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition cursor-pointer"
+            className="p-[8px] rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FAF3E6] text-[#8A5634] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition cursor-pointer"
           >
             <LogOut size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
           </button>

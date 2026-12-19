@@ -8,6 +8,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "../AppRouter";
@@ -129,8 +130,18 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     expect(screen.getByTestId("sticky-cart-bar")).toBeInTheDocument();
     expect(screen.getByText("1 item")).toBeInTheDocument();
 
-    // Open ItemDetailSheet by clicking item name
-    fireEvent.click(screen.getByText("Crispy Paneer 65"));
+    // Tapping item image, title, or description must NOT open ItemDetailSheet or add to cart
+    const paneerTitle = screen.getByText("Crispy Paneer 65");
+    fireEvent.click(paneerTitle);
+    const closedSheet = screen.queryByTestId("item-detail-sheet");
+    if (closedSheet) {
+      expect(closedSheet).not.toHaveAttribute("open");
+      expect(closedSheet).not.toBeVisible();
+    }
+    expect(useCartStore.getState().items).toHaveLength(1);
+
+    // Only clicking Add (or stepper +) opens ItemDetailSheet
+    fireEvent.click(screen.getByRole("button", { name: "Add Crispy Paneer 65" }));
     const sheet = screen.getByTestId("item-detail-sheet");
     expect(sheet).toBeVisible();
 
@@ -263,5 +274,144 @@ describe("CustomerMenuPage, MobileShell, StickyCartBar & ItemDetailSheet", () =>
     await waitFor(() => {
       expect(screen.getByText("Ghee Roast Masala Dosa")).toBeInTheDocument();
     });
+  });
+
+  it("displays combined chair bill in StickyCartBar when returning to Menu with existing unpaid kitchen orders", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-chair-1",
+    });
+
+    const existing = await customerApi.createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: existing.orderId,
+      orderNumber: existing.orderNumber,
+      trackingToken: existing.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: existing.createdAt,
+    });
+
+    const queryClient = createCustomerQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    const router = createCustomerMemoryRouter([`/c/GRAA1?t=tok-chair-1`]);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppRouter router={router} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("Crispy Paneer 65");
+    fireEvent.click(screen.getByRole("button", { name: "Add Crispy Paneer 65" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add\s*₹/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sticky-cart-bar")).toBeInTheDocument();
+      expect(screen.getByTestId("sticky-cart-total")).toHaveTextContent("378.00");
+    });
+    expect(screen.getByText(/Incl\. Kitchen Bill/i)).toBeInTheDocument();
+  });
+
+  it("renders responsive no-image ChairOccupiedDialog when a chair QR returns 409 CONFLICT", async () => {
+    vi.spyOn(customerApi, "fetchPublicMenu").mockRejectedValueOnce(
+      new customerApi.CustomerApiError({
+        code: "CONFLICT",
+        status: 409,
+        message: "Chair is occupied, please move to another chair",
+      }),
+    );
+
+    const queryClient = createCustomerQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    const router = createCustomerMemoryRouter([`/c/GRAA4?t=tok-chair-4`]);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppRouter router={router} />
+      </QueryClientProvider>,
+    );
+
+    const dialog = await screen.findByTestId("customer-chair-occupied-dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Chair Occupied");
+    expect(dialog).toHaveTextContent("Chair GRAA4");
+    expect(dialog.querySelector("img")).toBeNull();
+  });
+
+  it("keeps circular h-11 w-11 tracker SVG button visible after refresh and navigates to tracking even with cart items selected", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRAA1",
+      qrToken: "tok-chair-1",
+    });
+
+    const existing = await customerApi.createPublicOrder("CHAIR", "GRAA1", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    useSessionStore.getState().setActiveOrder({
+      orderId: existing.orderId,
+      orderNumber: existing.orderNumber,
+      trackingToken: existing.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRAA1",
+      createdAt: existing.createdAt,
+    });
+
+    // Simulate reload + add new draft item before clicking tracker icon
+    useCartStore.getState().syncTableContext("CHAIR", "GRAA1");
+    useCartStore.getState().addItem({
+      id: "MENUGRA0002",
+      categoryId: "cat-starters",
+      name: "Crispy Paneer 65",
+      pricePaise: 18000,
+      cgstRate: 2.5,
+      sgstRate: 2.5,
+      available: true,
+      veg: true,
+    });
+
+    const queryClient = createCustomerQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    const router = createCustomerMemoryRouter([`/c/GRAA1?t=tok-chair-1`]);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppRouter router={router} />
+      </QueryClientProvider>,
+    );
+
+    const trackBtn = await screen.findByTestId("customer-track-order");
+    expect(trackBtn.className).toContain("h-11");
+    expect(trackBtn.className).toContain("w-11");
+    expect(trackBtn.querySelector("svg")).not.toBeNull();
+
+    fireEvent.click(trackBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-order-page")).toBeInTheDocument();
+      expect(screen.getByTestId("pending-draft-cart-banner")).toBeInTheDocument();
+    });
+  });
+
+  it("keeps menu card controls and item detail sheet footer non-overflowing for 360px viewports", async () => {
+    const queryClient = createCustomerQueryClient();
+    queryClient.setDefaultOptions({ queries: { retry: false } });
+    const router = createCustomerMemoryRouter(["/c/GRAA1?t=tok-chair-1"]);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppRouter router={router} />
+      </QueryClientProvider>,
+    );
+
+    const card = await screen.findByTestId("menu-item-MENUGRA0001");
+    expect(card.className).toContain("min-w-0");
+    expect(card.className).toContain("overflow-hidden");
+
+    const addBtn = within(card).getByRole("button", { name: /^Add /i });
+    fireEvent.click(addBtn);
+
+    const dialog = await screen.findByRole("dialog");
+    const submitBtn = within(dialog).getByRole("button", { name: /^Add/i });
+    expect(submitBtn.className).toContain("min-w-0");
+    expect(submitBtn.querySelector("span.truncate")).not.toBeNull();
   });
 });

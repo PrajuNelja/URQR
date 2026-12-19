@@ -75,11 +75,6 @@ export function OrderTrackingPage({
     () => computeCartTotals(draftCartItems),
     [draftCartItems],
   );
-  const { activeOrders: siblingTableOrders } = useActiveTableOrders(
-    hotelCode,
-    tableCode,
-    orderId,
-  );
 
   const trackingToken = searchToken ?? storedToken ?? "";
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
@@ -120,6 +115,21 @@ export function OrderTrackingPage({
       return realtimeState === "connected" ? 25_000 : 3_500;
     },
   });
+
+  const effectiveHotelCode =
+    hotelCode || (order?.chairCode ? CHAIR_ROUTE_SENTINEL : null);
+  const effectiveTableCode =
+    tableCode || order?.chairCode || order?.tableCode || null;
+
+  const { activeOrders: siblingTableOrders } = useActiveTableOrders(
+    effectiveHotelCode,
+    effectiveTableCode,
+    orderId,
+    {
+      sourceOrder:
+        orderId && trackingToken ? { orderId, trackingToken } : undefined,
+    },
+  );
 
   useEffect(() => {
     if (!orderId || !trackingToken) return;
@@ -193,12 +203,21 @@ export function OrderTrackingPage({
           setStatusAnnouncement(`Payment status updated to ${event.paymentStatus}.`);
         }
         if (
-          event.paymentStatus?.toUpperCase() === "PAID" &&
-          (!event.paymentMode || !event.receiptNumber)
+          event.itemsUpdated ||
+          (event.paymentStatus?.toUpperCase() === "PAID" &&
+            (!event.paymentMode || !event.receiptNumber))
         ) {
           void queryClient.invalidateQueries({
             queryKey: customerQueryKeys.order(orderId, trackingToken),
           });
+          if (event.itemsUpdated) {
+            void queryClient.invalidateQueries({
+              queryKey: ["public-chair-active-orders"],
+            });
+            void queryClient.invalidateQueries({
+              queryKey: ["public-order-chair-orders"],
+            });
+          }
         }
       },
     });
@@ -242,10 +261,10 @@ export function OrderTrackingPage({
   }, [combinedOrders, order]);
 
   const isChairOrder =
-    hotelCode === CHAIR_ROUTE_SENTINEL || Boolean(order?.chairCode);
+    effectiveHotelCode === CHAIR_ROUTE_SENTINEL || Boolean(order?.chairCode);
   const displayTable = formatCustomerSeatLabel({
-    hotelCode,
-    tableCode,
+    hotelCode: effectiveHotelCode,
+    tableCode: effectiveTableCode,
     chairCode: order?.chairCode,
     tableLabel: order?.tableLabel ?? tableLabel,
   });
@@ -278,7 +297,11 @@ export function OrderTrackingPage({
   }, [savePendingBillBatch, unpaidBillOrdersKey]);
 
   useEffect(() => {
-    if (!isCurrentTrackingOrderPaid || settledOrderIds.includes(orderId)) {
+    if (
+      !isCurrentTrackingOrderPaid ||
+      settledOrderIds.includes(orderId) ||
+      unpaidBillOrders.length > 0
+    ) {
       return;
     }
     const alreadyHandled = settledBatchSavedRef.current === orderId;
@@ -289,13 +312,13 @@ export function OrderTrackingPage({
       )
       .map((ord) => ord.orderId);
     const unsettledSessionIds =
-      hotelCode && tableCode
+      effectiveHotelCode && effectiveTableCode
         ? useSessionStore
             .getState()
             .orderHistory.filter(
               (entry) =>
-                entry.hotelCode === hotelCode &&
-                entry.tableCode === tableCode &&
+                entry.hotelCode === effectiveHotelCode &&
+                entry.tableCode === effectiveTableCode &&
                 !settledOrderIds.includes(entry.orderId),
             )
             .map((entry) => entry.orderId)
@@ -320,24 +343,35 @@ export function OrderTrackingPage({
     }
   }, [
     combinedOrders,
+    effectiveHotelCode,
+    effectiveTableCode,
     getPendingBillOrderIds,
-    hotelCode,
     isCurrentTrackingOrderPaid,
     navigate,
     orderId,
     recordSettledBillBatch,
     settledOrderIds,
-    tableCode,
     trackingToken,
+    unpaidBillOrders.length,
   ]);
 
-  const billOrders = unpaidBillOrders.length > 0 ? unpaidBillOrders : combinedOrders;
-  const totalItems = combinedOrders.reduce(
+  const activeNonCancelledOrders = useMemo(
+    () => combinedOrders.filter((ord) => ord.kitchenStatus !== "CANCELLED"),
+    [combinedOrders],
+  );
+  const billOrders =
+    unpaidBillOrders.length > 0 ? unpaidBillOrders : activeNonCancelledOrders;
+  const totalItems = activeNonCancelledOrders.reduce(
     (sum, ord) =>
-      sum + ord.items.reduce((itemSum, entry) => itemSum + entry.quantity, 0),
+      sum +
+      ord.items.reduce(
+        (itemSum, entry) =>
+          entry.kitchenStatus === "CANCELLED" ? itemSum : itemSum + entry.quantity,
+        0,
+      ),
     0,
   );
-  const hasMultipleTableOrders = billOrders.length > 1;
+  const hasMultipleTableOrders = billOrders.length > 1 || combinedOrders.length > 1;
   const combinedTableTotalPaise = billOrders.reduce(
     (sum, ord) => sum + ord.totalPaise,
     0,
@@ -495,7 +529,9 @@ export function OrderTrackingPage({
               >
                 <div className="flex flex-col gap-0.5">
                   <span className="font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums text-[var(--urqr-text-muted)]">
-                    Order #{order.orderNumber}
+                    {combinedOrders.length > 1
+                      ? `Orders ${combinedOrders.map((ord) => `#${ord.orderNumber}`).join(", ")}`
+                      : `Order #${order.orderNumber}`}
                   </span>
                   <h1 className="font-[var(--urqr-font-display)] text-[20px] font-semibold leading-[28px] tracking-[-0.1px] text-[var(--urqr-text)]">
                     {currentHeadline}
@@ -666,9 +702,7 @@ export function OrderTrackingPage({
                     );
                   })()}
                   <div className="mt-1 flex items-center justify-between rounded-[10px] border border-[var(--urqr-success-border)]/80 bg-[var(--urqr-success-bg)]/65 px-3 py-2 text-[14px] font-bold text-[var(--urqr-text)]">
-                    <span>
-                      {hasMultipleTableOrders ? "Total Chair Bill" : "Order Total"}
-                    </span>
+                    <span>Total Payable</span>
                     <span
                       data-testid="tracked-order-total"
                       className="font-[var(--urqr-font-mono)] text-[16px] tabular-nums text-[var(--urqr-primary-active)]"
@@ -685,11 +719,11 @@ export function OrderTrackingPage({
         {/* Bottom Pre-Payment / Receipt Action Bar */}
         {order ? (
           <footer className="z-20 flex shrink-0 flex-col gap-2 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
-            {hotelCode && tableCode ? (
-              hotelCode === CHAIR_ROUTE_SENTINEL ? (
+            {effectiveHotelCode && effectiveTableCode ? (
+              effectiveHotelCode === CHAIR_ROUTE_SENTINEL ? (
                 <Link
                   to="/c/$chairCode"
-                  params={{ chairCode: tableCode }}
+                  params={{ chairCode: effectiveTableCode }}
                   search={qrToken ? { t: qrToken } : {}}
                   className="urqr-focus inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
                 >
@@ -699,7 +733,7 @@ export function OrderTrackingPage({
               ) : (
                 <Link
                   to="/h/$hotelCode/t/$tableCode"
-                  params={{ hotelCode, tableCode }}
+                  params={{ hotelCode: effectiveHotelCode, tableCode: effectiveTableCode }}
                   className="urqr-focus inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
                 >
                   <PlusCircle className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
@@ -707,7 +741,11 @@ export function OrderTrackingPage({
                 </Link>
               )
             ) : null}
-            {isOrderSettledPaid(order) || unpaidBillOrders.length === 0 ? (
+            {activeNonCancelledOrders.length > 0 &&
+            unpaidBillOrders.length === 0 &&
+            combinedOrders.every(
+              (ord) => ord.kitchenStatus === "CANCELLED" || isOrderSettledPaid(ord),
+            ) ? (
               <Link
                 to="/order/$orderId/receipt"
                 params={{ orderId: order.orderId }}
@@ -718,16 +756,20 @@ export function OrderTrackingPage({
                 <span>View Receipt</span>
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Link>
-            ) : order.kitchenStatus !== "CANCELLED" ? (
-              combinedOrders.length > 0 &&
-              combinedOrders.every(
-                (trackedOrder) =>
-                  trackedOrder.items.length > 0 &&
-                  trackedOrder.items.every(
-                    (item) =>
-                      (item.kitchenStatus ?? trackedOrder.kitchenStatus) === "SERVED",
-                  ),
-              ) ? (
+            ) : unpaidBillOrders.length > 0 ? (
+              activeNonCancelledOrders.length > 0 &&
+              activeNonCancelledOrders.every((trackedOrder) => {
+                const activeItems = trackedOrder.items.filter(
+                  (item) => item.kitchenStatus !== "CANCELLED",
+                );
+                if (activeItems.length === 0) {
+                  return trackedOrder.kitchenStatus === "SERVED";
+                }
+                return activeItems.every(
+                  (item) =>
+                    (item.kitchenStatus ?? trackedOrder.kitchenStatus) === "SERVED",
+                );
+              }) ? (
                 <Link
                   to="/order/$orderId/payment"
                   params={{ orderId: order.orderId }}

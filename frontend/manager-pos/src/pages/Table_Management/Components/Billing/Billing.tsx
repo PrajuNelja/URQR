@@ -15,6 +15,7 @@ import { OrderTotals } from "../../../../components/Cart/OrderTotals";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 import { AddonSelectionModal } from "../../../../components/MenuManagement/AddonSelectionModal";
+import { inferDietaryTags } from "../MenuManagement/menuFilterOptions";
 
 import type { Dish, ReceiptData } from "../../Types/billing.types";
 import { TAX_RATE } from "../../Config/billing.config";
@@ -71,6 +72,7 @@ export default function Billing() {
     clearCart,
     selectedAddonIdsByDishId,
     setDishAddons,
+    notesByDishId,
     setDishNote,
 
     heldCarts,
@@ -1319,20 +1321,49 @@ export default function Billing() {
         isOpen={addonModalDish !== null}
         itemName={addonModalDish?.name ?? ""}
         basePrice={addonModalDish?.price ?? 0}
+        imageUrl={addonModalDish?.imageUrl}
+        isVeg={
+          addonModalDish
+            ? inferDietaryTags(addonModalDish.name, addonModalDish.category).includes("non-veg")
+              ? false
+              : inferDietaryTags(addonModalDish.name, addonModalDish.category).includes("veg") ||
+                  inferDietaryTags(addonModalDish.name, addonModalDish.category).includes("vegan")
+                ? true
+                : undefined
+            : undefined
+        }
+        categoryName={addonModalDish?.category}
         addons={addonModalDish?.addons ?? []}
+        initialQuantity={
+          addonModalDish ? Math.max(1, cart[addonModalDish.id] ?? 1) : 1
+        }
         initialSelectedIds={
           addonModalDish
             ? selectedAddonIdsByDishId[String(addonModalDish.id)] ?? []
             : []
         }
+        initialNote={
+          addonModalDish ? notesByDishId[String(addonModalDish.id)] ?? "" : ""
+        }
+        confirmLabel={
+          addonModalDish && (cart[addonModalDish.id] ?? 0) > 0 ? "Update" : "Add"
+        }
         onClose={() => setAddonModalDish(null)}
-        onConfirm={(selectedIds) => {
+        onConfirm={() => {}}
+        onConfirmSelection={({ quantity, addonIds, note }) => {
           if (!addonModalDish) return;
-          setDishAddons(addonModalDish.id, selectedIds);
-          setActiveCartDishId(addonModalDish.id);
-          if ((cart[addonModalDish.id] ?? 0) === 0) {
+          const currentQty = cart[addonModalDish.id] ?? 0;
+          if (currentQty === 0) {
             addToCart(addonModalDish.id);
+            if (quantity > 1) {
+              updateQuantity(addonModalDish.id, quantity - 1);
+            }
+          } else if (quantity !== currentQty) {
+            updateQuantity(addonModalDish.id, quantity - currentQty);
           }
+          setDishAddons(addonModalDish.id, addonIds);
+          setDishNote(addonModalDish.id, note ?? "");
+          setActiveCartDishId(addonModalDish.id);
           setAddonModalDish(null);
         }}
       />

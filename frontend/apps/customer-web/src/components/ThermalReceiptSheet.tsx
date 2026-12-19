@@ -116,7 +116,7 @@ export function ThermalReceiptSheet({
               <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
                 Date &amp; Time
               </span>
-              <span className="min-w-0 whitespace-nowrap text-right text-[var(--urqr-text)]">
+              <span className="min-w-0 break-words text-right text-[var(--urqr-text)]">
                 {formattedTimestamp}
               </span>
             </div>
@@ -124,7 +124,7 @@ export function ThermalReceiptSheet({
               <span className="shrink-0 whitespace-nowrap text-[var(--urqr-text-muted)]">
                 Order Type
               </span>
-              <span className="min-w-0 text-right text-[var(--urqr-text)]">
+              <span className="min-w-0 break-words text-right text-[var(--urqr-text)]">
                 Dine In · {displayTable}
               </span>
             </div>
@@ -147,7 +147,7 @@ export function ThermalReceiptSheet({
               ) : (
                 <span
                   data-testid="receipt-order-numbers"
-                  className="min-w-0 whitespace-nowrap text-right text-[var(--urqr-text)]"
+                  className="min-w-0 break-all text-right text-[var(--urqr-text)]"
                 >
                   #{orderNumber}
                 </span>
@@ -157,10 +157,10 @@ export function ThermalReceiptSheet({
 
           {/* Itemized Table */}
           <div className="flex flex-col gap-1.5 border-b border-dashed border-[var(--urqr-border)] pb-2 font-mono text-[12px] font-normal leading-[16px] tabular-nums">
-            <div className="grid grid-cols-12 border-b border-[var(--urqr-border)]/60 pb-1 text-[var(--urqr-text-muted)]">
-              <span className="col-span-7">ITEM</span>
+            <div className="grid grid-cols-12 gap-1 border-b border-[var(--urqr-border)]/60 pb-1 text-[var(--urqr-text-muted)]">
+              <span className="col-span-6">ITEM</span>
               <span className="col-span-2 text-center">QTY</span>
-              <span className="col-span-3 text-right">TOTAL</span>
+              <span className="col-span-4 text-right">TOTAL</span>
             </div>
 
             {items.map((item, idx) => {
@@ -172,20 +172,20 @@ export function ThermalReceiptSheet({
               return (
                 <div
                   key={item.id ?? `${item.menuItemId}-${idx}`}
-                  className="grid grid-cols-12 items-start"
+                  className="grid grid-cols-12 items-start gap-1"
                 >
-                  <div className="col-span-7 pr-1">
-                    <div className="text-[var(--urqr-text)]">
+                  <div className="col-span-6 min-w-0 pr-1">
+                    <div className="break-words text-[var(--urqr-text)]">
                       {idx + 1}. {item.name}
                     </div>
-                    <div className="text-[var(--urqr-text-muted)]">
+                    <div className="break-words text-[var(--urqr-text-muted)]">
                       ({item.quantity} × {formatINR(effectiveUnitPaise)})
                     </div>
                   </div>
                   <span className="col-span-2 text-center text-[var(--urqr-text)]">
                     {item.quantity}
                   </span>
-                  <span className="col-span-3 text-right text-[var(--urqr-text)]">
+                  <span className="col-span-4 whitespace-nowrap text-right text-[var(--urqr-text)]">
                     {formatINR(lineGrossPaise)}
                   </span>
                 </div>

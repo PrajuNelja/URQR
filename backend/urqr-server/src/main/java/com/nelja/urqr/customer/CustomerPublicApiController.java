@@ -10,6 +10,9 @@ import com.nelja.urqr.auth.security.TableOrderingFeature;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -19,10 +22,14 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -85,8 +92,21 @@ public class CustomerPublicApiController {
     @GetMapping("/c/{chairCode}/menu")
     @Operation(summary = "Get the active public menu for one QR chair")
     public ChairMenuResponse chairMenu(@PathVariable String chairCode,
-            @RequestParam(name = "t", required = false) String secret) {
-        return customerApi.chairMenu(chairCode, secret);
+            @RequestParam(name = "t", required = false) String secret,
+            @RequestHeader(name = "X-Chair-Session", required = false) String chairSessionHeader,
+            HttpServletRequest httpRequest) {
+        String sessionToken = resolveChairSessionToken(chairCode, chairSessionHeader, httpRequest);
+        return customerApi.chairMenu(chairCode, secret, sessionToken);
+    }
+
+    @GetMapping("/c/{chairCode}/active-orders")
+    @Operation(summary = "List active customer and waiter-placed orders for one QR chair")
+    public CustomerPublicApiService.ActiveChairOrdersResponse activeChairOrders(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret,
+            @RequestHeader(name = "X-Chair-Session", required = false) String chairSessionHeader,
+            HttpServletRequest httpRequest) {
+        String sessionToken = resolveChairSessionToken(chairCode, chairSessionHeader, httpRequest);
+        return customerApi.activeChairOrders(chairCode, secret, sessionToken);
     }
 
     @PostMapping("/h/{hotelCode}/t/{tableCode}/orders")
@@ -106,8 +126,46 @@ public class CustomerPublicApiController {
     public OrderCreatedResponse createChairOrder(@PathVariable String chairCode,
             @RequestParam(name = "t", required = false) String secret,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
-            @Valid @RequestBody CreateOrderRequest request) {
-        return customerApi.createChairOrder(chairCode, secret, idempotencyKey, request);
+            @RequestHeader(name = "X-Chair-Session", required = false) String chairSessionHeader,
+            @Valid @RequestBody CreateOrderRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        String sessionToken = resolveChairSessionToken(chairCode, chairSessionHeader, httpRequest);
+        OrderCreatedResponse created = customerApi.createChairOrder(
+                chairCode, secret, idempotencyKey, request, sessionToken);
+        if (created.chairSessionToken() != null && !created.chairSessionToken().isBlank()) {
+            ResponseCookie cookie = ResponseCookie
+                    .from(chairSessionCookieName(chairCode), created.chairSessionToken())
+                    .httpOnly(true)
+                    .path("/")
+                    .sameSite("Lax")
+                    .maxAge(Duration.ofHours(12))
+                    .build();
+            httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        }
+        return created;
+    }
+
+    private static String chairSessionCookieName(String chairCode) {
+        String normalized = chairCode == null ? "" : chairCode.trim().toUpperCase(Locale.ROOT);
+        return "urqr_chair_session_" + normalized;
+    }
+
+    private static String resolveChairSessionToken(String chairCode, String headerToken,
+            HttpServletRequest request) {
+        if (headerToken != null && !headerToken.isBlank()) {
+            return headerToken.trim();
+        }
+        if (request == null || request.getCookies() == null) {
+            return null;
+        }
+        String cookieName = chairSessionCookieName(chairCode);
+        for (Cookie cookie : request.getCookies()) {
+            if (cookieName.equals(cookie.getName()) && cookie.getValue() != null && !cookie.getValue().isBlank()) {
+                return cookie.getValue().trim();
+            }
+        }
+        return null;
     }
 
     @GetMapping("/orders/{orderId}")
@@ -132,7 +190,17 @@ public class CustomerPublicApiController {
                 payment == null ? null : payment.settledBy(),
                 waiterSelection == null ? null : waiterSelection.mode(),
                 waiterSelection == null ? null : waiterSelection.upiUri(),
-                waiterSelection == null ? null : waiterSelection.amountPaise());
+                waiterSelection == null ? null : waiterSelection.amountPaise(),
+                order.feedbackRating(),
+                order.feedbackTags() == null ? List.of() : order.feedbackTags(),
+                order.feedbackCreatedAt());
+    }
+
+    @GetMapping("/orders/{orderId}/chair-orders")
+    @Operation(summary = "List active chair sibling orders using an order tracking token")
+    public CustomerPublicApiService.ActiveChairOrdersResponse activeChairOrdersByOrder(@PathVariable String orderId,
+            @RequestParam("token") String trackingToken) {
+        return customerApi.activeChairOrdersByOrder(orderId, trackingToken);
     }
 
     @PostMapping("/orders/{orderId}/payment-intent")
@@ -229,7 +297,21 @@ public class CustomerPublicApiController {
             String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
             Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
             String hotelGstin, String hotelAddress, String hotelPhone, String chairCode, String settledBy,
-            String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise) {
+            String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise,
+            Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
+                long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
+                String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
+                Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+                String hotelGstin, String hotelAddress, String hotelPhone, String chairCode, String settledBy,
+                String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise, totalPaise,
+                    createdAt, updatedAt, hotelName, tableCode, tableLabel, paymentStatus, paymentMethod,
+                    receiptNumber, receiptCreatedAt, cgstPaise, sgstPaise, vatPaise, discountPaise,
+                    hotelGstin, hotelAddress, hotelPhone, chairCode, settledBy,
+                    waiterPaymentMode, waiterUpiUri, waiterPaymentAmountPaise, null, List.of(), null);
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
                 long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,

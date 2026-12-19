@@ -13,7 +13,7 @@ public final class PlatformHotelDtos {
     private PlatformHotelDtos() { }
 
     public record HotelSummary(String hotelId, String name, String currencyCode, String timezone,
-            String status, Instant createdAt, long activeTableCount, long todayOrderCount) { }
+            String status, Instant createdAt, long activeChairCount, long todayOrderCount) { }
 
     public record HotelSettings(String hotelId, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
             String receiptHeader, String receiptFooter, boolean selfCheckoutEnabled,

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import type { PublicMenuItem } from "@urqr/types";
-import { Bell, Clock, Leaf, ShoppingCart, X } from "lucide-react";
+import { Bell, Leaf, ShoppingCart, X } from "lucide-react";
 import {
   OfflineBufferedIcon,
+  OrderTrackerIcon,
   QuickSearchIcon,
 } from "../components/icons/UrqrCustomerIcons";
 import {
@@ -13,6 +14,7 @@ import {
   MenuSkeleton,
 } from "../components/CustomerStates";
 import { ItemDetailSheet } from "../components/ItemDetailSheet";
+import { ChairOccupiedDialog } from "../components/ChairOccupiedDialog";
 import { StitchMenuCard } from "../components/stitch/StitchMenuCard";
 import { StitchStickyCartFooter } from "../components/stitch/StitchStickyCartFooter";
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
@@ -78,6 +80,7 @@ export function CustomerMenuPage({
   const setTableMetadata = useSessionStore((state) => state.setTableMetadata);
   const clearSession = useSessionStore((state) => state.clearSession);
   const activeOrder = useSessionStore((state) => state.activeOrder);
+  const orderHistory = useSessionStore((state) => state.orderHistory);
   const settledOrderIds = useSessionStore((state) => state.settledOrderIds);
   const qrToken = useSessionStore((state) => state.qrToken);
   const clearCart = useCartStore((state) => state.clearCart);
@@ -87,6 +90,63 @@ export function CustomerMenuPage({
   const { activeOrders } = useActiveTableOrders(hotelCode, tableCode, undefined, {
     redirectOnSettlement: true,
   });
+
+  const previousOrdersTotalPaise = useMemo(() => {
+    let total = 0;
+    for (const { order } of activeOrders) {
+      if (
+        isOrderSettledPaid(order) ||
+        order.kitchenStatus === "CANCELLED" ||
+        settledOrderIds.includes(order.orderId)
+      ) {
+        continue;
+      }
+      total += order.totalPaise;
+    }
+    return total;
+  }, [activeOrders, settledOrderIds]);
+
+  const activeTrackTarget = useMemo(() => {
+    const unpaidActive = activeOrders.filter(
+      (entry) =>
+        !isOrderSettledPaid(entry.order) &&
+        entry.order.kitchenStatus !== "CANCELLED" &&
+        !settledOrderIds.includes(entry.order.orderId),
+    );
+    if (unpaidActive.length > 0) {
+      return {
+        orderId: unpaidActive[0].order.orderId,
+        trackingToken: unpaidActive[0].trackingToken,
+        count: unpaidActive.length,
+      };
+    }
+    if (
+      activeOrder &&
+      activeOrder.hotelCode === hotelCode &&
+      activeOrder.tableCode === tableCode &&
+      !settledOrderIds.includes(activeOrder.orderId)
+    ) {
+      return {
+        orderId: activeOrder.orderId,
+        trackingToken: activeOrder.trackingToken,
+        count: 1,
+      };
+    }
+    const historyFallback = orderHistory.find(
+      (entry) =>
+        entry.hotelCode === hotelCode &&
+        entry.tableCode === tableCode &&
+        !settledOrderIds.includes(entry.orderId),
+    );
+    if (historyFallback) {
+      return {
+        orderId: historyFallback.orderId,
+        trackingToken: historyFallback.trackingToken,
+        count: 1,
+      };
+    }
+    return null;
+  }, [activeOrder, activeOrders, hotelCode, orderHistory, settledOrderIds, tableCode]);
 
   const previousOrderQuantities = useMemo(() => {
     const quantities = new Map<string, number>();
@@ -170,6 +230,9 @@ export function CustomerMenuPage({
     isCustomerApiError(error) &&
     (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
 
+  const isChairOccupiedError =
+    isError && isCustomerApiError(error) && error.code === "CONFLICT";
+
   useEffect(() => {
     if (isExpiredOrInvalidQr) {
       clearCart();
@@ -179,6 +242,19 @@ export function CustomerMenuPage({
 
   if (isExpiredOrInvalidQr) {
     return <Navigate to="/invalid-qr" replace />;
+  }
+
+  if (isChairOccupiedError) {
+    return (
+      <ChairOccupiedDialog
+        chairCode={hotelCode === CHAIR_ROUTE_SENTINEL ? tableCode : null}
+        message={
+          error instanceof Error
+            ? error.message
+            : "Chair is occupied, please move to another chair."
+        }
+      />
+    );
   }
 
   const getCartQuantityForMenuItem = (menuItemId: string): number =>
@@ -227,20 +303,28 @@ export function CustomerMenuPage({
     setActiveCategoryId(categoryTabs[nextIndex].id);
   };
 
-  const trackActiveOrderLink =
-    activeOrder &&
-    activeOrder.hotelCode === hotelCode &&
-    activeOrder.tableCode === tableCode ? (
-      <Link
-        to="/order/$orderId"
-        params={{ orderId: activeOrder.orderId }}
-        search={{ token: activeOrder.trackingToken }}
-        className="urqr-focus inline-flex items-center gap-1 rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--urqr-on-success-container)]"
+  const trackActiveOrderLink = activeTrackTarget ? (
+    <Link
+      to="/order/$orderId"
+      params={{ orderId: activeTrackTarget.orderId }}
+      search={
+        activeTrackTarget.trackingToken
+          ? { token: activeTrackTarget.trackingToken }
+          : {}
+      }
+      aria-label="Track order"
+      data-testid="customer-track-order"
+      className="urqr-focus relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] text-[var(--urqr-on-success-container)] transition-colors hover:bg-[var(--urqr-success-bg)]/80"
+    >
+      <OrderTrackerIcon size={18} />
+      <span
+        aria-hidden="true"
+        className="absolute -right-1 -top-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--urqr-on-success-container)] px-1 text-[11px] font-semibold text-white"
       >
-        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Track</span>
-      </Link>
-    ) : null;
+        {activeTrackTarget.count}
+      </span>
+    </Link>
+  ) : null;
 
   return (
     <div className="h-dvh w-full overflow-hidden bg-[var(--urqr-bg)] text-[var(--urqr-text)] antialiased">
@@ -378,25 +462,10 @@ export function CustomerMenuPage({
           {menu ? (
             <>
               {menu.vacatePending ? (
-                <div
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="chair-occupied-title"
-                  data-testid="customer-chair-occupied-dialog"
-                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-                >
-                  <div className="w-full max-w-sm rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 text-center shadow-xl space-y-3">
-                    <h2
-                      id="chair-occupied-title"
-                      className="text-lg font-bold text-[var(--urqr-text)]"
-                    >
-                      Chair Occupied
-                    </h2>
-                    <p className="text-sm text-[var(--urqr-text-muted)]">
-                      Chair is occupied, please move to another chair.
-                    </p>
-                  </div>
-                </div>
+                <ChairOccupiedDialog
+                  chairCode={hotelCode === CHAIR_ROUTE_SENTINEL ? tableCode : null}
+                  message="Chair is occupied, please move to another chair."
+                />
               ) : null}
               {/* Search & Filter Bar */}
               <section aria-label="Filter menu items" className="flex flex-col gap-2">
@@ -646,6 +715,7 @@ export function CustomerMenuPage({
             <StitchStickyCartFooter
               itemCount={totals.itemCount}
               totalPaise={totals.totalPaise}
+              previousOrdersTotalPaise={previousOrdersTotalPaise}
             />
           </footer>
         ) : null}

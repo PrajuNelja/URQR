@@ -104,7 +104,7 @@ export function WaiterTabletRightDrawer({
             ) : (
               <BellRing
                 size={18}
-                className="w-[18px] h-[18px] text-[#C53939] shrink-0"
+                className="w-[18px] h-[18px] text-[#D97706] shrink-0"
                 aria-hidden="true"
               />
             )}
@@ -115,7 +115,7 @@ export function WaiterTabletRightDrawer({
               className={`inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-extrabold font-mono tabular-nums leading-none ${
                 activeDrawer === "ready"
                   ? "bg-[#EEF7F0] text-[#2A7B46] border border-[#CBE3D1]"
-                  : "bg-[#FDF1F0] text-[#C53939] border border-[#F2C9C6]"
+                  : "bg-[#FEF6E7] text-[#B45309] border border-[#F3D9A4]"
               }`}
             >
               {activeDrawer === "ready" ? readyItemCount : customerCalls.length}
@@ -287,7 +287,7 @@ export function WaiterTabletRightDrawer({
           ) : isCallsError ? (
             <div
               role="alert"
-              className="rounded-2xl border border-[#F2C9C6] bg-[#FDF1F0] p-6 text-center text-sm text-[#9B1C1C]"
+              className="rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] p-6 text-center text-sm text-[#92400E]"
             >
               Customer calls could not be loaded.{" "}
               {extractWaiterApiErrorMessage(callsError)}
@@ -301,7 +301,7 @@ export function WaiterTabletRightDrawer({
             </div>
           ) : customerCalls.length === 0 ? (
             <div className="flex-1 rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] p-8 flex flex-col items-center justify-center text-center gap-3">
-              <div className="w-14 h-14 rounded-full bg-[#FDF1F0] border border-[#F2C9C6] flex items-center justify-center text-[#C53939] shadow-xs">
+              <div className="w-14 h-14 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] flex items-center justify-center text-[#D97706] shadow-xs">
                 <BellRing size={24} className="w-6 h-6" aria-hidden="true" />
               </div>
               <div className="space-y-1 max-w-xs">
@@ -403,7 +403,7 @@ export function WaiterTabletRightDrawer({
                               className={`pt-1.5 mt-1 flex items-center justify-between gap-2 border-t text-xs ${
                                 isBillSettlement
                                   ? "border-[#E6DEC8]/80 dark:border-[#43352A]"
-                                  : "border-[#F2C9C6]/80 dark:border-[#8E3535]/40"
+                                  : "border-[#F3D9A4]/80 dark:border-[#8A5634]/40"
                               }`}
                             >
                               <span className="font-semibold text-[#78695B] dark:text-[#BFAEA0]">
@@ -431,7 +431,7 @@ export function WaiterTabletRightDrawer({
                               onSelectChair(call.tableCode);
                             }
                           }}
-                          className={`flex-1 min-w-[130px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${callMeta.buttonClass}`}
+                          className={`flex-1 min-w-[min(130px,100%)] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${callMeta.buttonClass}`}
                         >
                           <CallIcon size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
                           <span>{callMeta.ctaLabel}</span>
@@ -443,7 +443,7 @@ export function WaiterTabletRightDrawer({
                             onClose();
                             onSelectChair(call.tableCode);
                           }}
-                          className="flex-1 min-w-[120px] py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="flex-1 min-w-[min(120px,100%)] py-2.5 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Eye size={14} className="w-[14px] h-[14px]" aria-hidden="true" />
                           <span>Open Chair</span>
@@ -453,11 +453,21 @@ export function WaiterTabletRightDrawer({
                       <button
                         type="button"
                         disabled={isAttendingCall}
-                        onClick={() => onAttendCall(call.id)}
-                        className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
+                        onClick={() => {
+                          onAttendCall(call.id);
+                          if (isBillSettlement) {
+                            onClose();
+                            if (onSettleBillCall) {
+                              onSettleBillCall(call);
+                            } else {
+                              onSelectChair(call.tableCode);
+                            }
+                          }
+                        }}
+                        className={`flex-1 min-w-[min(120px,100%)] py-2.5 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-wait disabled:opacity-60 ${
                           isBillSettlement
                             ? "bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8]"
-                            : "bg-[#C53939] hover:bg-[#A62B2B] text-[#FFFDF9]"
+                            : "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]"
                         }`}
                       >
                         <Check size={14} className="w-[14px] h-[14px]" aria-hidden="true" />

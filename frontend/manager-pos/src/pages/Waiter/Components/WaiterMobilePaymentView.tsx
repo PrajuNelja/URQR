@@ -23,6 +23,11 @@ import {
   getCustomerBillCallMeta,
   type CustomerBillSettlementMode,
 } from "../Services/WaiterTabletApiHelpers";
+import {
+  createEmptyWaiterCardDetails,
+  type WaiterCardFormDetails,
+} from "../Services/WaiterCardValidation";
+import { WaiterCardDetailsForm } from "./WaiterCardDetailsForm";
 
 export interface WaiterMobilePaymentViewProps {
   chairCode: string;
@@ -39,6 +44,8 @@ export interface WaiterMobilePaymentViewProps {
   onPaymentModeChange: (mode: PaymentSettlementMode) => void;
   paymentRef: string;
   onPaymentRefChange: (val: string) => void;
+  cardDetails?: WaiterCardFormDetails;
+  onCardDetailsChange?: (next: WaiterCardFormDetails) => void;
   cashTendered: string;
   onCashTenderedChange: (val: string) => void;
   cashShort: number;
@@ -66,6 +73,8 @@ export function WaiterMobilePaymentView({
   onPaymentModeChange,
   paymentRef,
   onPaymentRefChange,
+  cardDetails,
+  onCardDetailsChange,
   cashTendered,
   onCashTenderedChange,
   cashShort,
@@ -192,10 +201,10 @@ export function WaiterMobilePaymentView({
         {paymentOrders.length > 1 && (
           <div
             data-testid="waiter-mobile-single-chair-bill-banner"
-            className="flex items-center justify-between gap-2 rounded-[12px] border border-[#DFCBB3] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] px-3.5 py-2.5 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-[12px] border border-[#DFCBB3] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] px-3.5 py-2.5 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
           >
             <span>Single Chair Bill ({paymentOrders.length} orders combined)</span>
-            <span className="font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
+            <span className="min-w-0 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
               {paymentOrders.map((o) => `#${o.orderNumber}`).join(", ")}
             </span>
           </div>
@@ -274,7 +283,7 @@ export function WaiterMobilePaymentView({
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#78695B] dark:text-[#BFAEA0]">
             Select Payment Method
           </p>
-          <div className="grid grid-cols-3 gap-[10px] w-full">
+          <div className="grid grid-cols-3 gap-[8px] sm:gap-[10px] w-full">
             {(
               [
                 { id: "UPI", label: "UPI / QR", Icon: Smartphone },
@@ -290,7 +299,7 @@ export function WaiterMobilePaymentView({
                   data-testid={`waiter-mobile-pay-mode-${id}`}
                   aria-pressed={active}
                   onClick={() => onPaymentModeChange(id)}
-                  className={`relative py-[14px] px-[8px] rounded-[12px] border font-bold text-xs flex flex-col items-center justify-center gap-[6px] cursor-pointer transition min-w-0 ${
+                  className={`relative py-[12px] sm:py-[14px] px-[6px] sm:px-[8px] rounded-[12px] border font-bold text-[11px] sm:text-xs flex flex-col items-center justify-center gap-[6px] cursor-pointer transition min-w-0 ${
                     active
                       ? "border-2 border-[#8A5634] bg-[#FFFDF9] dark:bg-[#382A20] text-[#8A5634] dark:text-[#F5EEE0] ring-2 ring-[#8A5634]/15 shadow-xs"
                       : "border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9]/85 dark:bg-[#2E241C] text-[#78695B] dark:text-[#E6D8C8]"
@@ -299,9 +308,9 @@ export function WaiterMobilePaymentView({
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-[6px] right-[6px] w-[18px] h-[18px] rounded-full bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center"
+                      className="absolute top-[4px] right-[4px] sm:top-[6px] sm:right-[6px] w-[16px] h-[16px] sm:w-[18px] sm:h-[18px] rounded-full bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center"
                     >
-                      <Check size={11} strokeWidth={3} />
+                      <Check size={10} strokeWidth={3} />
                     </span>
                   )}
                   <span
@@ -357,7 +366,7 @@ export function WaiterMobilePaymentView({
                 type="text"
                 value={paymentRef}
                 onChange={(e) => onPaymentRefChange(e.target.value)}
-                placeholder="e.g. UTR41829301"
+                placeholder="e.g. 418293012931"
                 aria-label="UPI reference number"
                 className="w-full h-[44px] px-[14px] rounded-[10px] border border-[#D8CBB8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#1F1813] text-sm font-mono text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans placeholder:text-xs focus:border-[#8A5634] focus:bg-[#FFFDF9] focus:outline-none"
               />
@@ -387,7 +396,7 @@ export function WaiterMobilePaymentView({
               />
             </div>
 
-            <div className="grid grid-cols-4 gap-[8px]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-[8px]">
               {[
                 { label: "Exact", val: paymentTotal },
                 { label: "₹500", val: 500 },
@@ -408,7 +417,7 @@ export function WaiterMobilePaymentView({
             <div
               className={`rounded-[10px] px-[14px] py-[10px] border flex items-center justify-between text-xs font-bold ${
                 cashTendered && cashShort > 0
-                  ? "bg-[#FDF1F0] border-[#F2C9C6] text-[#C53939]"
+                  ? "bg-[#FEF6E7] border-[#F3D9A4] text-[#92400E]"
                   : "bg-[#EEF7F0] border-[#CBE3D1] text-[#2A7B46]"
               }`}
             >
@@ -425,38 +434,12 @@ export function WaiterMobilePaymentView({
         )}
 
         {paymentMode === "CARD" && (
-          <div className="w-full min-w-0 p-[16px] rounded-[12px] bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] space-y-[14px] shadow-2xs">
-            <div className="flex flex-col items-center text-center gap-[8px]">
-              <div className="w-[52px] h-[52px] rounded-[12px] bg-[#FAF3E6] border border-[#E6DEC8] flex items-center justify-center text-[#8A5634]">
-                <CreditCard size={24} aria-hidden="true" />
-              </div>
-              <p className="text-xs text-[#78695B] dark:text-[#BFAEA0] leading-relaxed max-w-[260px]">
-                Swipe / tap card for{" "}
-                <strong className="font-mono text-[#2B1F17] dark:text-[#F5EEE0]">
-                  {formatInr(paymentTotal)}
-                </strong>{" "}
-                on POS terminal.
-              </p>
-            </div>
-
-            <div className="space-y-[6px] pt-[12px] border-t border-[#E6DEC8]/70 dark:border-[#43352A]">
-              <label
-                htmlFor="waiter-mobile-card-auth"
-                className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0] block"
-              >
-                Approval / Auth Code (Optional)
-              </label>
-              <input
-                id="waiter-mobile-card-auth"
-                type="text"
-                value={paymentRef}
-                onChange={(e) => onPaymentRefChange(e.target.value)}
-                placeholder="e.g. AUTH9821"
-                aria-label="Card authorization code"
-                className="w-full h-[44px] px-[14px] rounded-[10px] border border-[#D8CBB8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#1F1813] text-sm font-mono text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans placeholder:text-xs focus:border-[#8A5634] focus:bg-[#FFFDF9] focus:outline-none"
-              />
-            </div>
-          </div>
+          <WaiterCardDetailsForm
+            testIdPrefix="waiter-mobile"
+            amountFormatted={formatInr(paymentTotal)}
+            cardDetails={cardDetails ?? createEmptyWaiterCardDetails()}
+            onChange={(next) => onCardDetailsChange?.(next)}
+          />
         )}
       </main>
 
@@ -492,7 +475,11 @@ export function WaiterMobilePaymentView({
               ? "Processing Payment..."
               : shouldUseCustomerAccent && requestedCallMeta
                 ? requestedCallMeta.paymentConfirmLabel(formatInr(paymentTotal), paymentMode)
-                : `Complete Payment (${formatInr(paymentTotal)})`}
+                : paymentMode === "CARD"
+                  ? `Confirm & Approve Card Payment (${formatInr(paymentTotal)})`
+                  : paymentMode === "UPI"
+                    ? `Confirm UPI Received (${formatInr(paymentTotal)})`
+                    : `Confirm Cash Payment (${formatInr(paymentTotal)})`}
           </Button>
         </div>
       </footer>

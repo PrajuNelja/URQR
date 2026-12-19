@@ -2,15 +2,14 @@
   "config": {
     "argv": [
       "C:\\Program Files\\nodejs\\node.exe",
-      "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\node_modules\\@playwright\\test\\cli.js",
+      "C:\\Users\\User\\URQR\\node_modules\\@playwright\\test\\cli.js",
       "test",
-      "tests/waiter-floor.spec.ts",
-      "--project=Waiter-Mobile-360x800",
-      "--project=Waiter-Tablet-820x1180",
+      "tests/responsive-viewports-audit.spec.ts",
+      "--project=chromium",
       "--workers=1"
     ],
-    "configFile": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\playwright.config.ts",
-    "rootDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+    "configFile": "C:\\Users\\User\\URQR\\playwright.config.ts",
+    "rootDir": "C:/Users/User/URQR/tests",
     "failOnFlakyTests": false,
     "forbidOnly": false,
     "fullyParallel": true,
@@ -26,7 +25,7 @@
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -34,7 +33,7 @@
         },
         "id": "chromium",
         "name": "chromium",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -44,7 +43,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -52,7 +51,7 @@
         },
         "id": "firefox",
         "name": "firefox",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -62,7 +61,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -70,7 +69,7 @@
         },
         "id": "webkit",
         "name": "webkit",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -80,7 +79,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -88,7 +87,7 @@
         },
         "id": "POS-Counter-1366x768",
         "name": "POS-Counter-1366x768",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -98,7 +97,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -106,7 +105,7 @@
         },
         "id": "POS-Standard-1600x900",
         "name": "POS-Standard-1600x900",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -116,7 +115,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -124,7 +123,7 @@
         },
         "id": "POS-Desktop-1920x1080",
         "name": "POS-Desktop-1920x1080",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -134,7 +133,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -142,7 +141,7 @@
         },
         "id": "Customer-Mobile-360x800",
         "name": "Customer-Mobile-360x800",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [
           "/waiter-floor\\.spec\\.ts/"
         ],
@@ -152,7 +151,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -160,7 +159,7 @@
         },
         "id": "Waiter-Mobile-360x800",
         "name": "Waiter-Mobile-360x800",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [],
         "testMatch": [
           "/waiter-floor\\.spec\\.ts/"
@@ -168,7 +167,7 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
+        "outputDir": "C:/Users/User/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -176,7 +175,7 @@
         },
         "id": "Waiter-Tablet-820x1180",
         "name": "Waiter-Tablet-820x1180",
-        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
+        "testDir": "C:/Users/User/URQR/tests",
         "testIgnore": [],
         "testMatch": [
           "/waiter-floor\\.spec\\.ts/"
@@ -188,78 +187,40 @@
       {
         "grep": {},
         "grepInvert": null,
-        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "outputDir": "C:\\Users\\User\\URQR\\test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
           "actualWorkers": 1
         },
-        "name": "Waiter-Mobile-360x800",
-        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
-        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
-        "testIgnore": [],
-        "testMatch": {},
+        "name": "chromium",
+        "testDir": "C:\\Users\\User\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\User\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
         "timeout": 30000,
         "use": {
-          "baseURL": "http://localhost:4173",
+          "baseURL": "http://localhost:5173",
           "trace": "on-first-retry",
           "screenshot": "only-on-failure",
           "video": "off",
           "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
           "viewport": {
-            "width": 360,
-            "height": 800
+            "width": 1280,
+            "height": 720
           },
           "screen": {
             "width": 1920,
             "height": 1080
           },
           "deviceScaleFactor": 1,
-          "isMobile": true,
-          "hasTouch": true,
+          "isMobile": false,
+          "hasTouch": false,
           "defaultBrowserType": "chromium"
         },
         "dependencies": [],
         "ignoreSnapshots": false,
-        "__projectId": "Waiter-Mobile-360x800"
-      },
-      {
-        "grep": {},
-        "grepInvert": null,
-        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
-        "repeatEach": 1,
-        "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
-        "name": "Waiter-Tablet-820x1180",
-        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
-        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
-        "testIgnore": [],
-        "testMatch": {},
-        "timeout": 30000,
-        "use": {
-          "baseURL": "http://localhost:4173",
-          "trace": "on-first-retry",
-          "screenshot": "only-on-failure",
-          "video": "off",
-          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
-          "viewport": {
-            "width": 820,
-            "height": 1180
-          },
-          "screen": {
-            "width": 1920,
-            "height": 1080
-          },
-          "deviceScaleFactor": 1,
-          "isMobile": true,
-          "hasTouch": true,
-          "defaultBrowserType": "chromium"
-        },
-        "dependencies": [],
-        "ignoreSnapshots": false,
-        "__projectId": "Waiter-Tablet-820x1180"
+        "__projectId": "chromium"
       }
     ],
     "quiet": false,
@@ -295,321 +256,152 @@
   },
   "suites": [
     {
-      "title": "waiter-floor.spec.ts",
-      "file": "waiter-floor.spec.ts",
+      "title": "responsive-viewports-audit.spec.ts",
+      "file": "responsive-viewports-audit.spec.ts",
       "column": 0,
       "line": 0,
       "specs": [],
       "suites": [
         {
-          "title": "Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker",
-          "file": "waiter-floor.spec.ts",
-          "line": 99,
+          "title": "Live Chromium Viewport Pixel Audit (Band 1 & Band 2)",
+          "file": "responsive-viewports-audit.spec.ts",
+          "line": 902,
           "column": 6,
           "specs": [
             {
-              "title": "M-W2: Waiter floor order -> Cook READY -> Centrifugo Ready badge -> Mark Served -> Bill Due",
-              "ok": false,
+              "title": "Band 1 (<768px): Customer Web renders cleanly at 360px..767px",
+              "ok": true,
               "tags": [],
               "tests": [
                 {
-                  "timeout": 30000,
-                  "annotations": [
-                    {
-                      "type": "serial",
-                      "location": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                        "line": 99,
-                        "column": 6
-                      }
-                    }
-                  ],
+                  "timeout": 120000,
+                  "annotations": [],
                   "expectedStatus": "passed",
-                  "projectId": "Waiter-Mobile-360x800",
-                  "projectName": "Waiter-Mobile-360x800",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
                   "results": [
                     {
                       "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "timedOut",
-                      "duration": 30193,
-                      "error": {
-                        "message": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m",
-                        "stack": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m"
-                      },
-                      "errors": [
-                        {
-                          "message": "\u001b[31mTest timeout of 30000ms exceeded.\u001b[39m"
-                        },
-                        {
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                            "column": 14,
-                            "line": 96
-                          },
-                          "message": "Error: page.waitForURL: Test timeout of 30000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation until \"domcontentloaded\"\n  navigated to \"http://localhost:4173/pos/billing\"\n============================================================\n\n  94 |   await page.locator('input[type=\"password\"]').first().fill(password);\n  95 |   await page.locator('button[type=\"submit\"]').first().click();\n> 96 |   await page.waitForURL(expectedUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });\n     |              ^\n  97 | }\n  98 |\n  99 | test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () => {\n    at loginRole (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:96:14)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:108:5"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 58600,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-11T08:30:00.824Z",
-                      "annotations": [
-                        {
-                          "type": "serial",
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                            "line": 99,
-                            "column": 6
-                          }
-                        }
-                      ],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\waiter-floor-Waiter-Mobile-8c6d9-ge---Mark-Served---Bill-Due-Waiter-Mobile-360x800\\test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\waiter-floor-Waiter-Mobile-8c6d9-ge---Mark-Served---Bill-Due-Waiter-Mobile-360x800\\error-context.md"
-                        }
-                      ]
+                      "startTime": "2026-12-18T15:45:20.243Z",
+                      "annotations": [],
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
-                },
+                  "status": "expected"
+                }
+              ],
+              "id": "10a7beb5840cade81cde-3d6a549d34897a8f519e",
+              "file": "responsive-viewports-audit.spec.ts",
+              "line": 903,
+              "column": 3
+            },
+            {
+              "title": "Band 1 (<768px): Waiter Mobile renders cleanly at 360px..767px",
+              "ok": true,
+              "tags": [],
+              "tests": [
                 {
-                  "timeout": 30000,
-                  "annotations": [
-                    {
-                      "type": "serial",
-                      "location": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                        "line": 99,
-                        "column": 6
-                      }
-                    }
-                  ],
+                  "timeout": 120000,
+                  "annotations": [],
                   "expectedStatus": "passed",
-                  "projectId": "Waiter-Tablet-820x1180",
-                  "projectName": "Waiter-Tablet-820x1180",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 1,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 26608,
-                      "error": {
-                        "message": "TimeoutError: page.waitForURL: Timeout 25000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation until \"domcontentloaded\"\n  navigated to \"http://localhost:4173/pos/billing\"\n============================================================",
-                        "stack": "TimeoutError: page.waitForURL: Timeout 25000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation until \"domcontentloaded\"\n  navigated to \"http://localhost:4173/pos/billing\"\n============================================================\n    at loginRole (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:96:14)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:108:5",
-                        "location": {
-                          "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                          "column": 14,
-                          "line": 96
-                        },
-                        "snippet": " \u001b[90m 94 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'input[type=\"password\"]'\u001b[39m)\u001b[33m.\u001b[39mfirst()\u001b[33m.\u001b[39mfill(password)\u001b[33m;\u001b[39m\n \u001b[90m 95 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mlocator(\u001b[32m'button[type=\"submit\"]'\u001b[39m)\u001b[33m.\u001b[39mfirst()\u001b[33m.\u001b[39mclick()\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 96 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForURL(expectedUrl\u001b[33m,\u001b[39m { waitUntil\u001b[33m:\u001b[39m \u001b[32m'domcontentloaded'\u001b[39m\u001b[33m,\u001b[39m timeout\u001b[33m:\u001b[39m \u001b[35m25000\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m              \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 97 |\u001b[39m }\n \u001b[90m 98 |\u001b[39m\n \u001b[90m 99 |\u001b[39m test\u001b[33m.\u001b[39mdescribe(\u001b[32m'Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                            "column": 14,
-                            "line": 96
-                          },
-                          "message": "TimeoutError: page.waitForURL: Timeout 25000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation until \"domcontentloaded\"\n  navigated to \"http://localhost:4173/pos/billing\"\n============================================================\n\n  94 |   await page.locator('input[type=\"password\"]').first().fill(password);\n  95 |   await page.locator('button[type=\"submit\"]').first().click();\n> 96 |   await page.waitForURL(expectedUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });\n     |              ^\n  97 | }\n  98 |\n  99 | test.describe('Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker', () => {\n    at loginRole (C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:96:14)\n    at C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts:108:5"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 21606,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-11T08:30:33.829Z",
-                      "annotations": [
-                        {
-                          "type": "serial",
-                          "location": {
-                            "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                            "line": 99,
-                            "column": 6
-                          }
-                        }
-                      ],
-                      "attachments": [
-                        {
-                          "name": "screenshot",
-                          "contentType": "image/png",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\waiter-floor-Waiter-Mobile-8c6d9-ge---Mark-Served---Bill-Due-Waiter-Tablet-820x1180\\test-failed-1.png"
-                        },
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results\\waiter-floor-Waiter-Mobile-8c6d9-ge---Mark-Served---Bill-Due-Waiter-Tablet-820x1180\\error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                        "column": 14,
-                        "line": 96
-                      }
+                      "startTime": "2026-12-18T15:46:19.218Z",
+                      "annotations": [],
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
-              "id": "acb1ca5536e029996827-8644519cb70b529152f2",
-              "file": "waiter-floor.spec.ts",
-              "line": 102,
+              "id": "10a7beb5840cade81cde-fbb55cd6f1a935720252",
+              "file": "responsive-viewports-audit.spec.ts",
+              "line": 972,
               "column": 3
             },
             {
-              "title": "M-W3: Manager /pos/tables live settlement resets table to Free + Waiter RBAC guards",
+              "title": "Band 2 (>=768px): Waiter Tablet renders cleanly at 768px..1440px",
               "ok": true,
               "tags": [],
               "tests": [
                 {
-                  "timeout": 30000,
-                  "annotations": [
-                    {
-                      "type": "serial",
-                      "location": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                        "line": 99,
-                        "column": 6
-                      }
-                    }
-                  ],
+                  "timeout": 120000,
+                  "annotations": [],
                   "expectedStatus": "passed",
-                  "projectId": "Waiter-Mobile-360x800",
-                  "projectName": "Waiter-Mobile-360x800",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": -1,
-                      "parallelIndex": -1,
-                      "status": "skipped",
-                      "duration": 0,
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 19502,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-11T08:30:32.487Z",
+                      "startTime": "2026-12-18T15:46:40.864Z",
                       "annotations": [],
                       "attachments": []
                     }
                   ],
-                  "status": "skipped"
-                },
-                {
-                  "timeout": 30000,
-                  "annotations": [
-                    {
-                      "type": "serial",
-                      "location": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                        "line": 99,
-                        "column": 6
-                      }
-                    }
-                  ],
-                  "expectedStatus": "passed",
-                  "projectId": "Waiter-Tablet-820x1180",
-                  "projectName": "Waiter-Tablet-820x1180",
-                  "results": [
-                    {
-                      "workerIndex": -1,
-                      "parallelIndex": -1,
-                      "status": "skipped",
-                      "duration": 0,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-12-11T08:31:01.036Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "skipped"
+                  "status": "expected"
                 }
               ],
-              "id": "acb1ca5536e029996827-a0a868e8ddec986bfc19",
-              "file": "waiter-floor.spec.ts",
-              "line": 171,
+              "id": "10a7beb5840cade81cde-ac50a1c64ba81e7c22ce",
+              "file": "responsive-viewports-audit.spec.ts",
+              "line": 1027,
               "column": 3
             },
             {
-              "title": "M-W4: Customer-QR T01 order syncs live to Manager /pos/tables & Waiter /waiter as Cooking",
+              "title": "Band 2 (>=768px): Kitchen Display System renders cleanly at 768px..1440px",
               "ok": true,
               "tags": [],
               "tests": [
                 {
-                  "timeout": 30000,
-                  "annotations": [
-                    {
-                      "type": "serial",
-                      "location": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                        "line": 99,
-                        "column": 6
-                      }
-                    }
-                  ],
+                  "timeout": 120000,
+                  "annotations": [],
                   "expectedStatus": "passed",
-                  "projectId": "Waiter-Mobile-360x800",
-                  "projectName": "Waiter-Mobile-360x800",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": -1,
-                      "parallelIndex": -1,
-                      "status": "skipped",
-                      "duration": 0,
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4789,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-12-11T08:30:32.487Z",
+                      "startTime": "2026-12-18T15:47:00.391Z",
                       "annotations": [],
                       "attachments": []
                     }
                   ],
-                  "status": "skipped"
-                },
-                {
-                  "timeout": 30000,
-                  "annotations": [
-                    {
-                      "type": "serial",
-                      "location": {
-                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
-                        "line": 99,
-                        "column": 6
-                      }
-                    }
-                  ],
-                  "expectedStatus": "passed",
-                  "projectId": "Waiter-Tablet-820x1180",
-                  "projectName": "Waiter-Tablet-820x1180",
-                  "results": [
-                    {
-                      "workerIndex": -1,
-                      "parallelIndex": -1,
-                      "status": "skipped",
-                      "duration": 0,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-12-11T08:31:01.037Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "skipped"
+                  "status": "expected"
                 }
               ],
-              "id": "acb1ca5536e029996827-0493bb22bfe2c1ac91a7",
-              "file": "waiter-floor.spec.ts",
-              "line": 229,
+              "id": "10a7beb5840cade81cde-eaf5337b871bdcf8e853",
+              "file": "responsive-viewports-audit.spec.ts",
+              "line": 1069,
               "column": 3
             }
           ]
@@ -619,11 +411,11 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-11T08:29:57.737Z",
-    "duration": 63366.373,
-    "expected": 0,
-    "skipped": 4,
-    "unexpected": 2,
+    "startTime": "2026-12-18T15:45:18.418Z",
+    "duration": 106954.878,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 0,
     "flaky": 0
   }
 }

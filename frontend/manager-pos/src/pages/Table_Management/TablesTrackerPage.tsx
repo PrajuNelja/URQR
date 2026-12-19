@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Armchair, QrCode, Search, X } from "lucide-react";
+import { Armchair, QrCode } from "lucide-react";
 
 import { Button } from "../../components/Buttons/Button";
 import { ChairsModal } from "../../components/Dashboard/ChairsModal";
@@ -135,6 +135,8 @@ export function TablesTrackerPage({
     () => ({
       searchText: searchQuery,
       onSearchChange: setSearchQuery,
+      searchPlaceholder: "Search chair or order #...",
+      searchAriaLabel: "Search chairs by code or order number",
       searchInputRef,
       isKeyboardOpen: keyboardOpen,
       onToggleKeyboard: () => setKeyboardOpen((open) => !open),
@@ -296,32 +298,6 @@ export function TablesTrackerPage({
               );
             })}
           </div>
-
-          <div className="relative w-full md:w-[260px]">
-            <Search
-              size={16}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-[16px] h-[16px] text-[#78695B]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Chair or order #..."
-              aria-label="Search chairs by code or order number"
-              className="w-full h-10 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#1F1813] pl-[36px] pr-[32px] text-xs font-medium text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:border-[#8A5634] focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear chair search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 flex items-center justify-center text-[#78695B] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Chair Cards Grid */}
@@ -454,25 +430,34 @@ export function TablesTrackerPage({
         </div>
       )}
 
-      <DashboardOrderDrawer
-        orderId={selectedOrderId}
-        chairCode={selectedChairCode}
-        isOpen={drawerOpen}
-        onClose={() => {
-          setDrawerOpen(false);
-          setSelectedOrderId(null);
-          setSelectedChairCode(null);
-        }}
-        onSettled={() => {
-          invalidateLiveChairs();
-        }}
-        onVacated={() => {
-          invalidateLiveChairs();
-          setDrawerOpen(false);
-          setSelectedOrderId(null);
-          setSelectedChairCode(null);
-        }}
-      />
+      {(() => {
+        const selectedChair = selectedChairCode
+          ? liveChairs.find((c) => c.chairCode === selectedChairCode)
+          : undefined;
+        return (
+          <DashboardOrderDrawer
+            orderId={selectedOrderId}
+            chairCode={selectedChairCode}
+            chairFloorState={selectedChair?.floorState ?? null}
+            chairBalanceDue={selectedChair?.balanceDue ?? null}
+            isOpen={drawerOpen}
+            onClose={() => {
+              setDrawerOpen(false);
+              setSelectedOrderId(null);
+              setSelectedChairCode(null);
+            }}
+            onSettled={() => {
+              invalidateLiveChairs();
+            }}
+            onVacated={() => {
+              invalidateLiveChairs();
+              setDrawerOpen(false);
+              setSelectedOrderId(null);
+              setSelectedChairCode(null);
+            }}
+          />
+        );
+      })()}
 
       <ChairsModal
         isOpen={chairsModalOpen}

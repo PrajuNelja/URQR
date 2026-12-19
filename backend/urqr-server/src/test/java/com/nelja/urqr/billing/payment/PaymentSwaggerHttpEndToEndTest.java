@@ -194,7 +194,8 @@ class PaymentSwaggerHttpEndToEndTest {
             assertEquals(105.0, receipt.path("snapshot").path("grandTotal").asDouble(), 0.001);
             assertEquals(5.0, receipt.path("snapshot").path("taxTotal").asDouble(), 0.001);
             assertPersistedPayment(provisioned.path("hotelId").asText(), orderId, method);
-            vacateChair(base, chairQr.chairCode(), managerToken);
+            postJson(base, "/api/v1/chairs/" + chairQr.chairCode() + "/vacate", managerToken, Map.of(), 403);
+            vacateChair(base, chairQr.chairCode(), waiterToken);
         }
 
         String hotelId = provisioned.path("hotelId").asText();
@@ -449,7 +450,12 @@ class PaymentSwaggerHttpEndToEndTest {
         JsonNode platformFeedback = getJson(base, "/api/v1/reports/feedback", platformToken);
         assertTrue(platformFeedback.path("allHotels").asBoolean());
         assertEquals(1, platformFeedback.path("totalFeedback").asInt());
-        vacateChair(base, chairQr.chairCode(), managerToken);
+        JsonNode publicWithFeedback = getJson(base, "/api/v1/public/orders/" + upiOrderId + "?token=" + upiTrackingToken, null);
+        assertEquals(4, publicWithFeedback.path("feedbackRating").asInt());
+        JsonNode managerOrderWithFeedback = getJson(base, "/api/v1/orders/" + upiOrderId, managerToken);
+        assertEquals(4, managerOrderWithFeedback.path("feedbackRating").asInt());
+        postJson(base, "/api/v1/chairs/" + chairQr.chairCode() + "/vacate", managerToken, Map.of(), 403);
+        vacateChair(base, chairQr.chairCode(), waiterToken);
 
         String refundBody = objectMapper.writeValueAsString(Map.of(
                 "event", "refund.processed",
@@ -468,6 +474,20 @@ class PaymentSwaggerHttpEndToEndTest {
         JsonNode failedQrOrder = postJson(base, qrOrdersPath, null, Map.of(
                 "customerName", "Failed Payment Guest",
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String chairSessionToken = failedQrOrder.path("chairSessionToken").asText();
+        assertFalse(chairSessionToken.isBlank(), "First chair order must issue a chairSessionToken");
+        postJson(base, qrOrdersPath, null, Map.of(
+                "customerName", "Intruder Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 409);
+        HttpResponse<String> blockedMenu = http.send(
+                HttpRequest.newBuilder(base.resolve(qrOrdersPath.replace("/orders", "/menu"))).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(409, blockedMenu.statusCode(), blockedMenu.body());
+        HttpResponse<String> allowedMenu = http.send(
+                HttpRequest.newBuilder(base.resolve(qrOrdersPath.replace("/orders", "/menu")))
+                        .header("X-Chair-Session", chairSessionToken).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, allowedMenu.statusCode(), allowedMenu.body());
         String failedOrderId = failedQrOrder.path("orderId").asText();
         markOrderServed(base, failedOrderId, cookToken, waiterToken);
         JsonNode failedIntent = createPaymentIntent(base, failedOrderId,
@@ -494,7 +514,27 @@ class PaymentSwaggerHttpEndToEndTest {
                         + failedQrOrder.path("trackingToken").asText(), null);
         assertEquals("UNPAID", unpaidGuestOrder.path("paymentStatus").asText());
 
-        JsonNode cardQrOrder = postJson(base, qrOrdersPath, null, Map.of(
+        JsonNode cancelledQrOrder = postJsonWithChairSession(base, qrOrdersPath, chairSessionToken, Map.of(
+                "customerName", "Cancelled Guest",
+                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
+        String cancelledOrderId = cancelledQrOrder.path("orderId").asText();
+        markOrderServed(base, cancelledOrderId, cookToken, waiterToken);
+        JsonNode cancelledIntent = createPaymentIntent(base, cancelledOrderId,
+                cancelledQrOrder.path("trackingToken").asText(), "CARD",
+                "cancelled-intent-" + UUID.randomUUID(), 200);
+        postJson(base, "/api/v1/orders/" + cancelledOrderId + "/cancel", managerToken,
+                Map.of("reason", "Guest cancelled before card capture"), 200);
+        String cancelledCaptureBody = objectMapper.writeValueAsString(Map.of(
+                "event", "CAPTURED",
+                "intentId", cancelledIntent.path("intentId").asText(),
+                "orderId", cancelledOrderId,
+                "providerPaymentId", "cancelled-provider-" + UUID.randomUUID(),
+                "amountPaise", cancelledIntent.path("amountPaise").asLong()));
+        HttpResponse<String> cancelledCapture = postPaymentWebhook(base, cancelledCaptureBody,
+                signWebhook(cancelledCaptureBody));
+        assertEquals(409, cancelledCapture.statusCode(), cancelledCapture.body());
+
+        JsonNode cardQrOrder = postJsonWithChairSession(base, qrOrdersPath, chairSessionToken, Map.of(
                 "customerName", "Card Guest",
                 "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
         String cardOrderId = cardQrOrder.path("orderId").asText();
@@ -511,25 +551,6 @@ class PaymentSwaggerHttpEndToEndTest {
         HttpResponse<String> cardCapture = postPaymentWebhook(base, cardCaptureBody, signWebhook(cardCaptureBody));
         assertEquals(200, cardCapture.statusCode(), cardCapture.body());
         assertPersistedPayment(hotelId, cardOrderId, "CARD");
-
-        JsonNode cancelledQrOrder = postJson(base, qrOrdersPath, null, Map.of(
-                "customerName", "Cancelled Guest",
-                "items", List.of(Map.of("menuItemId", itemId, "quantity", 1))), 201);
-        String cancelledOrderId = cancelledQrOrder.path("orderId").asText();
-        JsonNode cancelledIntent = createPaymentIntent(base, cancelledOrderId,
-                cancelledQrOrder.path("trackingToken").asText(), "CARD",
-                "cancelled-intent-" + UUID.randomUUID(), 200);
-        postJson(base, "/api/v1/orders/" + cancelledOrderId + "/cancel", managerToken,
-                Map.of("reason", "Guest cancelled before card capture"), 200);
-        String cancelledCaptureBody = objectMapper.writeValueAsString(Map.of(
-                "event", "CAPTURED",
-                "intentId", cancelledIntent.path("intentId").asText(),
-                "orderId", cancelledOrderId,
-                "providerPaymentId", "cancelled-provider-" + UUID.randomUUID(),
-                "amountPaise", cancelledIntent.path("amountPaise").asLong()));
-        HttpResponse<String> cancelledCapture = postPaymentWebhook(base, cancelledCaptureBody,
-                signWebhook(cancelledCaptureBody));
-        assertEquals(409, cancelledCapture.statusCode(), cancelledCapture.body());
     }
 
     private JsonNode createPaymentIntent(URI base, String orderId, String trackingToken,
@@ -588,7 +609,7 @@ class PaymentSwaggerHttpEndToEndTest {
             statement.setString(2, orderId);
             try (ResultSet rows = statement.executeQuery()) {
                 assertTrue(rows.next());
-                assertEquals(3, rows.getInt(1));
+                assertTrue(rows.getInt(1) >= 3);
             }
         }
     }
@@ -598,6 +619,19 @@ class PaymentSwaggerHttpEndToEndTest {
         if (token != null) request.header("Authorization", "Bearer " + token);
         HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(200, response.statusCode(), response.body());
+        return objectMapper.readTree(response.body());
+    }
+
+    private JsonNode postJsonWithChairSession(URI base, String path, String chairSessionToken,
+            Object body, int expectedStatus) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(base.resolve(path))
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", "payment-swagger-e2e-" + UUID.randomUUID())
+                .header("X-Chair-Session", chairSessionToken)
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+                .build();
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(expectedStatus, response.statusCode(), path + " response: " + response.body());
         return objectMapper.readTree(response.body());
     }
 

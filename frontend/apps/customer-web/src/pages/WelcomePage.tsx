@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
+import { ChairOccupiedDialog } from "../components/ChairOccupiedDialog";
 import { StoreEmblemIcon } from "../components/icons/UrqrCustomerIcons";
 import { StitchDishThumb } from "../components/stitch/StitchDishThumb";
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
@@ -43,6 +44,9 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
     isCustomerApiError(error) &&
     (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
 
+  const isChairOccupiedError =
+    isError && isCustomerApiError(error) && error.code === "CONFLICT";
+
   useEffect(() => {
     if (isExpiredOrInvalidQr) {
       clearCart();
@@ -52,6 +56,19 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
   if (isExpiredOrInvalidQr) {
     return <Navigate to="/invalid-qr" replace />;
+  }
+
+  if (isChairOccupiedError) {
+    return (
+      <ChairOccupiedDialog
+        chairCode={hotelCode === CHAIR_ROUTE_SENTINEL ? tableCode : null}
+        message={
+          error instanceof Error
+            ? error.message
+            : "Chair is occupied, please move to another chair."
+        }
+      />
+    );
   }
 
   const displayHotelName =

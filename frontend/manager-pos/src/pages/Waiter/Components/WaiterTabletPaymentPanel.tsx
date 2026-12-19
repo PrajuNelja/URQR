@@ -22,6 +22,11 @@ import {
   getCustomerBillCallMeta,
   type CustomerBillSettlementMode,
 } from "../Services/WaiterTabletApiHelpers";
+import {
+  createEmptyWaiterCardDetails,
+  type WaiterCardFormDetails,
+} from "../Services/WaiterCardValidation";
+import { WaiterCardDetailsForm } from "./WaiterCardDetailsForm";
 import { WaiterTabletDrawerCloseButton } from "./WaiterTabletDrawerCloseButton";
 
 export interface WaiterTabletPaymentPanelProps {
@@ -39,6 +44,8 @@ export interface WaiterTabletPaymentPanelProps {
   onPaymentModeChange: (mode: PaymentSettlementMode) => void;
   paymentRef: string;
   onPaymentRefChange: (val: string) => void;
+  cardDetails?: WaiterCardFormDetails;
+  onCardDetailsChange?: (next: WaiterCardFormDetails) => void;
   cashTendered: string;
   onCashTenderedChange: (val: string) => void;
   cashShort: number;
@@ -66,6 +73,8 @@ export function WaiterTabletPaymentPanel({
   onPaymentModeChange,
   paymentRef,
   onPaymentRefChange,
+  cardDetails,
+  onCardDetailsChange,
   cashTendered,
   onCashTenderedChange,
   cashShort,
@@ -158,7 +167,7 @@ export function WaiterTabletPaymentPanel({
       </header>
 
       <div className="space-y-[16px] p-5">
-        <div className={`p-[16px] flex items-center justify-between gap-3 ${WAITER_THEME.summaryDarkBox}`}>
+        <div className={`p-[16px] flex flex-wrap items-center justify-between gap-3 ${WAITER_THEME.summaryDarkBox}`}>
           <div>
             <span className="text-xs text-[#D7CBB5]">Total Payable</span>
             <div className="text-2xl font-extrabold font-mono text-[#FEF6E7] tabular-nums">
@@ -182,10 +191,10 @@ export function WaiterTabletPaymentPanel({
         {paymentOrders.length > 1 && (
           <div
             data-testid="waiter-single-chair-bill-banner"
-            className="flex items-center justify-between gap-2 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] px-3.5 py-2 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] px-3.5 py-2 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
           >
             <span>Single Chair Bill ({paymentOrders.length} orders combined)</span>
-            <span className="font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
+            <span className="min-w-0 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
               {paymentOrders.map((o) => `#${o.orderNumber}`).join(", ")}
             </span>
           </div>
@@ -313,7 +322,7 @@ export function WaiterTabletPaymentPanel({
               type="text"
               value={paymentRef}
               onChange={(e) => onPaymentRefChange(e.target.value)}
-              placeholder="UTR / Reference # (optional)"
+              placeholder="e.g. 418293012931"
               aria-label="UPI reference number"
               className="w-full px-3 py-2 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-xs font-mono text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
             />
@@ -366,7 +375,7 @@ export function WaiterTabletPaymentPanel({
               <span
                 className={`text-sm font-mono font-extrabold tabular-nums ${
                   cashTendered && cashShort > 0
-                    ? "text-[#C53939]"
+                    ? "text-[#B45309]"
                     : "text-[#2A7B46]"
                 }`}
               >
@@ -377,21 +386,12 @@ export function WaiterTabletPaymentPanel({
         )}
 
         {paymentMode === "CARD" && (
-          <div className="p-3.5 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] space-y-2.5 text-center">
-            <CreditCard
-              size={28}
-              className="w-[28px] h-[28px] mx-auto text-[#8A5634]"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={paymentRef}
-              onChange={(e) => onPaymentRefChange(e.target.value)}
-              placeholder="Approval / Auth Code (optional)"
-              aria-label="Card authorization code"
-              className="w-full px-3 py-2 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-xs font-mono text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
-            />
-          </div>
+          <WaiterCardDetailsForm
+            testIdPrefix="waiter"
+            amountFormatted={formatInr(paymentTotal)}
+            cardDetails={cardDetails ?? createEmptyWaiterCardDetails()}
+            onChange={(next) => onCardDetailsChange?.(next)}
+          />
         )}
       </div>
 
@@ -400,7 +400,7 @@ export function WaiterTabletPaymentPanel({
           <p
             role="alert"
             data-testid="waiter-payment-error"
-            className="rounded-xl bg-[#FDF1F0] border border-[#F2C9C6] px-3 py-2 text-xs font-semibold text-[#C53939]"
+            className="rounded-xl bg-[#FEF6E7] border border-[#F3D9A4] px-3 py-2 text-xs font-semibold text-[#92400E]"
           >
             {paymentError}
           </p>
@@ -425,7 +425,11 @@ export function WaiterTabletPaymentPanel({
             ? "Processing Payment..."
             : shouldUseCustomerAccent && requestedCallMeta
               ? requestedCallMeta.paymentConfirmLabel(formatInr(paymentTotal), paymentMode)
-              : `Complete Payment (${formatInr(paymentTotal)})`}
+              : paymentMode === "CARD"
+                ? `Confirm & Approve Card Payment (${formatInr(paymentTotal)})`
+                : paymentMode === "UPI"
+                  ? `Confirm UPI Received (${formatInr(paymentTotal)})`
+                  : `Confirm Cash Payment (${formatInr(paymentTotal)})`}
         </Button>
       </footer>
     </div>

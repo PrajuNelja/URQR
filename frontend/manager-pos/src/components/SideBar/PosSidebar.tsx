@@ -1,13 +1,14 @@
 // src/components/SideBar/PosSidebar.tsx
 import "../../Styles/PosNavigation.css";
 import { useEffect, useState } from "react";
-import { Armchair, ChefHat, Users, Utensils, UtensilsCrossed } from "lucide-react";
+import { Armchair, ChefHat, Mail, Users, Utensils, UtensilsCrossed } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
 import { Button } from "../Buttons/Button";
 
 import { isWaiterRole, useAuthStore } from "../../lib/authStore";
+import { HOTEL_MESSAGES_KEY, getHotelMessages } from "../../lib/hotelMessageApi";
 import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import {
   AlertDialog,
@@ -56,6 +57,17 @@ export function PosSidebar({
   const canAccessKitchen = isCook || isManager;
   const canAccessTables = isManager || isCashier;
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
+
+  const unreadMessagesQuery = useQuery({
+    queryKey: [...HOTEL_MESSAGES_KEY, "unread-badge"],
+    queryFn: ({ signal }) =>
+      getHotelMessages({ unreadOnly: true, page: 0, size: 1 }, signal),
+    enabled: isManager,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  const unreadMessagesCount = unreadMessagesQuery.data?.unreadCount ?? 0;
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -197,6 +209,47 @@ export function PosSidebar({
             >
               <Users size={19} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
               <span>Staff</span>
+            </Link>
+          )}
+          {isManager && (
+            <Link
+              className="dashboard-nav-link"
+              to={"/pos/messages" as "/pos/billing"}
+              aria-label="Messages"
+              title="Messages"
+              activeProps={{ className: "dashboard-nav-link dashboard-nav-link--active", "aria-current": "page" }}
+              activeOptions={{ exact: true, includeSearch: false }}
+            >
+              <span className="relative inline-flex shrink-0">
+                <Mail
+                  size={19}
+                  strokeWidth={1.75}
+                  className={
+                    unreadMessagesCount > 0
+                      ? "shrink-0 text-[#D97706]"
+                      : "shrink-0"
+                  }
+                  aria-hidden="true"
+                />
+                {unreadMessagesCount > 0 && (
+                  <span
+                    data-testid="sidebar-messages-unread-dot"
+                    className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#D97706] ring-2 ring-[#FFFDF8]"
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
+              <span className="flex items-center gap-2">
+                <span>Messages</span>
+                {unreadMessagesCount > 0 && (
+                  <span
+                    data-testid="sidebar-messages-unread-badge"
+                    className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#8B5E3C] text-white text-[10px] font-bold leading-none"
+                  >
+                    {unreadMessagesCount}
+                  </span>
+                )}
+              </span>
             </Link>
           )}
           {isManager && (

@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BellRing,
@@ -15,6 +15,7 @@ import {
 import { MobileShell } from "../components/MobileShell";
 import {
   createCustomerServiceRequest,
+  fetchCustomerServiceRequestStatus,
   mapCustomerApiError,
 } from "../lib/customerApi";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
@@ -45,6 +46,7 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
   const [selectedActions, setSelectedActions] = useState<string[]>([]);
   const [customMessage, setCustomMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [isDark, setIsDark] = useState(false);
   const { activeOrders } = useActiveTableOrders(hotelCode, tableCode, undefined, {
     redirectOnSettlement: true,
@@ -98,13 +100,31 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
         markCashSubmitted(activeOrders.map((entry) => entry.order.orderId));
       }
       setSubmitted(true);
+      setActiveRequestId(response.id);
       setSelectedActions([]);
       setCustomMessage("");
     },
   });
 
+  const requestStatusQuery = useQuery({
+    queryKey: ["public-service-request", hotelCode, tableCode, activeRequestId],
+    queryFn: ({ signal }) =>
+      fetchCustomerServiceRequestStatus(hotelCode, tableCode, activeRequestId!, {
+        signal,
+        qrToken: qrToken ?? undefined,
+      }),
+    enabled: Boolean(submitted && activeRequestId),
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "ATTENDED" ? false : 2500;
+    },
+  });
+  const isRequestAttended = requestStatusQuery.data?.status === "ATTENDED";
+
   const toggleAction = (action: string) => {
     setSubmitted(false);
+    setActiveRequestId(null);
     setSelectedActions((selected) =>
       selected.includes(action)
         ? selected.filter((entry) => entry !== action)
@@ -241,20 +261,25 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
               value={customMessage}
               onChange={(event) => {
                 setSubmitted(false);
+                setActiveRequestId(null);
                 setCustomMessage(event.target.value);
               }}
               placeholder="e.g. Please bring extra lemon or mild raita (optional)..."
               className="urqr-focus w-full resize-y rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-3 text-sm text-[var(--urqr-text)] placeholder:text-[var(--urqr-text-muted)]"
             />
 
-            {submitted ? (
-              <p role="status" className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-3 py-2.5 text-sm font-medium text-[var(--urqr-on-success-container)]">
+            {submitted && isRequestAttended ? (
+              <p
+                role="status"
+                data-testid="assistance-attended-status"
+                className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)] px-3 py-2.5 text-sm font-medium text-[var(--urqr-on-success-container)]"
+              >
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Your request was sent to the waiter.
+                Your request has been attended.
               </p>
             ) : null}
             {requestMutation.isError ? (
-              <p role="alert" className="mt-3 rounded-xl border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-3 py-2.5 text-sm text-[var(--urqr-error)]">
+              <p role="alert" className="mt-3 rounded-xl border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2.5 text-sm font-medium text-[#92400E]">
                 {mapCustomerApiError(requestMutation.error).message}
               </p>
             ) : null}
@@ -268,8 +293,8 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
               <BellRing className="h-4 w-4" aria-hidden="true" />
               {requestMutation.isPending
                 ? "Sending request…"
-                : submitted
-                  ? "Send another request"
+                : submitted && !isRequestAttended
+                  ? "Waiter notified · Send another"
                   : isChairSession
                     ? "Call waiter to chair"
                     : "Call waiter to table"}

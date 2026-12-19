@@ -234,7 +234,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(screen.getByTestId("waiter-table-card-T04").textContent).toContain("Bill Due");
 
     const searchInput = screen.getByLabelText("Search tables by code or order number");
-    fireEvent.change(searchInput, { target: { value: "C01" } });
+    fireEvent.change(searchInput, { target: { value: "T01" } });
     expect(screen.getByTestId("waiter-table-card-T01")).toBeTruthy();
     expect(screen.queryByTestId("waiter-table-card-T02")).toBeNull();
     fireEvent.change(searchInput, { target: { value: "" } });
@@ -395,6 +395,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
+    expect(
+      within(menuView).getByTestId("waiter-menu-item-MENU-1").closest(".grid")?.className,
+    ).toContain("lg:grid-cols-2");
 
     // Unavailable item cannot be incremented
     const soldOutBtn = within(menuView).getByTestId("waiter-menu-item-MENU-4") as HTMLButtonElement;
@@ -558,6 +561,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
+    expect(
+      within(menuView).getByTestId("waiter-menu-item-MENU-1").closest(".grid")?.className,
+    ).toContain("lg:grid-cols-2");
 
     // The new submission is posted as its own order even though T02 is occupied.
     fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-1"));
@@ -1355,17 +1361,10 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
             : remainingAmount === 0
               ? {
                   ...table,
-                  floorState: "FREE",
-                  orderId: null,
-                  orderNumber: null,
-                  orderStatus: null,
-                  kitchenStatus: null,
-                  paymentStatus: null,
-                  itemCount: 0,
-                  grandTotal: 0,
-                  paidAmount: 0,
+                  floorState: "VACATE_PENDING",
+                  paymentStatus: "PAID",
+                  paidAmount,
                   balanceDue: 0,
-                  items: [],
                 }
               : {
                   ...table,
@@ -1386,6 +1385,34 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
             createdAt: TIMESTAMP,
             paymentStatus: "PAID",
             openCashDrawer: false,
+          },
+        };
+      }
+      if (url === "/chairs/T04/vacate") {
+        tables = tables.map((table) =>
+          table.tableCode === "T04"
+            ? {
+                ...table,
+                floorState: "FREE",
+                orderId: null,
+                orderNumber: null,
+                orderStatus: null,
+                kitchenStatus: null,
+                paymentStatus: null,
+                itemCount: 0,
+                grandTotal: 0,
+                paidAmount: 0,
+                balanceDue: 0,
+                items: [],
+              }
+            : table,
+        );
+        return {
+          data: {
+            chairId: "tbl-4",
+            chairCode: "T04",
+            active: true,
+            floorState: "FREE",
           },
         };
       }
@@ -1447,13 +1474,25 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       { method: "UPI", amount: 63, referenceNo: "UTR123-2" },
       { headers: { "Idempotency-Key": expect.any(String) } },
     );
+    // Stays in chair workspace after payment so Waiter can click Vacate Chair explicitly
+    const sheetAfterPay = await screen.findByTestId("waiter-order-sheet");
+    expect(within(sheetAfterPay).queryByTestId("waiter-payment-modal")).toBeNull();
+    const vacateBtn = await within(sheetAfterPay).findByTestId("waiter-vacate-table-btn");
+    fireEvent.click(vacateBtn);
+
     await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/chairs/T04/vacate",
+        {},
+        expect.any(Object),
+      );
       expect(screen.queryByTestId("waiter-order-sheet")).toBeNull();
       expect(screen.getByTestId("waiter-table-card-T04").textContent).toContain("Free");
     });
     expect(postSpy.mock.calls.map(([url]) => url)).toEqual([
       "/orders/ord-4/payments",
       "/orders/ord-5/payments",
+      "/chairs/T04/vacate",
     ]);
   });
 
@@ -1606,7 +1645,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(card1.textContent).toContain("CALL");
     expect(card2.textContent).toContain("GRAA2");
 
-    // Verify customer call badge & ready ticket badge both render GRAA1
+    // Verify customer call badge & ready ticket badge both render exact chair code GRAA1
     fireEvent.click(screen.getByTestId("waiter-tab-calls"));
     const callCard = await screen.findByTestId("waiter-call-card-GRAA1");
     expect(callCard.textContent).toContain("GRAA1");
@@ -1617,7 +1656,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(readyCard.textContent).toContain("GRAA1");
     fireEvent.click(screen.getByRole("button", { name: "Close Ready drawer" }));
 
-    // Open GRAA1 and verify order sheet displays GRAA1 & matches open chair order
+    // Open GRAA1 and verify order sheet displays exact code GRAA1 & matches open chair order
     fireEvent.click(card1);
     const sheet = await screen.findByTestId("waiter-order-sheet");
     expect(within(sheet).getByRole("heading", { name: "GRAA1" })).toBeTruthy();
@@ -1633,6 +1672,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     await waitFor(() =>
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
+    expect(
+      within(menuView).getByTestId("waiter-menu-item-MENU-1").closest(".grid")?.className,
+    ).toContain("lg:grid-cols-2");
     fireEvent.click(within(menuView).getByTestId("waiter-menu-item-MENU-1"));
     fireEvent.click(within(menuView).getByTestId("waiter-menu-cart-btn"));
     fireEvent.click(within(menuView).getByTestId("waiter-submit-order-btn"));
@@ -1869,11 +1911,11 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     const settleCallBtn = within(callCard).getByTestId("waiter-settle-bill-call-call-bill-1");
     expect(settleCallBtn.textContent).toContain("Settle Bill");
 
-    // Clicking Settle Bill jumps to C01 sheet, shows amber Settle Cash Bill & Confirm Cash Received
+    // Clicking Settle Bill jumps to C01 sheet, shows amber waiting banner & Confirm Cash Payment
     fireEvent.click(settleCallBtn);
     const sheet = await screen.findByTestId("waiter-order-sheet");
     const confirmCashBtn = await within(sheet).findByTestId("waiter-confirm-payment-btn");
-    expect(confirmCashBtn.textContent).toContain("Confirm Cash Received");
+    expect(confirmCashBtn.textContent).toContain("Confirm Cash Payment");
     expect(confirmCashBtn.className).toContain("#D97706");
 
     fireEvent.click(confirmCashBtn);
@@ -1886,12 +1928,17 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-bill-1/attend");
     });
 
-    // Open Free chair C02 menu: test click-outside filter menu & sticky right View Cart bar
+    // Waiter stays in chair workspace after Cash payment -> manually click Floor back button, then open Free chair GRAA2 menu
+    expect(within(sheet).getByRole("button", { name: "Close table order sheet" })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close table order sheet" }));
     fireEvent.click(await screen.findByTestId("waiter-table-card-GRAA2"));
     const menuView = await screen.findByTestId("waiter-menu-view");
     await waitFor(() =>
       expect(within(menuView).getByTestId("waiter-menu-item-MENU-1")).toBeTruthy(),
     );
+    expect(
+      within(menuView).getByTestId("waiter-menu-item-MENU-1").closest(".grid")?.className,
+    ).toContain("lg:grid-cols-2");
 
     // Dietary filter closes when clicking outside
     fireEvent.click(within(menuView).getByRole("button", { name: "Filter dietary options" }));
@@ -2152,7 +2199,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
-    const tables = [
+    let tables: Array<Record<string, unknown>> = [
       {
         chairId: "chair-upi-1",
         chairCode: "GRAA1",
@@ -2196,7 +2243,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
         items: [],
       },
     ];
-    const orders = [
+    let orders: Array<Record<string, unknown>> = [
       {
         id: "ord-upi-1",
         orderNumber: "ORD-UPI-1",
@@ -2308,6 +2355,11 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
 
     const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
       if (url === "/orders/ord-upi-1/payments") {
+        orders = orders.map((o) =>
+          o.id === "ord-upi-1"
+            ? { ...o, status: "COMPLETED", paymentStatus: "PAID", balanceDue: 0, paidAmount: 252 }
+            : o,
+        );
         return {
           data: {
             id: "pay-upi-1",
@@ -2319,6 +2371,25 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
             openCashDrawer: false,
           },
         };
+      }
+      if (url === "/chairs/GRAA1/vacate") {
+        tables = tables.map((t) =>
+          t.chairCode === "GRAA1"
+            ? {
+                ...t,
+                floorState: "FREE",
+                activeOrderId: null,
+                orderId: null,
+                orderNumber: null,
+                kitchenStatus: null,
+                paymentStatus: null,
+                itemCount: 0,
+                grandTotal: 0,
+                balanceDue: 0,
+              }
+            : t,
+        );
+        return { data: tables.find((t) => t.chairCode === "GRAA1") };
       }
       if (url === "/orders/ord-card-2/payments") {
         return {
@@ -2371,6 +2442,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(within(sheetUpi).getByTestId("waiter-customer-mode-banner").textContent).toContain(
       "UPI payment",
     );
+    await waitFor(() => {
+      expect(confirmUpiBtn).toBeEnabled();
+    });
     fireEvent.click(confirmUpiBtn);
 
     await waitFor(() => {
@@ -2381,7 +2455,15 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       );
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-upi-1/attend");
     });
+    // Stays in chair sheet after UPI payment -> click Vacate Chair explicitly
+    const vacateUpiBtn = await within(sheetUpi).findByTestId("waiter-vacate-table-btn");
+    fireEvent.click(vacateUpiBtn);
     await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        "/chairs/GRAA1/vacate",
+        {},
+        expect.any(Object),
+      );
       expect(screen.queryByTestId("waiter-order-sheet")).not.toBeInTheDocument();
     });
 
@@ -2391,13 +2473,31 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     fireEvent.click(within(drawer2).getByTestId("waiter-settle-bill-call-call-card-2"));
     const sheetCard = await screen.findByTestId("waiter-order-sheet");
     const confirmCardBtn = await within(sheetCard).findByTestId("waiter-confirm-payment-btn");
-    expect(confirmCardBtn.textContent).toContain("Confirm Card Received");
+    expect(confirmCardBtn.textContent).toContain("Confirm & Approve Card Payment");
+    await waitFor(() => {
+      expect(confirmCardBtn).toBeEnabled();
+    });
+
+    // Fill waiter-side Card verification fields (standard placeholders, no hardcoded values)
+    fireEvent.change(within(sheetCard).getByPlaceholderText("Cardholder full name"), {
+      target: { value: "Rohan Mehta" },
+    });
+    fireEvent.change(within(sheetCard).getByPlaceholderText("0000 0000 0000 0000"), {
+      target: { value: "5123456789019876" },
+    });
+    fireEvent.change(within(sheetCard).getByPlaceholderText("MM/YY"), {
+      target: { value: "0830" },
+    });
+    fireEvent.change(
+      within(sheetCard).getByPlaceholderText("Enter 6-digit auth / approval code"),
+      { target: { value: "AUTH55" } },
+    );
     fireEvent.click(confirmCardBtn);
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
         "/orders/ord-card-2/payments",
-        { method: "CARD", amount: 180, referenceNo: undefined },
+        { method: "CARD", amount: 180, referenceNo: "CARD-MASTERCARD-9876-AUTH55" },
         { headers: { "Idempotency-Key": expect.any(String) } },
       );
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-card-2/attend");
@@ -2541,8 +2641,14 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     fireEvent.click(within(callCard).getByTestId("waiter-settle-bill-call-call-pw-1"));
     const sheet = await screen.findByTestId("waiter-order-sheet");
     expect(
+      (await within(sheet).findByTestId("waiter-tablet-customer-waiting-banner")).textContent,
+    ).toContain("Customer is waiting for your response / payment option");
+    expect(
+      within(sheet).getByTestId("waiter-tablet-customer-waiting-banner").innerHTML,
+    ).toContain("xl:flex-nowrap");
+    expect(
       (await within(sheet).findByTestId("waiter-customer-mode-banner")).textContent,
-    ).toContain("face-to-face");
+    ).toContain("Customer is waiting for your response / payment option");
     await waitFor(() => {
       expect(putSpy).toHaveBeenCalledWith("/orders/waiter-payment-selection", {
         orderIds: ["ord-pw-1"],
@@ -2559,13 +2665,34 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       });
     });
     const confirmBtn = within(sheet).getByTestId("waiter-confirm-payment-btn");
-    expect(confirmBtn.textContent).toContain("Confirm Card Received");
+    expect(confirmBtn.textContent).toContain("Confirm & Approve Card Payment");
+
+    // Soft amber validation appears if waiter taps confirm before filling card details
+    fireEvent.click(confirmBtn);
+    const tabletErr = await within(sheet).findByTestId("waiter-payment-error");
+    expect(tabletErr.className).toContain("bg-[#FEF6E7]");
+    expect(postSpy).not.toHaveBeenCalledWith("/orders/ord-pw-1/payments", expect.anything(), expect.anything());
+
+    // Enter Card details on waiter screen only -> sends sanitized reference on confirm
+    fireEvent.change(within(sheet).getByPlaceholderText("Cardholder full name"), {
+      target: { value: "Divya Menon" },
+    });
+    fireEvent.change(within(sheet).getByPlaceholderText("0000 0000 0000 0000"), {
+      target: { value: "4532015112830366" },
+    });
+    fireEvent.change(within(sheet).getByPlaceholderText("MM/YY"), {
+      target: { value: "1129" },
+    });
+    fireEvent.change(
+      within(sheet).getByPlaceholderText("Enter 6-digit auth / approval code"),
+      { target: { value: "APPR91" } },
+    );
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
         "/orders/ord-pw-1/payments",
-        { method: "CARD", amount: 420, referenceNo: undefined },
+        { method: "CARD", amount: 420, referenceNo: "CARD-VISA-0366-APPR91" },
         { headers: { "Idempotency-Key": expect.any(String) } },
       );
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-pw-1/attend");

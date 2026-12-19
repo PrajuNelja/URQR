@@ -78,6 +78,7 @@ export function WaiterMobileOrderWorkspace({
     liveTables,
     activeCall,
     onClose: onBackToFloor,
+    onPaymentSettled: onBackToOrderDetails,
     onVacateTable: onVacateChair,
     onOrderSuccess,
   });
@@ -163,6 +164,11 @@ export function WaiterMobileOrderWorkspace({
         }}
         paymentRef={state.paymentRef}
         onPaymentRefChange={state.setPaymentRef}
+        cardDetails={state.cardDetails}
+        onCardDetailsChange={(next) => {
+          state.setCardDetails(next);
+          state.setPaymentError(null);
+        }}
         cashTendered={state.cashTendered}
         onCashTenderedChange={(val) => {
           state.setCashTendered(val);
@@ -179,6 +185,8 @@ export function WaiterMobileOrderWorkspace({
           !(state.paymentMode === "CASH" && (!state.cashTendered || cashShort > 0))
         }
         onBackToOrder={() => {
+          state.setShowPaymentModal(false);
+          state.setPaymentOrderIds([]);
           state.setPaymentError(null);
           onBackToOrderDetails();
         }}
@@ -233,11 +241,12 @@ export function WaiterMobileOrderWorkspace({
       onServeAll={(orderNumber, items) =>
         state.serveAllMutation.mutate({ orderNumber, items })
       }
-      onOpenPayment={() => {
+      onOpenPayment={(mode) => {
         state.openCompleteTablePayment(
-          isCustomerCashCall && billCallMeta.requestedMode
-            ? billCallMeta.requestedMode
-            : undefined,
+          mode ??
+            (isCustomerCashCall && billCallMeta.requestedMode
+              ? billCallMeta.requestedMode
+              : undefined),
         );
         onOpenPaymentScreen();
       }}

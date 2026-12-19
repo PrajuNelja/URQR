@@ -26,13 +26,12 @@ export function PlatformAdminLogin({ onLogin }: { onLogin: (username: string, pa
     <main className="pa-login-screen">
       <div className="pa-login-brand">
         <span className="pa-brand-mark"><Building2 size={23} /></span>
-        <div><strong>URQR</strong><span>Platform operations</span></div>
+        <div><strong>URQR</strong></div>
       </div>
       <section className="pa-login-card">
         <div className="pa-login-icon"><ShieldCheck size={23} /></div>
         <div className="pa-eyebrow">SECURE WORKSPACE</div>
         <h1>Welcome back</h1>
-        <p>Sign in to manage hotels, monitor operations, and review platform activity.</p>
         <form onSubmit={submit}>
           <label className="pa-field">
             <span>Platform admin username</span>
@@ -51,9 +50,8 @@ export function PlatformAdminLogin({ onLogin }: { onLogin: (username: string, pa
             {!submitting && <ArrowRight size={17} />}
           </button>
         </form>
-        <div className="pa-login-footnote"><ShieldCheck size={15} /> Protected with platform administrator access</div>
       </section>
-      <div className="pa-login-footer">URQR · Platform administration</div>
+      
     </main>
   );
 }

@@ -280,7 +280,7 @@ export function WaiterTabletMenuCatalog({
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pt-3.5 pb-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex flex-col">
         {isPending ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-pulse">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 animate-pulse">
             {[0, 1, 2, 3, 4, 5].map((idx) => (
               <div
                 key={idx}
@@ -316,7 +316,7 @@ export function WaiterTabletMenuCatalog({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-1">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pb-1">
           {filteredItems.map((item) => {
             const qty = draftQtyByItemId[item.id] ?? 0;
             const veg = isMenuItemVeg(item);

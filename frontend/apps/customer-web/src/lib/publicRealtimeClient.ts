@@ -29,6 +29,7 @@ export interface PublicOrderStatusEvent {
   waiterPaymentMode?: "CASH" | "UPI" | "CARD" | null;
   waiterUpiUri?: string | null;
   waiterPaymentAmountPaise?: number | null;
+  itemsUpdated?: boolean;
   updatedAt?: string;
 }
 
@@ -152,11 +153,14 @@ export function parsePublicOrderPublication(
         ? null
         : undefined;
 
+  const itemsUpdated = Boolean(payload.itemsUpdated ?? raw.itemsUpdated);
+
   if (
     !parsedStatus.success &&
     !parsedItemStatus.success &&
     !paymentStatus &&
-    !hasWaiterSelectionKey
+    !hasWaiterSelectionKey &&
+    !itemsUpdated
   ) {
     return null;
   }
@@ -201,6 +205,7 @@ export function parsePublicOrderPublication(
     ...(waiterPaymentAmountPaise !== undefined
       ? { waiterPaymentAmountPaise }
       : {}),
+    ...(itemsUpdated ? { itemsUpdated: true } : {}),
     ...(updatedAt ? { updatedAt } : {}),
   };
 }

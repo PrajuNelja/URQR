@@ -106,11 +106,20 @@ public class ChairController {
     }
 
     @PostMapping("/chairs/{chairCode}/vacate")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @PreAuthorize("hasRole('WAITER')")
     @Operation(summary = "Vacate a paid and served chair",
-            description = "Marks settled orders on the chair as vacated so the chair returns to FREE.")
+            description = "Waiter-only action: marks settled orders on the chair as vacated so the chair returns to FREE.")
     public ChairService.LiveChairStatusDto vacate(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode) {
         return chairs.vacate(currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt), chairCode);
+    }
+
+    @PostMapping("/chairs/{chairCode}/reset-lock")
+    @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
+    @Operation(summary = "Clear the active customer device lock on a chair",
+            description = "Allows a manager or assigned waiter to unlock a chair if a customer's phone dies mid-meal.")
+    public ChairService.ChairResponse resetLock(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode) {
+        return chairs.resetDeviceLock(
+                currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt), chairCode);
     }
 
     public record BulkCreateRequest(@NotBlank @Pattern(regexp = "[A-Za-z]") String section,
