@@ -2799,4 +2799,132 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     });
     expect(within(drawer).getByText("Hot Coffee")).toBeInTheDocument();
   });
+
+  it("filters Waiter calls strictly to chairs assigned to the logged-in waiter", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    useAuthStore.setState({
+      accessToken: "fake-jwt",
+      tenantId: "GRAINTN0001",
+      user: {
+        id: "waiter-1",
+        name: "nayana@urqr.in",
+        role: "WAITER",
+      },
+    });
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") {
+        return {
+          data: [
+            {
+              chairId: "ch-1",
+              chairCode: "GRHA1",
+              active: true,
+              floorState: "OCCUPIED",
+              activeOrderId: "ORD-1",
+              activeOrderNumber: "ORD-101",
+              kitchenStatus: "SERVED",
+              paymentStatus: "UNPAID",
+              itemCount: 1,
+              grandTotal: 150,
+              balanceDue: 150,
+              updatedAt: "2026-12-19T08:00:00Z",
+            },
+          ],
+        };
+      }
+      if (url === "/kitchen/orders") {
+        return {
+          data: [
+            {
+              id: "KT-ASSIGNED-1",
+              orderNumber: "ORD-101",
+              tableId: null,
+              tableCode: null,
+              tableLabel: "GRHA1",
+              chairCode: "GRHA1",
+              kitchenStatus: "READY",
+              createdAt: "2026-12-19T08:00:00Z",
+              kitchenUpdatedAt: "2026-12-19T08:01:00Z",
+              items: [
+                {
+                  id: "KTI-1",
+                  menuItemId: "MENU-1",
+                  name: "Assigned Ready Biryani",
+                  quantity: 1,
+                  kitchenStatus: "READY",
+                },
+              ],
+            },
+            {
+              id: "KT-OTHER-5",
+              orderNumber: "ORD-505",
+              tableId: null,
+              tableCode: null,
+              tableLabel: "GRHA5",
+              chairCode: "GRHA5",
+              kitchenStatus: "READY",
+              createdAt: "2026-12-19T08:00:00Z",
+              kitchenUpdatedAt: "2026-12-19T08:02:00Z",
+              items: [
+                {
+                  id: "KTI-5",
+                  menuItemId: "MENU-5",
+                  name: "Other Waiter Ready Pasta",
+                  quantity: 1,
+                  kitchenStatus: "READY",
+                },
+              ],
+            },
+          ],
+        };
+      }
+      if (url === "/waiter/customer-calls") {
+        return {
+          data: [
+            {
+              id: "call-assigned",
+              tableCode: "GRHA1",
+              chairCode: "GRHA1",
+              tableLabel: "GRHA1",
+              requestType: "BILL_SETTLEMENT",
+              message: "Pay via Waiter requested on GRHA1",
+              status: "OPEN",
+              createdAt: "2026-12-19T08:01:00Z",
+            },
+            {
+              id: "call-other-waiter",
+              tableCode: "GRHA5",
+              chairCode: "GRHA5",
+              tableLabel: "GRHA5",
+              requestType: "WAITER_CALL",
+              message: "Other waiter chair notification",
+              status: "OPEN",
+              createdAt: "2026-12-19T08:02:00Z",
+            },
+          ],
+        };
+      }
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    fireEvent.click(await screen.findByTestId("waiter-tab-calls"));
+    const callsDrawer = await screen.findByTestId("waiter-calls-section");
+    expect(within(callsDrawer).getByText(/Pay via Waiter requested on GRHA1/)).toBeInTheDocument();
+    expect(within(callsDrawer).queryByText("Other waiter chair notification")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("waiter-tab-ready"));
+    const readyDrawer = await screen.findByTestId("waiter-ready-drawer");
+    expect(within(readyDrawer).getByText(/Assigned Ready Biryani/)).toBeInTheDocument();
+    expect(within(readyDrawer).queryByText(/Other Waiter Ready Pasta/)).toBeNull();
+  });
 });

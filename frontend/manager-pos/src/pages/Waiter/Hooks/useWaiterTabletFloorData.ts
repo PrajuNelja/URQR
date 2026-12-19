@@ -136,11 +136,36 @@ export function useWaiterTabletFloorData({
     refetchInterval: realtimeEnabled ? 2_500 : false,
   });
 
+  const liveTables = useMemo(
+    () =>
+      [...(liveTablesQuery.data ?? [])].sort((left, right) =>
+        left.tableCode.localeCompare(right.tableCode, undefined, {
+          numeric: true,
+          sensitivity: "base",
+        }),
+      ),
+    [liveTablesQuery.data],
+  );
+
+  const assignedChairCodes = useMemo(() => {
+    const set = new Set<string>();
+    for (const table of liveTables) {
+      const code = table.tableCode?.trim().toUpperCase();
+      if (code) set.add(code);
+    }
+    return set;
+  }, [liveTables]);
+
   const { customerCalls, callIdsByPrimaryId } = useMemo(() => {
     const dedupedByKey = new Map<string, CustomerCallItem>();
     const idsByPrimary = new Map<string, string[]>();
+    const restrictToAssigned = isWaiterRole && liveTables.length > 0;
 
     for (const call of customerCallsQuery.data ?? []) {
+      const rawChair = (call.chairCode ?? call.tableCode ?? "").trim().toUpperCase();
+      if (restrictToAssigned && (!rawChair || !assignedChairCodes.has(rawChair))) {
+        continue;
+      }
       const scope = (call.chairCode ?? call.tableCode ?? call.tableLabel)
         .trim()
         .toUpperCase();
@@ -178,22 +203,18 @@ export function useWaiterTabletFloorData({
       customerCalls: Array.from(dedupedByKey.values()),
       callIdsByPrimaryId: idsByPrimary,
     };
-  }, [customerCallsQuery.data]);
-
-  const liveTables = useMemo(
-    () =>
-      [...(liveTablesQuery.data ?? [])].sort((left, right) =>
-        left.tableCode.localeCompare(right.tableCode, undefined, {
-          numeric: true,
-          sensitivity: "base",
-        }),
-      ),
-    [liveTablesQuery.data],
-  );
+  }, [assignedChairCodes, customerCallsQuery.data, isWaiterRole, liveTables.length]);
 
   const readyTickets = useMemo(() => {
     const byTicketId = new Map<string, WaiterKitchenTicket>();
+    const restrictToAssigned = isWaiterRole && liveTables.length > 0;
     for (const ticket of readyTicketsQuery.data ?? []) {
+      const ticketChair = (ticket.chairCode ?? ticket.tableCode ?? "")
+        .trim()
+        .toUpperCase();
+      if (restrictToAssigned && (!ticketChair || !assignedChairCodes.has(ticketChair))) {
+        continue;
+      }
       const readyItems = getReadyKitchenItems(ticket);
       if (readyItems.length > 0 && !byTicketId.has(ticket.id)) {
         byTicketId.set(ticket.id, {
@@ -216,7 +237,7 @@ export function useWaiterTabletFloorData({
     return Array.from(byTicketId.values()).sort(
       (left, right) => readyAt(right) - readyAt(left),
     );
-  }, [readyTicketsQuery.data]);
+  }, [assignedChairCodes, isWaiterRole, liveTables.length, readyTicketsQuery.data]);
 
   const readyItemCount = useMemo(
     () =>
