@@ -1420,4 +1420,105 @@ describe("WaiterMobileFloorPage", () => {
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-mob-pw/attend");
     });
   });
+
+  it("opens ChairOccupied-styled profile popup with logged-in waiter name and email on mobile header icon click", async () => {
+    useAuthStore.setState({
+      accessToken: "fake-jwt",
+      tenantId: "GRAINTN0001",
+      user: {
+        id: "WTRGRA02",
+        name: "nayana@gmail.com",
+        role: "WAITER",
+      },
+    });
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: [] };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: [] };
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    render(<WaiterMobileFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const profileBtn = await screen.findByTestId("waiter-mobile-profile-btn");
+    expect(profileBtn.textContent?.trim()).toBe("");
+    fireEvent.click(profileBtn);
+
+    const dialog = await screen.findByTestId("waiter-profile-dialog");
+    expect(within(dialog).getByTestId("waiter-profile-name").textContent).toBe("Nayana");
+    expect(within(dialog).getByTestId("waiter-profile-email").textContent).toBe(
+      "nayana@gmail.com",
+    );
+
+    fireEvent.click(within(dialog).getByTestId("waiter-profile-close-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("waiter-profile-dialog")).toBeNull();
+    });
+  });
+
+  it("keeps multiple unattended WAITER_CALL needs separate on Mobile until each is attended", async () => {
+    let calls = [
+      {
+        id: "mob-water-1",
+        tableCode: "GRHA2",
+        chairCode: "GRHA2",
+        tableLabel: "GRHA2",
+        requestType: "WAITER_CALL" as const,
+        message: "Drinking Water",
+        status: "OPEN" as const,
+        createdAt: TIMESTAMP,
+      },
+      {
+        id: "mob-coffee-2",
+        tableCode: "GRHA2",
+        chairCode: "GRHA2",
+        tableLabel: "GRHA2",
+        requestType: "WAITER_CALL" as const,
+        message: "Hot Coffee",
+        status: "OPEN" as const,
+        createdAt: TIMESTAMP,
+      },
+    ];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: [] };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: calls };
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const patchSpy = vi.spyOn(apiClient, "patch").mockImplementation(async (url) => {
+      if (url === "/waiter/customer-calls/mob-water-1/attend") {
+        const attended = { ...calls[0], status: "ATTENDED" as const };
+        calls = calls.filter((c) => c.id !== "mob-water-1");
+        return { data: attended };
+      }
+      throw new Error(`Unexpected PATCH ${url}`);
+    });
+
+    render(<WaiterMobileFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    fireEvent.click(await screen.findByTestId("waiter-mobile-tab-calls"));
+    const callsScreen = await screen.findByTestId("waiter-mobile-calls-screen");
+    expect(within(callsScreen).getByText("Drinking Water")).toBeInTheDocument();
+    expect(within(callsScreen).getByText("Hot Coffee")).toBeInTheDocument();
+
+    fireEvent.click(within(callsScreen).getByTestId("waiter-mobile-attend-call-mob-water-1"));
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/mob-water-1/attend");
+    });
+    await waitFor(() => {
+      expect(within(callsScreen).queryByText("Drinking Water")).toBeNull();
+    });
+    expect(within(callsScreen).getByText("Hot Coffee")).toBeInTheDocument();
+  });
 });
