@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +25,7 @@ public class BusinessIdGenerator {
             """;
 
     private final JdbcTemplate jdbc;
+    private final Map<String, String> hotelPrefixCache = new ConcurrentHashMap<>();
 
     public BusinessIdGenerator(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -105,15 +108,17 @@ public class BusinessIdGenerator {
         if (hotelId == null || hotelId.isBlank()) {
             throw new IllegalArgumentException("Hotel ID is required for ID generation");
         }
-        String name = jdbc.query(
-                "SELECT name FROM hotel WHERE id = ?",
-                rs -> rs.next() ? rs.getString(1) : null,
-                hotelId
-        );
-        if (name == null || name.isBlank()) {
-            return namePrefix(hotelId);
-        }
-        return namePrefix(name);
+        return hotelPrefixCache.computeIfAbsent(hotelId, id -> {
+            String name = jdbc.query(
+                    "SELECT name FROM hotel WHERE id = ?",
+                    rs -> rs.next() ? rs.getString(1) : null,
+                    id
+            );
+            if (name == null || name.isBlank()) {
+                return namePrefix(id);
+            }
+            return namePrefix(name);
+        });
     }
 
     private static String namePrefix(String value) {
