@@ -14,7 +14,6 @@ import {
 import { formatInr, type OrderLineView } from "../../Table_Management/Types/Orders";
 import {
   FLOOR_STATE_META,
-  WAITER_BUTTON_SIZES,
   WAITER_ICON_SIZES,
   WAITER_THEME,
   WAITER_TYPOGRAPHY,
@@ -23,6 +22,7 @@ import {
 } from "../Config/WaiterMobileConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
 import { getCustomerBillCallMeta } from "../Services/WaiterTabletApiHelpers";
+import { WaiterOrderGroupList } from "./WaiterOrderGroupList";
 import type {
   BackendKitchenStatus,
   BackendOrderSource,
@@ -53,7 +53,7 @@ export interface WaiterMobileOrderDetailsProps {
   orderNumber: string | null;
   resolvedKitchenStatus: BackendKitchenStatus | null;
   resolvedPaymentStatus: BackendPaymentStatus | null;
-  displayGrandTotal: number;
+  displayGrandTotal?: number;
   subtotal: number | undefined;
   discountTotal?: number;
   taxTotal: number | undefined;
@@ -78,19 +78,6 @@ export interface WaiterMobileOrderDetailsProps {
   ) => void;
   onOpenPayment: (mode?: PaymentSettlementMode) => void;
   onVacate?: () => void;
-}
-
-function kitchenStatusLabel(status: WaiterKitchenTicket["kitchenStatus"]): string {
-  switch (status) {
-    case "QUEUED":
-      return "Queued";
-    case "PREPARING":
-      return "Cooking";
-    case "READY":
-      return "Ready";
-    case "SERVED":
-      return "Served";
-  }
 }
 
 function renderLineKitchenBadge(status: BackendKitchenStatus | null) {
@@ -138,14 +125,7 @@ export function WaiterMobileOrderDetails({
   orderSource,
   orderNumber,
   resolvedKitchenStatus,
-  resolvedPaymentStatus,
-  displayGrandTotal,
-  subtotal,
-  discountTotal = 0,
-  taxTotal,
-  paidTotal = 0,
   outstandingOrderCount,
-  itemCountOverride,
   allTableOrdersServed,
   tableOrdersSuccess,
   isBusy,
@@ -178,8 +158,6 @@ export function WaiterMobileOrderDetails({
 
   const stateMeta = FLOOR_STATE_META[effectiveFloorState];
   const sourceMeta = getOrderSourceMeta(orderSource);
-  const itemCount =
-    itemCountOverride ?? existingLines.reduce((sum, l) => sum + l.quantity, 0);
   const hasOrders =
     isOccupied || groupedKitchenOrders.length > 0 || outstandingOrderCount > 0;
   const billCallMeta = getCustomerBillCallMeta(activeCall);
@@ -235,51 +213,44 @@ export function WaiterMobileOrderDetails({
       aria-label={`Order details for chair ${chairLabel}`}
       className="h-dvh flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410] overflow-hidden"
     >
-      {/* Pinned Top Bar: Icon-only Back + Chair C01 + Status */}
+      {/* Pinned Top Bar: Back + Chair Label + Single Non-Wrapping Status Badge */}
       <header className="shrink-0 bg-[#FFFDF9]/98 dark:bg-[#251D17]/98 border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)] shadow-2xs">
-        <div className="max-w-2xl mx-auto px-3.5 py-3 flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            data-testid="waiter-mobile-order-back-btn"
-            onClick={onBackToFloor}
-            aria-label="Back to Floor"
-            className="w-9 h-9 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
-          >
-            <ArrowLeft size={19} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-
+        <div className="max-w-2xl mx-auto px-3.5 py-3 flex flex-nowrap items-center justify-between gap-2.5 min-w-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className="w-9 h-9 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] shrink-0">
-              <Armchair size={17} aria-hidden="true" />
+            <button
+              type="button"
+              data-testid="waiter-mobile-order-back-btn"
+              onClick={onBackToFloor}
+              aria-label="Back to Floor"
+              className="w-9 h-9 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
+            >
+              <ArrowLeft size={19} strokeWidth={2.2} aria-hidden="true" />
+            </button>
+
+            <div className="w-10 h-10 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] shrink-0">
+              <Armchair size={21} strokeWidth={2} aria-hidden="true" />
             </div>
+
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h2 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-none">
-                  {chairLabel}
-                </h2>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${stateMeta.badgeClass}`}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${stateMeta.dotClass}`} />
-                  {stateMeta.label}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                {headerOrderLabel && (
-                  <span className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] whitespace-nowrap truncate">
-                    {headerOrderLabel}
-                  </span>
-                )}
-                {sourceMeta && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase border leading-none shrink-0 ${sourceMeta.badgeClass}`}
-                  >
-                    {sourceMeta.label}
-                  </span>
-                )}
-              </div>
+              <h2 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-tight truncate">
+                {chairLabel}
+              </h2>
+              {(headerOrderLabel || sourceMeta) && (
+                <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight truncate mt-0.5">
+                  {[headerOrderLabel, sourceMeta?.label ?? null]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
             </div>
           </div>
+
+          <span
+            className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1 shrink-0 whitespace-nowrap leading-none ${stateMeta.badgeClass}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${stateMeta.dotClass}`} />
+            {stateMeta.label}
+          </span>
         </div>
       </header>
 
@@ -333,37 +304,19 @@ export function WaiterMobileOrderDetails({
                 Attend Call
               </button>
             </div>
-            {isCustomerCashCall && allTableOrdersServed && tableOrdersSuccess && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#F3D9A4]/70">
-                <span className="text-[10.5px] font-bold text-[#7C4A0B] mr-1">
-                  Respond with:
-                </span>
-                {(["CASH", "UPI", "CARD"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    data-testid={`waiter-mobile-quick-mode-${mode}`}
-                    onClick={() => onOpenPayment(mode)}
-                    className="px-2.5 py-1 rounded-lg border border-[#F3D9A4] bg-[#FFFDF9] hover:bg-[#FAF3E6] text-[11px] font-extrabold text-[#92400E] cursor-pointer transition"
-                  >
-                    {mode === "UPI" ? "UPI QR" : mode === "CARD" ? "Card" : "Cash"}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       )}
 
       {/* Scrollable Unified Chair Order Pipeline */}
       <main className="flex-1 min-h-0 overflow-y-auto w-full max-w-2xl mx-auto px-3.5 pt-3.5 pb-[16px] flex flex-col gap-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <h3 className={WAITER_TYPOGRAPHY.sectionTitle}>Chair Order</h3>
+        <div className="flex flex-nowrap items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <h3 className={`${WAITER_TYPOGRAPHY.sectionTitle} shrink-0`}>Chair Order</h3>
             {groupedKitchenOrders.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] text-[10px] font-bold text-[#78695B] dark:text-[#BFAEA0] whitespace-nowrap">
+              <span className="px-2 py-0.5 rounded-full bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] text-[10px] font-bold text-[#78695B] dark:text-[#BFAEA0] whitespace-nowrap truncate min-w-0">
                 {hasMultipleOrders
-                  ? `${groupedKitchenOrders.length} orders combined • ${totalKitchenItems} items`
+                  ? `${groupedKitchenOrders.length} orders • ${totalKitchenItems} items`
                   : `${totalKitchenItems} ${totalKitchenItems === 1 ? "item" : "items"}`}
               </span>
             )}
@@ -385,7 +338,7 @@ export function WaiterMobileOrderDetails({
                   })),
                 )
               }
-              className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2A7B46] px-3.5 py-1.5 text-xs font-extrabold text-[#FFFDF9] whitespace-nowrap transition hover:bg-[#23663A] disabled:opacity-60 cursor-pointer shadow-2xs"
+              className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2A7B46] px-3 py-1.5 text-xs font-extrabold text-[#FFFDF9] whitespace-nowrap transition hover:bg-[#23663A] disabled:opacity-60 cursor-pointer shadow-2xs"
             >
               <CheckCheck size={WAITER_ICON_SIZES.sm} aria-hidden="true" />
               <span>
@@ -418,85 +371,15 @@ export function WaiterMobileOrderDetails({
             </p>
           </div>
         ) : groupedKitchenOrders.length > 0 ? (
-          <section
-            data-testid="waiter-mobile-unified-chair-order"
-            className="rounded-2xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] p-3.5 space-y-2 shadow-2xs"
-          >
-            {groupedKitchenOrders.map((group) =>
-              group.tickets.map((ticket) => (
-                <ul
-                  key={ticket.id}
-                  data-testid={`waiter-mobile-kitchen-ticket-${ticket.id}`}
-                  className="space-y-2"
-                >
-                  {ticket.items.map((item, index) => {
-                    const itemStatus =
-                      item.kitchenStatus ?? ticket.kitchenStatus;
-                    const servingThisItem =
-                      isServingItem &&
-                      servingVariable?.ticketId === ticket.id &&
-                      servingVariable?.itemId === item.id;
-                    const showServeBtn =
-                      itemStatus === "READY" &&
-                      Boolean(item.id) &&
-                      !allUnservedItemsReady;
-
-                    return (
-                      <li
-                        key={item.id ?? `${ticket.id}-item-${index}`}
-                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] px-3 py-2.5 text-xs sm:text-sm border border-[#E6DEC8]/70 dark:border-[#43352A]/70"
-                      >
-                        <div className="min-w-0 flex-1 flex items-center gap-1.5">
-                          <span
-                            className={`min-w-0 truncate font-extrabold ${
-                              itemStatus === "SERVED"
-                                ? "text-[#78695B] dark:text-[#BFAEA0]"
-                                : "text-[#2B1F17] dark:text-[#F5EEE0]"
-                            }`}
-                          >
-                            {item.quantity}× {item.name}
-                          </span>
-                          {hasMultipleOrders && (
-                            <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] text-[10px] font-mono text-[#78695B] dark:text-[#BFAEA0] whitespace-nowrap">
-                              #{group.orderNumber}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0 ml-auto">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${
-                              itemStatus === "READY"
-                                ? "bg-[#EEF7F0] text-[#2A7B46] border-[#CBE3D1]"
-                                : itemStatus === "PREPARING"
-                                  ? "bg-[#FEF6E7] text-[#B56E18] border-[#F3D9A4]"
-                                  : itemStatus === "SERVED"
-                                    ? "bg-[#FFFDF9] text-[#78695B] border-[#E6DEC8]"
-                                    : "bg-[#FFFDF9] text-[#5C3D26] border-[#E6DEC8]"
-                            }`}
-                          >
-                            {kitchenStatusLabel(itemStatus)}
-                          </span>
-
-                          {showServeBtn && (
-                            <button
-                              type="button"
-                              data-testid={`waiter-mobile-serve-item-${item.id}`}
-                              disabled={isBusy}
-                              onClick={() => onServeItem(ticket.id, item.id!)}
-                              className={WAITER_BUTTON_SIZES.serveAction}
-                            >
-                              {servingThisItem ? "Serving..." : "Serve"}
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )),
-            )}
-          </section>
+          <WaiterOrderGroupList
+            variant="mobile"
+            groupedKitchenOrders={groupedKitchenOrders}
+            isBusy={isBusy}
+            allUnservedItemsReady={allUnservedItemsReady}
+            servingVariable={servingVariable}
+            isServingItem={isServingItem}
+            onServeItem={onServeItem}
+          />
         ) : shouldShowExistingLines ? (
           <ul className="space-y-2">
             {existingLines.map((line) => (
@@ -536,60 +419,9 @@ export function WaiterMobileOrderDetails({
         )}
       </main>
 
-      {/* Pinned Bill Summary & Payment Action (enabled only after serving all items) */}
+      {/* Compact Footer Action Row (Add Items + Payment · Total) */}
       <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] px-3.5 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
         <div className="max-w-2xl mx-auto space-y-2.5">
-          <div
-            data-testid="waiter-mobile-chair-bill-summary"
-            className={`px-3.5 py-3 flex items-center justify-between gap-3 ${WAITER_THEME.summaryDarkBox}`}
-          >
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs text-[#D7CBB5] font-mono">
-                  {hasOrders
-                    ? outstandingOrderCount > 1
-                      ? `Single Chair Bill • ${outstandingOrderCount} orders • ${itemCount} item(s)`
-                      : `${headerOrderLabel ? `${headerOrderLabel} • ` : ""}${itemCount} item(s)`
-                    : "No Active Order"}
-                </span>
-                {resolvedPaymentStatus && (
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                      isPaid
-                        ? "bg-[#EEF7F0] text-[#2A7B46]"
-                        : "bg-[#FEF6E7] text-[#B56E18]"
-                    }`}
-                  >
-                    {resolvedPaymentStatus}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-2 mt-1 flex-wrap">
-                <span className={WAITER_TYPOGRAPHY.priceLg}>
-                  {formatInr(hasOrders ? displayGrandTotal : 0)}
-                </span>
-                {hasOrders && subtotal !== undefined && taxTotal !== undefined && (
-                  <span className="text-[11px] font-mono text-[#D7CBB5] tabular-nums">
-                    (Sub {formatInr(subtotal)}
-                    {discountTotal > 0 ? ` − Disc ${formatInr(discountTotal)}` : ""}
-                    {" + "}Tax {formatInr(taxTotal)}
-                    {paidTotal > 0 ? ` − Paid ${formatInr(paidTotal)}` : ""})
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {allTableOrdersServed && (
-              <div
-                data-testid="waiter-mobile-order-delivery-state"
-                className="px-2.5 py-1.5 rounded-xl bg-[#4A3B31] text-[#D7CBB5] text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
-              >
-                <CheckCheck size={14} aria-hidden="true" />
-                <span>Ready ({outstandingOrderCount})</span>
-              </div>
-            )}
-          </div>
-
           {submitError && (
             <p
               role="alert"
@@ -606,7 +438,7 @@ export function WaiterMobileOrderDetails({
               data-testid="waiter-mobile-add-items-btn"
               onClick={onAddItems}
               disabled={isBusy}
-              className="flex-1 min-h-[48px] px-3 py-3 rounded-xl border-2 border-[#8A5634]/45 bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#8A5634] dark:bg-[#2E241C] dark:text-[#F3D9A4] dark:border-[#8A5634]/60 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+              className="flex-1 min-h-[48px] px-3 py-3 rounded-xl border-2 border-[#8A5634]/45 bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#8A5634] dark:bg-[#2E241C] dark:text-[#F3D9A4] dark:border-[#8A5634]/60 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               <Plus size={16} aria-hidden="true" />
               <span>Add Items</span>
@@ -618,7 +450,7 @@ export function WaiterMobileOrderDetails({
                 data-testid="waiter-mobile-vacate-btn"
                 disabled={isBusy}
                 onClick={onVacate}
-                className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-[16px] py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${WAITER_THEME.successBtn} shadow-sm`}
+                className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap`}
               >
                 <CheckCheck size={WAITER_ICON_SIZES.md} aria-hidden="true" />
                 <span>Vacate Chair</span>
@@ -629,7 +461,7 @@ export function WaiterMobileOrderDetails({
                 data-testid="waiter-mobile-payment-btn"
                 disabled={!tableOrdersSuccess || !allTableOrdersServed || isBusy}
                 onClick={() => onOpenPayment()}
-                className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-[16px] py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer whitespace-nowrap ${
                   allTableOrdersServed && !isBusy
                     ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} shadow-sm`
                     : isCustomerCashCall
@@ -642,15 +474,7 @@ export function WaiterMobileOrderDetails({
                 ) : (
                   <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
                 )}
-                <span>
-                  {allTableOrdersServed
-                    ? isCustomerCashCall
-                      ? billCallMeta.bottomBtnLabel
-                      : "Payment"
-                    : isCustomerCashCall
-                      ? billCallMeta.pendingServeLabel
-                      : "Payment Pending"}
-                </span>
+                <span>Payment</span>
               </button>
             )}
           </div>

@@ -48,30 +48,28 @@ export function WaiterTabletFloorGrid({
 }: WaiterTabletFloorGridProps) {
   return (
     <div className="space-y-[14px] sm:space-y-[16px]">
-      {/* Filter Pills + Search Row */}
+      {/* Filter Pills (Single Horizontally Scrollable Line) + Search Row */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 sm:gap-3">
         <div
           role="group"
           aria-label="Filter tables by floor status"
-          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+          className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0 flex-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           {FLOOR_FILTER_TABS.map((tab) => {
             const isActive = filterTab === tab.key;
-            const displayLabel =
-              tab.key === "READY" ? "Ready to Serve" : tab.label;
             return (
               <button
                 key={tab.key}
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onFilterTabChange(tab.key)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
                   isActive
                     ? "bg-[#8A5634] text-[#FFFDF9]"
                     : "bg-[#FAF3E6] dark:bg-[#2E241C] text-[#78695B] dark:text-[#E6D8C8] hover:bg-[#F5ECE4] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A]"
                 }`}
               >
-                {displayLabel} ({countsByFilter[tab.key]})
+                {tab.label} ({countsByFilter[tab.key]})
               </button>
             );
           })}
