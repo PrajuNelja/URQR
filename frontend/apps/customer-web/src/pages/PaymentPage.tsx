@@ -106,12 +106,12 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
 
   const trackingToken = searchToken ?? storedToken ?? "";
   const [breakdownOpen, setBreakdownOpen] = useState(true);
-  const [category, setCategory] = useState<CustomerPaymentCategory>(
+  const [selectedCategory, setCategory] = useState<CustomerPaymentCategory>(
     storedCategory === "SELF_PAY" && storedMethod === "CASH"
       ? "WAITER_PAY"
       : storedCategory,
   );
-  const [method, setMethod] = useState<CustomerPaymentMethod>(
+  const [selectedMethod, setMethod] = useState<CustomerPaymentMethod>(
     storedCategory === "SELF_PAY" && storedMethod === "CASH"
       ? "UPI"
       : storedMethod,
@@ -128,8 +128,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     waiterRequestState?.orderId === orderId
       ? waiterRequestState.mode
       : persistedWaiterMode;
-  const isWaiterRequested =
-    category === "WAITER_PAY" && Boolean(requestedWaiterMode);
 
   const [paymentIntentState, setPaymentIntentState] = useState<{
     orderId: string;
@@ -197,11 +195,33 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       }
       return hasPendingSelfPay ||
         Boolean(requestedWaiterMode) ||
-        category === "WAITER_PAY"
+        selectedCategory === "WAITER_PAY" ||
+        (query.state.data?.selfCheckoutEnabled === false &&
+          query.state.data?.payAtCounterEnabled !== false)
         ? 4_000
         : false;
     },
   });
+
+  const category: CustomerPaymentCategory =
+    order?.selfCheckoutEnabled === false &&
+    selectedCategory === "SELF_PAY" &&
+    order.payAtCounterEnabled !== false
+      ? "WAITER_PAY"
+      : order?.payAtCounterEnabled === false &&
+          selectedCategory === "WAITER_PAY" &&
+          order.selfCheckoutEnabled !== false
+        ? "SELF_PAY"
+        : selectedCategory;
+  const method: CustomerPaymentMethod =
+    order?.payAtCounterEnabled === false &&
+    selectedCategory === "WAITER_PAY" &&
+    order.selfCheckoutEnabled !== false &&
+    selectedMethod === "CASH"
+      ? "UPI"
+      : selectedMethod;
+  const isWaiterRequested =
+    category === "WAITER_PAY" && Boolean(requestedWaiterMode);
 
   const effectiveHotelCode =
     hotelCode || (order?.chairCode ? CHAIR_ROUTE_SENTINEL : "");
@@ -635,26 +655,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     idempotencyKeysRef.current = {};
     resetIntentMutation();
   }, [orderId, resetIntentMutation]);
-
-  useEffect(() => {
-    if (!order) return;
-    if (
-      order.selfCheckoutEnabled === false &&
-      category === "SELF_PAY" &&
-      order.payAtCounterEnabled !== false
-    ) {
-      setCategory("WAITER_PAY");
-    } else if (
-      order.payAtCounterEnabled === false &&
-      category === "WAITER_PAY" &&
-      order.selfCheckoutEnabled !== false
-    ) {
-      setCategory("SELF_PAY");
-      if (method === "CASH") {
-        setMethod("UPI");
-      }
-    }
-  }, [category, method, order, setCategory, setMethod]);
 
   const handleSelectCategory = (nextCategory: CustomerPaymentCategory) => {
     if (isPaymentBusy || nextCategory === category) return;
