@@ -2698,4 +2698,105 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-pw-1/attend");
     });
   });
+
+  it("opens ChairOccupied-styled profile popup with logged-in waiter name and email on header icon click", async () => {
+    useAuthStore.setState({
+      accessToken: "fake-jwt",
+      tenantId: "GRAINTN0001",
+      user: {
+        id: "WTRGRA02",
+        name: "nayana.waiter@gmail.com",
+        role: "WAITER",
+      },
+    });
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: makeLiveTables() };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: [] };
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const profileBtn = await screen.findByTestId("waiter-tablet-profile-btn");
+    expect(profileBtn.textContent?.trim()).toBe("");
+    fireEvent.click(profileBtn);
+
+    const dialog = await screen.findByTestId("waiter-profile-dialog");
+    expect(within(dialog).getByTestId("waiter-profile-name").textContent).toBe("Nayana Waiter");
+    expect(within(dialog).getByTestId("waiter-profile-email").textContent).toBe(
+      "nayana.waiter@gmail.com",
+    );
+
+    fireEvent.click(within(dialog).getByTestId("waiter-profile-close-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("waiter-profile-dialog")).toBeNull();
+    });
+  });
+
+  it("keeps multiple unattended WAITER_CALL needs separate on Tablet until each is attended", async () => {
+    let calls = [
+      {
+        id: "call-water-1",
+        tableCode: "GRHA2",
+        chairCode: "GRHA2",
+        tableLabel: "GRHA2",
+        requestType: "WAITER_CALL" as const,
+        message: "Drinking Water",
+        status: "OPEN" as const,
+        createdAt: TIMESTAMP,
+      },
+      {
+        id: "call-coffee-2",
+        tableCode: "GRHA2",
+        chairCode: "GRHA2",
+        tableLabel: "GRHA2",
+        requestType: "WAITER_CALL" as const,
+        message: "Hot Coffee",
+        status: "OPEN" as const,
+        createdAt: TIMESTAMP,
+      },
+    ];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: [] };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: calls };
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const patchSpy = vi.spyOn(apiClient, "patch").mockImplementation(async (url) => {
+      if (url === "/waiter/customer-calls/call-water-1/attend") {
+        const attended = { ...calls[0], status: "ATTENDED" as const };
+        calls = calls.filter((c) => c.id !== "call-water-1");
+        return { data: attended };
+      }
+      throw new Error(`Unexpected PATCH ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    fireEvent.click(await screen.findByTestId("waiter-tab-calls"));
+    const drawer = await screen.findByTestId("waiter-calls-section");
+    expect(within(drawer).getByText("Drinking Water")).toBeInTheDocument();
+    expect(within(drawer).getByText("Hot Coffee")).toBeInTheDocument();
+
+    fireEvent.click(within(drawer).getByTestId("waiter-attend-call-call-water-1"));
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-water-1/attend");
+    });
+    await waitFor(() => {
+      expect(within(drawer).queryByText("Drinking Water")).toBeNull();
+    });
+    expect(within(drawer).getByText("Hot Coffee")).toBeInTheDocument();
+  });
 });
