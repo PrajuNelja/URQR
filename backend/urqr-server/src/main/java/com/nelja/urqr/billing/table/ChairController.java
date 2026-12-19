@@ -106,9 +106,9 @@ public class ChairController {
     }
 
     @PostMapping("/chairs/{chairCode}/vacate")
-    @PreAuthorize("hasRole('WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
     @Operation(summary = "Vacate a paid and served chair",
-            description = "Waiter-only action: marks settled orders on the chair as vacated so the chair returns to FREE.")
+            description = "Marks settled orders on the chair as vacated so the chair returns to FREE.")
     public ChairService.LiveChairStatusDto vacate(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode) {
         return chairs.vacate(currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt), chairCode);
     }
