@@ -715,4 +715,53 @@ describe("CartPage & OrderTrackingPage (360x800 Flow)", () => {
       expect(screen.getByRole("link", { name: /Proceed to Pay/i })).toBeInTheDocument();
     });
   });
+
+  it("retries transient 429 on Place Order idempotently and progresses to tracking without blocking alert", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA4",
+      qrToken: "tok-chair-4",
+    });
+    useCartStore.getState().syncTableContext("CHAIR", "GRHA4");
+    useCartStore.getState().addItem(
+      {
+        id: "MENUGRA0001",
+        categoryId: "CATGRA01",
+        name: "Ghee Roast Masala Dosa",
+        pricePaise: 14000,
+        cgstRate: 2.5,
+        sgstRate: 2.5,
+        available: true,
+        veg: true,
+      },
+      { quantity: 1 },
+    );
+
+    const originalCreate = customerApi.createPublicOrder;
+    let attempts = 0;
+    vi.spyOn(customerApi, "createPublicOrder").mockImplementation(async (...args) => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new customerApi.CustomerApiError({
+          code: "RATE_LIMITED",
+          status: 429,
+          serverCode: "RATE_LIMITED",
+          message: "Too many requests right now. Please wait a moment and tap Try Again.",
+        });
+      }
+      return originalCreate(...args);
+    });
+
+    renderAt(["/cart"]);
+    const placeOrderBtn = await screen.findByRole("button", { name: /Place Order/i });
+    fireEvent.click(placeOrderBtn);
+
+    await waitFor(
+      () => {
+        expect(attempts).toBe(2);
+        expect(screen.getByTestId("customer-order-page")).toBeInTheDocument();
+      },
+      { timeout: 5_000 },
+    );
+    expect(screen.queryByTestId("place-order-error")).toBeNull();
+  });
 });
