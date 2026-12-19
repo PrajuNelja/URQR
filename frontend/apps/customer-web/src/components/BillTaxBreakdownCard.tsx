@@ -82,15 +82,26 @@ export function BillTaxBreakdownCard({
                   Order #{orderNumber}
                 </span>
               ) : null}
+              {activeItems.length > 0 ? (
+                <div className="grid grid-cols-[minmax(0,1fr)_3.25rem_minmax(4.5rem,auto)] items-center gap-2 border-b border-[var(--urqr-border)]/60 pb-1 text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--urqr-text-muted)]">
+                  <span>Item</span>
+                  <span className="text-center">Qty</span>
+                  <span className="text-right">Amount</span>
+                </div>
+              ) : null}
               {activeItems.map((item, idx) => (
                 <div
                   key={item.id ?? `${item.menuItemId}-${idx}`}
-                  className="flex items-center justify-between gap-2 text-[12px]"
+                  data-testid={`bill-breakdown-item-${idx}`}
+                  className="grid grid-cols-[minmax(0,1fr)_3.25rem_minmax(4.5rem,auto)] items-center gap-2 text-[12px]"
                 >
                   <span className="min-w-0 truncate text-[var(--urqr-text)]">
-                    {item.quantity}× {item.name}
+                    {item.name}
                   </span>
-                  <span className="shrink-0 font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                  <span className="text-center font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+                    {item.quantity}
+                  </span>
+                  <span className="text-right font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
                     {formatINR(getOrderLineBasePaise(item))}
                   </span>
                 </div>
