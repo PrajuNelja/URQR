@@ -29,6 +29,13 @@ import {
 } from "./WaiterTabletThemeConfig";
 import type { FloorFilterTab } from "../Types/waiterMobile.types";
 
+export const WAITER_MOBILE_FLOOR_FILTER_TABS: ReadonlyArray<{
+  key: FloorFilterTab;
+  label: string;
+}> = FLOOR_FILTER_TABS.filter(
+  (tab) => tab.key !== "READY" && tab.key !== "CALLS",
+);
+
 export {
   FLOOR_FILTER_TABS,
   FLOOR_STATE_META,
