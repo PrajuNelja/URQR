@@ -57,7 +57,7 @@ export function PaymentMethodSelector({
       <div
         role="group"
         aria-label="Payment mode category"
-        className="grid grid-cols-2 gap-2.5"
+        className="grid grid-cols-2 gap-2 sm:gap-2.5"
       >
         <button
           type="button"
@@ -65,15 +65,15 @@ export function PaymentMethodSelector({
           aria-pressed={selectedCategory === "SELF_PAY"}
           data-testid="payment-category-SELF_PAY"
           onClick={() => onSelectCategory("SELF_PAY")}
-          className={`flex cursor-pointer flex-col items-start gap-2 rounded-[12px] p-3 text-left transition-all duration-100 disabled:cursor-not-allowed disabled:opacity-70 ${
+          className={`flex min-w-0 cursor-pointer flex-col items-start gap-2 rounded-[12px] p-2.5 sm:p-3 text-left transition-all duration-100 disabled:cursor-not-allowed disabled:opacity-70 ${
             selectedCategory === "SELF_PAY"
               ? "border-2 border-[var(--urqr-primary)] bg-[var(--urqr-success-bg)]/30 shadow-xs"
               : "border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]/60 hover:bg-[var(--urqr-surface-alt)]"
           }`}
         >
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-1.5 sm:gap-2">
             <span
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-[10px] ${
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] ${
                 selectedCategory === "SELF_PAY"
                   ? "bg-[var(--urqr-primary)] text-[var(--urqr-on-primary)]"
                   : "border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
@@ -82,7 +82,7 @@ export function PaymentMethodSelector({
               <Smartphone size={17} strokeWidth={1.8} aria-hidden="true" />
             </span>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+              className={`rounded-full px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide ${
                 selectedCategory === "SELF_PAY"
                   ? "bg-[var(--urqr-primary)]/15 text-[var(--urqr-primary-active)]"
                   : "bg-[var(--urqr-surface)] text-[var(--urqr-text-muted)]"
@@ -91,11 +91,11 @@ export function PaymentMethodSelector({
               UPI · Card
             </span>
           </div>
-          <div className="min-w-0">
-            <span className="block font-[var(--urqr-font-display)] text-[14px] font-bold leading-[18px] text-[var(--urqr-text)]">
+          <div className="min-w-0 w-full">
+            <span className="block font-[var(--urqr-font-display)] text-[13px] sm:text-[14px] font-bold leading-[18px] text-[var(--urqr-text)]">
               Self Pay
             </span>
-            <span className="mt-0.5 block text-[11px] leading-[14px] text-[var(--urqr-text-muted)]">
+            <span className="mt-0.5 block text-[10.5px] sm:text-[11px] leading-[14px] text-[var(--urqr-text-muted)]">
               Pay online directly
             </span>
           </div>
@@ -107,15 +107,15 @@ export function PaymentMethodSelector({
           aria-pressed={selectedCategory === "WAITER_PAY"}
           data-testid="payment-category-WAITER_PAY"
           onClick={() => onSelectCategory("WAITER_PAY")}
-          className={`flex cursor-pointer flex-col items-start gap-2 rounded-[12px] p-3 text-left transition-all duration-100 disabled:cursor-not-allowed disabled:opacity-70 ${
+          className={`flex min-w-0 cursor-pointer flex-col items-start gap-2 rounded-[12px] p-2.5 sm:p-3 text-left transition-all duration-100 disabled:cursor-not-allowed disabled:opacity-70 ${
             selectedCategory === "WAITER_PAY"
               ? "border-2 border-[#B45309] bg-[#FEF6E7]/75 shadow-xs"
               : "border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]/60 hover:bg-[var(--urqr-surface-alt)]"
           }`}
         >
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-1.5 sm:gap-2">
             <span
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-[10px] ${
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] ${
                 selectedCategory === "WAITER_PAY"
                   ? "bg-[#B45309] text-white"
                   : "border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text)]"
@@ -124,7 +124,7 @@ export function PaymentMethodSelector({
               <UserCheck size={17} strokeWidth={1.8} aria-hidden="true" />
             </span>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+              className={`rounded-full px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wide ${
                 selectedCategory === "WAITER_PAY"
                   ? "bg-[#F3D9A4]/70 text-[#92400E]"
                   : "bg-[var(--urqr-surface)] text-[var(--urqr-text-muted)]"
@@ -133,11 +133,11 @@ export function PaymentMethodSelector({
               At Your Chair
             </span>
           </div>
-          <div className="min-w-0">
-            <span className="block font-[var(--urqr-font-display)] text-[14px] font-bold leading-[18px] text-[var(--urqr-text)]">
+          <div className="min-w-0 w-full">
+            <span className="block font-[var(--urqr-font-display)] text-[13px] sm:text-[14px] font-bold leading-[18px] text-[var(--urqr-text)]">
               Pay via Waiter
             </span>
-            <span className="mt-0.5 block text-[11px] leading-[14px] text-[var(--urqr-text-muted)]">
+            <span className="mt-0.5 block text-[10.5px] sm:text-[11px] leading-[14px] text-[var(--urqr-text-muted)]">
               Waiter settles in person
             </span>
           </div>
