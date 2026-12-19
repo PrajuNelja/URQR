@@ -185,6 +185,30 @@ public class CustomerGroupedPaymentService {
     }
 
     @Transactional
+    public GroupPaymentResponse loadGroupForDevOutcome(String hotelId, String orderId, String groupId) {
+        rls.bindHotel(hotelId);
+        GroupPayment group = loadGroup(hotelId, groupId, true);
+        if (!isMember(hotelId, groupId, orderId)) throw notFound();
+        return response(group);
+    }
+
+    @Transactional
+    public GroupPaymentResponse cancelGroupReservationForSwitch(String hotelId, String orderId, String groupId) {
+        rls.bindHotel(hotelId);
+        GroupPayment group = loadGroup(hotelId, groupId, true);
+        if (!isMember(hotelId, groupId, orderId)) throw notFound();
+        List<String> orderIds = memberOrderIds(hotelId, groupId);
+        lockOrders(hotelId, orderIds);
+        group = loadGroup(hotelId, groupId, true);
+        if (PENDING_STATUSES.contains(group.status())) {
+            expireGroup(group);
+        } else {
+            clearReservations(hotelId, groupId);
+        }
+        return response(loadGroup(hotelId, groupId, false));
+    }
+
+    @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public GroupPaymentResponse confirmCash(String hotelId, String userId, String callerRole, String groupId) {
         rls.bindHotel(hotelId);
