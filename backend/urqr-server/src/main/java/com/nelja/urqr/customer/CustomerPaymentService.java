@@ -87,6 +87,10 @@ public class CustomerPaymentService {
         long amountPaise = toPaise(order.grandTotal());
         if (amountPaise <= 0) throw conflict("A zero-value order does not need a payment intent");
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE").orElseThrow(CustomerPaymentService::notFound);
+        if (Boolean.FALSE.equals(hotel.getReceiptDetails().get("selfCheckoutEnabled"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Self-checkout is disabled for this hotel; please pay at the counter or via waiter.");
+        }
 
         String digest = sha256(hotelId + "\u0000" + orderId + "\u0000" + idempotencyKey);
         String idempotencyRedisKey = IDEMPOTENCY_KEY_PREFIX + digest;

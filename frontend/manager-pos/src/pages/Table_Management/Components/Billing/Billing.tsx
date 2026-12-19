@@ -254,28 +254,58 @@ export default function Billing() {
     totals.subtotal * 100
   );
 
-  const taxPaise = Math.round(
-    totals.tax * 100
-  );
-
   const grandTotalPaise = Math.round(
     totals.total * 100
   );
 
+  const taxablePaise = Math.round(
+    (totals.taxable ?? totals.subtotal) * 100
+  );
   const cgstPaise = Math.round(
-    taxPaise / 2
+    (totals.cgst ?? totals.tax / 2) * 100
+  );
+  const sgstPaise = Math.round(
+    (totals.sgst ?? totals.tax - totals.tax / 2) * 100
+  );
+  const vatPaise = Math.round(
+    (totals.vat ?? 0) * 100
   );
 
-  const taxLines = [
-    {
-      label: `CGST (${TAX_RATE / 2}%)`,
-      amountPaise: cgstPaise,
-    },
-    {
-      label: `SGST (${TAX_RATE / 2}%)`,
-      amountPaise: taxPaise - cgstPaise,
-    },
-  ];
+  const formatRateLabel = (componentPaise: number, fallbackPct: number) => {
+    const pct =
+      taxablePaise > 0
+        ? (componentPaise / taxablePaise) * 100
+        : fallbackPct;
+    const rounded = Number(pct.toFixed(2));
+    return `${rounded}%`;
+  };
+
+  const taxLines =
+    vatPaise > 0 && cgstPaise === 0 && sgstPaise === 0
+      ? [
+          {
+            label: `VAT (${formatRateLabel(vatPaise, 0)})`,
+            amountPaise: vatPaise,
+          },
+        ]
+      : [
+          {
+            label: `CGST (${formatRateLabel(cgstPaise, TAX_RATE / 2)})`,
+            amountPaise: cgstPaise,
+          },
+          {
+            label: `SGST (${formatRateLabel(sgstPaise, TAX_RATE / 2)})`,
+            amountPaise: sgstPaise,
+          },
+          ...(vatPaise > 0
+            ? [
+                {
+                  label: `VAT (${formatRateLabel(vatPaise, 0)})`,
+                  amountPaise: vatPaise,
+                },
+              ]
+            : []),
+        ];
 
   const hasItems =
     totals.items.length > 0;

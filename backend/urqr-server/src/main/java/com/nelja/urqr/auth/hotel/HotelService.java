@@ -3,11 +3,13 @@ package com.nelja.urqr.auth.hotel;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
+import com.nelja.urqr.billing.catalog.item.MenuCatalogCache;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalTime;
@@ -18,15 +20,24 @@ import org.springframework.transaction.annotation.Transactional;
 public class HotelService {
     private final HotelRepository hotels;
     private final String defaultUpiId;
+    private final JdbcTemplate jdbc;
+    private final MenuCatalogCache catalog;
 
     public HotelService(HotelRepository hotels) {
-        this(hotels, "");
+        this(hotels, "", null, null);
+    }
+
+    public HotelService(HotelRepository hotels, String defaultUpiId) {
+        this(hotels, defaultUpiId, null, null);
     }
 
     @Autowired
-    public HotelService(HotelRepository hotels, @Value("${urqr.hotel.upi-id:}") String defaultUpiId) {
+    public HotelService(HotelRepository hotels, @Value("${urqr.hotel.upi-id:}") String defaultUpiId,
+            JdbcTemplate jdbc, MenuCatalogCache catalog) {
         this.hotels = hotels;
         this.defaultUpiId = defaultUpiId;
+        this.jdbc = jdbc;
+        this.catalog = catalog;
     }
 
     public HotelResponse getCurrentHotel(String authenticatedHotelId) {
@@ -60,7 +71,22 @@ public class HotelService {
         putIfPresent(updated, "receiptFooter", patch.receiptFooter());
         putIfPresent(updated, "selfCheckoutEnabled", patch.selfCheckoutEnabled());
         putIfPresent(updated, "payAtCounterEnabled", patch.payAtCounterEnabled());
+        validateReceiptDetails(updated);
         hotel.updateReceiptSettings(updated);
+        hotels.save(hotel);
+        if (Boolean.TRUE.equals(patch.applyToAllItems()) && jdbc != null) {
+            BigDecimal cgst = decimal(updated, "cgstRate");
+            BigDecimal sgst = decimal(updated, "sgstRate");
+            BigDecimal vat = decimal(updated, "vatRate");
+            jdbc.update("""
+                    UPDATE menu_item
+                       SET cgst_rate = ?, sgst_rate = ?, vat_rate = ?
+                     WHERE hotel_id = ?
+                    """, cgst, sgst, vat, hotelId);
+            if (catalog != null) {
+                catalog.evictAfterCommit(hotelId);
+            }
+        }
         return getSettings(hotelId);
     }
 
@@ -127,6 +153,9 @@ public class HotelService {
 
     private static void validateReceiptDetails(Map<String, Object> receiptDetails) {
         if (receiptDetails == null) return;
+        BigDecimal cgst = BigDecimal.ZERO;
+        BigDecimal sgst = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
         BigDecimal totalTax = BigDecimal.ZERO;
         for (String key : java.util.List.of("cgstRate", "sgstRate", "vatRate")) {
             if (!receiptDetails.containsKey(key) || receiptDetails.get(key) == null) continue;
@@ -139,7 +168,14 @@ public class HotelService {
             if (rate.signum() < 0 || rate.compareTo(new BigDecimal("100")) > 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, key + " must be between 0 and 100");
             }
+            if ("cgstRate".equals(key)) cgst = rate;
+            else if ("sgstRate".equals(key)) sgst = rate;
+            else if ("vatRate".equals(key)) vat = rate;
             totalTax = totalTax.add(rate);
+        }
+        if (cgst.add(sgst).signum() > 0 && vat.signum() > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "GST (CGST/SGST) and VAT cannot both be non-zero");
         }
         if (totalTax.compareTo(new BigDecimal("100")) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Combined tax rates must not exceed 100");

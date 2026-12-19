@@ -89,6 +89,7 @@ export function KitchenBoardPage({
     nowMs,
     selectedStation,
     setSelectedStation,
+    isStationLocked,
     searchQuery,
     setSearchQuery,
     clearSearch,
@@ -212,8 +213,14 @@ export function KitchenBoardPage({
               data-testid="kitchen-station-select"
               aria-label="Kitchen station"
               value={selectedStation}
+              disabled={isStationLocked}
+              title={
+                isStationLocked
+                  ? "Station is locked to your assigned kitchen station"
+                  : undefined
+              }
               onChange={(event) => setSelectedStation(event.currentTarget.value)}
-              className="h-[40px] min-w-[180px] cursor-pointer appearance-none rounded-[var(--radius-xl,12px)] border border-[var(--color-border)] bg-transparent pl-[14px] pr-[38px] text-[13px] font-medium text-[var(--color-text)] outline-none transition-colors hover:border-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+              className="h-[40px] min-w-[180px] cursor-pointer appearance-none rounded-[var(--radius-xl,12px)] border border-[var(--color-border)] bg-transparent pl-[14px] pr-[38px] text-[13px] font-medium text-[var(--color-text)] outline-none transition-colors hover:border-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-70"
             >
               {KITCHEN_STATION_OPTIONS.map((station) => (
                 <option key={station.value} value={station.value}>

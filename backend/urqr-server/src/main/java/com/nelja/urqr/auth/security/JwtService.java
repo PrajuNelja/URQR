@@ -28,6 +28,7 @@ public class JwtService {
                 .expiresAt(now.plusSeconds(ttlMinutes*60)).subject(user.username())
                 .claim("token_type", "access")
                 .claim("uid",user.staffId()).claim("hotel_id",user.hotelId())
+                .claim("kitchen_station", normalizedStation(user.kitchenStation()))
                 .claim("roles", List.of(user.role())).build();
         return encode(claims);
     }
@@ -38,6 +39,7 @@ public class JwtService {
                 .claim("token_type", "refresh")
                 .claim("uid", user.staffId())
                 .claim("hotel_id", user.hotelId())
+                .claim("kitchen_station", normalizedStation(user.kitchenStation()))
                 .claim("roles", List.of(user.role())).build();
         return encode(claims);
     }
@@ -71,4 +73,9 @@ public class JwtService {
     }
     public Instant expiresAt(){return Instant.now().plusSeconds(ttlMinutes*60);}
     public Instant refreshExpiresAt(){return Instant.now().plusSeconds(REFRESH_TTL_SECONDS);}
+
+    private static String normalizedStation(String station) {
+        if (station == null || station.isBlank()) return "ALL";
+        return station.trim().toUpperCase(java.util.Locale.ROOT);
+    }
 }

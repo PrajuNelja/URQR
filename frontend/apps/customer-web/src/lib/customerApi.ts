@@ -164,6 +164,10 @@ export const PublicOrderTrackingExtendedSchema =
     feedbackRating: z.number().int().min(1).max(5).nullable().optional(),
     feedbackTags: z.array(z.string()).nullable().optional(),
     feedbackCreatedAt: z.string().nullable().optional(),
+    receiptHeader: z.string().nullable().optional(),
+    receiptFooter: z.string().nullable().optional(),
+    selfCheckoutEnabled: z.boolean().nullable().optional(),
+    payAtCounterEnabled: z.boolean().nullable().optional(),
   });
 export type PublicOrderTrackingExtended = z.infer<
   typeof PublicOrderTrackingExtendedSchema

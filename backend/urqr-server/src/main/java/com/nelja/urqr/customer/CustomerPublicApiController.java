@@ -193,7 +193,11 @@ public class CustomerPublicApiController {
                 waiterSelection == null ? null : waiterSelection.amountPaise(),
                 order.feedbackRating(),
                 order.feedbackTags() == null ? List.of() : order.feedbackTags(),
-                order.feedbackCreatedAt());
+                order.feedbackCreatedAt(),
+                order.receiptHeader(),
+                order.receiptFooter(),
+                order.selfCheckoutEnabled(),
+                order.payAtCounterEnabled());
     }
 
     @GetMapping("/orders/{orderId}/chair-orders")
@@ -298,7 +302,24 @@ public class CustomerPublicApiController {
             Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
             String hotelGstin, String hotelAddress, String hotelPhone, String chairCode, String settledBy,
             String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise,
-            Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+            Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt,
+            String receiptHeader, String receiptFooter, Boolean selfCheckoutEnabled,
+            Boolean payAtCounterEnabled) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
+                long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
+                String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
+                Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+                String hotelGstin, String hotelAddress, String hotelPhone, String chairCode, String settledBy,
+                String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise,
+                Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise, totalPaise,
+                    createdAt, updatedAt, hotelName, tableCode, tableLabel, paymentStatus, paymentMethod,
+                    receiptNumber, receiptCreatedAt, cgstPaise, sgstPaise, vatPaise, discountPaise,
+                    hotelGstin, hotelAddress, hotelPhone, chairCode, settledBy,
+                    waiterPaymentMode, waiterUpiUri, waiterPaymentAmountPaise, feedbackRating, feedbackTags,
+                    feedbackCreatedAt, null, null, null, null);
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
                 long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,

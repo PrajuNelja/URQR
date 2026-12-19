@@ -423,7 +423,11 @@ public class CustomerPublicApiService {
                 cleanDetail(receiptDetails.get("phone")), order.chairCode(),
                 feedback == null ? null : feedback.rating(),
                 feedback == null ? List.of() : feedback.tags(),
-                feedback == null ? null : feedback.createdAt());
+                feedback == null ? null : feedback.createdAt(),
+                cleanDetail(receiptDetails.get("receiptHeader")),
+                cleanDetail(receiptDetails.get("receiptFooter")),
+                boolDetail(receiptDetails.get("selfCheckoutEnabled")),
+                boolDetail(receiptDetails.get("payAtCounterEnabled")));
     }
 
     private OrderFeedbackRow loadOrderFeedback(String hotelId, String orderId) {
@@ -448,6 +452,10 @@ public class CustomerPublicApiService {
         if (value == null) return null;
         String text = value.toString().trim();
         return text.isEmpty() ? null : text;
+    }
+
+    private static Boolean boolDetail(Object value) {
+        return value instanceof Boolean b ? b : null;
     }
 
     private Hotel activeHotel(String hotelCode) {
@@ -907,7 +915,21 @@ public class CustomerPublicApiService {
             Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,
             Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
             String hotelGstin, String hotelAddress, String hotelPhone, String chairCode,
-            Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+            Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt,
+            String receiptHeader, String receiptFooter, Boolean selfCheckoutEnabled,
+            Boolean payAtCounterEnabled) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
+                Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,
+                Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+                String hotelGstin, String hotelAddress, String hotelPhone, String chairCode,
+                Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise,
+                    totalPaise, createdAt, updatedAt, hotelName, tableCode, tableLabel,
+                    cgstPaise, sgstPaise, vatPaise, discountPaise, hotelGstin, hotelAddress,
+                    hotelPhone, chairCode, feedbackRating, feedbackTags, feedbackCreatedAt,
+                    null, null, null, null);
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<OrderItemResponse> items, long subtotalPaise, long taxPaise, long totalPaise,
                 Instant createdAt, Instant updatedAt, String hotelName, String tableCode, String tableLabel,

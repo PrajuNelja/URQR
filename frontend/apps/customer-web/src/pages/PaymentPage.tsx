@@ -628,8 +628,30 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     resetIntentMutation();
   }, [orderId, resetIntentMutation]);
 
+  useEffect(() => {
+    if (!order) return;
+    if (
+      order.selfCheckoutEnabled === false &&
+      category === "SELF_PAY" &&
+      order.payAtCounterEnabled !== false
+    ) {
+      setCategory("WAITER_PAY");
+    } else if (
+      order.payAtCounterEnabled === false &&
+      category === "WAITER_PAY" &&
+      order.selfCheckoutEnabled !== false
+    ) {
+      setCategory("SELF_PAY");
+      if (method === "CASH") {
+        setMethod("UPI");
+      }
+    }
+  }, [category, method, order, setCategory, setMethod]);
+
   const handleSelectCategory = (nextCategory: CustomerPaymentCategory) => {
     if (isPaymentBusy || nextCategory === category) return;
+    if (nextCategory === "SELF_PAY" && order?.selfCheckoutEnabled === false) return;
+    if (nextCategory === "WAITER_PAY" && order?.payAtCounterEnabled === false) return;
     setCategory(nextCategory);
     setCardValidationNudge(null);
     setUpiScanFeedback(null);
@@ -938,6 +960,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               selectedCategory={category}
               selectedMethod={method}
               disabled={isPaymentBusy}
+              selfCheckoutEnabled={order?.selfCheckoutEnabled !== false}
+              payAtCounterEnabled={order?.payAtCounterEnabled !== false}
               onSelectCategory={handleSelectCategory}
               onSelect={handleSelectMethod}
             />

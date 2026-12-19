@@ -35,6 +35,8 @@ export interface PaymentMethodSelectorProps {
   selectedCategory: CustomerPaymentCategory;
   selectedMethod: CustomerPaymentMethod;
   disabled?: boolean;
+  selfCheckoutEnabled?: boolean;
+  payAtCounterEnabled?: boolean;
   onSelectCategory: (category: CustomerPaymentCategory) => void;
   onSelect: (method: CustomerPaymentMethod) => void;
 }
@@ -48,6 +50,8 @@ export function PaymentMethodSelector({
   selectedCategory,
   selectedMethod,
   disabled = false,
+  selfCheckoutEnabled = true,
+  payAtCounterEnabled = true,
   onSelectCategory,
   onSelect,
 }: PaymentMethodSelectorProps) {
@@ -61,7 +65,7 @@ export function PaymentMethodSelector({
       >
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || !selfCheckoutEnabled}
           aria-pressed={selectedCategory === "SELF_PAY"}
           data-testid="payment-category-SELF_PAY"
           onClick={() => onSelectCategory("SELF_PAY")}
@@ -96,14 +100,16 @@ export function PaymentMethodSelector({
               Self Pay
             </span>
             <span className="mt-0.5 block text-[11px] leading-[14px] text-[var(--urqr-text-muted)]">
-              Pay online directly
+              {selfCheckoutEnabled
+                ? "Pay online directly"
+                : "Disabled by restaurant"}
             </span>
           </div>
         </button>
 
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || !payAtCounterEnabled}
           aria-pressed={selectedCategory === "WAITER_PAY"}
           data-testid="payment-category-WAITER_PAY"
           onClick={() => onSelectCategory("WAITER_PAY")}
@@ -138,13 +144,15 @@ export function PaymentMethodSelector({
               Pay via Waiter
             </span>
             <span className="mt-0.5 block text-[11px] leading-[14px] text-[var(--urqr-text-muted)]">
-              Waiter settles in person
+              {payAtCounterEnabled
+                ? "Waiter settles in person"
+                : "Disabled by restaurant"}
             </span>
           </div>
         </button>
       </div>
 
-      {selectedCategory === "SELF_PAY" ? (
+      {selectedCategory === "SELF_PAY" && selfCheckoutEnabled ? (
         <div className="space-y-2 border-t border-[var(--urqr-border)]/70 pt-3">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--urqr-text-muted)]">
             Self Pay Options (UPI &amp; Card)

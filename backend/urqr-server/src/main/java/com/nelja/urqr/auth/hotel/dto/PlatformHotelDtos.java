@@ -27,7 +27,20 @@ public final class PlatformHotelDtos {
             @Size(max = 200) String receiptHeader,
             @Size(max = 200) String receiptFooter,
             Boolean selfCheckoutEnabled,
-            Boolean payAtCounterEnabled) { }
+            Boolean payAtCounterEnabled,
+            Boolean applyToAllItems) {
+        public HotelSettingsPatch(
+                BigDecimal cgstRate,
+                BigDecimal sgstRate,
+                BigDecimal vatRate,
+                String receiptHeader,
+                String receiptFooter,
+                Boolean selfCheckoutEnabled,
+                Boolean payAtCounterEnabled) {
+            this(cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
+                    selfCheckoutEnabled, payAtCounterEnabled, Boolean.FALSE);
+        }
+    }
 
     public record RenewalConfirmation(String hotelId, String status, int clearedSubscriptionNotices,
             Instant confirmedAt) { }
