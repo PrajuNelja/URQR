@@ -927,18 +927,26 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(expiryInput.value).toBe("09/29");
     expect(screen.getByTestId("self-pay-card-network-badge")).toHaveTextContent("Visa");
 
-    // Confirming Self Pay Card creates intent and displays checkout details (without sending raw PAN/CVV)
+    // Confirming Self Pay Card creates intent, navigates to /payment/card, and displays dummy Card details + 3DS OTP
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("self-pay-card-details")).toBeInTheDocument();
     });
     expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("Card Checkout Amount");
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("4242");
+    expect(screen.getByTestId("card-3ds-otp-panel")).toBeInTheDocument();
     expect(intentSpy).toHaveBeenCalledWith(
       created.orderId,
       created.trackingToken,
       { method: "CARD" },
       expect.any(String),
     );
+
+    // Return to Payment Options to verify Pay via Waiter mode
+    fireEvent.click(screen.getByRole("button", { name: "Back to Payment Options" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-category-WAITER_PAY")).toBeInTheDocument();
+    });
 
     // Switching to Pay via Waiter hides Cash/UPI/Card options (waiter confirms face-to-face)
     fireEvent.click(screen.getByTestId("payment-category-WAITER_PAY"));
@@ -1281,5 +1289,174 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       configurable: true,
       value: origCreateObjectURL,
     });
+  });
+
+  it("handles dedicated Self Pay UPI app selection (PhonePe) -> Complete Payment -> Payment Confirmed -> Receipt", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const created = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-category-SELF_PAY")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
+    fireEvent.click(screen.getByTestId("payment-option-UPI"));
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("UPI Self Pay")).toBeInTheDocument();
+      expect(screen.getByTestId("upi-app-phonepe")).toBeInTheDocument();
+    });
+
+    // No fake test/demo failure controls or dummy modals should appear
+    expect(screen.queryByTestId("upi-sandbox-scenarios")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("dummy-upi-app-dialog")).not.toBeInTheDocument();
+
+    // Selecting PhonePe updates status cleanly and completing payment routes straight to Payment Confirmed
+    fireEvent.click(screen.getByTestId("upi-app-phonepe"));
+    expect(screen.getByTestId("selected-upi-app-status")).toHaveTextContent("Selected PhonePe");
+    expect(screen.getByTestId("complete-upi-payment-btn")).toHaveTextContent(
+      "Complete PhonePe Payment",
+    );
+
+    fireEvent.click(screen.getByTestId("complete-upi-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("UPI");
+    fireEvent.click(screen.getByTestId("view-receipt-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("receipt-payment-mode")).toHaveTextContent("UPI");
+    });
+  });
+
+  it("opens real PaymentAlertDialog on live UPI error -> Full Failure Screen -> Call Waiter & Pay Cash fallback", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const created = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    const serviceReqSpy = vi.spyOn(customerApi, "createCustomerServiceRequest");
+    vi.spyOn(customerApi, "applyDevPaymentOutcome").mockRejectedValueOnce(
+      new customerApi.CustomerApiError({
+        code: "NETWORK_ERROR",
+        message: "No internet connection while confirming PhonePe payment.",
+      }),
+    );
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("confirm-payment-btn")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
+    fireEvent.click(screen.getByTestId("payment-option-UPI"));
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upi-app-phonepe")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("upi-app-phonepe"));
+    fireEvent.click(screen.getByTestId("complete-upi-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-alert-dialog")).toHaveTextContent(
+        "Network Connection Error",
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("alert-open-failed-screen-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-failed-page")).toHaveTextContent(
+        "Network Connection Error",
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("failed-page-waiter-cash-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("cash-awaiting-waiter-panel")).toHaveTextContent(
+        "Request Sent to Waiter",
+      );
+    });
+    expect(serviceReqSpy).toHaveBeenCalledWith(
+      "CHAIR",
+      "GRHA2",
+      expect.objectContaining({
+        requestType: "BILL_SETTLEMENT",
+        message: expect.stringContaining("Network Connection Error"),
+      }),
+      expect.objectContaining({ qrToken: "tok-c02" }),
+    );
+  });
+
+  it("handles dedicated Self Pay Card checkout, empty OTP validation, and valid 3DS OTP settlement", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const created = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-category-SELF_PAY")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
+    fireEvent.click(screen.getByTestId("payment-option-CARD"));
+    fireEvent.change(screen.getByTestId("self-pay-card-holder-input"), {
+      target: { value: "Rohan Verma" },
+    });
+    fireEvent.change(screen.getByTestId("self-pay-card-number-input"), {
+      target: { value: "5244111122228888" },
+    });
+    fireEvent.change(screen.getByTestId("self-pay-card-expiry-input"), {
+      target: { value: "1029" },
+    });
+    fireEvent.change(screen.getByTestId("self-pay-card-cvv-input"), {
+      target: { value: "915" },
+    });
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("card-3ds-otp-panel")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("card-sandbox-scenarios")).not.toBeInTheDocument();
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("Mastercard");
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("8888");
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("Rohan Verma");
+
+    // Empty or short OTP triggers inline validation prompt
+    fireEvent.click(screen.getByTestId("verify-card-pay-btn"));
+    expect(
+      screen.getByText("Please enter the 6-digit 3D Secure verification OTP."),
+    ).toBeInTheDocument();
+
+    // Entering valid 6-digit OTP settles Card payment and navigates to Payment Confirmed
+    fireEvent.change(screen.getByTestId("card-3ds-otp-input"), {
+      target: { value: "246810" },
+    });
+    fireEvent.click(screen.getByTestId("verify-card-pay-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("Card");
   });
 });
