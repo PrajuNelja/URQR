@@ -21,10 +21,10 @@ function toSession(response: LoginResponse): KitchenSession {
 }
 
 export function restoreSession(): KitchenSession | null {
-  const raw = localStorage.getItem(KITCHEN_SESSION_STORAGE_KEY);
-  const accessToken = localStorage.getItem("access_token");
-  if (!raw || !accessToken) return null;
   try {
+    const raw = localStorage.getItem(KITCHEN_SESSION_STORAGE_KEY);
+    const accessToken = localStorage.getItem("access_token");
+    if (!raw || !accessToken) return null;
     const parsed = JSON.parse(raw) as Omit<KitchenSession, "accessToken" | "refreshToken">;
     const role = parsed.role?.replace(/^ROLE_/, "").toUpperCase();
     if (!parsed.userId || !parsed.hotelId || !parsed.username || !role || !ALLOWED_ROLES.has(role)) {

@@ -1,5 +1,5 @@
 import {
-  ArrowRight, Check, Clock3, MessageSquareText, Play, Utensils,
+  ArrowRight, Check, Clock3, MessageSquareText, Play, Utensils, X,
 } from "lucide-react";
 import {
   getServicePoint,
@@ -17,6 +17,7 @@ interface Props {
   updatingKeys: Set<string>;
   onAdvanceItem: (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => void;
   onAdvanceTicket: (ticket: KitchenTicket, from: KitchenStatus, target: KitchenStatus) => void;
+  onVanishItem: (ticketId: string, itemId: string) => void;
 }
 
 function elapsed(ticket: KitchenTicket, now: number) {
@@ -48,8 +49,15 @@ function orderSourceLabel(orderSource: string | null | undefined) {
 
 export function KitchenTicketCard(props: Props) {
   const ticket = props.ticket;
-  const items = ticket.items.filter((item) => item.kitchenStatus === props.laneStatus);
+  const items = ticket.items.filter((item) =>
+    item.kitchenStatus === props.laneStatus ||
+    (item.kitchenStatus === "CANCELLED" && (
+      item.cancelledFromStatus === props.laneStatus ||
+      (!item.cancelledFromStatus && ticket.cancelledMidPrep === (props.laneStatus === "READY" ? "after_prep" : "mid_prep") && props.laneStatus !== "QUEUED")
+    )),
+  );
   const age = elapsed(ticket, props.now);
+  const hasCancelledItems = items.some((item) => item.kitchenStatus === "CANCELLED");
   const canCook = props.role === "COOK";
   const canServe = props.role === "WAITER";
   const nextStatus: KitchenStatus | null = props.laneStatus === "QUEUED"
@@ -59,17 +67,20 @@ export function KitchenTicketCard(props: Props) {
       : canServe ? "SERVED" : null;
   const canAdvanceItems = canCook || (canServe && props.laneStatus === "READY");
   const allCanBulkAdvance = canCook && nextStatus !== null;
+  const hasAdvanceableItems = items.some((item) => item.kitchenStatus === props.laneStatus && Boolean(item.id));
   const pendingItemCount = items.filter((item) => item.id && props.updatingKeys.has(ticket.id + ":" + item.id)).length;
   const isBusy = props.isUpdating || pendingItemCount > 0;
   const servicePoint = getServicePoint(ticket);
 
   return (
-    <article className={"ticket-card ticket-" + props.laneStatus.toLowerCase() + " card-hover " + (age.level ? "ticket-" + age.level : "")}>
+    <article className={"ticket-card ticket-" + props.laneStatus.toLowerCase() + (ticket.cancelledMidPrep || hasCancelledItems ? " ticket-cancelled" : "") + " card-hover " + (age.level ? "ticket-" + age.level : "")}>
       <header className="ticket-header">
         <div className="ticket-heading-main">
           <div className="ticket-title-row">
             <h3>{servicePoint}</h3>
-            <span className={"ticket-state state-" + props.laneStatus.toLowerCase()}>{statusLabel(props.laneStatus)}</span>
+            <span className={"ticket-state " + (ticket.cancelledMidPrep ? "state-cancelled" : "state-" + props.laneStatus.toLowerCase())}>
+              {ticket.cancelledMidPrep ? "CANCELLED" : statusLabel(props.laneStatus)}
+            </span>
           </div>
           <p className="ticket-meta">
             <strong>{ticket.orderNumber}</strong>
@@ -90,9 +101,10 @@ export function KitchenTicketCard(props: Props) {
         {items.map((item, index) => {
           const itemKey = ticket.id + ":" + (item.id ?? index);
           const itemBusy = props.updatingKeys.has(itemKey) || props.isUpdating;
-          const showAction = canAdvanceItems && nextStatus !== null && Boolean(item.id);
+          const isCancelledItem = item.kitchenStatus === "CANCELLED";
+          const showAction = !isCancelledItem && item.kitchenStatus === props.laneStatus && canAdvanceItems && nextStatus !== null && Boolean(item.id);
           return (
-            <div className="ticket-item" key={item.id ?? item.name + index}>
+            <div className={"ticket-item" + (isCancelledItem ? " is-cancelled" : "")} key={item.id ?? item.name + index}>
               <div className="item-main">
                 <span className="item-quantity">{item.quantity}<small>x</small></span>
                 <div className="item-description">
@@ -101,8 +113,20 @@ export function KitchenTicketCard(props: Props) {
                     <div className="item-addons">+ {item.addons?.join(", ")}</div>
                   )}
                   {item.notes?.trim() && <div className="item-note"><MessageSquareText size={12} /><span>Note: {item.notes}</span></div>}
+                  {isCancelledItem && (
+                    <div className="item-cancel-reason">Reason: {item.cancelReason ?? ticket.cancelReason ?? "Cancelled by manager"}</div>
+                  )}
                 </div>
-                {showAction ? (
+                {isCancelledItem && item.id ? (
+                  <button
+                    className="item-action action-cancelled"
+                    type="button"
+                    aria-label={`Vanish cancelled ${item.name}`}
+                    onClick={() => props.onVanishItem(ticket.id, item.id!)}
+                  >
+                    <X size={15} />VANISH
+                  </button>
+                ) : showAction ? (
                   <button
                     className={"item-action action-" + props.laneStatus.toLowerCase()}
                     type="button"
@@ -125,7 +149,7 @@ export function KitchenTicketCard(props: Props) {
       </div>
 
       <footer className="ticket-footer">
-        {allCanBulkAdvance && (
+        {allCanBulkAdvance && hasAdvanceableItems && (
           <button
             className={"ticket-bulk-action bulk-" + props.laneStatus.toLowerCase()}
             type="button"
@@ -136,7 +160,7 @@ export function KitchenTicketCard(props: Props) {
             {isBusy ? "UPDATING ITEMS…" : props.laneStatus === "QUEUED" ? "MOVE ALL TO PREPARING" : "MARK ALL READY"}
           </button>
         )}
-        {props.laneStatus === "READY" && (
+        {props.laneStatus === "READY" && !ticket.cancelledMidPrep && (
           <div className="ready-pickup"><span>READY FOR {servicePoint.toUpperCase()} PICKUP</span></div>
         )}
       </footer>

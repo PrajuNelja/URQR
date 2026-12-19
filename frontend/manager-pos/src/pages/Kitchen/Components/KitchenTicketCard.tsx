@@ -167,7 +167,7 @@ export function KitchenTicketCard({
         className={`min-h-[48px] px-[14px] py-[8px] rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[6px] text-[13px] leading-tight font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-dark)] focus-visible:ring-offset-1 disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed ${actionMeta.buttonClass}`}
       >
         <ActionIcon kind={actionMeta.kind} />
-        <span>{isItemUpdating ? "Updating..." : actionMeta.label}</span>
+        <span>{actionMeta.label}</span>
       </button>
     );
   };

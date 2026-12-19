@@ -73,6 +73,7 @@ export default function Kitchen() {
               onRefresh={board.refresh}
               onAdvanceItem={board.advanceItem}
               onAdvanceTicket={board.advanceTicket}
+              onVanishItem={board.vanishCancelledItem}
             />
           ) : (
             <MenuManagement

@@ -3,7 +3,7 @@ import type { RealtimeTokenResponse } from "../Types/auth";
 import { apiClient } from "./apiClient";
 
 export async function subscribeKitchenEvents(
-  onEvent: () => void,
+  onEvent: (event?: unknown) => void,
   onConnectionChange: (connected: boolean) => void,
 ): Promise<() => void> {
   let credentialsRequest: Promise<RealtimeTokenResponse> | undefined;
@@ -54,7 +54,7 @@ export async function subscribeKitchenEvents(
         return subscriptionToken ?? "";
       },
     });
-    subscription.on("publication", () => onEvent());
+    subscription.on("publication", (publication) => onEvent(publication.data));
     subscription.on("subscribed", () => {
       activeChannels.add(channel);
       onConnectionChange(true);

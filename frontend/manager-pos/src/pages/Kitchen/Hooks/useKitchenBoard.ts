@@ -22,7 +22,7 @@ import {
 } from "./kitchenTypes";
 
 const MAX_SEEN_EVENT_IDS = 500;
-const TAKEAWAY_SERVED_HOLD_MS = 5000;
+const TAKEAWAY_SERVED_HOLD_MS = 180000;
 const FALLBACK_STAGE_STORAGE_PREFIX = "urqr:kds:fallback-stage:";
 export const KITCHEN_STATION_STORAGE_KEY = "urqr:kds:station";
 

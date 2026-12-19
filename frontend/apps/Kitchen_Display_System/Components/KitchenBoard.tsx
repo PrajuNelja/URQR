@@ -17,6 +17,14 @@ interface Props {
   onRefresh: () => void;
   onAdvanceItem: (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => void;
   onAdvanceTicket: (ticket: KitchenTicket, from: KitchenStatus, target: KitchenStatus) => void;
+  onVanishItem: (ticketId: string, itemId: string) => void;
+}
+
+function itemBelongsToLane(ticket: KitchenTicket, item: KitchenTicket["items"][number], laneStatus: KitchenLaneStatus) {
+  if (item.kitchenStatus === laneStatus) return true;
+  if (item.kitchenStatus !== "CANCELLED") return false;
+  if (item.cancelledFromStatus) return item.cancelledFromStatus === laneStatus;
+  return ticket.cancelledMidPrep === (laneStatus === "READY" ? "after_prep" : "mid_prep") && laneStatus !== "QUEUED";
 }
 
 export function KitchenBoard(props: Props) {
@@ -49,9 +57,9 @@ export function KitchenBoard(props: Props) {
         <div className="lane-grid">
           {KITCHEN_LANES.map((lane) => {
             const tickets = props.tickets
-              .filter((ticket) => ticket.items.some((item) => item.kitchenStatus === lane.status))
+              .filter((ticket) => ticket.items.some((item) => itemBelongsToLane(ticket, item, lane.status)))
               .sort((a, b) => new Date(b.kitchenUpdatedAt ?? b.createdAt).getTime() - new Date(a.kitchenUpdatedAt ?? a.createdAt).getTime());
-            const count = tickets.reduce((total, ticket) => total + ticket.items.filter((item) => item.kitchenStatus === lane.status).length, 0);
+            const count = tickets.reduce((total, ticket) => total + ticket.items.filter((item) => itemBelongsToLane(ticket, item, lane.status)).length, 0);
             return (
               <KitchenLane
                 key={lane.status}
@@ -65,6 +73,7 @@ export function KitchenBoard(props: Props) {
                 updatingKeys={props.updatingKeys}
                 onAdvanceItem={props.onAdvanceItem}
                 onAdvanceTicket={props.onAdvanceTicket}
+                onVanishItem={props.onVanishItem}
               />
             );
           })}
@@ -217,6 +226,7 @@ function KitchenLane(props: {
   updatingKeys: Set<string>;
   onAdvanceItem: Props["onAdvanceItem"];
   onAdvanceTicket: Props["onAdvanceTicket"];
+  onVanishItem: Props["onVanishItem"];
 }) {
   return (
     <section
@@ -239,6 +249,7 @@ function KitchenLane(props: {
             updatingKeys={props.updatingKeys}
             onAdvanceItem={props.onAdvanceItem}
             onAdvanceTicket={props.onAdvanceTicket}
+            onVanishItem={props.onVanishItem}
           />
         )) : (
           <div className="lane-empty">

@@ -303,6 +303,8 @@
 .kds-root.theme-light .ticket-card.ticket-late { border-color:#dfc18f; }
 .kds-root.theme-light .ticket-card.ticket-urgent { border-color:#d76d69; box-shadow:0 0 0 1px #d76d6930; }
 .kds-root.theme-light .ticket-card.ticket-ready { border-color:#8bc6a0; box-shadow:0 0 0 1px #8bc6a030; }
+.kds-root.theme-light .ticket-card.ticket-cancelled { border:2px solid #d76d69; }
+.kds-root.theme-light .ticket-state.state-cancelled { border-color:#d76d69; background:#fbe4e1; color:#a83532; }
 .kds-root.theme-light .ticket-header { border-color:#e9ddca; background:#f8f2e8; }
 .kds-root.theme-light .ticket-title-row h3 { color:#382a20; }
 .kds-root.theme-light .ticket-meta { color:#806e5b; }
@@ -313,13 +315,16 @@
 .kds-root.theme-light .ticket-card.ticket-ready .ticket-age { background:#e5f3e9; color:#27734a; }
 .kds-root.theme-light .ticket-note { border-color:#ead9b8; background:#fff7e8; color:#805b1d; }
 .kds-root.theme-light .ticket-item { border-color:#e9ddca; background:#fffdfa; }
+.kds-root.theme-light .ticket-item.is-cancelled { border-color:#e6b6b0; background:#fff6f4; }
 .kds-root.theme-light .item-quantity { background:#f3eadb; color:#543d29; }
 .kds-root.theme-light .item-quantity small { color:#806e5b; }
 .kds-root.theme-light .item-addons { color:#8b603c; }
 .kds-root.theme-light .item-note { color:#8b5b1e; }
+.kds-root.theme-light .item-cancel-reason { margin-top:4px; color:#a83532; font-size:12px; font-weight:700; line-height:1.35; }
 .kds-root.theme-light .item-action.action-queued { background:#3573cf; color:#fff; }
 .kds-root.theme-light .item-action.action-preparing { background:#c87827; color:#fff; }
 .kds-root.theme-light .item-action.action-ready { background:#26835d; color:#fff; }
+.kds-root.theme-light .item-action.action-cancelled { background:#b8423b; border-color:#a83532; color:#fff; }
 .kds-root.theme-light .item-status { background:#f1eadf; color:#75634f; }
 .kds-root.theme-light .item-status-queued { border:1px solid #cbdcf7; background:#edf3ff; color:#315d9f; }
 .kds-root.theme-light .item-status-preparing { border:1px solid #efd8b7; background:#fff2df; color:#995b18; }
