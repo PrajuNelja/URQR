@@ -7,7 +7,7 @@ import {
   HOTEL_SETTINGS_KEY,
   getHotelSettings,
   updateHotelSettings,
-  type HotelSettingsResponse,
+  type HotelSettings,
 } from "../../../../lib/hotelSettingsApi";
 import { POS_MENU_ITEMS_KEY } from "../../Hooks/useCatalogSync";
 
@@ -91,7 +91,7 @@ export default function HotelSettingsPage() {
 
 interface HotelSettingsFormProps {
   hotelId: string | null;
-  initialData?: HotelSettingsResponse;
+  initialData?: HotelSettings;
   onClearFeedback: () => void;
   onSaved: (message: string) => void;
   onError: (message: string) => void;
