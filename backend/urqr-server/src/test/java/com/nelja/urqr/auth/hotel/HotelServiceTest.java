@@ -12,13 +12,13 @@ import static org.mockito.Mockito.when;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
-import com.nelja.urqr.billing.catalog.item.MenuCatalogCache;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -104,12 +104,12 @@ class HotelServiceTest {
     void updateSettingsAppliesTaxRatesToAllMenuItemsAndEvictsCachesWhenRequested() {
         HotelRepository repo = mock(HotelRepository.class);
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        MenuCatalogCache cache = mock(MenuCatalogCache.class);
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         Hotel hotel = Hotel.create("HTLGRA0004", "Grand Horizon Four", "INR", "Asia/Kolkata",
                 LocalTime.of(4, 0), Map.of());
         when(repo.findByIdAndStatus("HTLGRA0004", "ACTIVE")).thenReturn(Optional.of(hotel));
 
-        HotelService service = new HotelService(repo, "", jdbc, cache);
+        HotelService service = new HotelService(repo, "", jdbc, events);
         HotelSettings updated = service.updateSettings("HTLGRA0004", new HotelSettingsPatch(
                 new BigDecimal("9.00"), new BigDecimal("9.00"), BigDecimal.ZERO,
                 null, null, null, null, true));
@@ -118,6 +118,6 @@ class HotelServiceTest {
         assertEquals(new BigDecimal("9.00"), updated.sgstRate());
         verify(jdbc).update(anyString(), eq(new BigDecimal("9.00")), eq(new BigDecimal("9.00")),
                 eq(BigDecimal.ZERO), eq("HTLGRA0004"));
-        verify(cache).evictAfterCommit("HTLGRA0004");
+        verify(events).publishEvent(new HotelService.HotelCatalogUpdatedEvent("HTLGRA0004"));
     }
 }

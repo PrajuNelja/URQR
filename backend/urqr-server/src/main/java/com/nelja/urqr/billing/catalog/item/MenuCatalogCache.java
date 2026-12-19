@@ -7,8 +7,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.nelja.urqr.auth.hotel.HotelService;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -62,6 +64,11 @@ public class MenuCatalogCache {
             throw new IllegalStateException("Catalog response could not be cached", serializationFailure);
         }
         return catalog;
+    }
+
+    @EventListener
+    public void onHotelCatalogUpdated(HotelService.HotelCatalogUpdatedEvent event) {
+        evictAfterCommit(event.hotelId());
     }
 
     public void evictAfterCommit(String hotelId) {

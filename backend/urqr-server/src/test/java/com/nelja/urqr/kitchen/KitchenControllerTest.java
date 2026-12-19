@@ -51,6 +51,7 @@ class KitchenControllerTest {
 
     @Test
     void listUsesAuthenticatedHotelAndReturnsKitchenTickets() {
+        when(currentHotel.role(jwt)).thenReturn("MANAGER");
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
         when(kitchen.list(HOTEL_ID, null, false)).thenReturn(List.of(ticket));
 
@@ -62,6 +63,7 @@ class KitchenControllerTest {
 
     @Test
     void listPassesTheRequestedStation() {
+        when(currentHotel.role(jwt)).thenReturn("MANAGER");
         when(kitchen.list(HOTEL_ID, "BEVERAGES", false)).thenReturn(List.of());
 
         assertEquals(List.of(), controller.list(jwt, "BEVERAGES", null, null, null));
@@ -70,6 +72,7 @@ class KitchenControllerTest {
 
     @Test
     void listPassesIncludeServedFlag() {
+        when(currentHotel.role(jwt)).thenReturn("MANAGER");
         when(kitchen.list(HOTEL_ID, null, true)).thenReturn(List.of());
 
         assertEquals(List.of(), controller.list(jwt, null, null, null, true));

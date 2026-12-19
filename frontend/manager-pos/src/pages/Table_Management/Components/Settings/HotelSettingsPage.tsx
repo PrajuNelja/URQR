@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Percent, ReceiptText, Save } from "lucide-react";
 
@@ -7,6 +7,7 @@ import {
   HOTEL_SETTINGS_KEY,
   getHotelSettings,
   updateHotelSettings,
+  type HotelSettingsResponse,
 } from "../../../../lib/hotelSettingsApi";
 import { POS_MENU_ITEMS_KEY } from "../../Hooks/useCatalogSync";
 
@@ -14,7 +15,8 @@ type TaxRegime = "GST" | "VAT";
 
 export default function HotelSettingsPage() {
   const hotelId = useAuthStore((state) => state.tenantId);
-  const queryClient = useQueryClient();
+  const [formError, setFormError] = useState<string | null>(null);
+  const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: [...HOTEL_SETTINGS_KEY, hotelId],
@@ -22,93 +24,6 @@ export default function HotelSettingsPage() {
     enabled: Boolean(hotelId),
     retry: false,
   });
-
-  const [taxRegime, setTaxRegime] = useState<TaxRegime>("GST");
-  const [cgstRate, setCgstRate] = useState("2.5");
-  const [sgstRate, setSgstRate] = useState("2.5");
-  const [vatRate, setVatRate] = useState("0");
-  const [receiptHeader, setReceiptHeader] = useState("");
-  const [receiptFooter, setReceiptFooter] = useState("");
-  const [selfCheckoutEnabled, setSelfCheckoutEnabled] = useState(false);
-  const [payAtCounterEnabled, setPayAtCounterEnabled] = useState(true);
-  const [applyToAllItems, setApplyToAllItems] = useState(true);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [savedBanner, setSavedBanner] = useState<string | null>(null);
-
-  useEffect(() => {
-    const data = settingsQuery.data;
-    if (!data) return;
-    const isVat = data.vatRate > 0 && data.cgstRate === 0 && data.sgstRate === 0;
-    setTaxRegime(isVat ? "VAT" : "GST");
-    setCgstRate(String(data.cgstRate));
-    setSgstRate(String(data.sgstRate));
-    setVatRate(String(data.vatRate));
-    setReceiptHeader(data.receiptHeader ?? "");
-    setReceiptFooter(data.receiptFooter ?? "");
-    setSelfCheckoutEnabled(data.selfCheckoutEnabled);
-    setPayAtCounterEnabled(data.payAtCounterEnabled);
-  }, [settingsQuery.data]);
-
-  const saveMutation = useMutation({
-    mutationFn: async () => {
-      if (!hotelId) {
-        throw new Error("No active hotel session.");
-      }
-      const parsedCgst = taxRegime === "GST" ? Number(cgstRate || 0) : 0;
-      const parsedSgst = taxRegime === "GST" ? Number(sgstRate || 0) : 0;
-      const parsedVat = taxRegime === "VAT" ? Number(vatRate || 0) : 0;
-
-      if (
-        Number.isNaN(parsedCgst) ||
-        Number.isNaN(parsedSgst) ||
-        Number.isNaN(parsedVat) ||
-        parsedCgst < 0 ||
-        parsedCgst > 28 ||
-        parsedSgst < 0 ||
-        parsedSgst > 28 ||
-        parsedVat < 0 ||
-        parsedVat > 28
-      ) {
-        throw new Error("Each tax rate must be between 0% and 28%.");
-      }
-
-      return updateHotelSettings(hotelId, {
-        cgstRate: parsedCgst,
-        sgstRate: parsedSgst,
-        vatRate: parsedVat,
-        receiptHeader: receiptHeader.trim(),
-        receiptFooter: receiptFooter.trim(),
-        selfCheckoutEnabled,
-        payAtCounterEnabled,
-        applyToAllItems,
-      });
-    },
-    onSuccess: (updated) => {
-      setFormError(null);
-      queryClient.setQueryData([...HOTEL_SETTINGS_KEY, hotelId], updated);
-      void queryClient.invalidateQueries({ queryKey: POS_MENU_ITEMS_KEY });
-      void queryClient.invalidateQueries({ queryKey: ["pos", "dishes"] });
-      setSavedBanner(
-        applyToAllItems
-          ? "Hotel tax & receipt settings saved and applied to all menu items."
-          : "Hotel default tax & receipt settings saved.",
-      );
-    },
-    onError: (err) => {
-      setSavedBanner(null);
-      setFormError(
-        err instanceof Error ? err.message : "Failed to save hotel settings.",
-      );
-    },
-  });
-
-  const applyGstPreset = (totalGst: number) => {
-    const half = (totalGst / 2).toFixed(totalGst % 2 === 0 ? 0 : 1);
-    setTaxRegime("GST");
-    setCgstRate(half);
-    setSgstRate(half);
-    setVatRate("0");
-  };
 
   return (
     <div className="w-full max-w-[820px] mx-auto px-[24px] py-[28px] flex flex-col gap-[24px]">
@@ -152,15 +67,145 @@ export default function HotelSettingsPage() {
       )}
 
       {!settingsQuery.isLoading && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
+        <HotelSettingsForm
+          key={settingsQuery.data ? "loaded" : "default"}
+          hotelId={hotelId}
+          initialData={settingsQuery.data}
+          onClearFeedback={() => {
             setSavedBanner(null);
             setFormError(null);
-            saveMutation.mutate();
           }}
-          className="flex flex-col gap-[20px]"
-        >
+          onSaved={(message) => {
+            setFormError(null);
+            setSavedBanner(message);
+          }}
+          onError={(message) => {
+            setSavedBanner(null);
+            setFormError(message);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface HotelSettingsFormProps {
+  hotelId: string | null;
+  initialData?: HotelSettingsResponse;
+  onClearFeedback: () => void;
+  onSaved: (message: string) => void;
+  onError: (message: string) => void;
+}
+
+function HotelSettingsForm({
+  hotelId,
+  initialData,
+  onClearFeedback,
+  onSaved,
+  onError,
+}: HotelSettingsFormProps) {
+  const queryClient = useQueryClient();
+  const isInitialVat = Boolean(
+    initialData &&
+      initialData.vatRate > 0 &&
+      initialData.cgstRate === 0 &&
+      initialData.sgstRate === 0,
+  );
+
+  const [taxRegime, setTaxRegime] = useState<TaxRegime>(
+    isInitialVat ? "VAT" : "GST",
+  );
+  const [cgstRate, setCgstRate] = useState(
+    initialData ? String(initialData.cgstRate) : "2.5",
+  );
+  const [sgstRate, setSgstRate] = useState(
+    initialData ? String(initialData.sgstRate) : "2.5",
+  );
+  const [vatRate, setVatRate] = useState(
+    initialData ? String(initialData.vatRate) : "0",
+  );
+  const [receiptHeader, setReceiptHeader] = useState(
+    initialData?.receiptHeader ?? "",
+  );
+  const [receiptFooter, setReceiptFooter] = useState(
+    initialData?.receiptFooter ?? "",
+  );
+  const [selfCheckoutEnabled, setSelfCheckoutEnabled] = useState(
+    initialData?.selfCheckoutEnabled ?? false,
+  );
+  const [payAtCounterEnabled, setPayAtCounterEnabled] = useState(
+    initialData?.payAtCounterEnabled ?? true,
+  );
+  const [applyToAllItems, setApplyToAllItems] = useState(true);
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      if (!hotelId) {
+        throw new Error("No active hotel session.");
+      }
+      const parsedCgst = taxRegime === "GST" ? Number(cgstRate || 0) : 0;
+      const parsedSgst = taxRegime === "GST" ? Number(sgstRate || 0) : 0;
+      const parsedVat = taxRegime === "VAT" ? Number(vatRate || 0) : 0;
+
+      if (
+        Number.isNaN(parsedCgst) ||
+        Number.isNaN(parsedSgst) ||
+        Number.isNaN(parsedVat) ||
+        parsedCgst < 0 ||
+        parsedCgst > 28 ||
+        parsedSgst < 0 ||
+        parsedSgst > 28 ||
+        parsedVat < 0 ||
+        parsedVat > 28
+      ) {
+        throw new Error("Each tax rate must be between 0% and 28%.");
+      }
+
+      return updateHotelSettings(hotelId, {
+        cgstRate: parsedCgst,
+        sgstRate: parsedSgst,
+        vatRate: parsedVat,
+        receiptHeader: receiptHeader.trim(),
+        receiptFooter: receiptFooter.trim(),
+        selfCheckoutEnabled,
+        payAtCounterEnabled,
+        applyToAllItems,
+      });
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData([...HOTEL_SETTINGS_KEY, hotelId], updated);
+      void queryClient.invalidateQueries({ queryKey: POS_MENU_ITEMS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["pos", "dishes"] });
+      onSaved(
+        applyToAllItems
+          ? "Hotel tax & receipt settings saved and applied to all menu items."
+          : "Hotel default tax & receipt settings saved.",
+      );
+    },
+    onError: (err) => {
+      onError(
+        err instanceof Error ? err.message : "Failed to save hotel settings.",
+      );
+    },
+  });
+
+  const applyGstPreset = (totalGst: number) => {
+    const half = (totalGst / 2).toFixed(totalGst % 2 === 0 ? 0 : 1);
+    setTaxRegime("GST");
+    setCgstRate(half);
+    setSgstRate(half);
+    setVatRate("0");
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onClearFeedback();
+        saveMutation.mutate();
+      }}
+      className="flex flex-col gap-[20px]"
+    >
           {/* Taxation Section */}
           <section className="p-[24px] rounded-[18px] border border-[#E4D8C3] bg-[#FFFDF8] shadow-xs flex flex-col gap-[18px]">
             <div className="flex items-center justify-between gap-[12px] flex-wrap">
@@ -363,7 +408,5 @@ export default function HotelSettingsPage() {
             </button>
           </div>
         </form>
-      )}
-    </div>
   );
 }
