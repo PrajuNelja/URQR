@@ -46,7 +46,7 @@ public class PublicRateLimitFilter extends OncePerRequestFilter {
 
     public PublicRateLimitFilter(
             StringRedisTemplate redis,
-            @Value("${app.security.rate-limit.public-per-minute:60}") int publicLimit,
+            @Value("${app.security.rate-limit.public-per-minute:2000}") int publicLimit,
             @Value("${app.security.rate-limit.login-per-minute:15}") int loginLimit,
             @Value("${app.security.rate-limit.window-seconds:60}") long windowSeconds,
             @Value("${app.security.rate-limit.fail-open:true}") boolean failOpen,
@@ -82,9 +82,14 @@ public class PublicRateLimitFilter extends OncePerRequestFilter {
         String path = path(request);
         boolean login = isLoginPath(path);
         int limit = login ? loginLimit : publicLimit;
+        boolean readMethod = "GET".equalsIgnoreCase(request.getMethod())
+                || "HEAD".equalsIgnoreCase(request.getMethod());
+        // Separate public GET polling from public mutations so background status checks cannot starve Place Order / Payment.
         String dimension = PLATFORM_LOGIN_PATH.equals(path)
                 ? "platform_login"
-                : LOGIN_PATH.equals(path) ? "login" : "public";
+                : LOGIN_PATH.equals(path)
+                        ? "login"
+                        : readMethod ? "public_read" : "public_write";
         String redisKey = KEY_PREFIX + dimension + ":" + hash(clientIp(request));
 
         try {
