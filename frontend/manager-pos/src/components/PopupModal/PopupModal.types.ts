@@ -37,6 +37,8 @@ export interface ReceiptProps {
     phone?: string;
     email?: string;
     gstin?: string;
+    receiptHeader?: string;
+    receiptFooter?: string;
   };
   orderId: string;
   date: string;

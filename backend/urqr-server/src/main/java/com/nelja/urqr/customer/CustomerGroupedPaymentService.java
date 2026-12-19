@@ -121,6 +121,10 @@ public class CustomerGroupedPaymentService {
             throw conflict("Orders with recorded payments cannot start a grouped customer payment");
         }
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE").orElseThrow(CustomerGroupedPaymentService::notFound);
+        if (Boolean.FALSE.equals(hotel.getReceiptDetails().get("selfCheckoutEnabled"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Self-checkout is disabled for this hotel; please pay at the counter or via waiter.");
+        }
 
         String groupId = "gpi_" + idempotencyDigest.substring(0, 36);
         Instant expiresAt = Instant.now().plus(intentTtl);

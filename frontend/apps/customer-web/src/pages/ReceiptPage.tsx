@@ -518,6 +518,8 @@ export function ReceiptPage({ orderId, searchToken }: ReceiptPageProps) {
               hotelAddress={hotelAddress}
               hotelPhone={hotelPhone}
               hotelGstin={hotelGstin}
+              receiptHeader={order?.receiptHeader}
+              receiptFooter={order?.receiptFooter}
               billNumber={billNumber}
               formattedTimestamp={formattedTimestamp}
               displayTable={displayTable}

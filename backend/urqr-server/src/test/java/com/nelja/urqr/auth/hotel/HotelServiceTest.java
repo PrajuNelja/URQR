@@ -1,19 +1,27 @@
 package com.nelja.urqr.auth.hotel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
+import com.nelja.urqr.billing.catalog.item.MenuCatalogCache;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 class HotelServiceTest {
 
@@ -74,5 +82,42 @@ class HotelServiceTest {
         assertTrue(updated.selfCheckoutEnabled());
         assertEquals(false, updated.payAtCounterEnabled());
         assertEquals(updated, service.getSettings("HTLGRA0002"));
+    }
+
+    @Test
+    void updateSettingsRejectsSimultaneousGstAndVat() {
+        HotelRepository repo = mock(HotelRepository.class);
+        Hotel hotel = Hotel.create("HTLGRA0003", "Grand Horizon Three", "INR", "Asia/Kolkata",
+                LocalTime.of(4, 0), Map.of());
+        when(repo.findByIdAndStatus("HTLGRA0003", "ACTIVE")).thenReturn(Optional.of(hotel));
+
+        HotelService service = new HotelService(repo);
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.updateSettings("HTLGRA0003", new HotelSettingsPatch(
+                        new BigDecimal("2.50"), new BigDecimal("2.50"), new BigDecimal("5.00"),
+                        null, null, null, null, false)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+    }
+
+    @Test
+    void updateSettingsAppliesTaxRatesToAllMenuItemsAndEvictsCachesWhenRequested() {
+        HotelRepository repo = mock(HotelRepository.class);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        MenuCatalogCache cache = mock(MenuCatalogCache.class);
+        Hotel hotel = Hotel.create("HTLGRA0004", "Grand Horizon Four", "INR", "Asia/Kolkata",
+                LocalTime.of(4, 0), Map.of());
+        when(repo.findByIdAndStatus("HTLGRA0004", "ACTIVE")).thenReturn(Optional.of(hotel));
+
+        HotelService service = new HotelService(repo, "", jdbc, cache);
+        HotelSettings updated = service.updateSettings("HTLGRA0004", new HotelSettingsPatch(
+                new BigDecimal("9.00"), new BigDecimal("9.00"), BigDecimal.ZERO,
+                null, null, null, null, true));
+
+        assertEquals(new BigDecimal("9.00"), updated.cgstRate());
+        assertEquals(new BigDecimal("9.00"), updated.sgstRate());
+        verify(jdbc).update(anyString(), eq(new BigDecimal("9.00")), eq(new BigDecimal("9.00")),
+                eq(BigDecimal.ZERO), eq("HTLGRA0004"));
+        verify(cache).evictAfterCommit("HTLGRA0004");
     }
 }

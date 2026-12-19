@@ -7,6 +7,8 @@ export interface ThermalReceiptSheetProps {
   hotelAddress: string | null;
   hotelPhone: string | null;
   hotelGstin: string | null;
+  receiptHeader?: string | null;
+  receiptFooter?: string | null;
   billNumber: string;
   formattedTimestamp: string;
   displayTable: string;
@@ -35,6 +37,8 @@ export function ThermalReceiptSheet({
   hotelAddress,
   hotelPhone,
   hotelGstin,
+  receiptHeader,
+  receiptFooter,
   billNumber,
   formattedTimestamp,
   displayTable,
@@ -82,7 +86,7 @@ export function ThermalReceiptSheet({
               {hotelName}
             </h1>
             <p className="font-mono text-[12px] font-normal uppercase leading-[16px] text-[var(--urqr-text-muted)]">
-              Good Food. Great Memories.
+              {receiptHeader?.trim() || "Good Food. Great Memories."}
             </p>
             {hotelAddress || hotelPhone ? (
               <p
@@ -291,7 +295,7 @@ export function ThermalReceiptSheet({
           {/* Thank You & Barcode */}
           <div className="flex flex-col items-center gap-1.5 pt-0.5 text-center">
             <span className="font-mono text-[12px] font-normal leading-[16px] tracking-wider text-[var(--urqr-text)]">
-              THANK YOU, VISIT AGAIN!
+              {receiptFooter?.trim() || "THANK YOU, VISIT AGAIN!"}
             </span>
             <svg
               className="h-7 w-40 text-[var(--urqr-text)]"

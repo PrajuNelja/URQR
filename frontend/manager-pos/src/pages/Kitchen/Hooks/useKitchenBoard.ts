@@ -248,22 +248,44 @@ export function useKitchenBoard({
   const accessToken = useAuthStore((state) => state.accessToken);
   const tenantId = useAuthStore((state) => state.tenantId);
   const userRole = useAuthStore((state) => state.user?.role);
+  const userKitchenStation = useAuthStore((state) => state.user?.kitchenStation);
   const centrifugoStatus = useCentrifugoStore((state) => state.status);
   const shouldUseLiveApi =
     enableApi ?? (Boolean(accessToken) && initialTickets === undefined);
 
-  const [selectedStation, setSelectedStationState] = useState<KitchenStation>(
-    () => initialStation ?? readPersistedKitchenStation(),
-  );
-
-  const setSelectedStation = useCallback((nextStation: string) => {
+  const lockedCookStation = useMemo<KitchenStation | null>(() => {
+    if (!isCookRole(userRole) || !userKitchenStation) {
+      return null;
+    }
     const parsed = KitchenStationSchema.safeParse(
-      nextStation.trim().toUpperCase(),
+      userKitchenStation.trim().toUpperCase(),
     );
-    const resolved: KitchenStation = parsed.success ? parsed.data : "ALL";
-    persistKitchenStation(resolved);
-    setSelectedStationState(resolved);
-  }, []);
+    if (!parsed.success || parsed.data === "ALL") {
+      return null;
+    }
+    return parsed.data;
+  }, [userKitchenStation, userRole]);
+
+  const [selectedStationState, setSelectedStationState] = useState<KitchenStation>(
+    () => initialStation ?? lockedCookStation ?? readPersistedKitchenStation(),
+  );
+  const selectedStation = lockedCookStation ?? selectedStationState;
+  const isStationLocked = lockedCookStation !== null;
+
+  const setSelectedStation = useCallback(
+    (nextStation: string) => {
+      if (lockedCookStation !== null) {
+        return;
+      }
+      const parsed = KitchenStationSchema.safeParse(
+        nextStation.trim().toUpperCase(),
+      );
+      const resolved: KitchenStation = parsed.success ? parsed.data : "ALL";
+      persistKitchenStation(resolved);
+      setSelectedStationState(resolved);
+    },
+    [lockedCookStation],
+  );
 
   const liveFetchWithFallback = useCallback(
     async (
@@ -619,9 +641,10 @@ export function useKitchenBoard({
             typeof item.station === "string" && item.station.trim().length > 0,
         );
         if (hasStationTaggedItems) {
-          const matchingItems = ticket.items.filter(
-            (item) => item.station?.trim().toUpperCase() === selectedStation,
-          );
+          const matchingItems = ticket.items.filter((item) => {
+            const st = item.station?.trim().toUpperCase();
+            return !st || st === "ALL" || st === selectedStation;
+          });
           if (matchingItems.length === 0) {
             return acc;
           }
@@ -1328,6 +1351,7 @@ export function useKitchenBoard({
     nowMs,
     selectedStation,
     setSelectedStation,
+    isStationLocked,
     searchQuery,
     setSearchQuery,
     clearSearch,

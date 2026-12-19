@@ -81,7 +81,7 @@ export const Receipt = ({
           </div>
           <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold tracking-[0.03em] mb-2">
             <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
-            <span>GOOD FOOD. GREAT MEMORIES.</span>
+            <span>{business.receiptHeader?.trim() || "GOOD FOOD. GREAT MEMORIES."}</span>
             <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
           </div>
           <div className="text-[#4b5563] dark:text-[#C8B9A6] mb-1.5">
@@ -203,7 +203,9 @@ export const Receipt = ({
 
         {/* --- FOOTER --- */}
         <div className="text-center mt-2.5">
-          <div className="font-bold tracking-[0.02em]">THANK YOU, VISIT AGAIN!</div>
+          <div className="font-bold tracking-[0.02em]">
+            {business.receiptFooter?.trim() || "THANK YOU, VISIT AGAIN!"}
+          </div>
 
           <div className="mt-2.5 flex flex-col items-center">
             <div className="inline-flex items-center justify-center rounded-md bg-white px-2.5 py-1.5">

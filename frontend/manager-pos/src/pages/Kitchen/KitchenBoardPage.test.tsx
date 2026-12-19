@@ -1014,4 +1014,60 @@ describe("KitchenBoardPage", () => {
       vi.useRealTimers();
     }
   });
+
+  it("locks COOK to assigned kitchenStation and keeps ALL-station items visible", () => {
+    useAuthStore.setState({
+      user: {
+        id: "cook-grill-1",
+        name: "Grill Cook",
+        role: "COOK",
+        kitchenStation: "GRILL",
+      },
+    });
+
+    const mixedTicket: KitchenDisplayTicket = {
+      id: "t-mixed-station",
+      orderNumber: "ORD-MIX-1",
+      kitchenStatus: "QUEUED",
+      status: "OPEN",
+      createdAt: "2026-12-19T06:00:00Z",
+      updatedAt: "2026-12-19T06:00:00Z",
+      kitchenUpdatedAt: "2026-12-19T06:00:00Z",
+      items: [
+        {
+          id: "item-grill",
+          name: "Paneer Tikka",
+          quantity: 1,
+          station: "GRILL",
+          kitchenStatus: "QUEUED",
+        },
+        {
+          id: "item-bev",
+          name: "Fresh Lime Soda",
+          quantity: 1,
+          station: "BEVERAGES",
+          kitchenStatus: "QUEUED",
+        },
+        {
+          id: "item-all",
+          name: "Butter Naan",
+          quantity: 1,
+          station: "ALL",
+          kitchenStatus: "QUEUED",
+        },
+      ],
+    };
+
+    render(<KitchenBoardPage initialTickets={[mixedTicket]} />);
+
+    const select = screen.getByTestId(
+      "kitchen-station-select",
+    ) as HTMLSelectElement;
+    expect(select.value).toBe("GRILL");
+    expect(select.disabled).toBe(true);
+
+    expect(screen.getByText("Paneer Tikka")).toBeTruthy();
+    expect(screen.getByText("Butter Naan")).toBeTruthy();
+    expect(screen.queryByText("Fresh Lime Soda")).toBeNull();
+  });
 });

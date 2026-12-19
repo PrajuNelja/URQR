@@ -362,6 +362,22 @@ class KitchenServiceTest {
                 call.sql().contains("UPDATE pos_order") && "READY".equals(call.args()[0])));
     }
 
+    @Test
+    void listForCookEnforcesAssignedStationAndRejectsOtherStations() {
+        jdbc.cookStations.put("cook-grill", "GRILL");
+        jdbc.ticketRows.add(row(HOTEL_A, "order-grill", "ORD-G", KitchenStatus.QUEUED, "Paneer Tikka", 1));
+
+        List<KitchenOrderTicketDto> tickets = service.listForCook(
+                HOTEL_A, "cook-grill", null, null, null, false, "GRILL");
+
+        assertEquals(1, tickets.size());
+        assertTrue(jdbc.lastTicketSql.contains("m.kitchen_station = ? OR m.kitchen_station = 'ALL'"));
+
+        ResponseStatusException forbidden = assertThrows(ResponseStatusException.class,
+                () -> service.listForCook(HOTEL_A, "cook-grill", "BEVERAGES", null, null, false, "GRILL"));
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
+    }
+
     static TicketRow row(String hotelId, String orderId, String orderNumber, KitchenStatus status,
             String itemName, int quantity) {
         return new TicketRow(hotelId, orderId, orderNumber, status.name(), CREATED_AT,
@@ -415,6 +431,7 @@ class KitchenServiceTest {
         final List<LockedOrderRow> lockedOrders = new ArrayList<>();
         final List<TicketRow> ticketRows = new ArrayList<>();
         final List<String> assignedChairCodes = new ArrayList<>();
+        final Map<String, String> cookStations = new HashMap<>();
         final List<UpdateCall> updates = new ArrayList<>();
         String lastLockSql;
         Object[] lastLockArgs;
@@ -486,6 +503,11 @@ class KitchenServiceTest {
         @Override
         @SuppressWarnings("unchecked")
         public <T> List<T> queryForList(String sql, Class<T> elementType, Object... args) {
+            if (sql.contains("SELECT kitchen_station FROM staff_user")) {
+                String cookId = args.length >= 2 ? (String) args[1] : null;
+                String station = cookId == null ? null : cookStations.get(cookId);
+                return station == null ? List.of() : (List<T>) List.of(station);
+            }
             if (sql.contains("SELECT chair_code FROM dining_chair")) {
                 return (List<T>) List.copyOf(assignedChairCodes);
             }
