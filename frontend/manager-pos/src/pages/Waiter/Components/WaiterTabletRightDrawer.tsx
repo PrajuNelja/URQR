@@ -452,6 +452,7 @@ export function WaiterTabletRightDrawer({
 
                       <button
                         type="button"
+                        data-testid={`waiter-attend-call-${call.id}`}
                         disabled={isAttendingCall}
                         onClick={() => {
                           onAttendCall(call.id);

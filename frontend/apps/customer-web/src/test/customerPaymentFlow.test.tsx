@@ -70,6 +70,28 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByTestId("customer-menu-page")).toBeInTheDocument();
     });
     expect(useSessionStore.getState().customerName).toBe("Nayana");
+    expect(useCartStore.getState().customerName).toBe("Nayana");
+  });
+
+  it("clears previous customerName when guest clicks Skip for Now on WelcomePage", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-chair-2",
+    });
+    useSessionStore.getState().setCustomerName("OldGuest");
+    useCartStore.getState().setCustomerDetails({ customerName: "OldGuest" });
+
+    renderWithQuery(["/c/GRHA2/welcome?t=tok-chair-2"]);
+    await waitFor(() => {
+      expect(screen.getByTestId("welcome-skip-btn")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("welcome-skip-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-menu-page")).toBeInTheDocument();
+    });
+    expect(useSessionStore.getState().customerName).toBeNull();
+    expect(useCartStore.getState().customerName).toBe("");
   });
 
   it("UPI payment-intent flow -> optimistic feedback -> live ReceiptPage GSTIN & PAID badge", async () => {

@@ -122,6 +122,7 @@ public class Order {
     public String getChairId() { return chairId; }
     public String getChairCode() { return chairCode; }
     public String getCustomerName() { return customerName; }
+    public void setCustomerName(String customerName) { this.customerName = customerName; }
     public String getCustomerPhone() { return customerPhone; }
     public String getKitchenStatus() { return kitchenStatus; }
     public String getCancelReason() { return cancelReason; }

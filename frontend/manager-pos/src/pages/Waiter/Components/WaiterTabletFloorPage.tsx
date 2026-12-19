@@ -36,6 +36,7 @@ import { WaiterTabletFloorGrid } from "./WaiterTabletFloorGrid";
 import { WaiterTabletHeader } from "./WaiterTabletHeader";
 import { WaiterMenuView } from "./WaiterTabletMenuView";
 import { WaiterOrderSheet } from "./WaiterTabletOrderSheet";
+import { WaiterProfileDialog } from "./WaiterProfileDialog";
 import { WaiterTabletRightDrawer } from "./WaiterTabletRightDrawer";
 
 export type { WaiterFloorPageProps, WaiterMainView };
@@ -73,6 +74,7 @@ export function WaiterFloorPage({
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
   const accessToken = useAuthStore((state) => state.accessToken);
+  const authUser = useAuthStore((state) => state.user);
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const { hotelName } = useHotelProfile();
   const isOnline = useNetworkStatus();
@@ -89,6 +91,7 @@ export function WaiterFloorPage({
   >(null);
   const [menuTargetTableCode] = useState<string | null>(null);
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const [chairMap, setChairMap] = useState<Record<string, TableChairConfig>>(() =>
     loadTableChairMap(tenantId),
   );
@@ -236,6 +239,7 @@ export function WaiterFloorPage({
         onToggleDrawer={(drawer) =>
           setActiveDrawer((prev) => (prev === drawer ? null : drawer))
         }
+        onOpenProfile={() => setProfileDialogOpen(true)}
         onRequestLogout={() => setLogoutConfirmationOpen(true)}
       />
 
@@ -344,6 +348,12 @@ export function WaiterFloorPage({
         }}
         onRetryCalls={() => void floorData.customerCallsQuery.refetch()}
         onAttendCall={handleAttendCall}
+      />
+
+      <WaiterProfileDialog
+        open={profileDialogOpen}
+        onClose={() => setProfileDialogOpen(false)}
+        userName={authUser?.name}
       />
 
       <AlertDialog

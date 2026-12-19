@@ -1,4 +1,4 @@
-import { BellRing, ChefHat, LogOut, Utensils, WifiOff } from "lucide-react";
+import { BellRing, ChefHat, LogOut, User, Utensils, WifiOff } from "lucide-react";
 
 import {
   WAITER_ICON_SIZES,
@@ -13,6 +13,7 @@ export interface WaiterTabletHeaderProps {
   callsCount: number;
   activeDrawer: "ready" | "calls" | null;
   onToggleDrawer: (drawer: "ready" | "calls") => void;
+  onOpenProfile?: () => void;
   onRequestLogout: () => void;
 }
 
@@ -24,6 +25,7 @@ export function WaiterTabletHeader({
   callsCount,
   activeDrawer,
   onToggleDrawer,
+  onOpenProfile,
   onRequestLogout,
 }: WaiterTabletHeaderProps) {
   return (
@@ -132,6 +134,17 @@ export function WaiterTabletHeader({
             >
               {callsCount}
             </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="waiter-tablet-profile-btn"
+            onClick={onOpenProfile}
+            aria-label="Waiter profile"
+            title="Waiter Profile"
+            className="p-[8px] rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#FAF3E6] text-[#8A5634] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition cursor-pointer"
+          >
+            <User size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
           </button>
 
           <button

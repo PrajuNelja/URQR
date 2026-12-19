@@ -397,7 +397,7 @@ export function mapCustomerApiError(error: unknown): CustomerApiError {
         code: "RATE_LIMITED",
         status: 429,
         serverCode,
-        message: message ?? "Too many requests. Please wait a moment.",
+        message: "Too many requests right now. Please wait a moment and tap Try Again.",
         cause: error,
       });
     }
@@ -584,6 +584,8 @@ const mockIdempotencyCache = new Map<string, CreatePublicOrderResponse>();
 const mockPaymentIntentCache = new Map<string, PublicPaymentIntentResponse>();
 const mockFeedbackByOrderId = new Map<string, SubmitOrderFeedbackRequest>();
 const mockServiceRequestsById = new Map<string, CustomerServiceRequestResponse>();
+const mockServiceRequestsBySeat = new Map<string, string[]>();
+let mockServiceRequestSequence = 1;
 
 function resolveMockHotel(hotelCode: string): {
   hotelId: string;
@@ -635,6 +637,8 @@ export function resetMockCustomerStore(): void {
   mockPaymentIntentCache.clear();
   mockFeedbackByOrderId.clear();
   mockServiceRequestsById.clear();
+  mockServiceRequestsBySeat.clear();
+  mockServiceRequestSequence = 1;
   publicRealtimeTokenCache.clear();
   publicRealtimeTokenInFlight.clear();
 }
@@ -807,8 +811,34 @@ export async function createCustomerServiceRequest(
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
     if (isMockApiEnabled()) {
+      const seatKey = `${cleanHotel}:${cleanTable.toUpperCase()}`;
+      const existingIds = mockServiceRequestsBySeat.get(seatKey) ?? [];
+      const existingList = existingIds
+        .map((id) => mockServiceRequestsById.get(id))
+        .filter((entry): entry is CustomerServiceRequestResponse => Boolean(entry));
+      if (body.requestType === "BILL_SETTLEMENT") {
+        const openSettlement = existingList.find(
+          (entry) => entry.requestType === "BILL_SETTLEMENT" && entry.status === "OPEN",
+        );
+        if (openSettlement) {
+          const updated = { ...openSettlement, message: body.message };
+          mockServiceRequestsById.set(updated.id, updated);
+          return updated;
+        }
+      } else {
+        const matchingOpen = existingList.find(
+          (entry) =>
+            entry.requestType === "WAITER_CALL" &&
+            entry.status === "OPEN" &&
+            entry.message.trim().toLowerCase() === body.message.trim().toLowerCase(),
+        );
+        if (matchingOpen) {
+          return matchingOpen;
+        }
+      }
+      const seq = mockServiceRequestSequence++;
       const created = CustomerServiceRequestResponseSchema.parse({
-        id: `call_mock_${Date.now()}`,
+        id: `call_mock_${Date.now()}_${seq}`,
         tableCode: isChairRequest ? null : cleanTable,
         chairCode: isChairRequest ? cleanTable : null,
         tableLabel: isChairRequest ? `Chair ${cleanTable}` : `Table ${cleanTable}`,
@@ -818,6 +848,7 @@ export async function createCustomerServiceRequest(
         createdAt: new Date().toISOString(),
       });
       mockServiceRequestsById.set(created.id, created);
+      mockServiceRequestsBySeat.set(seatKey, [created.id, ...existingIds]);
       return created;
     }
     const response = await publicApiClient.post<unknown>(
@@ -844,6 +875,58 @@ export function setMockServiceRequestStatusForTests(
   if (existing) {
     mockServiceRequestsById.set(requestId, { ...existing, status });
   }
+}
+
+/**
+ * `GET /api/v1/public/c/{chairCode}/service-requests`
+ * or `GET /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests`
+ * Lists active session service requests (`OPEN` and `ATTENDED`) until chair vacate.
+ */
+export async function fetchCustomerServiceRequests(
+  hotelCode: string,
+  tableCode: string,
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
+): Promise<CustomerServiceRequestResponse[]> {
+  const cleanHotel = hotelCode.trim();
+  const cleanTable = tableCode.trim();
+  const { signal, qrToken: explicitQrToken } =
+    normalizeRequestOptions(signalOrOptions);
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable, explicitQrToken);
+  const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
+
+  try {
+    if (isMockApiEnabled()) {
+      const seatKey = `${cleanHotel}:${cleanTable.toUpperCase()}`;
+      const ids = mockServiceRequestsBySeat.get(seatKey) ?? [];
+      return ids
+        .map((id) => mockServiceRequestsById.get(id))
+        .filter((entry): entry is CustomerServiceRequestResponse => Boolean(entry));
+    }
+    const response = await publicApiClient.get<unknown>(
+      isChairRequest
+        ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
+      {
+        params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        signal,
+      },
+    );
+    return z.array(CustomerServiceRequestResponseSchema).parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export function clearMockServiceRequestsForSeatForTests(
+  hotelCode: string,
+  tableCode: string,
+): void {
+  const seatKey = `${hotelCode.trim()}:${tableCode.trim().toUpperCase()}`;
+  const ids = mockServiceRequestsBySeat.get(seatKey) ?? [];
+  for (const id of ids) {
+    mockServiceRequestsById.delete(id);
+  }
+  mockServiceRequestsBySeat.delete(seatKey);
 }
 
 /**

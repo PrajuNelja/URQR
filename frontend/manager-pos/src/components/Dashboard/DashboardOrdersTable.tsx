@@ -161,6 +161,7 @@ function summarizeItems(order: OrderView): string {
 interface OrderSessionGroup {
   key: string;
   chairCode: string | null;
+  customerName: string | null;
   orders: OrderView[];
   primaryOrder: OrderView;
   totalSubtotal: number;
@@ -211,6 +212,9 @@ function groupOrdersByChairSession(orders: OrderView[]): OrderSessionGroup[] {
 
     if (matchingGroup) {
       matchingGroup.orders.push(order);
+      if (!matchingGroup.customerName && order.customerName?.trim()) {
+        matchingGroup.customerName = order.customerName.trim();
+      }
       matchingGroup.totalSubtotal = Number(
         (matchingGroup.totalSubtotal + order.subtotal).toFixed(2),
       );
@@ -221,6 +225,7 @@ function groupOrdersByChairSession(orders: OrderView[]): OrderSessionGroup[] {
       groups.push({
         key: order.id,
         chairCode: chairKey || null,
+        customerName: order.customerName?.trim() || null,
         orders: [order],
         primaryOrder: order,
         totalSubtotal: order.subtotal,
@@ -411,7 +416,7 @@ export function DashboardOrdersTable({
     return rawOrders.filter((order) => {
       const itemsText = order.items.map((item) => item.name).join(" ");
       const haystack =
-        `${order.orderNumber} ${order.id} ${order.chairCode ?? ""} ${order.tableCode ?? ""} ${order.tableLabel ?? ""} ${order.orderSource ?? ""} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
+        `${order.orderNumber} ${order.id} ${order.customerName ?? ""} ${order.chairCode ?? ""} ${order.tableCode ?? ""} ${order.tableLabel ?? ""} ${order.orderSource ?? ""} ${itemsText} ${order.status} ${order.paymentStatus} ${order.paymentMethod ?? ""}`.toLowerCase();
       return haystack.includes(query);
     });
   }, [rawOrders, effectiveSearch]);
@@ -442,6 +447,7 @@ export function DashboardOrdersTable({
         : visibleOrders.map((order) => ({
             key: order.id,
             chairCode: (order.chairCode || order.tableCode || "").trim().toUpperCase() || null,
+            customerName: order.customerName?.trim() || null,
             orders: [order],
             primaryOrder: order,
             totalSubtotal: order.subtotal,
@@ -706,6 +712,9 @@ export function DashboardOrdersTable({
                   order.paymentStatus !== "PAID" &&
                   (!isDineInOrder || isServed);
                 const displayChair = order.chairCode || order.tableCode;
+                const rowCustomerName =
+                  (isGroupSummary ? group.customerName : order.customerName?.trim()) ||
+                  null;
                 const rowSubtotal = isGroupSummary ? group.totalSubtotal : order.subtotal;
                 const rowGrandTotal = isGroupSummary ? group.totalGrandTotal : order.grandTotal;
                 const rowItemsSummary = isGroupSummary
@@ -767,6 +776,14 @@ export function DashboardOrdersTable({
                             className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FAF3E6] border border-[#E4D8C3] font-sans text-[10px] font-bold text-[#5C3D26]"
                           >
                             {displayChair}
+                          </span>
+                        )}
+                        {rowCustomerName && (
+                          <span
+                            data-testid={`order-customer-name-${order.id}`}
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FFF8EC] border border-[#E5D3BC] font-sans text-[10px] font-semibold text-[#6F4E37]"
+                          >
+                            {rowCustomerName}
                           </span>
                         )}
                       </div>

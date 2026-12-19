@@ -501,7 +501,7 @@ export function OrderTrackingPage({
         >
           {isLoading ? <OrderTrackingSkeleton /> : null}
 
-          {isError ? (
+          {isError && !order ? (
             <ErrorRecoveryState
               title={
                 !isOnline

@@ -174,6 +174,9 @@ export function DashboardOrderDrawer({
     : isCombinedSession && sessionOrders
       ? {
           ...sessionOrders[0],
+          customerName:
+            sessionOrders.map((o) => o.customerName?.trim()).find(Boolean) ??
+            null,
           orderNumber: `${sessionOrders[0].chairCode || sessionOrders[0].tableCode || "Session"} (${sessionOrders.length} orders)`,
           subtotal: Number(
             sessionOrders.reduce((sum, o) => sum + o.subtotal, 0).toFixed(2),
@@ -966,7 +969,11 @@ export function DashboardOrderDrawer({
                         data-testid="drawer-customer-name"
                         className="font-bold text-[#3B2A1E] text-xs"
                       >
-                        {order.customerName?.trim() || "Dining Guest"}
+                        {([order, ...drawerOrders, ...(sessionOrders ?? [])]
+                          .map((entry) => entry?.customerName?.trim())
+                          .find(Boolean) ??
+                          null) ||
+                          "Not provided"}
                         {order.customerPhone?.trim()
                           ? ` · ${order.customerPhone.trim()}`
                           : ""}

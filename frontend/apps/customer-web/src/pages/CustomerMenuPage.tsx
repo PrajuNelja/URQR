@@ -444,7 +444,7 @@ export function CustomerMenuPage({
 
           {isLoading ? <MenuSkeleton /> : null}
 
-          {isError ? (
+          {isError && !menu ? (
             <ErrorRecoveryState
               title={!isOnline ? "You're offline" : "Couldn't load menu"}
               message={
