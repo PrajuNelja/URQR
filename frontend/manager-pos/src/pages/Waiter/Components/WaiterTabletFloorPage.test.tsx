@@ -384,7 +384,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       expect(screen.getByTestId("waiter-table-card-T01")).toBeTruthy(),
     );
     expect(screen.getByTestId("waiter-table-card-T01").textContent).toContain("Empty");
-    fireEvent.click(screen.getByTestId("waiter-table-card-T01"));
+    fireEvent.click(await screen.findByTestId("waiter-table-card-T01"));
 
     const sheet = await screen.findByTestId("waiter-order-sheet");
     expect(within(sheet).getByRole("heading", { name: "T01" })).toBeTruthy();
@@ -717,7 +717,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     });
 
     await waitFor(() => expect(screen.getByTestId("waiter-table-card-T01")).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("waiter-table-card-T01"));
+    fireEvent.click(await screen.findByTestId("waiter-table-card-T01"));
     const sheet = await screen.findByTestId("waiter-order-sheet");
     await waitFor(() =>
       expect(within(sheet).getByTestId("waiter-unified-chair-order")).toBeInTheDocument(),
@@ -829,8 +829,11 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       expect(within(sheet).getByTestId("waiter-kitchen-ticket-ticket-queued")).toBeInTheDocument(),
     );
     expect(within(sheet).getByTestId("waiter-unified-chair-order")).toBeInTheDocument();
+    expect(within(sheet).getByTestId("waiter-order-group-ord-3")).toHaveTextContent("Order 1");
+    expect(within(sheet).getByTestId("waiter-order-group-ord-2")).toHaveTextContent("Order 2");
     expect(within(sheet).getByTestId("waiter-kitchen-ticket-served-order-ord-2")).toBeInTheDocument();
-    expect(within(sheet).getByTestId("waiter-chair-bill-summary").textContent).toContain("598.50");
+    expect(within(sheet).queryByTestId("waiter-chair-bill-summary")).toBeNull();
+    expect(within(sheet).getByTestId("waiter-bottom-order-payment-btn").textContent?.trim()).toBe("Payment");
     expect(sheet.textContent).toContain("Fresh Lime Soda");
     expect(sheet.textContent).toContain("Paneer Butter Masala");
     expect(sheet.textContent).toContain("Served");
@@ -945,7 +948,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       { kitchenStatus: "SERVED" },
       { signal: undefined },
     );
-    await waitFor(() => expect(within(sheet).getByText("All 1 order(s) ready for payment")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(sheet).getByTestId("waiter-bottom-order-payment-btn")).toBeEnabled(),
+    );
   });
 
   it("switches to Ready to Serve tab and calls PATCH kitchen item status with SERVED (disabled while mutating)", async () => {
@@ -1440,9 +1445,12 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     const servedTableSheet = await screen.findByTestId("waiter-order-sheet");
     await waitFor(() => {
       expect(within(servedTableSheet).getByTestId("waiter-unified-chair-order")).toBeInTheDocument();
-      expect(within(servedTableSheet).getByTestId("waiter-chair-bill-summary").textContent).toContain("157.50");
+      expect(within(servedTableSheet).queryByTestId("waiter-chair-bill-summary")).toBeNull();
+      expect(within(servedTableSheet).getByTestId("waiter-bottom-order-payment-btn").textContent?.trim()).toBe("Payment");
     });
-    expect(servedTableSheet.textContent).toContain("Single Chair Bill");
+    expect(servedTableSheet.textContent).toContain("Single Bill (2 orders)");
+    expect(servedTableSheet.textContent).toContain("Order 1");
+    expect(servedTableSheet.textContent).toContain("Order 2");
     expect(servedTableSheet.textContent).toContain("Fresh Lime Soda");
     expect(servedTableSheet.textContent).toContain("Second Table Order Item");
 
@@ -2926,5 +2934,98 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     const readyDrawer = await screen.findByTestId("waiter-ready-drawer");
     expect(within(readyDrawer).getByText(/Assigned Ready Biryani/)).toBeInTheDocument();
     expect(within(readyDrawer).queryByText(/Other Waiter Ready Pasta/)).toBeNull();
+  });
+
+  it("renders all Floor filters and Menu categories on a single horizontal scrollable line without More dropdowns", async () => {
+    const tables = makeLiveTables();
+    const expandedMenu = [
+      ...SAMPLE_MENU_ITEMS,
+      {
+        id: "m-3",
+        name: "Paneer Tikka",
+        categoryId: "cat-starters",
+        categoryName: "Starters",
+        price: 220,
+        available: true,
+        veg: true,
+      },
+      {
+        id: "m-4",
+        name: "Dal Makhani",
+        categoryId: "cat-mains",
+        categoryName: "Main Course",
+        price: 260,
+        available: true,
+        veg: true,
+      },
+      {
+        id: "m-5",
+        name: "Truffle Fries",
+        categoryId: "cat-sides",
+        categoryName: "Sides",
+        price: 180,
+        available: true,
+        veg: true,
+      },
+    ];
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: tables };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: [] };
+      if (url === "/menu/items/all") return { data: expandedMenu };
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const floorFilterGroup = screen.getByRole("group", {
+      name: "Filter tables by floor status",
+    });
+    expect(floorFilterGroup.className).toContain("flex-nowrap");
+    expect(floorFilterGroup.className).toContain("overflow-x-auto");
+    expect(
+      within(floorFilterGroup).queryByTestId("waiter-floor-more-filters-btn"),
+    ).toBeNull();
+    expect(
+      within(floorFilterGroup).getByRole("button", { name: /^Calls\b/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(floorFilterGroup).getByRole("button", { name: /^Vacate\b/i }),
+    ).toBeInTheDocument();
+
+    // Open chair workspace and verify all categories render on one horizontal scrollable row (no More dropdown)
+    fireEvent.click(await screen.findByTestId("waiter-table-card-T01"));
+    const sheet = await screen.findByTestId("waiter-order-sheet");
+    expect(
+      within(sheet).queryByTestId("waiter-menu-more-categories-btn"),
+    ).toBeNull();
+    const categoryTablist = within(sheet).getByRole("tablist", {
+      name: "Menu categories",
+    });
+    expect(categoryTablist.className).toContain("flex-nowrap");
+    expect(categoryTablist.className).toContain("overflow-x-auto");
+    const startersTab = await within(categoryTablist).findByRole("tab", {
+      name: "Starters",
+    });
+    fireEvent.click(startersTab);
+    expect(within(sheet).getByText("Paneer Tikka")).toBeInTheDocument();
+
+    // Icon-only Floor back button (no "Floor" text) + clean 2-row dish card & KOT basket
+    const backBtn = within(sheet).getByRole("button", {
+      name: "Close table order sheet",
+    });
+    expect(backBtn.textContent?.trim()).toBe("");
+    fireEvent.click(within(sheet).getByTestId("waiter-menu-item-m-3"));
+    const viewCartBtn = within(sheet).getByTestId("waiter-menu-view-cart-btn");
+    expect(viewCartBtn.textContent).toContain("View Cart");
+    fireEvent.click(viewCartBtn);
+    const kotBasket = await within(sheet).findByTestId("waiter-kot-basket-screen");
+    expect(within(kotBasket).getByText("Paneer Tikka")).toBeInTheDocument();
+    expect(within(kotBasket).getByRole("button", { name: "Decrease Paneer Tikka" })).toBeInTheDocument();
   });
 });
