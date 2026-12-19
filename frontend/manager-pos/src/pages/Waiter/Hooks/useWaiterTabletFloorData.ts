@@ -144,7 +144,10 @@ export function useWaiterTabletFloorData({
       const scope = (call.chairCode ?? call.tableCode ?? call.tableLabel)
         .trim()
         .toUpperCase();
-      const key = `${scope}:${call.requestType}`;
+      const key =
+        call.requestType === "BILL_SETTLEMENT"
+          ? `${scope}:BILL_SETTLEMENT`
+          : `${scope}:WAITER_CALL:${call.message.trim().toLowerCase()}`;
       const existing = dedupedByKey.get(key);
       if (existing) {
         const list = idsByPrimary.get(existing.id) ?? [existing.id];
@@ -285,7 +288,12 @@ export function useWaiterTabletFloorData({
       }
       return latest;
     },
-    onSuccess: async () => {
+    onSuccess: async (_latest, callId) => {
+      const attendedIds = new Set(callIdsByPrimaryId.get(callId) ?? [callId]);
+      queryClient.setQueriesData<CustomerCallItem[]>(
+        { queryKey: WAITER_CUSTOMER_CALLS_KEY },
+        (current) => current?.filter((call) => !attendedIds.has(call.id)),
+      );
       await queryClient.invalidateQueries({ queryKey: WAITER_CUSTOMER_CALLS_KEY });
       onToast({ kind: "success", text: "Customer assistance call attended." });
     },

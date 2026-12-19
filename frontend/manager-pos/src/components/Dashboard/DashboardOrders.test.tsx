@@ -895,4 +895,52 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     });
     expect(screen.queryByTestId("collect-payment-btn-ORD-QR-QUEUED")).toBeNull();
   });
+
+  it("displays exact customerName from Welcome screen on Dashboard rows and keeps combined session name instead of waiter placeholder", async () => {
+    const round1: OrderView = {
+      ...sampleOrders[1],
+      id: "ORD-CUST-1",
+      orderNumber: "ORD-CUST-1",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "QR_CUSTOMER",
+      chairCode: "GRHA2",
+      customerName: "Ananya Rao",
+      grandTotal: 250,
+    };
+    const round2Waiter: OrderView = {
+      ...sampleOrders[1],
+      id: "ORD-WTR-2",
+      orderNumber: "ORD-WTR-2",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "WAITER",
+      chairCode: "GRHA2",
+      customerName: null,
+      grandTotal: 150,
+    };
+
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: [round2Waiter, round1],
+      number: 0,
+      size: 10,
+      totalElements: 2,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("order-customer-name-ORD-WTR-2")).toHaveTextContent(
+        "Ananya Rao",
+      );
+    });
+  });
 });
