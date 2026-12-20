@@ -6,6 +6,7 @@ import { useCentrifugoStore } from "../../../lib/centrifugo/centrifugoStore";
 import { updateKitchenItemStatus } from "../../Kitchen/kitchenApi";
 import { useKitchenRealtime } from "../../Kitchen/Hooks/useKitchenRealtime";
 import { useCentrifugo } from "../../Table_Management/Hooks/useCentrifugo";
+import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import {
   getWaiterFloorChairSearchText,
   matchesFloorFilter,
@@ -14,16 +15,23 @@ import {
   WAITER_CUSTOMER_CALLS_KEY,
   WAITER_KITCHEN_TICKETS_KEY,
   WAITER_LIVE_TABLES_KEY,
+  WAITER_MENU_ITEMS_KEY,
   WAITER_ORDER_DETAIL_KEY,
   WAITER_READY_TICKETS_KEY,
   WAITER_TABLE_ORDERS_KEY,
   attendCustomerCall,
   extractWaiterApiErrorMessage,
   fetchCustomerCalls,
+  fetchKitchenTickets,
   fetchLiveTables,
   fetchReadyKitchenTickets,
+  fetchWaiterMenuItems,
   getReadyKitchenItems,
 } from "../Services/WaiterTabletApi";
+import {
+  readWaiterOfflineCache,
+  writeWaiterOfflineCache,
+} from "../Services/WaiterOfflineCache";
 import type {
   CustomerCallItem,
   FloorFilterTab,
@@ -82,8 +90,9 @@ export function useWaiterTabletFloorData({
     };
   }, []);
 
-  const realtimeEnabled = Boolean(enableRealtime && accessToken && tenantId);
-  const isRealtimeConnected = centrifugoStatus === "connected";
+  const isOnline = useNetworkStatus();
+  const realtimeEnabled = Boolean(enableRealtime && accessToken && tenantId && isOnline);
+  const isRealtimeConnected = isOnline && centrifugoStatus === "connected";
 
   useCentrifugo({
     enabled: realtimeEnabled,
@@ -97,41 +106,83 @@ export function useWaiterTabletFloorData({
     onReconnect: invalidateWaiterQueries,
   });
 
+  useEffect(() => {
+    if (import.meta.env.MODE === "test" || !accessToken || !tenantId || !isOnline) {
+      return;
+    }
+    void queryClient.prefetchQuery({
+      queryKey: WAITER_MENU_ITEMS_KEY,
+      staleTime: 60_000,
+      queryFn: async ({ signal }) => {
+        const items = await fetchWaiterMenuItems(signal);
+        writeWaiterOfflineCache(tenantId, { menuItems: items });
+        return items;
+      },
+    });
+    void queryClient.prefetchQuery({
+      queryKey: [...WAITER_KITCHEN_TICKETS_KEY, "warm"],
+      staleTime: 10_000,
+      queryFn: async ({ signal }) => {
+        const tickets = await fetchKitchenTickets(signal);
+        writeWaiterOfflineCache(tenantId, { kitchenTickets: tickets });
+        return tickets;
+      },
+    });
+  }, [accessToken, tenantId, isOnline, queryClient]);
+
   const liveTablesQuery = useQuery({
     queryKey: [...WAITER_LIVE_TABLES_KEY, tenantId ?? "anon"],
-    queryFn: ({ signal }) => fetchLiveTables(signal),
+    enabled: isOnline,
+    networkMode: "offlineFirst",
+    queryFn: async ({ signal }) => {
+      const tables = await fetchLiveTables(signal);
+      writeWaiterOfflineCache(tenantId, { liveTables: tables });
+      return tables;
+    },
+    placeholderData: (prev) => prev ?? readWaiterOfflineCache(tenantId).liveTables,
     staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: isOnline ? "always" : false,
+    refetchOnWindowFocus: isOnline,
     refetchOnReconnect: true,
     refetchInterval: realtimeEnabled ? 2_000 : false,
   });
 
   const readyTicketsQuery = useQuery({
     queryKey: [...WAITER_READY_TICKETS_KEY, tenantId ?? "anon"],
+    enabled: isOnline,
+    networkMode: "offlineFirst",
     queryFn: async ({ signal }) => {
       try {
-        return await fetchReadyKitchenTickets(signal);
+        const tickets = await fetchReadyKitchenTickets(signal);
+        writeWaiterOfflineCache(tenantId, { readyTickets: tickets });
+        return tickets;
       } catch (err) {
         const msg = extractWaiterApiErrorMessage(err);
         if (msg.toLowerCase().includes("permission")) return [];
         throw err;
       }
     },
+    placeholderData: (prev) => prev ?? readWaiterOfflineCache(tenantId).readyTickets,
     staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: isOnline ? "always" : false,
+    refetchOnWindowFocus: isOnline,
     refetchOnReconnect: true,
     refetchInterval: realtimeEnabled ? 2_000 : false,
   });
 
   const customerCallsQuery = useQuery({
     queryKey: [...WAITER_CUSTOMER_CALLS_KEY, tenantId ?? "anon"],
-    queryFn: ({ signal }) => fetchCustomerCalls(signal),
-    enabled: Boolean(accessToken && tenantId),
+    queryFn: async ({ signal }) => {
+      const calls = await fetchCustomerCalls(signal);
+      writeWaiterOfflineCache(tenantId, { customerCalls: calls });
+      return calls;
+    },
+    enabled: Boolean(accessToken && tenantId && isOnline),
+    networkMode: "offlineFirst",
+    placeholderData: (prev) => prev ?? readWaiterOfflineCache(tenantId).customerCalls,
     staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: isOnline ? "always" : false,
+    refetchOnWindowFocus: isOnline,
     refetchOnReconnect: true,
     refetchInterval: realtimeEnabled ? 2_500 : false,
   });
@@ -298,6 +349,9 @@ export function useWaiterTabletFloorData({
 
   const attendCustomerCallMutation = useMutation({
     mutationFn: async (callId: string) => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        throw new Error("Offline — customer call actions are paused until back online.");
+      }
       const ids = callIdsByPrimaryId.get(callId) ?? [callId];
       let latest = await attendCustomerCall(ids[0]);
       for (const extraId of ids.slice(1)) {
@@ -327,8 +381,12 @@ export function useWaiterTabletFloorData({
   });
 
   const serveReadyItemMutation = useMutation({
-    mutationFn: ({ ticketId, itemId }: { ticketId: string; itemId: string }) =>
-      updateKitchenItemStatus(ticketId, itemId, "SERVED"),
+    mutationFn: ({ ticketId, itemId }: { ticketId: string; itemId: string }) => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        throw new Error("Offline — serving updates are paused until back online.");
+      }
+      return updateKitchenItemStatus(ticketId, itemId, "SERVED");
+    },
     onSuccess: async (updatedTicket, variables) => {
       const updateMatchingTicket = (tickets?: WaiterKitchenTicket[]) =>
         tickets?.map((currentTicket) => {
@@ -380,6 +438,7 @@ export function useWaiterTabletFloorData({
   });
 
   return {
+    isOnline,
     isRealtimeConnected,
     liveTablesQuery,
     readyTicketsQuery,
