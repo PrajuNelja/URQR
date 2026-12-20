@@ -14,6 +14,7 @@ import { PosSidebar } from "../SideBar/PosSidebar";
 import { ErrorBoundary } from "../ErrorBoundary/ErrorBoundary";
 import { PlatformMessageBanner } from "../../pages/Table_Management/Components/MessageInbox/PlatformMessageBanner";
 import { useAuthStore } from "../../lib/authStore";
+import { useHotelProfile } from "../../lib/useHotelProfile";
 import { useDeviceHeartbeat } from "../../lib/bridge/useDeviceHeartbeat";
 import { useCentrifugo } from "../../pages/Table_Management/Hooks/useCentrifugo";
 import {
@@ -62,84 +63,99 @@ export default function PosLayout() {
     pathname === "/pos/menu" ||
     pathname === "/pos/menu/";
 
+  const isKitchen =
+    pathname === "/kitchen" ||
+    pathname.startsWith("/kitchen/") ||
+    pathname === "/pos/kitchen" ||
+    pathname.startsWith("/pos/kitchen/");
+
+  const { hotelName } = useHotelProfile();
+
   const context = useMemo(
     () => ({
       setPageHeader,
       sidebarCollapsed,
       setSidebarCollapsed,
+      hotelName,
     }),
-    [sidebarCollapsed]
+    [sidebarCollapsed, hotelName]
   );
 
   return (
     <PosLayoutContext.Provider value={context}>
       <div
-        className={`dashboard-shell pos-shared-layout urqr-billing-screen${
-          isMenu ? " !h-auto min-h-screen !overflow-visible" : ""
-        }${
-          sidebarCollapsed
-            ? " dashboard-shell--collapsed"
-            : ""
+        className={`dashboard-shell pos-shared-layout ${
+          isKitchen
+            ? "pos-kitchen-screen"
+            : `urqr-billing-screen${
+                isMenu ? " !h-auto min-h-screen !overflow-visible" : ""
+              }${sidebarCollapsed ? " dashboard-shell--collapsed" : ""}`
         }`}
       >
-        {/* Persistent Header (Identical across Billing & Dashboard) */}
-        <PosHeader
-          pathname={pathname}
-          searchText={pageHeader?.searchText ?? ""}
-          onSearchChange={
-            pageHeader?.onSearchChange ?? noop
-          }
-          searchInputRef={
-            pageHeader?.searchInputRef ??
-            fallbackSearchRef
-          }
-          onClearSearch={
-            pageHeader?.onClearSearch ?? noop
-          }
-          isKeyboardOpen={
-            pageHeader?.isKeyboardOpen ?? false
-          }
-          onToggleKeyboard={
-            pageHeader?.onToggleKeyboard ?? noop
-          }
-          isSkeletonPreview={pageHeader?.isSkeletonPreview}
-          onToggleSkeleton={pageHeader?.onToggleSkeleton}
-          isDark={pageHeader?.isDark}
-          onToggleTheme={pageHeader?.onToggleTheme}
-          onReprintLastReceipt={pageHeader?.onReprintLastReceipt}
-          canReprintLastReceipt={pageHeader?.canReprintLastReceipt}
-          onMenuClick={() => {
-            if (!pageHeader?.navigationLocked) {
-              setSidebarCollapsed(
-                (previous) => !previous
-              );
-            }
-          }}
-          menuOpen={!sidebarCollapsed}
-        />
+        {!isKitchen && (
+          <>
+            {/* Persistent Header (Identical across Billing & Dashboard) */}
+            <PosHeader
+              pathname={pathname}
+              searchText={pageHeader?.searchText ?? ""}
+              onSearchChange={
+                pageHeader?.onSearchChange ?? noop
+              }
+              searchInputRef={
+                pageHeader?.searchInputRef ??
+                fallbackSearchRef
+              }
+              onClearSearch={
+                pageHeader?.onClearSearch ?? noop
+              }
+              isKeyboardOpen={
+                pageHeader?.isKeyboardOpen ?? false
+              }
+              onToggleKeyboard={
+                pageHeader?.onToggleKeyboard ?? noop
+              }
+              isSkeletonPreview={pageHeader?.isSkeletonPreview}
+              onToggleSkeleton={pageHeader?.onToggleSkeleton}
+              isDark={pageHeader?.isDark}
+              onToggleTheme={pageHeader?.onToggleTheme}
+              onReprintLastReceipt={pageHeader?.onReprintLastReceipt}
+              canReprintLastReceipt={pageHeader?.canReprintLastReceipt}
+              onMenuClick={() => {
+                if (!pageHeader?.navigationLocked) {
+                  setSidebarCollapsed(
+                    (previous) => !previous
+                  );
+                }
+              }}
+              menuOpen={!sidebarCollapsed}
+            />
 
-        {/* Persistent Sidebar (Identical across Billing & Dashboard) */}
-        <PosSidebar
-          collapsed={sidebarCollapsed}
-          navigationLocked={pageHeader?.navigationLocked}
-          onToggleCollapse={() => {
-            if (!pageHeader?.navigationLocked) {
-              setSidebarCollapsed((previous) => !previous);
-            }
-          }}
-        />          
+            {/* Persistent Sidebar (Identical across Billing & Dashboard) */}
+            <PosSidebar
+              collapsed={sidebarCollapsed}
+              navigationLocked={pageHeader?.navigationLocked}
+              onToggleCollapse={() => {
+                if (!pageHeader?.navigationLocked) {
+                  setSidebarCollapsed((previous) => !previous);
+                }
+              }}
+            />
+          </>
+        )}
 
         {/* Content Area: Only page content changes */}
         <main
           className={
-            isBilling
-              ? "urqr-billing-main flex-1 min-h-0 min-w-0 w-full flex flex-col h-[calc(100dvh-var(--pos-header-height,72px)-var(--pos-network-banner-height,0px))] overflow-hidden"
-              : isMenu
-                ? "flex-1 min-w-0 w-full"
-                : "flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-clip"
+            isKitchen
+              ? "flex-1 min-h-0 min-w-0 w-full flex flex-col"
+              : isBilling
+                ? "urqr-billing-main flex-1 min-h-0 min-w-0 w-full flex flex-col h-[calc(100dvh-var(--pos-header-height,72px)-var(--pos-network-banner-height,0px))] overflow-hidden"
+                : isMenu
+                  ? "flex-1 min-w-0 w-full"
+                  : "flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-clip"
           }
         >
-          <PlatformMessageBanner />
+          {!isKitchen && <PlatformMessageBanner />}
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>
