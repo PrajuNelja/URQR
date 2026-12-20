@@ -19,35 +19,32 @@ export interface KitchenColumnProps {
   updatingTicketIds?: string[];
   updatingItemKeys?: string[];
   canServe?: boolean;
+  isOffline?: boolean;
 }
 
 const COLUMN_STYLES: Record<
   Exclude<KitchenStatus, "SERVED">,
   {
-    topBorder: string;
-    iconColor: string;
+    laneClass: string;
     emptyBadgeBg: string;
     emptySubtitle: string;
   }
 > = {
   QUEUED: {
-    topBorder: "border-t-[var(--color-info-text)]",
-    iconColor: "text-[var(--color-info-text)]",
+    laneClass: "lane-blue",
     emptyBadgeBg: "bg-[var(--color-info-bg)] text-[var(--color-info-text)]",
     emptySubtitle:
       "New orders accepted from POS billing or room service will appear here automatically.",
   },
   PREPARING: {
-    topBorder: "border-t-[var(--color-warning)]",
-    iconColor: "text-[var(--color-warning-text)]",
+    laneClass: "lane-orange",
     emptyBadgeBg:
       "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
     emptySubtitle:
       "Items moved from Queued will appear here while active on the kitchen line.",
   },
   READY: {
-    topBorder: "border-t-[var(--color-success)]",
-    iconColor: "text-[var(--color-success)]",
+    laneClass: "lane-green",
     emptyBadgeBg: "bg-[var(--color-success-bg)] text-[var(--color-success)]",
     emptySubtitle:
       "Items marked Served from Preparing will appear here ready for table pickup.",
@@ -67,8 +64,8 @@ function StageColumnIcon({
 }
 
 /**
- * Responsive KDS lane styled via `theme.css` variables using explicit px dimensions
- * (preventing `--spacing-4..32` collision) and centered empty cards in every column.
+ * Responsive KDS lane matching the standalone KDS display while preserving
+ * contract test IDs, headings, and centered empty states.
  */
 export function KitchenColumn({
   status,
@@ -82,6 +79,7 @@ export function KitchenColumn({
   updatingTicketIds = [],
   updatingItemKeys = [],
   canServe = true,
+  isOffline = false,
 }: KitchenColumnProps) {
   const style = COLUMN_STYLES[status];
   const itemCount = tickets.reduce((sum, t) => sum + t.items.length, 0);
@@ -90,30 +88,23 @@ export function KitchenColumn({
     <section
       aria-label={`${title} column`}
       data-testid={`kitchen-column-${status.toLowerCase()}`}
-      className={`h-full min-h-[360px] lg:min-h-0 bg-[var(--color-surface-alt)] border border-[var(--color-border)] border-t-4 ${style.topBorder} rounded-[var(--radius-xl,12px)] p-[16px] flex flex-col gap-[16px] shadow-[var(--shadow-sm)]`}
+      className={`lane ${style.laneClass}`}
     >
-      <header className="flex items-center justify-between gap-[8px] pb-[10px] border-b border-[var(--color-border)] shrink-0">
-        <div className="flex items-center gap-[8px] min-w-0">
-          <span className={`inline-flex items-center justify-center shrink-0 ${style.iconColor}`}>
-            <StageColumnIcon status={status} className="w-[18px] h-[18px]" />
-          </span>
-          <h2
-            className="text-[18px] leading-[24px] font-semibold text-[var(--color-text)] truncate"
-            style={{ fontFamily: "Newsreader, Georgia, serif" }}
-          >
-            {title}
-          </h2>
+      <header className="lane-header">
+        <div className="lane-title">
+          <span className="lane-indicator" />
+          <h2>{title}</h2>
         </div>
 
         <span
           data-testid={`kitchen-count-${status.toLowerCase()}`}
-          className="inline-flex items-center justify-center px-[10px] py-[2px] rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] font-mono text-[11px] font-semibold text-[var(--color-text)] tabular-nums shrink-0"
+          className="lane-count tabular-nums"
         >
           {itemCount}
         </span>
       </header>
 
-      <div className="flex-1 min-h-0 flex flex-col gap-[12px] overflow-y-auto">
+      <div className="lane-content">
         {tickets.length === 0 ? (
           <div
             data-testid={
@@ -157,6 +148,7 @@ export function KitchenColumn({
               isUpdating={updatingTicketIds.includes(ticket.id)}
               updatingItemKeys={updatingItemKeys}
               canServe={canServe}
+              isOffline={isOffline}
             />
           ))
         )}
