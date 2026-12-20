@@ -114,14 +114,16 @@ export function WaiterOrderGroupList({
                   return (
                     <li
                       key={item.id ?? `${ticket.id}-item-${index}`}
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs sm:text-sm border border-[#E6DEC8]/70 dark:border-[#43352A]/70 min-w-0 ${
+                      className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 lg:py-2.5 text-xs lg:text-sm xl:text-[15px] 2xl:text-base border border-[#E6DEC8]/70 dark:border-[#43352A]/70 min-w-0 ${
                         isMobile
-                          ? "bg-[#FAF3E6] dark:bg-[#2E241C]"
-                          : "bg-[#FFFDF9] dark:bg-[#251D17]"
+                          ? "flex-wrap bg-[#FAF3E6] dark:bg-[#2E241C]"
+                          : "flex-nowrap bg-[#FFFDF9] dark:bg-[#251D17]"
                       }`}
                     >
                       <span
-                        className={`min-w-0 flex-1 basis-[140px] font-extrabold leading-snug break-words ${
+                        className={`min-w-0 flex-1 font-extrabold leading-snug break-words ${
+                          isMobile ? "basis-[140px]" : ""
+                        } ${
                           itemStatus === "SERVED"
                             ? "text-[#78695B] dark:text-[#BFAEA0]"
                             : "text-[#2B1F17] dark:text-[#F5EEE0]"
@@ -130,11 +132,13 @@ export function WaiterOrderGroupList({
                         {item.quantity}× {item.name}
                       </span>
 
-                      <div className="flex items-center gap-2 shrink-0 ml-auto">
+                      <div className={`flex items-center gap-1.5 shrink-0 ${isMobile ? "ml-auto gap-2" : ""}`}>
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${kitchenItemBadgeClass(
-                            itemStatus,
-                          )}`}
+                          className={`inline-flex items-center rounded-full font-bold border whitespace-nowrap ${
+                            isMobile
+                              ? "px-2.5 py-0.5 text-[11px]"
+                              : "px-2 lg:px-2.5 xl:px-3 py-0.5 lg:py-1 text-[10px] lg:text-xs xl:text-[13px]"
+                          } ${kitchenItemBadgeClass(itemStatus)}`}
                         >
                           {kitchenStatusLabel(itemStatus)}
                         </span>
@@ -145,7 +149,11 @@ export function WaiterOrderGroupList({
                             data-testid={`${isMobile ? "waiter-mobile" : "waiter"}-serve-item-${item.id}`}
                             disabled={isBusy}
                             onClick={() => onServeItem(ticket.id, item.id!)}
-                            className="inline-flex min-h-[34px] items-center justify-center rounded-xl bg-[#2A7B46] px-3 py-1 text-xs font-extrabold text-[#FFFDF9] hover:bg-[#23663A] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                            className={`inline-flex items-center justify-center rounded-xl bg-[#2A7B46] font-extrabold text-[#FFFDF9] hover:bg-[#23663A] disabled:opacity-60 cursor-pointer whitespace-nowrap ${
+                              isMobile
+                                ? "min-h-[34px] px-3 py-1 text-xs"
+                                : "min-h-[30px] lg:min-h-[36px] xl:min-h-[38px] px-2.5 lg:px-3.5 py-1 text-[11px] lg:text-xs xl:text-sm"
+                            }`}
                           >
                             {servingThisItem ? "Serving..." : "Serve"}
                           </button>

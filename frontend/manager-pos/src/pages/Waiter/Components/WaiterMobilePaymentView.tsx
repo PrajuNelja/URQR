@@ -111,7 +111,7 @@ export function WaiterMobilePaymentView({
       role="region"
       aria-label="Mobile payment settlement"
       data-testid="waiter-mobile-payment-screen"
-      className="h-dvh w-full max-w-full overflow-x-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]"
+      className="h-[calc(100dvh-var(--pos-network-banner-height,0px))] w-full max-w-full overflow-x-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]"
     >
       {/* Pinned Top Header: Icon-only Back + Chair Pill + Order Numbers */}
       <header className="shrink-0 w-full bg-[#FFFDF9]/98 dark:bg-[#251D17]/98 border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)] shadow-2xs">

@@ -39,7 +39,7 @@ export function WaiterMenuAddButton({
       data-testid={testId}
       disabled={disabled}
       onClick={onClick}
-      className="h-[38px] min-w-[84px] px-4 rounded-xl bg-[#8A5634] hover:bg-[#734527] text-[#FFFDF9] text-xs sm:text-[13px] font-extrabold inline-flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+      className="h-[38px] md:h-[36px] lg:h-[40px] xl:h-[42px] 2xl:h-[44px] min-w-[78px] lg:min-w-[88px] xl:min-w-[96px] px-3 lg:px-4 rounded-xl bg-[#8A5634] hover:bg-[#734527] text-[#FFFDF9] text-xs lg:text-[13px] xl:text-sm 2xl:text-[15px] font-extrabold inline-flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
     >
       <Plus size={16} strokeWidth={2.6} aria-hidden="true" />
       <span>Add</span>
@@ -78,7 +78,7 @@ export function WaiterQuantityStepper({
     <div
       role="group"
       aria-label={`${itemName} quantity`}
-      className="inline-flex h-[38px] shrink-0 items-center overflow-hidden rounded-xl border-[1.5px] border-[#C9A986] dark:border-[#6E533B] bg-[#FFFDF9] dark:bg-[#251D17] shadow-2xs"
+      className="inline-flex h-[38px] md:h-[36px] lg:h-[40px] xl:h-[42px] 2xl:h-[44px] shrink-0 items-center overflow-hidden rounded-xl border-[1.5px] border-[#C9A986] dark:border-[#6E533B] bg-[#FFFDF9] dark:bg-[#251D17] shadow-2xs"
     >
       <button
         type="button"
