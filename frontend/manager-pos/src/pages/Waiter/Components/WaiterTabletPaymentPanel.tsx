@@ -321,12 +321,12 @@ export function WaiterTabletPaymentPanel({
         )}
       </div>
 
-      <footer className="shrink-0 space-y-3 border-t border-[#E6DEC8] bg-[#FAF3E6] px-5 py-4 dark:border-[#43352A] dark:bg-[#2E241C]">
+      <footer className="shrink-0 space-y-3 border-t border-[#E6DEC8] bg-[#FAF3E6] px-4 lg:px-5 py-3.5 lg:py-4 dark:border-[#43352A] dark:bg-[#2E241C]">
         {paymentError && (
           <p
             role="alert"
             data-testid="waiter-payment-error"
-            className="rounded-xl bg-[#FEF6E7] border border-[#F3D9A4] px-3 py-2 text-xs font-semibold text-[#92400E]"
+            className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]"
           >
             {paymentError}
           </p>
@@ -340,8 +340,8 @@ export function WaiterTabletPaymentPanel({
           disabled={!canConfirm || isSubmitting}
           isLoading={isSubmitting}
           onClick={onConfirm}
-          leftIcon={<Check size={16} className="w-[16px] h-[16px]" aria-hidden="true" />}
-          className={`!min-h-[48px] !rounded-2xl !text-[#FFFDF9] !text-sm !font-extrabold ${
+          leftIcon={<Check size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />}
+          className={`!min-h-[46px] !h-auto !py-2.5 !px-3.5 !rounded-2xl !text-[#FFFDF9] !text-xs sm:!text-sm !font-extrabold !whitespace-normal !text-center !leading-snug ${
             shouldUseCustomerAccent && requestedCallMeta
               ? requestedCallMeta.confirmButtonClass
               : "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]"
