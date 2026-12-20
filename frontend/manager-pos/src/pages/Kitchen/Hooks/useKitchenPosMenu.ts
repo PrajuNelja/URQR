@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useState } from "react";
+import { apiClient } from "../../../lib/apiClient";
+
+export interface KitchenPosMenuItem {
+  id: string;
+  name: string;
+  price: number | string;
+  categoryName?: string | null;
+  available: boolean;
+}
+
+const MENU_CACHE_KEY = "urqr_pos_kds_menu_v1";
+
+function readCachedMenu(): KitchenPosMenuItem[] {
+  try {
+    if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+      return [];
+    }
+    const raw = window.localStorage.getItem(MENU_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as KitchenPosMenuItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedMenu(items: KitchenPosMenuItem[]): void {
+  try {
+    if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+      return;
+    }
+    window.localStorage.setItem(MENU_CACHE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function useKitchenPosMenu({
+  enabled,
+  isOnline,
+}: {
+  enabled: boolean;
+  isOnline: boolean;
+}) {
+  const [items, setItems] = useState<KitchenPosMenuItem[]>(() => readCachedMenu());
+  const [search, setSearch] = useState("");
+  const [isLoading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [updatingIds, setUpdatingIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!enabled) return;
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      return;
+    }
+    const cached = readCachedMenu();
+    const controller = new AbortController();
+    void Promise.resolve()
+      .then(() => {
+        if (controller.signal.aborted) return;
+        if (cached.length === 0) {
+          setLoading(true);
+        } else {
+          setItems((current) => (current.length === 0 ? cached : current));
+        }
+        return apiClient.get<KitchenPosMenuItem[]>("/menu/items/all", {
+          signal: controller.signal,
+        });
+      })
+      .then((response) => {
+        if (response && !controller.signal.aborted && Array.isArray(response.data)) {
+          setItems(response.data);
+          writeCachedMenu(response.data);
+          setError("");
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (!controller.signal.aborted) {
+          if (typeof navigator !== "undefined" && !navigator.onLine) {
+            setError("");
+          } else {
+            setError(
+              loadError instanceof Error
+                ? loadError.message
+                : "Unable to load menu items.",
+            );
+          }
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [enabled, isOnline]);
+
+  const toggleAvailability = useCallback(
+    async (item: KitchenPosMenuItem) => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        return;
+      }
+      const nextAvailable = !item.available;
+      setUpdatingIds((current) => new Set(current).add(item.id));
+      try {
+        const res = await apiClient.patch<KitchenPosMenuItem>(
+          `/menu/items/${encodeURIComponent(item.id)}/availability`,
+          { available: nextAvailable },
+        );
+        setItems((current) => {
+          const next = current.map((candidate) =>
+            candidate.id === item.id
+              ? { ...candidate, ...res.data, categoryName: candidate.categoryName }
+              : candidate,
+          );
+          writeCachedMenu(next);
+          return next;
+        });
+        setError("");
+      } catch (toggleError: unknown) {
+        setError(
+          toggleError instanceof Error
+            ? toggleError.message
+            : "Failed to update menu availability.",
+        );
+      } finally {
+        setUpdatingIds((current) => {
+          const next = new Set(current);
+          next.delete(item.id);
+          return next;
+        });
+      }
+    },
+    [isOnline],
+  );
+
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const visibleItems = items.filter(
+    (item) =>
+      !normalizedSearch ||
+      item.name.toLocaleLowerCase().includes(normalizedSearch) ||
+      (item.categoryName ?? "").toLocaleLowerCase().includes(normalizedSearch),
+  );
+
+  return {
+    items: visibleItems,
+    totalItemCount: items.length,
+    search,
+    setSearch,
+    isLoading,
+    error,
+    updatingIds,
+    toggleAvailability,
+  };
+}

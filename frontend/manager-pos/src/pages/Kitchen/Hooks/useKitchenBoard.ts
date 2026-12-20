@@ -24,7 +24,41 @@ import {
 const MAX_SEEN_EVENT_IDS = 500;
 const TAKEAWAY_SERVED_HOLD_MS = 5000;
 const FALLBACK_STAGE_STORAGE_PREFIX = "urqr:kds:fallback-stage:";
+const BOARD_CACHE_STORAGE_PREFIX = "urqr:kds:board-cache:v1:";
 export const KITCHEN_STATION_STORAGE_KEY = "urqr:kds:station";
+
+function readCachedBoardTickets(
+  tenantId: string | null,
+  station: KitchenStation,
+): KitchenDisplayTicket[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(
+      `${BOARD_CACHE_STORAGE_PREFIX}${tenantId ?? "default"}:${station}`,
+    );
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as KitchenDisplayTicket[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedBoardTickets(
+  tenantId: string | null,
+  station: KitchenStation,
+  tickets: KitchenDisplayTicket[],
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${BOARD_CACHE_STORAGE_PREFIX}${tenantId ?? "default"}:${station}`,
+      JSON.stringify(tickets),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export function readPersistedKitchenStation(): KitchenStation {
   if (typeof window === "undefined") return "ALL";
@@ -274,6 +308,7 @@ export function useKitchenBoard({
       try {
         const liveTickets = await fetchKitchenOrders(signal, station);
         fallbackActiveTenants.delete(tenantKey);
+        writeCachedBoardTickets(tenantId, station, liveTickets);
         return liveTickets;
       } catch (primaryError) {
         if (!isMissingKitchenEndpointError(primaryError)) {
@@ -366,6 +401,9 @@ export function useKitchenBoard({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const guardKitchenAction = useCallback((targetStatus?: KitchenStatus): boolean => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      return true;
+    }
     const activeRole = useAuthStore.getState().user?.role ?? userRole;
     if (isCookRole(activeRole) && targetStatus === "SERVED") {
       setErrorMessage(KITCHEN_SERVE_FORBIDDEN_MESSAGE);
@@ -508,16 +546,47 @@ export function useKitchenBoard({
         if (signal?.aborted || isAbortError(error)) {
           return false;
         }
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          const cached = readCachedBoardTickets(tenantId, selectedStation);
+          if (cached.length > 0 && ticketsRef.current.length === 0) {
+            ticketsRef.current = cached;
+            setTickets(cached);
+          }
+          setErrorMessage(null);
+          setHasInitialLoaded(true);
+          return false;
+        }
         setErrorMessage(getErrorMessage(error));
         return false;
       }
     },
-    [mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation],
+    [mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation, tenantId],
   );
 
   useEffect(() => {
     if (!resolvedFetchOrders) {
       return;
+    }
+
+    if (
+      initialTickets === undefined &&
+      typeof navigator !== "undefined" &&
+      !navigator.onLine
+    ) {
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        const cached = readCachedBoardTickets(tenantId, selectedStation);
+        if (cached.length > 0) {
+          ticketsRef.current = cached;
+          setTickets(cached);
+        }
+        setErrorMessage(null);
+        setHasInitialLoaded(true);
+      });
+      return () => {
+        active = false;
+      };
     }
 
     const controller = new AbortController();
@@ -544,6 +613,16 @@ export function useKitchenBoard({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          const cached = readCachedBoardTickets(tenantId, selectedStation);
+          if (cached.length > 0 && ticketsRef.current.length === 0) {
+            ticketsRef.current = cached;
+            setTickets(cached);
+          }
+          setErrorMessage(null);
+          setHasInitialLoaded(true);
+          return;
+        }
         setErrorMessage(getErrorMessage(error));
         setHasInitialLoaded(true);
       });
@@ -551,7 +630,7 @@ export function useKitchenBoard({
     return () => {
       controller.abort();
     };
-  }, [mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation]);
+  }, [initialTickets, mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation, tenantId]);
 
   useEffect(() => {
     const timerId = window.setInterval(() => {
