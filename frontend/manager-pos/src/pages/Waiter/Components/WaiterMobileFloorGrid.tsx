@@ -8,7 +8,6 @@ import {
   X,
 } from "lucide-react";
 
-import { Button } from "../../../components/Buttons/Button";
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
   FLOOR_STATE_META,
@@ -158,13 +157,17 @@ export function WaiterMobileFloorGrid({
             ))}
           </div>
         ) : isError ? (
-          <div className="flex-1 min-h-[260px] rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] p-6 text-center flex flex-col items-center justify-center gap-3">
-            <p className="text-sm font-semibold text-[#92400E]">
+          <div className="inline-flex w-fit max-w-full flex-wrap items-center gap-2 mx-auto rounded-full border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-1 text-center">
+            <p className="text-[11px] font-semibold text-[#92400E]">
               {extractWaiterApiErrorMessage(error, "Unable to load live chairs.")}
             </p>
-            <Button type="button" variant="primary" size="sm" onClick={onRetry}>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="text-[11px] font-bold underline text-[#8A5634] cursor-pointer"
+            >
               Retry
-            </Button>
+            </button>
           </div>
         ) : filteredTables.length === 0 ? (
           <div
