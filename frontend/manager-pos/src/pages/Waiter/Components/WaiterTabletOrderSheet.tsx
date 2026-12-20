@@ -157,38 +157,38 @@ export function WaiterOrderSheet({
       aria-label={`Chair workspace for ${table.tableCode}`}
       className="min-w-0 md:flex-1 md:min-h-0 md:flex md:flex-col"
     >
-      {/* 2-Column Split Workspace: Left fixed/sticky Chair Order | Right silently scrollable Menu Items / Payment */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-start md:items-stretch md:flex-1 md:min-h-0">
-        {/* LEFT COLUMN — Sticky / Fixed */}
-        <div className="md:col-span-6 lg:col-span-5 md:sticky md:top-0 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col md:h-full md:min-h-0 shadow-xs">
+      {/* 2-Column 50% / 50% Split Workspace: Left 50% Chair Order | Right 50% Menu Items, Cart, or Payment */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 lg:gap-5 items-start md:items-stretch md:flex-1 md:min-h-0">
+        {/* LEFT COLUMN — Sticky / Fixed 50% Order Details */}
+        <div className="md:col-span-6 md:sticky md:top-0 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col md:h-full md:min-h-0 shadow-xs">
           {/* Pinned Chair Header (single non-wrapping row so status badge stays aligned on top) */}
-          <div className="shrink-0 px-4 py-3 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-b border-[#E6DEC8] dark:border-[#43352A] flex flex-nowrap items-center justify-between gap-2 min-w-0">
+          <div className="shrink-0 px-3 lg:px-4 py-3 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-b border-[#E6DEC8] dark:border-[#43352A] flex flex-nowrap items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close table order sheet"
-                className="w-10 h-10 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] dark:hover:bg-[#382A20] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer shadow-2xs"
+                className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] dark:hover:bg-[#382A20] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer shadow-2xs"
               >
-                <ArrowLeft size={19} strokeWidth={2.2} aria-hidden="true" />
+                <ArrowLeft size={18} strokeWidth={2.2} aria-hidden="true" />
               </button>
 
               <span
-                className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center shrink-0 ${
+                className={`w-9 h-9 lg:w-11 lg:h-11 rounded-xl border flex items-center justify-center shrink-0 ${
                   activeCall
                     ? "bg-[#FEF6E7] border-[#D97706] text-[#B45309]"
                     : stateMeta.tabletopClass
                 }`}
               >
-                <Armchair size={22} strokeWidth={2} aria-hidden="true" />
+                <Armchair size={20} strokeWidth={2} aria-hidden="true" />
               </span>
 
               <div className="min-w-0 flex-1">
-                <h2 className="text-sm sm:text-base font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0] leading-tight truncate">
+                <h2 className="text-sm lg:text-base xl:text-lg 2xl:text-xl font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0] leading-tight truncate">
                   {formatWaiterFloorChairLabel(table.tableCode)}
                 </h2>
                 {(displayOrderNumber || sourceMeta) && (
-                  <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight truncate">
+                  <p className="text-[10.5px] lg:text-xs xl:text-[13px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight truncate">
                     {[
                       displayOrderNumber
                         ? state.chairBillOrderNumbers.length > 1
@@ -205,7 +205,7 @@ export function WaiterOrderSheet({
             </div>
 
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold leading-none shrink-0 whitespace-nowrap ${stateMeta.badgeClass}`}
+              className={`inline-flex items-center gap-1.5 px-2 lg:px-2.5 xl:px-3 py-1 rounded-full border text-[10px] lg:text-[11px] xl:text-xs font-bold leading-none shrink-0 whitespace-nowrap ${stateMeta.badgeClass}`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${stateMeta.dotClass}`} />
               {stateMeta.label}
@@ -274,16 +274,19 @@ export function WaiterOrderSheet({
             <WaiterTabletOrderPipeline
               isOccupied={state.isOccupied}
               isLoading={
-                state.orderDetailQuery.isPending || state.tableOrdersQuery.isPending
+                state.isOnline &&
+                (state.orderDetailQuery.isPending || state.tableOrdersQuery.isPending)
               }
               isError={
-                state.orderDetailQuery.isError && state.tableOrdersQuery.isError
+                state.isOnline &&
+                state.orderDetailQuery.isError &&
+                state.tableOrdersQuery.isError
               }
               error={state.orderDetailQuery.error}
               groupedKitchenOrders={state.groupedKitchenOrders}
               existingLines={state.chairBillLines}
               shouldShowExistingLines={shouldShowExistingLines}
-              isBusy={isBusy}
+              isBusy={isBusy || !state.isOnline}
               servingVariable={state.serveItemMutation.variables}
               servingAllOrderNumber={state.serveAllMutation.variables?.orderNumber}
               isServingItem={state.serveItemMutation.isPending}
@@ -298,7 +301,7 @@ export function WaiterOrderSheet({
             />
           </div>
 
-          <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-4 sm:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2.5">
+          <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-3 sm:px-4 lg:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2.5">
             {state.submitError && (
               <p
                 role="alert"
@@ -309,7 +312,7 @@ export function WaiterOrderSheet({
               </p>
             )}
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2 lg:gap-2.5">
               <button
                 type="button"
                 data-testid="waiter-tablet-add-items-btn"
@@ -318,9 +321,9 @@ export function WaiterOrderSheet({
                   state.setShowPaymentModal(false);
                   state.setPaymentError(null);
                 }}
-                className="flex-1 min-w-[115px] min-h-[46px] px-3.5 py-2.5 rounded-xl border-2 border-[#8A5634]/45 bg-[#FFFDF9] hover:bg-[#F5ECE4] text-[#8A5634] dark:bg-[#251D17] dark:text-[#F3D9A4] dark:border-[#8A5634]/60 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="flex-1 min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] px-2.5 lg:px-3.5 xl:px-4 py-2 lg:py-2.5 rounded-xl border-2 border-[#8A5634]/45 bg-[#FFFDF9] hover:bg-[#F5ECE4] text-[#8A5634] dark:bg-[#251D17] dark:text-[#F3D9A4] dark:border-[#8A5634]/60 text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
               >
-                <Plus size={17} strokeWidth={2.4} aria-hidden="true" />
+                <Plus size={16} strokeWidth={2.4} className="shrink-0" aria-hidden="true" />
                 <span>Add Items</span>
               </button>
 
@@ -329,6 +332,7 @@ export function WaiterOrderSheet({
                   type="button"
                   data-testid="waiter-bottom-order-payment-btn"
                   disabled={
+                    !state.isOnline ||
                     !state.tableOrdersQuery.isSuccess ||
                     !state.allTableOrdersServed ||
                     isBusy
@@ -340,8 +344,8 @@ export function WaiterOrderSheet({
                         : undefined,
                     )
                   }
-                  className={`flex-[1.35] min-w-[130px] min-h-[46px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
-                    state.allTableOrdersServed && !isBusy
+                  className={`flex-[1.2] min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] px-3 lg:px-4 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-extrabold inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+                    state.isOnline && state.allTableOrdersServed && !isBusy
                       ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} cursor-pointer shadow-sm`
                       : isCustomerCashCall
                         ? `cursor-not-allowed border ${billCallMeta.pillClass}`
@@ -349,9 +353,9 @@ export function WaiterOrderSheet({
                   }`}
                 >
                   {isCustomerCashCall ? (
-                    <BillCallIcon size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                    <BillCallIcon size={WAITER_ICON_SIZES.md} className="shrink-0" aria-hidden="true" />
                   ) : (
-                    <Wallet size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                    <Wallet size={WAITER_ICON_SIZES.md} className="shrink-0" aria-hidden="true" />
                   )}
                   <span>Payment</span>
                 </button>
@@ -363,8 +367,9 @@ export function WaiterOrderSheet({
                   <button
                     type="button"
                     data-testid="waiter-vacate-table-btn"
+                    disabled={!state.isOnline || isBusy}
                     onClick={() => onVacateTable(table.tableCode)}
-                    className={`flex-[1.35] min-h-[46px] py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm transition cursor-pointer shrink-0 ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap`}
+                    className={`flex-[1.2] min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl font-extrabold text-xs lg:text-sm xl:text-[15px] 2xl:text-base transition cursor-pointer shrink-0 ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
                     Vacate Chair
                   </button>
@@ -374,8 +379,8 @@ export function WaiterOrderSheet({
           </footer>
         </div>
 
-        {/* RIGHT COLUMN: Default Add Items Screen OR Payment Methods Screen */}
-        <div className="md:col-span-6 lg:col-span-7 min-w-0 md:h-full md:min-h-0 flex flex-col">
+        {/* RIGHT COLUMN — 50% Menu Items Screen, KOT Cart Screen, OR Payment Screen */}
+        <div className="md:col-span-6 min-w-0 md:h-full md:min-h-0 flex flex-col">
           {state.showPaymentModal && state.paymentOrders.length > 0 ? (
             <div className="md:flex-1 md:min-h-0 md:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               <WaiterTabletPaymentPanel
@@ -411,6 +416,7 @@ export function WaiterOrderSheet({
                 paymentError={state.paymentError}
                 isSubmitting={state.recordPaymentMutation.isPending}
                 canConfirm={
+                  state.isOnline &&
                   state.paymentOrders.length > 0 &&
                   !state.paymentOrders.some((order) => !state.orderIsServed(order))
                 }

@@ -152,7 +152,7 @@ export function WaiterTabletMenuCatalog({
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search dishes..."
               aria-label="Search menu dishes"
-              className="w-full pl-9 pr-[32px] py-2.5 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] text-xs sm:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634]"
+              className="w-full pl-9 pr-[32px] py-2 lg:py-2.5 xl:py-3 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] text-xs lg:text-sm xl:text-[15px] text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634]"
             />
             {searchQuery && (
               <button
@@ -268,7 +268,7 @@ export function WaiterTabletMenuCatalog({
               role="tab"
               aria-selected={activeCategoryId === cat.id}
               onClick={() => onSelectCategory(cat.id)}
-              className={`px-3 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap transition cursor-pointer shrink-0 ${
+              className={`px-2.5 lg:px-3.5 py-1 lg:py-1.5 rounded-full border text-[11px] lg:text-xs xl:text-[13px] 2xl:text-sm font-bold whitespace-nowrap transition cursor-pointer shrink-0 ${
                 activeCategoryId === cat.id
                   ? "bg-[#8A5634] border-[#8A5634] text-[#FFFDF9] shadow-xs"
                   : "bg-[#FAF3E6] dark:bg-[#2E241C] border-[#E6DEC8] dark:border-[#43352A] text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17] hover:border-[#D7CBB5]"
@@ -280,9 +280,9 @@ export function WaiterTabletMenuCatalog({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pt-3.5 pb-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 lg:px-5 pt-3.5 pb-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex flex-col">
         {isPending ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 animate-pulse">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 lg:gap-3 animate-pulse">
             {[0, 1, 2, 3, 4, 5].map((idx) => (
               <div
                 key={idx}
@@ -318,7 +318,7 @@ export function WaiterTabletMenuCatalog({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pb-1">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 lg:gap-3 pb-1">
           {filteredItems.map((item) => {
             const qty = draftQtyByItemId[item.id] ?? 0;
             const veg = isMenuItemVeg(item);
@@ -369,11 +369,11 @@ export function WaiterTabletMenuCatalog({
                           }`}
                         />
                       </span>
-                      <h4 className="min-w-0 flex-1 text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug line-clamp-2 break-words">
+                      <h4 className="min-w-0 flex-1 text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug break-words">
                         {item.name}
                       </h4>
                     </div>
-                    <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0] mt-0.5 truncate">
+                    <p className="text-[11px] lg:text-xs xl:text-[13px] text-[#78695B] dark:text-[#BFAEA0] mt-0.5 truncate">
                       {item.categoryName ?? "Menu"}
                       {soldOut ? " • Sold Out" : ""}
                     </p>
@@ -392,7 +392,7 @@ export function WaiterTabletMenuCatalog({
 
                 {/* Row 2: Price on left + Add button / Boxed Stepper on right */}
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E6DEC8]/65 dark:border-[#43352A]/65 min-w-0">
-                  <span className="text-xs sm:text-sm font-extrabold text-[#8A5634] dark:text-[#E6D8C8] font-mono tabular-nums whitespace-nowrap">
+                  <span className="text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-extrabold text-[#8A5634] dark:text-[#E6D8C8] font-mono tabular-nums whitespace-nowrap">
                     {formatInr(item.price)}
                   </span>
 

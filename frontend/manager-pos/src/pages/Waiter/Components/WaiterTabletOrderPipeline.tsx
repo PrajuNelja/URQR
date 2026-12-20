@@ -116,7 +116,7 @@ export function WaiterTabletOrderPipeline({
                 })),
               )
             }
-            className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2A7B46] px-3 py-1.5 text-xs font-extrabold text-[#FFFDF9] whitespace-nowrap transition hover:bg-[#23663A] disabled:opacity-60 cursor-pointer shadow-2xs"
+            className="inline-flex min-h-[34px] lg:min-h-[38px] xl:min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2A7B46] px-2.5 lg:px-3.5 py-1.5 text-[11px] lg:text-xs xl:text-sm font-extrabold text-[#FFFDF9] whitespace-nowrap transition hover:bg-[#23663A] disabled:opacity-60 cursor-pointer shadow-2xs"
           >
             <CheckCheck size={WAITER_ICON_SIZES.sm} aria-hidden="true" />
             <span>
