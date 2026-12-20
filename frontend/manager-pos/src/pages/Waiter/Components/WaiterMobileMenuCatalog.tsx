@@ -194,7 +194,7 @@ export function WaiterMobileMenuCatalog({
   }, [showFilterMenu, onCloseFilterMenu]);
 
   return (
-    <div className="h-dvh w-full max-w-full overflow-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]">
+    <div className="h-[calc(100dvh-var(--pos-network-banner-height,0px))] w-full max-w-full overflow-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]">
       {/* Fixed Top Controls: Context Strip + [Back Icon | Search | Filter | Cart] + Category Pills */}
       <header className="shrink-0 z-30 bg-[#FFFDF9]/98 dark:bg-[#251D17]/98 backdrop-blur-md border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)] shadow-2xs">
         <div className="max-w-2xl mx-auto px-[14px] pt-[10px] pb-[12px] space-y-[10px]">

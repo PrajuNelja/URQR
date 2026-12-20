@@ -63,6 +63,7 @@ export interface WaiterMobileOrderDetailsProps {
   allTableOrdersServed: boolean;
   tableOrdersSuccess: boolean;
   isBusy: boolean;
+  isOffline?: boolean;
   servingVariable: { ticketId: string; itemId: string } | undefined;
   servingAllOrderNumber: string | undefined;
   isServingItem: boolean;
@@ -129,6 +130,7 @@ export function WaiterMobileOrderDetails({
   allTableOrdersServed,
   tableOrdersSuccess,
   isBusy,
+  isOffline = false,
   servingVariable,
   servingAllOrderNumber,
   isServingItem,
@@ -211,7 +213,7 @@ export function WaiterMobileOrderDetails({
     <section
       data-testid="waiter-mobile-order-details"
       aria-label={`Order details for chair ${chairLabel}`}
-      className="h-dvh flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410] overflow-hidden"
+      className="h-[calc(100dvh-var(--pos-network-banner-height,0px))] flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410] overflow-hidden"
     >
       {/* Pinned Top Bar: Back + Chair Label + Single Non-Wrapping Status Badge */}
       <header className="shrink-0 bg-[#FFFDF9]/98 dark:bg-[#251D17]/98 border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)] shadow-2xs">
@@ -326,7 +328,7 @@ export function WaiterMobileOrderDetails({
             <button
               type="button"
               data-testid="waiter-mobile-serve-all-chair"
-              disabled={isBusy}
+              disabled={isBusy || isOffline}
               onClick={() =>
                 onServeAll(
                   groupedKitchenOrders.length === 1
@@ -362,8 +364,8 @@ export function WaiterMobileOrderDetails({
           isError &&
           existingLines.length === 0 &&
           groupedKitchenOrders.length === 0 ? (
-          <div className="rounded-[12px] border border-[#F3D9A4] bg-[#FEF6E7] p-[16px]">
-            <p className="text-xs font-semibold text-[#92400E]">
+          <div className="inline-flex w-fit max-w-full items-center rounded-full border border-[#F3D9A4] bg-[#FEF6E7] px-2.5 py-1">
+            <p className="text-[11px] font-semibold text-[#92400E]">
               {extractWaiterApiErrorMessage(
                 error,
                 "Unable to load existing order items.",
@@ -374,7 +376,7 @@ export function WaiterMobileOrderDetails({
           <WaiterOrderGroupList
             variant="mobile"
             groupedKitchenOrders={groupedKitchenOrders}
-            isBusy={isBusy}
+            isBusy={isBusy || isOffline}
             allUnservedItemsReady={allUnservedItemsReady}
             servingVariable={servingVariable}
             isServingItem={isServingItem}
@@ -448,7 +450,7 @@ export function WaiterMobileOrderDetails({
               <button
                 type="button"
                 data-testid="waiter-mobile-vacate-btn"
-                disabled={isBusy}
+                disabled={isBusy || isOffline}
                 onClick={onVacate}
                 className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap`}
               >
@@ -459,10 +461,10 @@ export function WaiterMobileOrderDetails({
               <button
                 type="button"
                 data-testid="waiter-mobile-payment-btn"
-                disabled={!tableOrdersSuccess || !allTableOrdersServed || isBusy}
+                disabled={!tableOrdersSuccess || !allTableOrdersServed || isBusy || isOffline}
                 onClick={() => onOpenPayment()}
                 className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer whitespace-nowrap ${
-                  allTableOrdersServed && !isBusy
+                  allTableOrdersServed && !isBusy && !isOffline
                     ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} shadow-sm`
                     : isCustomerCashCall
                       ? `cursor-not-allowed border ${billCallMeta.pillClass}`

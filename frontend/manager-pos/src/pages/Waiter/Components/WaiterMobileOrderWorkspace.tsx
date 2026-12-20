@@ -180,6 +180,7 @@ export function WaiterMobileOrderWorkspace({
         paymentError={state.paymentError}
         isSubmitting={state.recordPaymentMutation.isPending}
         canConfirm={
+          state.isOnline &&
           state.paymentOrders.length > 0 &&
           state.paymentTotal > 0 &&
           !(state.paymentMode === "CASH" && (!state.cashTendered || cashShort > 0))
@@ -204,9 +205,13 @@ export function WaiterMobileOrderWorkspace({
       shouldShowExistingLines={shouldShowExistingLines}
       isOccupied={state.isOccupied}
       isLoading={
-        state.orderDetailQuery.isPending || state.kitchenTicketsQuery.isPending
+        state.isOnline &&
+        (state.orderDetailQuery.isPending || state.kitchenTicketsQuery.isPending)
       }
-      isError={state.orderDetailQuery.isError || state.kitchenTicketsQuery.isError}
+      isError={
+        state.isOnline &&
+        (state.orderDetailQuery.isError || state.kitchenTicketsQuery.isError)
+      }
       error={state.orderDetailQuery.error ?? state.kitchenTicketsQuery.error}
       isPaid={isPaid}
       orderSource={
@@ -224,9 +229,10 @@ export function WaiterMobileOrderWorkspace({
       paidTotal={state.chairBillPaidTotal}
       outstandingOrderCount={state.outstandingOrders.length}
       itemCountOverride={state.chairBillItemCount}
-      allTableOrdersServed={state.allTableOrdersServed}
-      tableOrdersSuccess={state.tableOrdersQuery.isSuccess}
+      allTableOrdersServed={state.isOnline && state.allTableOrdersServed}
+      tableOrdersSuccess={state.isOnline && state.tableOrdersQuery.isSuccess}
       isBusy={isBusy}
+      isOffline={!state.isOnline}
       servingVariable={state.serveItemMutation.variables}
       servingAllOrderNumber={state.serveAllMutation.variables?.orderNumber}
       isServingItem={state.serveItemMutation.isPending}
