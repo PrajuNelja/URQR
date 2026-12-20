@@ -14,6 +14,7 @@ interface Props {
   now: number;
   role: string;
   isUpdating: boolean;
+  isOffline?: boolean;
   updatingKeys: Set<string>;
   onAdvanceItem: (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => void;
   onAdvanceTicket: (ticket: KitchenTicket, from: KitchenStatus, target: KitchenStatus) => void;
@@ -60,7 +61,8 @@ export function KitchenTicketCard(props: Props) {
   const canAdvanceItems = canCook || (canServe && props.laneStatus === "READY");
   const allCanBulkAdvance = canCook && nextStatus !== null;
   const pendingItemCount = items.filter((item) => item.id && props.updatingKeys.has(ticket.id + ":" + item.id)).length;
-  const isBusy = props.isUpdating || pendingItemCount > 0;
+  const isOffline = Boolean(props.isOffline);
+  const isBusy = props.isUpdating;
   const servicePoint = getServicePoint(ticket);
 
   return (
@@ -89,7 +91,7 @@ export function KitchenTicketCard(props: Props) {
       <div className="ticket-items" aria-label="Items in this order">
         {items.map((item, index) => {
           const itemKey = ticket.id + ":" + (item.id ?? index);
-          const itemBusy = props.updatingKeys.has(itemKey) || props.isUpdating;
+          const itemBusy = props.updatingKeys.has(itemKey) || Boolean(props.isUpdating);
           const showAction = canAdvanceItems && nextStatus !== null && Boolean(item.id);
           return (
             <div className="ticket-item" key={item.id ?? item.name + index}>
@@ -106,12 +108,16 @@ export function KitchenTicketCard(props: Props) {
                   <button
                     className={"item-action action-" + props.laneStatus.toLowerCase()}
                     type="button"
-                    disabled={itemBusy}
-                    onClick={() => props.onAdvanceItem(ticket, item.id!, nextStatus!)}
+                    disabled={isOffline}
+                    aria-busy={itemBusy || undefined}
+                    onClick={() => {
+                      if (itemBusy) return;
+                      props.onAdvanceItem(ticket, item.id!, nextStatus!);
+                    }}
                   >
-                    {itemBusy ? <span className="mini-spinner" /> : props.laneStatus === "PREPARING" ? <Check size={15} /> : props.laneStatus === "READY" ? <Utensils size={15} /> : <ArrowRight size={15} />}
-                    {itemBusy ? "Saving" : nextStatus === "PREPARING" ? "PREPARING" : nextStatus === "READY" ? "READY" : "SERVED"}
-                    {props.laneStatus === "READY" && !itemBusy ? <Check size={13} /> : null}
+                    {props.laneStatus === "PREPARING" ? <Check size={15} /> : props.laneStatus === "READY" ? <Utensils size={15} /> : <ArrowRight size={15} />}
+                    {nextStatus === "PREPARING" ? "PREPARING" : nextStatus === "READY" ? "READY" : "SERVED"}
+                    {props.laneStatus === "READY" ? <Check size={13} /> : null}
                   </button>
                 ) : (
                   <span className={"item-status item-status-" + props.laneStatus.toLowerCase()}>
@@ -129,11 +135,15 @@ export function KitchenTicketCard(props: Props) {
           <button
             className={"ticket-bulk-action bulk-" + props.laneStatus.toLowerCase()}
             type="button"
-            disabled={isBusy}
-            onClick={() => props.onAdvanceTicket(ticket, props.laneStatus, nextStatus!)}
+            disabled={isOffline}
+            aria-busy={isBusy || pendingItemCount > 0 || undefined}
+            onClick={() => {
+              if (isBusy || pendingItemCount > 0) return;
+              props.onAdvanceTicket(ticket, props.laneStatus, nextStatus!);
+            }}
           >
-            {isBusy ? <span className="mini-spinner" /> : props.laneStatus === "QUEUED" ? <Play size={16} fill="currentColor" /> : <Check size={16} />}
-            {isBusy ? "UPDATING ITEMS…" : props.laneStatus === "QUEUED" ? "MOVE ALL TO PREPARING" : "MARK ALL READY"}
+            {props.laneStatus === "QUEUED" ? <Play size={16} fill="currentColor" /> : <Check size={16} />}
+            {props.laneStatus === "QUEUED" ? "MOVE ALL TO PREPARING" : "MARK ALL READY"}
           </button>
         )}
         {props.laneStatus === "READY" && (
