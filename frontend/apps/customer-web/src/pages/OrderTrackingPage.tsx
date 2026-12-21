@@ -49,11 +49,11 @@ const TRACKING_STEPS: Array<{
 ];
 
 function groupTrackedOrderItems(
-  items: NonNullable<PublicOrderDetailResponse["items"]>,
-  fallbackStatus: PublicOrderDetailResponse["kitchenStatus"],
+  items: PublicOrderTrackingExtended["items"],
+  fallbackStatus: PublicOrderStatus,
 ) {
   const groups: Array<{
-    item: NonNullable<PublicOrderDetailResponse["items"]>[number];
+    item: PublicOrderTrackingExtended["items"][number];
     addonCounts: Map<string, number>;
   }> = [];
   const byKey = new Map<string, number>();

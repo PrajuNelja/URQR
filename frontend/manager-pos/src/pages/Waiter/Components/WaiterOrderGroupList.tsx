@@ -1,3 +1,4 @@
+import type { KitchenStatus } from "../../Kitchen/Hooks/kitchenTypes";
 import type { WaiterKitchenTicket } from "../Types/waiterTablet.types";
 
 export interface WaiterOrderGroupItem {
@@ -105,7 +106,7 @@ export function WaiterOrderGroupList({
                     key: string;
                     name: string;
                     quantity: number;
-                    notes?: string;
+                    notes?: string | null;
                     itemStatus: KitchenStatus;
                     itemIds: string[];
                     addonCounts: Map<string, number>;

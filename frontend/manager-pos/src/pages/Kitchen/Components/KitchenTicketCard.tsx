@@ -250,7 +250,7 @@ export function KitchenTicketCard({
             itemKeys: string[];
             name: string;
             quantity: number;
-            notes?: string;
+            notes?: string | null;
             addonCounts: Map<string, number>;
           }> = [];
           const byGroup = new Map<string, number>();
