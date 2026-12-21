@@ -1,4 +1,5 @@
 import { evaluateKitchenTimer } from "../Hooks/kitchenTimer";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import {
   NEXT_KITCHEN_STATUS,
   type KitchenDisplayTicket,
@@ -111,6 +112,25 @@ export function KitchenTicketCard({
     : isReadyOrServed
       ? "Completed"
       : timer.statusLabel;
+  const parcelReadyRemainingMs = ticket.parcelReadySince === undefined
+    ? null
+    : Math.max(0, 180000 - Math.max(0, nowMs - ticket.parcelReadySince));
+  const parcelReadyRemainingSeconds = parcelReadyRemainingMs === null
+    ? null
+    : Math.ceil(parcelReadyRemainingMs / 1000);
+  const displayTimer = parcelReadyRemainingSeconds === null
+    ? timer.formatted
+    : `${Math.floor(parcelReadyRemainingSeconds / 60)}:${String(parcelReadyRemainingSeconds % 60).padStart(2, "0")}`;
+  const displayTimerSeverity: KitchenTimerSeverity = parcelReadyRemainingMs === null
+    ? effectiveTimerSeverity
+    : parcelReadyRemainingMs <= 30_000
+      ? "red"
+      : parcelReadyRemainingMs <= 60_000
+        ? "amber"
+        : "green";
+  const displayTimerLabel = parcelReadyRemainingMs === null
+    ? effectiveTimerLabel
+    : `Parcel pickup time remaining ${displayTimer}`;
 
   const cardBorderClass = isCancelledMidPrep
     ? "border-2 border-[var(--color-error)]"
@@ -153,6 +173,10 @@ export function KitchenTicketCard({
     }
 
     if (!nextStatus || !actionMeta) return null;
+
+    if (ticket.parcelPickupHoldItemIds?.includes(itemKey)) {
+      return <span className="item-status item-status-ready">READY</span>;
+    }
 
     const canClick = Boolean(onAdvanceItem || onTransition);
     const isItemUpdating =
@@ -224,18 +248,19 @@ export function KitchenTicketCard({
 
         <span
           data-testid={`kitchen-timer-${ticket.id}`}
-          data-severity={effectiveTimerSeverity}
-          aria-label={`Elapsed time ${timer.formatted}, ${effectiveTimerLabel}`}
+          data-severity={displayTimerSeverity}
+          aria-label={displayTimerLabel}
+          title={parcelReadyRemainingMs === null ? undefined : "Parcel pickup time remaining"}
           className={`ticket-age ${
-            effectiveTimerSeverity === "red"
+            displayTimerSeverity === "red"
               ? "urgent"
-              : effectiveTimerSeverity === "amber"
+              : displayTimerSeverity === "amber"
                 ? "late"
                 : ""
-          } border text-[13px] ${TIMER_BADGE_CLASSES[effectiveTimerSeverity]}`}
+          } border text-[13px] ${TIMER_BADGE_CLASSES[displayTimerSeverity]}`}
         >
           <ClockIcon className="w-[14px] h-[14px]" />
-          <span>{timer.formatted}</span>
+          <span>{displayTimer}</span>
         </span>
       </header>
 
@@ -252,6 +277,11 @@ export function KitchenTicketCard({
               className="ticket-item"
             >
               <div className="item-main">
+                <MenuItemImage
+                  name={item.name}
+                  imageUrl={item.imageUrl}
+                  className="kitchen-ticket-item-image"
+                />
                 <span
                   data-testid={`kitchen-item-qty-${itemKey}`}
                   className={`item-quantity tabular-nums ${

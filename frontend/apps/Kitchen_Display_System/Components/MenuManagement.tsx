@@ -1,4 +1,5 @@
 import { AlertCircle, ArrowLeft, LoaderCircle, Search, Utensils } from "lucide-react";
+import { MenuItemImage } from "./MenuItemImage";
 import type { MenuItem } from "../Types/kitchen";
 
 interface Props {
@@ -70,9 +71,18 @@ export function MenuManagement(props: Props) {
                     <i />{item.available ? "Available" : "Unavailable"}
                   </span>
                 </div>
-                <div className="menu-item-info">
-                  <h2>{item.name}</h2>
-                  <p className="menu-item-price">{formatPrice(item.price)}</p>
+                <div className="menu-card-body">
+                  <div className="menu-item-image-frame">
+                    <MenuItemImage
+                      name={item.name}
+                      imageUrl={item.imageUrl}
+                      className="menu-item-image"
+                    />
+                  </div>
+                  <div className="menu-item-info">
+                    <h2>{item.name}</h2>
+                    <p className="menu-item-price">{formatPrice(item.price)}</p>
+                  </div>
                 </div>
                 <div className="menu-card-footer">
                   <button

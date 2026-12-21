@@ -29,6 +29,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import com.nelja.urqr.billing.catalog.item.MenuItemAddonService.AddonOptionRequest;
 
@@ -45,23 +46,52 @@ public class MenuItemController {
     private final MenuCatalogBulkService bulk;
     private final MenuItemAddonService addons;
     private final HotelService hotels;
+    private final MenuItemImageStorage imageStorage;
 
     public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
             CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
             MenuCatalogBulkService bulk, MenuItemAddonService addons) {
-        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, null);
+        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, null, null);
+    }
+
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
+            CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
+            MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels) {
+        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, hotels, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
             CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
-            MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels) {
+            MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels,
+            MenuItemImageStorage imageStorage) {
         this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit;
         this.ids=ids; this.outbox=outbox; this.bulk=bulk; this.addons=addons; this.hotels=hotels;
+        this.imageStorage=imageStorage;
     }
 
     @PostMapping @PreAuthorize("hasRole('MANAGER')")
     public ItemDto create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ItemRequest request) {
+        return createItem(jwt, request);
+    }
+
+    @PostMapping(value = "/with-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('MANAGER')")
+    public ItemDto createWithImage(@AuthenticationPrincipal Jwt jwt,
+            @RequestPart("item") @Valid ItemRequest request,
+            @RequestPart("file") MultipartFile file) {
+        if (imageStorage == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Menu image storage is unavailable");
+        }
+        MenuItemImageStorage.StoredImage stored = imageStorage.store(file);
+        imageStorage.deleteAfterRollback(stored.imageUrl());
+        ItemRequest requestWithImage = new ItemRequest(request.categoryId(), request.name(), request.price(),
+                request.discountPercent(), request.cgstRate(), request.sgstRate(), request.vatRate(),
+                request.kitchenStation(), stored.imageUrl());
+        return createItem(jwt, requestWithImage);
+    }
+
+    private ItemDto createItem(Jwt jwt, ItemRequest request) {
         String hotel=tenant.hotelId(jwt); MenuCategory category=requireCategory(request.categoryId(),hotel);
         String name = request.name().trim();
         ensureUniqueName(hotel, name, null);
@@ -153,10 +183,31 @@ public class MenuItemController {
 
     @PatchMapping("/{id}") @PreAuthorize("hasRole('MANAGER')")
     public ItemDto update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody ItemRequest request) {
+        return updateItem(jwt, id, request);
+    }
+
+    @PatchMapping(value = "/{id}/with-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('MANAGER')")
+    public ItemDto updateWithImage(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+            @RequestPart("item") @Valid ItemRequest request,
+            @RequestPart("file") MultipartFile file) {
+        if (imageStorage == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Menu image storage is unavailable");
+        }
+        MenuItemImageStorage.StoredImage stored = imageStorage.store(file);
+        imageStorage.deleteAfterRollback(stored.imageUrl());
+        ItemRequest requestWithImage = new ItemRequest(request.categoryId(), request.name(), request.price(),
+                request.discountPercent(), request.cgstRate(), request.sgstRate(), request.vatRate(),
+                request.kitchenStation(), stored.imageUrl());
+        return updateItem(jwt, id, requestWithImage);
+    }
+
+    private ItemDto updateItem(Jwt jwt, String id, ItemRequest request) {
         String hotel=tenant.hotelId(jwt); requireCategory(request.categoryId(),hotel); MenuItem item=find(id,hotel);
         String name = request.name().trim();
         ensureUniqueName(hotel, name, id);
         String old=item.getName()+" "+item.getPrice();
+        String previousImage = item.getImageUrl();
         BigDecimal cgst = request.cgstRate() != null ? request.cgstRate() : item.getCgstRate();
         BigDecimal sgst = request.sgstRate() != null ? request.sgstRate() : item.getSgstRate();
         BigDecimal vat = request.vatRate() != null ? request.vatRate() : item.getVatRate();
@@ -168,6 +219,9 @@ public class MenuItemController {
             items.save(item);
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu item already exists in this hotel");
+        }
+        if (imageStorage != null && !java.util.Objects.equals(previousImage, item.getImageUrl())) {
+            imageStorage.deleteAfterCommit(previousImage);
         }
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
     }

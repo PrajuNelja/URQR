@@ -22,8 +22,9 @@ interface Props {
 }
 
 function itemBelongsToLane(ticket: KitchenTicket, item: KitchenTicket["items"][number], laneStatus: KitchenLaneStatus) {
-  if (item.kitchenStatus === laneStatus) return true;
-  if (item.kitchenStatus !== "CANCELLED") return false;
+  const itemStatus = item.kitchenStatus ?? ticket.kitchenStatus;
+  if (itemStatus === laneStatus) return true;
+  if (itemStatus !== "CANCELLED") return false;
   if (item.cancelledFromStatus) return item.cancelledFromStatus === laneStatus;
   return ticket.cancelledMidPrep === (laneStatus === "READY" ? "after_prep" : "mid_prep") && laneStatus !== "QUEUED";
 }

@@ -91,6 +91,14 @@ function createItemFormSchema(validCategoryIds: string[]) {
       .string()
       .trim()
       .min(1, "Item name is required.")
+      .refine(
+        (val) => (val.match(/\p{L}/gu) ?? []).length >= 3,
+        "Item name must contain at least three letters."
+      )
+      .refine(
+        (val) => /^[\p{L}\p{N} .,&'()/+_-]+$/u.test(val),
+        "Item name contains unsupported characters."
+      )
       .max(160, "Item name must be 160 characters or fewer."),
     priceInr: z
       .string()
@@ -223,6 +231,8 @@ export function ItemForm({
   const [imageUrl, setImageUrl] = useState<string | undefined>(
     initialValues?.imageUrl
   );
+  const [imageFile, setImageFile] = useState<File | undefined>();
+  const [removeImage, setRemoveImage] = useState(false);
   const [addonsDraft, setAddonsDraft] = useState<
     Array<{ id?: string; name: string; priceDelta: string; available: boolean }>
   >(() =>
@@ -261,6 +271,8 @@ export function ItemForm({
         : "0"
     );
     setImageUrl(initialValues?.imageUrl);
+    setImageFile(undefined);
+    setRemoveImage(false);
     setAddonsDraft(
       (initialValues?.addons ?? []).map((a) => ({
         id: a.id,
@@ -283,9 +295,18 @@ export function ItemForm({
 
   const isPending = externalSubmitting || internalSubmitting;
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const selectImageFile = (file: File) => {
+    if (!["image/jpeg", "image/png", "image/gif"].includes(file.type)) {
+      setSubmitError("Use a JPEG, PNG, or GIF image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setSubmitError("Menu images must be 5 MB or smaller.");
+      return;
+    }
+    setSubmitError(null);
+    setImageFile(file);
+    setRemoveImage(false);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -293,6 +314,20 @@ export function ItemForm({
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) selectImageFile(file);
+  };
+
+  const handleImagePaste = (event: React.ClipboardEvent<HTMLFormElement>) => {
+    const image = Array.from(event.clipboardData.items)
+      .find((item) => item.kind === "file" && item.type.startsWith("image/"))
+      ?.getAsFile();
+    if (!image) return;
+    event.preventDefault();
+    selectImageFile(image);
   };
 
   const submitValues = async () => {
@@ -399,6 +434,8 @@ export function ItemForm({
               ? 0
               : Number(result.data.discountPercent),
           ...(imageUrl ? { imageUrl } : {}),
+          ...(imageFile ? { imageFile } : {}),
+          ...(removeImage ? { removeImage: true } : {}),
           addons: normalizedAddons,
         })
       );
@@ -687,7 +724,7 @@ export function ItemForm({
         ref={fileInputRef}
         id={imageInputId}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/gif"
         disabled={isPending}
         onChange={handleImageChange}
         aria-label="Upload product image"
@@ -727,6 +764,8 @@ export function ItemForm({
           type="button"
           onClick={() => {
             setImageUrl(undefined);
+            setImageFile(undefined);
+            setRemoveImage(Boolean(initialValues?.imageUrl));
             if (fileInputRef.current) {
               fileInputRef.current.value = "";
             }
@@ -777,6 +816,7 @@ export function ItemForm({
     <form
       id={resolvedFormId}
       onSubmit={(e) => void handleSubmit(e)}
+      onPaste={handleImagePaste}
       onKeyDown={handleFormKeyDown}
       noValidate
       aria-label={isEditMode ? "Edit Menu Item Form" : "Add Menu Item Form"}
@@ -971,6 +1011,7 @@ export function ItemForm({
     <form
       id={resolvedFormId}
       onSubmit={(e) => void handleSubmit(e)}
+      onPaste={handleImagePaste}
       onKeyDown={handleFormKeyDown}
       noValidate
       aria-label={isEditMode ? "Edit Menu Item Form" : "Add Menu Item Form"}

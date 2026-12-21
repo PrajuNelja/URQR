@@ -37,6 +37,7 @@ export function StitchMenuCard({
           <StitchDishThumb
             name={item.name}
             veg={item.veg}
+            imageUrl={item.imageUrl}
             className="h-full w-full"
           />
           <span

@@ -7,9 +7,10 @@ export interface KitchenPosMenuItem {
   price: number | string;
   categoryName?: string | null;
   available: boolean;
+  imageUrl?: string | null;
 }
 
-const MENU_CACHE_KEY = "urqr_pos_kds_menu_v1";
+const MENU_CACHE_KEY = "urqr_pos_kds_menu_v2";
 
 function readCachedMenu(): KitchenPosMenuItem[] {
   try {
@@ -70,8 +71,15 @@ export function useKitchenPosMenu({
       })
       .then((response) => {
         if (response && !controller.signal.aborted && Array.isArray(response.data)) {
-          setItems(response.data);
-          writeCachedMenu(response.data);
+          const normalizedItems = response.data.map((item) => {
+            const raw = item as KitchenPosMenuItem & { image_url?: string | null };
+            return {
+              ...raw,
+              imageUrl: raw.imageUrl ?? raw.image_url ?? null,
+            };
+          });
+          setItems(normalizedItems);
+          writeCachedMenu(normalizedItems);
           setError("");
         }
       })

@@ -14,6 +14,7 @@ export interface CustomerCartItem {
   lineKey: string;
   menuItemId: string;
   name: string;
+  imageUrl?: string;
   unitPricePaise: number;
   cgstRate: number;
   sgstRate: number;
@@ -250,6 +251,7 @@ export const useCartStore = create<CartState>()(
                 lineKey,
                 menuItemId: item.id,
                 name: item.name,
+                ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
                 unitPricePaise:
                   addonPricePaise > 0
                     ? unitPricePaise

@@ -5,7 +5,7 @@ import type { MenuItem } from "../Types/kitchen";
 
 type ToastType = "success" | "info" | "warning";
 
-const MENU_CACHE_KEY = "urqr_kds_menu_v1";
+const MENU_CACHE_KEY = "urqr_kds_menu_v2";
 
 function readCachedMenu(): MenuItem[] {
   try {

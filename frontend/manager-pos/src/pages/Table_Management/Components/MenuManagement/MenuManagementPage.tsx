@@ -33,9 +33,12 @@ import {
 import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import {
   CatalogApiError,
+  createItemWithImage,
+  deleteMenuItemImage,
   fetchAllItems,
   fetchCategories,
   replaceItemAddons,
+  updateItemWithImage,
 } from "../Billing/catalogApi";
 import { CategoryDeleteModal } from "./CategoryDeleteModal";
 import { CategoryForm, type CategoryFormValues } from "./CategoryForm";
@@ -154,10 +157,6 @@ export default function MenuManagementPage() {
   const [deletingItemIds, setDeletingItemIds] = useState<Set<string | number>>(
     () => new Set(),
   );
-  const [itemImagesById, setItemImagesById] = useState<Record<string, string>>(
-    () => ({}),
-  );
-
   // Connect top PosHeader search bar and full-width virtual keyboard
   const setPageHeader = posLayout?.setPageHeader;
   const headerConfig = useMemo(
@@ -231,7 +230,6 @@ export default function MenuManagementPage() {
     if (itemsQuery.data) {
       return itemsQuery.data.map((item) => {
         const paise = Math.round(item.price * 100);
-        const localImage = itemImagesById[String(item.id)];
         return {
           id: item.id,
           categoryId: item.categoryId,
@@ -247,7 +245,7 @@ export default function MenuManagementPage() {
           sgstRate: item.sgstRate,
           vatRate: item.vatRate,
           addons: item.addons,
-          ...(localImage ? { imageUrl: localImage } : {}),
+          ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
         };
       });
     }
@@ -280,7 +278,6 @@ export default function MenuManagementPage() {
     localItems,
     itemsQuery.data,
     categories,
-    itemImagesById,
     isOffline,
     catalogSync.data,
   ]);
@@ -600,20 +597,16 @@ export default function MenuManagementPage() {
     };
 
     try {
+      let savedItemId: string;
       if (editingItem) {
-        const updated = await mutations.updateItem.mutateAsync({
-          id: String(editingItem.id),
-          input,
-        });
-        setItemImagesById((prev) => {
-          const next = { ...prev };
-          if (payload.imageUrl) {
-            next[String(updated.id)] = payload.imageUrl;
-          } else {
-            delete next[String(updated.id)];
-          }
-          return next;
-        });
+        const updated = payload.imageFile
+          ? await updateItemWithImage(String(editingItem.id), input, payload.imageFile)
+          : await mutations.updateItem.mutateAsync({
+              id: String(editingItem.id),
+              input,
+            });
+        savedItemId = String(updated.id);
+        if (payload.imageFile) await invalidateCatalogSync();
         if (updated.available !== payload.available) {
           await mutations.toggleItemAvailability.mutateAsync({
             id: updated.id,
@@ -626,13 +619,11 @@ export default function MenuManagementPage() {
         }
         notification.success(`"${payload.name}" updated.`);
       } else {
-        const created = await mutations.createItem.mutateAsync(input);
-        if (payload.imageUrl) {
-          setItemImagesById((prev) => ({
-            ...prev,
-            [String(created.id)]: payload.imageUrl!,
-          }));
-        }
+        const created = payload.imageFile
+          ? await createItemWithImage(input, payload.imageFile)
+          : await mutations.createItem.mutateAsync(input);
+        savedItemId = String(created.id);
+        if (payload.imageFile) await invalidateCatalogSync();
         if (!payload.available) {
           await mutations.toggleItemAvailability.mutateAsync({
             id: created.id,
@@ -644,6 +635,10 @@ export default function MenuManagementPage() {
           await invalidateCatalogSync();
         }
         notification.success(`"${payload.name}" added to menu.`);
+      }
+      if (editingItem && payload.removeImage) {
+        await deleteMenuItemImage(savedItemId);
+        await invalidateCatalogSync();
       }
       setItemFormOpen(false);
       setEditingItem(null);

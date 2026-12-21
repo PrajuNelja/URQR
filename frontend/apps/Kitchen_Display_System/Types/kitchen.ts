@@ -33,6 +33,8 @@ export const KitchenTicketSchema = KitchenOrderTicketSchema.extend({
   cancelledMidPrep: z.enum(["mid_prep", "after_prep"]).optional(),
   cancelReason: z.string().nullable().optional(),
   cancelledAt: z.string().nullable().optional(),
+  parcelReadySince: z.number().optional(),
+  parcelPickupHoldItemIds: z.array(z.string()).optional(),
   kitchenStatus: KitchenStatusSchema,
   items: z.array(KitchenDisplayItemSchema),
 }).passthrough();

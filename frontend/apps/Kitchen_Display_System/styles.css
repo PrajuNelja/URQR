@@ -99,6 +99,7 @@
 .ticket-item { padding:10px 0 8px; border-bottom:1px dashed var(--soft); }
 .ticket-item:last-child { border-bottom:0; }
 .item-main { display:flex; min-width:0; align-items:flex-start; gap:8px; }
+.kds-root .ticket-item-image { display:block; width:38px; height:38px; flex:none; border:1px solid var(--border); border-radius:8px; object-fit:cover; }
 .item-quantity { display:inline-flex; min-width:28px; min-height:23px; align-items:center; justify-content:center; gap:2px; padding:0 5px; border-radius:6px; background:var(--deep); color:var(--text); font:800 11px "JetBrains Mono",monospace; }
 .item-quantity small { color:var(--faint); font-size:9px; }
 .item-description { min-width:0; flex:1; }
@@ -139,6 +140,9 @@
 .menu-search input::placeholder { color:var(--faint); }
 .menu-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
 .menu-card { display:flex; min-height:158px; flex-direction:column; padding:15px; border:1px solid var(--border); border-radius:13px; background:var(--surface); }
+.menu-item-image-frame { display:flex; width:100%; height:120px; flex:none; align-items:center; justify-content:center; overflow:hidden; margin-top:12px; border-radius:10px; background:#f8f1e6; }
+.menu-item-image { display:block; width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain; object-position:center; }
+.menu-item-image-fallback { display:flex; align-items:center; justify-content:center; width:100%; height:100%; background:#f4ebda; color:#8b5e3c; }
 .menu-card-disabled { opacity:.83; }
 .menu-card-top,.menu-card-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .menu-item-icon { display:grid; width:33px; height:33px; place-items:center; border:1px solid var(--border); border-radius:10px; background:var(--deep); color:var(--muted); }
@@ -901,8 +905,23 @@
 .menu-item-info h2 { font-size:22px; font-weight:400 !important; }
 
 /* Match the menu card layout in the reference while keeping the current palette and single-row top badge. */
-.menu-card { min-height:240px; padding:22px 24px; }
+.menu-card { min-height:270px; padding:22px 24px; }
 .menu-card-top { min-height:32px; flex-wrap:nowrap; gap:8px; }
+.menu-card-body {
+  display:flex;
+  min-width:0;
+  min-height:120px;
+  align-items:center;
+  gap:14px;
+  margin-top:12px;
+}
+.menu-item-image-frame {
+  width:min(124px,34%);
+  height:120px;
+  flex:0 0 min(124px,34%);
+  margin-top:0;
+  background:transparent;
+}
 .menu-category {
   min-width:0;
   overflow:hidden;
@@ -914,17 +933,17 @@
   white-space:nowrap;
 }
 .availability-badge { font-size:14px; padding:7px 10px; white-space:nowrap; flex:none; }
-.menu-item-info { padding:8px 0 18px; }
+.menu-item-info { flex:1 1 0; min-width:0; padding:0; }
 .menu-item-info .menu-item-price {
   margin-top:7px;
   color:#584432;
   font-size:18px;
 }
-.menu-card-footer { width:100%; min-width:0; margin-top:auto; padding:0; border:0; }
+.menu-card-footer { width:100%; min-width:0; margin-top:8px; padding:0; border:0; }
 .availability-action {
   display:flex;
   width:100%;
-  min-height:52px;
+  min-height:50px;
   align-items:center;
   justify-content:center;
   gap:8px;
@@ -934,7 +953,7 @@
   background:var(--raised);
   color:var(--text);
   cursor:pointer;
-  font-size:16px;
+  font-size:15px;
   letter-spacing:.02em;
   text-transform:uppercase;
 }
@@ -951,8 +970,12 @@
 }
 
 @media (max-width:767px) {
-  .menu-card { min-height:210px; padding:16px; }
-  .availability-action { min-height:46px; font-size:14px; }
+  .menu-card { min-height:0; padding:22px 24px; }
+  .menu-card-body { min-height:104px; gap:12px; margin-top:12px; }
+  .menu-item-image-frame { width:min(112px,34%); height:104px; flex-basis:min(112px,34%); }
+  .menu-item-info h2 { font-size:18px; }
+  .menu-item-info .menu-item-price { margin-top:6px; font-size:16px; }
+  .availability-action { min-height:50px; font-size:15px; }
 }
 
 /* Match the hotel name treatment without truncation across tablet and desktop headers. */
@@ -1227,10 +1250,16 @@
     gap:calc(14 * var(--s));
   }
   .kds-root .menu-card {
-    min-height:calc(240 * var(--s));
+    min-height:max(270px,calc(230px + 40px * var(--s)));
     padding:calc(22 * var(--s)) calc(24 * var(--s));
     border-radius:calc(16 * var(--s));
   }
+  .kds-root .menu-card-body {
+    min-height:calc(120 * var(--s));
+    gap:calc(14 * var(--s));
+    margin-top:calc(12 * var(--s));
+  }
+  .kds-root .menu-item-image-frame { height:calc(120 * var(--s)); }
   .kds-root .menu-card-top { min-height:calc(32 * var(--s)); gap:calc(8 * var(--s)); }
   .kds-root .menu-category { font-size:calc(14 * var(--s)); }
   .kds-root .availability-badge {
@@ -1239,7 +1268,7 @@
     border-radius:calc(9 * var(--s));
     font-size:calc(14 * var(--s));
   }
-  .kds-root .menu-item-info { padding:calc(8 * var(--s)) 0 calc(18 * var(--s)); }
+  .kds-root .menu-item-info { flex:1 1 0; min-width:0; padding:0; }
   .kds-root .menu-item-info h2 { font-size:calc(22 * var(--s)); }
   .kds-root .menu-item-info .menu-item-price { margin-top:calc(7 * var(--s)); font-size:calc(18 * var(--s)); }
   .kds-root .availability-action {

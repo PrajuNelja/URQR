@@ -153,6 +153,29 @@ describe("ItemForm", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("rejects names with fewer than three letters before submitting", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      <ItemForm
+        categories={sampleCategories}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />
+    );
+
+    await user.type(screen.getByLabelText(/Item Name/i), "ui");
+    await user.type(screen.getByLabelText(/Price/i), "345");
+    await user.selectOptions(screen.getByLabelText(/Category/i), "cat-mains");
+    await user.click(screen.getByRole("button", { name: "Save Item" }));
+
+    expect(
+      await screen.findByText("Item name must contain at least three letters.")
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("rejects negative prices, invalid decimal precision, and invalid category while preserving values", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

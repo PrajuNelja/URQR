@@ -3,6 +3,7 @@ import { Button } from "../Buttons/Button";
 import { StatusBadge } from "../StatusBadge/StatusBadge";
 import { Card } from "./Card";
 import { formatINR } from "../../lib/money";
+import { MenuItemImage } from "../MenuItemImage";
 
 export type StockState =
   | "in-stock"
@@ -116,15 +117,11 @@ export function ProductCard({
             isolation: "isolate",
           }}
         >
-          {imageUrl ? (
-            <img
-              src={imageUrl}
-              alt={name}
-              loading="lazy"
-            />
-          ) : (
-            <span>PRODUCT IMAGE</span>
-          )}
+          <MenuItemImage
+            name={name}
+            imageUrl={imageUrl}
+            className="pos-product-card__photo"
+          />
         </div>
       )}
 

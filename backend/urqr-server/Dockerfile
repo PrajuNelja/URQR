@@ -7,7 +7,9 @@ RUN mvn --batch-mode --no-transfer-progress -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-RUN addgroup -S urqr && adduser -S -G urqr urqr
+RUN addgroup -S urqr && adduser -S -G urqr urqr \
+    && mkdir -p /var/lib/urqr/menu-images \
+    && chown -R urqr:urqr /var/lib/urqr/menu-images
 COPY --from=build --chown=urqr:urqr /workspace/target/urqr-server-0.0.1-SNAPSHOT.jar /app/app.jar
 USER urqr
 EXPOSE 8080

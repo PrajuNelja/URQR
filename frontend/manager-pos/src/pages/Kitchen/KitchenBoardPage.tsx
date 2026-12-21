@@ -346,16 +346,16 @@ export function KitchenBoardPage({
                   />
                   <KitchenColumn
                     status="READY"
-                    title="Served"
+                    title="Ready"
                     tickets={readyColumnTickets}
                     nowMs={nowMs}
-                    emptyMessage="No items currently in Served."
+                    emptyMessage="No items currently in Ready."
                     onTransition={transitionTicket}
                     onAdvanceItem={advanceItem}
                     onDiscardCancelled={discardCancelledTicket}
                     updatingTicketIds={updatingTicketIds}
                     updatingItemKeys={updatingItemKeys}
-                    canServe={canServeFromKitchen}
+                    canServe={false}
                     isOffline={resolvedOffline}
                   />
                 </main>

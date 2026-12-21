@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   ArrowLeft,
   Plus,
@@ -8,6 +7,7 @@ import {
 } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import {
   calculateAddonTotalDelta,
   formatAddonCountsSummary,
@@ -17,7 +17,6 @@ import {
   WAITER_ICON_SIZES,
   WAITER_THEME,
   formatWaiterFloorChairLabel,
-  resolveMobileDishMotif,
 } from "../Config/WaiterMobileConfig";
 import type { WaiterMenuItem } from "../Types/waiterMobile.types";
 import { WaiterQuantityStepper } from "./WaiterQuantityControls";
@@ -48,28 +47,12 @@ function BasketItemThumb({
   name: string;
   imageUrl?: string | null;
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const { Icon, accent, bg } = resolveMobileDishMotif(name);
-  const showPhoto = Boolean(imageUrl?.trim()) && !imgFailed;
-
-  if (showPhoto) {
-    return (
-      <img
-        src={imageUrl!}
-        alt={name}
-        onError={() => setImgFailed(true)}
-        className="w-[56px] h-[56px] rounded-[10px] object-cover object-center shrink-0 border border-[#E6DEC8]"
-      />
-    );
-  }
-
   return (
-    <div
-      className="w-[56px] h-[56px] rounded-[10px] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center shrink-0"
-      style={{ backgroundColor: bg }}
-    >
-      <Icon size={22} strokeWidth={1.85} style={{ color: accent }} aria-hidden="true" />
-    </div>
+    <MenuItemImage
+      name={name}
+      imageUrl={imageUrl}
+      className="w-[56px] h-[56px] rounded-[10px] object-cover object-center shrink-0 border border-[#E6DEC8]"
+    />
   );
 }
 

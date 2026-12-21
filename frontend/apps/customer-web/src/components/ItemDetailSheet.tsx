@@ -228,6 +228,7 @@ function ItemDetailForm({
           <StitchDishThumb
             name={item.name}
             veg={item.veg}
+            imageUrl={item.imageUrl}
             size="md"
             className="h-full w-full opacity-85"
           />
