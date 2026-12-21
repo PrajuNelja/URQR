@@ -35,6 +35,7 @@ export interface BarcodeBarRect {
 }
 
 export interface EncodedBarcode {
+  value: string;
   payload: string;
   totalModules: number;
   bars: BarcodeBarRect[];
@@ -166,7 +167,7 @@ export function encodeCode128(rawText: string): { totalModules: number; bars: Ba
   values.push(checksum % 103);
   values.push(STOP_CODE);
 
-  const quietModules = 4;
+  const quietModules = 10;
   let cursor = quietModules;
   const bars: BarcodeBarRect[] = [];
 
@@ -244,8 +245,10 @@ export function buildReceiptBarcode(input: ReceiptBarcodeInput): EncodedBarcode 
     `TOTAL : ${amount}`,
   ].join("\n");
 
-  const encoded = encodeCode128(payload);
+  const scanValue = order.replace(/\s*\(\+\d+\)$/, "").trim() || "URQR";
+  const encoded = encodeCode128(scanValue);
   return {
+    value: scanValue,
     payload,
     totalModules: encoded.totalModules,
     bars: encoded.bars,

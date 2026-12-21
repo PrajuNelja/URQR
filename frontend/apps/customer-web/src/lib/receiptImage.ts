@@ -616,8 +616,8 @@ function renderThermalReceiptCanvas(
   ctx.fillText("THANK YOU, VISIT AGAIN!", CANVAS_WIDTH / 2, y + 11);
   y += 18;
 
-  const barcodeWidth = Math.min(192, INNER_W - 24);
-  const barcodeHeight = 32;
+  const barcodeWidth = Math.min(240, INNER_W - 16);
+  const barcodeHeight = 40;
   const barcodeStartX = CANVAS_WIDTH / 2 - barcodeWidth / 2;
   const modulePx = barcodeWidth / Math.max(1, barcode.totalModules);
 
@@ -628,7 +628,7 @@ function renderThermalReceiptCanvas(
     ctx.fillRect(
       barcodeStartX + bar.x * modulePx,
       y,
-      Math.max(0.5, bar.width * modulePx),
+      bar.width * modulePx,
       barcodeHeight,
     );
   }

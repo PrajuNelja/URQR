@@ -96,7 +96,7 @@ export function buildCode128Bars(rawValue: string): Code128BarsResult {
   codes.push(checksum % 103);
   codes.push(106); // Stop pattern
 
-  const quietZone = 8;
+  const quietZone = 10;
   let cursor = quietZone;
   const bars: BarcodeBar[] = [];
 

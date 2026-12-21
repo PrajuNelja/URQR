@@ -333,24 +333,25 @@ export function ThermalReceiptSheet({
               <span className="font-mono text-[12px] font-bold tracking-wider text-[#111827]">
                 {receiptFooter?.trim() || "THANK YOU, VISIT AGAIN!"}
               </span>
-              <div className="inline-flex items-center justify-center bg-white px-1 py-0.5">
+              <div className="inline-flex items-center justify-center bg-white px-2 py-1">
                 <svg
                   data-testid="receipt-barcode"
+                  data-barcode-value={barcode.value}
                   data-barcode-payload={barcode.payload}
-                  viewBox={`0 0 ${barcode.totalModules} 36`}
+                  viewBox={`0 0 ${barcode.totalModules} 44`}
                   preserveAspectRatio="none"
                   shapeRendering="crispEdges"
                   aria-label="Receipt barcode"
-                  className="h-8 w-44 sm:w-48 text-[#111827]"
+                  className="h-11 w-[224px] max-w-full text-[#111827]"
                 >
-                  <rect x="0" y="0" width={barcode.totalModules} height="36" fill="#FFFFFF" />
+                  <rect x="0" y="0" width={barcode.totalModules} height="44" fill="#FFFFFF" />
                   {barcode.bars.map((bar, idx) => (
                     <rect
                       key={`${idx}-${bar.x}`}
                       x={bar.x}
                       y="0"
                       width={bar.width}
-                      height="36"
+                      height="44"
                       fill="currentColor"
                     />
                   ))}
