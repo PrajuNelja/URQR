@@ -22,40 +22,44 @@ export function WaiterTabletKeyboardProvider({
     useState<WaiterTabletKeyboardTarget | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const activeTargetRef = useRef<WaiterTabletKeyboardTarget | null>(null);
+  const isOpenRef = useRef(false);
 
   const openFor = useCallback((target: WaiterTabletKeyboardTarget) => {
     activeTargetRef.current = target;
+    isOpenRef.current = true;
     setActiveTarget(target);
     setIsOpen(true);
   }, []);
 
   const toggleFor = useCallback((target: WaiterTabletKeyboardTarget) => {
-    setIsOpen((prevOpen) => {
-      if (prevOpen && activeTargetRef.current?.id === target.id) {
-        return false;
-      }
-      activeTargetRef.current = target;
-      setActiveTarget(target);
-      return true;
-    });
+    if (isOpenRef.current && activeTargetRef.current?.id === target.id) {
+      isOpenRef.current = false;
+      setIsOpen(false);
+      return;
+    }
+    activeTargetRef.current = target;
+    isOpenRef.current = true;
+    setActiveTarget(target);
+    setIsOpen(true);
   }, []);
 
   const updateTarget = useCallback((target: WaiterTabletKeyboardTarget) => {
     if (activeTargetRef.current?.id === target.id) {
       activeTargetRef.current = target;
-      setActiveTarget(target);
     }
   }, []);
 
   const unregisterTarget = useCallback((id: string) => {
     if (activeTargetRef.current?.id === id) {
       activeTargetRef.current = null;
+      isOpenRef.current = false;
       setActiveTarget(null);
       setIsOpen(false);
     }
   }, []);
 
   const closeKeyboard = useCallback(() => {
+    isOpenRef.current = false;
     setIsOpen(false);
   }, []);
 
@@ -85,7 +89,7 @@ export function WaiterTabletKeyboardProvider({
       {children}
       {isOpen && activeTarget && (
         <div
-          className="dashboard-keyboard-dock"
+          className="fixed inset-x-3 md:inset-x-4 bottom-3 z-[80] mx-auto max-w-[900px]"
           role="region"
           aria-label={`Waiter tablet touch keyboard — ${activeTarget.label}`}
           data-testid="waiter-tablet-keyboard-dock"
@@ -97,6 +101,7 @@ export function WaiterTabletKeyboardProvider({
             onClear={() => activeTargetRef.current?.onClear()}
             onEnter={() => {
               activeTargetRef.current?.onEnter?.();
+              isOpenRef.current = false;
               setIsOpen(false);
             }}
           />

@@ -159,6 +159,7 @@ export function WaiterTabletMenuCatalog({
               inputMode="search"
               value={searchQuery}
               onFocus={keyboard.open}
+              onClick={keyboard.open}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search dishes..."
               aria-label="Search menu dishes"
