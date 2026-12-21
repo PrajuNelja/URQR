@@ -120,6 +120,7 @@ public class SecurityConfig {
                                 "/api/v1/public/c/*/service-requests",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
                                 "/api/v1/public/orders/group-payment-intent",
+                                "/api/v1/public/orders/*/payment-intents/*/dev-outcome",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",

@@ -219,80 +219,87 @@ export function NetworkBanner({
       {isVisible && (
         <div
           ref={bannerRef}
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          data-testid="network-banner"
-          data-online={isOnline ? "true" : "false"}
-          className={`urqr-network-banner fixed top-0 left-0 right-0 z-[9999] flex flex-wrap items-center justify-center gap-2.5 ${bannerColor} py-2 px-4 text-xs sm:text-sm font-bold shadow-md ${className}`.trim()}
+          className="fixed top-0 left-0 right-0 z-[9999] flex justify-center py-0.5 px-2 pointer-events-none"
         >
-          {isOffline ? (
-            <WifiOff size={16} aria-hidden="true" className="shrink-0" />
-          ) : hasPrinterIssue ? (
-            <Printer size={16} aria-hidden="true" className="shrink-0" />
-          ) : failed > 0 || unavailable ? (
-            <AlertCircle size={16} aria-hidden="true" className="shrink-0" />
-          ) : (
-            <RefreshCw size={16} aria-hidden="true" className="shrink-0" />
-          )}
-
-          {unavailable ? (
-            <span>Offline queue status unavailable</span>
-          ) : queueReady || pendingSyncCount !== undefined ? (
-            <>
-              {(isOffline || effectivePending > 0) && (
-                <span>
-                  {isOnline ? "Online" : "Offline"}
-                  {" — "}
-                  {effectivePending} {orderLabel(effectivePending)} pending sync
-                </span>
-              )}
-
-              {failed > 0 && (
-                <span>
-                  {failed} {orderLabel(failed)} — Failed Sync
-                </span>
-              )}
-            </>
-          ) : (
-            <span>Offline — checking queue status</span>
-          )}
-
-          {hasPrinterIssue && (
-            <span data-testid="network-banner-printer-alert">
-              {printerFaultLabel ||
-                bridge.lastMessage ||
-                "Printer bridge error — verify thermal printer"}
-            </span>
-          )}
-
-          {effectivePending > 0 && (
-            <span
-              data-testid="network-banner-pending-sync"
-              className="urqr-network-banner__pending-badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white border border-white/30"
-            >
-              <span
-                className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"
-                aria-hidden="true"
-              />
-              <span>{effectivePending} pending sync</span>
-            </span>
-          )}
-
-          {isOffline && (
-            <span className="font-normal">
-              Cash orders can be saved locally.
-            </span>
-          )}
-
-          <button
-            type="button"
-            data-testid="network-banner-diagnostics-btn"
-            onClick={() => setDiagnosticsOpen(true)}
-            className="ml-1 px-2.5 py-0.5 rounded-md bg-white/20 hover:bg-white/30 border border-white/40 text-xs font-bold text-white cursor-pointer"
+          <div
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-testid="network-banner"
+            data-online={isOnline ? "true" : "false"}
+            className={`urqr-network-banner pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-full ${bannerColor} py-0.5 px-2.5 text-[10px] sm:text-[11px] font-semibold leading-tight shadow-sm ${className}`.trim()}
           >
-            Diagnostics
-          </button>
+            {isOffline ? (
+              <WifiOff size={12} aria-hidden="true" className="shrink-0" />
+            ) : hasPrinterIssue ? (
+              <Printer size={12} aria-hidden="true" className="shrink-0" />
+            ) : failed > 0 || unavailable ? (
+              <AlertCircle size={12} aria-hidden="true" className="shrink-0" />
+            ) : (
+              <RefreshCw size={12} aria-hidden="true" className="shrink-0" />
+            )}
+
+            {unavailable ? (
+              <span>Offline queue status unavailable</span>
+            ) : queueReady || pendingSyncCount !== undefined ? (
+              <>
+                {(isOffline || effectivePending > 0) && (
+                  <span>
+                    {isOnline ? "Online" : "Offline"}
+                    {" — "}
+                    {effectivePending} {orderLabel(effectivePending)} pending sync
+                  </span>
+                )}
+
+                {failed > 0 && (
+                  <span>
+                    {failed} {orderLabel(failed)} — Failed Sync
+                  </span>
+                )}
+              </>
+            ) : (
+              <span>Offline — checking queue status</span>
+            )}
+
+            {hasPrinterIssue && (
+              <span data-testid="network-banner-printer-alert">
+                {printerFaultLabel ||
+                  bridge.lastMessage ||
+                  "Printer bridge error — verify thermal printer"}
+              </span>
+            )}
+
+            {effectivePending > 0 && (
+              <span
+                data-testid="network-banner-pending-sync"
+                className="urqr-network-banner__pending-badge inline-flex items-center gap-1 px-1.5 py-0 rounded-full text-[10px] font-bold bg-white/20 text-white border border-white/30"
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"
+                  aria-hidden="true"
+                />
+                <span>{effectivePending} pending sync</span>
+              </span>
+            )}
+
+            {isOffline && (
+              <span className="font-normal">
+                {typeof window !== "undefined" &&
+                window.location?.pathname?.startsWith("/waiter")
+                  ? "Orders & payments paused until reconnected."
+                  : "Cash orders can be saved locally."}
+              </span>
+            )}
+
+            <button
+              type="button"
+              data-testid="network-banner-diagnostics-btn"
+              onClick={() => setDiagnosticsOpen(true)}
+              className="ml-0.5 px-1.5 py-0 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-[10px] font-bold text-white cursor-pointer"
+            >
+              Diagnostics
+            </button>
+          </div>
         </div>
       )}
 

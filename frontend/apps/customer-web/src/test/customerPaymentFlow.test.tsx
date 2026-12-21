@@ -164,27 +164,29 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(screen.getByTestId("receipt-number")).toHaveTextContent(
       `REC-${created.orderNumber}`,
     );
+    const barcodeSvg = screen.getByTestId("receipt-barcode");
+    expect(barcodeSvg.tagName.toLowerCase()).toBe("svg");
+    const barcodePayload = barcodeSvg.getAttribute("data-barcode-payload") ?? "";
+    expect(barcodePayload).toContain("GRAND HORIZON HOTEL");
+    expect(barcodePayload).toContain(`ORDER : #${created.orderNumber}`);
+    expect(barcodePayload).toContain("MODE  : UPI");
+    expect(barcodePayload).toContain("TOTAL : INR ");
+    expect(barcodeSvg.querySelectorAll("rect").length).toBeGreaterThan(20);
+    expect(screen.queryByTestId("receipt-barcode-details")).not.toBeInTheDocument();
 
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
     fireEvent.click(screen.getByRole("button", { name: /Download/i }));
-    expect(printSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Receipt saved to device")).toBeInTheDocument();
-
-    const shareSpy = vi.fn().mockResolvedValueOnce(undefined);
-    Object.defineProperty(navigator, "share", {
-      configurable: true,
-      value: shareSpy,
+    await waitFor(() => {
+      expect(printSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Receipt saved to device")).toBeInTheDocument();
     });
+
+    // When canvas is unavailable in jsdom fallback, Share opens print dialog cleanly without sending a URL link
     fireEvent.click(screen.getByRole("button", { name: /Share/i }));
     await waitFor(() => {
-      expect(shareSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: expect.stringContaining("Receipt"),
-          text: expect.stringContaining("PAID"),
-        }),
-      );
+      expect(printSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Receipt PDF ready")).toBeInTheDocument();
     });
-    expect(screen.getByText("Receipt shared")).toBeInTheDocument();
 
     // Navigating back from Receipt keeps the persisted star rating & saved note intact
     fireEvent.click(screen.getByRole("link", { name: "Back to Payment Confirmed" }));
@@ -925,18 +927,26 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(expiryInput.value).toBe("09/29");
     expect(screen.getByTestId("self-pay-card-network-badge")).toHaveTextContent("Visa");
 
-    // Confirming Self Pay Card creates intent and displays checkout details (without sending raw PAN/CVV)
+    // Confirming Self Pay Card creates intent, navigates to /payment/card, and displays dummy Card details + 3DS OTP
     fireEvent.click(screen.getByTestId("confirm-payment-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("self-pay-card-details")).toBeInTheDocument();
     });
     expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("Card Checkout Amount");
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("4242");
+    expect(screen.getByTestId("card-3ds-otp-panel")).toBeInTheDocument();
     expect(intentSpy).toHaveBeenCalledWith(
       created.orderId,
       created.trackingToken,
       { method: "CARD" },
       expect.any(String),
     );
+
+    // Return to Payment Options to verify Pay via Waiter mode
+    fireEvent.click(screen.getByRole("button", { name: "Back to Payment Options" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-category-WAITER_PAY")).toBeInTheDocument();
+    });
 
     // Switching to Pay via Waiter hides Cash/UPI/Card options (waiter confirms face-to-face)
     fireEvent.click(screen.getByTestId("payment-category-WAITER_PAY"));
@@ -1133,5 +1143,320 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       ).not.toBeInTheDocument();
       expect(screen.getByTestId("confirm-payment-btn")).toBeEnabled();
     });
+  });
+
+  it("renders item name left and quantity centered in Bill & Tax Breakdown on Payment screen", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const created = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 3 }],
+    });
+    advanceMockOrderStatus(created.orderId, "SERVED");
+    useSessionStore.getState().setActiveOrder({
+      orderId: created.orderId,
+      orderNumber: created.orderNumber,
+      trackingToken: created.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRHA2",
+      createdAt: created.createdAt,
+    });
+
+    renderWithQuery([`/order/${created.orderId}/payment?token=${created.trackingToken}`]);
+
+    const itemRow = await screen.findByTestId("bill-breakdown-item-0");
+    const cells = Array.from(itemRow.children);
+    expect(cells).toHaveLength(3);
+    expect(cells[0].textContent).toBe("Ghee Roast Masala Dosa");
+    expect(cells[1].textContent).toBe("3");
+    expect(cells[1].className).toContain("text-center");
+    expect(cells[2].textContent).toContain("420.00");
+  });
+
+  it("downloads direct PDF receipt without roller bar and shares direct PDF file instead of a URL link", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const first = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    setMockOrderPaymentStatus(first.orderId, "PAID", "UPI", "Self Checkout");
+    useSessionStore.getState().setActiveOrder({
+      orderId: first.orderId,
+      orderNumber: first.orderNumber,
+      trackingToken: first.trackingToken,
+      hotelCode: "CHAIR",
+      tableCode: "GRHA2",
+      createdAt: first.createdAt,
+    });
+
+    const mockCtx = {
+      font: "",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      lineCap: "butt",
+      lineJoin: "miter",
+      textAlign: "left",
+      shadowColor: "",
+      shadowBlur: 0,
+      shadowOffsetY: 0,
+      measureText: (t: string) => ({ width: t.length * 6 }),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      stroke: vi.fn(),
+      fill: vi.fn(),
+      fillText: vi.fn(),
+      setLineDash: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      scale: vi.fn(),
+    };
+    const getCtxSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockReturnValue(mockCtx as unknown as CanvasRenderingContext2D);
+    const toDataUrlSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "toDataURL")
+      .mockReturnValue("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/");
+
+    const capturedBlobs: Blob[] = [];
+    const origCreateObjectURL = URL.createObjectURL;
+    const createUrlSpy = vi.fn((blob: Blob) => {
+      capturedBlobs.push(blob);
+      return "blob:receipt-pdf";
+    });
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: createUrlSpy,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: vi.fn(),
+    });
+
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    renderWithQuery([
+      `/order/${first.orderId}/receipt?token=${first.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("receipt-number")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Download/i }));
+    await waitFor(() => {
+      expect(capturedBlobs).toHaveLength(1);
+      expect(capturedBlobs[0].type).toBe("application/pdf");
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+      expect(mockCtx.fillRect.mock.calls.length).toBeGreaterThan(30);
+    });
+
+    const shareCalls: Array<{ files?: File[]; url?: string }> = [];
+    Object.defineProperty(navigator, "canShare", {
+      configurable: true,
+      value: (data: { files?: File[] }) => Boolean(data.files && data.files.length > 0),
+    });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: vi.fn(async (payload: { files?: File[]; url?: string }) => {
+        shareCalls.push(payload);
+      }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Share/i }));
+    await waitFor(() => {
+      expect(shareCalls).toHaveLength(1);
+      expect(shareCalls[0].url).toBeUndefined();
+      expect(shareCalls[0].files).toHaveLength(1);
+      expect(shareCalls[0].files?.[0].type).toBe("application/pdf");
+      expect(shareCalls[0].files?.[0].name).toMatch(/\.pdf$/i);
+    });
+    expect(screen.getByText("Receipt shared")).toBeInTheDocument();
+
+    getCtxSpy.mockRestore();
+    toDataUrlSpy.mockRestore();
+    anchorClickSpy.mockRestore();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: origCreateObjectURL,
+    });
+  });
+
+  it("handles dedicated Self Pay UPI app selection (PhonePe) -> Complete Payment -> Payment Confirmed -> Receipt", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const created = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-category-SELF_PAY")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
+    fireEvent.click(screen.getByTestId("payment-option-UPI"));
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("UPI Self Pay")).toBeInTheDocument();
+      expect(screen.getByTestId("upi-app-phonepe")).toBeInTheDocument();
+    });
+
+    // No fake test/demo failure controls or dummy modals should appear
+    expect(screen.queryByTestId("upi-sandbox-scenarios")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("dummy-upi-app-dialog")).not.toBeInTheDocument();
+
+    // Selecting PhonePe updates status cleanly and completing payment routes straight to Payment Confirmed
+    fireEvent.click(screen.getByTestId("upi-app-phonepe"));
+    expect(screen.getByTestId("selected-upi-app-status")).toHaveTextContent("Selected PhonePe");
+    expect(screen.getByTestId("complete-upi-payment-btn")).toHaveTextContent(
+      "Complete PhonePe Payment",
+    );
+
+    fireEvent.click(screen.getByTestId("complete-upi-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("UPI");
+    fireEvent.click(screen.getByTestId("view-receipt-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("receipt-payment-mode")).toHaveTextContent("UPI");
+    });
+  });
+
+  it("opens real PaymentAlertDialog on live UPI error -> Full Failure Screen -> Call Waiter & Pay Cash fallback", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const created = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+    const serviceReqSpy = vi.spyOn(customerApi, "createCustomerServiceRequest");
+    vi.spyOn(customerApi, "applyDevPaymentOutcome").mockRejectedValueOnce(
+      new customerApi.CustomerApiError({
+        code: "NETWORK_ERROR",
+        message: "No internet connection while confirming PhonePe payment.",
+      }),
+    );
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("confirm-payment-btn")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
+    fireEvent.click(screen.getByTestId("payment-option-UPI"));
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upi-app-phonepe")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("upi-app-phonepe"));
+    fireEvent.click(screen.getByTestId("complete-upi-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-alert-dialog")).toHaveTextContent(
+        "Network Connection Error",
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("alert-open-failed-screen-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-failed-page")).toHaveTextContent(
+        "Network Connection Error",
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("failed-page-waiter-cash-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("cash-awaiting-waiter-panel")).toHaveTextContent(
+        "Request Sent to Waiter",
+      );
+    });
+    expect(serviceReqSpy).toHaveBeenCalledWith(
+      "CHAIR",
+      "GRHA2",
+      expect.objectContaining({
+        requestType: "BILL_SETTLEMENT",
+        message: expect.stringContaining("Network Connection Error"),
+      }),
+      expect.objectContaining({ qrToken: "tok-c02" }),
+    );
+  });
+
+  it("handles dedicated Self Pay Card checkout, empty OTP validation, and valid 3DS OTP settlement", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-c02",
+    });
+    const created = await createPublicOrder("CHAIR", "GRHA2", {
+      items: [{ menuItemId: "MENUGRA0001", quantity: 1 }],
+    });
+
+    renderWithQuery([
+      `/order/${created.orderId}/payment?token=${created.trackingToken}`,
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("payment-category-SELF_PAY")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("payment-category-SELF_PAY"));
+    fireEvent.click(screen.getByTestId("payment-option-CARD"));
+    fireEvent.change(screen.getByTestId("self-pay-card-holder-input"), {
+      target: { value: "Rohan Verma" },
+    });
+    fireEvent.change(screen.getByTestId("self-pay-card-number-input"), {
+      target: { value: "5244111122228888" },
+    });
+    fireEvent.change(screen.getByTestId("self-pay-card-expiry-input"), {
+      target: { value: "1029" },
+    });
+    fireEvent.change(screen.getByTestId("self-pay-card-cvv-input"), {
+      target: { value: "915" },
+    });
+    fireEvent.click(screen.getByTestId("confirm-payment-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("card-3ds-otp-panel")).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId("card-sandbox-scenarios")).not.toBeInTheDocument();
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("Mastercard");
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("8888");
+    expect(screen.getByTestId("self-pay-card-details")).toHaveTextContent("Rohan Verma");
+
+    // Empty or short OTP triggers inline validation prompt
+    fireEvent.click(screen.getByTestId("verify-card-pay-btn"));
+    expect(
+      screen.getByText("Please enter the 6-digit 3D Secure verification OTP."),
+    ).toBeInTheDocument();
+
+    // Entering valid 6-digit OTP settles Card payment and navigates to Payment Confirmed
+    fireEvent.change(screen.getByTestId("card-3ds-otp-input"), {
+      target: { value: "246810" },
+    });
+    fireEvent.click(screen.getByTestId("verify-card-pay-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment Confirmed!")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("confirmed-payment-mode")).toHaveTextContent("Card");
   });
 });

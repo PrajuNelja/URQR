@@ -17,12 +17,12 @@ import {
 } from "lucide-react";
 import {
   detectCardNetwork,
-  formatCardExpiryInput,
-  formatCardNumberGroups,
-  sanitizeCardCvvInput,
+  extractCardDigits,
   validateCardFormFields,
   type SelfPayCardFormState,
 } from "../lib/cardValidation";
+import { CardDetailsForm } from "../components/CardDetailsForm";
+import { PaymentAlertDialog } from "../components/PaymentAlertDialog";
 import {
   CardPaymentIcon,
   CashPayIcon,
@@ -41,7 +41,6 @@ import {
 } from "../components/PaymentMethodSelector";
 import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
-  createCustomerServiceRequest,
   createIdempotencyKey,
   createPublicPaymentIntent,
   createGroupedPublicPaymentIntent,
@@ -55,7 +54,15 @@ import {
 import { formatINR, isOrderSettledPaid } from "../lib/money";
 import { subscribeToPublicOrder } from "../lib/publicRealtimeClient";
 import { customerQueryKeys } from "../lib/queryClient";
+import {
+  classifyApiFailure,
+  saveDummyCardPreview,
+  savePaymentFailure,
+  saveSelfPayDraft,
+  type PaymentFailureDetails,
+} from "../lib/selfPayContext";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
+import { requestWaiterCashFallback } from "../lib/waiterCashFallback";
 import {
   CHAIR_ROUTE_SENTINEL,
   formatCustomerSeatLabel,
@@ -165,6 +172,12 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     orderId: string;
     message: string;
   } | null>(null);
+  const [apiFailureAlert, setApiFailureAlert] = useState<{
+    orderId: string;
+    details: PaymentFailureDetails;
+  } | null>(null);
+  const [alertDialogOpen, setAlertDialogOpen] = useState(false);
+  const [waiterFallbackPending, setWaiterFallbackPending] = useState(false);
   const cardValidationNudge =
     cardValidationNudgeState?.orderId === orderId
       ? cardValidationNudgeState.message
@@ -177,7 +190,6 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     setCardValidationNudgeState(message ? { orderId, message } : null);
   const setUpiScanFeedback = (message: string | null) =>
     setUpiScanFeedbackState(message ? { orderId, message } : null);
-  const detectedCardNetwork = detectCardNetwork(selfPayCardForm.cardNumber);
 
   const hasPendingSelfPay =
     paymentIntent?.status === "PENDING" ||
@@ -362,6 +374,19 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     };
   }, [orderId, queryClient, trackingToken]);
 
+  const buildDummyCardPreview = () => {
+    const digits = extractCardDigits(selfPayCardForm.cardNumber, 16);
+    if (!digits) return undefined;
+    const preview = {
+      holderName: selfPayCardForm.holderName.trim() || "Guest",
+      maskedLast4: digits.slice(-4),
+      brand: detectCardNetwork(selfPayCardForm.cardNumber),
+      expiry: selfPayCardForm.expiry.trim() || "12/29",
+    };
+    saveDummyCardPreview(orderId, preview);
+    return preview;
+  };
+
   const intentMutation = useMutation({
     mutationFn: async (selectedMethod: PublicPaymentIntentMethod) => {
       const existingKey = idempotencyKeysRef.current[selectedMethod];
@@ -396,10 +421,44 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           params: { orderId },
           ...(trackingToken ? { search: { token: trackingToken } } : {}),
         });
+        return;
       }
+
+      const cardPreview = intent.method === "CARD" ? buildDummyCardPreview() : undefined;
+      saveSelfPayDraft({
+        orderId,
+        intentId: intent.intentId,
+        method: intent.method,
+        amountPaise: intent.amountPaise,
+        currency: intent.currency,
+        isGrouped: false,
+        orderIds: [orderId],
+        orderNumbersText: `#${order?.orderNumber ?? orderId}`,
+        hotelName: order?.hotelName || "Grand Horizon",
+        displayTable,
+        upiUri: intent.upiUri ?? intent.upiUrl ?? intent.paymentUrl ?? null,
+        paymentUrl: intent.paymentUrl ?? null,
+        cardPreview,
+        createdAtIso: new Date().toISOString(),
+      });
+      void navigate({
+        to:
+          intent.method === "CARD"
+            ? "/order/$orderId/payment/card"
+            : "/order/$orderId/payment/upi",
+        params: { orderId },
+        search: {
+          ...(trackingToken ? { token: trackingToken } : {}),
+          intentId: intent.intentId,
+        },
+      });
     },
-    onError: (_err, selectedMethod) => {
+    onError: (err, selectedMethod) => {
       delete idempotencyKeysRef.current[selectedMethod];
+      const details = classifyApiFailure(err, selectedMethod, selectedTotalPaise);
+      savePaymentFailure(orderId, details);
+      setApiFailureAlert({ orderId, details });
+      setAlertDialogOpen(true);
     },
   });
 
@@ -429,55 +488,62 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
         );
         markWaiterPaymentRequested(orderIds, "CASH");
         setWaiterRequestState({ orderId, mode: "CASH" });
+        return;
       }
+
+      const cardPreview = intent.method === "CARD" ? buildDummyCardPreview() : undefined;
+      saveSelfPayDraft({
+        orderId,
+        intentId: intent.intentId,
+        method: intent.method,
+        amountPaise: intent.amountPaise,
+        currency: intent.currency,
+        isGrouped: true,
+        orderIds: intent.orderIds,
+        orderNumbersText: selectedOrderNumbersText,
+        hotelName: order?.hotelName || "Grand Horizon",
+        displayTable,
+        upiUri: intent.upiUrl ?? intent.paymentUrl ?? null,
+        paymentUrl: intent.paymentUrl ?? null,
+        cardPreview,
+        createdAtIso: new Date().toISOString(),
+      });
+      void navigate({
+        to:
+          intent.method === "CARD"
+            ? "/order/$orderId/payment/card"
+            : "/order/$orderId/payment/upi",
+        params: { orderId },
+        search: {
+          ...(trackingToken ? { token: trackingToken } : {}),
+          intentId: intent.intentId,
+        },
+      });
     },
-    onError: () => {
+    onError: (err, selectedMethod) => {
       groupIdempotencyKeyRef.current = null;
+      if (selectedMethod !== "CASH") {
+        const details = classifyApiFailure(err, selectedMethod, selectedTotalPaise);
+        savePaymentFailure(orderId, details);
+        setApiFailureAlert({ orderId, details });
+        setAlertDialogOpen(true);
+      }
     },
   });
 
   const waiterSettlementMutation = useMutation({
-    mutationFn: async () => {
-      const resolvedHotel =
-        hotelCode || (order?.chairCode ? CHAIR_ROUTE_SENTINEL : "");
-      const resolvedTable =
-        tableCode || order?.chairCode || order?.tableCode || "";
-      if (!resolvedHotel || !resolvedTable) {
-        throw new Error("Chair details are missing. Please call your waiter.");
-      }
-
-      const orderNumbers = selectedPaymentOrders
-        .map((entry) => `#${entry.order.orderNumber}`)
-        .join(", ");
-      const formattedTotal = formatINR(selectedTotalPaise);
-      const message = `Pay via Waiter Requested (${formattedTotal}) for ${orderNumbers || `#${order?.orderNumber ?? orderId}`} — Confirm Cash / UPI / Card at chair`;
-
-      const payloadMessage = message.slice(0, 500);
-      try {
-        return await createCustomerServiceRequest(
-          resolvedHotel,
-          resolvedTable,
-          {
-            requestType: "BILL_SETTLEMENT",
-            message: payloadMessage,
-          },
-          { qrToken: qrToken ?? undefined },
-        );
-      } catch (err) {
-        if (isCustomerApiError(err) && err.status === 409) {
-          return createCustomerServiceRequest(
-            resolvedHotel,
-            resolvedTable,
-            {
-              requestType: "WAITER_CALL",
-              message: payloadMessage,
-            },
-            { qrToken: qrToken ?? undefined },
-          );
-        }
-        throw err;
-      }
-    },
+    mutationFn: async () =>
+      requestWaiterCashFallback({
+        orderId,
+        trackingToken,
+        hotelCode,
+        tableCode,
+        chairCode: order?.chairCode,
+        qrToken,
+        orderNumbersText: selectedOrderNumbersText,
+        totalPaise: selectedTotalPaise,
+        orderIds: selectedPaymentOrders.map((entry) => entry.order.orderId),
+      }),
     onSuccess: () => {
       setPaymentSelection("CASH", "WAITER_PAY");
       markWaiterPaymentRequested(
@@ -663,6 +729,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     setCategory(nextCategory);
     setCardValidationNudge(null);
     setUpiScanFeedback(null);
+    setApiFailureAlert(null);
+    setAlertDialogOpen(false);
     intentMutation.reset();
     groupedIntentMutation.reset();
     waiterSettlementMutation.reset();
@@ -683,6 +751,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     setMethod(nextMethod);
     setCardValidationNudge(null);
     setUpiScanFeedback(null);
+    setApiFailureAlert(null);
+    setAlertDialogOpen(false);
     intentMutation.reset();
     groupedIntentMutation.reset();
     waiterSettlementMutation.reset();
@@ -694,6 +764,36 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       (paymentIntent && paymentIntent.method !== nextMethod)
     ) {
       setPaymentIntentState(null);
+    }
+  };
+
+  const handleWaiterCashFromFailure = async () => {
+    if (waiterFallbackPending) return;
+    setWaiterFallbackPending(true);
+    try {
+      await requestWaiterCashFallback({
+        orderId,
+        trackingToken,
+        hotelCode,
+        tableCode,
+        chairCode: order?.chairCode,
+        qrToken,
+        orderNumbersText: selectedOrderNumbersText,
+        totalPaise: selectedTotalPaise,
+        failureReasonText:
+          apiFailureAlert?.orderId === orderId
+            ? apiFailureAlert.details.title
+            : "Switched to Pay via Waiter",
+        orderIds: selectedPaymentOrders.map((entry) => entry.order.orderId),
+      });
+      setAlertDialogOpen(false);
+      setApiFailureAlert(null);
+      setCategory("WAITER_PAY");
+      setWaiterRequestState({ orderId, mode: "WAITER" });
+    } catch {
+      // Keep alert open cleanly
+    } finally {
+      setWaiterFallbackPending(false);
     }
   };
 
@@ -718,8 +818,33 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     const selfPayMethod: PublicPaymentIntentMethod =
       method === "CARD" ? "CARD" : "UPI";
 
-    if (isIntentOpenForMethod) {
-      void refetch();
+    if (isIntentOpenForMethod && activeSelfPayIntent) {
+      saveSelfPayDraft({
+        orderId,
+        intentId: activeSelfPayIntent.intentId,
+        method: selfPayMethod,
+        amountPaise: activeSelfPayIntent.amountPaise,
+        currency: "INR",
+        isGrouped: activeSelfPayIntent.isGrouped,
+        orderIds: selectedPaymentOrders.map((entry) => entry.order.orderId),
+        orderNumbersText: selectedOrderNumbersText,
+        hotelName: order?.hotelName || "Grand Horizon",
+        displayTable,
+        upiUri: activeSelfPayIntent.upiUri ?? activeSelfPayIntent.paymentUrl ?? null,
+        paymentUrl: activeSelfPayIntent.paymentUrl ?? null,
+        createdAtIso: new Date().toISOString(),
+      });
+      void navigate({
+        to:
+          selfPayMethod === "CARD"
+            ? "/order/$orderId/payment/card"
+            : "/order/$orderId/payment/upi",
+        params: { orderId },
+        search: {
+          ...(trackingToken ? { token: trackingToken } : {}),
+          intentId: activeSelfPayIntent.intentId,
+        },
+      });
       return;
     }
 
@@ -926,6 +1051,13 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               0,
             )}
             totalPaise={selectedTotalPaise}
+            orderGroups={selectedPaymentOrders.map((entry) => ({
+              orderId: entry.order.orderId,
+              orderNumber: entry.order.orderNumber,
+              items: entry.order.items.filter(
+                (item) => item.kitchenStatus !== "CANCELLED",
+              ),
+            }))}
             items={selectedPaymentOrders.flatMap((entry) =>
               entry.order.items.filter(
                 (item) => item.kitchenStatus !== "CANCELLED",
@@ -1038,20 +1170,43 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                   </button>
                 </div>
                 {category === "SELF_PAY" ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleSelectCategory("WAITER_PAY");
-                    }}
-                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 self-start rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--urqr-text)]"
-                  >
-                    <CashTenderIcon
-                      size={14}
-                      strokeWidth={1.6}
-                      className="text-[var(--urqr-primary)]"
-                    />
-                    <span>Switch to Pay via Waiter</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectCategory("WAITER_PAY");
+                      }}
+                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 py-1 text-[11px] font-semibold text-[var(--urqr-text)]"
+                    >
+                      <CashTenderIcon
+                        size={14}
+                        strokeWidth={1.6}
+                        className="text-[var(--urqr-primary)]"
+                      />
+                      <span>Switch to Pay via Waiter</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="open-payment-failed-details-btn"
+                      onClick={() => {
+                        setAlertDialogOpen(false);
+                        void navigate({
+                          to: "/order/$orderId/payment/failed",
+                          params: { orderId },
+                          search: {
+                            ...(trackingToken ? { token: trackingToken } : {}),
+                            method: method === "CARD" ? "CARD" : "UPI",
+                            ...(apiFailureAlert?.orderId === orderId
+                              ? { code: apiFailureAlert.details.code }
+                              : {}),
+                          },
+                        });
+                      }}
+                      className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[#FECACA] bg-[#FEF2F2] px-3 py-1 text-[11px] font-semibold text-[#B91C1C]"
+                    >
+                      Full Failure Details
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -1351,171 +1506,14 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
             {category === "SELF_PAY" &&
             method === "CARD" &&
             !activeSelfPayIntent ? (
-              <div
-                data-testid="self-pay-card-standard-details"
-                className="flex flex-col gap-3 rounded-[14px] border border-[#DDD6FE] bg-[#F5F3FF]/65 p-4 text-xs text-[var(--urqr-text)]"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DDD6FE]/80 pb-2.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CardPaymentIcon
-                      size={18}
-                      strokeWidth={1.7}
-                      className="shrink-0 text-[#6D28D9]"
-                    />
-                    <span className="font-[var(--urqr-font-display)] text-sm font-bold text-[#4C1D95]">
-                      Credit / Debit Card Details
-                    </span>
-                  </div>
-                  <span
-                    data-testid="self-pay-card-network-badge"
-                    className="inline-flex items-center gap-1 rounded-full border border-[#DDD6FE] bg-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#5B21B6]"
-                  >
-                    <Lock className="h-3 w-3" aria-hidden="true" />
-                    {detectedCardNetwork === "Card"
-                      ? "Visa · Mastercard · RuPay"
-                      : `${detectedCardNetwork} · 3DS`}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2.5 rounded-[12px] border border-[#DDD6FE] bg-white p-3.5">
-                  <div className="flex flex-col gap-1">
-                    <label
-                      htmlFor="self-pay-card-holder"
-                      className="text-[11px] font-semibold text-[#5B21B6]"
-                    >
-                      Cardholder Name
-                    </label>
-                    <input
-                      id="self-pay-card-holder"
-                      data-testid="self-pay-card-holder-input"
-                      type="text"
-                      autoComplete="off"
-                      value={selfPayCardForm.holderName}
-                      onChange={(e) => {
-                        setCardValidationNudge(null);
-                        setSelfPayCardForm((prev) => ({
-                          ...prev,
-                          holderName: e.target.value,
-                        }));
-                      }}
-                      placeholder="Name on card"
-                      className="h-10 w-full rounded-[10px] border border-[#DDD6FE] bg-[#FAF9FF] px-3 text-xs font-medium text-[#2B1F17] placeholder:text-[#8E829E] focus:border-[#6D28D9] focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="self-pay-card-number"
-                        className="text-[11px] font-semibold text-[#5B21B6]"
-                      >
-                        Card Number
-                      </label>
-                      <span className="text-[10px] font-bold uppercase tracking-wide text-[#6D28D9]">
-                        {detectedCardNetwork}
-                      </span>
-                    </div>
-                    <input
-                      id="self-pay-card-number"
-                      data-testid="self-pay-card-number-input"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      maxLength={19}
-                      value={selfPayCardForm.cardNumber}
-                      onChange={(e) => {
-                        setCardValidationNudge(null);
-                        setSelfPayCardForm((prev) => ({
-                          ...prev,
-                          cardNumber: formatCardNumberGroups(e.target.value),
-                        }));
-                      }}
-                      placeholder="0000 0000 0000 0000"
-                      className="h-10 w-full rounded-[10px] border border-[#DDD6FE] bg-[#FAF9FF] px-3 font-[var(--urqr-font-mono)] text-xs font-semibold tracking-wider text-[#2B1F17] placeholder:text-[#8E829E] focus:border-[#6D28D9] focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor="self-pay-card-expiry"
-                        className="text-[11px] font-semibold text-[#5B21B6]"
-                      >
-                        Expiry
-                      </label>
-                      <input
-                        id="self-pay-card-expiry"
-                        data-testid="self-pay-card-expiry-input"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        maxLength={5}
-                        value={selfPayCardForm.expiry}
-                        onChange={(e) => {
-                          setCardValidationNudge(null);
-                          setSelfPayCardForm((prev) => ({
-                            ...prev,
-                            expiry: formatCardExpiryInput(e.target.value),
-                          }));
-                        }}
-                        placeholder="MM/YY"
-                        className="h-10 w-full rounded-[10px] border border-[#DDD6FE] bg-[#FAF9FF] px-3 font-[var(--urqr-font-mono)] text-xs font-semibold text-[#2B1F17] placeholder:text-[#8E829E] focus:border-[#6D28D9] focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor="self-pay-card-cvv"
-                        className="text-[11px] font-semibold text-[#5B21B6]"
-                      >
-                        CVV / CVC
-                      </label>
-                      <input
-                        id="self-pay-card-cvv"
-                        data-testid="self-pay-card-cvv-input"
-                        type="password"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        maxLength={4}
-                        value={selfPayCardForm.cvv}
-                        onChange={(e) => {
-                          setCardValidationNudge(null);
-                          setSelfPayCardForm((prev) => ({
-                            ...prev,
-                            cvv: sanitizeCardCvvInput(e.target.value),
-                          }));
-                        }}
-                        placeholder="CVV"
-                        className="h-10 w-full rounded-[10px] border border-[#DDD6FE] bg-[#FAF9FF] px-3 font-[var(--urqr-font-mono)] text-xs font-semibold tracking-widest text-[#2B1F17] placeholder:text-[#8E829E] focus:border-[#6D28D9] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {cardValidationNudge ? (
-                  <p
-                    role="status"
-                    data-testid="card-validation-nudge"
-                    className="flex items-start gap-2 rounded-[10px] border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2 text-[11.5px] font-medium text-[#92400E]"
-                  >
-                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{cardValidationNudge}</span>
-                  </p>
-                ) : null}
-
-                <div className="flex items-center justify-between gap-2 rounded-[10px] border border-dashed border-[#DDD6FE] bg-white/85 px-3 py-2 text-[11px]">
-                  <span className="font-medium text-[#5B21B6]">
-                    Card Payable Total
-                  </span>
-                  <span className="font-mono text-sm font-extrabold tabular-nums text-[#5B21B6]">
-                    {formatINR(selectedTotalPaise)}
-                  </span>
-                </div>
-
-                <p className="text-[10.5px] leading-relaxed text-[#5B21B6]/85">
-                  Card inputs remain strictly in-memory for 3D Secure checkout and are never stored on this device or sent unencrypted.
-                </p>
-              </div>
+              <CardDetailsForm
+                value={selfPayCardForm}
+                onChange={setSelfPayCardForm}
+                totalPaise={selectedTotalPaise}
+                validationMessage={cardValidationNudge}
+                onClearValidation={() => setCardValidationNudge(null)}
+                disabled={isPaymentBusy}
+              />
             ) : category === "SELF_PAY" &&
             !activeSelfPayIntent &&
             !intentMutation.isError &&
@@ -1534,9 +1532,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
                     Self Pay via UPI QR / App
                   </p>
                   <p className="text-[11.5px]">
-                    Generate a scannable UPI QR &amp; instant app link for{" "}
-                    {formatINR(selectedTotalPaise)}. Your bill &amp; waiter screen
-                    update automatically after payment.
+                    Next screen opens your scannable UPI QR &amp; sandbox checkout for{" "}
+                    {formatINR(selectedTotalPaise)}. If network fails anytime, you can switch to Cash via Waiter in one tap.
                   </p>
                 </div>
               </div>
@@ -1718,6 +1715,36 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
           </section>
         </>
       ) : null}
+      <PaymentAlertDialog
+        open={alertDialogOpen && apiFailureAlert?.orderId === orderId}
+        failure={apiFailureAlert?.orderId === orderId ? apiFailureAlert.details : null}
+        waiterFallbackPending={waiterFallbackPending}
+        onClose={() => setAlertDialogOpen(false)}
+        onRetry={() => {
+          setAlertDialogOpen(false);
+          if (paymentCandidates.length > 1) {
+            groupedIntentMutation.mutate(method === "CARD" ? "CARD" : "UPI");
+          } else {
+            intentMutation.mutate(method === "CARD" ? "CARD" : "UPI");
+          }
+        }}
+        onSwitchMethod={(nextMethod) => handleSelectMethod(nextMethod)}
+        onSwitchToWaiterCash={() => void handleWaiterCashFromFailure()}
+        onOpenFailedScreen={() => {
+          setAlertDialogOpen(false);
+          void navigate({
+            to: "/order/$orderId/payment/failed",
+            params: { orderId },
+            search: {
+              ...(trackingToken ? { token: trackingToken } : {}),
+              method: method === "CARD" ? "CARD" : "UPI",
+              ...(apiFailureAlert?.orderId === orderId
+                ? { code: apiFailureAlert.details.code }
+                : {}),
+            },
+          });
+        }}
+      />
     </StitchCheckoutShell>
   );
 }

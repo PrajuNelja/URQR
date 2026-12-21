@@ -13,18 +13,18 @@ export const WAITER_ICON_SIZES = {
 
 export const WAITER_TYPOGRAPHY = {
   pageTitle:
-    "text-base sm:text-lg font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0]",
+    "text-base lg:text-lg xl:text-xl 2xl:text-2xl font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0]",
   sectionTitle:
-    "text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]",
+    "text-sm lg:text-base xl:text-lg 2xl:text-xl font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]",
   cardTitle:
-    "text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0]",
-  body: "text-xs sm:text-sm text-[#2B1F17] dark:text-[#F5EEE0]",
-  muted: "text-xs text-[#78695B] dark:text-[#BFAEA0]",
-  monoLabel: "text-xs font-mono text-[#78695B] dark:text-[#BFAEA0]",
-  kitchenTicketBadge: "rounded-lg border px-2.5 py-1 text-xs font-extrabold",
-  kitchenItemStatus: "text-xs font-bold text-[#78695B] dark:text-[#BFAEA0]",
+    "text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0]",
+  body: "text-xs lg:text-sm xl:text-[15px] 2xl:text-base text-[#2B1F17] dark:text-[#F5EEE0]",
+  muted: "text-xs lg:text-[13px] xl:text-sm text-[#78695B] dark:text-[#BFAEA0]",
+  monoLabel: "text-xs lg:text-[13px] xl:text-sm font-mono text-[#78695B] dark:text-[#BFAEA0]",
+  kitchenTicketBadge: "rounded-lg border px-2.5 py-1 text-xs lg:text-[13px] font-extrabold",
+  kitchenItemStatus: "text-xs lg:text-[13px] font-bold text-[#78695B] dark:text-[#BFAEA0]",
   priceLg:
-    "text-lg sm:text-xl font-extrabold font-mono text-[#FEF6E7] tabular-nums",
+    "text-lg lg:text-xl xl:text-2xl font-extrabold font-mono text-[#FEF6E7] tabular-nums",
 } as const;
 
 export const WAITER_THEME = {
@@ -39,7 +39,7 @@ export const WAITER_THEME = {
   successBtn: "bg-[#2A7B46] hover:bg-[#23663A] text-[#FFFDF9]",
   customerCashBtn: "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]",
   errorBanner:
-    "rounded-xl bg-[#FEF6E7] border border-[#F3D9A4] px-3 py-2 text-xs font-semibold text-[#92400E]",
+    "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]",
 } as const;
 
 export const WAITER_BUTTON_SIZES = {

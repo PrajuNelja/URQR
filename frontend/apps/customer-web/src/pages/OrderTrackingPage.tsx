@@ -371,7 +371,6 @@ export function OrderTrackingPage({
       ),
     0,
   );
-  const hasMultipleTableOrders = billOrders.length > 1 || combinedOrders.length > 1;
   const combinedTableTotalPaise = billOrders.reduce(
     (sum, ord) => sum + ord.totalPaise,
     0,
@@ -527,8 +526,8 @@ export function OrderTrackingPage({
                 aria-label="Current order status"
                 className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4"
               >
-                <div className="flex flex-col gap-0.5">
-                  <span className="font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums text-[var(--urqr-text-muted)]">
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="min-w-0 break-words font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums text-[var(--urqr-text-muted)]">
                     {combinedOrders.length > 1
                       ? `Orders ${combinedOrders.map((ord) => `#${ord.orderNumber}`).join(", ")}`
                       : `Order #${order.orderNumber}`}
@@ -584,20 +583,39 @@ export function OrderTrackingPage({
                 </div>
 
                 <div className="flex flex-col gap-3">
-                  {combinedOrders.flatMap((trackedOrder) =>
-                    trackedOrder.items.map((item, idx) => (
-                      <StitchOrderItemCard
-                        key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
-                        item={item}
-                        kitchenStatus={item.kitchenStatus ?? trackedOrder.kitchenStatus}
-                        orderNumberTag={
-                          hasMultipleTableOrders
-                            ? trackedOrder.orderNumber
-                            : undefined
-                        }
-                      />
-                    )),
-                  )}
+                  {combinedOrders.length > 1
+                    ? combinedOrders.map((trackedOrder, groupIndex) => (
+                        <div
+                          key={trackedOrder.orderId}
+                          data-testid={`customer-order-group-${trackedOrder.orderId}`}
+                          className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]/30 p-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-dashed border-[var(--urqr-border)] pb-1.5">
+                            <span className="inline-flex items-center rounded bg-[var(--urqr-primary)]/12 px-1.5 py-0.5 text-[10px] font-bold text-[var(--urqr-primary-active)]">
+                              Order {groupIndex + 1}
+                            </span>
+                            <span className="min-w-0 break-all font-mono text-[11px] font-semibold text-[var(--urqr-text-muted)]">
+                              #{trackedOrder.orderNumber}
+                            </span>
+                          </div>
+                          {trackedOrder.items.map((item, idx) => (
+                            <StitchOrderItemCard
+                              key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
+                              item={item}
+                              kitchenStatus={item.kitchenStatus ?? trackedOrder.kitchenStatus}
+                            />
+                          ))}
+                        </div>
+                      ))
+                    : combinedOrders.flatMap((trackedOrder) =>
+                        trackedOrder.items.map((item, idx) => (
+                          <StitchOrderItemCard
+                            key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
+                            item={item}
+                            kitchenStatus={item.kitchenStatus ?? trackedOrder.kitchenStatus}
+                          />
+                        )),
+                      )}
                 </div>
 
                 {draftCartTotals.itemCount > 0 ? (

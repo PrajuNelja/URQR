@@ -629,12 +629,18 @@ function validateMockTableCode(tableCode: string): string {
   return numericMatch ? `Table ${numericMatch[1]}` : `Table ${normalized}`;
 }
 
+const mockGroupedIntentOrdersById = new Map<
+  string,
+  { orderIds: string[]; method: "CASH" | "UPI" | "CARD" }
+>();
+
 export function resetMockCustomerStore(): void {
   mockOrderSequence = 1;
   mockPaymentIntentSequence = 1;
   mockOrdersById.clear();
   mockIdempotencyCache.clear();
   mockPaymentIntentCache.clear();
+  mockGroupedIntentOrdersById.clear();
   mockFeedbackByOrderId.clear();
   mockServiceRequestsById.clear();
   mockServiceRequestsBySeat.clear();
@@ -1362,8 +1368,13 @@ export async function createGroupedPublicPaymentIntent(
         const stored = mockOrdersById.get(entry.orderId.trim());
         return sum + (stored?.data.totalPaise ?? 0);
       }, 0);
+      const groupIntentId = `gpi_mock_${Date.now()}`;
+      mockGroupedIntentOrdersById.set(groupIntentId, {
+        orderIds: orders.map((entry) => entry.orderId.trim()),
+        method,
+      });
       return GroupPaymentIntentResponseSchema.parse({
-        intentId: `gpi_mock_${Date.now()}`,
+        intentId: groupIntentId,
         orderIds: orders.map((entry) => entry.orderId.trim()),
         amountPaise: totalPaise,
         currency: "INR",
@@ -1395,6 +1406,114 @@ export async function createGroupedPublicPaymentIntent(
     );
 
     return GroupPaymentIntentResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export const DevPaymentOutcomeResponseSchema = z.object({
+  intentId: z.string(),
+  orderId: z.string(),
+  method: z.string(),
+  amountPaise: z.number().int().nonnegative(),
+  status: z.string(),
+  failureReason: z.string().nullable().optional(),
+});
+
+export type DevPaymentOutcomeResponse = z.infer<
+  typeof DevPaymentOutcomeResponseSchema
+>;
+
+/**
+ * `POST /api/v1/public/orders/{orderId}/payment-intents/{intentId}/dev-outcome?token={trackingToken}`
+ * Sandbox/demo self-pay outcome trigger (only registered in `!prod` backend or mock mode).
+ */
+export async function applyDevPaymentOutcome(
+  orderId: string,
+  trackingToken: string,
+  intentId: string,
+  payload: {
+    outcome: "CAPTURED" | "PAYMENT_FAILED" | "CANCELLED";
+    failureReason?: string;
+    method?: "UPI" | "CARD";
+    orderIds?: string[];
+  },
+  signal?: AbortSignal,
+): Promise<DevPaymentOutcomeResponse> {
+  const cleanOrderId = orderId.trim();
+  const cleanToken = trackingToken.trim();
+  const cleanIntentId = intentId.trim();
+
+  if (!cleanOrderId || !cleanToken || !cleanIntentId) {
+    throw new CustomerApiError({
+      code: "FORBIDDEN",
+      status: 403,
+      message: "Order tracking token and payment reference are required.",
+    });
+  }
+
+  try {
+    if (isMockApiEnabled()) {
+      const primary = mockOrdersById.get(cleanOrderId);
+      if (!primary) {
+        throw new CustomerApiError({
+          code: "NOT_FOUND",
+          status: 404,
+          message: `Order "${cleanOrderId}" was not found.`,
+        });
+      }
+      if (primary.trackingToken !== cleanToken) {
+        throw new CustomerApiError({
+          code: "FORBIDDEN",
+          status: 403,
+          message: "Invalid tracking token for this payment.",
+        });
+      }
+
+      const grouped = mockGroupedIntentOrdersById.get(cleanIntentId);
+      const targetOrderIds = grouped?.orderIds?.length
+        ? grouped.orderIds
+        : payload.orderIds?.length
+          ? payload.orderIds
+          : [cleanOrderId];
+      const resolvedMethod =
+        payload.method ??
+        (grouped?.method === "CARD" ? "CARD" : undefined) ??
+        (primary.data.paymentMode === "CARD" ? "CARD" : "UPI");
+
+      const totalPaise = targetOrderIds.reduce((sum, id) => {
+        const rec = mockOrdersById.get(id);
+        return sum + (rec?.data.totalPaise ?? 0);
+      }, 0);
+
+      if (payload.outcome === "CAPTURED") {
+        for (const id of targetOrderIds) {
+          setMockOrderPaymentStatus(id, "PAID", resolvedMethod, "Self Checkout");
+        }
+      }
+
+      return {
+        intentId: cleanIntentId,
+        orderId: cleanOrderId,
+        method: resolvedMethod,
+        amountPaise: totalPaise,
+        status: payload.outcome,
+        failureReason: payload.failureReason ?? null,
+      };
+    }
+
+    const response = await publicApiClient.post<unknown>(
+      `/public/orders/${encodeURIComponent(cleanOrderId)}/payment-intents/${encodeURIComponent(cleanIntentId)}/dev-outcome`,
+      {
+        outcome: payload.outcome,
+        ...(payload.failureReason ? { failureReason: payload.failureReason } : {}),
+      },
+      {
+        params: { token: cleanToken },
+        signal,
+      },
+    );
+    return DevPaymentOutcomeResponseSchema.parse(response.data);
   } catch (error) {
     throw mapCustomerApiError(error);
   }

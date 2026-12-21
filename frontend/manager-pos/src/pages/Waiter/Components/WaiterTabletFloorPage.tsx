@@ -124,6 +124,13 @@ export function WaiterFloorPage({
 
   const handleVacateTable = useCallback(
     async (tableCode: string) => {
+      if (!isOnline) {
+        setToastMessage({
+          kind: "error",
+          text: "Offline — vacating chairs is paused until back online.",
+        });
+        return;
+      }
       try {
         await vacateChair(tableCode);
       } catch (err) {
@@ -185,7 +192,7 @@ export function WaiterFloorPage({
       setSelectedTableCode(null);
       setToastMessage({ kind: "success", text: `Chair ${tableCode} vacated.` });
     },
-    [floorData.liveTables, queryClient, tenantId],
+    [floorData.liveTables, isOnline, queryClient, tenantId],
   );
 
   const handleAttendCall = useCallback(
@@ -225,8 +232,10 @@ export function WaiterFloorPage({
   return (
     <div
       data-testid="waiter-floor-page"
-      className={`min-h-dvh w-full max-w-full overflow-x-hidden ${WAITER_THEME.pageShell} flex flex-col ${
-        isSplitOrderSheet ? "pb-6 md:h-dvh md:overflow-hidden md:pb-0" : "pb-6"
+      className={`min-h-dvh w-full max-w-full overflow-x-clip pt-[var(--pos-network-banner-height,0px)] ${WAITER_THEME.pageShell} flex flex-col ${
+        isSplitOrderSheet
+          ? "pb-6 [@media(min-width:768px)_and_(min-height:620px)]:h-dvh [@media(min-width:768px)_and_(min-height:620px)]:overflow-hidden [@media(min-width:768px)_and_(min-height:620px)]:pb-0"
+          : "pb-6"
       }`}
     >
       <WaiterTabletHeader
@@ -236,6 +245,7 @@ export function WaiterFloorPage({
         readyItemCount={floorData.readyItemCount}
         callsCount={floorData.customerCalls.length}
         activeDrawer={activeDrawer}
+        isSticky={!isSplitOrderSheet}
         onToggleDrawer={(drawer) =>
           setActiveDrawer((prev) => (prev === drawer ? null : drawer))
         }
@@ -244,8 +254,10 @@ export function WaiterFloorPage({
       />
 
       <main
-        className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-[24px] lg:px-[32px] pt-[16px] sm:pt-[20px] space-y-[14px] sm:space-y-[16px] min-w-0 ${
-          isSplitOrderSheet ? "pb-[24px] md:min-h-0 md:pb-4 md:flex md:flex-col" : "pb-[24px]"
+        className={`flex-1 max-w-[1600px] w-full mx-auto px-3 md:px-4 lg:px-6 xl:px-8 pt-[14px] lg:pt-[18px] xl:pt-[22px] space-y-[14px] lg:space-y-[18px] min-w-0 ${
+          isSplitOrderSheet
+            ? "pb-[24px] [@media(min-width:768px)_and_(min-height:620px)]:min-h-0 [@media(min-width:768px)_and_(min-height:620px)]:pb-4 [@media(min-width:768px)_and_(min-height:620px)]:flex [@media(min-width:768px)_and_(min-height:620px)]:flex-col"
+            : "pb-[24px]"
         }`}
       >
         {toastMessage && (
@@ -312,8 +324,8 @@ export function WaiterFloorPage({
             filteredTables={floorData.filteredTables}
             selectedTableCode={selectedTableCode}
             callsByTableCode={floorData.callsByTableCode}
-            isPending={floorData.liveTablesQuery.isPending}
-            isError={floorData.liveTablesQuery.isError}
+            isPending={isOnline && floorData.liveTablesQuery.isPending}
+            isError={isOnline && floorData.liveTablesQuery.isError}
             error={floorData.liveTablesQuery.error}
             onRetry={() => void floorData.liveTablesQuery.refetch()}
             onSelectChair={setSelectedTableCode}
@@ -325,11 +337,11 @@ export function WaiterFloorPage({
         activeDrawer={activeDrawer}
         readyItemCount={floorData.readyItemCount}
         readyTickets={floorData.readyTickets}
-        isReadyPending={floorData.readyTicketsQuery.isPending}
+        isReadyPending={isOnline && floorData.readyTicketsQuery.isPending}
         isServingReadyItem={floorData.serveReadyItemMutation.isPending}
         servingReadyVariables={floorData.serveReadyItemMutation.variables}
         customerCalls={floorData.customerCalls}
-        isCallsError={floorData.customerCallsQuery.isError}
+        isCallsError={isOnline && floorData.customerCallsQuery.isError}
         callsError={floorData.customerCallsQuery.error}
         isAttendingCall={floorData.attendCustomerCallMutation.isPending}
         liveTables={floorData.liveTables}

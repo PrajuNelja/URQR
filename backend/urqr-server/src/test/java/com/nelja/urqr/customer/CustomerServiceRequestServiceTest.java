@@ -147,4 +147,33 @@ class CustomerServiceRequestServiceTest {
         assertThat(list).containsExactly(openCoffee, attendedWater);
         verify(rls).bindHotel("h-1");
     }
+
+    @Test
+    void activeCallsScopesWaiterStrictlyToAssignedChairsAndBlocksAttendingUnassignedChairCall() {
+        ServiceRequestResponse waiterCall = new ServiceRequestResponse(
+                "req-w1", null, "GRHA2", "GRHA2", "BILL_SETTLEMENT", "Ready to pay", "OPEN",
+                Instant.parse("2026-12-19T08:00:00Z"));
+        when(jdbc.query(
+                org.mockito.ArgumentMatchers.argThat(
+                        (String sql) -> sql != null && sql.contains("dining_chair.assigned_waiter_id = ?")),
+                org.mockito.ArgumentMatchers.<RowMapper<ServiceRequestResponse>>any(),
+                eq("h-1"),
+                eq("waiter-1")))
+                .thenReturn(List.of(waiterCall));
+
+        assertThat(service.activeCalls("h-1", "waiter-1", "WAITER")).containsExactly(waiterCall);
+
+        when(jdbc.query(
+                org.mockito.ArgumentMatchers.argThat(
+                        (String sql) -> sql != null && sql.contains("SELECT dining_chair.assigned_waiter_id")),
+                org.mockito.ArgumentMatchers.<RowMapper<String>>any(),
+                eq("h-1"),
+                eq("req-other")))
+                .thenReturn(List.of("waiter-2"));
+
+        assertThatThrownBy(() -> service.attend("h-1", "waiter-1", "WAITER", "req-other"))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                        .isEqualTo(HttpStatus.FORBIDDEN));
+    }
 }

@@ -1,4 +1,4 @@
-import { AlertCircle, LoaderCircle, Search, Utensils } from "lucide-react";
+import { AlertCircle, ArrowLeft, LoaderCircle, Search, Utensils } from "lucide-react";
 import type { MenuItem } from "../Types/kitchen";
 
 interface Props {
@@ -8,9 +8,11 @@ interface Props {
   onSearchChange: (value: string) => void;
   isLoading: boolean;
   error: string;
+  isOnline?: boolean;
   canEdit: boolean;
   updatingIds: Set<string>;
   onToggleAvailability: (item: MenuItem) => void;
+  onBack?: () => void;
 }
 
 function formatPrice(price: number | string) {
@@ -20,14 +22,28 @@ function formatPrice(price: number | string) {
 }
 
 export function MenuManagement(props: Props) {
+  const isOnline = props.isOnline !== false;
   return (
     <main className="menu-main">
       <section className="menu-summary">
-        <div>
-          <div className="board-eyebrow">CATALOG CONTROL</div>
-          <h1>Menu Availability Management</h1>
-          <p>Set which dishes are available for QR and waiter ordering.</p>
-          {!props.canEdit && <small className="permission-note">Availability changes require a cook or manager account.</small>}
+        <div className="menu-summary-lead">
+          {props.onBack && (
+            <button
+              className="menu-back-btn"
+              type="button"
+              onClick={props.onBack}
+              aria-label="Back to Kitchen Board"
+              title="Back to Kitchen Board"
+            >
+              <ArrowLeft size={18} aria-hidden="true" />
+            </button>
+          )}
+          <div className="menu-summary-copy">
+            <div className="board-eyebrow">CATALOG CONTROL</div>
+            <h1>Menu Availability Management</h1>
+            <p>Set which dishes are available for QR and waiter ordering.</p>
+            {!props.canEdit && <small className="permission-note">Availability changes require a cook or manager account.</small>}
+          </div>
         </div>
         <div className="menu-summary-tools">
           <div className="menu-stat total-menu-stat"><Utensils size={15} /><span>TOTAL MENU ITEMS</span><strong>{props.totalItemCount}</strong></div>
@@ -37,8 +53,8 @@ export function MenuManagement(props: Props) {
           </label>
         </div>
       </section>
-      {props.error && <div className="error-banner" role="alert"><AlertCircle size={18} /><span>{props.error}</span></div>}
-      {props.isLoading ? (
+      {isOnline && props.error && <div className="error-banner" role="alert"><AlertCircle size={18} /><span>{props.error}</span></div>}
+      {isOnline && props.isLoading && props.items.length === 0 ? (
         <div className="board-state"><LoaderCircle className="spin" size={28} /><span>Loading menu items…</span></div>
       ) : props.items.length === 0 ? (
         <div className="menu-empty"><Utensils size={25} /><strong>No menu items found</strong><span>Try another search term.</span></div>
@@ -62,12 +78,16 @@ export function MenuManagement(props: Props) {
                   <button
                     className={"availability-action " + (item.available ? "is-mark-unavailable" : "is-mark-available")}
                     type="button"
-                    aria-label={(item.available ? "Mark unavailable" : "Mark available") + ": " + item.name}
+                    aria-label={(item.available ? "Unavailable" : "Available") + ": " + item.name}
                     title={props.canEdit ? "Change availability" : "A cook or manager account is required to change availability"}
-                    disabled={!props.canEdit || busy}
-                    onClick={() => props.onToggleAvailability(item)}
+                    disabled={!props.canEdit || !isOnline}
+                    aria-busy={busy || undefined}
+                    onClick={() => {
+                      if (busy) return;
+                      props.onToggleAvailability(item);
+                    }}
                   >
-                    {busy ? <><LoaderCircle className="spin" size={15} /> Updating…</> : item.available ? "Mark unavailable" : "Mark available"}
+                    {item.available ? "Unavailable" : "Available"}
                   </button>
                 </div>
               </article>

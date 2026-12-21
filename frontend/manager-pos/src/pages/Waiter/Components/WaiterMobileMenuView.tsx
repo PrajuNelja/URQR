@@ -2,7 +2,9 @@ import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AddonSelectionModal } from "../../../components/MenuManagement/AddonSelectionModal";
+import { useAuthStore } from "../../../lib/authStore";
 import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
+import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import { formatWaiterFloorChairLabel } from "../Config/WaiterMobileConfig";
 import {
   WAITER_KITCHEN_TICKETS_KEY,
@@ -15,6 +17,10 @@ import {
   extractWaiterApiErrorMessage,
   fetchWaiterMenuItems,
 } from "../Services/WaiterMobileApi";
+import {
+  readWaiterOfflineCache,
+  writeWaiterOfflineCache,
+} from "../Services/WaiterOfflineCache";
 import {
   calculateAddonTotalDelta,
   expandOrderItemsWithAddonCounts,
@@ -67,6 +73,8 @@ export function WaiterMobileMenuView({
   onOrderError,
 }: WaiterMobileMenuViewProps) {
   const queryClient = useQueryClient();
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const isOnline = useNetworkStatus();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategoryId, setActiveCategoryId] = useState("ALL");
   const [vegFilter, setVegFilter] = useState<VegFilterMode>("all");
@@ -94,7 +102,14 @@ export function WaiterMobileMenuView({
 
   const menuQuery = useQuery({
     queryKey: WAITER_MENU_ITEMS_KEY,
-    queryFn: ({ signal }) => fetchWaiterMenuItems(signal),
+    enabled: isOnline,
+    networkMode: "offlineFirst",
+    queryFn: async ({ signal }) => {
+      const items = await fetchWaiterMenuItems(signal);
+      writeWaiterOfflineCache(tenantId, { menuItems: items });
+      return items;
+    },
+    placeholderData: (prev) => prev ?? readWaiterOfflineCache(tenantId).menuItems,
     staleTime: 30_000,
   });
 
@@ -167,6 +182,9 @@ export function WaiterMobileMenuView({
 
   const submitMutation = useMutation({
     mutationFn: async () => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        throw new Error("Offline — orders cannot be placed until back online.");
+      }
       if (!resolvedChairCode) throw new Error("Select a dining chair first.");
       const addedItems = selectedEntries.flatMap(([menuItemId, quantity]) =>
         expandOrderItemsWithAddonCounts(
@@ -335,7 +353,9 @@ export function WaiterMobileMenuView({
           basketSubtotal={basketSubtotal}
           basketTax={basketTax}
           basketTotal={basketTotal}
-          canSubmit={selectedEntries.length > 0 && Boolean(resolvedChairCode)}
+          canSubmit={
+            isOnline && selectedEntries.length > 0 && Boolean(resolvedChairCode)
+          }
           isSubmitting={submitMutation.isPending}
           onBackToMenu={onBackToItems}
           onClear={() => {
@@ -403,8 +423,8 @@ export function WaiterMobileMenuView({
         draftQtyByItemId={draftQtyByItemId}
         addonCountsByItemId={addonCountsByItemId}
         notesByItemId={notesByItemId}
-        isPending={menuQuery.isPending}
-        isError={menuQuery.isError}
+        isPending={isOnline && menuQuery.isPending}
+        isError={isOnline && menuQuery.isError}
         error={menuQuery.error}
         isSubmitting={submitMutation.isPending}
         onRetry={() => void menuQuery.refetch()}

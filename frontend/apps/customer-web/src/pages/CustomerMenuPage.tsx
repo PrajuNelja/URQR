@@ -373,7 +373,11 @@ export function CustomerMenuPage({
                 {menu?.hotelName ?? (hotelCode === CHAIR_ROUTE_SENTINEL ? "URQR" : hotelCode)}
               </span>
               <span className="truncate text-[12px] font-medium leading-tight text-[var(--urqr-text-muted)]">
-                {menu?.tableLabel ?? tableCode}
+                {formatCustomerSeatLabel({
+                  hotelCode,
+                  tableCode,
+                  tableLabel: menu?.tableLabel,
+                })}
               </span>
             </div>
           </div>

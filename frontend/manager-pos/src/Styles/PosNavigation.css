@@ -229,6 +229,17 @@
 
 /* Persistent layout overrides: only apply to the new common parent. */
 .pos-shared-layout { --pos-sidebar-width: 240px; }
+.pos-shared-layout.pos-kitchen-screen {
+  --pos-sidebar-width: 0px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  width: 100%;
+  min-width: 0;
+  padding-top: var(--pos-network-banner-height, 0px);
+  padding-left: 0;
+  background: #f7f1e5;
+}
 .pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 72px; }
 .pos-shared-layout .urqr-billing-header {
   top: var(--pos-network-banner-height, 0px);

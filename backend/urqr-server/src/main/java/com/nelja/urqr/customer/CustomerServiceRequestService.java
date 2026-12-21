@@ -252,7 +252,33 @@ public class CustomerServiceRequestService {
 
     @Transactional(readOnly = true)
     public List<ServiceRequestResponse> activeCalls(String hotelId) {
+        return activeCalls(hotelId, null, "MANAGER");
+    }
+
+    @Transactional(readOnly = true)
+    public List<ServiceRequestResponse> activeCalls(String hotelId, String userId, String role) {
         rls.bindHotel(hotelId);
+        if (isWaiterRole(role)) {
+            if (userId == null || userId.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Waiter identity is required to read assigned customer calls");
+            }
+            return jdbc.query("""
+                    SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                           dining_chair.chair_code,
+                           call.request_type, call.message, call.status, call.created_at
+                      FROM customer_service_request call
+                      LEFT JOIN dining_table
+                        ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                      JOIN dining_chair
+                        ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                     WHERE call.hotel_id = ?
+                       AND call.status = 'OPEN'
+                       AND call.vacated_at IS NULL
+                       AND dining_chair.assigned_waiter_id = ?
+                     ORDER BY call.created_at, call.id
+                    """, (rs, rowNum) -> toResponse(rs), hotelId, userId);
+        }
         return jdbc.query("""
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
                        dining_chair.chair_code,
@@ -269,7 +295,32 @@ public class CustomerServiceRequestService {
 
     @Transactional
     public ServiceRequestResponse attend(String hotelId, String userId, String requestId) {
+        return attend(hotelId, userId, null, requestId);
+    }
+
+    @Transactional
+    public ServiceRequestResponse attend(String hotelId, String userId, String role, String requestId) {
         rls.bindHotel(hotelId);
+        if (isWaiterRole(role)) {
+            if (userId == null || userId.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Waiter identity is required to attend customer calls");
+            }
+            List<String> assignedWaiters = jdbc.query("""
+                    SELECT dining_chair.assigned_waiter_id
+                      FROM customer_service_request call
+                      LEFT JOIN dining_chair
+                        ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                     WHERE call.hotel_id = ? AND call.id = ?
+                    """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), hotelId, requestId);
+            if (!assignedWaiters.isEmpty()) {
+                String assignedWaiterId = assignedWaiters.getFirst();
+                if (assignedWaiterId == null || !assignedWaiterId.equals(userId)) {
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                            "Chair is not assigned to this waiter");
+                }
+            }
+        }
         int updated = jdbc.update("""
                 UPDATE customer_service_request
                    SET status = 'ATTENDED', attended_at = clock_timestamp(), attended_by = ?
@@ -290,6 +341,10 @@ public class CustomerServiceRequestService {
                     ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
                  WHERE call.hotel_id = ? AND call.id = ?
                 """, rs -> rs.next() ? toResponse(rs) : null, hotelId, requestId);
+    }
+
+    private static boolean isWaiterRole(String role) {
+        return role != null && ("WAITER".equalsIgnoreCase(role.trim()) || "ROLE_WAITER".equalsIgnoreCase(role.trim()));
     }
 
     private List<ServiceRequestResponse> findOpenTableCalls(String hotelId, String tableId, String requestType) {

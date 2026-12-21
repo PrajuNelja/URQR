@@ -269,7 +269,7 @@ export function WaiterMobileFloorPage({
   return (
     <div
       data-testid="waiter-mobile-page"
-      className={`min-h-dvh w-full max-w-full overflow-x-clip ${WAITER_THEME.pageShell} flex flex-col`}
+      className={`min-h-dvh w-full max-w-full overflow-x-clip pt-[var(--pos-network-banner-height,0px)] ${WAITER_THEME.pageShell} flex flex-col`}
     >
       {nav.showTopAndBottomBars ? (
         <>
@@ -289,7 +289,7 @@ export function WaiterMobileFloorPage({
             {nav.screen.view === "ready" ? (
               <WaiterMobileReadyView
                 readyTickets={floorData.readyTickets}
-                isPending={floorData.readyTicketsQuery.isPending}
+                isPending={isOnline && floorData.readyTicketsQuery.isPending}
                 isServingItem={floorData.serveReadyItemMutation.isPending}
                 servingVariables={floorData.serveReadyItemMutation.variables}
                 nowMs={nowMs}
@@ -302,7 +302,7 @@ export function WaiterMobileFloorPage({
               <WaiterMobileCallsView
                 customerCalls={floorData.customerCalls}
                 liveTables={floorData.liveTables}
-                isError={floorData.customerCallsQuery.isError}
+                isError={isOnline && floorData.customerCallsQuery.isError}
                 error={floorData.customerCallsQuery.error}
                 isAttendingCall={floorData.attendCustomerCallMutation.isPending}
                 onRetry={() => void floorData.customerCallsQuery.refetch()}
@@ -324,8 +324,8 @@ export function WaiterMobileFloorPage({
                 totalChairCount={floorData.liveTables.length}
                 filteredTables={floorData.filteredTables}
                 callsByTableCode={floorData.callsByTableCode}
-                isPending={floorData.liveTablesQuery.isPending}
-                isError={floorData.liveTablesQuery.isError}
+                isPending={isOnline && floorData.liveTablesQuery.isPending}
+                isError={isOnline && floorData.liveTablesQuery.isError}
                 error={floorData.liveTablesQuery.error}
                 onRetry={() => void floorData.liveTablesQuery.refetch()}
                 onSelectChair={nav.openChair}
