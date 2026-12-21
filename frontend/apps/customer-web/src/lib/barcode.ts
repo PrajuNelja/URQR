@@ -1,7 +1,10 @@
+import { PDF417 } from "pdf417-generator";
+
 /**
- * Lightweight ISO/IEC 15417 Code-128 (Sets A/B/C) 1D linear barcode encoder.
- * Packs consecutive digits into Code-128C (2 digits per symbol) so receipt
- * metadata stays visually compact while scanning cleanly line-by-line.
+ * Receipt barcode encoder:
+ * - PDF417 stacked 2D barcode (rectangular) via pdf417-generator so the entire
+ *   itemized bill fits cleanly with crisp 2px+ modules on mobile screens and 80mm PDFs.
+ * - ISO/IEC 15417 Code-128 fallback helper preserved.
  */
 
 // 107 Code-128 bar/space width patterns (index 0..105 = 6 widths / 11 modules; 106 = STOP = 7 widths / 13 modules)
@@ -36,6 +39,9 @@ export interface BarcodeBarRect {
 
 export interface EncodedBarcode {
   payload: string;
+  svgWidth: number;
+  svgHeight: number;
+  svgPath: string | null;
   totalModules: number;
   bars: BarcodeBarRect[];
 }
@@ -281,9 +287,42 @@ export function buildReceiptBarcode(input: ReceiptBarcodeInput): EncodedBarcode 
   }
 
   const payload = lines.join("\n");
+  try {
+    const pathParts: string[] = [];
+    const mockCanvas = {
+      width: 0,
+      height: 0,
+      getContext() {
+        return {
+          fillStyle: "",
+          scale() {},
+          fillRect(x: number, y: number, w: number, h: number) {
+            if (w === mockCanvas.width && h === mockCanvas.height) return;
+            pathParts.push(`M${x} ${y}h${w}v${h}h-${w}z`);
+          },
+        };
+      },
+    };
+    PDF417.draw(payload, mockCanvas, 2.5, 2, 1, "#111827");
+    if (mockCanvas.width > 0 && mockCanvas.height > 0 && pathParts.length > 0) {
+      return {
+        payload,
+        svgWidth: mockCanvas.width,
+        svgHeight: mockCanvas.height,
+        svgPath: pathParts.join(""),
+        totalModules: mockCanvas.width,
+        bars: [],
+      };
+    }
+  } catch {
+    // Fall back to Code-128 bars if PDF417 generation fails
+  }
   const encoded = encodeCode128(payload);
   return {
     payload,
+    svgWidth: encoded.totalModules,
+    svgHeight: 52,
+    svgPath: null,
     totalModules: encoded.totalModules,
     bars: encoded.bars,
   };

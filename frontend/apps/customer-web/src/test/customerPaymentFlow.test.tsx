@@ -171,7 +171,7 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
     expect(barcodePayload).toContain(`ORDER : #${created.orderNumber}`);
     expect(barcodePayload).toContain("MODE  : UPI");
     expect(barcodePayload).toContain("TOTAL : INR ");
-    expect(barcodeSvg.querySelectorAll("rect").length).toBeGreaterThan(20);
+    expect(barcodeSvg.querySelectorAll("rect, path").length).toBeGreaterThan(1);
     expect(screen.queryByTestId("receipt-barcode-details")).not.toBeInTheDocument();
 
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});

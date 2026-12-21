@@ -1,4 +1,5 @@
 import { type PublicOrderItemExtended } from "./customerApi";
+import { PDF417 } from "pdf417-generator";
 import { buildReceiptBarcode } from "./barcode";
 import { formatGstRateLabel, formatINR, getOrderLineBasePaise } from "./money";
 
@@ -351,7 +352,14 @@ function renderThermalReceiptCanvas(
   ) + 12;
   height += taxRowsCount * 17 + 10 + 30 + 12; // Totals + double-bordered GRAND TOTAL
   height += measuredFooter.reduce((acc, f) => acc + f.valLines.length * 16 + 3, 0) + 14;
-  height += 22 + 38 + 14; // THANK YOU + compact 1D barcode + bottom padding
+  const barcodeRenderWidth = Math.min(280, INNER_W);
+  const barcodeRenderHeight = Math.max(
+    44,
+    Math.round(
+      (barcode.svgHeight / Math.max(1, barcode.svgWidth)) * barcodeRenderWidth,
+    ),
+  );
+  height += 22 + barcodeRenderHeight + 14; // THANK YOU + barcode + bottom padding
   height += 10; // serrated zigzag bottom edge
   height += 16; // bottom margin
 
@@ -625,21 +633,34 @@ function renderThermalReceiptCanvas(
   ctx.fillText("THANK YOU, VISIT AGAIN!", CANVAS_WIDTH / 2, y + 11);
   y += 18;
 
-  const barcodeWidth = INNER_W;
-  const barcodeHeight = 44;
+  const barcodeWidth = Math.min(280, INNER_W);
+  const barcodeHeight = Math.round(
+    (barcode.svgHeight / Math.max(1, barcode.svgWidth)) * barcodeWidth,
+  );
   const barcodeStartX = CANVAS_WIDTH / 2 - barcodeWidth / 2;
-  const modulePx = barcodeWidth / Math.max(1, barcode.totalModules);
 
-  ctx.fillStyle = COLORS.paper;
-  ctx.fillRect(barcodeStartX, y, barcodeWidth, barcodeHeight);
-  ctx.fillStyle = COLORS.text;
-  for (const bar of barcode.bars) {
-    ctx.fillRect(
-      barcodeStartX + bar.x * modulePx,
-      y,
-      bar.width * modulePx,
-      barcodeHeight,
-    );
+  let drewPdf417 = true;
+  try {
+    const offscreen = document.createElement("canvas");
+    PDF417.draw(barcode.payload, offscreen, 2.5, 2, 2, "#111827");
+    ctx.drawImage(offscreen, barcodeStartX, y, barcodeWidth, barcodeHeight);
+  } catch {
+    drewPdf417 = false;
+  }
+
+  if (!drewPdf417) {
+    const modulePx = barcodeWidth / Math.max(1, barcode.totalModules);
+    ctx.fillStyle = COLORS.paper;
+    ctx.fillRect(barcodeStartX, y, barcodeWidth, barcodeHeight);
+    ctx.fillStyle = COLORS.text;
+    for (const bar of barcode.bars) {
+      ctx.fillRect(
+        barcodeStartX + bar.x * modulePx,
+        y,
+        bar.width * modulePx,
+        barcodeHeight,
+      );
+    }
   }
 
   return canvas;

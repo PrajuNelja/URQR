@@ -346,22 +346,32 @@ export function ThermalReceiptSheet({
                 <svg
                   data-testid="receipt-barcode"
                   data-barcode-payload={barcode.payload}
-                  viewBox={`0 0 ${barcode.totalModules} 52`}
-                  preserveAspectRatio="none"
+                  viewBox={`0 0 ${barcode.svgWidth} ${barcode.svgHeight}`}
+                  preserveAspectRatio="xMidYMid meet"
                   aria-label="Receipt barcode"
-                  className="h-12 w-full text-[#111827]"
+                  className="h-auto w-full max-w-[290px] text-[#111827]"
                 >
-                  <rect x="0" y="0" width={barcode.totalModules} height="52" fill="#FFFFFF" />
-                  {barcode.bars.map((bar, idx) => (
-                    <rect
-                      key={`${idx}-${bar.x}`}
-                      x={bar.x}
-                      y="0"
-                      width={bar.width}
-                      height="52"
-                      fill="currentColor"
-                    />
-                  ))}
+                  <rect
+                    x="0"
+                    y="0"
+                    width={barcode.svgWidth}
+                    height={barcode.svgHeight}
+                    fill="#FFFFFF"
+                  />
+                  {barcode.svgPath ? (
+                    <path d={barcode.svgPath} fill="currentColor" />
+                  ) : (
+                    barcode.bars.map((bar, idx) => (
+                      <rect
+                        key={`${idx}-${bar.x}`}
+                        x={bar.x}
+                        y="0"
+                        width={bar.width}
+                        height={barcode.svgHeight}
+                        fill="currentColor"
+                      />
+                    ))
+                  )}
                 </svg>
               </div>
             </div>
