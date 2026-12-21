@@ -169,7 +169,10 @@ export function usePosHotkeys(
           return;
         }
         if (
-          (event.key === "-" || event.code === "NumpadSubtract") &&
+          (event.key === "-" ||
+            event.key === "Subtract" ||
+            event.code === "Minus" ||
+            event.code === "NumpadSubtract") &&
           actions.onDecrementQuantity
         ) {
           event.preventDefault();
