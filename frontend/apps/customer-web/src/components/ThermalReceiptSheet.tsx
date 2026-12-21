@@ -1,4 +1,3 @@
-import { QRCodeSVG } from "qrcode.react";
 import { type PublicOrderItemExtended } from "../lib/customerApi";
 import { buildReceiptBarcode } from "../lib/barcode";
 import { formatGstRateLabel, formatINR, getOrderLineBasePaise } from "../lib/money";
@@ -27,7 +26,6 @@ export interface ThermalReceiptSheetProps {
   settledBy?: string | null;
   isPaid: boolean;
   receiptNumber: string;
-  receiptUrl?: string | null;
 }
 
 /**
@@ -58,15 +56,23 @@ export function ThermalReceiptSheet({
   settledBy,
   isPaid,
   receiptNumber,
-  receiptUrl,
 }: ThermalReceiptSheetProps) {
   const taxablePaise = Math.max(0, subtotalPaise - discountPaise);
   const otherTaxPaise = Math.max(0, taxPaise - cgstPaise - sgstPaise);
   const barcode = buildReceiptBarcode({
     hotelName,
     billNumber,
+    displayTable,
     orderNumber,
     orderNumbers,
+    items: items.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      lineTotalPaise: getOrderLineBasePaise(item),
+    })),
+    subtotalPaise,
+    discountPaise,
+    taxPaise,
     paymentMode,
     isPaid,
     totalPaise: hasOrder ? totalPaise : 0,
@@ -336,47 +342,28 @@ export function ThermalReceiptSheet({
               <span className="font-mono text-[12px] font-bold tracking-wider text-[#111827]">
                 {receiptFooter?.trim() || "THANK YOU, VISIT AGAIN!"}
               </span>
-              <div className="inline-flex items-center justify-center bg-white px-2 py-1">
+              <div className="w-full inline-flex items-center justify-center bg-white px-1 py-1">
                 <svg
                   data-testid="receipt-barcode"
-                  data-barcode-value={barcode.value}
                   data-barcode-payload={barcode.payload}
-                  viewBox={`0 0 ${barcode.totalModules} 44`}
+                  viewBox={`0 0 ${barcode.totalModules} 52`}
                   preserveAspectRatio="none"
-                  shapeRendering="crispEdges"
                   aria-label="Receipt barcode"
-                  className="h-11 w-[224px] max-w-full text-[#111827]"
+                  className="h-12 w-full text-[#111827]"
                 >
-                  <rect x="0" y="0" width={barcode.totalModules} height="44" fill="#FFFFFF" />
+                  <rect x="0" y="0" width={barcode.totalModules} height="52" fill="#FFFFFF" />
                   {barcode.bars.map((bar, idx) => (
                     <rect
                       key={`${idx}-${bar.x}`}
                       x={bar.x}
                       y="0"
                       width={bar.width}
-                      height="44"
+                      height="52"
                       fill="currentColor"
                     />
                   ))}
                 </svg>
               </div>
-              {receiptUrl ? (
-                <div className="mt-1 flex flex-col items-center gap-1">
-                  <div className="rounded border border-[#E5E7EB] bg-white p-1.5">
-                    <QRCodeSVG
-                      data-testid="receipt-qr-code"
-                      value={receiptUrl}
-                      size={92}
-                      level="M"
-                      includeMargin={false}
-                      aria-label="Scan to open full bill"
-                    />
-                  </div>
-                  <span className="font-sans text-[10px] font-medium uppercase tracking-wider text-[#4B5563]">
-                    Scan to open full bill
-                  </span>
-                </div>
-              ) : null}
             </div>
           </article>
 

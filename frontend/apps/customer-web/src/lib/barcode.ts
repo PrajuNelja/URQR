@@ -35,17 +35,27 @@ export interface BarcodeBarRect {
 }
 
 export interface EncodedBarcode {
-  value: string;
   payload: string;
   totalModules: number;
   bars: BarcodeBarRect[];
 }
 
+export interface ReceiptBarcodeItem {
+  name: string;
+  quantity: number;
+  lineTotalPaise?: number;
+}
+
 export interface ReceiptBarcodeInput {
   hotelName?: string | null;
   billNumber?: string | null;
+  displayTable?: string | null;
   orderNumber?: string | null;
   orderNumbers?: string[];
+  items?: ReceiptBarcodeItem[];
+  subtotalPaise?: number;
+  discountPaise?: number;
+  taxPaise?: number;
   paymentMode?: string | null;
   isPaid: boolean;
   totalPaise: number;
@@ -229,26 +239,50 @@ function formatOrderLabel(input: ReceiptBarcodeInput): string {
 }
 
 /**
- * Builds a clean line-by-line Code-128 barcode payload containing only the
- * essential receipt summary fields (Hotel Header, Order No., Payment Mode, Total Price).
+ * Builds a complete Code-128 barcode payload containing the full bill details
+ * (Hotel Header, Order/Bill/Table, Items, Subtotal/Discount/Tax, Payment Mode, Total).
  */
 export function buildReceiptBarcode(input: ReceiptBarcodeInput): EncodedBarcode {
   const hotel = formatHotelHeader(input.hotelName);
   const order = formatOrderLabel(input);
   const mode = formatPaymentModeLabel(input.paymentMode, input.isPaid);
-  const amount = `INR ${(Math.max(0, input.totalPaise) / 100).toFixed(2)}`;
+  const formatAmt = (paise: number) => `INR ${(Math.max(0, paise) / 100).toFixed(2)}`;
 
-  const payload = [
+  const lines: string[] = [
     hotel,
     `ORDER : #${order}`,
-    `MODE  : ${mode}`,
-    `TOTAL : ${amount}`,
-  ].join("\n");
+  ];
+  if (input.displayTable?.trim()) {
+    lines.push(`TABLE : ${input.displayTable.trim().toUpperCase()}`);
+  }
+  if (input.items && input.items.length > 0) {
+    for (const item of input.items) {
+      const cleanName = item.name.trim().replace(/\s+/g, " ").toUpperCase().slice(0, 22);
+      const pricePart =
+        typeof item.lineTotalPaise === "number"
+          ? ` = ${formatAmt(item.lineTotalPaise)}`
+          : "";
+      lines.push(`${item.quantity}x ${cleanName}${pricePart}`);
+    }
+  }
+  if (typeof input.subtotalPaise === "number") {
+    lines.push(`SUB   : ${formatAmt(input.subtotalPaise)}`);
+  }
+  if (typeof input.discountPaise === "number" && input.discountPaise > 0) {
+    lines.push(`DISC  : -${formatAmt(input.discountPaise)}`);
+  }
+  if (typeof input.taxPaise === "number" && input.taxPaise > 0) {
+    lines.push(`TAX   : ${formatAmt(input.taxPaise)}`);
+  }
+  lines.push(`MODE  : ${mode}`);
+  lines.push(`TOTAL : ${formatAmt(input.totalPaise)}`);
+  if (input.receiptNumber?.trim()) {
+    lines.push(`REF   : ${input.receiptNumber.trim()}`);
+  }
 
-  const scanValue = order.replace(/\s*\(\+\d+\)$/, "").trim() || "URQR";
-  const encoded = encodeCode128(scanValue);
+  const payload = lines.join("\n");
+  const encoded = encodeCode128(payload);
   return {
-    value: scanValue,
     payload,
     totalModules: encoded.totalModules,
     bars: encoded.bars,
