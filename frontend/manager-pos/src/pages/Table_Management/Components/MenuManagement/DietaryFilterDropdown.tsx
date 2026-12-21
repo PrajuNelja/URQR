@@ -1,70 +1,49 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Ban,
+  CheckCircle2,
   ChevronDown,
-  Droplet,
-  Egg,
   Filter,
-  Fish,
-  Flower2,
-  Leaf,
+  Layers,
+  Package,
+  Percent,
   SlidersHorizontal,
-  Sprout,
-  Triangle,
-  Wheat,
 } from "lucide-react";
 import { Button } from "../../../../components/Buttons/Button";
 import { cn } from "../../../../lib/utils";
 import {
-  DEFAULT_DIETARY_OPTIONS,
-  type DietaryOptionId,
-  type DietaryOptionItem,
+  MENU_ATTRIBUTE_FILTER_OPTIONS,
+  type MenuAttributeFilterId,
+  type MenuAttributeOptionItem,
 } from "./menuFilterOptions";
 
 export interface DietaryFilterDropdownProps {
-  options?: DietaryOptionItem[];
-  selectedFilters: DietaryOptionId[];
-  optionCounts?: Partial<Record<DietaryOptionId, number>>;
+  options?: MenuAttributeOptionItem[];
+  selectedFilters: MenuAttributeFilterId[];
+  optionCounts?: Partial<Record<MenuAttributeFilterId, number>>;
   totalMatchingCount: number;
-  previewMatchingCount?: (draftFilters: DietaryOptionId[]) => number;
-  onApply: (selectedFilters: DietaryOptionId[]) => void;
+  previewMatchingCount?: (draftFilters: MenuAttributeFilterId[]) => number;
+  onApply: (selectedFilters: MenuAttributeFilterId[]) => void;
   className?: string;
 }
 
-function renderDietaryIcon(id: DietaryOptionId) {
+function renderFilterIcon(id: MenuAttributeFilterId) {
   switch (id) {
-    case "veg":
-      return <Leaf size={15} className="shrink-0 text-success" aria-hidden="true" />;
-    case "non-veg":
-      return <Triangle size={14} className="shrink-0 text-error" aria-hidden="true" />;
-    case "vegan":
-      return <Sprout size={15} className="shrink-0 text-success" aria-hidden="true" />;
-    case "egg":
-      return <Egg size={15} className="shrink-0 text-warning" aria-hidden="true" />;
-    case "seafood":
-      return <Fish size={15} className="shrink-0 text-primary" aria-hidden="true" />;
-    case "jain":
-      return <Flower2 size={15} className="shrink-0 text-warning" aria-hidden="true" />;
-    case "dairy-free":
-      return (
-        <Droplet
-          size={15}
-          className="shrink-0 text-text-secondary"
-          aria-hidden="true"
-        />
-      );
-    case "gluten-free":
-      return (
-        <Wheat
-          size={15}
-          className="shrink-0 text-text-secondary"
-          aria-hidden="true"
-        />
-      );
+    case "in-stock":
+      return <CheckCircle2 size={15} className="shrink-0 text-success" aria-hidden="true" />;
+    case "sold-out":
+      return <Ban size={15} className="shrink-0 text-error" aria-hidden="true" />;
+    case "with-addons":
+      return <Layers size={15} className="shrink-0 text-primary" aria-hidden="true" />;
+    case "no-addons":
+      return <Package size={15} className="shrink-0 text-text-secondary" aria-hidden="true" />;
+    case "discounted":
+      return <Percent size={15} className="shrink-0 text-warning" aria-hidden="true" />;
   }
 }
 
 export function DietaryFilterDropdown({
-  options = DEFAULT_DIETARY_OPTIONS,
+  options = MENU_ATTRIBUTE_FILTER_OPTIONS,
   selectedFilters,
   optionCounts = {},
   totalMatchingCount,
@@ -73,7 +52,7 @@ export function DietaryFilterDropdown({
   className,
 }: DietaryFilterDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [draftFilters, setDraftFilters] = useState<DietaryOptionId[]>(selectedFilters);
+  const [draftFilters, setDraftFilters] = useState<MenuAttributeFilterId[]>(selectedFilters);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -104,21 +83,26 @@ export function DietaryFilterDropdown({
     };
   }, [isOpen, selectedFilters]);
 
-  const isAllApplied = selectedFilters.length === options.length;
+  const isAllApplied =
+    options.length > 0 &&
+    options.every((opt) => selectedFilters.includes(opt.id));
 
   const draftDishesCount = useMemo(() => {
     if (previewMatchingCount) {
       return previewMatchingCount(draftFilters);
     }
-    return draftFilters.length === options.length
+    const draftAllApplied =
+      options.length > 0 &&
+      options.every((opt) => draftFilters.includes(opt.id));
+    return draftAllApplied
       ? totalMatchingCount
       : draftFilters.reduce(
           (sum, id) => sum + (optionCounts[id] ?? 0),
           0,
         );
-  }, [draftFilters, optionCounts, options.length, previewMatchingCount, totalMatchingCount]);
+  }, [draftFilters, optionCounts, options, previewMatchingCount, totalMatchingCount]);
 
-  const toggleOption = (id: DietaryOptionId) => {
+  const toggleOption = (id: MenuAttributeFilterId) => {
     setDraftFilters((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
@@ -146,7 +130,7 @@ export function DietaryFilterDropdown({
       >
         <Filter size={15} className="shrink-0 text-text-secondary" aria-hidden="true" />
         <span id="dietary-trigger-label">
-          {isAllApplied ? "All Dishes" : "Filtered Dishes"}
+          {isAllApplied ? "All Items" : "Filtered Items"}
         </span>
         <span
           id="dietary-trigger-count"
@@ -168,8 +152,8 @@ export function DietaryFilterDropdown({
         <div
           id="dietary-filter-popover"
           role="region"
-          aria-label="Dietary and Lifestyle Filter"
-          className="absolute right-0 top-full z-30 mt-2 w-[348px] overflow-hidden rounded-xl border border-border bg-surface text-text shadow-lg"
+          aria-label="Menu Item Filter"
+          className="absolute right-0 top-full z-30 mt-2 w-[328px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-surface text-text shadow-lg"
         >
           <div className="flex items-center justify-between gap-2 border-b border-solid border-border bg-surface-alt px-[16px] py-[12px]">
             <div className="flex min-w-0 items-center gap-[6px]">
@@ -179,7 +163,7 @@ export function DietaryFilterDropdown({
                 aria-hidden="true"
               />
               <span className="truncate font-label-md text-[11px] font-semibold uppercase tracking-wide text-text">
-                Dietary &amp; Lifestyle Filter
+                Item Attributes Filter
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-[6px]">
@@ -227,7 +211,7 @@ export function DietaryFilterDropdown({
                         onChange={() => toggleOption(option.id)}
                         className="h-[16px] w-[16px] shrink-0 cursor-pointer rounded border-border accent-[#8B5E3C]"
                       />
-                      {renderDietaryIcon(option.id)}
+                      {renderFilterIcon(option.id)}
                       <span className="truncate font-body-md text-[13px] leading-[18px] text-text">
                         {option.label}
                       </span>
@@ -248,8 +232,8 @@ export function DietaryFilterDropdown({
               className="font-body-md text-[12px] leading-[16px] text-text-secondary"
             >
               {draftFilters.length === options.length
-                ? `All ${options.length} filters active (${draftDishesCount} dishes)`
-                : `${draftFilters.length} filters active (${draftDishesCount} dishes)`}
+                ? `All ${options.length} filters active (${draftDishesCount} items)`
+                : `${draftFilters.length} filters active (${draftDishesCount} items)`}
             </span>
             <Button
               id="dietary-apply-btn"

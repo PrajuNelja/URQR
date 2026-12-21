@@ -480,10 +480,11 @@ export function MenuItemList({
           </Button>
         ) : undefined
       }
+      emptyStateClassName="min-h-[340px] sm:min-h-[calc(100dvh-350px)] w-full"
       rowClassName={(row) =>
         resolveEffectiveAvailable(row) ? "" : "pos-menu-row--out-of-stock"
       }
-      className="overflow-x-auto rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:table-fixed [&>table]:!whitespace-normal"
+      className="flex-1 overflow-x-auto rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] shadow-none [&>table]:table-fixed [&>table]:!whitespace-normal"
     />
   );
 
@@ -491,7 +492,7 @@ export function MenuItemList({
     return (
       <section
         aria-label="Menu items"
-        className={`w-full min-w-0 flex flex-col gap-3 ${className}`.trim()}
+        className={`w-full min-w-0 flex-1 flex flex-col gap-3 ${className}`.trim()}
       >
         {errorBanner}
         {tableElement}

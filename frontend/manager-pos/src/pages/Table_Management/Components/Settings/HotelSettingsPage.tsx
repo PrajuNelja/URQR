@@ -26,7 +26,7 @@ export default function HotelSettingsPage() {
   });
 
   return (
-    <div className="w-full max-w-[820px] mx-auto px-[24px] py-[28px] flex flex-col gap-[24px]">
+    <div className="w-full px-6 py-5 flex flex-col gap-[24px]">
       <header className="flex flex-col gap-[6px]">
         <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#8B5E3C]">
           Property Configuration
