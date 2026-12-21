@@ -109,13 +109,13 @@ export const NotificationProvider = ({
           return (
             <div
               key={t.id}
-              className={`${NOTIFICATION_TOAST_ITEM} ${NOTIFICATION_VARIANTS[t.type]}`}
+              className={`${NOTIFICATION_TOAST_ITEM} ${NOTIFICATION_VARIANTS[t.type]} w-full max-w-full min-w-0 overflow-hidden`}
               role={t.type === "error" ? "alert" : "status"}
               aria-live={t.type === "error" ? "assertive" : "polite"}
             >
               <IconComponent size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="flex-1 flex flex-col justify-center min-h-[20px]">
-                <span className="font-semibold leading-tight">{t.message}</span>
+              <div className="flex-1 min-w-0 flex flex-col justify-center min-h-[20px]">
+                <span className="font-semibold leading-tight break-words [overflow-wrap:anywhere] whitespace-normal">{t.message}</span>
               </div>
               <button
                 type="button"

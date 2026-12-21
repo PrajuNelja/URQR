@@ -160,8 +160,8 @@ export function MessageInboxPage() {
   };
 
   return (
-    <div className="min-h-full bg-[#F5EEE0] dark:bg-[#19130F] text-[#3B2A1E] dark:text-[#F5EEE0] px-4 py-6 sm:px-8 sm:py-7">
-      <div className="max-w-[1280px] mx-auto flex flex-col gap-5">
+    <div className="min-h-full w-full flex-1 flex flex-col bg-[#F5EEE0] dark:bg-[#19130F] text-[#3B2A1E] dark:text-[#F5EEE0] px-6 py-5">
+      <div className="w-full min-w-0 flex-1 flex flex-col gap-5">
         {/* Page Header */}
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
