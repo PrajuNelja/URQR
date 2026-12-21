@@ -214,7 +214,7 @@ describe("TablesTrackerPage (Chair-Centric Manager Floor)", () => {
 
     expect(screen.getByText("Live Chairs Tracker")).toBeTruthy();
     expect(screen.getByTestId("tracker-manage-qr-btn").textContent).toContain(
-      "Manage Chairs & QR",
+      "Manage Chairs",
     );
     expect(screen.queryByText(/Realtime Sync Active/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /Refresh/i })).toBeNull();
