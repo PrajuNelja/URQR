@@ -297,6 +297,30 @@ class MenuItemControllerTest {
     }
 
     @Test
+    void updateRemovesImageWithinTheItemUpdate() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(jwt)).thenReturn(USER_ID);
+        String itemId = "BEVTES0004";
+        MenuCategory activeCategory = mock(MenuCategory.class);
+        when(activeCategory.isActive()).thenReturn(true);
+        when(categories.findByIdAndHotelId(CATEGORY_ID, HOTEL_ID)).thenReturn(Optional.of(activeCategory));
+        MenuItem item = new MenuItem(itemId, HOTEL_ID, CATEGORY_ID, "Espresso", new BigDecimal("60.00"));
+        item.setImageUrl("/api/v1/public/menu-images/espresso.png");
+        when(items.findByIdAndHotelIdAndActiveTrue(itemId, HOTEL_ID)).thenReturn(Optional.of(item));
+        when(items.save(any(MenuItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        MenuItemController.ItemDto result = controller.update(jwt, itemId,
+                new MenuItemController.ItemRequest(CATEGORY_ID, "Espresso", new BigDecimal("60.00"),
+                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                        null, ""));
+
+        assertEquals(null, result.imageUrl());
+        verify(items).save(item);
+        verify(imageStorage).deleteAfterCommit("/api/v1/public/menu-images/espresso.png");
+        verify(catalog).evictAfterCommit(HOTEL_ID);
+    }
+
+    @Test
     void availabilityCanBeChangedAndItemDeleteIsADeactivation() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(tenant.userId(jwt)).thenReturn(USER_ID);

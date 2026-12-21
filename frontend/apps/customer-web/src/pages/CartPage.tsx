@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -15,8 +15,10 @@ import { StitchCartSummaryCard } from "../components/stitch/StitchCartSummaryCar
 import {
   createIdempotencyKey,
   createPublicOrder,
+  fetchPublicMenu,
   isCustomerApiError,
 } from "../lib/customerApi";
+import { customerQueryKeys } from "../lib/queryClient";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { computeCartTotals, useCartStore } from "../stores/cartStore";
@@ -43,8 +45,21 @@ export function CartPage() {
   const decrementItem = useCartStore((state) => state.decrementItem);
   const removeItem = useCartStore((state) => state.removeItem);
   const setCustomerDetails = useCartStore((state) => state.setCustomerDetails);
+  const syncMenuItemImages = useCartStore((state) => state.syncMenuItemImages);
   const toOrderPayload = useCartStore((state) => state.toOrderPayload);
   const clearCart = useCartStore((state) => state.clearCart);
+
+  const { data: menu } = useQuery({
+    queryKey: customerQueryKeys.menu(hotelCode, tableCode),
+    queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
+    enabled: Boolean(hotelCode && tableCode && isOnline),
+    refetchOnWindowFocus: "always",
+    refetchInterval: 10_000,
+  });
+
+  useEffect(() => {
+    if (menu) syncMenuItemImages(menu.items);
+  }, [menu, syncMenuItemImages]);
 
   useEffect(() => {
     if (sessionCustomerName === null) {

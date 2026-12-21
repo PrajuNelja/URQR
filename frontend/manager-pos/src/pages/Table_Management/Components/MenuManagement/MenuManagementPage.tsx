@@ -597,7 +597,6 @@ export default function MenuManagementPage() {
     };
 
     try {
-      let savedItemId: string;
       if (editingItem) {
         const updated = payload.imageFile
           ? await updateItemWithImage(String(editingItem.id), input, payload.imageFile)
@@ -605,16 +604,37 @@ export default function MenuManagementPage() {
               id: String(editingItem.id),
               input,
             });
-        savedItemId = String(updated.id);
-        if (payload.imageFile) await invalidateCatalogSync();
+        const itemId = String(updated.id || editingItem.id);
+        if (payload.imageFile) {
+          await invalidateCatalogSync();
+        }
         if (updated.available !== payload.available) {
           await mutations.toggleItemAvailability.mutateAsync({
-            id: updated.id,
+            id: itemId,
             available: payload.available,
           });
         }
-        if (payload.addons !== undefined) {
-          await replaceItemAddons(String(updated.id), payload.addons);
+        const currentAddons = editingItem.addons ?? [];
+        const nextAddons = payload.addons ?? [];
+        const addonsChanged =
+          currentAddons.length !== nextAddons.length ||
+          currentAddons.some((addon, index) => {
+            const next = nextAddons[index];
+            return (
+              !next ||
+              addon.id !== next.id ||
+              addon.name !== next.name ||
+              Number(addon.priceDelta) !== Number(next.priceDelta) ||
+              addon.available !== next.available ||
+              (addon.sortOrder ?? index) !== (next.sortOrder ?? index)
+            );
+          });
+        if (addonsChanged) {
+          await replaceItemAddons(itemId, nextAddons);
+          await invalidateCatalogSync();
+        }
+        if (!payload.imageFile && payload.removeImage) {
+          await deleteMenuItemImage(itemId);
           await invalidateCatalogSync();
         }
         notification.success(`"${payload.name}" updated.`);
@@ -622,7 +642,6 @@ export default function MenuManagementPage() {
         const created = payload.imageFile
           ? await createItemWithImage(input, payload.imageFile)
           : await mutations.createItem.mutateAsync(input);
-        savedItemId = String(created.id);
         if (payload.imageFile) await invalidateCatalogSync();
         if (!payload.available) {
           await mutations.toggleItemAvailability.mutateAsync({
@@ -635,10 +654,6 @@ export default function MenuManagementPage() {
           await invalidateCatalogSync();
         }
         notification.success(`"${payload.name}" added to menu.`);
-      }
-      if (editingItem && payload.removeImage) {
-        await deleteMenuItemImage(savedItemId);
-        await invalidateCatalogSync();
       }
       setItemFormOpen(false);
       setEditingItem(null);

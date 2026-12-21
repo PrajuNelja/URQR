@@ -120,6 +120,50 @@ describe("ItemForm", () => {
     });
   });
 
+  it("shows the shared menu image in Edit mode when the item has no custom image URL", () => {
+    render(
+      <ItemForm
+        initialValues={{
+          id: "item-beverage",
+          name: "Fresh Lime Soda",
+          pricePaise: 5000,
+          categoryId: "cat-beverages",
+        }}
+        categories={sampleCategories}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByAltText("Fresh Lime Soda preview")).toHaveAttribute(
+      "src",
+      "/images/dishes/beverage.webp"
+    );
+    expect(screen.queryByText("UPLOAD PRODUCT IMAGE")).not.toBeInTheDocument();
+  });
+
+  it("shows an item's stored image URL in Edit mode", () => {
+    render(
+      <ItemForm
+        initialValues={{
+          id: "item-with-photo",
+          name: "Fresh Lime Soda",
+          pricePaise: 5000,
+          categoryId: "cat-beverages",
+          imageUrl: "/api/v1/public/menu-images/00000000-0000-0000-0000-000000000001.png",
+        }}
+        categories={sampleCategories}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByAltText("Fresh Lime Soda preview")).toHaveAttribute(
+      "src",
+      "/api/v1/public/menu-images/00000000-0000-0000-0000-000000000001.png"
+    );
+  });
+
   it("rejects missing name and name exceeding 160 characters", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

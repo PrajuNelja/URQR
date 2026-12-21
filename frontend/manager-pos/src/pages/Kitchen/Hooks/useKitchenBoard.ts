@@ -875,6 +875,19 @@ export function useKitchenBoard({
     };
   }, [shouldUseLiveApi, onFetchOrders, syncTickets]);
 
+  useEffect(() => {
+    if (!shouldUseLiveApi || onFetchOrders) {
+      return;
+    }
+    const handleCatalogUpdated = () => {
+      void syncTickets();
+    };
+    window.addEventListener("urqr:catalog-updated", handleCatalogUpdated);
+    return () => {
+      window.removeEventListener("urqr:catalog-updated", handleCatalogUpdated);
+    };
+  }, [shouldUseLiveApi, onFetchOrders, syncTickets]);
+
   // Fallback HTTP polling whenever Centrifugo WebSocket is disconnected
   useEffect(() => {
     if (!shouldUseLiveApi || centrifugoStatus !== "disconnected") {

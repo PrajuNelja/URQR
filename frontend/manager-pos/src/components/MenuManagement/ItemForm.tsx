@@ -14,6 +14,7 @@ import {
 import { InputField } from "../InputField/InputField";
 import { Alert } from "../Notification/Alert";
 import { PopupModal } from "../PopupModal/PopupModal";
+import { MenuItemImage } from "../MenuItemImage";
 import { AvailabilityToggle } from "./AvailabilityToggle";
 import {
   ALLOWED_GST_RATES,
@@ -738,10 +739,12 @@ export function ItemForm({
             : "group relative flex h-40 w-full shrink-0 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface-alt transition-colors hover:border-primary/60"
         }
       >
-        {imageUrl ? (
-          <img
-            src={imageUrl}
+        {imageUrl || isEditMode ? (
+          <MenuItemImage
+            name={name || initialValues?.name || "Menu item"}
+            imageUrl={imageUrl}
             alt={name ? `${name} preview` : "Product preview"}
+            loading="eager"
             className="block h-full w-full object-cover object-center"
           />
         ) : (

@@ -47,6 +47,7 @@ interface CartState {
   customerPhone: string;
   syncTableContext: (hotelCode: string, tableCode: string) => boolean;
   addItem: (item: PublicMenuItem, options?: AddCartItemOptions) => void;
+  syncMenuItemImages: (items: Pick<PublicMenuItem, "id" | "imageUrl">[]) => void;
   incrementItem: (lineKeyOrMenuItemId: string) => void;
   decrementItem: (lineKeyOrMenuItemId: string) => void;
   setQuantity: (lineKeyOrMenuItemId: string, quantity: number) => void;
@@ -267,6 +268,23 @@ export const useCartStore = create<CartState>()(
           };
         }),
 
+      syncMenuItemImages: (menuItems) => {
+        const imageUrls = new Map(
+          menuItems.map((item) => [item.id, item.imageUrl ?? undefined]),
+        );
+        set((state) => {
+          let changed = false;
+          const nextItems = state.items.map((item) => {
+            if (!imageUrls.has(item.menuItemId)) return item;
+            const imageUrl = imageUrls.get(item.menuItemId);
+            if (item.imageUrl === imageUrl) return item;
+            changed = true;
+            return { ...item, imageUrl };
+          });
+          return changed ? { items: nextItems } : state;
+        });
+      },
+
       incrementItem: (lineKeyOrMenuItemId) =>
         set((state) => ({
           items: state.items.map((entry) =>
@@ -378,6 +396,7 @@ export const useCartStore = create<CartState>()(
                 lineKey,
                 menuItemId: item.id,
                 name: item.name,
+                ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
                 unitPricePaise: item.pricePaise + addonPricePaise,
                 cgstRate: item.cgstRate,
                 sgstRate: item.sgstRate,

@@ -5,24 +5,24 @@ import com.nelja.urqr.auth.security.CurrentHotel;
 import com.nelja.urqr.billing.outbox.OutboxWriter;
 import java.util.Map;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Transactional
 public class MenuItemImageController {
     private final MenuItemRepository items;
     private final MenuItemImageStorage storage;
@@ -48,6 +48,7 @@ public class MenuItemImageController {
         String hotel = tenant.hotelId(jwt);
         MenuItem item = find(id, hotel);
         MenuItemImageStorage.StoredImage stored = storage.store(file);
+        storage.deleteAfterRollback(stored.imageUrl());
         String previousImage = item.getImageUrl();
         item.setImageUrl(stored.imageUrl());
         items.save(item);

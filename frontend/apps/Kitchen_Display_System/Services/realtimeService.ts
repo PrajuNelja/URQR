@@ -19,12 +19,18 @@ export async function subscribeKitchenEvents(
   };
 
   const credentials = await fetchCredentials();
-  const subscriptions = credentials.kitchenChannel && credentials.kitchenSubscriptionToken
-    ? [{ channel: credentials.kitchenChannel, token: credentials.kitchenSubscriptionToken }]
-    : (credentials.chairSubscriptions ?? []).map((chair) => ({
-        channel: chair.channel,
-        token: chair.subscriptionToken,
-      }));
+  const subscriptions = [
+    ...(credentials.kitchenChannel && credentials.kitchenSubscriptionToken
+      ? [{ channel: credentials.kitchenChannel, token: credentials.kitchenSubscriptionToken }]
+      : []),
+    ...(credentials.catalogChannel && credentials.catalogSubscriptionToken
+      ? [{ channel: credentials.catalogChannel, token: credentials.catalogSubscriptionToken }]
+      : []),
+    ...(credentials.chairSubscriptions ?? []).map((chair) => ({
+      channel: chair.channel,
+      token: chair.subscriptionToken,
+    })),
+  ];
   if (!credentials.connectionToken || subscriptions.length === 0) {
     throw new Error("Kitchen live updates are not configured for this account.");
   }
@@ -49,12 +55,19 @@ export async function subscribeKitchenEvents(
         const chairToken = refreshed.chairSubscriptions?.find((chair) => chair.channel === channel)?.subscriptionToken;
         const subscriptionToken = refreshed.kitchenChannel === channel
           ? refreshed.kitchenSubscriptionToken
-          : chairToken;
+          : refreshed.catalogChannel === channel
+            ? refreshed.catalogSubscriptionToken
+            : chairToken;
         // An empty token tells Centrifuge that this account no longer has access to the channel.
         return subscriptionToken ?? "";
       },
     });
-    subscription.on("publication", (publication) => onEvent(publication.data));
+    subscription.on("publication", (publication) => {
+      if (channel === credentials.catalogChannel && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("urqr:catalog-updated"));
+      }
+      onEvent(publication.data);
+    });
     subscription.on("subscribed", () => {
       activeChannels.add(channel);
       onConnectionChange(true);

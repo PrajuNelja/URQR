@@ -56,21 +56,20 @@ export function useKitchenPosMenu({
       return;
     }
     const cached = readCachedMenu();
-    const controller = new AbortController();
-    void Promise.resolve()
-      .then(() => {
-        if (controller.signal.aborted) return;
-        if (cached.length === 0) {
-          setLoading(true);
-        } else {
-          setItems((current) => (current.length === 0 ? cached : current));
-        }
-        return apiClient.get<KitchenPosMenuItem[]>("/menu/items/all", {
-          signal: controller.signal,
-        });
+    if (cached.length === 0) setLoading(true);
+    else setItems((current) => (current.length === 0 ? cached : current));
+
+    let controller: AbortController | undefined;
+    const refresh = () => {
+      if (!navigator.onLine) return;
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
+      void apiClient.get<KitchenPosMenuItem[]>("/menu/items/all", {
+        signal: requestController.signal,
       })
       .then((response) => {
-        if (response && !controller.signal.aborted && Array.isArray(response.data)) {
+        if (!requestController.signal.aborted && Array.isArray(response.data)) {
           const normalizedItems = response.data.map((item) => {
             const raw = item as KitchenPosMenuItem & { image_url?: string | null };
             return {
@@ -84,7 +83,7 @@ export function useKitchenPosMenu({
         }
       })
       .catch((loadError: unknown) => {
-        if (!controller.signal.aborted) {
+        if (!requestController.signal.aborted) {
           if (typeof navigator !== "undefined" && !navigator.onLine) {
             setError("");
           } else {
@@ -97,10 +96,20 @@ export function useKitchenPosMenu({
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!requestController.signal.aborted) setLoading(false);
       });
+    };
 
-    return () => controller.abort();
+    refresh();
+    const intervalId = window.setInterval(refresh, 12_000);
+    window.addEventListener("urqr:catalog-updated", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      controller?.abort();
+      window.clearInterval(intervalId);
+      window.removeEventListener("urqr:catalog-updated", refresh);
+      window.removeEventListener("online", refresh);
+    };
   }, [enabled, isOnline]);
 
   const toggleAvailability = useCallback(

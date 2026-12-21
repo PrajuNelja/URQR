@@ -7,12 +7,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,7 +26,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-/** Stores validated menu photos outside the database and provides stable public URLs for them. */
+/** Stores validated menu photos in PostgreSQL and provides stable public URLs for them. */
 @Component
 public class MenuItemImageStorage {
     public static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
@@ -33,10 +36,20 @@ public class MenuItemImageStorage {
     private static final String IMAGE_NAME_PATTERN = "^[0-9a-fA-F-]{36}\\.(jpg|png|gif)$";
 
     private final Path directory;
+    private final JdbcTemplate jdbcTemplate;
 
+    /** Runtime constructor: the image bytes are persisted in PostgreSQL. */
+    @Autowired
     public MenuItemImageStorage(
-            @Value("${urqr.menu-images.directory:./uploads/menu-images}") String directory) {
+            @Value("${urqr.menu-images.directory:./uploads/menu-images}") String directory,
+            JdbcTemplate jdbcTemplate) {
         this.directory = Path.of(directory).toAbsolutePath().normalize();
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /** Filesystem-only constructor retained for isolated storage tests and legacy tooling. */
+    public MenuItemImageStorage(String directory) {
+        this(directory, null);
     }
 
     public StoredImage store(MultipartFile upload) {
@@ -54,6 +67,12 @@ public class MenuItemImageStorage {
             }
             ImageFormat format = detectFormat(bytes);
             String fileName = UUID.randomUUID() + "." + format.extension();
+            if (jdbcTemplate != null) {
+                jdbcTemplate.update(
+                        "INSERT INTO menu_item_image (image_name, media_type, image_data) VALUES (?, ?, ?)",
+                        fileName, format.mediaType().toString(), bytes);
+                return new StoredImage(PUBLIC_PREFIX + fileName, format.mediaType());
+            }
             Files.createDirectories(directory);
             Path target = resolve(fileName);
             Path temporary = Files.createTempFile(directory, "menu-image-", ".tmp");
@@ -80,10 +99,35 @@ public class MenuItemImageStorage {
             throw new ResponseStatusException(NOT_FOUND, "Menu image not found");
         }
         ImageFormat format = ImageFormat.fromExtension(imageName.substring(imageName.lastIndexOf('.') + 1));
+        if (jdbcTemplate != null) {
+            List<ImageContent> stored = jdbcTemplate.query(
+                    "SELECT media_type, image_data FROM menu_item_image WHERE image_name = ?",
+                    (resultSet, rowNumber) -> new ImageContent(
+                            resultSet.getBytes("image_data"),
+                            MediaType.parseMediaType(resultSet.getString("media_type"))),
+                    imageName);
+            if (!stored.isEmpty()) return stored.get(0);
+        }
+
         try {
-            return new ImageContent(Files.readAllBytes(resolve(imageName)), format.mediaType());
+            byte[] legacyBytes = Files.readAllBytes(resolve(imageName));
+            if (jdbcTemplate != null) {
+                // Keep old uploads working and move each one into PostgreSQL on its first read.
+                jdbcTemplate.update(
+                        "INSERT INTO menu_item_image (image_name, media_type, image_data) VALUES (?, ?, ?) "
+                                + "ON CONFLICT (image_name) DO NOTHING",
+                        imageName, format.mediaType().toString(), legacyBytes);
+                try {
+                    Files.deleteIfExists(resolve(imageName));
+                } catch (IOException ignored) {
+                    // A leftover legacy copy is harmless; subsequent reads use the database row.
+                }
+            }
+            return new ImageContent(legacyBytes, format.mediaType());
         } catch (java.nio.file.NoSuchFileException missing) {
             throw new ResponseStatusException(NOT_FOUND, "Menu image not found");
+        } catch (org.springframework.dao.DataAccessException failure) {
+            throw new ResponseStatusException(INTERNAL_SERVER_ERROR, "Could not store menu image", failure);
         } catch (IOException failure) {
             throw new ResponseStatusException(INTERNAL_SERVER_ERROR, "Could not read menu image", failure);
         }
@@ -95,8 +139,8 @@ public class MenuItemImageStorage {
         if (imageName == null) return;
         Runnable delete = () -> {
             try {
-                Files.deleteIfExists(resolve(imageName));
-            } catch (IOException ignored) {
+                delete(imageUrl);
+            } catch (RuntimeException ignored) {
                 // An unreferenced image is safe to leave behind if cleanup temporarily fails.
             }
         };
@@ -131,7 +175,12 @@ public class MenuItemImageStorage {
         String imageName = managedImageName(imageUrl);
         if (imageName == null) return;
         try {
+            if (jdbcTemplate != null) {
+                jdbcTemplate.update("DELETE FROM menu_item_image WHERE image_name = ?", imageName);
+            }
             Files.deleteIfExists(resolve(imageName));
+        } catch (org.springframework.dao.DataAccessException failure) {
+            throw new ResponseStatusException(INTERNAL_SERVER_ERROR, "Could not remove menu image", failure);
         } catch (IOException failure) {
             throw new ResponseStatusException(INTERNAL_SERVER_ERROR, "Could not remove menu image", failure);
         }

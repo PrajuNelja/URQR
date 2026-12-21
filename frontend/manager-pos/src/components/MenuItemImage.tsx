@@ -36,9 +36,16 @@ export function MenuItemImage({
   className,
   loading = "lazy",
 }: MenuItemImageProps) {
-  const [customImageFailed, setCustomImageFailed] = useState(false);
-  const [fallbackImageFailed, setFallbackImageFailed] = useState(false);
   const customImage = imageUrl?.trim();
+  const sourceKey = JSON.stringify([name, customImage ?? null]);
+  const [failure, setFailure] = useState<{
+    sourceKey: string;
+    kind: "custom" | "fallback";
+  } | null>(null);
+  const customImageFailed =
+    failure?.sourceKey === sourceKey && failure.kind === "custom";
+  const fallbackImageFailed =
+    failure?.sourceKey === sourceKey && failure.kind === "fallback";
   const useCustomImage = Boolean(customImage) && !customImageFailed;
   const src = useCustomImage ? customImage! : resolveFallbackImage(name);
 
@@ -62,8 +69,10 @@ export function MenuItemImage({
       decoding="async"
       className={className}
       onError={() => {
-        if (useCustomImage) setCustomImageFailed(true);
-        else setFallbackImageFailed(true);
+        setFailure({
+          sourceKey,
+          kind: useCustomImage ? "custom" : "fallback",
+        });
       }}
     />
   );
