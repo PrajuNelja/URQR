@@ -36,7 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/users")
-@PreAuthorize("hasRole('MANAGER')")
+@PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
 @Transactional
 @SecurityRequirement(name = "bearerAuth")
 public class StaffUserController {
@@ -65,6 +65,7 @@ public class StaffUserController {
     public UserDto create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateUser request) {
         String hotelId = tenant.hotelId(jwt);
         Role role = requestedRole(request.roleId(), hotelId);
+        checkCanCreateRole(jwt, role);
         if (request.password().length() < 8) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters");
         }
@@ -114,6 +115,9 @@ public class StaffUserController {
         StaffUser user = findUser(id, hotelId);
         Role previousRole = findRole(user.getRoleId(), hotelId);
         Role nextRole = request.roleId() == null ? previousRole : requestedRole(request.roleId(), hotelId);
+        if (request.roleId() != null) {
+            checkCanCreateRole(jwt, nextRole);
+        }
 
         if (!previousRole.getId().equals(nextRole.getId())
                 && HotelStaffRole.MANAGER.name().equals(previousRole.getName())
@@ -182,6 +186,25 @@ public class StaffUserController {
         return roles.findByIdAndHotelId(id, hotelId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Role not found in this hotel"));
+    }
+
+    private void checkCanCreateRole(Jwt jwt, Role role) {
+        String principalType = jwt.getClaimAsString("principal_type");
+        String roleName = role.getName();
+        if ("PROPERTY_ADMIN".equals(principalType)) {
+            if (!HotelStaffRole.propertyAdminCanCreateRole(roleName)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Property Owner cannot assign unsupported role '" + roleName + "'");
+            }
+        } else if ("PLATFORM_ADMIN".equals(principalType)) {
+            if (!HotelStaffRole.supports(roleName)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Platform Admin cannot assign unsupported role '" + roleName + "'");
+            }
+        } else if (!HotelStaffRole.managerCanCreateRole(roleName)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Manager cannot create or assign the role '" + roleName + "'");
+        }
     }
 
     private static String station(String requested, String roleName) {

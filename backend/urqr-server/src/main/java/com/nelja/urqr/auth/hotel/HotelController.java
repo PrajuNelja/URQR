@@ -43,7 +43,7 @@ public class HotelController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public HotelResponse get(@AuthenticationPrincipal Jwt jwt) {
         return hotels.getCurrentHotel(tenant.hotelId(jwt));
     }
@@ -65,7 +65,7 @@ public class HotelController {
     }
 
     @PatchMapping
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public HotelResponse update(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody HotelUpdate request) {
         String hotelId = tenant.hotelId(jwt);
         HotelResponse hotel = hotels.update(hotelId, request.name(), request.currency(), request.timezone(),
@@ -76,14 +76,15 @@ public class HotelController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
     public HotelSettings getSettings(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         requireCurrentHotel(id, jwt);
         return hotels.getSettings(id);
     }
 
     @PatchMapping("/{id}")
-    @PreAuthorize("hasRole('MANAGER')")
+    @Transactional
+    @PreAuthorize("hasAnyRole('PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
     public HotelSettings updateSettings(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
             @Valid @RequestBody HotelSettingsPatch request) {
         requireCurrentHotel(id, jwt);

@@ -35,6 +35,11 @@ public class HotelRlsTransactionAspect {
                 String hotelClaim = jwt.getToken().getClaimAsString("hotel_id");
                 if (hotelClaim != null && !hotelClaim.isBlank()) {
                     rlsContext.bindHotel(hotelClaim);
+                } else {
+                    String tenantId = TenantContext.getTenantId();
+                    if (tenantId != null && !tenantId.isBlank()) {
+                        rlsContext.bindHotel(tenantId);
+                    }
                 }
             }
         }

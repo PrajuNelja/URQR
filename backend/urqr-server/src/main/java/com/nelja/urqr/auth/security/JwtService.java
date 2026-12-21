@@ -61,6 +61,32 @@ public class JwtService {
                 .claim("roles", List.of("PLATFORM_ADMIN")).build();
         return encode(claims);
     }
+
+    /** Issue access token for a multi-hotel owner; intentionally omits {@code hotel_id}. */
+    public String issuePropertyAdmin(String adminId, String username, String hotelGroupId) {
+        Instant now = Instant.now();
+        var claims = JwtClaimsSet.builder().id(UUID.randomUUID().toString()).issuer("urqr-server").issuedAt(now)
+                .expiresAt(now.plusSeconds(ttlMinutes * 60)).subject(username)
+                .claim("token_type", "access")
+                .claim("principal_type", "PROPERTY_ADMIN")
+                .claim("uid", adminId)
+                .claim("hotel_group_id", hotelGroupId)
+                .claim("roles", List.of("PROPERTY_ADMIN")).build();
+        return encode(claims);
+    }
+
+    /** Issue refresh token for a multi-hotel owner; intentionally omits {@code hotel_id}. */
+    public String issuePropertyAdminRefresh(String adminId, String username, String hotelGroupId) {
+        Instant now = Instant.now();
+        var claims = JwtClaimsSet.builder().id(UUID.randomUUID().toString()).issuer("urqr-server").issuedAt(now)
+                .expiresAt(now.plusSeconds(REFRESH_TTL_SECONDS)).subject(username)
+                .claim("token_type", "refresh")
+                .claim("principal_type", "PROPERTY_ADMIN")
+                .claim("uid", adminId)
+                .claim("hotel_group_id", hotelGroupId)
+                .claim("roles", List.of("PROPERTY_ADMIN")).build();
+        return encode(claims);
+    }
     private String encode(JwtClaimsSet claims) {
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
         var token = encoder.encode(JwtEncoderParameters.from(header, claims));

@@ -1,4 +1,4 @@
 @org.springframework.modulith.ApplicationModule(allowedDependencies = {
-        "auth::audit", "auth::hotel", "auth::roles", "auth::security", "auth::users",
+        "auth::audit", "auth::hotel", "auth::hotel-dto", "auth::roles", "auth::security", "auth::users",
         "common::exception", "common::id", "common::payment", "common::realtime", "common::response"})
 package com.nelja.urqr.billing;

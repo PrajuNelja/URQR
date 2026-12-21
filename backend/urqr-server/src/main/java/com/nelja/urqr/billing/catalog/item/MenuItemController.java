@@ -60,7 +60,7 @@ public class MenuItemController {
         this.ids=ids; this.outbox=outbox; this.bulk=bulk; this.addons=addons; this.hotels=hotels;
     }
 
-    @PostMapping @PreAuthorize("hasRole('MANAGER')")
+    @PostMapping @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public ItemDto create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ItemRequest request) {
         String hotel=tenant.hotelId(jwt); MenuCategory category=requireCategory(request.categoryId(),hotel);
         String name = request.name().trim();
@@ -90,7 +90,7 @@ public class MenuItemController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public Object list(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(required=false) String categoryId,
             @RequestParam(defaultValue="true") Boolean available,
@@ -133,7 +133,7 @@ public class MenuItemController {
     }
 
     @GetMapping("/all")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(
             summary = "List active menu items across all active categories, including unavailable items",
             description = "Items with available=false are returned for visibility but cannot be added to an order. "
@@ -149,9 +149,9 @@ public class MenuItemController {
                 .toList();
     }
 
-    @GetMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')") public ItemDto get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);return dto(item,addons.listForItem(hotel,id));}
+    @GetMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')") public ItemDto get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);return dto(item,addons.listForItem(hotel,id));}
 
-    @PatchMapping("/{id}") @PreAuthorize("hasRole('MANAGER')")
+    @PatchMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public ItemDto update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody ItemRequest request) {
         String hotel=tenant.hotelId(jwt); requireCategory(request.categoryId(),hotel); MenuItem item=find(id,hotel);
         String name = request.name().trim();
@@ -172,14 +172,14 @@ public class MenuItemController {
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
-    @PatchMapping("/{id}/availability") @PreAuthorize("hasAnyRole('MANAGER','COOK')")
+    @PatchMapping("/{id}/availability") @PreAuthorize("hasAnyRole('MANAGER','COOK','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody AvailabilityRequest request) {
         String hotel=tenant.hotelId(jwt); MenuItem item=find(id,hotel); item.setAvailable(request.available()); items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
     @PostMapping(value = "/import-csv", consumes = { "text/csv", "text/plain" })
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Validate and atomically import menu items from CSV")
     public ResponseEntity<MenuCatalogBulkService.ImportResponse> importCsv(
             @AuthenticationPrincipal Jwt jwt, @RequestBody String csv) {
@@ -191,7 +191,7 @@ public class MenuItemController {
     }
 
     @GetMapping(value = "/export-csv", produces = "text/csv")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Export the authenticated hotel's active menu catalog")
     public ResponseEntity<String> exportCsv(@AuthenticationPrincipal Jwt jwt) {
         String csv = bulk.exportCsv(tenant.hotelId(jwt));
@@ -202,7 +202,7 @@ public class MenuItemController {
     }
 
     @PatchMapping("/availability")
-    @PreAuthorize("hasAnyRole('MANAGER','COOK')")
+    @PreAuthorize("hasAnyRole('MANAGER','COOK','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Change availability for multiple menu items atomically")
     public MenuCatalogBulkService.AvailabilityResponse availabilityBatch(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BatchAvailabilityRequest request) {
@@ -217,7 +217,7 @@ public class MenuItemController {
     }
 
     @GetMapping("/{id}/addons")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "List add-on options configured for one menu item")
     public List<MenuItemAddonService.AddonOptionDto> addons(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String id) {
@@ -225,7 +225,7 @@ public class MenuItemController {
     }
 
     @PutMapping("/{id}/addons")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Replace the add-on options configured for one menu item")
     public List<MenuItemAddonService.AddonOptionDto> replaceAddons(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String id, @Valid @RequestBody AddonOptionsRequest request) {
@@ -244,7 +244,7 @@ public class MenuItemController {
         }
     }
 
-    @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasRole('MANAGER')")
+    @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public void deactivate(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);item.deactivate();items.save(item);audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_DEACTIVATED","MenuItem",id,null,item.getName());enqueueCatalogUpdated(item, "MENU_ITEM_DEACTIVATED");catalog.evictAfterCommit(hotel);}
 
     private void enqueueCatalogUpdated(MenuItem item, String operation) {

@@ -3,12 +3,14 @@ package com.nelja.urqr.billing.catalog.item;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nelja.urqr.billing.catalog.dto.CatalogProductDto;
+import com.nelja.urqr.common.realtime.HotelCatalogInvalidatedEvent;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -38,6 +40,13 @@ public class MenuCatalogCache {
     /** Constructor retained for focused cache unit tests. */
     public MenuCatalogCache(StringRedisTemplate redis, ObjectMapper objectMapper, MenuItemRepository items) {
         this(redis, objectMapper, items, null);
+    }
+
+    @EventListener
+    public void onHotelCatalogInvalidated(HotelCatalogInvalidatedEvent event) {
+        if (event != null && event.hotelId() != null) {
+            evictAfterCommit(event.hotelId());
+        }
     }
 
     public List<CatalogProductDto> get(String hotelId) {

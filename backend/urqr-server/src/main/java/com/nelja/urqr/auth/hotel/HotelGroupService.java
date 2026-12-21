@@ -2,6 +2,7 @@ package com.nelja.urqr.auth.hotel;
 
 import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.auth.audit.PlatformAuditService;
+import com.nelja.urqr.auth.security.RedisAuthStateService;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -16,11 +17,14 @@ public class HotelGroupService {
     private final JdbcTemplate jdbc;
     private final AuditService hotelAudit;
     private final PlatformAuditService platformAudit;
+    private final RedisAuthStateService authState;
 
-    public HotelGroupService(JdbcTemplate jdbc, AuditService hotelAudit, PlatformAuditService platformAudit) {
+    public HotelGroupService(JdbcTemplate jdbc, AuditService hotelAudit,
+            PlatformAuditService platformAudit, RedisAuthStateService authState) {
         this.jdbc = jdbc;
         this.hotelAudit = hotelAudit;
         this.platformAudit = platformAudit;
+        this.authState = authState;
     }
 
     @Transactional
@@ -81,6 +85,13 @@ public class HotelGroupService {
                         previous + " -> " + status);
                 platformAudit.record(hotelId, actorId, "HOTEL_GROUP_STATUS_CHANGED", "HotelGroup", groupId,
                         previous, status);
+            }
+            if ("SUSPENDED".equals(status)) {
+                List<String> adminIds = jdbc.queryForList(
+                        "SELECT id FROM property_admin WHERE hotel_group_id = ?", String.class, groupId);
+                for (String adminId : adminIds) {
+                    authState.revokePropertyAdminTokens(adminId);
+                }
             }
         }
         return findGroup(groupId);

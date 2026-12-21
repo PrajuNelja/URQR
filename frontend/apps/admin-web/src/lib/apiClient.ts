@@ -69,7 +69,11 @@ apiClient.interceptors.request.use((config) => {
 
   const { accessToken, hotelId } = useAdminAuthStore.getState();
   const url = config.url ?? "";
-  if (hotelId && !url.includes("/platform/")) {
+  const skipTenantHeader =
+    url.includes("/platform/") ||
+    url.includes("/property-admin/auth/") ||
+    url.endsWith("/property-admin/hotels");
+  if (hotelId && !skipTenantHeader) {
     if (typeof config.headers.set === "function") {
       config.headers.set("X-Tenant-ID", hotelId);
     } else {
@@ -98,7 +102,9 @@ apiClient.interceptors.response.use(
       url.includes("/auth/login") ||
       url.includes("/auth/refresh") ||
       url.includes("/platform/auth/login") ||
-      url.includes("/platform/auth/refresh");
+      url.includes("/platform/auth/refresh") ||
+      url.includes("/property-admin/auth/login") ||
+      url.includes("/property-admin/auth/refresh");
 
     if (status === 401 && !isAuthEndpoint && originalRequest && !originalRequest._retry) {
       if (isRefreshing) {
@@ -119,10 +125,13 @@ apiClient.interceptors.response.use(
         if (!state.refreshToken) {
           throw new Error("Missing refresh token");
         }
+        const normalizedRole = normalizeAdminRole(state.role);
         const refreshPath =
-          normalizeAdminRole(state.role) === "PLATFORM_ADMIN"
+          normalizedRole === "PLATFORM_ADMIN"
             ? "/platform/auth/refresh"
-            : "/auth/refresh";
+            : normalizedRole === "PROPERTY_ADMIN"
+              ? "/property-admin/auth/refresh"
+              : "/auth/refresh";
         const baseURL = (apiClient.defaults.baseURL || "/api/v1").replace(
           /\/+$/,
           "",

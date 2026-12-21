@@ -40,6 +40,9 @@ public class Hotel {
     @Column(nullable = false, length = 24)
     private String status;
 
+    @Column(name = "hotel_group_id", length = 96)
+    private String hotelGroupId;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "receipt_details", columnDefinition = "jsonb")
     private Map<String, Object> receiptDetails = new HashMap<>();
@@ -102,6 +105,7 @@ public class Hotel {
     public String getTimezone() { return timezone; }
     public LocalTime getDayCutoff() { return dayCutoff; }
     public String getStatus() { return status; }
+    public String getHotelGroupId() { return hotelGroupId; }
     public Map<String, Object> getReceiptDetails() {
         return receiptDetails == null ? Map.of()
                 : Collections.unmodifiableMap(new HashMap<>(receiptDetails));

@@ -3,11 +3,12 @@ package com.nelja.urqr.auth.hotel;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
-import com.nelja.urqr.billing.catalog.item.MenuCatalogCache;
+import com.nelja.urqr.common.realtime.HotelCatalogInvalidatedEvent;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -21,7 +22,7 @@ public class HotelService {
     private final HotelRepository hotels;
     private final String defaultUpiId;
     private final JdbcTemplate jdbc;
-    private final MenuCatalogCache catalog;
+    private final ApplicationEventPublisher events;
 
     public HotelService(HotelRepository hotels) {
         this(hotels, "", null, null);
@@ -33,11 +34,11 @@ public class HotelService {
 
     @Autowired
     public HotelService(HotelRepository hotels, @Value("${urqr.hotel.upi-id:}") String defaultUpiId,
-            JdbcTemplate jdbc, MenuCatalogCache catalog) {
+            JdbcTemplate jdbc, ApplicationEventPublisher events) {
         this.hotels = hotels;
         this.defaultUpiId = defaultUpiId;
         this.jdbc = jdbc;
-        this.catalog = catalog;
+        this.events = events;
     }
 
     public HotelResponse getCurrentHotel(String authenticatedHotelId) {
@@ -83,8 +84,8 @@ public class HotelService {
                        SET cgst_rate = ?, sgst_rate = ?, vat_rate = ?
                      WHERE hotel_id = ?
                     """, cgst, sgst, vat, hotelId);
-            if (catalog != null) {
-                catalog.evictAfterCommit(hotelId);
+            if (events != null) {
+                events.publishEvent(new HotelCatalogInvalidatedEvent(hotelId));
             }
         }
         return getSettings(hotelId);

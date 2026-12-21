@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 @ExtendWith(MockitoExtension.class)
@@ -133,6 +134,10 @@ class OrderControllerTest {
                 OrderController.CancelRequest.class);
         assertEquals("hasAnyRole('MANAGER','WAITER')",
                 cancel.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value());
+        var list = OrderController.class.getMethod("list", Jwt.class, OrderStatus.class,
+                Instant.class, Instant.class, Pageable.class);
+        assertEquals("hasAnyRole('MANAGER','CASHIER','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')",
+                list.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value());
     }
 
     @Test

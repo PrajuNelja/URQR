@@ -43,7 +43,7 @@ public class DeviceController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','PLATFORM_ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "List device and bridge health for the current hotel or platform")
     public List<DeviceService.DeviceHeartbeat> list(@AuthenticationPrincipal Jwt jwt, Authentication authentication) {
         boolean platformAdmin = authentication.getAuthorities().stream()
