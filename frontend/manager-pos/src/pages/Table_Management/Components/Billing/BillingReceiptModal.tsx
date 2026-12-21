@@ -8,6 +8,7 @@ import { Receipt } from "../../../../components/PopupModal/Receipt";
 import { Button } from "../../../../components/Buttons/Button";
 import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
 import { RECEIPT_BUSINESS } from "../../../../lib/bridge/printPayload";
+import { useAuthStore } from "../../../../lib/authStore";
 
 import { LiveBillingReceipt } from "./LiveBillingReceipt";
 import type { ReceiptData } from "../../Types/billing.types";
@@ -20,6 +21,8 @@ interface PreviewItem {
 
 export interface PreviewOrderData {
   orderId: string;
+  orderTypeLabel?: string;
+  chairCode?: string;
   date: string;
   time: string;
   items: PreviewItem[];
@@ -60,6 +63,8 @@ export function BillingReceiptModal({
 }: Props) {
   const bottomCloseRef = useRef<HTMLButtonElement>(null);
   const receiptDialogRef = useRef<HTMLDivElement>(null);
+  const printableContentRef = useRef<HTMLDivElement>(null);
+  const currentStaffName = useAuthStore((state) => state.user?.name?.trim());
 
   const isPreview = Boolean(previewOrder);
 
@@ -69,11 +74,111 @@ export function BillingReceiptModal({
   const currentReprint =
     reprintState?.orderId === receipt?.orderId ? reprintState : null;
 
+  const openBrowserReceiptPrint = (): boolean => {
+    const contentEl = printableContentRef.current;
+    if (!contentEl || typeof window === "undefined") return false;
+    const win = window.open("", "_blank", "width=460,height=720");
+    if (!win) {
+      window.print();
+      return true;
+    }
+    const safeOrderId = (receipt?.orderNumber || receipt?.orderId || "Receipt")
+      .replace(/[<>&"']/g, "");
+    const printClone = contentEl.cloneNode(true) as HTMLElement;
+    printClone.querySelectorAll('[data-print-hide="true"]').forEach((node) => node.remove());
+    const clonedHeadStyles = Array.from(
+      document.querySelectorAll<HTMLStyleElement | HTMLLinkElement>(
+        'style, link[rel="stylesheet"]',
+      ),
+    )
+      .map((node) => {
+        if (node.tagName.toLowerCase() === "link") {
+          const link = node as HTMLLinkElement;
+          const hrefAttr = link.getAttribute("href");
+          if (!hrefAttr) return "";
+          const resolvedHref = new URL(hrefAttr, window.location.href).href.replace(
+            /"/g,
+            "&quot;",
+          );
+          const media = link.media ? ` media="${link.media.replace(/"/g, "&quot;")}"` : "";
+          return `<link rel="stylesheet" href="${resolvedHref}"${media}>`;
+        }
+        return `<style>${node.textContent ?? ""}</style>`;
+      })
+      .join("\n  ");
+
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <title>URQR Receipt ${safeOrderId}</title>
+  ${clonedHeadStyles}
+  <style>
+    @page { size: 80mm auto; margin: 4mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      color: #111827 !important;
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+      visibility: visible !important;
+    }
+    .receipt-wrap {
+      width: 100%;
+      max-width: 400px;
+      margin: 0 auto;
+      padding: 16px;
+      background: #ffffff !important;
+      color: #111827 !important;
+      visibility: visible !important;
+    }
+    .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
+    @media print {
+      html, body, body *, .receipt-wrap, .receipt-wrap * {
+        visibility: visible !important;
+      }
+      body { padding: 0 !important; background: #ffffff !important; color: #111827 !important; }
+      .receipt-wrap {
+        position: static !important;
+        width: 100% !important;
+        max-width: 80mm !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        background: #ffffff !important;
+        color: #111827 !important;
+      }
+      .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt-wrap print-receipt">${printClone.innerHTML}</div>
+</body>
+</html>`);
+    win.document.close();
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed || win.closed) return;
+      printed = true;
+      win.focus();
+      win.print();
+    };
+    win.addEventListener("load", () => {
+      window.setTimeout(triggerPrint, 80);
+    });
+    window.setTimeout(triggerPrint, 250);
+    return true;
+  };
+
   const handlePrintAction = async () => {
     if (!receipt || isPrinting) return;
 
     // Preserve the existing manual demo-receipt path. F9 is live-only.
-    const result = await reprintReceipt(receipt, false);
+    const result = await reprintReceipt(receipt, false, {
+      onBrowserPrintFallback: openBrowserReceiptPrint,
+    });
     if (result === "accepted") {
       const printedAt = new Date().toLocaleTimeString("en-IN", {
         hour: "2-digit",
@@ -196,7 +301,7 @@ export function BillingReceiptModal({
               </header>
 
               {/* ORDER META INFO */}
-              <div className="flex items-center justify-between py-3 border-b border-[#EFE8DE] dark:border-[#3A2F27] text-xs">
+              <div className="flex items-center justify-between gap-3 py-3 border-b border-[#EFE8DE] dark:border-[#3A2F27] text-xs">
                 <div>
                   <span className="block text-[10px] font-semibold text-[#82766D] dark:text-[#BFAEA0] uppercase tracking-wider">
                     Order ID
@@ -205,6 +310,17 @@ export function BillingReceiptModal({
                     #{previewOrder.orderId}
                   </span>
                 </div>
+                {previewOrder.orderTypeLabel && (
+                  <div className="text-center">
+                    <span className="block text-[10px] font-semibold text-[#82766D] dark:text-[#BFAEA0] uppercase tracking-wider">
+                      Order Type
+                    </span>
+                    <span className="font-semibold text-xs text-[#3B2A1E] dark:text-[#F5EEE0]">
+                      {previewOrder.orderTypeLabel}
+                      {previewOrder.chairCode ? ` (${previewOrder.chairCode})` : ""}
+                    </span>
+                  </div>
+                )}
                 <div className="text-right">
                   <span className="block text-[10px] font-semibold text-[#82766D] dark:text-[#BFAEA0] uppercase tracking-wider">
                     Date & Time
@@ -346,13 +462,18 @@ export function BillingReceiptModal({
             />
 
           {/* SCROLLABLE BILL CONTENT — FITS LAPTOP AND DESKTOP SCREENS WITHOUT CUTTING OFF */}
-          <div className="overflow-y-auto flex-1 p-5 sm:p-6 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div
+            ref={printableContentRef}
+            className="overflow-y-auto flex-1 p-5 sm:p-6 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+          >
             {receipt?.backendReceipt ? (
               <LiveBillingReceipt receipt={receipt} className="!p-0 !max-w-none [&>div]:!p-0 [&>div]:!max-w-none [&>div]:!bg-transparent dark:[&>div]:!text-[#F5EEE0]" />
             ) : receipt && (
               <Receipt
                 business={RECEIPT_BUSINESS}
                 orderId={receipt.orderId}
+                billNumber={`BILL-${receipt.orderId.replace(/^#/, "").replace(/^ORD-/, "")}`}
+                receiptNumber={`RCP-${receipt.orderId.replace(/^#/, "").replace(/^ORD-/, "")}`}
                 date={receipt.date}
                 time={receipt.time}
                 items={receipt.items}
@@ -361,6 +482,10 @@ export function BillingReceiptModal({
                 tax={receipt.tax}
                 total={receipt.total}
                 paymentMethod={paymentDisplayLabel}
+                paymentStatusLabel="Paid"
+                settledBy={receipt.settledBy || currentStaffName || undefined}
+                orderTypeLabel={receipt.orderType === "TAKEAWAY" ? "Takeaway" : "Dine In"}
+                chairCode={receipt.orderType === "TAKEAWAY" ? undefined : receipt.chairCode}
                 transactionId={receipt.transactionId}
                 cashCollected={receipt.cashCollected}
                 change={receipt.change}

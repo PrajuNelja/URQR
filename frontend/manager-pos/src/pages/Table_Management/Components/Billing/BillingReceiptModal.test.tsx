@@ -400,4 +400,173 @@ describe("BillingReceiptModal payment method display", () => {
 
     expect(screen.queryByText("UPI2611251516908421")).toBeNull();
   });
+
+  it("displays Order Type: Takeaway for takeaway/parcel orders in both Receipt and LiveBillingReceipt", () => {
+    const { rerender } = render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            orderType: "TAKEAWAY",
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Takeaway")).toBeTruthy();
+    expect(screen.queryByText("Dine In")).toBeNull();
+
+    rerender(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            orderType: "TAKEAWAY",
+            backendReceipt: {
+              id: "rcp-ta-1",
+              receiptNumber: "RCP-TA-1",
+              orderId: "order-ta-1",
+              createdAt: "2026-12-21T10:00:00Z",
+              snapshot: {
+                hotelName: "Grand Horizon Hotel & Restaurant",
+                currency: "INR",
+                receiptDetails: { address: "MG Road", phone: "080-12345" },
+                orderNumber: "ORD-TA-1",
+                items: [
+                  {
+                    name: "Veg Roll",
+                    price: 120,
+                    quantity: 1,
+                    discount: 0,
+                    cgst: 3,
+                    sgst: 3,
+                    vat: 0,
+                    lineTotal: 126,
+                  },
+                ],
+                subtotal: 120,
+                discountTotal: 0,
+                taxTotal: 6,
+                grandTotal: 126,
+                paidAt: "2026-12-21T10:00:00Z",
+              },
+            },
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Takeaway")).toBeTruthy();
+    expect(screen.queryByText("Dine In")).toBeNull();
+  });
+
+  it("clones active document stylesheets into the browser print window so printed receipt matches View Receipt", async () => {
+    const styleEl = document.createElement("style");
+    styleEl.textContent = ".urqr-test-receipt-style { letter-spacing: 0.06em; }";
+    document.head.appendChild(styleEl);
+
+    const linkEl = document.createElement("link");
+    linkEl.rel = "stylesheet";
+    linkEl.setAttribute("href", "/assets/billing-test.css");
+    document.head.appendChild(linkEl);
+
+    let writtenHtml = "";
+    const fakeWin = {
+      closed: false,
+      document: {
+        write: vi.fn((html: string) => {
+          writtenHtml = html;
+        }),
+        close: vi.fn(),
+      },
+      addEventListener: vi.fn(),
+      focus: vi.fn(),
+      print: vi.fn(),
+    };
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(fakeWin as unknown as Window);
+    vi.stubEnv("MODE", "development");
+    printReceiptMock.mockRejectedValue(new Error("Bridge offline"));
+
+    try {
+      render(
+        <NotificationProvider>
+          <BillingReceiptModal
+            isOpen
+            onClose={vi.fn()}
+            receipt={{
+              ...receipt,
+              backendReceipt: {
+                id: "rcp-print-1",
+                receiptNumber: "RCP-PR-1",
+                orderId: "order-pr-1",
+                createdAt: "2026-12-21T10:00:00Z",
+                snapshot: {
+                  hotelName: "Grand Horizon Hotel & Restaurant",
+                  currency: "INR",
+                  receiptDetails: { address: "MG Road" },
+                  orderNumber: "ORD-PR-1",
+                  settledBy: "waiter@example.com",
+                  orderType: "TAKEAWAY",
+                  items: [
+                    {
+                      name: "Coffee",
+                      price: 10,
+                      quantity: 1,
+                      discount: 0,
+                      cgst: 0.25,
+                      sgst: 0.25,
+                      vat: 0,
+                      lineTotal: 10.5,
+                    },
+                  ],
+                  subtotal: 10,
+                  discountTotal: 0,
+                  taxTotal: 0.5,
+                  grandTotal: 10.5,
+                  paidAt: "2026-12-21T10:00:00Z",
+                },
+              },
+            }}
+          />
+        </NotificationProvider>,
+      );
+
+      expect(screen.getByText("Cash Tendered")).toBeTruthy();
+      expect(screen.getByText("Change Due")).toBeTruthy();
+      expect(screen.getByText("Settled By")).toBeTruthy();
+      expect(screen.getByText("waiter@example.com")).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "Reprint receipt" }));
+
+      await waitFor(() => {
+        expect(openSpy).toHaveBeenCalled();
+        expect(fakeWin.document.write).toHaveBeenCalled();
+      });
+
+      expect(writtenHtml).toContain("urqr-test-receipt-style");
+      expect(writtenHtml).toContain('href="http://localhost:3000/assets/billing-test.css"'.replace("http://localhost:3000", window.location.origin));
+      expect(writtenHtml).toContain('class="receipt-wrap print-receipt"');
+      expect(writtenHtml).toContain("visibility: visible !important");
+      expect(writtenHtml).toContain("@page { size: 80mm auto; margin: 4mm; }");
+      expect(writtenHtml).toContain("Grand Horizon Hotel &amp; Restaurant");
+      expect(writtenHtml).toContain("BILL-PR-1");
+      expect(writtenHtml).toContain("RCP-PR-1");
+      expect(writtenHtml).toContain("Payment Status");
+      expect(writtenHtml).toContain("Paid");
+      expect(writtenHtml).toContain("waiter@example.com");
+      expect(writtenHtml).toContain("CGST (2.5%)");
+      expect(writtenHtml).toContain("SGST (2.5%)");
+      expect(writtenHtml).not.toContain("Cash Tendered");
+      expect(writtenHtml).not.toContain("Change Due");
+    } finally {
+      vi.unstubAllEnvs();
+      styleEl.remove();
+      linkEl.remove();
+      openSpy.mockRestore();
+    }
+  });
 });

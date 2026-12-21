@@ -150,7 +150,7 @@ describe("Screen 2: POS Billing UI Primitives & Ergonomics (Page 3)", () => {
   it("Task 2: QuantityStepper supports instant direct numeric typing and maximum limit safety", () => {
     const onChange = vi.fn();
 
-    const { getByRole, getByLabelText } = render(
+    const { getByRole, getByLabelText, rerender } = render(
       React.createElement(QuantityStepper, {
         value: 2,
         min: 1,
@@ -174,6 +174,25 @@ describe("Screen 2: POS Billing UI Primitives & Ergonomics (Page 3)", () => {
     const incBtn = getByRole("button", { name: /Increase quantity/i });
     fireEvent.click(incBtn);
     expect(onChange).toHaveBeenCalledWith(3);
+
+    // Pressing q then 5 replaces existing value directly with 5 instead of appending into 15
+    onChange.mockClear();
+    fireEvent.keyDown(input, { key: "q" });
+    fireEvent.keyDown(input, { key: "5" });
+    expect(onChange).toHaveBeenCalledWith(5);
+
+    // Pressing '-' decrements quantity cleanly
+    rerender(
+      React.createElement(QuantityStepper, {
+        value: 5,
+        min: 1,
+        max: 50,
+        onChange,
+      })
+    );
+    onChange.mockClear();
+    fireEvent.keyDown(input, { key: "-", code: "Minus" });
+    expect(onChange).toHaveBeenCalledWith(4);
   });
 
   it("Task 3: QuickItemSearchBar handles debounced search and direct hardware barcode scanner input", () => {
