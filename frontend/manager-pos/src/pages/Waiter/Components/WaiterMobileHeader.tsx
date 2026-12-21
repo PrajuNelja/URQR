@@ -1,4 +1,4 @@
-import { LogOut, Utensils, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { LogOut, User, Utensils, Volume2, VolumeX, WifiOff } from "lucide-react";
 
 import { WAITER_ICON_SIZES, WAITER_TYPOGRAPHY } from "../Config/WaiterMobileConfig";
 
@@ -8,6 +8,7 @@ export interface WaiterMobileHeaderProps {
   isRealtimeConnected: boolean;
   isSoundMuted: boolean;
   onToggleSound: () => void;
+  onOpenProfile?: () => void;
   onRequestLogout: () => void;
 }
 
@@ -17,10 +18,11 @@ export function WaiterMobileHeader({
   isRealtimeConnected,
   isSoundMuted,
   onToggleSound,
+  onOpenProfile,
   onRequestLogout,
 }: WaiterMobileHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 w-full bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)]">
+    <header className="sticky top-[var(--pos-network-banner-height,0px)] z-30 w-full bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)]">
       <div className="w-full max-w-2xl mx-auto px-3.5 h-[58px] flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center shrink-0 shadow-xs">
@@ -76,6 +78,17 @@ export function WaiterMobileHeader({
             ) : (
               <Volume2 size={17} aria-hidden="true" />
             )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="waiter-mobile-profile-btn"
+            onClick={onOpenProfile}
+            aria-label="Waiter profile"
+            title="Waiter Profile"
+            className="w-9 h-9 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#8A5634] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center transition cursor-pointer"
+          >
+            <User size={17} aria-hidden="true" />
           </button>
 
           <button

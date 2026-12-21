@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  ClipboardList, LogOut, Menu, RefreshCw, Volume2, VolumeX,
+  LogOut, Menu, RefreshCw, Volume2, VolumeX, WifiOff,
 } from "lucide-react";
 import type { KitchenSession } from "../Types/auth";
 import { getKitchenStationLabel, type KitchenStation } from "../Config/kitchenConfig";
@@ -9,6 +9,7 @@ interface Props {
   session: KitchenSession;
   activeScreen: "kitchen" | "menu";
   station: KitchenStation;
+  isOnline?: boolean;
   isConnected: boolean;
   soundEnabled: boolean;
   onScreenChange: (screen: "kitchen" | "menu") => void;
@@ -40,39 +41,42 @@ export function KitchenHeader(props: Props) {
         <div className="brand-icon" aria-hidden="true">{hotelInitials}</div>
         <div className="brand-copy">
           <div className="brand-title-row">
-            <div className="brand-title">{hotelName}</div>
-            <span className={"connection-indicator " + (props.isConnected ? "online" : "offline")}>
-              <span className="connection-dot" />{props.isConnected ? "LIVE" : "SYNC"}
-              <button
-                className="connection-refresh"
-                type="button"
-                onClick={props.onRefresh}
-                aria-label="Refresh kitchen orders"
-                title="Refresh kitchen orders"
-              ><RefreshCw size={12} /></button>
-            </span>
+            <div className="brand-title" title={hotelName}>{hotelName}</div>
+            {props.isOnline === false ? (
+              <span className="connection-indicator network-offline" role="status" aria-label="Offline">
+                <WifiOff size={12} aria-hidden="true" />
+                <span>OFFLINE</span>
+              </span>
+            ) : (
+              <span className={"connection-indicator " + (props.isConnected ? "online" : "offline")}>
+                <span className="connection-dot" />{props.isConnected ? "LIVE" : "SYNC"}
+                <button
+                  className="connection-refresh"
+                  type="button"
+                  onClick={props.onRefresh}
+                  aria-label="Refresh kitchen orders"
+                  title="Refresh kitchen orders"
+                ><RefreshCw size={12} /></button>
+              </span>
+            )}
           </div>
           <div className="brand-subtitle"><span>{getKitchenStationLabel(props.station)}</span><i>•</i><span>{timeLabel}</span></div>
         </div>
       </div>
-      <nav className="header-nav" aria-label="Kitchen sections">
-        <button
-          className={"nav-tab " + (props.activeScreen === "kitchen" ? "selected" : "")}
-          onClick={() => props.onScreenChange("kitchen")}
-          type="button"
-        >
-          <ClipboardList size={19} />
-          <span>Kitchen Board</span>
-        </button>
-        <button
-          className={"nav-tab " + (props.activeScreen === "menu" ? "selected" : "")}
-          onClick={() => props.onScreenChange("menu")}
-          type="button"
-        >
-          <Menu size={18} />
-          <span>Menu Status</span>
-        </button>
-      </nav>
+      {props.activeScreen === "kitchen" && (
+        <nav className="header-nav" aria-label="Kitchen navigation">
+          <button
+            className="nav-tab nav-action-btn"
+            onClick={() => props.onScreenChange("menu")}
+            type="button"
+            aria-label="Menu"
+            title="Open Menu Status"
+          >
+            <Menu size={18} aria-hidden="true" />
+            <span>Menu</span>
+          </button>
+        </nav>
+      )}
       <div className="header-tools">
         <div className="utility-group">
           <button className={"icon-button " + (props.soundEnabled ? "sound-on" : "")} type="button" title={props.soundEnabled ? "Mute kitchen chime" : "Enable kitchen chime"} onClick={props.onToggleSound}>
@@ -83,8 +87,8 @@ export function KitchenHeader(props: Props) {
           <span className="user-avatar">{initials}</span>
           <span className="user-copy"><strong>{displayName}</strong><small>{props.session.role} · ACTIVE</small></span>
         </div>
-        <button className="logout-button" type="button" onClick={props.onLogout} title="Logout">
-          <LogOut size={16} /><span>Logout</span>
+        <button className="logout-button" type="button" onClick={props.onLogout} aria-label="Logout" title="Logout">
+          <LogOut size={18} strokeWidth={2.1} aria-hidden="true" />
         </button>
       </div>
     </header>

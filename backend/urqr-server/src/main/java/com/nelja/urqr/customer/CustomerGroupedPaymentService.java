@@ -121,6 +121,10 @@ public class CustomerGroupedPaymentService {
             throw conflict("Orders with recorded payments cannot start a grouped customer payment");
         }
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE").orElseThrow(CustomerGroupedPaymentService::notFound);
+        if (Boolean.FALSE.equals(hotel.getReceiptDetails().get("selfCheckoutEnabled"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Self-checkout is disabled for this hotel; please pay at the counter or via waiter.");
+        }
 
         String groupId = "gpi_" + idempotencyDigest.substring(0, 36);
         Instant expiresAt = Instant.now().plus(intentTtl);
@@ -165,7 +169,9 @@ public class CustomerGroupedPaymentService {
             int reserved = jdbc.update("""
                     UPDATE pos_order
                        SET active_customer_payment_id = ?, active_customer_payment_expires_at = ?
-                     WHERE hotel_id = ? AND id = ? AND active_customer_payment_id IS NULL
+                     WHERE hotel_id = ? AND id = ?
+                       AND (active_customer_payment_id IS NULL
+                            OR active_customer_payment_id LIKE 'pi\\_%' ESCAPE '\\')
                     """, groupId, Timestamp.from(expiresAt), hotelId, order.orderId());
             if (reserved != 1) throw conflict("A selected order was reserved by another payment");
         }
@@ -180,6 +186,30 @@ public class CustomerGroupedPaymentService {
         if (!isMember(hotelId, groupId, orderId)) throw notFound();
         group = expireIfNeeded(group);
         return response(group);
+    }
+
+    @Transactional
+    public GroupPaymentResponse loadGroupForDevOutcome(String hotelId, String orderId, String groupId) {
+        rls.bindHotel(hotelId);
+        GroupPayment group = loadGroup(hotelId, groupId, true);
+        if (!isMember(hotelId, groupId, orderId)) throw notFound();
+        return response(group);
+    }
+
+    @Transactional
+    public GroupPaymentResponse cancelGroupReservationForSwitch(String hotelId, String orderId, String groupId) {
+        rls.bindHotel(hotelId);
+        GroupPayment group = loadGroup(hotelId, groupId, true);
+        if (!isMember(hotelId, groupId, orderId)) throw notFound();
+        List<String> orderIds = memberOrderIds(hotelId, groupId);
+        lockOrders(hotelId, orderIds);
+        group = loadGroup(hotelId, groupId, true);
+        if (PENDING_STATUSES.contains(group.status())) {
+            expireGroup(group);
+        } else {
+            clearReservations(hotelId, groupId);
+        }
+        return response(loadGroup(hotelId, groupId, false));
     }
 
     @Transactional
@@ -377,9 +407,12 @@ public class CustomerGroupedPaymentService {
         GroupPaymentReservation reservation = reservations.getFirst();
         if (reservation.groupId() == null) return;
         if (reservation.groupId().equals(allowedPaymentId)) return;
-        boolean live = (reservation.status() == null || PENDING_STATUSES.contains(reservation.status()))
+        boolean isGroupedReservation = reservation.groupId().startsWith("gpi_")
+                || reservation.status() != null;
+        boolean liveGrouped = isGroupedReservation
+                && (reservation.status() == null || PENDING_STATUSES.contains(reservation.status()))
                 && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now());
-        if (live) {
+        if (liveGrouped) {
             throw conflict("Order is reserved by an active grouped customer payment");
         }
         releaseReservation(hotelId, reservation.groupId(),
@@ -392,7 +425,9 @@ public class CustomerGroupedPaymentService {
                 UPDATE pos_order
                    SET active_customer_payment_id = ?, active_customer_payment_expires_at = ?
                  WHERE hotel_id = ? AND id = ?
-                   AND (active_customer_payment_id IS NULL OR active_customer_payment_id = ?)
+                   AND (active_customer_payment_id IS NULL
+                        OR active_customer_payment_id = ?
+                        OR active_customer_payment_id LIKE 'pi\\_%' ESCAPE '\\')
                 """, intentId, Timestamp.from(Instant.now().plus(intentTtl)), hotelId, orderId, intentId);
         if (updated != 1) throw conflict("Order is reserved by another customer payment intent");
     }

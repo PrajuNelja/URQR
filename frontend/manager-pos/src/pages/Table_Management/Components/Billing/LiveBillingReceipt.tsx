@@ -12,7 +12,14 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
   const { date, time, paymentMethod } = receipt;
   const details = snapshot.receiptDetails;
   const read = (key: string) => typeof details[key] === "string" ? String(details[key]) : "";
-  const business = { name: snapshot.hotelName, address: read("address"), phone: read("phone"), gstin: read("gstin") };
+  const business = {
+    name: snapshot.hotelName,
+    address: read("address"),
+    phone: read("phone"),
+    gstin: read("gstin"),
+    receiptHeader: read("receiptHeader").trim(),
+    receiptFooter: read("receiptFooter").trim(),
+  };
   const txnId =
     receipt.transactionId?.trim() ||
     read("transactionId").trim() ||
@@ -70,7 +77,7 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
           </div>
           <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold tracking-[0.03em] mb-2">
             <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
-            <span>GOOD FOOD. GREAT MEMORIES.</span>
+            <span>{business.receiptHeader || "GOOD FOOD. GREAT MEMORIES."}</span>
             <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
           </div>
           {(business.address || business.phone) && (
@@ -192,7 +199,9 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
 
         {/* --- FOOTER --- */}
         <div className="text-center mt-2.5">
-          <div className="font-bold tracking-[0.02em]">THANK YOU, VISIT AGAIN!</div>
+          <div className="font-bold tracking-[0.02em]">
+            {business.receiptFooter || "THANK YOU, VISIT AGAIN!"}
+          </div>
 
           <div className="mt-2.5 flex flex-col items-center">
             <div className="inline-flex items-center justify-center rounded-md bg-white px-2.5 py-1.5">

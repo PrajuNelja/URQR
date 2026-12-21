@@ -5,6 +5,7 @@ import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
 import { useHotelProfile } from "../../lib/useHotelProfile";
+import { HOTEL_SETTINGS_KEY, getHotelSettings } from "../../lib/hotelSettingsApi";
 import { getLiveChairs, LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
 import type { ChairFloorState } from "../../pages/Table_Management/Types/chairs";
 import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
@@ -134,6 +135,13 @@ export function DashboardOrderDrawer({
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
   const { hotelName } = useHotelProfile();
+  const hotelSettingsQuery = useQuery({
+    queryKey: [...HOTEL_SETTINGS_KEY, tenantId],
+    queryFn: ({ signal }) => getHotelSettings(tenantId!, signal),
+    enabled: Boolean(tenantId && isManager && isOpen),
+    retry: false,
+    staleTime: 60_000,
+  });
 
   const detailQuery = useOrderDetail(orderId, isOpen);
   const fetchedOrder = detailQuery.data;
@@ -148,11 +156,27 @@ export function DashboardOrderDrawer({
         sessionOrders!.reduce((sum, o) => sum + o.grandTotal, 0).toFixed(2),
       )
     : 0;
+  const sessionFeedbackOrder = hasSessionRounds
+    ? sessionOrders!.find((o) => Boolean(o.feedbackRating))
+    : undefined;
   const order: OrderView | undefined = selectedRoundOrder
-    ? selectedRoundOrder
+    ? {
+        ...selectedRoundOrder,
+        feedbackRating:
+          selectedRoundOrder.feedbackRating ?? sessionFeedbackOrder?.feedbackRating,
+        feedbackTags:
+          selectedRoundOrder.feedbackTags && selectedRoundOrder.feedbackTags.length > 0
+            ? selectedRoundOrder.feedbackTags
+            : sessionFeedbackOrder?.feedbackTags,
+        feedbackCreatedAt:
+          selectedRoundOrder.feedbackCreatedAt ?? sessionFeedbackOrder?.feedbackCreatedAt,
+      }
     : isCombinedSession && sessionOrders
       ? {
           ...sessionOrders[0],
+          customerName:
+            sessionOrders.map((o) => o.customerName?.trim()).find(Boolean) ??
+            null,
           orderNumber: `${sessionOrders[0].chairCode || sessionOrders[0].tableCode || "Session"} (${sessionOrders.length} orders)`,
           subtotal: Number(
             sessionOrders.reduce((sum, o) => sum + o.subtotal, 0).toFixed(2),
@@ -171,6 +195,14 @@ export function DashboardOrderDrawer({
             sessionOrders.reduce((sum, o) => sum + (o.balanceDue ?? 0), 0).toFixed(2),
           ),
           items: sessionOrders.flatMap((o) => o.items),
+          feedbackRating:
+            sessionOrders[0].feedbackRating ?? sessionFeedbackOrder?.feedbackRating,
+          feedbackTags:
+            sessionOrders[0].feedbackTags && sessionOrders[0].feedbackTags.length > 0
+              ? sessionOrders[0].feedbackTags
+              : sessionFeedbackOrder?.feedbackTags,
+          feedbackCreatedAt:
+            sessionOrders[0].feedbackCreatedAt ?? sessionFeedbackOrder?.feedbackCreatedAt,
         }
       : fetchedOrder;
   const shouldRender = isOpen || rendered;
@@ -238,6 +270,23 @@ export function DashboardOrderDrawer({
     }
     return order ? [order] : [];
   })();
+
+  const resolvedFeedback = order?.feedbackRating
+    ? {
+        feedbackRating: order.feedbackRating,
+        feedbackTags: order.feedbackTags,
+        feedbackCreatedAt: order.feedbackCreatedAt,
+      }
+    : (() => {
+        const donor =
+          sessionOrders?.find((o) => Boolean(o.feedbackRating)) ??
+          drawerOrders.find((o) => Boolean(o.feedbackRating));
+        return {
+          feedbackRating: donor?.feedbackRating ?? null,
+          feedbackTags: donor?.feedbackTags ?? [],
+          feedbackCreatedAt: donor?.feedbackCreatedAt ?? null,
+        };
+      })();
 
   const hasMultipleChairOrders = drawerOrders.length > 1;
   const unpaidDrawerOrders = drawerOrders.filter(
@@ -606,6 +655,8 @@ export function DashboardOrderDrawer({
           <Receipt
             business={{
               name: hotelName || "Grand Horizon",
+              receiptHeader: hotelSettingsQuery.data?.receiptHeader ?? undefined,
+              receiptFooter: hotelSettingsQuery.data?.receiptFooter ?? undefined,
             }}
             orderId={order.orderNumber}
             date={formatIstDate(order.createdAt)}
@@ -918,7 +969,11 @@ export function DashboardOrderDrawer({
                         data-testid="drawer-customer-name"
                         className="font-bold text-[#3B2A1E] text-xs"
                       >
-                        {order.customerName?.trim() || "Dining Guest"}
+                        {([order, ...drawerOrders, ...(sessionOrders ?? [])]
+                          .map((entry) => entry?.customerName?.trim())
+                          .find(Boolean) ??
+                          null) ||
+                          "Not provided"}
                         {order.customerPhone?.trim()
                           ? ` · ${order.customerPhone.trim()}`
                           : ""}
@@ -938,25 +993,25 @@ export function DashboardOrderDrawer({
                       <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider">
                         Customer Feedback
                       </span>
-                      {order.feedbackCreatedAt && (
+                      {resolvedFeedback.feedbackCreatedAt && (
                         <span
                           className="font-ticket-mono text-[10px] text-[#7A6A5A]"
                           style={{ fontFamily: "'JetBrains Mono', monospace" }}
                         >
-                          {formatIstDateTime(order.feedbackCreatedAt)}
+                          {formatIstDateTime(resolvedFeedback.feedbackCreatedAt)}
                         </span>
                       )}
                     </div>
 
-                    {order.feedbackRating ? (
+                    {resolvedFeedback.feedbackRating ? (
                       <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <div
                             className="flex items-center gap-1"
-                            aria-label={`Rated ${order.feedbackRating} out of 5 stars`}
+                            aria-label={`Rated ${resolvedFeedback.feedbackRating} out of 5 stars`}
                           >
                             {[1, 2, 3, 4, 5].map((starVal) => {
-                              const filled = starVal <= (order.feedbackRating ?? 0);
+                              const filled = starVal <= (resolvedFeedback.feedbackRating ?? 0);
                               return (
                                 <Star
                                   key={starVal}
@@ -975,13 +1030,13 @@ export function DashboardOrderDrawer({
                             data-testid="drawer-feedback-rating"
                             className="px-2 py-0.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] text-[11px] font-extrabold text-[#92400E] font-mono"
                           >
-                            {order.feedbackRating} / 5
+                            {resolvedFeedback.feedbackRating} / 5
                           </span>
                         </div>
 
-                        {order.feedbackTags && order.feedbackTags.length > 0 && (
+                        {resolvedFeedback.feedbackTags && resolvedFeedback.feedbackTags.length > 0 && (
                           <div className="flex flex-wrap gap-1.5">
-                            {order.feedbackTags.map((tag) => (
+                            {resolvedFeedback.feedbackTags.map((tag) => (
                               <span
                                 key={tag}
                                 className="px-2 py-0.5 rounded-full bg-[#FFFDF8] border border-[#E4D8C3] text-[10.5px] font-semibold text-[#5C3D26]"

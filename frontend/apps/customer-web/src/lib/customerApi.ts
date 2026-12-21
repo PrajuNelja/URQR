@@ -164,6 +164,10 @@ export const PublicOrderTrackingExtendedSchema =
     feedbackRating: z.number().int().min(1).max(5).nullable().optional(),
     feedbackTags: z.array(z.string()).nullable().optional(),
     feedbackCreatedAt: z.string().nullable().optional(),
+    receiptHeader: z.string().nullable().optional(),
+    receiptFooter: z.string().nullable().optional(),
+    selfCheckoutEnabled: z.boolean().nullable().optional(),
+    payAtCounterEnabled: z.boolean().nullable().optional(),
   });
 export type PublicOrderTrackingExtended = z.infer<
   typeof PublicOrderTrackingExtendedSchema
@@ -393,7 +397,7 @@ export function mapCustomerApiError(error: unknown): CustomerApiError {
         code: "RATE_LIMITED",
         status: 429,
         serverCode,
-        message: message ?? "Too many requests. Please wait a moment.",
+        message: "Too many requests right now. Please wait a moment and tap Try Again.",
         cause: error,
       });
     }
@@ -580,6 +584,8 @@ const mockIdempotencyCache = new Map<string, CreatePublicOrderResponse>();
 const mockPaymentIntentCache = new Map<string, PublicPaymentIntentResponse>();
 const mockFeedbackByOrderId = new Map<string, SubmitOrderFeedbackRequest>();
 const mockServiceRequestsById = new Map<string, CustomerServiceRequestResponse>();
+const mockServiceRequestsBySeat = new Map<string, string[]>();
+let mockServiceRequestSequence = 1;
 
 function resolveMockHotel(hotelCode: string): {
   hotelId: string;
@@ -623,14 +629,22 @@ function validateMockTableCode(tableCode: string): string {
   return numericMatch ? `Table ${numericMatch[1]}` : `Table ${normalized}`;
 }
 
+const mockGroupedIntentOrdersById = new Map<
+  string,
+  { orderIds: string[]; method: "CASH" | "UPI" | "CARD" }
+>();
+
 export function resetMockCustomerStore(): void {
   mockOrderSequence = 1;
   mockPaymentIntentSequence = 1;
   mockOrdersById.clear();
   mockIdempotencyCache.clear();
   mockPaymentIntentCache.clear();
+  mockGroupedIntentOrdersById.clear();
   mockFeedbackByOrderId.clear();
   mockServiceRequestsById.clear();
+  mockServiceRequestsBySeat.clear();
+  mockServiceRequestSequence = 1;
   publicRealtimeTokenCache.clear();
   publicRealtimeTokenInFlight.clear();
 }
@@ -803,8 +817,34 @@ export async function createCustomerServiceRequest(
   try {
     const body = CreateCustomerServiceRequestSchema.parse(payload);
     if (isMockApiEnabled()) {
+      const seatKey = `${cleanHotel}:${cleanTable.toUpperCase()}`;
+      const existingIds = mockServiceRequestsBySeat.get(seatKey) ?? [];
+      const existingList = existingIds
+        .map((id) => mockServiceRequestsById.get(id))
+        .filter((entry): entry is CustomerServiceRequestResponse => Boolean(entry));
+      if (body.requestType === "BILL_SETTLEMENT") {
+        const openSettlement = existingList.find(
+          (entry) => entry.requestType === "BILL_SETTLEMENT" && entry.status === "OPEN",
+        );
+        if (openSettlement) {
+          const updated = { ...openSettlement, message: body.message };
+          mockServiceRequestsById.set(updated.id, updated);
+          return updated;
+        }
+      } else {
+        const matchingOpen = existingList.find(
+          (entry) =>
+            entry.requestType === "WAITER_CALL" &&
+            entry.status === "OPEN" &&
+            entry.message.trim().toLowerCase() === body.message.trim().toLowerCase(),
+        );
+        if (matchingOpen) {
+          return matchingOpen;
+        }
+      }
+      const seq = mockServiceRequestSequence++;
       const created = CustomerServiceRequestResponseSchema.parse({
-        id: `call_mock_${Date.now()}`,
+        id: `call_mock_${Date.now()}_${seq}`,
         tableCode: isChairRequest ? null : cleanTable,
         chairCode: isChairRequest ? cleanTable : null,
         tableLabel: isChairRequest ? `Chair ${cleanTable}` : `Table ${cleanTable}`,
@@ -814,6 +854,7 @@ export async function createCustomerServiceRequest(
         createdAt: new Date().toISOString(),
       });
       mockServiceRequestsById.set(created.id, created);
+      mockServiceRequestsBySeat.set(seatKey, [created.id, ...existingIds]);
       return created;
     }
     const response = await publicApiClient.post<unknown>(
@@ -840,6 +881,58 @@ export function setMockServiceRequestStatusForTests(
   if (existing) {
     mockServiceRequestsById.set(requestId, { ...existing, status });
   }
+}
+
+/**
+ * `GET /api/v1/public/c/{chairCode}/service-requests`
+ * or `GET /api/v1/public/h/{hotelCode}/t/{tableCode}/service-requests`
+ * Lists active session service requests (`OPEN` and `ATTENDED`) until chair vacate.
+ */
+export async function fetchCustomerServiceRequests(
+  hotelCode: string,
+  tableCode: string,
+  signalOrOptions?: AbortSignal | PublicTableRequestOptions,
+): Promise<CustomerServiceRequestResponse[]> {
+  const cleanHotel = hotelCode.trim();
+  const cleanTable = tableCode.trim();
+  const { signal, qrToken: explicitQrToken } =
+    normalizeRequestOptions(signalOrOptions);
+  const qrToken = resolveActiveQrToken(cleanHotel, cleanTable, explicitQrToken);
+  const isChairRequest = cleanHotel === CHAIR_ROUTE_SENTINEL;
+
+  try {
+    if (isMockApiEnabled()) {
+      const seatKey = `${cleanHotel}:${cleanTable.toUpperCase()}`;
+      const ids = mockServiceRequestsBySeat.get(seatKey) ?? [];
+      return ids
+        .map((id) => mockServiceRequestsById.get(id))
+        .filter((entry): entry is CustomerServiceRequestResponse => Boolean(entry));
+    }
+    const response = await publicApiClient.get<unknown>(
+      isChairRequest
+        ? `/public/c/${encodeURIComponent(cleanTable)}/service-requests`
+        : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
+      {
+        params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        signal,
+      },
+    );
+    return z.array(CustomerServiceRequestResponseSchema).parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export function clearMockServiceRequestsForSeatForTests(
+  hotelCode: string,
+  tableCode: string,
+): void {
+  const seatKey = `${hotelCode.trim()}:${tableCode.trim().toUpperCase()}`;
+  const ids = mockServiceRequestsBySeat.get(seatKey) ?? [];
+  for (const id of ids) {
+    mockServiceRequestsById.delete(id);
+  }
+  mockServiceRequestsBySeat.delete(seatKey);
 }
 
 /**
@@ -1275,8 +1368,13 @@ export async function createGroupedPublicPaymentIntent(
         const stored = mockOrdersById.get(entry.orderId.trim());
         return sum + (stored?.data.totalPaise ?? 0);
       }, 0);
+      const groupIntentId = `gpi_mock_${Date.now()}`;
+      mockGroupedIntentOrdersById.set(groupIntentId, {
+        orderIds: orders.map((entry) => entry.orderId.trim()),
+        method,
+      });
       return GroupPaymentIntentResponseSchema.parse({
-        intentId: `gpi_mock_${Date.now()}`,
+        intentId: groupIntentId,
         orderIds: orders.map((entry) => entry.orderId.trim()),
         amountPaise: totalPaise,
         currency: "INR",
@@ -1308,6 +1406,114 @@ export async function createGroupedPublicPaymentIntent(
     );
 
     return GroupPaymentIntentResponseSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export const DevPaymentOutcomeResponseSchema = z.object({
+  intentId: z.string(),
+  orderId: z.string(),
+  method: z.string(),
+  amountPaise: z.number().int().nonnegative(),
+  status: z.string(),
+  failureReason: z.string().nullable().optional(),
+});
+
+export type DevPaymentOutcomeResponse = z.infer<
+  typeof DevPaymentOutcomeResponseSchema
+>;
+
+/**
+ * `POST /api/v1/public/orders/{orderId}/payment-intents/{intentId}/dev-outcome?token={trackingToken}`
+ * Sandbox/demo self-pay outcome trigger (only registered in `!prod` backend or mock mode).
+ */
+export async function applyDevPaymentOutcome(
+  orderId: string,
+  trackingToken: string,
+  intentId: string,
+  payload: {
+    outcome: "CAPTURED" | "PAYMENT_FAILED" | "CANCELLED";
+    failureReason?: string;
+    method?: "UPI" | "CARD";
+    orderIds?: string[];
+  },
+  signal?: AbortSignal,
+): Promise<DevPaymentOutcomeResponse> {
+  const cleanOrderId = orderId.trim();
+  const cleanToken = trackingToken.trim();
+  const cleanIntentId = intentId.trim();
+
+  if (!cleanOrderId || !cleanToken || !cleanIntentId) {
+    throw new CustomerApiError({
+      code: "FORBIDDEN",
+      status: 403,
+      message: "Order tracking token and payment reference are required.",
+    });
+  }
+
+  try {
+    if (isMockApiEnabled()) {
+      const primary = mockOrdersById.get(cleanOrderId);
+      if (!primary) {
+        throw new CustomerApiError({
+          code: "NOT_FOUND",
+          status: 404,
+          message: `Order "${cleanOrderId}" was not found.`,
+        });
+      }
+      if (primary.trackingToken !== cleanToken) {
+        throw new CustomerApiError({
+          code: "FORBIDDEN",
+          status: 403,
+          message: "Invalid tracking token for this payment.",
+        });
+      }
+
+      const grouped = mockGroupedIntentOrdersById.get(cleanIntentId);
+      const targetOrderIds = grouped?.orderIds?.length
+        ? grouped.orderIds
+        : payload.orderIds?.length
+          ? payload.orderIds
+          : [cleanOrderId];
+      const resolvedMethod =
+        payload.method ??
+        (grouped?.method === "CARD" ? "CARD" : undefined) ??
+        (primary.data.paymentMode === "CARD" ? "CARD" : "UPI");
+
+      const totalPaise = targetOrderIds.reduce((sum, id) => {
+        const rec = mockOrdersById.get(id);
+        return sum + (rec?.data.totalPaise ?? 0);
+      }, 0);
+
+      if (payload.outcome === "CAPTURED") {
+        for (const id of targetOrderIds) {
+          setMockOrderPaymentStatus(id, "PAID", resolvedMethod, "Self Checkout");
+        }
+      }
+
+      return {
+        intentId: cleanIntentId,
+        orderId: cleanOrderId,
+        method: resolvedMethod,
+        amountPaise: totalPaise,
+        status: payload.outcome,
+        failureReason: payload.failureReason ?? null,
+      };
+    }
+
+    const response = await publicApiClient.post<unknown>(
+      `/public/orders/${encodeURIComponent(cleanOrderId)}/payment-intents/${encodeURIComponent(cleanIntentId)}/dev-outcome`,
+      {
+        outcome: payload.outcome,
+        ...(payload.failureReason ? { failureReason: payload.failureReason } : {}),
+      },
+      {
+        params: { token: cleanToken },
+        signal,
+      },
+    );
+    return DevPaymentOutcomeResponseSchema.parse(response.data);
   } catch (error) {
     throw mapCustomerApiError(error);
   }

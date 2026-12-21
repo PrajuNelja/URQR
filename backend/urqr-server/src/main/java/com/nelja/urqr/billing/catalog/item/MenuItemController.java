@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.Operation;
 
 import com.nelja.urqr.auth.audit.AuditService;
+import com.nelja.urqr.auth.hotel.HotelService;
+import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
 import com.nelja.urqr.billing.outbox.OutboxWriter;
 import com.nelja.urqr.auth.security.CurrentHotel;
@@ -42,12 +44,20 @@ public class MenuItemController {
     private final OutboxWriter outbox;
     private final MenuCatalogBulkService bulk;
     private final MenuItemAddonService addons;
+    private final HotelService hotels;
 
     public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
             CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
             MenuCatalogBulkService bulk, MenuItemAddonService addons) {
+        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
+            CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
+            MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels) {
         this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit;
-        this.ids=ids; this.outbox=outbox; this.bulk=bulk; this.addons=addons;
+        this.ids=ids; this.outbox=outbox; this.bulk=bulk; this.addons=addons; this.hotels=hotels;
     }
 
     @PostMapping @PreAuthorize("hasRole('MANAGER')")
@@ -55,8 +65,17 @@ public class MenuItemController {
         String hotel=tenant.hotelId(jwt); MenuCategory category=requireCategory(request.categoryId(),hotel);
         String name = request.name().trim();
         ensureUniqueName(hotel, name, null);
+        BigDecimal cgstRate = request.cgstRate();
+        BigDecimal sgstRate = request.sgstRate();
+        BigDecimal vatRate = request.vatRate();
+        if (cgstRate == null && sgstRate == null && vatRate == null && hotels != null) {
+            HotelSettings hotelSettings = hotels.getSettings(hotel);
+            cgstRate = hotelSettings.cgstRate();
+            sgstRate = hotelSettings.sgstRate();
+            vatRate = hotelSettings.vatRate();
+        }
         MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),name,request.price());
-        item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
+        item.update(request.categoryId(),name,request.price(),cgstRate,sgstRate,vatRate,request.discountPercent());
         applyStation(item, request.kitchenStation());
         applyImageUrl(item, request.imageUrl());
         try {

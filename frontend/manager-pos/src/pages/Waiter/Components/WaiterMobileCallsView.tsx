@@ -51,12 +51,14 @@ export function WaiterMobileCallsView({
       </div>
 
       {isError ? (
-        <div className="rounded-[12px] border border-[#F3D9A4] bg-[#FEF6E7] p-[16px] text-xs text-[#92400E]">
-          Customer calls could not be loaded. {extractWaiterApiErrorMessage(error)}
+        <div className="inline-flex w-fit max-w-full flex-wrap items-center gap-1.5 rounded-full border border-[#F3D9A4] bg-[#FEF6E7] px-2.5 py-1 text-[11px] font-semibold text-[#92400E]">
+          <span>
+            Customer calls could not be loaded. {extractWaiterApiErrorMessage(error)}
+          </span>
           <button
             type="button"
             onClick={onRetry}
-            className="ml-2 font-bold underline cursor-pointer"
+            className="font-bold underline cursor-pointer shrink-0"
           >
             Retry
           </button>

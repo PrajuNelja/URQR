@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { AlertCircle, Check, ChefHat, ChevronDown, LoaderCircle } from "lucide-react";
+import { AlertCircle, Check, ChefHat, ChevronDown, LoaderCircle, WifiOff } from "lucide-react";
 import { KITCHEN_LANES, KITCHEN_STATIONS, type KitchenStation } from "../Config/kitchenConfig";
 import type { KitchenTicket, KitchenLaneStatus, KitchenStatus } from "../Types/kitchen";
 import { KitchenTicketCard } from "./KitchenTicketCard";
@@ -8,6 +8,7 @@ interface Props {
   tickets: KitchenTicket[];
   isLoading: boolean;
   error: string;
+  isOnline?: boolean;
   isConnected: boolean;
   now: number;
   role: string;
@@ -28,16 +29,24 @@ function itemBelongsToLane(ticket: KitchenTicket, item: KitchenTicket["items"][n
 }
 
 export function KitchenBoard(props: Props) {
+  const isOnline = props.isOnline !== false;
   return (
     <main className="board-main">
       <div className="board-toolbar">
         <StationSelector station={props.station} onStationChange={props.onStationChange} />
       </div>
-      {!props.isConnected && (
-        <div className="sync-banner">
-          <span className="connection-dot" />
-          Live connection is reconnecting. Orders sync automatically every 2 seconds until it recovers.
+      {!isOnline ? (
+        <div className="sync-banner offline-banner" role="status" data-testid="kds-offline-banner">
+          <WifiOff size={14} aria-hidden="true" />
+          <span>Offline mode — showing cached kitchen orders. Updates are paused until back online.</span>
         </div>
+      ) : (
+        !props.isConnected && (
+          <div className="sync-banner">
+            <span className="connection-dot" />
+            Live connection is reconnecting. Orders sync automatically every 2 seconds until it recovers.
+          </div>
+        )
       )}
       {props.role === "WAITER" && (
         <div className="sync-banner" role="status">
@@ -45,13 +54,13 @@ export function KitchenBoard(props: Props) {
           Waiter view only shows assigned chair orders. Sign in as COOK for this hotel to see manager takeaway orders as PARCEL and update their kitchen status.
         </div>
       )}
-      {props.error && (
+      {isOnline && props.error && (
         <div className="error-banner" role="alert">
           <AlertCircle size={18} /><span>{props.error}</span>
           <button type="button" onClick={props.onRefresh}>Retry</button>
         </div>
       )}
-      {props.isLoading ? (
+      {isOnline && props.isLoading && props.tickets.length === 0 ? (
         <div className="board-state"><LoaderCircle className="spin" size={28} /><span>Loading kitchen orders…</span></div>
       ) : (
         <div className="lane-grid">
@@ -70,6 +79,7 @@ export function KitchenBoard(props: Props) {
                 count={count}
                 now={props.now}
                 role={props.role}
+                isOffline={!isOnline}
                 updatingKeys={props.updatingKeys}
                 onAdvanceItem={props.onAdvanceItem}
                 onAdvanceTicket={props.onAdvanceTicket}
@@ -223,6 +233,7 @@ function KitchenLane(props: {
   count: number;
   now: number;
   role: string;
+  isOffline?: boolean;
   updatingKeys: Set<string>;
   onAdvanceItem: Props["onAdvanceItem"];
   onAdvanceTicket: Props["onAdvanceTicket"];
@@ -246,6 +257,7 @@ function KitchenLane(props: {
             now={props.now}
             role={props.role}
             isUpdating={props.updatingKeys.has(ticket.id + ":bulk")}
+            isOffline={props.isOffline}
             updatingKeys={props.updatingKeys}
             onAdvanceItem={props.onAdvanceItem}
             onAdvanceTicket={props.onAdvanceTicket}

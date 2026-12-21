@@ -567,7 +567,16 @@ export const useBilling = () => {
   // CART TOTAL CALCULATIONS
   // ==========================================
 
-  const totals = useMemo(() => {
+  const totals = useMemo((): {
+    items: CartItem[];
+    subtotal: number;
+    taxable?: number;
+    cgst?: number;
+    sgst?: number;
+    vat?: number;
+    tax: number;
+    total: number;
+  } => {
     const items: CartItem[] =
       Object.keys(cart)
         .map((id): CartItem | null => {
@@ -600,6 +609,10 @@ export const useBilling = () => {
 
     if (hasItemTaxMetadata) {
       let subtotalPaise = 0;
+      let taxableTotalPaise = 0;
+      let cgstTotalPaise = 0;
+      let sgstTotalPaise = 0;
+      let vatTotalPaise = 0;
       let taxPaise = 0;
       let totalPaise = 0;
 
@@ -626,6 +639,10 @@ export const useBilling = () => {
         );
 
         subtotalPaise += grossPaise;
+        taxableTotalPaise += taxablePaise;
+        cgstTotalPaise += cgstPaise;
+        sgstTotalPaise += sgstPaise;
+        vatTotalPaise += vatPaise;
         taxPaise += cgstPaise + sgstPaise + vatPaise;
         totalPaise += taxablePaise + cgstPaise + sgstPaise + vatPaise;
       }
@@ -633,6 +650,10 @@ export const useBilling = () => {
       return {
         items,
         subtotal: subtotalPaise / 100,
+        taxable: taxableTotalPaise / 100,
+        cgst: cgstTotalPaise / 100,
+        sgst: sgstTotalPaise / 100,
+        vat: vatTotalPaise / 100,
         tax: taxPaise / 100,
         total: totalPaise / 100,
       };
@@ -668,9 +689,14 @@ export const useBilling = () => {
         (subtotal + tax) * 100
       ) / 100;
 
+    const fallbackCgst = +(tax / 2).toFixed(2);
     return {
       items,
       subtotal,
+      taxable: subtotal,
+      cgst: fallbackCgst,
+      sgst: +(tax - fallbackCgst).toFixed(2),
+      vat: 0,
       tax,
       total,
     };

@@ -42,6 +42,10 @@ public class KitchenController {
             return kitchen.listForWaiter(currentHotel.hotelId(jwt), currentHotel.userId(jwt), station, page, size,
                     servedIncluded);
         }
+        if ("COOK".equalsIgnoreCase(role) || "ROLE_COOK".equalsIgnoreCase(role)) {
+            return kitchen.listForCook(currentHotel.hotelId(jwt), currentHotel.userId(jwt), station, page, size,
+                    servedIncluded, currentHotel.kitchenStation(jwt));
+        }
         if (page == null && size == null) {
             return kitchen.list(currentHotel.hotelId(jwt), station, servedIncluded);
         }

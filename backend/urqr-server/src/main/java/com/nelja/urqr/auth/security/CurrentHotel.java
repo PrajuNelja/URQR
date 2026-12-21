@@ -39,6 +39,18 @@ public class CurrentHotel {
         }
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid identity token");
     }
+
+    public String kitchenStation(Jwt jwt) {
+        String value = jwt.getClaimAsString("kitchen_station");
+        if (value == null || value.isBlank()) {
+            return "ALL";
+        }
+        String trimmed = value.trim().toUpperCase(java.util.Locale.ROOT);
+        if (trimmed.length() > 32 || trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid identity token");
+        }
+        return trimmed;
+    }
     private static String stringClaim(Jwt jwt, String name) {
         String value = jwt.getClaimAsString(name);
         if (value == null || value.isBlank() || value.length() > 64 || value.chars().anyMatch(Character::isISOControl)) {

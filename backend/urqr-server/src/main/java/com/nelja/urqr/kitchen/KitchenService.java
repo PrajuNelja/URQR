@@ -111,9 +111,18 @@ public class KitchenService {
                 SELECT chair_code FROM dining_chair
                  WHERE hotel_id = ? AND assigned_waiter_id = ? AND active = TRUE
                 """, String.class, hotelId, waiterId);
+        java.util.Set<String> assignedUpper = new java.util.HashSet<>();
+        if (assignedCodes != null) {
+            for (String code : assignedCodes) {
+                if (code != null && !code.isBlank()) {
+                    assignedUpper.add(code.trim().toUpperCase(java.util.Locale.ROOT));
+                }
+            }
+        }
         List<KitchenOrderTicketDto> all = tickets(hotelId, station, includeServed).stream()
                 .filter(ticket -> !"TAKEAWAY".equalsIgnoreCase(ticket.orderType()))
-                .filter(ticket -> ticket.chairCode() == null || assignedCodes.contains(ticket.chairCode()))
+                .filter(ticket -> ticket.chairCode() != null
+                        && assignedUpper.contains(ticket.chairCode().trim().toUpperCase(java.util.Locale.ROOT)))
                 .toList();
         if (page == null && size == null) return all;
         int pageNumber = page == null ? 0 : page;
@@ -130,6 +139,30 @@ public class KitchenService {
     public List<KitchenOrderTicketDto> listForWaiter(String hotelId, String waiterId,
             String requestedStation, Integer page, Integer size) {
         return listForWaiter(hotelId, waiterId, requestedStation, page, size, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<KitchenOrderTicketDto> listForCook(String hotelId, String cookId,
+            String requestedStation, Integer page, Integer size, boolean includeServed,
+            String tokenStation) {
+        String assignedStation = resolveCookStation(hotelId, cookId, "COOK", tokenStation);
+        String requested = normalizeStation(requestedStation);
+        String effectiveStation;
+        if (!"ALL".equals(assignedStation)) {
+            if (requested != null && !"ALL".equals(requested) && !assignedStation.equals(requested)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Cook is only authorized for kitchen station " + assignedStation);
+            }
+            effectiveStation = assignedStation;
+        } else {
+            effectiveStation = requested;
+        }
+        if (page == null && size == null) {
+            return list(hotelId, effectiveStation, includeServed);
+        }
+        return list(hotelId, effectiveStation,
+                page == null ? 0 : page,
+                size == null ? 200 : size, includeServed);
     }
 
     @Transactional
@@ -188,6 +221,7 @@ public class KitchenService {
                     "Kitchen status must advance one step from " + current);
         }
         authorizeTransition(callerRole, current, targetStatus);
+        assertCookStationForOrder(hotelId, userId, callerRole, ticketId);
         KitchenStatus effectiveTarget = resolveTargetStatus(order.orderType(), targetStatus);
 
         Instant changedAt = Instant.now();
@@ -322,6 +356,7 @@ public class KitchenService {
             }
         } else {
             authorizeTransition(callerRole, current, targetStatus);
+            assertCookStationForItem(hotelId, userId, callerRole, item.itemId(), item.addonTicket());
         }
 
         KitchenStatus effectiveTarget = resolveTargetStatus(item.orderType(), targetStatus);
@@ -395,6 +430,7 @@ public class KitchenService {
                     "Kitchen status must advance one step from " + current);
         }
         authorizeTransition(callerRole, current, targetStatus);
+        assertCookStationForOrder(hotelId, userId, callerRole, ticket.orderId());
         KitchenStatus effectiveTarget = resolveTargetStatus(ticket.orderType(), targetStatus);
 
         Instant changedAt = Instant.now();
@@ -460,6 +496,69 @@ public class KitchenService {
         if (role == null) return false;
         String normalized = role.trim().toUpperCase(java.util.Locale.ROOT);
         return "COOK".equals(normalized) || "ROLE_COOK".equals(normalized);
+    }
+
+    private String resolveCookStation(String hotelId, String userId, String callerRole, String fallbackStation) {
+        if (!isCook(callerRole)) return "ALL";
+        String fallback = (fallbackStation == null || fallbackStation.isBlank())
+                ? "ALL"
+                : fallbackStation.trim().toUpperCase(java.util.Locale.ROOT);
+        if (userId == null || userId.isBlank()) return fallback;
+        List<String> stations = jdbc.queryForList("""
+                SELECT kitchen_station FROM staff_user
+                 WHERE hotel_id = ? AND id = ?
+                """, String.class, hotelId, userId);
+        if (stations.isEmpty() || stations.getFirst() == null || stations.getFirst().isBlank()) {
+            return fallback;
+        }
+        return stations.getFirst().trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private void assertCookStationForItem(String hotelId, String userId, String callerRole,
+            String itemId, boolean addonTicket) {
+        String assignedStation = resolveCookStation(hotelId, userId, callerRole, "ALL");
+        if (!isCook(callerRole) || "ALL".equals(assignedStation)) return;
+        List<String> itemStations = addonTicket
+                ? jdbc.queryForList("""
+                        SELECT COALESCE(menu.kitchen_station, 'ALL')
+                          FROM kitchen_addon_ticket_item item
+                          LEFT JOIN menu_item menu
+                            ON menu.hotel_id = item.hotel_id AND menu.id = item.menu_item_id
+                         WHERE item.hotel_id = ? AND item.id = ?
+                        """, String.class, hotelId, itemId)
+                : jdbc.queryForList("""
+                        SELECT COALESCE(menu.kitchen_station, 'ALL')
+                          FROM order_item item
+                          LEFT JOIN menu_item menu
+                            ON menu.hotel_id = item.hotel_id AND menu.id = item.menu_item_id
+                         WHERE item.hotel_id = ? AND item.id = ?
+                        """, String.class, hotelId, itemId);
+        if (itemStations.isEmpty()) return;
+        String itemStation = itemStations.getFirst() == null || itemStations.getFirst().isBlank()
+                ? "ALL"
+                : itemStations.getFirst().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"ALL".equals(itemStation) && !assignedStation.equals(itemStation)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Cook is only authorized for kitchen station " + assignedStation);
+        }
+    }
+
+    private void assertCookStationForOrder(String hotelId, String userId, String callerRole, String orderId) {
+        String assignedStation = resolveCookStation(hotelId, userId, callerRole, "ALL");
+        if (!isCook(callerRole) || "ALL".equals(assignedStation)) return;
+        List<String> mismatchedStations = jdbc.queryForList("""
+                SELECT DISTINCT UPPER(COALESCE(menu.kitchen_station, 'ALL'))
+                  FROM order_item item
+                  LEFT JOIN menu_item menu
+                    ON menu.hotel_id = item.hotel_id AND menu.id = item.menu_item_id
+                 WHERE item.hotel_id = ? AND item.order_id = ?
+                   AND item.kitchen_status <> 'CANCELLED'
+                   AND UPPER(COALESCE(menu.kitchen_station, 'ALL')) NOT IN ('ALL', ?)
+                """, String.class, hotelId, orderId, assignedStation);
+        if (!mismatchedStations.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Cook is only authorized for kitchen station " + assignedStation);
+        }
     }
 
     private static KitchenStatus resolveTargetStatus(String orderType, KitchenStatus requestedTarget) {

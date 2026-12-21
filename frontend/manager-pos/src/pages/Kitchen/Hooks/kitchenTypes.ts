@@ -46,6 +46,7 @@ export interface KitchenDisplayItem extends KitchenOrderItem {
 export interface KitchenDisplayTicket
   extends Omit<KitchenOrderTicket, "items"> {
   items: KitchenDisplayItem[];
+  orderSource?: string | null;
   urgent?: boolean;
   cancelledMidPrep?: KitchenMidPrepCancelStage;
   cancelReason?: string;

@@ -47,6 +47,7 @@ class CustomerServiceRequestControllerTest {
                 .build();
         when(currentHotel.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(currentHotel.userId(jwt)).thenReturn(USER_ID);
+        when(currentHotel.role(jwt)).thenReturn("WAITER");
     }
 
     @Test
@@ -70,21 +71,21 @@ class CustomerServiceRequestControllerTest {
     }
 
     @Test
-    void activeCallsUseAuthenticatedHotel() {
+    void activeCallsUseAuthenticatedHotelAndWaiterRole() {
         ServiceRequestResponse response = response();
-        when(requests.activeCalls(HOTEL_ID)).thenReturn(List.of(response));
+        when(requests.activeCalls(HOTEL_ID, USER_ID, "WAITER")).thenReturn(List.of(response));
 
         assertThat(controller.activeCalls(jwt)).containsExactly(response);
-        verify(requests).activeCalls(HOTEL_ID);
+        verify(requests).activeCalls(HOTEL_ID, USER_ID, "WAITER");
     }
 
     @Test
-    void attendUsesAuthenticatedHotelAndUser() {
+    void attendUsesAuthenticatedHotelUserAndRole() {
         ServiceRequestResponse response = response();
-        when(requests.attend(HOTEL_ID, USER_ID, "req-1")).thenReturn(response);
+        when(requests.attend(HOTEL_ID, USER_ID, "WAITER", "req-1")).thenReturn(response);
 
         assertThat(controller.attend(jwt, "req-1")).isSameAs(response);
-        verify(requests).attend(HOTEL_ID, USER_ID, "req-1");
+        verify(requests).attend(HOTEL_ID, USER_ID, "WAITER", "req-1");
     }
 
     @Test

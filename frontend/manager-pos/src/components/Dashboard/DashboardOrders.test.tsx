@@ -895,4 +895,107 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     });
     expect(screen.queryByTestId("collect-payment-btn-ORD-QR-QUEUED")).toBeNull();
   });
+
+  it("inherits customer feedback from a sibling round in the same chair session", async () => {
+    const round1NoFeedback: OrderView = {
+      ...sampleOrders[0],
+      id: "ORD-SESS-1",
+      orderNumber: "ORD-SESS-1",
+      chairCode: "GRHA1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      kitchenStatus: "SERVED",
+      feedbackRating: null,
+      feedbackTags: [],
+      feedbackCreatedAt: null,
+    };
+    const round2WithFeedback: OrderView = {
+      ...sampleOrders[0],
+      id: "ORD-SESS-2",
+      orderNumber: "ORD-SESS-2",
+      chairCode: "GRHA1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      kitchenStatus: "SERVED",
+      feedbackRating: 5,
+      feedbackTags: ["Great Food"],
+      feedbackCreatedAt: "2026-12-19T06:00:00Z",
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(round1NoFeedback);
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ORD-SESS-1"
+        sessionOrders={[round1NoFeedback, round2WithFeedback]}
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    expect(
+      (await screen.findByTestId("drawer-feedback-rating")).textContent,
+    ).toContain("5 / 5");
+    expect(
+      screen.getByTestId("drawer-customer-feedback-section").textContent,
+    ).toContain("Great Food");
+
+    fireEvent.click(screen.getByRole("button", { name: /ORD-SESS-1/i }));
+    expect(screen.getByTestId("drawer-feedback-rating").textContent).toContain(
+      "5 / 5",
+    );
+  });
+
+  it("displays exact customerName from Welcome screen on Dashboard rows and keeps combined session name instead of waiter placeholder", async () => {
+    const round1: OrderView = {
+      ...sampleOrders[1],
+      id: "ORD-CUST-1",
+      orderNumber: "ORD-CUST-1",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "QR_CUSTOMER",
+      chairCode: "GRHA2",
+      customerName: "Ananya Rao",
+      grandTotal: 250,
+    };
+    const round2Waiter: OrderView = {
+      ...sampleOrders[1],
+      id: "ORD-WTR-2",
+      orderNumber: "ORD-WTR-2",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "WAITER",
+      chairCode: "GRHA2",
+      customerName: null,
+      grandTotal: 150,
+    };
+
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: [round2Waiter, round1],
+      number: 0,
+      size: 10,
+      totalElements: 2,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("order-customer-name-ORD-WTR-2")).toHaveTextContent(
+        "Ananya Rao",
+      );
+    });
+  });
 });

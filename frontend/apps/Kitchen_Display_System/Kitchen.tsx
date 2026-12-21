@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KitchenBoard } from "./Components/KitchenBoard";
 import { KitchenHeader } from "./Components/KitchenHeader";
 import { KitchenLoginOverlay } from "./Components/KitchenLoginOverlay";
@@ -18,8 +18,21 @@ export default function Kitchen() {
   const [station, setStation] = useState<KitchenStation>("ALL");
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const board = useKitchenBoard(Boolean(session), showToast, soundEnabled, station);
-  const menu = useKitchenMenu({ enabled: Boolean(session) && activeScreen === "menu", showToast });
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== "undefined" ? navigator.onLine !== false : true,
+  );
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+  const board = useKitchenBoard(Boolean(session), showToast, soundEnabled, station, isOnline);
+  const menu = useKitchenMenu({ enabled: Boolean(session), isOnline, showToast });
 
   const handleSignIn = async (username: string, password: string) => {
     const nextSession = await signIn(username, password);
@@ -52,6 +65,7 @@ export default function Kitchen() {
             session={session}
             activeScreen={activeScreen}
             station={station}
+            isOnline={isOnline}
             isConnected={board.isRealtimeConnected}
             soundEnabled={soundEnabled}
             onScreenChange={setActiveScreen}
@@ -64,6 +78,7 @@ export default function Kitchen() {
               tickets={board.tickets}
               isLoading={board.isLoading}
               error={board.error}
+              isOnline={isOnline}
               isConnected={board.isRealtimeConnected}
               now={board.now}
               role={session.role}
@@ -83,9 +98,11 @@ export default function Kitchen() {
               onSearchChange={menu.setSearch}
               isLoading={menu.isLoading}
               error={menu.error}
+              isOnline={isOnline}
               canEdit={session.role === "MANAGER" || session.role === "COOK"}
               updatingIds={menu.updatingIds}
               onToggleAvailability={menu.toggleAvailability}
+              onBack={() => setActiveScreen("kitchen")}
             />
           )}
         </div>

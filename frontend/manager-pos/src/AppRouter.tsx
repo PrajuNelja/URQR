@@ -40,6 +40,9 @@ const LazyStaffManagementPage = lazy(
 const LazyMessageInboxPage = lazy(
   () => import("./pages/Table_Management/Components/MessageInbox/MessageInboxPage"),
 );
+const LazyHotelSettingsPage = lazy(
+  () => import("./pages/Table_Management/Components/Settings/HotelSettingsPage"),
+);
 const LazyPlatformAdmin = lazy(() => import("./pages/PlatformAdmin/PlatformAdmin"));
 
 function ShowcaseRouteView() {
@@ -115,7 +118,7 @@ function MenuRouteView() {
 
 function KitchenRouteFallback() {
   return (
-    <div className="flex flex-col gap-[20px] w-full min-h-full px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[var(--color-bg)]">
+    <div className="flex flex-col gap-[20px] w-full min-h-dvh px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[#f7f1e5]">
       <KitchenSkeleton />
     </div>
   );
@@ -380,6 +383,31 @@ const staffRoute = createRoute({
   },
 });
 
+const settingsRoute = createRoute({
+  getParentRoute: () => posRoute,
+  path: "settings",
+  component: () => (
+    <Suspense fallback={<div role="status" aria-busy="true" className="p-6 text-sm text-text-secondary">Loading settings...</div>}>
+      <LazyHotelSettingsPage />
+    </Suspense>
+  ),
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Settings Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    const auth = useAuthStore.getState();
+    if (!auth.isAuthenticated()) {
+      throw redirect({
+        to: "/login",
+        search: { redirect: location.href },
+      });
+    }
+    if (!isManagerRole(auth.user?.role)) {
+      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
+    }
+  },
+});
+
 const messagesRoute = createRoute({
   getParentRoute: () => posRoute,
   path: "messages",
@@ -512,7 +540,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   legacyDashboardRoute,
-  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, tablesRoute, staffRoute, messagesRoute]),
+  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, tablesRoute, staffRoute, messagesRoute, settingsRoute]),
   kitchenLayoutRoute.addChildren([kitchenRoute]),
   waiterRoute,
   waiterMobileRoute,

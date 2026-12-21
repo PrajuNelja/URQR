@@ -5,7 +5,7 @@ export const CUSTOMER_MAX_QUERY_RETRIES = 2;
 export const CUSTOMER_RETRY_BASE_DELAY_MS = 1000;
 export const CUSTOMER_RETRY_MAX_DELAY_MS = 8000;
 
-const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404, 409, 422, 429]);
+const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404, 409, 422]);
 
 export const customerQueryKeys = {
   menu: (hotelCode: string, tableCode: string) =>
@@ -54,6 +54,9 @@ export function shouldRetryCustomerQuery(
   }
 
   const status = extractStatusCode(error);
+  if (status === 429) {
+    return failureCount < 1;
+  }
   if (status !== undefined) {
     if (NON_RETRYABLE_STATUSES.has(status)) {
       return false;

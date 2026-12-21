@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 
 import { AddonSelectionModal } from "../../../components/MenuManagement/AddonSelectionModal";
+import { useAuthStore } from "../../../lib/authStore";
 import { LIVE_CHAIRS_KEY } from "../../../lib/chairsApi";
 
 import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
+import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import { formatWaiterFloorChairLabel } from "../Config/WaiterTabletFloorStatusConfig";
 import {
   WAITER_LIVE_TABLES_KEY,
@@ -18,6 +20,10 @@ import {
   extractWaiterApiErrorMessage,
   fetchWaiterMenuItems,
 } from "../Services/WaiterTabletApi";
+import {
+  readWaiterOfflineCache,
+  writeWaiterOfflineCache,
+} from "../Services/WaiterOfflineCache";
 import {
   calculateAddonTotalDelta,
   expandOrderItemsWithAddonCounts,
@@ -55,6 +61,8 @@ export function WaiterMenuView({
   onOrderError,
 }: WaiterMenuViewProps) {
   const queryClient = useQueryClient();
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const isOnline = useNetworkStatus();
 
   const defaultTableCode =
     initialTableCode ??
@@ -99,8 +107,15 @@ export function WaiterMenuView({
 
   const menuQuery = useQuery({
     queryKey: WAITER_MENU_ITEMS_KEY,
+    enabled: isOnline,
+    networkMode: "offlineFirst",
     staleTime: 60_000,
-    queryFn: ({ signal }) => fetchWaiterMenuItems(signal),
+    queryFn: async ({ signal }) => {
+      const items = await fetchWaiterMenuItems(signal);
+      writeWaiterOfflineCache(tenantId, { menuItems: items });
+      return items;
+    },
+    placeholderData: (prev) => prev ?? readWaiterOfflineCache(tenantId).menuItems,
   });
 
   const menuItems = useMemo(() => menuQuery.data ?? [], [menuQuery.data]);
@@ -182,6 +197,9 @@ export function WaiterMenuView({
 
   const submitMutation = useMutation({
     mutationFn: async () => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        throw new Error("Offline — orders cannot be placed until back online.");
+      }
       if (!selectedTable) throw new Error("Select a chair first.");
       const addedItems = selectedEntries.flatMap(([menuItemId, quantity]) =>
         expandOrderItemsWithAddonCounts(
@@ -303,10 +321,10 @@ export function WaiterMenuView({
             <button
               type="button"
               onClick={onBackToFloor}
-              className="px-3.5 py-2 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+              aria-label="Back to Floor"
+              className="w-10 h-10 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
             >
-              <ArrowLeft size={16} className="w-[16px] h-[16px]" aria-hidden="true" />
-              <span>Floor</span>
+              <ArrowLeft size={19} strokeWidth={2.2} aria-hidden="true" />
             </button>
             <h2 className="text-lg sm:text-2xl font-bold text-[#2B1F17] dark:text-[#F5EEE0] tracking-tight">
               Menu &amp; KOT Order
@@ -345,7 +363,9 @@ export function WaiterMenuView({
             basketSubtotal={basketSubtotal}
             basketTax={basketTax}
             basketTotal={basketTotal}
-            canSubmit={selectedEntries.length > 0 && Boolean(selectedTable)}
+            canSubmit={
+              isOnline && selectedEntries.length > 0 && Boolean(selectedTable)
+            }
             isSubmitting={submitMutation.isPending}
             onBackToMenu={() => setViewMode("menu")}
             onClear={() => {
@@ -376,8 +396,8 @@ export function WaiterMenuView({
           draftQtyByItemId={draftQtyByItemId}
           addonCountsByItemId={addonCountsByItemId}
           notesByItemId={notesByItemId}
-          isPending={menuQuery.isPending}
-          isError={menuQuery.isError}
+          isPending={isOnline && menuQuery.isPending}
+          isError={isOnline && menuQuery.isError}
           error={menuQuery.error}
           isSubmitting={submitMutation.isPending}
           onRetry={() => void menuQuery.refetch()}

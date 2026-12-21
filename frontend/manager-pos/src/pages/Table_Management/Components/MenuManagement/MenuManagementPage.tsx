@@ -18,6 +18,7 @@ import type {
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { useAuthStore } from "../../../../lib/authStore";
+import { HOTEL_SETTINGS_KEY, getHotelSettings } from "../../../../lib/hotelSettingsApi";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import {
   INITIAL_ITEMS,
@@ -371,6 +372,14 @@ export default function MenuManagementPage() {
     !isOffline &&
     (categoriesQuery.isError || itemsQuery.isError);
 
+  const hotelSettingsQuery = useQuery({
+    queryKey: [...HOTEL_SETTINGS_KEY, tenantId],
+    queryFn: ({ signal }) => getHotelSettings(tenantId!, signal),
+    enabled: Boolean(tenantId && isLiveMode && !isOffline),
+    retry: false,
+    staleTime: 60_000,
+  });
+
   const itemFormInitialValues = useMemo<
     ItemFormInitialValues | undefined
   >(() => {
@@ -390,11 +399,18 @@ export default function MenuManagementPage() {
         addons: editingItem.addons,
       };
     }
+    const defaultTaxes = hotelSettingsQuery.data
+      ? {
+          cgstRate: hotelSettingsQuery.data.cgstRate,
+          sgstRate: hotelSettingsQuery.data.sgstRate,
+          vatRate: hotelSettingsQuery.data.vatRate,
+        }
+      : undefined;
     if (selectedCategoryId) {
-      return { categoryId: selectedCategoryId };
+      return { categoryId: selectedCategoryId, ...defaultTaxes };
     }
-    return undefined;
-  }, [editingItem, selectedCategoryId]);
+    return defaultTaxes;
+  }, [editingItem, hotelSettingsQuery.data, selectedCategoryId]);
 
   const guardOnlineMutation = (): boolean => {
     if ((typeof navigator !== "undefined" && !navigator.onLine) || isOffline) {
