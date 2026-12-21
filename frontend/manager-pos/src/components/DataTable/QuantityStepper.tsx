@@ -50,14 +50,20 @@ export const QuantityStepper = ({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
-    
+
     // Allow user to clear the input temporarily
     if (raw === "") {
+      delete e.currentTarget.dataset.replaceNextDigit;
       setLocalInput("");
       return;
     }
 
-    const parsed = parseInt(raw, 10);
+    const digitsOnly = raw.replace(/[^0-9]/g, "");
+    if (digitsOnly === "") {
+      return;
+    }
+
+    const parsed = parseInt(digitsOnly, 10);
     if (!isNaN(parsed)) {
       const clamped = Math.max(min, Math.min(parsed, max));
       setLocalInput(String(clamped));
@@ -65,7 +71,8 @@ export const QuantityStepper = ({
     }
   };
 
-  const handleBlur = () => {
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    delete e.currentTarget.dataset.replaceNextDigit;
     // If they leave it empty or type invalid, reset to min
     if (localInput === "" || isNaN(parseInt(localInput, 10))) {
       setLocalInput(String(min));
@@ -82,6 +89,38 @@ export const QuantityStepper = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (disabled) return;
     if (
+      e.target instanceof HTMLInputElement &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      if (e.key === "q" || e.key === "Q") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.target.dataset.replaceNextDigit = "true";
+        e.target.select();
+        return;
+      }
+      if (
+        e.target.dataset.replaceNextDigit === "true" &&
+        /^[0-9]$/.test(e.key)
+      ) {
+        delete e.target.dataset.replaceNextDigit;
+        e.preventDefault();
+        if (e.key === "0") {
+          return;
+        }
+        const parsed = parseInt(e.key, 10);
+        const clamped = Math.max(min, Math.min(parsed, max));
+        setLocalInput(String(clamped));
+        onChange(clamped);
+        return;
+      }
+      if (e.key !== "Shift") {
+        delete e.target.dataset.replaceNextDigit;
+      }
+    }
+    if (
       (e.key === "Enter" || e.key === "Escape") &&
       e.target instanceof HTMLInputElement
     ) {
@@ -92,7 +131,13 @@ export const QuantityStepper = ({
       e.preventDefault();
       e.stopPropagation();
       handleIncrease();
-    } else if (e.key === "ArrowDown" || e.key === "-") {
+    } else if (
+      e.key === "ArrowDown" ||
+      e.key === "-" ||
+      e.key === "Subtract" ||
+      e.code === "Minus" ||
+      e.code === "NumpadSubtract"
+    ) {
       e.preventDefault();
       e.stopPropagation();
       handleDecrease();

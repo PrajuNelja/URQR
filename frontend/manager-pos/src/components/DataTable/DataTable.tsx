@@ -69,6 +69,7 @@ export function DataTable<T>({
   emptyMessage = "No data found.",
   emptyIcon,
   emptyAction,
+  emptyStateClassName = "",
   rowClassName,
   className = "",
   onRowClick,
@@ -206,11 +207,12 @@ export function DataTable<T>({
             ))
           ) : data.length === 0 ? (
             <tr>
-              <td colSpan={columns.length} className="p-0 border-b-0">
+              <td colSpan={columns.length} className="p-0 border-b-0 align-middle">
                 <EmptyState
                   message={emptyMessage}
                   icon={emptyIcon}
                   action={emptyAction}
+                  className={emptyStateClassName}
                 />
               </td>
             </tr>
