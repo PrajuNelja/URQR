@@ -33,6 +33,7 @@ import type {
   WaiterMainView,
 } from "../Types/waiterTablet.types";
 import { WaiterTabletFloorGrid } from "./WaiterTabletFloorGrid";
+import { WaiterTabletKeyboardProvider } from "./WaiterTabletKeyboardContext";
 import { WaiterTabletHeader } from "./WaiterTabletHeader";
 import { WaiterMenuView } from "./WaiterTabletMenuView";
 import { WaiterOrderSheet } from "./WaiterTabletOrderSheet";
@@ -230,8 +231,9 @@ export function WaiterFloorPage({
   const isSplitOrderSheet = activeMainView !== "menu" && Boolean(selectedTable);
 
   return (
-    <div
-      data-testid="waiter-floor-page"
+    <WaiterTabletKeyboardProvider>
+      <div
+        data-testid="waiter-floor-page"
       className={`min-h-dvh w-full max-w-full overflow-x-clip pt-[var(--pos-network-banner-height,0px)] ${WAITER_THEME.pageShell} flex flex-col ${
         isSplitOrderSheet
           ? "pb-6 [@media(min-width:768px)_and_(min-height:620px)]:h-dvh [@media(min-width:768px)_and_(min-height:620px)]:overflow-hidden [@media(min-width:768px)_and_(min-height:620px)]:pb-0"
@@ -400,7 +402,8 @@ export function WaiterFloorPage({
           </div>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+      </div>
+    </WaiterTabletKeyboardProvider>
   );
 }
 

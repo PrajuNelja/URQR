@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import {
   ArrowRight,
   Filter,
+  Keyboard,
   Search,
   ShoppingBag,
   ShoppingCart,
@@ -22,6 +23,7 @@ import {
   WaiterMenuAddButton,
   WaiterQuantityStepper,
 } from "./WaiterQuantityControls";
+import { useWaiterTabletKeyboardField } from "../Hooks/useWaiterTabletKeyboard";
 
 export interface WaiterTabletMenuCatalogProps {
   searchQuery: string;
@@ -108,6 +110,13 @@ export function WaiterTabletMenuCatalog({
   onUpdateQty,
 }: WaiterTabletMenuCatalogProps) {
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
+  const keyboard = useWaiterTabletKeyboardField({
+    id: "waiter-tablet-menu-search",
+    label: "Menu dish search",
+    onKeyPress: (key) => onSearchChange(searchQuery + key),
+    onBackspace: () => onSearchChange(searchQuery.slice(0, -1)),
+    onClear: () => onSearchChange(""),
+  });
 
   useEffect(() => {
     if (!showFilterMenu) return;
@@ -149,21 +158,35 @@ export function WaiterTabletMenuCatalog({
               type="text"
               inputMode="search"
               value={searchQuery}
+              onFocus={keyboard.open}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search dishes..."
               aria-label="Search menu dishes"
-              className="w-full pl-9 pr-[32px] py-2 lg:py-2.5 xl:py-3 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] text-xs lg:text-sm xl:text-[15px] text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634]"
+              className="w-full pl-9 pr-14 py-2 lg:py-2.5 xl:py-3 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] text-xs lg:text-sm xl:text-[15px] text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Clear dish search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#78695B] cursor-pointer"
+                className="absolute right-8 top-1/2 -translate-y-1/2 p-1 text-[#78695B] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={keyboard.toggle}
+              aria-label="Toggle touch keyboard for dish search"
+              aria-pressed={keyboard.isActive}
+              className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded transition-colors cursor-pointer ${
+                keyboard.isActive
+                  ? "text-[#8A5634]"
+                  : "text-[#78695B] hover:text-[#2B1F17]"
+              }`}
+            >
+              <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
 
           <div ref={filterMenuRef} className="relative shrink-0">

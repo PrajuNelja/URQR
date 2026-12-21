@@ -1,4 +1,4 @@
-import { Armchair, Search, X } from "lucide-react";
+import { Armchair, Keyboard, Search, X } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
 import {
@@ -13,6 +13,7 @@ import type {
   FloorFilterTab,
   LiveTableStatusDto,
 } from "../Types/waiterTablet.types";
+import { useWaiterTabletKeyboardField } from "../Hooks/useWaiterTabletKeyboard";
 
 export interface WaiterTabletFloorGridProps {
   filterTab: FloorFilterTab;
@@ -45,6 +46,14 @@ export function WaiterTabletFloorGrid({
   onRetry,
   onSelectChair,
 }: WaiterTabletFloorGridProps) {
+  const keyboard = useWaiterTabletKeyboardField({
+    id: "waiter-tablet-floor-search",
+    label: "Chair or order search",
+    onKeyPress: (key) => onSearchChange(searchQuery + key),
+    onBackspace: () => onSearchChange(searchQuery.slice(0, -1)),
+    onClear: () => onSearchChange(""),
+  });
+
   return (
     <div className="space-y-[14px] sm:space-y-[16px]">
       {/* Filter Pills + Search Row */}
@@ -85,21 +94,35 @@ export function WaiterTabletFloorGrid({
               type="text"
               inputMode="search"
               value={searchQuery}
+              onFocus={keyboard.open}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Chair or order #..."
               aria-label="Search tables by code or order number"
-              className="w-full py-1.5 lg:py-2 xl:py-2.5 pl-[30px] lg:pl-[34px] pr-7 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-[11px] lg:text-xs xl:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:border-[#8A5634] focus:outline-none"
+              className="w-full py-1.5 lg:py-2 xl:py-2.5 pl-[30px] lg:pl-[34px] pr-14 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-[11px] lg:text-xs xl:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:border-[#8A5634] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Clear chair search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78695B] cursor-pointer"
+                className="absolute right-8 top-1/2 -translate-y-1/2 text-[#78695B] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={keyboard.toggle}
+              aria-label="Toggle touch keyboard for chair search"
+              aria-pressed={keyboard.isActive}
+              className={`absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-colors cursor-pointer ${
+                keyboard.isActive
+                  ? "text-[#8A5634]"
+                  : "text-[#78695B] hover:text-[#2B1F17]"
+              }`}
+            >
+              <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </div>
