@@ -48,6 +48,53 @@ const TRACKING_STEPS: Array<{
   { status: "SERVED", label: "Served", headline: "Served to Table" },
 ];
 
+function groupTrackedOrderItems(
+  items: NonNullable<PublicOrderDetailResponse["items"]>,
+  fallbackStatus: PublicOrderDetailResponse["kitchenStatus"],
+) {
+  const groups: Array<{
+    item: NonNullable<PublicOrderDetailResponse["items"]>[number];
+    addonCounts: Map<string, number>;
+  }> = [];
+  const byKey = new Map<string, number>();
+
+  for (const item of items) {
+    const status = item.kitchenStatus ?? fallbackStatus;
+    const key = `${item.menuItemId || item.name.trim().toLowerCase()}::${(item.notes ?? "").trim()}::${status}`;
+    const existingIdx = byKey.get(key);
+    if (existingIdx === undefined) {
+      const addonCounts = new Map<string, number>();
+      for (const addon of item.addons ?? []) {
+        const label = addon.trim();
+        if (label) addonCounts.set(label, (addonCounts.get(label) ?? 0) + item.quantity);
+      }
+      byKey.set(key, groups.length);
+      groups.push({
+        item: { ...item },
+        addonCounts,
+      });
+    } else {
+      const target = groups[existingIdx];
+      target.item = {
+        ...target.item,
+        quantity: target.item.quantity + item.quantity,
+        lineTotalPaise: target.item.lineTotalPaise + item.lineTotalPaise,
+      };
+      for (const addon of item.addons ?? []) {
+        const label = addon.trim();
+        if (label) target.addonCounts.set(label, (target.addonCounts.get(label) ?? 0) + item.quantity);
+      }
+    }
+  }
+
+  return groups.map(({ item, addonCounts }) => ({
+    ...item,
+    addons: Array.from(addonCounts.entries()).map(([label, count]) =>
+      item.quantity > 1 && count < item.quantity ? `+ ${count}× ${label}` : `+ ${label}`,
+    ),
+  }));
+}
+
 export interface OrderTrackingPageProps {
   orderId: string;
   searchToken?: string;
@@ -598,7 +645,7 @@ export function OrderTrackingPage({
                               #{trackedOrder.orderNumber}
                             </span>
                           </div>
-                          {trackedOrder.items.map((item, idx) => (
+                          {groupTrackedOrderItems(trackedOrder.items, trackedOrder.kitchenStatus).map((item, idx) => (
                             <StitchOrderItemCard
                               key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
                               item={item}
@@ -608,7 +655,7 @@ export function OrderTrackingPage({
                         </div>
                       ))
                     : combinedOrders.flatMap((trackedOrder) =>
-                        trackedOrder.items.map((item, idx) => (
+                        groupTrackedOrderItems(trackedOrder.items, trackedOrder.kitchenStatus).map((item, idx) => (
                           <StitchOrderItemCard
                             key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
                             item={item}

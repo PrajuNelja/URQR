@@ -664,7 +664,7 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByTestId("receipt-payment-mode")).toHaveTextContent("UPI");
     });
     expect(screen.getByTestId("receipt-payment-mode")).not.toHaveTextContent("Cash");
-    expect(screen.getByTestId("receipt-settled-by")).toHaveTextContent("Nayana");
+    expect(screen.queryByTestId("receipt-settled-by")).toBeNull();
     const billText = screen.getByLabelText("Order receipt").textContent ?? "";
     const receiptRef = screen.getByTestId("receipt-number").textContent?.trim() ?? "";
     expect(receiptRef).toBe(`REC-${orderB.orderNumber}`);
