@@ -144,6 +144,25 @@ export function ReceiptPage({
     isLoading ||
     (siblingEntries.length > 0 && siblingResults.some((result) => result.isLoading));
 
+  const receiptShareUrl = useMemo(() => {
+    if (!orderId || !trackingToken) return null;
+    const origin =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin
+        : "https://order.neljatech.in";
+    const params = new URLSearchParams({
+      token: trackingToken,
+      shared: "1",
+    });
+    if (siblingEntries.length > 0) {
+      params.set(
+        "sib",
+        siblingEntries.map((entry) => `${entry.orderId}~${entry.token}`).join(","),
+      );
+    }
+    return `${origin}/order/${encodeURIComponent(orderId)}/receipt?${params.toString()}`;
+  }, [orderId, trackingToken, siblingEntries]);
+
   const combinedReceiptOrders = useMemo(() => {
     if (!order) return [];
     const seen = new Set<string>([order.orderId]);
@@ -544,6 +563,7 @@ export function ReceiptPage({
               settledBy={settledBy}
               isPaid={isPaidBadgeVisible}
               receiptNumber={receiptNumber}
+              receiptUrl={receiptShareUrl}
             />
           )}
           </div>

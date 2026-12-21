@@ -1,3 +1,4 @@
+import { QRCodeSVG } from "qrcode.react";
 import { type PublicOrderItemExtended } from "../lib/customerApi";
 import { buildReceiptBarcode } from "../lib/barcode";
 import { formatGstRateLabel, formatINR, getOrderLineBasePaise } from "../lib/money";
@@ -26,6 +27,7 @@ export interface ThermalReceiptSheetProps {
   settledBy?: string | null;
   isPaid: boolean;
   receiptNumber: string;
+  receiptUrl?: string | null;
 }
 
 /**
@@ -56,6 +58,7 @@ export function ThermalReceiptSheet({
   settledBy,
   isPaid,
   receiptNumber,
+  receiptUrl,
 }: ThermalReceiptSheetProps) {
   const taxablePaise = Math.max(0, subtotalPaise - discountPaise);
   const otherTaxPaise = Math.max(0, taxPaise - cgstPaise - sgstPaise);
@@ -357,6 +360,23 @@ export function ThermalReceiptSheet({
                   ))}
                 </svg>
               </div>
+              {receiptUrl ? (
+                <div className="mt-1 flex flex-col items-center gap-1">
+                  <div className="rounded border border-[#E5E7EB] bg-white p-1.5">
+                    <QRCodeSVG
+                      data-testid="receipt-qr-code"
+                      value={receiptUrl}
+                      size={92}
+                      level="M"
+                      includeMargin={false}
+                      aria-label="Scan to open full bill"
+                    />
+                  </div>
+                  <span className="font-sans text-[10px] font-medium uppercase tracking-wider text-[#4B5563]">
+                    Scan to open full bill
+                  </span>
+                </div>
+              ) : null}
             </div>
           </article>
 
