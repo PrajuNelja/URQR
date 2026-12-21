@@ -2,40 +2,40 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DietaryFilterDropdown } from "./DietaryFilterDropdown";
-import { DEFAULT_DIETARY_OPTIONS } from "./menuFilterOptions";
+import { MENU_ATTRIBUTE_FILTER_OPTIONS } from "./menuFilterOptions";
 
 afterEach(() => {
   cleanup();
 });
 
 describe("DietaryFilterDropdown", () => {
-  it("renders All Dishes trigger pill and opens 8-option filter popover", () => {
-    const allIds = DEFAULT_DIETARY_OPTIONS.map((opt) => opt.id);
+  it("renders All Items trigger pill and opens real attribute filter popover", () => {
+    const allIds = MENU_ATTRIBUTE_FILTER_OPTIONS.map((opt) => opt.id);
 
     render(
       <DietaryFilterDropdown
         selectedFilters={allIds}
         totalMatchingCount={9}
-        optionCounts={{ veg: 4, "non-veg": 5 }}
+        optionCounts={{ "in-stock": 7, "sold-out": 2 }}
         onApply={vi.fn()}
       />,
     );
 
-    const trigger = screen.getByRole("button", { name: /All Dishes/i });
+    const trigger = screen.getByRole("button", { name: /All Items/i });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(trigger);
 
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(
-      screen.getByRole("region", { name: "Dietary and Lifestyle Filter" }),
+      screen.getByRole("region", { name: "Menu Item Filter" }),
     ).toBeDefined();
-    expect(screen.getAllByRole("checkbox")).toHaveLength(8);
-    expect(screen.getByText("All 8 filters active (9 dishes)")).toBeDefined();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+    expect(screen.getByText("All 5 filters active (9 items)")).toBeDefined();
   });
 
   it("supports Clear All, checkbox toggle, Select All, and Apply Filter", () => {
-    const allIds = DEFAULT_DIETARY_OPTIONS.map((opt) => opt.id);
+    const allIds = MENU_ATTRIBUTE_FILTER_OPTIONS.map((opt) => opt.id);
     const onApply = vi.fn();
 
     render(
@@ -47,17 +47,17 @@ describe("DietaryFilterDropdown", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /All Dishes/i }));
+    fireEvent.click(screen.getByRole("button", { name: /All Items/i }));
     fireEvent.click(screen.getByRole("button", { name: "Clear All" }));
-    expect(screen.getByText("0 filters active (0 dishes)")).toBeDefined();
+    expect(screen.getByText("0 filters active (0 items)")).toBeDefined();
 
-    fireEvent.click(screen.getByLabelText(/Vegetarian \(Veg\)/i));
-    expect(screen.getByText("1 filters active (2 dishes)")).toBeDefined();
+    fireEvent.click(screen.getByLabelText(/In Stock/i));
+    expect(screen.getByText("1 filters active (2 items)")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Apply Filter" }));
-    expect(onApply).toHaveBeenCalledWith(["veg"]);
+    expect(onApply).toHaveBeenCalledWith(["in-stock"]);
     expect(
-      screen.queryByRole("region", { name: "Dietary and Lifestyle Filter" }),
+      screen.queryByRole("region", { name: "Menu Item Filter" }),
     ).toBeNull();
   });
 });

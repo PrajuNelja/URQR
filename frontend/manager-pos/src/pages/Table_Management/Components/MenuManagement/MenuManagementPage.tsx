@@ -45,15 +45,11 @@ import {
   type MenuCategoryItem,
 } from "./MenuCategoryList";
 import {
-  DEFAULT_DIETARY_OPTIONS,
-  inferDietaryTags,
-  type DietaryOptionId,
+  MENU_ATTRIBUTE_FILTER_OPTIONS,
+  getMenuItemAttributeFilters,
+  type MenuAttributeFilterId,
 } from "./menuFilterOptions";
 import { MenuKpiGrid } from "./MenuKpiGrid";
-
-const ALL_DIETARY_IDS: DietaryOptionId[] = DEFAULT_DIETARY_OPTIONS.map(
-  (opt) => opt.id,
-);
 
 const INITIAL_LOCAL_ITEMS: MenuItemListItem[] = INITIAL_ITEMS.map((item) => {
   const cat = useMenuCategorySyncStore
@@ -137,8 +133,8 @@ export default function MenuManagementPage() {
     null,
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDietary, setSelectedDietary] =
-    useState<DietaryOptionId[]>(ALL_DIETARY_IDS);
+  const [customDietaryFilters, setCustomDietaryFilters] =
+    useState<MenuAttributeFilterId[] | null>(null);
 
   const [categoryFormOpen, setCategoryFormOpen] = useState(false);
   const [editingCategory, setEditingCategory] =
@@ -324,44 +320,74 @@ export default function MenuManagementPage() {
     });
   }, [items, searchQuery, selectedCategoryId]);
 
+  const availableDietaryOptions = useMemo(() => {
+    const presentTags = new Set<MenuAttributeFilterId>();
+    for (const item of items) {
+      for (const tag of getMenuItemAttributeFilters(item)) {
+        presentTags.add(tag);
+      }
+    }
+    return MENU_ATTRIBUTE_FILTER_OPTIONS.filter((opt) => presentTags.has(opt.id));
+  }, [items]);
+
+  const availableOptionIds = useMemo(
+    () => availableDietaryOptions.map((opt) => opt.id),
+    [availableDietaryOptions],
+  );
+
+  const selectedDietary = useMemo(
+    () =>
+      customDietaryFilters === null
+        ? availableOptionIds
+        : customDietaryFilters.filter((id) => availableOptionIds.includes(id)),
+    [customDietaryFilters, availableOptionIds],
+  );
+
   const dietaryOptionCounts = useMemo(() => {
-    const counts: Partial<Record<DietaryOptionId, number>> = {};
-    for (const opt of DEFAULT_DIETARY_OPTIONS) {
+    const counts: Partial<Record<MenuAttributeFilterId, number>> = {};
+    for (const opt of availableDietaryOptions) {
       counts[opt.id] = 0;
     }
     for (const item of scopedItems) {
-      const tags = inferDietaryTags(item.name, item.category);
+      const tags = getMenuItemAttributeFilters(item);
       for (const tag of tags) {
-        counts[tag] = (counts[tag] ?? 0) + 1;
+        if (tag in counts) {
+          counts[tag] = (counts[tag] ?? 0) + 1;
+        }
       }
     }
     return counts;
-  }, [scopedItems]);
+  }, [availableDietaryOptions, scopedItems]);
 
   const filterItemsByDietary = (
     sourceItems: MenuItemListItem[],
-    activeFilters: DietaryOptionId[],
+    activeFilters: MenuAttributeFilterId[],
   ) => {
-    if (activeFilters.length === ALL_DIETARY_IDS.length) {
+    if (
+      availableOptionIds.length === 0 ||
+      availableOptionIds.every((id) => activeFilters.includes(id))
+    ) {
       return sourceItems;
     }
     if (activeFilters.length === 0) {
       return [];
     }
     return sourceItems.filter((item) => {
-      const tags = inferDietaryTags(item.name, item.category);
+      const tags = getMenuItemAttributeFilters(item);
       return tags.some((tag) => activeFilters.includes(tag));
     });
   };
 
   const dietaryFilteredItems = useMemo(
     () => filterItemsByDietary(items, selectedDietary),
-    [items, selectedDietary],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, selectedDietary, availableOptionIds],
   );
 
   const visibleMatchedCount = useMemo(
     () => filterItemsByDietary(scopedItems, selectedDietary).length,
-    [scopedItems, selectedDietary],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scopedItems, selectedDietary, availableOptionIds],
   );
 
   const isLoading =
@@ -718,7 +744,7 @@ export default function MenuManagementPage() {
   };
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-[20px] bg-bg px-[24px] py-[20px] text-text">
+    <div className="flex w-full min-w-0 min-h-[calc(100dvh-var(--pos-header-height,72px)-var(--pos-network-banner-height,0px))] flex-1 flex-col gap-[20px] bg-bg px-[24px] py-[20px] text-text">
       {/* 1. Summary KPI Cards & Add Category Row */}
       <section
         className="flex flex-col justify-between gap-[16px] lg:flex-row lg:items-center"
@@ -792,7 +818,7 @@ export default function MenuManagementPage() {
 
       {/* 2 & 3. Borderless Category Bar + Menu Items List */}
       <ErrorBoundary>
-        <div className="flex flex-col gap-5 min-w-0">
+        <div className="flex flex-1 min-h-0 flex-col gap-5 min-w-0">
           <MenuCategoryList
             variant="bar"
             categories={categories}
@@ -814,15 +840,23 @@ export default function MenuManagementPage() {
             }}
             filterSlot={
               <>
-                <DietaryFilterDropdown
-                  selectedFilters={selectedDietary}
-                  optionCounts={dietaryOptionCounts}
-                  totalMatchingCount={visibleMatchedCount}
-                  previewMatchingCount={(draft) =>
-                    filterItemsByDietary(scopedItems, draft).length
-                  }
-                  onApply={setSelectedDietary}
-                />
+                {availableDietaryOptions.length > 0 && (
+                  <DietaryFilterDropdown
+                    options={availableDietaryOptions}
+                    selectedFilters={selectedDietary}
+                    optionCounts={dietaryOptionCounts}
+                    totalMatchingCount={visibleMatchedCount}
+                    previewMatchingCount={(draft) =>
+                      filterItemsByDietary(scopedItems, draft).length
+                    }
+                    onApply={(next) => {
+                      const isAll =
+                        availableOptionIds.length > 0 &&
+                        availableOptionIds.every((id) => next.includes(id));
+                      setCustomDietaryFilters(isAll ? null : next);
+                    }}
+                  />
+                )}
                 <Button
                   id="open-add-item-btn"
                   type="button"
