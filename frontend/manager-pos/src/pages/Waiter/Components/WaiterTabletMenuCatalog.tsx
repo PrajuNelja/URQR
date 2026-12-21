@@ -176,6 +176,7 @@ export function WaiterTabletMenuCatalog({
             )}
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={keyboard.toggle}
               aria-label="Toggle touch keyboard for dish search"
               aria-pressed={keyboard.isActive}

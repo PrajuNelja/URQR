@@ -112,6 +112,7 @@ export function WaiterTabletFloorGrid({
             )}
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={keyboard.toggle}
               aria-label="Toggle touch keyboard for chair search"
               aria-pressed={keyboard.isActive}
