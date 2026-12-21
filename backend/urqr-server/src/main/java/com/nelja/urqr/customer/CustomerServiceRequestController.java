@@ -81,13 +81,14 @@ public class CustomerServiceRequestController {
     @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
     @Operation(summary = "List active customer table and chair calls for the signed-in hotel")
     public List<ServiceRequestResponse> activeCalls(@AuthenticationPrincipal Jwt jwt) {
-        return requests.activeCalls(currentHotel.hotelId(jwt));
+        return requests.activeCalls(currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt));
     }
 
     @PatchMapping("/waiter/customer-calls/{requestId}/attend")
     @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
     @Operation(summary = "Mark a customer table or chair call as attended")
     public ServiceRequestResponse attend(@AuthenticationPrincipal Jwt jwt, @PathVariable String requestId) {
-        return requests.attend(currentHotel.hotelId(jwt), currentHotel.userId(jwt), requestId);
+        return requests.attend(currentHotel.hotelId(jwt), currentHotel.userId(jwt),
+                currentHotel.role(jwt), requestId);
     }
 }

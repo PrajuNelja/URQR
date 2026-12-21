@@ -113,7 +113,7 @@ public class KitchenService {
                 """, String.class, hotelId, waiterId);
         List<KitchenOrderTicketDto> all = tickets(hotelId, station, includeServed).stream()
                 .filter(ticket -> !"TAKEAWAY".equalsIgnoreCase(ticket.orderType()))
-                .filter(ticket -> ticket.chairCode() == null || assignedCodes.contains(ticket.chairCode()))
+                .filter(ticket -> ticket.chairCode() != null && assignedCodes.contains(ticket.chairCode()))
                 .toList();
         if (page == null && size == null) return all;
         int pageNumber = page == null ? 0 : page;

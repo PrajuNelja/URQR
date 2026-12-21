@@ -3,6 +3,8 @@ package com.nelja.urqr.customer;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicChairTokenService;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
+import java.util.ArrayList;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -22,14 +24,22 @@ public class CustomerServiceRequestService {
     private final PublicTableTokenService tableTokens;
     private final PublicChairTokenService chairTokens;
     private final HotelRlsContext rls;
+    private final WaiterChairAssignmentGuard waiterAssignments;
 
     @org.springframework.beans.factory.annotation.Autowired
     public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
-            PublicChairTokenService chairTokens, HotelRlsContext rls) {
+            PublicChairTokenService chairTokens, HotelRlsContext rls,
+            WaiterChairAssignmentGuard waiterAssignments) {
         this.jdbc = jdbc;
         this.tableTokens = tableTokens;
         this.chairTokens = chairTokens;
         this.rls = rls;
+        this.waiterAssignments = waiterAssignments;
+    }
+
+    public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
+            PublicChairTokenService chairTokens, HotelRlsContext rls) {
+        this(jdbc, tableTokens, chairTokens, rls, new WaiterChairAssignmentGuard(jdbc));
     }
 
     /** Compatibility constructor for table-scoped service tests and legacy table ordering. */
@@ -190,9 +200,9 @@ public class CustomerServiceRequestService {
     }
 
     @Transactional(readOnly = true)
-    public List<ServiceRequestResponse> activeCalls(String hotelId) {
+    public List<ServiceRequestResponse> activeCalls(String hotelId, String userId, String callerRole) {
         rls.bindHotel(hotelId);
-        return jdbc.query("""
+        String sql = """
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
                        dining_chair.chair_code,
                        call.request_type, call.message, call.status, call.created_at
@@ -202,13 +212,27 @@ public class CustomerServiceRequestService {
                   LEFT JOIN dining_chair
                     ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
                  WHERE call.hotel_id = ? AND call.status = 'OPEN'
-                 ORDER BY call.created_at, call.id
-                """, (rs, rowNum) -> toResponse(rs), hotelId);
+                """;
+        if (!isWaiter(callerRole)) {
+            return jdbc.query(sql + " ORDER BY call.created_at, call.id",
+                    (rs, rowNum) -> toResponse(rs), hotelId);
+        }
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(hotelId);
+        List<String> chairIds = waiterAssignments.activeChairIdsAssignedTo(hotelId, userId);
+        if (chairIds.isEmpty()) return List.of();
+        sql += " AND call.chair_id IN (" + String.join(",", java.util.Collections.nCopies(chairIds.size(), "?")) + ")";
+        parameters.addAll(chairIds);
+        sql += " ORDER BY call.created_at, call.id";
+        return jdbc.query(sql, (rs, rowNum) -> toResponse(rs), parameters.toArray());
     }
 
     @Transactional
-    public ServiceRequestResponse attend(String hotelId, String userId, String requestId) {
+    public ServiceRequestResponse attend(String hotelId, String userId, String callerRole, String requestId) {
         rls.bindHotel(hotelId);
+        if (isWaiter(callerRole)) {
+            waiterAssignments.assertServiceRequestAssignedForUpdate(hotelId, userId, requestId);
+        }
         int updated = jdbc.update("""
                 UPDATE customer_service_request
                    SET status = 'ATTENDED', attended_at = clock_timestamp(), attended_by = ?
@@ -229,6 +253,12 @@ public class CustomerServiceRequestService {
                     ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
                  WHERE call.hotel_id = ? AND call.id = ?
                 """, rs -> rs.next() ? toResponse(rs) : null, hotelId, requestId);
+    }
+
+    private static boolean isWaiter(String callerRole) {
+        if (callerRole == null) return false;
+        String role = callerRole.trim().toUpperCase(java.util.Locale.ROOT);
+        return "WAITER".equals(role) || "ROLE_WAITER".equals(role);
     }
 
     private ServiceRequestResponse findOpenTableCall(String hotelId, String tableId, String requestType) {

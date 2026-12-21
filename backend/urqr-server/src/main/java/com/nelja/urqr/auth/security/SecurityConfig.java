@@ -54,9 +54,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, CorsConfigurationSource corsConfigurationSource)
             throws Exception {
         DefaultBearerTokenResolver defaultBearerTokenResolver = new DefaultBearerTokenResolver();
-        BearerTokenResolver bearerTokenResolver = request -> isCredentialEndpoint(request)
-                ? null
-                : defaultBearerTokenResolver.resolve(request);
+        BearerTokenResolver bearerTokenResolver = credentialAwareBearerTokenResolver(defaultBearerTokenResolver);
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -138,11 +136,16 @@ public class SecurityConfig {
                 .build();
     }
 
-    private static boolean isCredentialEndpoint(HttpServletRequest request) {
+    static BearerTokenResolver credentialAwareBearerTokenResolver(BearerTokenResolver delegate) {
+        return request -> isCredentialEndpoint(request) ? null : delegate.resolve(request);
+    }
+
+    static boolean isCredentialEndpoint(HttpServletRequest request) {
         if (!HttpMethod.POST.matches(request.getMethod())) return false;
         return switch (request.getServletPath()) {
             case "/api/v1/auth/login", "/api/v1/auth/refresh",
-                    "/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh" -> true;
+                    "/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh",
+                    "/api/v1/property-admin/auth/login", "/api/v1/property-admin/auth/refresh" -> true;
             default -> false;
         };
     }

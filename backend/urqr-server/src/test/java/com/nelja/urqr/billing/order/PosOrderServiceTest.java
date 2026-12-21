@@ -27,6 +27,7 @@ import com.nelja.urqr.billing.payment.PaymentMethod;
 import com.nelja.urqr.billing.payment.PaymentRepository;
 import com.nelja.urqr.billing.receipt.ReceiptRepository;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -66,6 +67,7 @@ class PosOrderServiceTest {
     @Mock private OutboxWriter outbox;
     @Mock private JdbcTemplate jdbc;
     @Mock private BusinessIdGenerator ids;
+    @Mock private WaiterChairAssignmentGuard waiterAssignments;
 
     @InjectMocks private PosOrderService service;
 
@@ -482,6 +484,7 @@ class PosOrderServiceTest {
                 () -> service.cancelByWaiter(HOTEL_ID, USER_ID, orderId, "Guest changed their mind"));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(waiterAssignments).assertOrderAssignedForUpdate(HOTEL_ID, USER_ID, orderId);
         assertEquals("PREPARING", item.getKitchenStatus());
         verify(payments, org.mockito.Mockito.never())
                 .findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId);
@@ -504,6 +507,7 @@ class PosOrderServiceTest {
                 () -> service.cancelItem(HOTEL_ID, USER_ID, "WAITER", orderId, itemId, "Guest changed their mind"));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(waiterAssignments).assertOrderAssignedForUpdate(HOTEL_ID, USER_ID, orderId);
         assertEquals("PREPARING", item.getKitchenStatus());
     }
 

@@ -113,7 +113,9 @@ class OrderControllerTest {
     void updateDelegatesToServiceWithTenantHotelAndUser() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(tenant.userId(jwt)).thenReturn(USER_ID);
-        when(service.update(eq(HOTEL_ID), eq(USER_ID), eq(ORDER_ID), any(), eq(null), eq(null))).thenReturn(orderView);
+        when(tenant.role(jwt)).thenReturn("MANAGER");
+        when(service.update(eq(HOTEL_ID), eq(USER_ID), eq("MANAGER"), eq(ORDER_ID), any(), eq(null), eq(null)))
+                .thenReturn(orderView);
 
         OrderController.OrderRequest request = new OrderController.OrderRequest(
                 List.of(new OrderController.LineRequest(ITEM_ID, 2))
@@ -122,7 +124,7 @@ class OrderControllerTest {
         PosOrderService.OrderView result = controller.update(jwt, ORDER_ID, request);
 
         assertNotNull(result);
-        verify(service).update(eq(HOTEL_ID), eq(USER_ID), eq(ORDER_ID), any(), eq(null), eq(null));
+        verify(service).update(eq(HOTEL_ID), eq(USER_ID), eq("MANAGER"), eq(ORDER_ID), any(), eq(null), eq(null));
     }
 
     @Test

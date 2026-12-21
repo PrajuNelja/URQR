@@ -207,7 +207,7 @@ class PropertyAdminAuthAndScopeTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void propertyAdminCanLoginUsingEmailAddress() {
+    void propertyAdminEmailIsNotAnAuthenticationIdentifier() {
         PropertyAdminRepository admins = mock(PropertyAdminRepository.class);
         HotelRepository hotels = mock(HotelRepository.class);
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
@@ -219,24 +219,17 @@ class PropertyAdminAuthAndScopeTest {
         PropertyAdmin activeAdmin = new PropertyAdmin("PA-1", "HG-1", "owner1",
                 encoder.encode("Secret@123"), "Owner One", "owner@example.com", "platform_admin");
         when(admins.findByUsernameIgnoreCase("owner@example.com")).thenReturn(Optional.empty());
-        when(admins.findByEmailIgnoreCase("owner@example.com")).thenReturn(Optional.of(activeAdmin));
-        when(jdbc.query(eq("SELECT status FROM hotel_group WHERE id = ?"), any(ResultSetExtractor.class), eq("HG-1")))
-                .thenReturn("ACTIVE");
-        when(hotels.findByHotelGroupIdOrderByNameAscIdAsc("HG-1")).thenReturn(List.of());
-        when(jwtService.issuePropertyAdmin("PA-1", "owner1", "HG-1")).thenReturn("acc-1");
-        when(jwtService.issuePropertyAdminRefresh("PA-1", "owner1", "HG-1")).thenReturn("ref-1");
 
         PropertyAdminAuthController controller = new PropertyAdminAuthController(
                 admins, hotels, jdbc, encoder, jwtService, decoder, authState);
 
-        var response = controller.login(
-                new PropertyAdminAuthController.LoginRequest("Owner@Example.com", "Secret@123"));
-
-        assertThat(response.role()).isEqualTo("PROPERTY_ADMIN");
-        assertThat(response.username()).isEqualTo("owner1");
-        assertThat(response.hotelGroupId()).isEqualTo("HG-1");
-        assertThat(response.hotels()).isEmpty();
-        verify(admins).findByEmailIgnoreCase("owner@example.com");
+        assertThatThrownBy(() -> controller.login(
+                new PropertyAdminAuthController.LoginRequest("Owner@Example.com", "Secret@123")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                        .isEqualTo(HttpStatus.UNAUTHORIZED));
+        verify(admins).findByUsernameIgnoreCase("owner@example.com");
+        verify(admins, org.mockito.Mockito.never()).findByEmailIgnoreCase("owner@example.com");
     }
 
     @Test
@@ -285,7 +278,7 @@ class PropertyAdminAuthAndScopeTest {
 
         var list = portal.listRoles(ownerJwt);
         assertThat(list).extracting(PropertyAdminPortalController.HotelRoleDto::name)
-                .containsExactly("CASHIER", "COOK", "MANAGER", "WAITER");
+                .containsExactly("MANAGER", "CASHIER", "COOK", "WAITER");
     }
 
     @Test

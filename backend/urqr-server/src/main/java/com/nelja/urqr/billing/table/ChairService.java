@@ -7,6 +7,7 @@ import com.nelja.urqr.auth.access.user.StaffUserRepository;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import com.nelja.urqr.common.realtime.WaiterChairSubscriptionProvider;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -39,15 +40,25 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     private final RoleRepository roles;
     private final HotelRlsContext rls;
     private final JdbcTemplate jdbc;
+    private final WaiterChairAssignmentGuard waiterAssignments;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public ChairService(DiningChairRepository chairs, HotelRepository hotels,
-            StaffUserRepository users, RoleRepository roles, HotelRlsContext rls, JdbcTemplate jdbc) {
+            StaffUserRepository users, RoleRepository roles, HotelRlsContext rls, JdbcTemplate jdbc,
+            WaiterChairAssignmentGuard waiterAssignments) {
         this.chairs = chairs;
         this.hotels = hotels;
         this.users = users;
         this.roles = roles;
         this.rls = rls;
         this.jdbc = jdbc;
+        this.waiterAssignments = waiterAssignments;
+    }
+
+    /** Compatibility constructor for existing focused service tests. */
+    public ChairService(DiningChairRepository chairs, HotelRepository hotels,
+            StaffUserRepository users, RoleRepository roles, HotelRlsContext rls, JdbcTemplate jdbc) {
+        this(chairs, hotels, users, roles, rls, jdbc, new WaiterChairAssignmentGuard(jdbc));
     }
 
     @Transactional
@@ -306,10 +317,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     public LiveChairStatusDto vacate(String hotelId, String userId, String role, String chairCode) {
         rls.bindHotel(hotelId);
         DiningChair chair = chair(hotelId, chairCode);
-        boolean isWaiter = role != null && ("WAITER".equalsIgnoreCase(role) || "ROLE_WAITER".equalsIgnoreCase(role));
-        if (isWaiter && chair.getAssignedWaiterId() != null && !chair.getAssignedWaiterId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chair is not assigned to this waiter");
-        }
+        if (isWaiter(role)) waiterAssignments.assertChairAssignedForUpdate(hotelId, userId, chairCode);
         Integer unservedCount = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM pos_order
                  WHERE hotel_id = ? AND chair_id = ?
@@ -349,10 +357,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     public ChairResponse resetDeviceLock(String hotelId, String userId, String role, String chairCode) {
         rls.bindHotel(hotelId);
         DiningChair chair = chair(hotelId, chairCode);
-        boolean isWaiter = role != null && ("WAITER".equalsIgnoreCase(role) || "ROLE_WAITER".equalsIgnoreCase(role));
-        if (isWaiter && chair.getAssignedWaiterId() != null && !chair.getAssignedWaiterId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Chair is not assigned to this waiter");
-        }
+        if (isWaiter(role)) waiterAssignments.assertChairAssignedForUpdate(hotelId, userId, chairCode);
         jdbc.update("""
                 UPDATE dining_chair
                    SET active_session_token_hash = NULL,
@@ -361,6 +366,12 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                  WHERE hotel_id = ? AND id = ?
                 """, hotelId, chair.getId());
         return response(chair, null);
+    }
+
+    private static boolean isWaiter(String role) {
+        if (role == null) return false;
+        String normalized = role.trim().toUpperCase(Locale.ROOT);
+        return "WAITER".equals(normalized) || "ROLE_WAITER".equals(normalized);
     }
 
     private static ResponseStatusException bad(String message) {

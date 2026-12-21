@@ -322,12 +322,16 @@ class KitchenServiceTest {
         jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-dinein", "ORD-DI", KitchenStatus.READY.name(),
                 CREATED_AT, CREATED_AT.plusSeconds(2), null, "item-Rice", "Rice", 1,
                 "POS", null, "T1", "Table 1", "ROYA1", null, "[]", "DINE_IN"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-table-only", "ORD-TABLE", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(3), null, "item-Salad", "Salad", 1,
+                "POS", null, "T2", "Table 2", null, null, "[]", "DINE_IN"));
 
         List<KitchenOrderTicketDto> tickets = service.listForWaiter(HOTEL_A, "waiter-1", null, null, null, false);
 
         assertEquals(1, tickets.size());
         assertEquals("order-dinein", tickets.get(0).id());
         assertEquals("DINE_IN", tickets.get(0).orderType());
+        assertTrue(tickets.stream().noneMatch(ticket -> "order-table-only".equals(ticket.id())));
     }
 
     @Test

@@ -85,6 +85,9 @@ public class HotelGroupService {
                         previous + " -> " + status);
                 platformAudit.record(hotelId, actorId, "HOTEL_GROUP_STATUS_CHANGED", "HotelGroup", groupId,
                         previous, status);
+                if ("SUSPENDED".equals(status)) {
+                    authState.revokeHotelTokens(hotelId);
+                }
             }
             if ("SUSPENDED".equals(status)) {
                 List<String> adminIds = jdbc.queryForList(

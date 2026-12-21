@@ -4,6 +4,8 @@ import com.nelja.urqr.auth.access.propertyadmin.PropertyAdmin;
 import com.nelja.urqr.auth.access.propertyadmin.PropertyAdminRepository;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
@@ -36,7 +38,9 @@ public class PropertyAdminAuthController {
     private final JwtService jwtService;
     private final JwtDecoder jwtDecoder;
     private final RedisAuthStateService authState;
+    private final HotelRlsContext rls;
 
+    @Autowired
     public PropertyAdminAuthController(
             PropertyAdminRepository admins,
             HotelRepository hotels,
@@ -44,7 +48,8 @@ public class PropertyAdminAuthController {
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             JwtDecoder jwtDecoder,
-            RedisAuthStateService authState) {
+            RedisAuthStateService authState,
+            HotelRlsContext rls) {
         this.admins = admins;
         this.hotels = hotels;
         this.jdbc = jdbc;
@@ -52,23 +57,32 @@ public class PropertyAdminAuthController {
         this.jwtService = jwtService;
         this.jwtDecoder = jwtDecoder;
         this.authState = authState;
+        this.rls = rls;
+    }
+
+    /** Compatibility constructor for focused controller tests. */
+    public PropertyAdminAuthController(PropertyAdminRepository admins, HotelRepository hotels,
+            JdbcTemplate jdbc, PasswordEncoder passwordEncoder, JwtService jwtService,
+            JwtDecoder jwtDecoder, RedisAuthStateService authState) {
+        this(admins, hotels, jdbc, passwordEncoder, jwtService, jwtDecoder, authState, null);
     }
 
     @PostMapping("/login")
+    @Transactional
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         String identifier = request.username().trim().toLowerCase(Locale.ROOT);
-        PropertyAdmin admin = admins.findByUsernameIgnoreCase(identifier)
-                .or(() -> admins.findByEmailIgnoreCase(identifier))
-                .orElse(null);
+        bindUsernameLookup(identifier);
+        PropertyAdmin admin = admins.findByUsernameIgnoreCase(identifier).orElse(null);
         if (admin == null || !passwordEncoder.matches(request.password(), admin.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
-                    "Invalid username/email or password");
+                    "Invalid username or password");
         }
         assertActiveAccountAndGroup(admin);
         return issueSession(admin);
     }
 
     @PostMapping("/refresh")
+    @Transactional
     public LoginResponse refresh(@Valid @RequestBody RefreshRequest request) {
         Jwt refresh;
         try {
@@ -84,6 +98,10 @@ public class PropertyAdminAuthController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token has already been used or revoked");
         }
         String adminId = refresh.getClaimAsString("uid");
+        if (adminId == null || adminId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh token");
+        }
+        bindIdLookup(adminId);
         PropertyAdmin admin = adminId == null ? null : admins.findById(adminId).orElse(null);
         if (admin == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Property admin account not found");
@@ -115,6 +133,14 @@ public class PropertyAdminAuthController {
         if (!"ACTIVE".equals(groupStatus)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Hotel group is suspended or unavailable");
         }
+    }
+
+    private void bindUsernameLookup(String username) {
+        if (rls != null) rls.bindPropertyAdminLoginUsername(username);
+    }
+
+    private void bindIdLookup(String adminId) {
+        if (rls != null) rls.bindPropertyAdminLoginId(adminId);
     }
 
     private LoginResponse issueSession(PropertyAdmin admin) {
