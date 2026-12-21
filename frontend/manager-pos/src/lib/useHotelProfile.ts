@@ -7,6 +7,16 @@ export interface HotelProfile {
   id: string;
   name: string;
   upiId?: string;
+  receiptDetails?: Record<string, unknown> | null;
+}
+
+function readDetailString(
+  details: Record<string, unknown> | null | undefined,
+  key: string,
+): string {
+  if (!details) return "";
+  const raw = details[key];
+  return typeof raw === "string" ? raw.trim() : "";
 }
 
 const DEFAULT_HOTEL_NAME = "Grand Horizon Hotel & Restaurant";
@@ -36,5 +46,8 @@ export function useHotelProfile() {
     ...query,
     hotelName: query.data?.name || DEFAULT_HOTEL_NAME,
     hotelUpiId: query.data?.upiId || "",
+    hotelAddress: readDetailString(query.data?.receiptDetails, "address"),
+    hotelPhone: readDetailString(query.data?.receiptDetails, "phone"),
+    hotelGstin: readDetailString(query.data?.receiptDetails, "gstin"),
   };
 }
