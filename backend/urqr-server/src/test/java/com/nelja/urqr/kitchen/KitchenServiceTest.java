@@ -319,8 +319,14 @@ class KitchenServiceTest {
         jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-takeaway", "ORD-TW", KitchenStatus.READY.name(),
                 CREATED_AT, CREATED_AT.plusSeconds(1), null, "item-Soup", "Soup", 1,
                 "POS", null, null, null, null, null, "[]", "TAKEAWAY"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-other-chair", "ORD-OT", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(2), null, "item-Tea", "Tea", 1,
+                "QR_CUSTOMER", null, "T2", "Table 2", "ROYA2", null, "[]", "DINE_IN"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-null-chair", "ORD-NC", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(2), null, "item-Idli", "Idli", 1,
+                "POS", null, "T1", "Table 1", null, null, "[]", "DINE_IN"));
         jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-dinein", "ORD-DI", KitchenStatus.READY.name(),
-                CREATED_AT, CREATED_AT.plusSeconds(2), null, "item-Rice", "Rice", 1,
+                CREATED_AT, CREATED_AT.plusSeconds(3), null, "item-Rice", "Rice", 1,
                 "POS", null, "T1", "Table 1", "ROYA1", null, "[]", "DINE_IN"));
         jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-table-only", "ORD-TABLE", KitchenStatus.READY.name(),
                 CREATED_AT, CREATED_AT.plusSeconds(3), null, "item-Salad", "Salad", 1,

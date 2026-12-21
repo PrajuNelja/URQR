@@ -2,8 +2,8 @@ package com.nelja.urqr.billing.catalog.item;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nelja.urqr.auth.hotel.HotelService;
 import com.nelja.urqr.billing.catalog.dto.CatalogProductDto;
-import com.nelja.urqr.common.realtime.HotelCatalogInvalidatedEvent;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -42,13 +42,6 @@ public class MenuCatalogCache {
         this(redis, objectMapper, items, null);
     }
 
-    @EventListener
-    public void onHotelCatalogInvalidated(HotelCatalogInvalidatedEvent event) {
-        if (event != null && event.hotelId() != null) {
-            evictAfterCommit(event.hotelId());
-        }
-    }
-
     public List<CatalogProductDto> get(String hotelId) {
         String key = key(hotelId);
         String cached = redis.opsForValue().get(key);
@@ -71,6 +64,11 @@ public class MenuCatalogCache {
             throw new IllegalStateException("Catalog response could not be cached", serializationFailure);
         }
         return catalog;
+    }
+
+    @EventListener
+    public void onHotelCatalogUpdated(HotelService.HotelCatalogUpdatedEvent event) {
+        evictAfterCommit(event.hotelId());
     }
 
     public void evictAfterCommit(String hotelId) {

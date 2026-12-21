@@ -15,8 +15,11 @@ import { CustomerMenuPage } from "../pages/CustomerMenuPage";
 import { InvalidQrPage } from "../pages/InvalidQrPage";
 import { OrderTrackingPage } from "../pages/OrderTrackingPage";
 import { PaymentConfirmedPage } from "../pages/PaymentConfirmedPage";
+import { PaymentFailedPage } from "../pages/PaymentFailedPage";
 import { PaymentPage } from "../pages/PaymentPage";
 import { ReceiptPage } from "../pages/ReceiptPage";
+import { SelfPayCardPage } from "../pages/SelfPayCardPage";
+import { SelfPayUpiPage } from "../pages/SelfPayUpiPage";
 import { WelcomePage } from "../pages/WelcomePage";
 import { useCartStore } from "../stores/cartStore";
 import {
@@ -35,6 +38,9 @@ export const CUSTOMER_ROUTES = {
   CART: "/cart",
   ORDER: "/order/$orderId",
   PAYMENT: "/order/$orderId/payment",
+  SELF_PAY_UPI: "/order/$orderId/payment/upi",
+  SELF_PAY_CARD: "/order/$orderId/payment/card",
+  SELF_PAY_FAILED: "/order/$orderId/payment/failed",
   CONFIRMED: "/order/$orderId/confirmed",
   RECEIPT: "/order/$orderId/receipt",
   INVALID_QR: "/invalid-qr",
@@ -65,6 +71,11 @@ function sanitizeMenuSearch(
 const orderSearchSchema = z.object({
   token: z.string().min(1).optional(),
   t: z.string().trim().min(1).max(256).optional(),
+  intentId: z.string().trim().min(1).max(120).optional(),
+  method: z.string().trim().min(1).max(16).optional(),
+  code: z.string().trim().min(1).max(64).optional(),
+  shared: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  sib: z.string().max(4000).optional(),
 });
 
 function sanitizeOrderSearch(
@@ -286,6 +297,61 @@ const paymentRoute = createRoute({
   beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
 });
 
+const selfPayUpiRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/order/$orderId/payment/upi",
+  validateSearch: (search) => sanitizeOrderSearch(search),
+  component: function SelfPayUpiRouteComponent() {
+    const { orderId } = selfPayUpiRoute.useParams();
+    const search = selfPayUpiRoute.useSearch();
+    return (
+      <SelfPayUpiPage
+        orderId={orderId}
+        searchToken={search.token}
+        searchIntentId={search.intentId}
+      />
+    );
+  },
+  beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
+});
+
+const selfPayCardRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/order/$orderId/payment/card",
+  validateSearch: (search) => sanitizeOrderSearch(search),
+  component: function SelfPayCardRouteComponent() {
+    const { orderId } = selfPayCardRoute.useParams();
+    const search = selfPayCardRoute.useSearch();
+    return (
+      <SelfPayCardPage
+        orderId={orderId}
+        searchToken={search.token}
+        searchIntentId={search.intentId}
+      />
+    );
+  },
+  beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
+});
+
+const selfPayFailedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/order/$orderId/payment/failed",
+  validateSearch: (search) => sanitizeOrderSearch(search),
+  component: function SelfPayFailedRouteComponent() {
+    const { orderId } = selfPayFailedRoute.useParams();
+    const search = selfPayFailedRoute.useSearch();
+    return (
+      <PaymentFailedPage
+        orderId={orderId}
+        searchToken={search.token}
+        searchMethod={search.method}
+        searchCode={search.code}
+      />
+    );
+  },
+  beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
+});
+
 const confirmedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/order/$orderId/confirmed",
@@ -307,7 +373,14 @@ const receiptRoute = createRoute({
   component: function ReceiptRouteComponent() {
     const { orderId } = receiptRoute.useParams();
     const search = receiptRoute.useSearch();
-    return <ReceiptPage orderId={orderId} searchToken={search.token} />;
+    return (
+      <ReceiptPage
+        orderId={orderId}
+        searchToken={search.token}
+        isShared={search.shared === "1" || search.shared === 1 || search.shared === true}
+        sharedSiblings={search.sib}
+      />
+    );
   },
   beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
 });
@@ -329,6 +402,9 @@ const routeTree = rootRoute.addChildren([
   cartRoute,
   orderRoute,
   paymentRoute,
+  selfPayUpiRoute,
+  selfPayCardRoute,
+  selfPayFailedRoute,
   confirmedRoute,
   receiptRoute,
   invalidQrRoute,

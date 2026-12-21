@@ -82,9 +82,9 @@ export function MobileShell({
         <div
           role="status"
           data-testid="offline-banner"
-          className="flex shrink-0 items-center gap-2 border-b border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-3 py-2 text-xs font-medium text-[var(--urqr-warning)]"
+          className="mx-auto my-1 inline-flex w-fit max-w-[calc(100%-1.5rem)] shrink-0 items-center gap-1.5 rounded-full border border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--urqr-warning)]"
         >
-          <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span>You are offline. Viewing cached menu; reconnect to place an order.</span>
         </div>
       ) : null}

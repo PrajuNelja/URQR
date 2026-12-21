@@ -191,11 +191,13 @@ describe("WaiterMobileFloorPage", () => {
       (await screen.findByTestId("waiter-mobile-ready-screen")).textContent,
     ).toContain("Ready to Serve");
 
-    // Back to Floor and check filter empty state for Cooking
+    // Back to Floor and verify mobile filter pills omit Ready & Calls (which have dedicated bottom tabs)
     fireEvent.click(within(bottomBar).getByTestId("waiter-mobile-tab-floor"));
     const filterGroup = await screen.findByRole("group", {
       name: "Filter chairs by floor status",
     });
+    expect(within(filterGroup).queryByRole("button", { name: /^Ready\b/i })).toBeNull();
+    expect(within(filterGroup).queryByRole("button", { name: /^Calls\b/i })).toBeNull();
     fireEvent.click(within(filterGroup).getByRole("button", { name: /^Cooking\b/i }));
     const emptyFloor = await screen.findByTestId("waiter-mobile-floor-empty");
     expect(emptyFloor.textContent).toContain("No chairs cooking");
@@ -361,12 +363,12 @@ describe("WaiterMobileFloorPage", () => {
     });
     expect(within(orderDetails).getByTestId("waiter-mobile-add-items-btn")).toBeTruthy();
 
-    // Payment button must remain disabled ("Payment Pending") until served
+    // Payment button must remain disabled ("Payment") until served
     const paymentBtn = within(orderDetails).getByTestId(
       "waiter-mobile-payment-btn",
     ) as HTMLButtonElement;
     expect(paymentBtn.disabled).toBe(true);
-    expect(paymentBtn.textContent).toContain("Payment Pending");
+    expect(paymentBtn.textContent?.trim()).toBe("Payment");
 
     // Returning to Floor and re-opening C01 goes directly to Order Details (not Items)
     fireEvent.click(within(orderDetails).getByTestId("waiter-mobile-order-back-btn"));
@@ -827,11 +829,11 @@ describe("WaiterMobileFloorPage", () => {
     expect(confirmCashBtn.textContent).toContain("Confirm Cash Payment");
     expect(confirmCashBtn.className).toContain("#D97706");
 
-    // Going back to Order Details also shows amber Settle Cash Bill CTA
+    // Going back to Order Details keeps clean "Payment" CTA with amber call accent
     fireEvent.click(screen.getByTestId("waiter-mobile-payment-back-btn"));
     const payBtn = await screen.findByTestId("waiter-mobile-payment-btn");
     await waitFor(() => {
-      expect(payBtn.textContent).toContain("Settle Cash Bill");
+      expect(payBtn.textContent?.trim()).toBe("Payment");
       expect(payBtn.className).toContain("#D97706");
     });
 
@@ -1095,16 +1097,13 @@ describe("WaiterMobileFloorPage", () => {
     fireEvent.click(await screen.findByTestId("waiter-mobile-chair-card-GRAA1"));
     const orderDetails = await screen.findByTestId("waiter-mobile-order-details");
 
-    // Combined summary box shows total across both orders (252 + 168 = 420.00)
-    const summaryBox = await within(orderDetails).findByTestId(
-      "waiter-mobile-chair-bill-summary",
-    );
+    // Grouped order containers (`Order 1`, `Order 2`) show cleanly with no dark summary box and combined total on Payment CTA (252 + 168 = 420.00)
+    expect(within(orderDetails).queryByTestId("waiter-mobile-chair-bill-summary")).toBeNull();
     await waitFor(() => {
-      expect(summaryBox.textContent).toContain("Single Chair Bill");
-      expect(summaryBox.textContent).toContain("2 orders");
-      expect(summaryBox.textContent).toContain("420.00");
-      expect(summaryBox.textContent).toContain("Sub");
-      expect(summaryBox.textContent).toContain("400.00");
+      expect(orderDetails.textContent).toContain("Single Bill (2 orders)");
+      expect(orderDetails.textContent).toContain("Order 1");
+      expect(orderDetails.textContent).toContain("Order 2");
+      expect(within(orderDetails).getByTestId("waiter-mobile-payment-btn").textContent?.trim()).toBe("Payment");
     });
 
     // Payment view renders combined bill banner, breakdown toggle, and settles both orders with unique refs
@@ -1203,14 +1202,11 @@ describe("WaiterMobileFloorPage", () => {
 
     fireEvent.click(await screen.findByTestId("waiter-mobile-chair-card-GRAA1"));
     const nextOrderDetails = await screen.findByTestId("waiter-mobile-order-details");
-    const nextSummary = await within(nextOrderDetails).findByTestId(
-      "waiter-mobile-chair-bill-summary",
-    );
     await waitFor(() => {
-      expect(nextSummary.textContent).toContain("#ORD-3003");
-      expect(nextSummary.textContent).toContain("94.50");
-      expect(nextSummary.textContent).not.toContain("420.00");
-      expect(nextSummary.textContent).not.toContain("Single Chair Bill");
+      expect(nextOrderDetails.textContent).toContain("#ORD-3003");
+      expect(within(nextOrderDetails).getByTestId("waiter-mobile-payment-btn").textContent?.trim()).toBe("Payment");
+      expect(nextOrderDetails.textContent).not.toContain("420.00");
+      expect(nextOrderDetails.textContent).not.toContain("Single Bill");
     });
   });
 
@@ -1372,8 +1368,11 @@ describe("WaiterMobileFloorPage", () => {
       (await screen.findByTestId("waiter-mobile-customer-waiting-banner")).textContent,
     ).toContain("Customer is waiting for your response / payment option");
 
-    // Waiter selects Card directly from quick option -> syncs CARD selection to customer
-    fireEvent.click(screen.getByTestId("waiter-mobile-quick-mode-CARD"));
+    // Order details waiting banner does not show redundant quick Cash/UPI/Card option chips; waiter taps Settle Bill -> Card
+    expect(screen.queryByTestId("waiter-mobile-quick-mode-CASH")).toBeNull();
+    expect(screen.queryByTestId("waiter-mobile-quick-mode-CARD")).toBeNull();
+    fireEvent.click(await screen.findByTestId("waiter-mobile-payment-btn"));
+    fireEvent.click(await screen.findByTestId("waiter-mobile-pay-mode-CARD"));
     await waitFor(() => {
       expect(putSpy).toHaveBeenLastCalledWith("/orders/waiter-payment-selection", {
         orderIds: ["ord-m-upi"],
@@ -1419,5 +1418,106 @@ describe("WaiterMobileFloorPage", () => {
       );
       expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/call-mob-pw/attend");
     });
+  });
+
+  it("opens ChairOccupied-styled profile popup with logged-in waiter name and email on mobile header icon click", async () => {
+    useAuthStore.setState({
+      accessToken: "fake-jwt",
+      tenantId: "GRAINTN0001",
+      user: {
+        id: "WTRGRA02",
+        name: "nayana@gmail.com",
+        role: "WAITER",
+      },
+    });
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: [] };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: [] };
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    render(<WaiterMobileFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const profileBtn = await screen.findByTestId("waiter-mobile-profile-btn");
+    expect(profileBtn.textContent?.trim()).toBe("");
+    fireEvent.click(profileBtn);
+
+    const dialog = await screen.findByTestId("waiter-profile-dialog");
+    expect(within(dialog).getByTestId("waiter-profile-name").textContent).toBe("Nayana");
+    expect(within(dialog).getByTestId("waiter-profile-email").textContent).toBe(
+      "nayana@gmail.com",
+    );
+
+    fireEvent.click(within(dialog).getByTestId("waiter-profile-close-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("waiter-profile-dialog")).toBeNull();
+    });
+  });
+
+  it("keeps multiple unattended WAITER_CALL needs separate on Mobile until each is attended", async () => {
+    let calls = [
+      {
+        id: "mob-water-1",
+        tableCode: "GRHA2",
+        chairCode: "GRHA2",
+        tableLabel: "GRHA2",
+        requestType: "WAITER_CALL" as const,
+        message: "Drinking Water",
+        status: "OPEN" as const,
+        createdAt: TIMESTAMP,
+      },
+      {
+        id: "mob-coffee-2",
+        tableCode: "GRHA2",
+        chairCode: "GRHA2",
+        tableLabel: "GRHA2",
+        requestType: "WAITER_CALL" as const,
+        message: "Hot Coffee",
+        status: "OPEN" as const,
+        createdAt: TIMESTAMP,
+      },
+    ];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chairs/live") return { data: [] };
+      if (url === "/kitchen/orders") return { data: [] };
+      if (url === "/waiter/customer-calls") return { data: calls };
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const patchSpy = vi.spyOn(apiClient, "patch").mockImplementation(async (url) => {
+      if (url === "/waiter/customer-calls/mob-water-1/attend") {
+        const attended = { ...calls[0], status: "ATTENDED" as const };
+        calls = calls.filter((c) => c.id !== "mob-water-1");
+        return { data: attended };
+      }
+      throw new Error(`Unexpected PATCH ${url}`);
+    });
+
+    render(<WaiterMobileFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    fireEvent.click(await screen.findByTestId("waiter-mobile-tab-calls"));
+    const callsScreen = await screen.findByTestId("waiter-mobile-calls-screen");
+    expect(within(callsScreen).getByText("Drinking Water")).toBeInTheDocument();
+    expect(within(callsScreen).getByText("Hot Coffee")).toBeInTheDocument();
+
+    fireEvent.click(within(callsScreen).getByTestId("waiter-mobile-attend-call-mob-water-1"));
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledWith("/waiter/customer-calls/mob-water-1/attend");
+    });
+    await waitFor(() => {
+      expect(within(callsScreen).queryByText("Drinking Water")).toBeNull();
+    });
+    expect(within(callsScreen).getByText("Hot Coffee")).toBeInTheDocument();
   });
 });

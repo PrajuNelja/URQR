@@ -41,6 +41,7 @@ import { WaiterMobileHeader } from "./WaiterMobileHeader";
 import { WaiterMobileMenuView } from "./WaiterMobileMenuView";
 import { WaiterMobileOrderWorkspace } from "./WaiterMobileOrderWorkspace";
 import { WaiterMobileReadyView } from "./WaiterMobileReadyView";
+import { WaiterProfileDialog } from "./WaiterProfileDialog";
 
 function playReadyChime(): void {
   if (typeof window === "undefined") return;
@@ -75,6 +76,7 @@ export function WaiterMobileFloorPage({
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
   const accessToken = useAuthStore((state) => state.accessToken);
+  const authUser = useAuthStore((state) => state.user);
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const { hotelName } = useHotelProfile();
   const isOnline = useNetworkStatus();
@@ -85,6 +87,7 @@ export function WaiterMobileFloorPage({
     PaymentSettlementMode | "OPEN" | null
   >(null);
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const [isSoundMuted, setIsSoundMuted] = useState(() =>
     loadWaiterMobileSoundMuted(tenantId),
   );
@@ -266,7 +269,7 @@ export function WaiterMobileFloorPage({
   return (
     <div
       data-testid="waiter-mobile-page"
-      className={`min-h-dvh w-full max-w-full overflow-x-clip ${WAITER_THEME.pageShell} flex flex-col`}
+      className={`min-h-dvh w-full max-w-full overflow-x-clip pt-[var(--pos-network-banner-height,0px)] ${WAITER_THEME.pageShell} flex flex-col`}
     >
       {nav.showTopAndBottomBars ? (
         <>
@@ -276,6 +279,7 @@ export function WaiterMobileFloorPage({
             isRealtimeConnected={floorData.isRealtimeConnected}
             isSoundMuted={isSoundMuted}
             onToggleSound={handleToggleSound}
+            onOpenProfile={() => setProfileDialogOpen(true)}
             onRequestLogout={() => setLogoutConfirmationOpen(true)}
           />
 
@@ -285,7 +289,7 @@ export function WaiterMobileFloorPage({
             {nav.screen.view === "ready" ? (
               <WaiterMobileReadyView
                 readyTickets={floorData.readyTickets}
-                isPending={floorData.readyTicketsQuery.isPending}
+                isPending={isOnline && floorData.readyTicketsQuery.isPending}
                 isServingItem={floorData.serveReadyItemMutation.isPending}
                 servingVariables={floorData.serveReadyItemMutation.variables}
                 nowMs={nowMs}
@@ -298,7 +302,7 @@ export function WaiterMobileFloorPage({
               <WaiterMobileCallsView
                 customerCalls={floorData.customerCalls}
                 liveTables={floorData.liveTables}
-                isError={floorData.customerCallsQuery.isError}
+                isError={isOnline && floorData.customerCallsQuery.isError}
                 error={floorData.customerCallsQuery.error}
                 isAttendingCall={floorData.attendCustomerCallMutation.isPending}
                 onRetry={() => void floorData.customerCallsQuery.refetch()}
@@ -320,8 +324,8 @@ export function WaiterMobileFloorPage({
                 totalChairCount={floorData.liveTables.length}
                 filteredTables={floorData.filteredTables}
                 callsByTableCode={floorData.callsByTableCode}
-                isPending={floorData.liveTablesQuery.isPending}
-                isError={floorData.liveTablesQuery.isError}
+                isPending={isOnline && floorData.liveTablesQuery.isPending}
+                isError={isOnline && floorData.liveTablesQuery.isError}
                 error={floorData.liveTablesQuery.error}
                 onRetry={() => void floorData.liveTablesQuery.refetch()}
                 onSelectChair={nav.openChair}
@@ -389,6 +393,12 @@ export function WaiterMobileFloorPage({
 
       {/* Suppress unused state warning while keeping future chairMap config sync */}
       <span className="sr-only" data-chair-count={Object.keys(chairMap).length} />
+
+      <WaiterProfileDialog
+        open={profileDialogOpen}
+        onClose={() => setProfileDialogOpen(false)}
+        userName={authUser?.name}
+      />
 
       <AlertDialog
         open={logoutConfirmationOpen}

@@ -52,29 +52,32 @@ class KitchenControllerTest {
 
     @Test
     void listUsesAuthenticatedHotelAndReturnsKitchenTickets() {
+        when(currentHotel.role(jwt)).thenReturn("MANAGER");
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
-        when(kitchen.listForCook(HOTEL_ID, COOK_ID, null, null, null, false, "ALL")).thenReturn(List.of(ticket));
+        when(kitchen.list(HOTEL_ID, null, false)).thenReturn(List.of(ticket));
 
         List<KitchenOrderTicketDto> result = controller.list(jwt, null, null, null, null);
 
         assertEquals(List.of(ticket), result);
-        verify(kitchen).listForCook(HOTEL_ID, COOK_ID, null, null, null, false, "ALL");
+        verify(kitchen).list(HOTEL_ID, null, false);
     }
 
     @Test
     void listPassesTheRequestedStation() {
-        when(kitchen.listForCook(HOTEL_ID, COOK_ID, "BEVERAGES", null, null, false, "ALL")).thenReturn(List.of());
+        when(currentHotel.role(jwt)).thenReturn("MANAGER");
+        when(kitchen.list(HOTEL_ID, "BEVERAGES", false)).thenReturn(List.of());
 
         assertEquals(List.of(), controller.list(jwt, "BEVERAGES", null, null, null));
-        verify(kitchen).listForCook(HOTEL_ID, COOK_ID, "BEVERAGES", null, null, false, "ALL");
+        verify(kitchen).list(HOTEL_ID, "BEVERAGES", false);
     }
 
     @Test
     void listPassesIncludeServedFlag() {
-        when(kitchen.listForCook(HOTEL_ID, COOK_ID, null, null, null, true, "ALL")).thenReturn(List.of());
+        when(currentHotel.role(jwt)).thenReturn("MANAGER");
+        when(kitchen.list(HOTEL_ID, null, true)).thenReturn(List.of());
 
         assertEquals(List.of(), controller.list(jwt, null, null, null, true));
-        verify(kitchen).listForCook(HOTEL_ID, COOK_ID, null, null, null, true, "ALL");
+        verify(kitchen).list(HOTEL_ID, null, true);
     }
 
     @Test

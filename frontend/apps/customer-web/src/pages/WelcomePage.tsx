@@ -27,6 +27,9 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   const setCustomerName = useSessionStore((state) => state.setCustomerName);
   const clearSession = useSessionStore((state) => state.clearSession);
   const clearCart = useCartStore((state) => state.clearCart);
+  const setCartCustomerDetails = useCartStore(
+    (state) => state.setCustomerDetails,
+  );
 
   const [guestName, setGuestName] = useState(storedGuestName ?? "");
 
@@ -80,7 +83,9 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   });
 
   const goToMenu = (saveName: boolean) => {
-    setCustomerName(saveName ? guestName : "");
+    const cleanName = saveName ? guestName.trim() : "";
+    setCustomerName(cleanName);
+    setCartCustomerDetails({ customerName: cleanName });
     const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
     if (isChairSession) {
       void navigate({

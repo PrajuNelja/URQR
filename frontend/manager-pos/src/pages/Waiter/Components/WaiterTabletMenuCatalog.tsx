@@ -2,8 +2,7 @@ import { useEffect, useRef } from "react";
 import {
   ArrowRight,
   Filter,
-  Minus,
-  Plus,
+  Keyboard,
   Search,
   ShoppingBag,
   ShoppingCart,
@@ -20,6 +19,11 @@ import {
 import { extractWaiterApiErrorMessage } from "../Services/WaiterTabletApi";
 import { formatAddonCountsSummary } from "../Services/WaiterTabletApiHelpers";
 import type { VegFilterMode, WaiterMenuItem } from "../Types/waiterTablet.types";
+import {
+  WaiterMenuAddButton,
+  WaiterQuantityStepper,
+} from "./WaiterQuantityControls";
+import { useWaiterTabletKeyboardField } from "../Hooks/useWaiterTabletKeyboard";
 
 export interface WaiterTabletMenuCatalogProps {
   searchQuery: string;
@@ -106,6 +110,13 @@ export function WaiterTabletMenuCatalog({
   onUpdateQty,
 }: WaiterTabletMenuCatalogProps) {
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
+  const keyboard = useWaiterTabletKeyboardField({
+    id: "waiter-tablet-menu-search",
+    label: "Menu dish search",
+    onKeyPress: (key) => onSearchChange(searchQuery + key),
+    onBackspace: () => onSearchChange(searchQuery.slice(0, -1)),
+    onClear: () => onSearchChange(""),
+  });
 
   useEffect(() => {
     if (!showFilterMenu) return;
@@ -147,21 +158,36 @@ export function WaiterTabletMenuCatalog({
               type="text"
               inputMode="search"
               value={searchQuery}
+              onFocus={keyboard.open}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search dishes..."
               aria-label="Search menu dishes"
-              className="w-full pl-9 pr-[32px] py-2.5 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] text-xs sm:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634]"
+              className="w-full pl-9 pr-14 py-2 lg:py-2.5 xl:py-3 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] text-xs lg:text-sm xl:text-[15px] text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Clear dish search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#78695B] cursor-pointer"
+                className="absolute right-8 top-1/2 -translate-y-1/2 p-1 text-[#78695B] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             )}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={keyboard.toggle}
+              aria-label="Toggle touch keyboard for dish search"
+              aria-pressed={keyboard.isActive}
+              className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded transition-colors cursor-pointer ${
+                keyboard.isActive
+                  ? "text-[#8A5634]"
+                  : "text-[#78695B] hover:text-[#2B1F17]"
+              }`}
+            >
+              <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
 
           <div ref={filterMenuRef} className="relative shrink-0">
@@ -257,7 +283,7 @@ export function WaiterTabletMenuCatalog({
         <div
           role="tablist"
           aria-label="Menu categories"
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-nowrap items-center gap-1.5 min-w-0 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         >
           {categories.map((cat) => (
             <button
@@ -266,7 +292,7 @@ export function WaiterTabletMenuCatalog({
               role="tab"
               aria-selected={activeCategoryId === cat.id}
               onClick={() => onSelectCategory(cat.id)}
-              className={`px-3.5 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+              className={`px-2.5 lg:px-3.5 py-1 lg:py-1.5 rounded-full border text-[11px] lg:text-xs xl:text-[13px] 2xl:text-sm font-bold whitespace-nowrap transition cursor-pointer shrink-0 ${
                 activeCategoryId === cat.id
                   ? "bg-[#8A5634] border-[#8A5634] text-[#FFFDF9] shadow-xs"
                   : "bg-[#FAF3E6] dark:bg-[#2E241C] border-[#E6DEC8] dark:border-[#43352A] text-[#78695B] dark:text-[#E6D8C8] hover:text-[#2B1F17] hover:border-[#D7CBB5]"
@@ -278,9 +304,9 @@ export function WaiterTabletMenuCatalog({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pt-3.5 pb-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 lg:px-5 pt-3.5 pb-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex flex-col">
         {isPending ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 animate-pulse">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 lg:gap-3 animate-pulse">
             {[0, 1, 2, 3, 4, 5].map((idx) => (
               <div
                 key={idx}
@@ -316,7 +342,7 @@ export function WaiterTabletMenuCatalog({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pb-1">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 lg:gap-3 pb-1">
           {filteredItems.map((item) => {
             const qty = draftQtyByItemId[item.id] ?? 0;
             const veg = isMenuItemVeg(item);
@@ -331,15 +357,16 @@ export function WaiterTabletMenuCatalog({
             return (
               <div
                 key={item.id}
-                className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-3 border flex items-center justify-between gap-2.5 transition ${
+                className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-3.5 border flex flex-col justify-between gap-2.5 min-w-0 transition ${
                   qty > 0
-                    ? "border-[#8A5634] shadow-xs"
+                    ? "border-[#8A5634] shadow-xs ring-1 ring-[#8A5634]/15"
                     : soldOut
                       ? "border-[#E6DEC8] opacity-60"
                       : "border-[#E6DEC8] dark:border-[#43352A]"
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                {/* Row 1: Image + Full Dish Name (+ Category / Add-ons / Note) */}
+                <div className="flex items-start gap-3 min-w-0">
                   {item.imageUrl ? (
                     <img
                       src={item.imageUrl}
@@ -348,15 +375,15 @@ export function WaiterTabletMenuCatalog({
                     />
                   ) : (
                     <div className="w-14 h-14 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center shrink-0 text-[#8A5634]">
-                      <UtensilsCrossed size={18} aria-hidden="true" />
+                      <UtensilsCrossed size={20} aria-hidden="true" />
                     </div>
                   )}
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-start gap-1.5 min-w-0">
                       <span
                         aria-label={veg ? "Vegetarian" : "Non-vegetarian"}
-                        className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
+                        className={`mt-0.5 w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
                           veg ? "border-[#2A7B46]" : "border-[#C53939]"
                         }`}
                       >
@@ -366,16 +393,13 @@ export function WaiterTabletMenuCatalog({
                           }`}
                         />
                       </span>
-                      <h4 className="text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
+                      <h4 className="min-w-0 flex-1 text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug break-words">
                         {item.name}
                       </h4>
                     </div>
-                    <p className="text-[11px] text-[#78695B] dark:text-[#BFAEA0] mt-0.5 truncate">
+                    <p className="text-[11px] lg:text-xs xl:text-[13px] text-[#78695B] dark:text-[#BFAEA0] mt-0.5 truncate">
                       {item.categoryName ?? "Menu"}
                       {soldOut ? " • Sold Out" : ""}
-                    </p>
-                    <p className="text-xs sm:text-sm font-extrabold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 font-mono tabular-nums">
-                      {formatInr(item.price)}
                     </p>
                     {addonSummary ? (
                       <p className="text-[11px] font-semibold text-[#68482E] dark:text-[#E6D8C8] truncate mt-0.5">
@@ -390,47 +414,35 @@ export function WaiterTabletMenuCatalog({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                  {qty > 0 ? (
-                    <>
-                      <button
-                        type="button"
-                        data-testid={`waiter-qty-dec-${item.id}`}
-                        onClick={() => onUpdateQty(item, -1)}
-                        aria-label={`Decrease ${item.name}`}
+                {/* Row 2: Price on left + Add button / Boxed Stepper on right */}
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E6DEC8]/65 dark:border-[#43352A]/65 min-w-0">
+                  <span className="text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-extrabold text-[#8A5634] dark:text-[#E6D8C8] font-mono tabular-nums whitespace-nowrap">
+                    {formatInr(item.price)}
+                  </span>
+
+                  <div className="shrink-0">
+                    {qty > 0 ? (
+                      <WaiterQuantityStepper
+                        itemName={item.name}
+                        quantity={qty}
+                        isSubmitting={isSubmitting}
+                        disableIncrement={soldOut}
+                        decTestId={`waiter-qty-dec-${item.id}`}
+                        valTestId={`waiter-qty-val-${item.id}`}
+                        incTestId={`waiter-qty-inc-${item.id}`}
+                        onDecrement={() => onUpdateQty(item, -1)}
+                        onIncrement={() => onUpdateQty(item, 1)}
+                      />
+                    ) : (
+                      <WaiterMenuAddButton
+                        testId={`waiter-menu-item-${item.id}`}
+                        itemName={item.name}
+                        available={!soldOut}
                         disabled={isSubmitting}
-                        className="w-[30px] h-[30px] rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center cursor-pointer"
-                      >
-                        <Minus size={13} aria-hidden="true" />
-                      </button>
-                      <span
-                        data-testid={`waiter-qty-val-${item.id}`}
-                        className="w-5 text-center text-xs font-extrabold font-mono text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums"
-                      >
-                        {qty}
-                      </span>
-                      <button
-                        type="button"
-                        data-testid={`waiter-qty-inc-${item.id}`}
                         onClick={() => onUpdateQty(item, 1)}
-                        aria-label={`Increase ${item.name}`}
-                        disabled={soldOut || isSubmitting}
-                        className="w-[30px] h-[30px] rounded-xl bg-[#8A5634] text-[#FFFDF9] font-bold inline-flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus size={13} aria-hidden="true" />
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid={`waiter-menu-item-${item.id}`}
-                      disabled={soldOut || isSubmitting}
-                      onClick={() => onUpdateQty(item, 1)}
-                      className="px-3 py-2 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#8A5634] text-[#2B1F17] dark:text-[#F5EEE0] hover:text-[#FFFDF9] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      + Add
-                    </button>
-                  )}
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -442,25 +454,25 @@ export function WaiterTabletMenuCatalog({
       {totalSelectedCount > 0 && (
         <div
           data-testid="waiter-menu-view-cart-bar"
-          className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 px-4 sm:px-5 py-3 backdrop-blur-sm"
+          className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 px-3.5 sm:px-4 py-2.5 backdrop-blur-sm"
         >
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#8A5634] px-4 sm:px-5 py-3 text-[#FFFDF9] shadow-md">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/18 border border-white/15">
+          <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-[#8A5634] px-3.5 py-2.5 text-[#FFFDF9] shadow-md min-w-0">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/18 border border-white/15">
                 <ShoppingBag
-                  size={22}
+                  size={18}
                   strokeWidth={2.2}
-                  className="h-[22px] w-[22px]"
+                  className="h-[18px] w-[18px]"
                   aria-hidden="true"
                 />
               </span>
-              <div className="min-w-0 leading-tight space-y-0.5">
-                <p className="text-[11px] sm:text-xs font-semibold text-[#FAF3E6]/90 truncate">
+              <div className="min-w-0 leading-tight">
+                <p className="text-[11px] font-semibold text-[#FAF3E6]/90 truncate">
                   {totalSelectedCount === 1
                     ? "1 item selected"
                     : `${totalSelectedCount} items selected`}
                 </p>
-                <p className="font-mono text-sm sm:text-base font-extrabold tabular-nums text-[#FFFDF9] truncate">
+                <p className="font-mono text-xs sm:text-sm font-extrabold tabular-nums text-[#FFFDF9] truncate">
                   {formatInr(basketTotal)}
                 </p>
               </div>
@@ -470,12 +482,12 @@ export function WaiterTabletMenuCatalog({
               type="button"
               data-testid="waiter-menu-view-cart-btn"
               onClick={onOpenCart}
-              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FFFDF9] px-5 sm:px-6 py-2.5 text-xs sm:text-sm font-extrabold text-[#8A5634] transition hover:bg-[#FAF3E6] cursor-pointer shadow-xs whitespace-nowrap"
+              className="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#FFFDF9] px-3.5 py-2 text-xs font-extrabold text-[#8A5634] transition hover:bg-[#FAF3E6] cursor-pointer shadow-xs whitespace-nowrap"
             >
               <span>View Cart</span>
               <ArrowRight
-                size={22}
-                strokeWidth={2.5}
+                size={20}
+                strokeWidth={2.4}
                 className="h-[22px] w-[22px] shrink-0"
                 aria-hidden="true"
               />

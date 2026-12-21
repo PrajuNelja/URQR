@@ -196,6 +196,72 @@ public class CustomerPaymentService {
     }
 
     @Transactional
+    public DevOutcomeResult applyDevOutcome(String orderId, String trackingToken, String intentId,
+            String requestedOutcome, String failureReason) {
+        if (!validIdentifier(intentId, 96)) {
+            throw badRequest("Valid payment intent id is required");
+        }
+        String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
+        rls.bindHotel(hotelId);
+
+        String normalizedOutcome = requestedOutcome == null ? "" : requestedOutcome.trim().toUpperCase(Locale.ROOT);
+        if (!List.of("CAPTURED", "PAYMENT_FAILED", "CANCELLED").contains(normalizedOutcome)) {
+            throw badRequest("Outcome must be CAPTURED, PAYMENT_FAILED, or CANCELLED");
+        }
+
+        if (intentId.startsWith("gpi_")) {
+            if ("CANCELLED".equals(normalizedOutcome)) {
+                var cancelled = groupedPayments.cancelGroupReservationForSwitch(hotelId, orderId, intentId);
+                return new DevOutcomeResult(cancelled.intentId(), orderId, cancelled.method(),
+                        cancelled.amountPaise(), "CANCELLED", null);
+            }
+            var group = groupedPayments.loadGroupForDevOutcome(hotelId, orderId, intentId);
+            String providerRef = ("CAPTURED".equals(normalizedOutcome) ? "devpay_" : "devfail_")
+                    + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            PaymentEvent event = new PaymentEvent(normalizedOutcome, group.intentId(), null,
+                    providerRef, group.amountPaise(), group.method());
+            if ("CAPTURED".equals(normalizedOutcome)) {
+                WebhookResult res = capture(event);
+                return new DevOutcomeResult(group.intentId(), orderId, group.method(),
+                        group.amountPaise(), res.status(), null);
+            }
+            WebhookResult res = paymentFailed(event);
+            return new DevOutcomeResult(group.intentId(), orderId, group.method(),
+                    group.amountPaise(), res.status(), failureReason);
+        }
+
+        PaymentIntentRecord intent = resolveWebhookIntent(intentId);
+        if (intent == null || !intent.hotelId().equals(hotelId) || !intent.orderId().equals(orderId)) {
+            throw notFound();
+        }
+        if ("CANCELLED".equals(normalizedOutcome)) {
+            jdbc.update("""
+                    UPDATE pos_order
+                       SET active_customer_payment_id = NULL,
+                           active_customer_payment_expires_at = NULL
+                     WHERE hotel_id = ? AND id = ? AND active_customer_payment_id = ?
+                    """, hotelId, orderId, intentId);
+            if ("PENDING".equals(intent.status())) {
+                scheduleIntentUpdate(withStatus(intent, "CANCELLED"), intent.providerTransactionId());
+            }
+            return new DevOutcomeResult(intent.intentId(), orderId, intent.method(),
+                    intent.amountPaise(), "CANCELLED", null);
+        }
+        String providerRef = ("CAPTURED".equals(normalizedOutcome) ? "devpay_" : "devfail_")
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        PaymentEvent event = new PaymentEvent(normalizedOutcome, intent.intentId(), intent.orderId(),
+                providerRef, intent.amountPaise(), intent.method());
+        if ("CAPTURED".equals(normalizedOutcome)) {
+            WebhookResult res = capture(event);
+            return new DevOutcomeResult(intent.intentId(), orderId, intent.method(),
+                    intent.amountPaise(), res.status(), null);
+        }
+        WebhookResult res = paymentFailed(event);
+        return new DevOutcomeResult(intent.intentId(), orderId, intent.method(),
+                intent.amountPaise(), res.status(), failureReason);
+    }
+
+    @Transactional
     public WebhookResult capture(PaymentEvent event) {
         validateCapturedEvent(event);
         WebhookResult grouped = groupedPayments.captureIfGrouped(event);
@@ -551,6 +617,8 @@ public class CustomerPaymentService {
         }
     }
     public record WebhookResult(String status, boolean duplicate) { }
+    public record DevOutcomeResult(String intentId, String orderId, String method, long amountPaise,
+            String status, String failureReason) { }
     public record PaymentEvent(String event, String intentId, String orderId,
             String providerPaymentId, long amountPaise, String method) { }
 }

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
-import com.nelja.urqr.common.realtime.HotelCatalogInvalidatedEvent;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -119,6 +118,6 @@ class HotelServiceTest {
         assertEquals(new BigDecimal("9.00"), updated.sgstRate());
         verify(jdbc).update(anyString(), eq(new BigDecimal("9.00")), eq(new BigDecimal("9.00")),
                 eq(BigDecimal.ZERO), eq("HTLGRA0004"));
-        verify(events).publishEvent(new HotelCatalogInvalidatedEvent("HTLGRA0004"));
+        verify(events).publishEvent(new HotelService.HotelCatalogUpdatedEvent("HTLGRA0004"));
     }
 }

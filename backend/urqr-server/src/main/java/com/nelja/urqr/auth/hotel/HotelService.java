@@ -3,7 +3,6 @@ package com.nelja.urqr.auth.hotel;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
-import com.nelja.urqr.common.realtime.HotelCatalogInvalidatedEvent;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +22,8 @@ public class HotelService {
     private final String defaultUpiId;
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
+
+    public record HotelCatalogUpdatedEvent(String hotelId) { }
 
     public HotelService(HotelRepository hotels) {
         this(hotels, "", null, null);
@@ -85,7 +86,7 @@ public class HotelService {
                      WHERE hotel_id = ?
                     """, cgst, sgst, vat, hotelId);
             if (events != null) {
-                events.publishEvent(new HotelCatalogInvalidatedEvent(hotelId));
+                events.publishEvent(new HotelCatalogUpdatedEvent(hotelId));
             }
         }
         return getSettings(hotelId);

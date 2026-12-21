@@ -71,7 +71,7 @@ class CustomerServiceRequestControllerTest {
     }
 
     @Test
-    void activeCallsUseAuthenticatedHotel() {
+    void activeCallsUseAuthenticatedHotelAndWaiterRole() {
         ServiceRequestResponse response = response();
         when(requests.activeCalls(HOTEL_ID, USER_ID, "WAITER")).thenReturn(List.of(response));
 
@@ -80,7 +80,7 @@ class CustomerServiceRequestControllerTest {
     }
 
     @Test
-    void attendUsesAuthenticatedHotelAndUser() {
+    void attendUsesAuthenticatedHotelUserAndRole() {
         ServiceRequestResponse response = response();
         when(requests.attend(HOTEL_ID, USER_ID, "WAITER", "req-1")).thenReturn(response);
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { BadgeCheck, Clock, ReceiptText, Star, UtensilsCrossed } from "lucide-react";
@@ -68,6 +68,7 @@ export function PaymentConfirmedPage({
   const markOrderSettled = useSessionStore((state) => state.markOrderSettled);
 
   const trackingToken = searchToken ?? storedToken ?? "";
+  const feedbackSeqRef = useRef(0);
   const [localFeedback, setLocalFeedback] = useState<{
     orderId: string;
     stars: number;
@@ -194,17 +195,13 @@ export function PaymentConfirmedPage({
     Boolean(order?.feedbackRating || storedOrderFeedback?.rating);
 
   const feedbackMutation = useMutation({
-    mutationFn: (payload: { rating: number; tags: string[] }) =>
-      submitOrderFeedback(orderId, trackingToken, payload),
+    mutationFn: (payload: { rating: number; tags: string[]; seq: number }) =>
+      submitOrderFeedback(orderId, trackingToken, {
+        rating: payload.rating,
+        tags: payload.tags,
+      }),
     onSuccess: (_res, variables) => {
-      setFeedbackError(null);
       setOrderFeedback(orderId, variables.rating, variables.tags);
-      setLocalFeedback({
-        orderId,
-        stars: variables.rating,
-        tags: variables.tags,
-        saved: true,
-      });
       queryClient.setQueryData<PublicOrderTrackingExtended>(
         customerQueryKeys.order(orderId, trackingToken),
         (prev) =>
@@ -216,11 +213,21 @@ export function PaymentConfirmedPage({
               }
             : prev,
       );
-      void queryClient.invalidateQueries({
-        queryKey: customerQueryKeys.order(orderId, trackingToken),
+      if (variables.seq !== feedbackSeqRef.current) {
+        return;
+      }
+      setFeedbackError(null);
+      setLocalFeedback({
+        orderId,
+        stars: variables.rating,
+        tags: variables.tags,
+        saved: true,
       });
     },
-    onError: (err) => {
+    onError: (err, variables) => {
+      if (variables.seq !== feedbackSeqRef.current) {
+        return;
+      }
       setLocalFeedback((prev) =>
         prev && prev.orderId === orderId ? { ...prev, saved: false } : prev,
       );
@@ -302,8 +309,9 @@ export function PaymentConfirmedPage({
     if (!ratingValue || ratingValue < 1 || !orderId || !trackingToken) {
       return;
     }
+    const seq = ++feedbackSeqRef.current;
     setFeedbackError(null);
-    feedbackMutation.mutate({ rating: ratingValue, tags });
+    feedbackMutation.mutate({ rating: ratingValue, tags, seq });
   };
 
   const handleStarSelect = (val: number) => {
@@ -549,29 +557,38 @@ export function PaymentConfirmedPage({
           })}
         </div>
 
-        {feedbackError ? (
-          <div
-            role="status"
-            data-testid="feedback-retry-toast"
-            className="flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-3 py-2 text-left text-[11px] text-[var(--urqr-warning)]"
-          >
-            <span>{feedbackError}</span>
-            <button
-              type="button"
-              onClick={() => persistFeedback(stars, selectedTags)}
-              className="shrink-0 font-semibold underline"
+        <div className="flex min-h-[28px] w-full items-center justify-center">
+          {feedbackError ? (
+            <div
+              role="status"
+              data-testid="feedback-retry-toast"
+              className="flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--urqr-warning-border)] bg-[var(--urqr-warning-bg)] px-3 py-1.5 text-left text-[11px] text-[var(--urqr-warning)]"
             >
-              Retry
-            </button>
-          </div>
-        ) : feedbackSaved ? (
-          <p
-            data-testid="feedback-saved-note"
-            className="text-[11px] font-medium text-[var(--urqr-on-success-container)]"
-          >
-            Feedback saved
-          </p>
-        ) : null}
+              <span>{feedbackError}</span>
+              <button
+                type="button"
+                onClick={() => persistFeedback(stars, selectedTags)}
+                className="shrink-0 font-semibold underline"
+              >
+                Retry
+              </button>
+            </div>
+          ) : feedbackMutation.isPending ? (
+            <p
+              data-testid="feedback-saving-note"
+              className="text-[11px] font-medium text-[var(--urqr-text-muted)]"
+            >
+              Saving feedback...
+            </p>
+          ) : feedbackSaved ? (
+            <p
+              data-testid="feedback-saved-note"
+              className="text-[11px] font-medium text-[var(--urqr-on-success-container)]"
+            >
+              Feedback saved
+            </p>
+          ) : null}
+        </div>
       </section>
     </StitchCheckoutShell>
   );

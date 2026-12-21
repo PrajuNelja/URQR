@@ -343,6 +343,14 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                    AND status <> 'CANCELLED' AND vacated_at IS NULL
                 """, hotelId, chair.getId());
         jdbc.update("""
+                UPDATE customer_service_request
+                   SET vacated_at = NOW(),
+                       status = CASE WHEN status = 'OPEN' THEN 'ATTENDED' ELSE status END,
+                       attended_at = CASE WHEN status = 'OPEN' THEN COALESCE(attended_at, NOW()) ELSE attended_at END,
+                       attended_by = CASE WHEN status = 'OPEN' THEN COALESCE(attended_by, ?) ELSE attended_by END
+                 WHERE hotel_id = ? AND chair_id = ? AND vacated_at IS NULL
+                """, userId, hotelId, chair.getId());
+        jdbc.update("""
                 UPDATE dining_chair
                    SET active_session_token_hash = NULL,
                        session_locked_at = NULL,

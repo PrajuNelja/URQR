@@ -12,13 +12,41 @@ import * as kitchenService from "../Services/kitchenService";
 
 type ToastType = "success" | "info" | "warning";
 
+function getTicketCacheKey(station: KitchenStation) {
+  return `urqr_kds_tickets_v1_${station}`;
+}
+
+function readCachedTickets(station: KitchenStation): KitchenTicket[] {
+  try {
+    if (typeof window === "undefined" || typeof window.localStorage === "undefined") return [];
+    const raw = window.localStorage.getItem(getTicketCacheKey(station));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as KitchenTicket[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedTickets(station: KitchenStation, tickets: KitchenTicket[]) {
+  try {
+    if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
+    window.localStorage.setItem(getTicketCacheKey(station), JSON.stringify(tickets));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function useKitchenBoard(
   enabled: boolean,
   showToast: (message: string, type?: ToastType) => void,
   soundEnabled: boolean,
   station: KitchenStation = "ALL",
+  isOnline = true,
 ) {
-  const [tickets, setTickets] = useState<KitchenTicket[]>([]);
+  const [tickets, setTickets] = useState<KitchenTicket[]>(() =>
+    enabled ? readCachedTickets(station) : [],
+  );
   const [isLoading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [isRealtimeConnected, setRealtimeConnected] = useState(false);
@@ -35,6 +63,11 @@ export function useKitchenBoard(
 
   const refresh = useCallback(async (signal?: AbortSignal, queueIfInFlight = false) => {
     if (signal?.aborted) return;
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      setError("");
+      setLoading(false);
+      return;
+    }
     if (requestInFlight.current) {
       if (queueIfInFlight) refreshQueued.current = true;
       return;
@@ -46,9 +79,16 @@ export function useKitchenBoard(
       const next = await kitchenService.fetchKitchenOrders(signal, requestedStation);
       if (signal?.aborted || requestedStation !== currentStation.current) return;
       setTickets(next);
+      writeCachedTickets(requestedStation, next);
       setError("");
     } catch (fetchError) {
-      if (!signal?.aborted) setError(getTicketErrorMessage(fetchError));
+      if (!signal?.aborted) {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          setError("");
+        } else {
+          setError(getTicketErrorMessage(fetchError));
+        }
+      }
     } finally {
       requestInFlight.current = false;
       if (!signal?.aborted) setLoading(false);
@@ -60,7 +100,7 @@ export function useKitchenBoard(
         }, 0);
       }
     }
-  }, []);
+  }, [isOnline]);
 
   useEffect(() => {
     if (!enabled) {
@@ -72,10 +112,19 @@ export function useKitchenBoard(
       return;
     }
     boardActive.current = true;
-    setTickets([]);
+    const cached = readCachedTickets(station);
+    if (cached.length > 0) {
+      setTickets(cached);
+    } else if (isOnline) {
+      setTickets([]);
+    }
     setError("");
     const controller = new AbortController();
-    void refresh(controller.signal, true);
+    if (isOnline) {
+      void refresh(controller.signal, true);
+    } else {
+      setLoading(false);
+    }
     const clockId = window.setInterval(() => setNow(Date.now()), 1000);
     return () => {
       boardActive.current = false;
@@ -87,23 +136,23 @@ export function useKitchenBoard(
         queuedRefreshTimer.current = undefined;
       }
     };
-  }, [enabled, refresh, station]);
+  }, [enabled, isOnline, refresh, station]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !isOnline) return;
     const interval = isRealtimeConnected
       ? KITCHEN_RECONCILE_INTERVAL_MS
       : KITCHEN_FALLBACK_POLL_INTERVAL_MS;
     const pollId = window.setInterval(() => void refresh(), interval);
     return () => window.clearInterval(pollId);
-  }, [enabled, isRealtimeConnected, refresh]);
+  }, [enabled, isOnline, isRealtimeConnected, refresh]);
 
   const onRealtimeEvent = useCallback(() => {
-    void refresh(undefined, true);
-  }, [refresh]);
+    if (isOnline) void refresh(undefined, true);
+  }, [isOnline, refresh]);
 
   // The connection hook owns connection lifecycle; its callback is kept stable to avoid reconnect loops.
-  const { isRealtimeConnected: realtimeConnected } = useKitchenRealtime(enabled, onRealtimeEvent);
+  const { isRealtimeConnected: realtimeConnected } = useKitchenRealtime(enabled && isOnline, onRealtimeEvent);
   useEffect(() => setRealtimeConnected(realtimeConnected), [realtimeConnected]);
 
   const replaceTicket = useCallback((updated: KitchenTicket) => {
@@ -142,9 +191,13 @@ export function useKitchenBoard(
         return next;
       });
     }
-  }, [refresh, replaceTicket, showToast, soundEnabled, station]);
+  }, [isOnline, refresh, replaceTicket, showToast, soundEnabled, station]);
 
   const advanceItem = useCallback(async (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => {
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      showToast("Offline mode — kitchen status updates are paused until online.", "warning");
+      return false;
+    }
     const item = ticket.items.find((candidate) => candidate.id === itemId);
     if (!item || !item.id) return;
     const key = ticket.id + ":" + itemId;
@@ -153,9 +206,13 @@ export function useKitchenBoard(
       () => kitchenService.updateKitchenItemStatus(ticket.id, itemId, target),
       item.name + " moved to " + target.toLowerCase(),
     );
-  }, [withUpdatingKey]);
+  }, [isOnline, showToast, withUpdatingKey]);
 
   const advanceTicket = useCallback(async (ticket: KitchenTicket, from: KitchenStatus, target: KitchenStatus) => {
+    if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+      showToast("Offline mode — kitchen status updates are paused until online.", "warning");
+      return false;
+    }
     const eligible = ticket.items.filter((item) => item.kitchenStatus === from && Boolean(item.id));
     if (!eligible.length) return;
     const key = ticket.id + ":bulk";
@@ -190,7 +247,7 @@ export function useKitchenBoard(
         return next;
       });
     }
-  }, [refresh, replaceTicket, showToast, soundEnabled, station]);
+  }, [isOnline, refresh, replaceTicket, showToast, soundEnabled, station]);
 
   const activeCount = tickets.filter((ticket) =>
     ticket.items.some((item) =>

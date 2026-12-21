@@ -125,7 +125,25 @@ public class PosOrderService {
         if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
             newOrder.setOrderSource("WAITER");
         }
-        if (chair != null) newOrder.setDiningChair(chair.id(), chair.chairCode());
+        if (chair != null) {
+            newOrder.setDiningChair(chair.id(), chair.chairCode());
+            // Preserve the guest's entered name across waiter-added rounds for the same active chair session.
+            List<String> existingNames = jdbc.query("""
+                    SELECT customer_name
+                      FROM pos_order
+                     WHERE hotel_id = ? AND chair_id = ?
+                       AND status <> 'CANCELLED'
+                       AND (status = 'OPEN' OR payment_status <> 'PAID')
+                       AND customer_name IS NOT NULL
+                       AND BTRIM(customer_name) <> ''
+                     ORDER BY created_at DESC, id DESC
+                     LIMIT 1
+                    """, (rs, rowNum) -> rs.getString("customer_name"), hotelId, chair.id());
+            if (!existingNames.isEmpty() && existingNames.getFirst() != null
+                    && !existingNames.getFirst().isBlank()) {
+                newOrder.setCustomerName(existingNames.getFirst().trim());
+            }
+        }
         else if (normalizedTableCode != null) newOrder.setDiningTable(tableId, normalizedTableCode);
         Order order = orders.save(newOrder);
         orders.flush();
@@ -667,6 +685,12 @@ public class PosOrderService {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
             orders.save(order);
+            jdbc.update("""
+                    UPDATE pos_order
+                       SET active_customer_payment_id = NULL,
+                           active_customer_payment_expires_at = NULL
+                     WHERE hotel_id = ? AND id = ? AND active_customer_payment_id IS NOT NULL
+                    """, hotelId, orderId);
             saveReceipt(hotelId, order, userId);
             closeOpenBillSettlementCallsIfSettled(hotelId, order, userId);
             enqueueOrderPaid(hotelId, order);
