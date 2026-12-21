@@ -93,6 +93,7 @@ export function WaiterTabletKeyboardProvider({
           role="region"
           aria-label={`Waiter tablet touch keyboard — ${activeTarget.label}`}
           data-testid="waiter-tablet-keyboard-dock"
+          onMouseDown={(e) => e.preventDefault()}
         >
           <VirtualKeyboard
             isOpen={isOpen}
@@ -101,8 +102,7 @@ export function WaiterTabletKeyboardProvider({
             onClear={() => activeTargetRef.current?.onClear()}
             onEnter={() => {
               activeTargetRef.current?.onEnter?.();
-              isOpenRef.current = false;
-              setIsOpen(false);
+              closeKeyboard();
             }}
           />
         </div>

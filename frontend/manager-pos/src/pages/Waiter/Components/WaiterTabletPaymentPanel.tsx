@@ -287,6 +287,7 @@ export function WaiterTabletPaymentPanel({
               />
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={upiRefKeyboard.toggle}
                 aria-label="Toggle touch keyboard for UPI reference"
                 aria-pressed={upiRefKeyboard.isActive}
@@ -326,6 +327,7 @@ export function WaiterTabletPaymentPanel({
                 />
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={cashKeyboard.toggle}
                   aria-label="Toggle touch keyboard for cash tendered"
                   aria-pressed={cashKeyboard.isActive}
