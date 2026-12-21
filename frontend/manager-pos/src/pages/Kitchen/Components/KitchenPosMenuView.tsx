@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, LoaderCircle, Search, Utensils } from "lucide-react";
+import { AlertCircle, ArrowLeft, Keyboard, LoaderCircle, Search, Utensils, X } from "lucide-react";
 import type { KitchenPosMenuItem } from "../Hooks/useKitchenPosMenu";
 
 interface KitchenPosMenuViewProps {
@@ -12,6 +12,9 @@ interface KitchenPosMenuViewProps {
   canEdit: boolean;
   updatingIds: Set<string>;
   onToggleAvailability: (item: KitchenPosMenuItem) => void;
+  isKeyboardOpen?: boolean;
+  onOpenKeyboard?: () => void;
+  onToggleKeyboard?: () => void;
   onBack: () => void;
 }
 
@@ -36,6 +39,9 @@ export function KitchenPosMenuView({
   canEdit,
   updatingIds,
   onToggleAvailability,
+  isKeyboardOpen = false,
+  onOpenKeyboard,
+  onToggleKeyboard,
   onBack,
 }: KitchenPosMenuViewProps) {
   return (
@@ -68,14 +74,39 @@ export function KitchenPosMenuView({
             <span>TOTAL MENU ITEMS</span>
             <strong>{totalItemCount}</strong>
           </div>
-          <label className="menu-search">
-            <Search size={16} />
+          <div className="menu-search">
+            <Search size={16} aria-hidden="true" />
             <input
               value={search}
+              onFocus={onOpenKeyboard}
+              onClick={onOpenKeyboard}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Search dish name..."
+              aria-label="Search dish name"
             />
-          </label>
+            {search && (
+              <button
+                type="button"
+                className="menu-search-clear-btn"
+                onClick={() => onSearchChange("")}
+                aria-label="Clear dish search"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+            {onToggleKeyboard && (
+              <button
+                type="button"
+                className={`menu-search-kbd-btn${isKeyboardOpen ? " is-active" : ""}`}
+                onClick={onToggleKeyboard}
+                aria-label="Toggle touch keyboard for dish search"
+                aria-pressed={isKeyboardOpen}
+                title="Touch Keyboard"
+              >
+                <Keyboard size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </section>
 

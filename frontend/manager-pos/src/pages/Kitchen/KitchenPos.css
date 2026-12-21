@@ -1043,14 +1043,14 @@ body:has(.kds-pos-root)::-webkit-scrollbar {
 }
 
 .kds-pos-root .availability-action.is-mark-available {
-  border-color: #b91c1c;
-  background: #b91c1c;
+  border-color: #18764c;
+  background: #18764c;
   color: #ffffff;
 }
 
 .kds-pos-root .availability-action.is-mark-unavailable {
-  border-color: #18764c;
-  background: #18764c;
+  border-color: #b91c1c;
+  background: #b91c1c;
   color: #ffffff;
 }
 
@@ -1523,5 +1523,55 @@ body:has(.kds-pos-root)::-webkit-scrollbar {
   .kds-pos-root .menu-grid {
     grid-template-columns: 1fr;
     gap: 10px;
+  }
+}
+
+.kds-pos-root .menu-search-clear-btn,
+.kds-pos-root .menu-search-kbd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #7c6b59;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.kds-pos-root .menu-search-clear-btn:hover,
+.kds-pos-root .menu-search-kbd-btn:hover {
+  background: #f1e7d6;
+  color: #382a20;
+}
+
+.kds-pos-root .menu-search-kbd-btn.is-active {
+  background: #8b5e3c;
+  color: #fffdfa;
+}
+
+.kds-pos-root .dashboard-keyboard-dock {
+  position: fixed;
+  z-index: 60;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+@media (min-width: 768px) {
+  .kds-pos-root .menu-search {
+    width: calc(290 * var(--s));
+  }
+  .kds-pos-root .menu-search-clear-btn,
+  .kds-pos-root .menu-search-kbd-btn {
+    width: calc(28 * var(--s));
+    height: calc(28 * var(--s));
+    border-radius: calc(7 * var(--s));
   }
 }
