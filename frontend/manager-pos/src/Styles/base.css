@@ -51,6 +51,7 @@
       margin: 0 auto;
       background: #fff;
     }
+    .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
     .no-print { display: none !important; }
   }
 

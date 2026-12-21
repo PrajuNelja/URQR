@@ -935,13 +935,13 @@
 }
 .availability-action:disabled { cursor:not-allowed; opacity:.58; }
 .availability-action.is-mark-available {
-  border-color:#b91c1c;
-  background:#b91c1c;
+  border-color:#18764c;
+  background:#18764c;
   color:#fff;
 }
 .availability-action.is-mark-unavailable {
-  border-color:#18764c;
-  background:#18764c;
+  border-color:#b91c1c;
+  background:#b91c1c;
   color:#fff;
 }
 
@@ -1266,6 +1266,120 @@
 }
 .kds-root.theme-light .toast-viewport .toast.toast-info span {
   color:#ffffff !important;
+}
+
+@media (min-width: 768px) {
+  .kds-root .menu-search {
+    width: calc(290 * var(--s));
+  }
+  .kds-root .menu-search-clear-btn,
+  .kds-root .menu-search-kbd-btn {
+    width: calc(28 * var(--s));
+    height: calc(28 * var(--s));
+    border-radius: calc(7 * var(--s));
+  }
+}
+
+.kds-root .menu-search-clear-btn,
+.kds-root .menu-search-kbd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.kds-root .menu-search-clear-btn:hover,
+.kds-root .menu-search-kbd-btn:hover {
+  background: var(--deep);
+  color: var(--text);
+}
+.kds-root .menu-search-kbd-btn.is-active {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.kds-root .kds-keyboard-dock {
+  position: fixed;
+  z-index: 60;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+.kds-root .kds-kbd-shell {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgba(56, 42, 32, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kds-root .kds-kbd-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.kds-root .kds-kbd-row-inset {
+  padding-inline: 18px;
+}
+.kds-root .kds-kbd-key {
+  flex: 1 1 0;
+  min-width: 26px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.kds-root .kds-kbd-key:hover {
+  background: var(--deep);
+}
+.kds-root .kds-kbd-special {
+  flex: 0 0 auto;
+  min-width: 58px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.kds-root .kds-kbd-special.is-active {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--surface));
+  color: var(--text);
+}
+.kds-root .kds-kbd-space {
+  flex: 2.5 1 0;
+  font-size: 12px;
+}
+.kds-root .kds-kbd-done {
+  flex: 0 0 auto;
+  min-width: 128px;
+  padding: 0 14px;
+  border-color: var(--color-primary-dark);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 12px;
+}
+.kds-root .kds-kbd-done:hover {
+  background: var(--color-primary-dark);
 }
 
 @keyframes spin { to { transform:rotate(360deg); } }
