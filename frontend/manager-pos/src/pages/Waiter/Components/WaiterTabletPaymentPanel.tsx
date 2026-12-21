@@ -4,6 +4,7 @@ import {
   Banknote,
   Check,
   CreditCard,
+  Keyboard,
   Smartphone,
 } from "lucide-react";
 
@@ -26,6 +27,7 @@ import {
 import { WaiterCardDetailsForm } from "./WaiterCardDetailsForm";
 import { WaiterPaymentBreakdownCard } from "./WaiterPaymentBreakdownCard";
 import { WaiterTabletDrawerCloseButton } from "./WaiterTabletDrawerCloseButton";
+import { useWaiterTabletKeyboardField } from "../Hooks/useWaiterTabletKeyboard";
 
 export interface WaiterTabletPaymentPanelProps {
   tableCode: string;
@@ -86,6 +88,34 @@ export function WaiterTabletPaymentPanel({
 }: WaiterTabletPaymentPanelProps) {
   const resolvedRequestedMode: CustomerBillSettlementMode | null =
     customerRequestedMode ?? null;
+
+  const upiRefKeyboard = useWaiterTabletKeyboardField(
+    paymentMode === "UPI"
+      ? {
+          id: "waiter-tablet-upi-ref",
+          label: "UPI reference number",
+          onKeyPress: (key) => onPaymentRefChange(paymentRef + key),
+          onBackspace: () => onPaymentRefChange(paymentRef.slice(0, -1)),
+          onClear: () => onPaymentRefChange(""),
+        }
+      : null,
+  );
+
+  const cashKeyboard = useWaiterTabletKeyboardField(
+    paymentMode === "CASH"
+      ? {
+          id: "waiter-tablet-cash-tendered",
+          label: "Cash tendered",
+          onKeyPress: (key) => {
+            if (/^[0-9.]$/.test(key)) {
+              onCashTenderedChange(cashTendered + key);
+            }
+          },
+          onBackspace: () => onCashTenderedChange(cashTendered.slice(0, -1)),
+          onClear: () => onCashTenderedChange(""),
+        }
+      : null,
+  );
   const requestedCallMeta = isCustomerCashRequested
     ? getCustomerBillCallMeta({
         requestType: "BILL_SETTLEMENT",
@@ -244,14 +274,30 @@ export function WaiterTabletPaymentPanel({
             <p className="text-[11px] font-semibold text-[#78695B] dark:text-[#BFAEA0]">
               UPI QR is synced to the customer chair screen
             </p>
-            <input
-              type="text"
-              value={paymentRef}
-              onChange={(e) => onPaymentRefChange(e.target.value)}
-              placeholder="e.g. 418293012931"
-              aria-label="UPI reference number"
-              className="w-full px-3 py-2 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-xs font-mono text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                type="text"
+                value={paymentRef}
+                onFocus={upiRefKeyboard.open}
+                onChange={(e) => onPaymentRefChange(e.target.value)}
+                placeholder="e.g. 418293012931"
+                aria-label="UPI reference number"
+                className="w-full px-3 py-2 pr-9 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-xs font-mono text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={upiRefKeyboard.toggle}
+                aria-label="Toggle touch keyboard for UPI reference"
+                aria-pressed={upiRefKeyboard.isActive}
+                className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded cursor-pointer ${
+                  upiRefKeyboard.isActive
+                    ? "text-[#8A5634]"
+                    : "text-[#78695B] hover:text-[#2B1F17]"
+                }`}
+              >
+                <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -264,16 +310,32 @@ export function WaiterTabletPaymentPanel({
               >
                 Cash Tendered (₹)
               </label>
-              <input
-                id="waiter-cash-tendered"
-                type="number"
-                min="0"
-                step="1"
-                value={cashTendered}
-                onChange={(e) => onCashTenderedChange(e.target.value)}
-                placeholder={String(Math.ceil(paymentTotal))}
-                className="w-full px-3 py-2 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  id="waiter-cash-tendered"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={cashTendered}
+                  onFocus={cashKeyboard.open}
+                  onChange={(e) => onCashTenderedChange(e.target.value)}
+                  placeholder={String(Math.ceil(paymentTotal))}
+                  className="w-full px-3 py-2 pr-9 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={cashKeyboard.toggle}
+                  aria-label="Toggle touch keyboard for cash tendered"
+                  aria-pressed={cashKeyboard.isActive}
+                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded cursor-pointer ${
+                    cashKeyboard.isActive
+                      ? "text-[#8A5634]"
+                      : "text-[#78695B] hover:text-[#2B1F17]"
+                  }`}
+                >
+                  <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {[

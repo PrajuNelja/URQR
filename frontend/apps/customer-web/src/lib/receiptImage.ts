@@ -315,8 +315,17 @@ function renderThermalReceiptCanvas(
   const barcode = buildReceiptBarcode({
     hotelName: params.hotelName,
     billNumber: params.billNumber,
+    displayTable: params.displayTable,
     orderNumber: params.orderNumber,
     orderNumbers: params.orderNumbers,
+    items: params.items.map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      lineTotalPaise: getOrderLineBasePaise(item),
+    })),
+    subtotalPaise: params.subtotalPaise,
+    discountPaise,
+    taxPaise: params.taxPaise,
     paymentMode: params.paymentMode,
     isPaid: params.isPaid,
     totalPaise: params.hasOrder ? params.totalPaise : 0,
@@ -616,8 +625,8 @@ function renderThermalReceiptCanvas(
   ctx.fillText("THANK YOU, VISIT AGAIN!", CANVAS_WIDTH / 2, y + 11);
   y += 18;
 
-  const barcodeWidth = Math.min(192, INNER_W - 24);
-  const barcodeHeight = 32;
+  const barcodeWidth = INNER_W;
+  const barcodeHeight = 44;
   const barcodeStartX = CANVAS_WIDTH / 2 - barcodeWidth / 2;
   const modulePx = barcodeWidth / Math.max(1, barcode.totalModules);
 
@@ -628,7 +637,7 @@ function renderThermalReceiptCanvas(
     ctx.fillRect(
       barcodeStartX + bar.x * modulePx,
       y,
-      Math.max(0.5, bar.width * modulePx),
+      bar.width * modulePx,
       barcodeHeight,
     );
   }
