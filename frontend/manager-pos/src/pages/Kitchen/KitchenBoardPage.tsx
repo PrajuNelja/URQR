@@ -11,7 +11,6 @@ import { KitchenBanners } from "./Components/KitchenBanners";
 import { KitchenColumn } from "./Components/KitchenColumn";
 import { UtensilsIcon } from "./Components/KitchenIcons";
 import { KitchenSkeleton } from "./Components/KitchenSkeleton";
-import { KitchenToast } from "./Components/KitchenToast";
 import { useAuthStore } from "../../lib/authStore";
 import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
@@ -116,12 +115,9 @@ export function KitchenBoardPage({
     transitionTicket,
     advanceItem,
     updatingItemKeys,
-    undoLastCompleted,
     updatingTicketIds,
     errorMessage: boardErrorMessage,
     clearError,
-    toast,
-    dismissToast,
   } = useKitchenBoard({
     initialTickets,
     initialCancelledAlert,
@@ -368,13 +364,6 @@ export function KitchenBoardPage({
               )}
             </div>
           )}
-
-          {/* Live Action & 4.5s Undo Toast */}
-          <KitchenToast
-            toast={toast}
-            onUndo={undoLastCompleted}
-            onDismiss={dismissToast}
-          />
         </div>
 
         <KitchenPosLogoutDialog
@@ -382,41 +371,42 @@ export function KitchenBoardPage({
           onCancel={() => setLogoutOpen(false)}
           onConfirm={handleConfirmLogout}
         />
-      </div>
 
-      {isKeyboardOpen && (
-        <div
-          className="dashboard-keyboard-dock"
-          role="region"
-          aria-label="Kitchen touch keyboard"
-        >
-          <VirtualKeyboard
-            isOpen={isKeyboardOpen}
-            onKeyPress={(key) => {
-              if (activeScreen === "menu") {
-                menu.setSearch((prev) => prev + key);
-              } else {
-                setSearchQuery((prev) => prev + key);
-              }
-            }}
-            onBackspace={() => {
-              if (activeScreen === "menu") {
-                menu.setSearch((prev) => prev.slice(0, -1));
-              } else {
-                setSearchQuery((prev) => prev.slice(0, -1));
-              }
-            }}
-            onClear={() => {
-              if (activeScreen === "menu") {
-                menu.setSearch("");
-              } else {
-                clearSearch();
-              }
-            }}
-            onEnter={() => setIsKeyboardOpen(false)}
-          />
-        </div>
-      )}
+        {isKeyboardOpen && (
+          <div
+            className="dashboard-keyboard-dock fixed inset-x-4 bottom-3.5 z-[60] max-w-[900px] mx-auto"
+            role="region"
+            aria-label="Kitchen touch keyboard"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <VirtualKeyboard
+              isOpen={isKeyboardOpen}
+              onKeyPress={(key) => {
+                if (activeScreen === "menu") {
+                  menu.setSearch((prev) => prev + key);
+                } else {
+                  setSearchQuery((prev) => prev + key);
+                }
+              }}
+              onBackspace={() => {
+                if (activeScreen === "menu") {
+                  menu.setSearch((prev) => prev.slice(0, -1));
+                } else {
+                  setSearchQuery((prev) => prev.slice(0, -1));
+                }
+              }}
+              onClear={() => {
+                if (activeScreen === "menu") {
+                  menu.setSearch("");
+                } else {
+                  clearSearch();
+                }
+              }}
+              onEnter={() => setIsKeyboardOpen(false)}
+            />
+          </div>
+        )}
+      </div>
     </>
   );
 }

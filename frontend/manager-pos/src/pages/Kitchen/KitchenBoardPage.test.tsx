@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { apiClient } from "../../lib/apiClient";
 import { useAuthStore } from "../../lib/authStore";
 import { centrifugoClient } from "../../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
@@ -1049,5 +1050,40 @@ describe("KitchenBoardPage", () => {
     expect(screen.getByText("Paneer Tikka")).toBeTruthy();
     expect(screen.getByText("Butter Naan")).toBeTruthy();
     expect(screen.queryByText("Fresh Lime Soda")).toBeNull();
+  });
+
+  it("opens touch keyboard directly with inputMode=none when clicking the Kitchen Menu search bar", async () => {
+    useAuthStore.setState({
+      accessToken: "cook-jwt",
+      tenantId: "HTLGRA0001",
+      user: { id: "u-cook", name: "Cook", role: "COOK" },
+    });
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url === "/menu/items/all") {
+        return {
+          data: [
+            {
+              id: "k-m-1",
+              name: "Masala Chai",
+              price: 40,
+              categoryName: "Beverages",
+              available: true,
+            },
+          ],
+        };
+      }
+      return { data: [] };
+    });
+
+    const { container } = render(<KitchenBoardPage initialTickets={[]} enableRealtime={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+
+    const menuSearch = await screen.findByLabelText("Search dish name") as HTMLInputElement;
+    expect(menuSearch.inputMode).toBe("none");
+    fireEvent.pointerDown(menuSearch);
+    fireEvent.click(menuSearch);
+
+    const kbdDock = container.querySelector('.kds-pos-root [aria-label="Kitchen touch keyboard"]');
+    expect(kbdDock).toBeTruthy();
   });
 });
