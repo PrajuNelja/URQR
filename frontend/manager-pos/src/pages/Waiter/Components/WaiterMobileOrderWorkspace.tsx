@@ -6,6 +6,7 @@ import type {
   CustomerCallItem,
   LiveTableStatusDto,
   PaymentSettlementMode,
+  WaiterChairCancellationNotice,
 } from "../Types/waiterMobile.types";
 import { WaiterMobileOrderDetails } from "./WaiterMobileOrderDetails";
 import { WaiterMobilePaymentView } from "./WaiterMobilePaymentView";
@@ -15,6 +16,8 @@ export interface WaiterMobileOrderWorkspaceProps {
   chair: LiveTableStatusDto | null;
   liveTables: LiveTableStatusDto[];
   activeCall: CustomerCallItem | null;
+  chairCancellations?: WaiterChairCancellationNotice[];
+  onDismissCancellation?: (orderId: string) => void;
   activeSubView: "order" | "payment";
   autoOpenPaymentMode?: PaymentSettlementMode | "OPEN" | null;
   onAutoOpenPaymentHandled?: () => void;
@@ -57,6 +60,8 @@ export function WaiterMobileOrderWorkspace({
   chair,
   liveTables,
   activeCall,
+  chairCancellations = [],
+  onDismissCancellation,
   activeSubView,
   autoOpenPaymentMode = null,
   onAutoOpenPaymentHandled,
@@ -200,6 +205,8 @@ export function WaiterMobileOrderWorkspace({
     <WaiterMobileOrderDetails
       chair={resolvedChair}
       activeCall={activeCall}
+      chairCancellations={chairCancellations}
+      onDismissCancellation={onDismissCancellation}
       groupedKitchenOrders={state.groupedKitchenOrders}
       existingLines={displayLines}
       shouldShowExistingLines={shouldShowExistingLines}

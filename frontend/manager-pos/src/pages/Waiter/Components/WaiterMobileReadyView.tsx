@@ -72,7 +72,7 @@ export function WaiterMobileReadyView({
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 min-w-0">
           {readyTickets.map((ticket) => {
             const rawCode =
               ticket.chairCode ?? ticket.tableCode ?? ticket.tableNumber;
@@ -101,7 +101,7 @@ export function WaiterMobileReadyView({
               <article
                 key={ticket.id}
                 data-testid={`waiter-mobile-ready-card-${ticket.id}`}
-                className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[#2A7B46] bg-[#FFFDF9] p-3.5 shadow-xs dark:bg-[#251D17]"
+                className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[#2A7B46] bg-[#FFFDF9] p-3.5 shadow-xs overflow-hidden dark:bg-[#251D17]"
               >
                 <header className="space-y-1.5 min-w-0">
                   <div className="flex items-center justify-between gap-2 min-w-0">
@@ -135,7 +135,7 @@ export function WaiterMobileReadyView({
                   </div>
                 </header>
 
-                <ul className="space-y-2">
+                <ul className="space-y-2 min-w-0">
                   {readyItems.map((item, idx) => {
                     const servingThis =
                       isServingItem &&
@@ -144,12 +144,14 @@ export function WaiterMobileReadyView({
                     return (
                       <li
                         key={item.id ?? `${ticket.id}-${idx}`}
-                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#FAF3E6] p-3 text-xs sm:text-sm font-extrabold text-[#2B1F17] dark:bg-[#2E241C] dark:text-[#F5EEE0]"
+                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-[#FAF3E6] p-3 text-xs sm:text-sm font-extrabold text-[#2B1F17] min-w-0 overflow-hidden dark:bg-[#2E241C] dark:text-[#F5EEE0]"
                       >
-                        <div className="min-w-0 flex-1">
-                          {item.quantity}× {item.name}
+                        <div className="min-w-0 flex-1 basis-[140px] break-words [overflow-wrap:anywhere]">
+                          <p className="break-words [overflow-wrap:anywhere]">
+                            {item.quantity}× {item.name}
+                          </p>
                           {item.notes && (
-                            <p className="text-[11px] text-[#8A5634] font-medium mt-0.5">
+                            <p className="text-[11px] text-[#8A5634] font-medium mt-0.5 break-words [overflow-wrap:anywhere]">
                               Note: {item.notes}
                             </p>
                           )}
@@ -171,15 +173,21 @@ export function WaiterMobileReadyView({
                   })}
                 </ul>
 
+                {ticket.notes && (
+                  <p className="line-clamp-2 text-xs font-medium text-[#8A5634] break-words [overflow-wrap:anywhere]">
+                    Note: {ticket.notes}
+                  </p>
+                )}
+
                 {rawCode && rawCode !== "Counter" && (
-                  <div className="flex items-center pt-0.5">
+                  <div className="flex items-center pt-0.5 min-w-0">
                     <button
                       type="button"
                       onClick={() => onSelectChair(rawCode)}
-                      className="py-2 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center gap-1.5 cursor-pointer"
+                      className="max-w-full py-2 px-3 rounded-xl bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#2B1F17] border border-[#E6DEC8] font-bold text-xs transition inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Open Chair {chairBadge}</span>
+                      <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">Open Chair {chairBadge}</span>
                     </button>
                   </div>
                 )}
