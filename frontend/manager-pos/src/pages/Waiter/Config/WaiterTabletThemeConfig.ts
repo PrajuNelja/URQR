@@ -39,7 +39,7 @@ export const WAITER_THEME = {
   successBtn: "bg-[#2A7B46] hover:bg-[#23663A] text-[#FFFDF9]",
   customerCashBtn: "bg-[#D97706] hover:bg-[#B45309] text-[#FFFDF9]",
   errorBanner:
-    "inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]",
+    "flex w-full min-w-0 items-start gap-1.5 rounded-xl bg-[#FEF6E7] border border-[#F3D9A4] px-3 py-2 text-[11px] font-semibold text-[#92400E] break-words [overflow-wrap:anywhere]",
 } as const;
 
 export const WAITER_BUTTON_SIZES = {
