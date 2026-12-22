@@ -3,6 +3,7 @@ package com.nelja.urqr.customer;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicChairTokenService;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -22,14 +23,22 @@ public class CustomerServiceRequestService {
     private final PublicTableTokenService tableTokens;
     private final PublicChairTokenService chairTokens;
     private final HotelRlsContext rls;
+    private final WaiterChairAssignmentGuard waiterAssignments;
 
     @org.springframework.beans.factory.annotation.Autowired
     public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
-            PublicChairTokenService chairTokens, HotelRlsContext rls) {
+            PublicChairTokenService chairTokens, HotelRlsContext rls,
+            WaiterChairAssignmentGuard waiterAssignments) {
         this.jdbc = jdbc;
         this.tableTokens = tableTokens;
         this.chairTokens = chairTokens;
         this.rls = rls;
+        this.waiterAssignments = waiterAssignments;
+    }
+
+    public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
+            PublicChairTokenService chairTokens, HotelRlsContext rls) {
+        this(jdbc, tableTokens, chairTokens, rls, null);
     }
 
     /** Compatibility constructor for table-scoped service tests and legacy table ordering. */
@@ -302,22 +311,26 @@ public class CustomerServiceRequestService {
     public ServiceRequestResponse attend(String hotelId, String userId, String role, String requestId) {
         rls.bindHotel(hotelId);
         if (isWaiterRole(role)) {
-            if (userId == null || userId.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Waiter identity is required to attend customer calls");
-            }
-            List<String> assignedWaiters = jdbc.query("""
-                    SELECT dining_chair.assigned_waiter_id
-                      FROM customer_service_request call
-                      LEFT JOIN dining_chair
-                        ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
-                     WHERE call.hotel_id = ? AND call.id = ?
-                    """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), hotelId, requestId);
-            if (!assignedWaiters.isEmpty()) {
-                String assignedWaiterId = assignedWaiters.getFirst();
-                if (assignedWaiterId == null || !assignedWaiterId.equals(userId)) {
-                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                            "Chair is not assigned to this waiter");
+            if (waiterAssignments != null) {
+                waiterAssignments.assertServiceRequestAssignedForUpdate(hotelId, userId, requestId);
+            } else {
+                if (userId == null || userId.isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Waiter identity is required to attend customer calls");
+                }
+                List<String> assignedWaiters = jdbc.query("""
+                        SELECT dining_chair.assigned_waiter_id
+                          FROM customer_service_request call
+                          LEFT JOIN dining_chair
+                            ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                         WHERE call.hotel_id = ? AND call.id = ?
+                        """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), hotelId, requestId);
+                if (!assignedWaiters.isEmpty()) {
+                    String assignedWaiterId = assignedWaiters.getFirst();
+                    if (assignedWaiterId == null || !assignedWaiterId.equals(userId)) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                                "Chair is not assigned to this waiter");
+                    }
                 }
             }
         }

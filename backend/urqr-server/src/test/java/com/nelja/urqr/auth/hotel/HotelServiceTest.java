@@ -12,10 +12,7 @@ import static org.mockito.Mockito.when;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
-<<<<<<< HEAD
-=======
 import com.nelja.urqr.common.realtime.HotelCatalogInvalidatedEvent;
->>>>>>> origin/feature/backend-foundation
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;

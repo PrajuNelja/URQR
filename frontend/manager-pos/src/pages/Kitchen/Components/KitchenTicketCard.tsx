@@ -174,7 +174,10 @@ export function KitchenTicketCard({
 
     if (!nextStatus || !actionMeta) return null;
 
-    if (ticket.parcelPickupHoldItemIds?.includes(itemKey)) {
+    if (
+      itemKeys.length > 0 &&
+      itemKeys.every((k) => ticket.parcelPickupHoldItemIds?.includes(k))
+    ) {
       return <span className="item-status item-status-ready">READY</span>;
     }
 

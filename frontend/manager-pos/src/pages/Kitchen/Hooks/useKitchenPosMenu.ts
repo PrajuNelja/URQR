@@ -56,8 +56,10 @@ export function useKitchenPosMenu({
       return;
     }
     const cached = readCachedMenu();
-    if (cached.length === 0) setLoading(true);
-    else setItems((current) => (current.length === 0 ? cached : current));
+    queueMicrotask(() => {
+      if (cached.length === 0) setLoading(true);
+      else setItems((current) => (current.length === 0 ? cached : current));
+    });
 
     let controller: AbortController | undefined;
     const refresh = () => {

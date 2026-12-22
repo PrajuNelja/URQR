@@ -1649,7 +1649,9 @@ export function useKitchenBoard({
     const unchanged =
       currentIds.length === nextIds.length &&
       nextIds.every((ticketId) => parcelReadySinceByTicket[ticketId] === next[ticketId]);
-    if (!unchanged) setParcelReadySinceByTicket(next);
+    if (!unchanged) {
+      queueMicrotask(() => setParcelReadySinceByTicket(next));
+    }
   }, [baseReadyColumnTickets, parcelReadySinceByTicket, selectedStation, tenantId]);
 
   const readyColumnTickets = useMemo(
