@@ -24,6 +24,7 @@ import {
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useKitchenRealtime } from "../Kitchen/Hooks/useKitchenRealtime";
 import { useCentrifugo } from "./Hooks/useCentrifugo";
+import { WAITER_LIVE_TABLES_KEY } from "../Waiter/Services/WaiterTabletApi";
 import { formatInr } from "./Types/Orders";
 import type {
   ChairFloorState,
@@ -164,6 +165,9 @@ export function TablesTrackerPage({
 
   const invalidateLiveChairs = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+    void queryClient.invalidateQueries({ queryKey: ["drawer-chair-orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["pos", "orders"] });
+    void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
   }, [queryClient]);
 
   useCentrifugo({
