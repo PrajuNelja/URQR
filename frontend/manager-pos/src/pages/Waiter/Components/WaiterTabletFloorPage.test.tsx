@@ -1926,6 +1926,9 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     expect(confirmCashBtn.textContent).toContain("Confirm Cash Payment");
     expect(confirmCashBtn.className).toContain("#D97706");
 
+    await waitFor(() => {
+      expect(confirmCashBtn).toBeEnabled();
+    });
     fireEvent.click(confirmCashBtn);
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(

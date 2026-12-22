@@ -15,11 +15,17 @@ import com.nelja.urqr.billing.payment.PaymentRepository;
 import com.nelja.urqr.billing.receipt.Receipt;
 import com.nelja.urqr.billing.receipt.ReceiptRepository;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +60,7 @@ public class PosOrderService {
     private final BusinessIdGenerator ids;
     private final WaiterChairAssignmentGuard waiterAssignments;
     private final OrderCalculationEngine calculation = new OrderCalculationEngine();
+    private static final SecureRandom STAFF_LOCK_RANDOM = new SecureRandom();
 
     public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
             MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
@@ -152,6 +159,9 @@ public class PosOrderService {
         CalculatedTotals totals = replaceLines(order, hotelId, inputs);
         applyInitialPayments(order, hotelId, userId, initialPayments);
         orders.save(order);
+        if (chair != null) {
+            lockChairIfUnlocked(hotelId, chair.id());
+        }
         audit.record(hotelId, userId, "ORDER_CREATED", "Order", order.getId().toString(), null,
                 order.getGrandTotal().toPlainString());
         Map<String, Object> createdPayload = new LinkedHashMap<>();
@@ -445,6 +455,7 @@ public class PosOrderService {
         }
 
         orders.save(order);
+        orders.flush();
         if (order.getChairId() != null) {
             Integer remainingActive = jdbc.queryForObject("""
                     SELECT COUNT(*) FROM pos_order
@@ -1395,6 +1406,28 @@ public class PosOrderService {
                     timestamps.get(oid)));
         }
         return result;
+    }
+
+    /** Locks an unlocked chair when a waiter or manager opens an order directly on it until vacated. */
+    private void lockChairIfUnlocked(String hotelId, String chairId) {
+        byte[] bytes = new byte[32];
+        STAFF_LOCK_RANDOM.nextBytes(bytes);
+        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String lockHash;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            lockHash = HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+        jdbc.update("""
+                UPDATE dining_chair
+                   SET active_session_token_hash = ?,
+                       session_locked_at = COALESCE(session_locked_at, NOW()),
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND id = ? AND active_session_token_hash IS NULL
+                """, lockHash, hotelId, chairId);
     }
 
     private boolean isChairAwaitingVacate(String hotelId, String chairId) {
