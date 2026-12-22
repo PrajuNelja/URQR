@@ -1,5 +1,5 @@
 import {
-  ArrowRight, Check, Clock3, MessageSquareText, Play, Utensils,
+  ArrowRight, Check, Clock3, MessageSquareText, Play, Utensils, X,
 } from "lucide-react";
 import {
   getServicePoint,
@@ -19,6 +19,7 @@ interface Props {
   updatingKeys: Set<string>;
   onAdvanceItem: (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => void;
   onAdvanceTicket: (ticket: KitchenTicket, from: KitchenStatus, target: KitchenStatus) => void;
+  onVanishItem: (ticketId: string, itemId: string) => void;
 }
 
 function elapsed(ticket: KitchenTicket, now: number) {
@@ -50,21 +51,27 @@ function statusLabel(status: KitchenStatus | undefined) {
 interface GroupedKitchenDisplayItem {
   key: string;
   name: string;
+  imageUrl?: string | null;
   quantity: number;
   notes?: string | null;
   addons: string[];
   itemIds: string[];
   hasAnyActionableId: boolean;
+  isCancelled: boolean;
+  cancelReason?: string | null;
 }
 
 function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchenDisplayItem[] {
   const groups: Array<{
     key: string;
     name: string;
+    imageUrl?: string | null;
     quantity: number;
     notes?: string | null;
     addonCounts: Map<string, number>;
     itemIds: string[];
+    isCancelled: boolean;
+    cancelReason?: string | null;
   }> = [];
   const byKey = new Map<string, number>();
 
@@ -72,7 +79,8 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
     const item = items[idx];
     const cleanName = item.name.trim();
     const cleanNotes = item.notes?.trim() ?? "";
-    const groupKey = `${cleanName.toLowerCase()}::${cleanNotes}::${item.kitchenStatus}`;
+    const cleanCancelReason = item.cancelReason?.trim() ?? "";
+    const groupKey = `${cleanName.toLowerCase()}::${cleanNotes}::${item.kitchenStatus}::${cleanCancelReason}`;
     const existingIdx = byKey.get(groupKey);
     if (existingIdx === undefined) {
       const addonCounts = new Map<string, number>();
@@ -84,14 +92,20 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
       groups.push({
         key: item.id ?? `${cleanName}-${idx}`,
         name: item.name,
+        imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : null,
         quantity: item.quantity,
         notes: item.notes,
         addonCounts,
         itemIds: item.id ? [item.id] : [],
+        isCancelled: item.kitchenStatus === "CANCELLED",
+        cancelReason: item.cancelReason,
       });
     } else {
       const target = groups[existingIdx];
       target.quantity += item.quantity;
+      if (!target.imageUrl && typeof item.imageUrl === "string") {
+        target.imageUrl = item.imageUrl;
+      }
       if (item.id) target.itemIds.push(item.id);
       for (const addon of item.addons ?? []) {
         const label = addon.trim();
@@ -103,6 +117,7 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
   return groups.map((g) => ({
     key: g.key,
     name: g.name,
+    imageUrl: g.imageUrl,
     quantity: g.quantity,
     notes: g.notes,
     addons: Array.from(g.addonCounts.entries()).map(([label, count]) =>
@@ -110,6 +125,8 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
     ),
     itemIds: g.itemIds,
     hasAnyActionableId: g.itemIds.length > 0,
+    isCancelled: g.isCancelled,
+    cancelReason: g.cancelReason,
   }));
 }
 
@@ -127,7 +144,14 @@ function orderSourceLabel(orderSource: string | null | undefined) {
 
 export function KitchenTicketCard(props: Props) {
   const ticket = props.ticket;
-  const items = ticket.items.filter((item) => (item.kitchenStatus ?? ticket.kitchenStatus) === props.laneStatus);
+  const items = ticket.items.filter((item) => {
+    const status = item.kitchenStatus ?? ticket.kitchenStatus;
+    if (status === props.laneStatus) return true;
+    if (status !== "CANCELLED") return false;
+    if (item.cancelledFromStatus) return item.cancelledFromStatus === props.laneStatus;
+    return ticket.cancelledMidPrep === (props.laneStatus === "READY" ? "after_prep" : "mid_prep") && props.laneStatus !== "QUEUED";
+  });
+  const hasCancelledItems = items.some((item) => item.kitchenStatus === "CANCELLED");
   const isParcelReady =
     props.laneStatus === "READY" &&
     getServicePoint(ticket) === "PARCEL" &&
@@ -143,19 +167,24 @@ export function KitchenTicketCard(props: Props) {
       ? "READY"
       : canServe ? "SERVED" : null;
   const canAdvanceItems = canCook || (canServe && props.laneStatus === "READY");
-  const allCanBulkAdvance = canCook && nextStatus !== null;
+  const hasAdvanceableItems = items.some(
+    (item) => (item.kitchenStatus ?? ticket.kitchenStatus) === props.laneStatus && Boolean(item.id),
+  );
+  const allCanBulkAdvance = canCook && nextStatus !== null && hasAdvanceableItems;
   const pendingItemCount = items.filter((item) => item.id && props.updatingKeys.has(ticket.id + ":" + item.id)).length;
   const isOffline = Boolean(props.isOffline);
   const isBusy = props.isUpdating;
   const servicePoint = getServicePoint(ticket);
 
   return (
-    <article className={"ticket-card ticket-" + props.laneStatus.toLowerCase() + " card-hover " + (age.level ? "ticket-" + age.level : "")}>
+    <article className={"ticket-card ticket-" + props.laneStatus.toLowerCase() + (ticket.cancelledMidPrep || hasCancelledItems ? " ticket-cancelled" : "") + " card-hover " + (age.level ? "ticket-" + age.level : "")}>
       <header className="ticket-header">
         <div className="ticket-heading-main">
           <div className="ticket-title-row">
             <h3>{servicePoint}</h3>
-            <span className={"ticket-state state-" + props.laneStatus.toLowerCase()}>{statusLabel(props.laneStatus)}</span>
+            <span className={"ticket-state " + (ticket.cancelledMidPrep ? "state-cancelled" : "state-" + props.laneStatus.toLowerCase())}>
+              {ticket.cancelledMidPrep ? "CANCELLED" : statusLabel(props.laneStatus)}
+            </span>
           </div>
           <p className="ticket-meta">
             <strong>{ticket.orderNumber}</strong>
@@ -181,9 +210,13 @@ export function KitchenTicketCard(props: Props) {
             item.itemIds.length > 0 &&
             item.itemIds.every((id) => ticket.parcelPickupHoldItemIds?.includes(id));
           const showAction =
-            canAdvanceItems && nextStatus !== null && item.hasAnyActionableId && !pickupHold;
+            !item.isCancelled &&
+            canAdvanceItems &&
+            nextStatus !== null &&
+            item.hasAnyActionableId &&
+            !pickupHold;
           return (
-            <div className="ticket-item" key={item.key}>
+            <div className={"ticket-item" + (item.isCancelled ? " is-cancelled" : "")} key={item.key}>
               <div className="item-main">
                 <MenuItemImage
                   name={item.name}
@@ -197,8 +230,24 @@ export function KitchenTicketCard(props: Props) {
                     <div className="item-addons">+ {item.addons.join(", ")}</div>
                   )}
                   {item.notes?.trim() && <div className="item-note"><MessageSquareText size={12} /><span>Note: {item.notes}</span></div>}
+                  {item.isCancelled && (
+                    <div className="item-cancel-reason">Reason: {item.cancelReason ?? ticket.cancelReason ?? "Cancelled by manager"}</div>
+                  )}
                 </div>
-                {showAction ? (
+                {item.isCancelled && item.itemIds.length > 0 ? (
+                  <button
+                    className="item-action action-cancelled"
+                    type="button"
+                    aria-label={`Vanish cancelled ${item.name}`}
+                    onClick={() => {
+                      for (const id of item.itemIds) {
+                        props.onVanishItem(ticket.id, id);
+                      }
+                    }}
+                  >
+                    <X size={15} />VANISH
+                  </button>
+                ) : showAction ? (
                   <button
                     className={"item-action action-" + props.laneStatus.toLowerCase()}
                     type="button"
@@ -242,7 +291,7 @@ export function KitchenTicketCard(props: Props) {
             {props.laneStatus === "QUEUED" ? "MOVE ALL TO PREPARING" : "MARK ALL READY"}
           </button>
         )}
-        {props.laneStatus === "READY" && (
+        {props.laneStatus === "READY" && !ticket.cancelledMidPrep && !hasCancelledItems && (
           <div className="ready-pickup"><span>READY FOR {servicePoint.toUpperCase()} PICKUP</span></div>
         )}
       </footer>

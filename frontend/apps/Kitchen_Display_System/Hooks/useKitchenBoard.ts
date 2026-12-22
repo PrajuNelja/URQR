@@ -135,6 +135,9 @@ export function useKitchenBoard(
   const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(() => new Set());
   const [now, setNow] = useState(Date.now());
   const [parcelReadySinceByTicket, setParcelReadySinceByTicket] = useState<Record<string, number>>({});
+  const [dismissedCancelledKeys, setDismissedCancelledKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
   const currentTickets = useRef(tickets);
   const currentStation = useRef(station);
   const requestInFlight = useRef(false);
@@ -223,6 +226,14 @@ export function useKitchenBoard(
         return items.length > 0 ? [{ ...displayTicket, items }] : [];
       }
       return [displayTicket];
+    }).flatMap((ticket) => {
+      if (dismissedCancelledKeys.size === 0) return [ticket];
+      const items = ticket.items.filter(
+        (item) =>
+          !(item.kitchenStatus === "CANCELLED" && item.id && dismissedCancelledKeys.has(`${ticket.id}:${item.id}`)),
+      );
+      const hasVisibleItems = items.some((item) => item.kitchenStatus !== "SERVED");
+      return hasVisibleItems ? [{ ...ticket, items }] : [];
     });
 
     for (const [ticketId, snapshot] of Object.entries(snapshots)) {
@@ -235,7 +246,7 @@ export function useKitchenBoard(
       });
     }
     return visible;
-  }, [now, parcelReadySinceByTicket, station, tickets]);
+  }, [dismissedCancelledKeys, now, parcelReadySinceByTicket, station, tickets]);
 
   const refresh = useCallback(async (signal?: AbortSignal, queueIfInFlight = false) => {
     if (signal?.aborted) return;
@@ -428,6 +439,26 @@ export function useKitchenBoard(
     }
   }, [isOnline, refresh, replaceTicket, showToast, soundEnabled, station]);
 
+  const vanishCancelledItem = useCallback((ticketId: string, itemId: string) => {
+    setDismissedCancelledKeys((current) => {
+      const next = new Set(current);
+      next.add(`${ticketId}:${itemId}`);
+      return next;
+    });
+    setTickets((current) => {
+      const next = current.flatMap((ticket) => {
+        if (ticket.id !== ticketId) return [ticket];
+        const items = ticket.items.filter(
+          (item) => !(item.id === itemId && item.kitchenStatus === "CANCELLED"),
+        );
+        const hasVisibleItems = items.some((item) => item.kitchenStatus !== "SERVED");
+        return hasVisibleItems ? [{ ...ticket, items }] : [];
+      });
+      writeCachedTickets(station, next);
+      return next;
+    });
+  }, [station]);
+
   const activeCount = visibleTickets.filter((ticket) =>
     ticket.items.some((item) =>
       item.kitchenStatus === "QUEUED" ||
@@ -447,6 +478,7 @@ export function useKitchenBoard(
     refresh: () => void refresh(undefined, true),
     advanceItem,
     advanceTicket,
+    vanishCancelledItem,
   };
 }
 

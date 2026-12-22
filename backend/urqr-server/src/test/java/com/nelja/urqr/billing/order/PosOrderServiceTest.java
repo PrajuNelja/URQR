@@ -465,6 +465,63 @@ class PosOrderServiceTest {
     }
 
     @Test
+    void cancelOrderSupportsExplicitNoRefundForCompletedPaidOrder() {
+        String orderId = "GRA202611280011";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"), new BigDecimal("105.00"));
+        order.setPaymentStatus(PaymentStatus.PAID);
+        order.complete();
+        Payment card = new Payment("PAY-CARD-" + orderId, HOTEL_ID, orderId, PaymentMethod.CARD,
+                new BigDecimal("105.00"), "CARD-REF");
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(List.of(card));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(new BigDecimal("105.00"));
+
+        PosOrderService.OrderView view = service.cancel(
+                HOTEL_ID, USER_ID, orderId, "Policy no refund", false, true);
+
+        assertEquals(OrderStatus.CANCELLED, view.status());
+        assertEquals(RefundStatus.NONE, view.refundStatus());
+        assertEquals(BigDecimal.ZERO.setScale(2), view.refundedAmount());
+        assertEquals(RefundStatus.NONE, card.getRefundStatus());
+        verify(payments, org.mockito.Mockito.never()).saveAll(any());
+        verify(outbox).enqueue(eq(HOTEL_ID), eq("ORDER_STATUS_CHANGED"), eq("Order"), eq(orderId), any());
+    }
+
+    @Test
+    void cancelOrderSupportsExplicitNoRefundForGatewayCapturedQrPaidOrder() {
+        String orderId = "GRA202611280012";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        ReflectionTestUtils.setField(order, "orderSource", "QR_CUSTOMER");
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"), new BigDecimal("105.00"));
+        order.setPaymentStatus(PaymentStatus.PAID);
+        order.complete();
+        Payment gatewayUpi = new Payment("PAY-UPI-" + orderId, HOTEL_ID, orderId, PaymentMethod.UPI,
+                new BigDecimal("105.00"), "pay_live_gateway_123");
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(orders.findByIdAndHotelId(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(HOTEL_ID, orderId))
+                .thenReturn(List.of(gatewayUpi));
+        when(payments.sumAmount(HOTEL_ID, orderId)).thenReturn(new BigDecimal("105.00"));
+
+        PosOrderService.OrderView view = service.cancel(
+                HOTEL_ID, USER_ID, orderId, "No refund on customer order", false, true);
+
+        assertEquals(OrderStatus.CANCELLED, view.status());
+        assertEquals(PaymentStatus.PAID, view.paymentStatus());
+        assertEquals(RefundStatus.NONE, view.refundStatus());
+        assertEquals(BigDecimal.ZERO.setScale(2), view.refundedAmount());
+        assertEquals(RefundStatus.NONE, gatewayUpi.getRefundStatus());
+        verify(payments, org.mockito.Mockito.never()).saveAll(any());
+    }
+
+    @Test
     void waiterCannotCancelWholeOrderAfterKitchenStartsAnItem() {
         String orderId = "GRA202612140001";
         Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
