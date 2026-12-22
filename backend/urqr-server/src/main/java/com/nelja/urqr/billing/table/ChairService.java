@@ -127,7 +127,8 @@ public class ChairService implements WaiterChairSubscriptionProvider {
 
     private List<LiveChairStatusDto> live(String hotelId, String waiterId) {
         rls.bindHotel(hotelId);
-        return jdbc.query("""
+        boolean filterByWaiter = waiterId != null && !waiterId.isBlank();
+        String sql = """
                 SELECT c.id AS chair_id, c.chair_code, c.active,
                        CASE
                          WHEN active_order.id IS NULL THEN 'FREE'
@@ -144,48 +145,61 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                        COALESCE(active_order.updated_at, c.updated_at) AS updated_at
                   FROM dining_chair c
                   LEFT JOIN LATERAL (
-                       SELECT (ARRAY_AGG(o.id ORDER BY o.created_at DESC, o.id DESC))[1] AS id,
-                              (ARRAY_AGG(o.order_number ORDER BY o.created_at DESC, o.id DESC))[1] AS order_number,
-                              (ARRAY_AGG(o.order_source ORDER BY o.created_at DESC, o.id DESC))[1] AS order_source,
+                       SELECT (ARRAY_AGG(ord.id ORDER BY ord.created_at DESC, ord.id DESC))[1] AS id,
+                              (ARRAY_AGG(ord.order_number ORDER BY ord.created_at DESC, ord.id DESC))[1] AS order_number,
+                              (ARRAY_AGG(ord.order_source ORDER BY ord.created_at DESC, ord.id DESC))[1] AS order_source,
                               CASE
-                                WHEN BOOL_OR(o.kitchen_status = 'READY') THEN 'READY'
-                                WHEN BOOL_OR(o.kitchen_status = 'PREPARING') THEN 'PREPARING'
-                                WHEN BOOL_OR(o.kitchen_status = 'QUEUED') THEN 'QUEUED'
-                                ELSE MAX(o.kitchen_status)
+                                WHEN BOOL_OR(ord.kitchen_status = 'READY') THEN 'READY'
+                                WHEN BOOL_OR(ord.kitchen_status = 'PREPARING') THEN 'PREPARING'
+                                WHEN BOOL_OR(ord.kitchen_status = 'QUEUED') THEN 'QUEUED'
+                                ELSE MAX(ord.kitchen_status)
                               END AS kitchen_status,
                               CASE
-                                WHEN BOOL_AND(o.payment_status = 'PAID') THEN 'PAID'
-                                WHEN BOOL_OR(o.payment_status IN ('PARTIAL', 'PAID')) THEN 'PARTIAL'
+                                WHEN BOOL_AND(ord.payment_status = 'PAID') THEN 'PAID'
+                                WHEN BOOL_OR(ord.payment_status IN ('PARTIAL', 'PAID')) THEN 'PARTIAL'
                                 ELSE 'UNPAID'
                               END AS payment_status,
-                              SUM(o.grand_total) AS grand_total,
-                              SUM(GREATEST(o.grand_total - COALESCE((
-                                  SELECT SUM(p.amount) FROM payment p
-                                   WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id
-                                     AND p.refund_status = 'NONE'
-                              ), 0), 0)) AS balance_due,
-                              SUM((SELECT COALESCE(SUM(i.quantity), 0) FROM order_item i
-                                    WHERE i.hotel_id = o.hotel_id AND i.order_id = o.id
-                                      AND i.kitchen_status <> 'CANCELLED'))::INTEGER AS item_count,
-                              MAX(o.updated_at) AS updated_at
-                         FROM pos_order o
-                        WHERE o.hotel_id = c.hotel_id AND o.chair_id = c.id
-                          AND o.status <> 'CANCELLED'
-                          AND o.vacated_at IS NULL
+                              SUM(ord.grand_total) AS grand_total,
+                              SUM(GREATEST(ord.grand_total - ord.paid_amount, 0)) AS balance_due,
+                              SUM(ord.active_item_count)::INTEGER AS item_count,
+                              MAX(ord.updated_at) AS updated_at
+                         FROM (
+                              SELECT o.id, o.order_number, o.order_source, o.kitchen_status, o.payment_status,
+                                     o.grand_total, o.created_at, o.updated_at,
+                                     COALESCE((
+                                         SELECT SUM(p.amount) FROM payment p
+                                          WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id
+                                            AND p.refund_status = 'NONE'
+                                     ), 0) AS paid_amount,
+                                     COALESCE((
+                                         SELECT SUM(i.quantity) FROM order_item i
+                                          WHERE i.hotel_id = o.hotel_id AND i.order_id = o.id
+                                            AND i.kitchen_status <> 'CANCELLED'
+                                     ), 0) AS active_item_count
+                                FROM pos_order o
+                               WHERE o.hotel_id = c.hotel_id AND o.chair_id = c.id
+                                 AND o.status <> 'CANCELLED'
+                                 AND o.vacated_at IS NULL
+                         ) ord
                        HAVING COUNT(*) > 0
                   ) active_order ON TRUE
                  WHERE c.hotel_id = ? AND c.active = TRUE
-                   AND (CAST(? AS VARCHAR) IS NULL OR c.assigned_waiter_id = ?)
-                 ORDER BY c.chair_code
-                """, LIVE_CHAIR_STATUS_MAPPER, hotelId, waiterId, waiterId);
+                """
+                + (filterByWaiter ? "   AND c.assigned_waiter_id = ?\n" : "")
+                + " ORDER BY c.chair_code\n";
+        return filterByWaiter
+                ? jdbc.query(sql, LIVE_CHAIR_STATUS_MAPPER, hotelId, waiterId)
+                : jdbc.query(sql, LIVE_CHAIR_STATUS_MAPPER, hotelId);
     }
 
-    private static final RowMapper<LiveChairStatusDto> LIVE_CHAIR_STATUS_MAPPER = (rs, rowNum) ->
-            new LiveChairStatusDto(rs.getString("chair_id"), rs.getString("chair_code"),
-                    rs.getBoolean("active"), rs.getString("floor_state"), rs.getString("active_order_id"),
-                    rs.getString("order_number"), rs.getString("order_source"), rs.getString("kitchen_status"),
-                    rs.getString("payment_status"), rs.getInt("item_count"), rs.getBigDecimal("grand_total"),
-                    rs.getBigDecimal("balance_due"), rs.getTimestamp("updated_at").toInstant());
+    private static final RowMapper<LiveChairStatusDto> LIVE_CHAIR_STATUS_MAPPER = (rs, rowNum) -> {
+        var updatedTs = rs.getTimestamp("updated_at");
+        return new LiveChairStatusDto(rs.getString("chair_id"), rs.getString("chair_code"),
+                rs.getBoolean("active"), rs.getString("floor_state"), rs.getString("active_order_id"),
+                rs.getString("order_number"), rs.getString("order_source"), rs.getString("kitchen_status"),
+                rs.getString("payment_status"), rs.getInt("item_count"), rs.getBigDecimal("grand_total"),
+                rs.getBigDecimal("balance_due"), updatedTs != null ? updatedTs.toInstant() : Instant.now());
+    };
 
     @Override
     @Transactional(readOnly = true)

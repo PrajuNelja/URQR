@@ -41,7 +41,9 @@ public class OrderController {
  public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){
      String hotelId=tenant.hotelId(jwt), userId=tenant.userId(jwt), role=tenant.role(jwt);
      if(isWaiter(role))return service.cancelByWaiter(hotelId,userId,id,x.reason());
-     return service.cancel(hotelId,userId,id,x.reason(),Boolean.TRUE.equals(x.refundConfirmed()));
+     boolean refundConfirmed=Boolean.TRUE.equals(x.refundConfirmed());
+     if(Boolean.TRUE.equals(x.noRefund()))return service.cancel(hotelId,userId,id,x.reason(),refundConfirmed,true);
+     return service.cancel(hotelId,userId,id,x.reason(),refundConfirmed);
  }
  @PostMapping("/{id}/items/{itemId}/cancel")
  @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
@@ -72,8 +74,9 @@ public class OrderController {
  public record PaymentRequest(@NotNull PaymentMethod method,@NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal amount,
          @Size(max=120) @Pattern(regexp = "^[A-Za-z0-9_-]+$",
                  message = "Payment reference may contain only letters, numbers, hyphens, or underscores") String reference){}
- public record CancelRequest(@NotBlank @Size(max=500)String reason, Boolean refundConfirmed){
-     public CancelRequest(String reason){this(reason,null);}
+ public record CancelRequest(@NotBlank @Size(max=500)String reason, Boolean refundConfirmed, Boolean noRefund){
+     public CancelRequest(String reason){this(reason,null,null);}
+     public CancelRequest(String reason, Boolean refundConfirmed){this(reason,refundConfirmed,null);}
  }
  public record ItemCancelRequest(@NotBlank @Size(max=500)String reason){}
 }
