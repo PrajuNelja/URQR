@@ -18,18 +18,12 @@ export function UnselectedHotelPrompt({ layerLabel }: UnselectedHotelPromptProps
           Select an Active Hotel for {layerLabel}
         </h2>
       </div>
-      <p className="text-xs text-[var(--urqr-text-secondary)]">
-        No hotel tenant is currently selected. Pick a property from the Tenant
-        Context selector above or open the Layer 1 directory to switch context.
-      </p>
-      <div>
-        <Link
-          to="/platform"
-          className="inline-flex h-9 items-center px-3.5 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold"
-        >
-          Go to Layer 1 · Hotel Directory
-        </Link>
-      </div>
+      <Link
+        to="/platform"
+        className="text-xs font-semibold text-[var(--urqr-primary)] hover:underline"
+      >
+        Open Hotel Directory
+      </Link>
     </div>
   );
 }

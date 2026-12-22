@@ -20,6 +20,7 @@ import { useAdminAuthStore } from "../stores/adminAuthStore";
 import { ADMIN_COPY } from "../lib/adminCopy";
 
 const STATIONS = KitchenStationSchema.options;
+const STAFF_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function StaffPage() {
   const hotelId = useAdminAuthStore((s) => s.hotelId);
@@ -150,12 +151,18 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
   const handleCreateSubmit = (event: FormEvent) => {
     event.preventDefault();
     setFormError(null);
-    if (!username.trim() || password.length < 8 || !effectiveRoleId) {
+    const normalizedUsername = username.trim();
+    if (
+      !STAFF_EMAIL_PATTERN.test(normalizedUsername) ||
+      normalizedUsername.length > 254 ||
+      password.length < 8 ||
+      !effectiveRoleId
+    ) {
       setFormError(ADMIN_COPY.staff.formValidation);
       return;
     }
     createMutation.mutate({
-      username: username.trim(),
+      username: normalizedUsername,
       password,
       roleId: effectiveRoleId,
       kitchenStation: isCookSelected ? kitchenStation : "ALL",
@@ -166,7 +173,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
     event.preventDefault();
     setResetError(null);
     if (!resetTarget) return;
-    if (newPassword.length < 8) {
+    if (newPassword.length < 12) {
       setResetError(ADMIN_COPY.staff.resetValidation);
       return;
     }
@@ -454,6 +461,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
+                placeholder={ADMIN_COPY.staff.resetPasswordPlaceholder}
                 className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
               />
               {resetError && (

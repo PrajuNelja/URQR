@@ -4,9 +4,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchHotelSettings, listPlatformHotels } from "../lib/adminApi";
+import {
+  fetchHotelSettings,
+  listPlatformHotels,
+  listPropertyAdminHotels,
+  logoutPropertyAdmin,
+} from "../lib/adminApi";
 import { adminMockHandlers, resetAdminMockDb } from "../mocks/handlers";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
+import { AdminShell } from "../components/AdminShell";
 import { PlatformPage } from "../pages/PlatformPage";
 import { PropertyConfigPage } from "../pages/PropertyConfigPage";
 import { StaffPage } from "../pages/StaffPage";
@@ -278,9 +284,18 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       expect(screen.getByText("cook.hot@grandhorizon.in")).toBeTruthy();
     });
 
-    // Open password reset modal and submit 12+ char password
+    // Open password reset modal and reject passwords shorter than the backend's 12-char minimum
     fireEvent.click(screen.getByTestId("reset-password-btn-USR-COK-1"));
     expect(screen.getByTestId("password-reset-modal")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("reset-password-input"), {
+      target: { value: "Short123" },
+    });
+    fireEvent.click(screen.getByTestId("confirm-password-reset-btn"));
+    await waitFor(() => {
+      expect(screen.getByText("Password reset requires at least 12 characters.")).toBeTruthy();
+    });
+    expect(screen.getByTestId("password-reset-modal")).toBeTruthy();
+
     fireEvent.change(screen.getByTestId("reset-password-input"), {
       target: { value: "NewSecurePass123" },
     });
@@ -615,6 +630,126 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     ).toBe("");
   });
 
+  it("signs in Property Owner with username only and rejects email identifiers", async () => {
+    renderAtRoute("/login", queryClient);
+
+    fireEvent.click(screen.getByTestId("login-mode-property-admin"));
+    expect(screen.getByText("Owner Username")).toBeTruthy();
+    const usernameInput = screen.getByTestId(
+      "login-username-input",
+    ) as HTMLInputElement;
+    expect(usernameInput.placeholder).toBe("Enter owner username");
+    expect(screen.queryByText(/email/i)).toBeNull();
+
+    fireEvent.change(usernameInput, {
+      target: { value: "owner@grandhorizon.in" },
+    });
+    fireEvent.change(screen.getByTestId("login-password-input"), {
+      target: { value: "ownerpass1" },
+    });
+    fireEvent.click(screen.getByTestId("login-submit-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("login-error-banner").textContent).toContain(
+        "Invalid username or password",
+      );
+    });
+    expect(useAdminAuthStore.getState().accessToken).toBeNull();
+
+    fireEvent.change(usernameInput, { target: { value: "Owner_Grand" } });
+    fireEvent.click(screen.getByTestId("login-submit-btn"));
+
+    await waitFor(() => {
+      const state = useAdminAuthStore.getState();
+      expect(state.role).toBe("PROPERTY_ADMIN");
+      expect(state.hotelGroupId).toBe("HG-1");
+      expect(state.hotelId).toBe("HTLGRA0001");
+      expect(state.refreshToken).toBe("pa-refresh-1");
+    });
+  });
+
+  it("silently refreshes expired Property Owner tokens via /property-admin/auth/refresh", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "expired-owner-jwt",
+      refreshToken: "pa-refresh-1",
+      role: "PROPERTY_ADMIN",
+      username: "owner_grand",
+      userId: "PA-1",
+      hotelId: "HTLGRA0001",
+      hotelGroupId: "HG-1",
+    });
+
+    let attempts = 0;
+    server.use(
+      http.get("*/api/v1/property-admin/hotels", () => {
+        attempts += 1;
+        if (attempts === 1) {
+          return HttpResponse.json({ message: "Expired" }, { status: 401 });
+        }
+        return HttpResponse.json([
+          {
+            hotelId: "HTLGRA0001",
+            name: "Grand Horizon Hotel & Restaurant",
+            status: "ACTIVE",
+            currencyCode: "INR",
+            timezone: "Asia/Kolkata",
+          },
+        ]);
+      }),
+    );
+
+    const hotels = await listPropertyAdminHotels();
+    expect(hotels).toHaveLength(1);
+    expect(attempts).toBe(2);
+    const state = useAdminAuthStore.getState();
+    expect(state.accessToken).not.toBe("expired-owner-jwt");
+    expect(state.refreshToken).toBe("pa-refresh-2");
+    expect(state.role).toBe("PROPERTY_ADMIN");
+    expect(state.userId).toBe("PA-1");
+    expect(state.hotelGroupId).toBe("HG-1");
+    expect(state.hotelId).toBe("HTLGRA0001");
+  });
+
+  it("supports single-session and all-session Property Owner logout", async () => {
+    const bodies: unknown[] = [];
+    const authorizationHeaders: Array<string | null> = [];
+    server.use(
+      http.post("*/api/v1/property-admin/auth/logout", async ({ request }) => {
+        bodies.push(await request.json());
+        authorizationHeaders.push(request.headers.get("authorization"));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    await logoutPropertyAdmin();
+    expect(bodies).toEqual([{}]);
+
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "owner-jwt",
+      refreshToken: "pa-refresh-1",
+      role: "PROPERTY_ADMIN",
+      username: "owner_grand",
+      userId: "PA-1",
+      hotelId: "HTLGRA0001",
+      hotelGroupId: "HG-1",
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AdminShell>
+          <div>Property Owner Content</div>
+        </AdminShell>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("admin-logout-all-btn"));
+    await waitFor(() => {
+      expect(bodies).toEqual([{}, { allSessions: true }]);
+    });
+    expect(authorizationHeaders).toEqual([null, "Bearer owner-jwt"]);
+    expect(useAdminAuthStore.getState().accessToken).toBeNull();
+  });
+
   it("allows Property Owner provisioning for MANAGER, CASHIER, COOK, and WAITER roles", async () => {
     useAdminAuthStore.getState().setAuth({
       accessToken: "owner-jwt",
@@ -774,6 +909,35 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
 
     await waitFor(() => {
       expect(screen.queryByTestId("reset-owner-password-modal")).toBeNull();
+    });
+  });
+
+  it("allows PLATFORM_ADMIN to provision a new Property Owner with normalized username", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "plat-jwt",
+      role: "PLATFORM_ADMIN",
+      username: "platform-admin@neljatech.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    renderAtRoute("/platform", queryClient);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("platform-owner-username-input")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByTestId("platform-owner-username-input"), {
+      target: { value: "Owner_New" },
+    });
+    fireEvent.change(screen.getByTestId("platform-owner-password-input"), {
+      target: { value: "ownerpass1" },
+    });
+    fireEvent.click(screen.getByTestId("platform-create-owner-btn"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("platform-hotel-groups-section").textContent,
+      ).toContain("owner_new");
     });
   });
 

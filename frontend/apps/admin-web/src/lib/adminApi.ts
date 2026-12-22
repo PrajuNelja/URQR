@@ -17,6 +17,7 @@ import {
 import { apiClient } from "./apiClient";
 import type { QrBatchSticker } from "./qrSvg";
 import { ADMIN_COPY } from "./adminCopy";
+import { useAdminAuthStore } from "../stores/adminAuthStore";
 
 export function formatAdminApiError(
   error: unknown,
@@ -254,7 +255,9 @@ export type PropertyAdminHotelSummary = z.infer<
 export const PropertyAdminAuthResponseSchema = z.object({
   accessToken: z.string().min(1),
   tokenType: z.string().optional(),
+  expiresAt: z.string().optional(),
   refreshToken: z.string().nullable().optional(),
+  refreshExpiresAt: z.string().nullable().optional(),
   userId: z.string().min(1),
   username: z.string().min(1),
   fullName: z.string().nullable().optional(),
@@ -286,8 +289,23 @@ export async function listPropertyAdminRoles(): Promise<RoleItem[]> {
   return z.array(RoleItemSchema).parse(res.data);
 }
 
-export async function logoutPropertyAdmin(): Promise<void> {
-  await apiClient.post("/property-admin/auth/logout", {});
+export interface LogoutPropertyAdminOptions {
+  allSessions?: boolean;
+}
+
+export async function logoutPropertyAdmin(
+  options?: LogoutPropertyAdminOptions,
+): Promise<void> {
+  // Callers sign out locally right after firing this request, so capture the
+  // bearer token now instead of relying on the async request interceptor.
+  const accessToken = useAdminAuthStore.getState().accessToken;
+  await apiClient.post(
+    "/property-admin/auth/logout",
+    options?.allSessions ? { allSessions: true } : {},
+    accessToken
+      ? { headers: { Authorization: `Bearer ${accessToken}` } }
+      : undefined,
+  );
 }
 
 export async function listPlatformHotels(params: {
@@ -521,8 +539,7 @@ export async function fetchActuatorHealth(): Promise<ActuatorHealthTelemetry> {
       null;
     const rawStatus = res.data?.status || "UP";
     const centrifugoHealth =
-      res.data?.components?.centrifugo?.status ??
-      (rawStatus.toUpperCase() === "UP" ? "UP" : "UNKNOWN");
+      res.data?.components?.centrifugo?.status ?? "UNKNOWN";
     return {
       status: rawStatus,
       checkedAt,
@@ -570,18 +587,19 @@ export async function fetchCentrifugoTelemetry(options: {
         checkedAt,
       };
     }
-    const brokerStatus = actuator.centrifugoHealth?.toUpperCase();
-    const scopeLabel =
-      normalizedRole === "PROPERTY_ADMIN" ? "property" : "multi-tenant";
+    const brokerStatus = (actuator.centrifugoHealth ?? "UNKNOWN")
+      .trim()
+      .toUpperCase();
+    const channel = options.hotelId
+      ? `orders:hotel-${options.hotelId}`
+      : "platform:stream";
     return {
-      status: brokerStatus === "DOWN" ? "DEGRADED" : "CONNECTED",
+      status: brokerStatus === "UP" ? "CONNECTED" : "DEGRADED",
       detail:
         brokerStatus === "DOWN"
           ? ADMIN_COPY.telemetry.brokerReportedDown
-          : scopeLabel === "property"
-            ? ADMIN_COPY.telemetry.brokerHealthyProperty
-            : ADMIN_COPY.telemetry.brokerHealthyPlatform,
-      channel: options.hotelId ? `orders:hotel-${options.hotelId}` : "platform:stream",
+          : `Centrifugo health: ${brokerStatus || "UNKNOWN"} · channel: ${channel}`,
+      channel,
       expiresAt: null,
       checkedAt,
     };

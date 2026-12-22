@@ -86,9 +86,11 @@ export function AdminShell({ children }: AdminShellProps) {
     clearTenantScopedQueries(adminQueryClient);
   };
 
-  const handleLogout = () => {
+  const handleLogout = (allSessions = false) => {
     if (isPropertyAdmin) {
-      void logoutPropertyAdmin().catch(() => {
+      void logoutPropertyAdmin(
+        allSessions ? { allSessions: true } : undefined,
+      ).catch(() => {
         // Ignore network error during sign-out cleanup
       });
     }
@@ -230,16 +232,27 @@ export function AdminShell({ children }: AdminShellProps) {
             )}
           </div>
 
-          <div className="pt-2 border-t border-(--urqr-border)/50">
+          <div className="pt-2 border-t border-(--urqr-border)/50 flex flex-col gap-2">
             <button
               type="button"
               data-testid="admin-logout-btn"
-              onClick={handleLogout}
+              onClick={() => handleLogout(false)}
               className="w-full h-10 rounded-lg border border-(--urqr-border) bg-white hover:bg-(--urqr-error-bg) text-(--urqr-error) text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{ADMIN_COPY.shell.signOut}</span>
             </button>
+            {isPropertyAdmin && (
+              <button
+                type="button"
+                data-testid="admin-logout-all-btn"
+                onClick={() => handleLogout(true)}
+                className="w-full h-10 rounded-lg border border-(--urqr-border) bg-white hover:bg-(--urqr-error-bg) text-(--urqr-error) text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{ADMIN_COPY.shell.signOutAllDevices}</span>
+              </button>
+            )}
           </div>
         </div>
       </aside>

@@ -1,0 +1,15 @@
+# Keep Docker build context small; the API image only needs backend/urqr-server.
+.git
+.github
+.cursor
+node_modules
+frontend
+docs
+designs
+qa
+scripts
+tests
+k6-results
+playwright-report
+test-results
+backend/urqr-server/target

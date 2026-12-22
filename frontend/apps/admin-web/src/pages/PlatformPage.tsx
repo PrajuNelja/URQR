@@ -463,17 +463,18 @@ export function PlatformPage() {
           >
             {healthQuery.data?.status ?? "CHECKING"}
           </p>
-          <p
-            data-testid="platform-outbox-telemetry"
-            className="text-[11px] text-[var(--urqr-text-muted)]"
-          >
-            {healthQuery.data?.errorMessage
-              ? healthQuery.data.errorMessage
-              : healthQuery.data?.outboxPendingCount !== null &&
-                  healthQuery.data?.outboxPendingCount !== undefined
-                ? `Outbox lag: ${healthQuery.data.outboxPendingCount} pending · ${healthQuery.data.outboxFailedCount ?? 0} failed`
-                : "Spring Boot + PostgreSQL RLS + Outbox healthy"}
-          </p>
+          {(healthQuery.data?.errorMessage ||
+            (healthQuery.data?.outboxPendingCount !== null &&
+              healthQuery.data?.outboxPendingCount !== undefined)) && (
+            <p
+              data-testid="platform-outbox-telemetry"
+              className="text-[11px] text-[var(--urqr-text-muted)]"
+            >
+              {healthQuery.data?.errorMessage
+                ? healthQuery.data.errorMessage
+                : `Outbox lag: ${healthQuery.data.outboxPendingCount} pending · ${healthQuery.data.outboxFailedCount ?? 0} failed`}
+            </p>
+          )}
         </div>
 
         <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
@@ -517,9 +518,6 @@ export function PlatformPage() {
           <p className="mt-2 text-xl font-bold text-[var(--urqr-text)]">
             {hotels.length}
           </p>
-          <p className="text-[11px] text-[var(--urqr-text-muted)]">
-            {hotels.filter((h) => h.status === "ACTIVE").length} active tenants
-          </p>
         </div>
 
         <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
@@ -531,18 +529,6 @@ export function PlatformPage() {
           </div>
           <p className="mt-2 text-xl font-bold text-[var(--urqr-text)]">
             {onlineBridges} / {devices.length}
-          </p>
-          <p
-            data-testid="platform-stale-devices-summary"
-            className={`text-[11px] ${
-              staleDevices.length > 0
-                ? "font-semibold text-[var(--urqr-error)]"
-                : "text-[var(--urqr-text-muted)]"
-            }`}
-          >
-            {staleDevices.length > 0
-              ? `${staleDevices.length} stale heartbeat(s) (> 2m)`
-              : "Live urqr-bridge heartbeat telemetry"}
           </p>
         </div>
       </section>
