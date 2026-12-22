@@ -582,7 +582,7 @@ export function useKitchenBoard({
   const [updatingItemKeys, setUpdatingItemKeys] = useState<string[]>([]);
   const [heldTakeawayTicketIds, setHeldTakeawayTicketIds] = useState<string[]>([]);
   const [parcelReadySinceByTicket, setParcelReadySinceByTicket] = useState<Record<string, number>>({});
-  const [toast, setToast] = useState<KitchenToastState | null>(null);
+  const toast: KitchenToastState | null = null;
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const guardKitchenAction = useCallback((targetStatus?: KitchenStatus): boolean => {
@@ -620,7 +620,6 @@ export function useKitchenBoard({
 
   const inFlightRef = useRef<Set<string>>(new Set());
   const seenEventIdsRef = useRef<Set<string>>(new Set());
-  const toastTimerRef = useRef<number | null>(null);
   const lastCompletedRef = useRef<{
     ticket: KitchenDisplayTicket;
     itemKey?: string;
@@ -628,27 +627,7 @@ export function useKitchenBoard({
     previousItemStages?: Record<string, KitchenStatus>;
   } | null>(null);
 
-  const showToast = useCallback((message: string, canUndo = false) => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    const id = Date.now();
-    setToast({ id, message, canUndo });
-    toastTimerRef.current = window.setTimeout(
-      () => {
-        setToast((current) => (current?.id === id ? null : current));
-      },
-      canUndo ? 4500 : 2400,
-    );
-  }, []);
-
-  const dismissToast = useCallback(() => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = null;
-    }
-    setToast(null);
-  }, []);
+  const dismissToast = useCallback(() => {}, []);
 
   const heldTakeawayIdsRef = useRef<string[]>(heldTakeawayTicketIds);
   useEffect(() => {
@@ -674,9 +653,6 @@ export function useKitchenBoard({
 
   useEffect(() => {
     return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
       for (const timerId of takeawayHoldTimersRef.current.values()) {
         window.clearTimeout(timerId);
       }
@@ -1104,13 +1080,6 @@ export function useKitchenBoard({
             ticket: previousTicket,
             previousItemStages,
           };
-          showToast(
-            `Order #${previousTicket.orderNumber} completed and cleared`,
-            true,
-          );
-        } else {
-          const label = targetStatus === "PREPARING" ? "Preparing" : "Served";
-          showToast(`Order #${previousTicket.orderNumber} → ${label}`);
         }
         return true;
       }
@@ -1141,13 +1110,6 @@ export function useKitchenBoard({
             ticket: previousTicket,
             previousItemStages,
           };
-          showToast(
-            `Order #${previousTicket.orderNumber} completed and cleared`,
-            true,
-          );
-        } else {
-          const label = targetStatus === "PREPARING" ? "Preparing" : "Served";
-          showToast(`Order #${previousTicket.orderNumber} → ${label}`);
         }
         return true;
       } catch (error) {
@@ -1170,7 +1132,7 @@ export function useKitchenBoard({
         setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
       }
     },
-    [guardKitchenAction, resolvedUpdateStatus, selectedStation, showToast, tenantId],
+    [guardKitchenAction, resolvedUpdateStatus, selectedStation, tenantId],
   );
 
   const advanceItem = useCallback(
@@ -1227,17 +1189,6 @@ export function useKitchenBoard({
         [ticketId]: updatedStages,
       }));
       if (!resolvedUpdateItemStatus) {
-        const isTakeawayReady =
-          ticket.orderType?.trim().toUpperCase() === "TAKEAWAY" &&
-          nextStage === "READY";
-        const label =
-          nextStage === "PREPARING"
-            ? "Preparing"
-            : isTakeawayReady
-              ? "Completed"
-              : nextStage === "READY"
-                ? "Ready"
-                : "Served";
         if (nextStage === "SERVED") {
           lastCompletedRef.current = {
             ticket,
@@ -1246,10 +1197,6 @@ export function useKitchenBoard({
             previousItemStages: currentStages,
           };
         }
-        showToast(
-          `${targetItem.name} (#${ticket.orderNumber}) → ${label}`,
-          nextStage === "SERVED",
-        );
         return true;
       }
       const updatingKey = `${ticketId}::${itemKey}`;
@@ -1283,17 +1230,6 @@ export function useKitchenBoard({
             holdCompletedTakeawayTicket(ticketId);
           }
         }
-        const isTakeawayReady =
-          ticket.orderType?.trim().toUpperCase() === "TAKEAWAY" &&
-          nextStage === "READY";
-        const label =
-          nextStage === "PREPARING"
-            ? "Preparing"
-            : isTakeawayReady
-              ? "Completed"
-              : nextStage === "READY"
-                ? "Ready"
-                : "Served";
         if (nextStage === "SERVED") {
           lastCompletedRef.current = {
             ticket,
@@ -1302,10 +1238,6 @@ export function useKitchenBoard({
             previousItemStages: currentStages,
           };
         }
-        showToast(
-          `${targetItem.name} (#${ticket.orderNumber}) → ${label}`,
-          nextStage === "SERVED",
-        );
         return true;
       } catch (error) {
         const nextTickets = ticketsRef.current.map((current) =>
@@ -1329,7 +1261,7 @@ export function useKitchenBoard({
         setUpdatingItemKeys((prev) => prev.filter((key) => key !== updatingKey));
       }
     },
-    [guardKitchenAction, resolvedUpdateItemStatus, selectedStation, showToast, tenantId],
+    [guardKitchenAction, resolvedUpdateItemStatus, selectedStation, tenantId],
   );
 
   const undoLastCompleted = useCallback(() => {
@@ -1353,9 +1285,6 @@ export function useKitchenBoard({
           },
         };
       });
-      showToast(
-        `Restored ${snapshot.itemName ?? "item"} (#${snapshot.ticket.orderNumber})`,
-      );
       return;
     }
 
@@ -1370,8 +1299,7 @@ export function useKitchenBoard({
         [snapshot.ticket.id]: snapshot.previousItemStages!,
       }));
     }
-    showToast(`Restored Order #${snapshot.ticket.orderNumber}`);
-  }, [guardKitchenAction, showToast]);
+  }, [guardKitchenAction]);
 
   const handleOrderCancelled = useCallback(
     (alert: KitchenCancelledAlert) => {
@@ -1406,9 +1334,6 @@ export function useKitchenBoard({
             cancelledAlertRef.current = null;
             setCancelledAlert(null);
           }
-          showToast(
-            `Order #${existing.orderNumber} cancelled before prep — removed from queue`,
-          );
           return;
         }
 
@@ -1452,7 +1377,7 @@ export function useKitchenBoard({
 
       // Do not spawn an orphaned mid-prep banner for orders not active on this board
     },
-    [showToast],
+    [],
   );
 
   const discardCancelledTicket = useCallback(
@@ -1476,11 +1401,8 @@ export function useKitchenBoard({
         }
         return current;
       });
-      if (target) {
-        showToast(`Acknowledged & discarded Order #${target.orderNumber}`);
-      }
     },
-    [guardKitchenAction, showToast],
+    [guardKitchenAction],
   );
 
   const applyRealtimeEvent = useCallback(

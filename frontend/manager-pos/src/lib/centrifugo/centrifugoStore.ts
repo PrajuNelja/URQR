@@ -4,6 +4,8 @@ export interface OrderCreatedEvent {
   orderId: string;
   orderNumber?: string;
   tableNumber?: string | number;
+  chairCode?: string;
+  cancelledBy?: string;
   itemsCount?: number;
   totalAmount: number;
   createdAt?: string;
