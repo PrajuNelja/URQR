@@ -69,7 +69,7 @@ describe("useFloorRealtime", () => {
     });
   });
 
-  it("invalidates floor data and shows a non-blocking ready notification", async () => {
+  it("invalidates floor data silently without emitting bottom toast notifications", async () => {
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries").mockResolvedValue();
     renderHook(() => useFloorRealtime(), { wrapper: Wrapper });
 
@@ -85,9 +85,7 @@ describe("useFloorRealtime", () => {
     });
 
     await waitFor(() => expect(invalidateSpy).toHaveBeenCalledTimes(4));
-    expect(mocks.notificationInfo).toHaveBeenCalledWith(
-      "Order #104 is ready to serve.",
-    );
+    expect(mocks.notificationInfo).not.toHaveBeenCalled();
   });
 
   it("forces active HTTP queries to refresh after a Centrifugo reconnect", async () => {

@@ -14,7 +14,7 @@ export const FIELD_ERROR =
 // INPUT BASE - Explicit Dark Mode Overrides
 export const INPUT_BASE =
   "w-full bg-white dark:bg-[#1B1511] text-text dark:text-white border border-[#D1C4B5] dark:border-[#8B5E3C] rounded-[10px] " +
-  "outline-none transition-all duration-200 placeholder:font-sans placeholder:text-text-secondary dark:placeholder:text-[#BFAEA0] font-medium " +
+  "outline-none transition-all duration-200 placeholder:font-sans placeholder:text-text-secondary dark:placeholder:text-[#BFAEA0] focus:placeholder:text-transparent dark:focus:placeholder:text-transparent font-medium " +
   "focus:outline focus:outline-[2px] focus:outline-[#8B5E3C] focus:outline-offset-[2px] dark:focus:outline-[#B07C54] " +
   "disabled:bg-[#f5f5f5] dark:disabled:bg-[#3A2F27] disabled:text-text-secondary dark:disabled:text-[#857467] disabled:border-border dark:disabled:border-[#43352A] disabled:cursor-not-allowed " +
   // Autofill fix for both light and dark
@@ -44,7 +44,7 @@ export const INPUT_RIGHT_ICON =
 export const TEXTAREA_BASE =
   "w-full bg-white dark:bg-[#1B1511] text-text dark:text-white border border-[#D1C4B5] dark:border-[#8B5E3C] rounded-[10px] " +
   "outline-none transition-all duration-200 resize-none font-medium " +
-  "placeholder:font-sans placeholder:text-text-secondary dark:placeholder:text-[#BFAEA0] px-4 py-3 text-[14px] leading-[20px] " +
+  "placeholder:font-sans placeholder:text-text-secondary dark:placeholder:text-[#BFAEA0] focus:placeholder:text-transparent dark:focus:placeholder:text-transparent px-4 py-3 text-[14px] leading-[20px] " +
   "focus:outline focus:outline-[2px] focus:outline-[#8B5E3C] focus:outline-offset-[2px] dark:focus:outline-[#B07C54] " +
   "disabled:bg-[#f5f5f5] dark:disabled:bg-[#3A2F27] disabled:text-text-secondary dark:disabled:text-[#857467] disabled:border-border dark:disabled:border-[#43352A] disabled:cursor-not-allowed";
 

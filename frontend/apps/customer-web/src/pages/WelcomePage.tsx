@@ -37,8 +37,13 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
     isError,
     error,
   } = useQuery({
-    queryKey: customerQueryKeys.menu(hotelCode, tableCode),
-    queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
+    queryKey: customerQueryKeys.menu(hotelCode, tableCode, qrToken),
+    queryFn: ({ signal }) =>
+      fetchPublicMenu(hotelCode, tableCode, {
+        signal,
+        qrToken: qrToken ?? undefined,
+      }),
+    refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchInterval: 10_000,
   });
@@ -53,7 +58,8 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
     (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
 
   const isChairOccupiedError =
-    isError && isCustomerApiError(error) && error.code === "CONFLICT";
+    (isError && isCustomerApiError(error) && error.code === "CONFLICT") ||
+    Boolean(!isExpiredOrInvalidQr && menu?.vacatePending);
 
   useEffect(() => {
     if (isExpiredOrInvalidQr) {

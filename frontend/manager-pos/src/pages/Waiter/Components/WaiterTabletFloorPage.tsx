@@ -190,10 +190,11 @@ export function WaiterFloorPage({
         queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
       ]);
+      floorData.dismissChairCancellationsForChair(tableCode);
       setSelectedTableCode(null);
       setToastMessage({ kind: "success", text: `Chair ${tableCode} vacated.` });
     },
-    [floorData.liveTables, isOnline, queryClient, tenantId],
+    [floorData, isOnline, queryClient, tenantId],
   );
 
   const handleAttendCall = useCallback(
@@ -271,12 +272,14 @@ export function WaiterFloorPage({
                 : "bg-[#FEF6E7] border-[#F3D9A4] text-[#92400E]"
             }`}
           >
-            <span>{toastMessage.text}</span>
+            <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+              {toastMessage.text}
+            </span>
             <button
               type="button"
               onClick={() => setToastMessage(null)}
               aria-label="Dismiss notification"
-              className="p-1 rounded hover:bg-black/5 cursor-pointer"
+              className="p-1 rounded hover:bg-black/5 cursor-pointer shrink-0"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -305,6 +308,11 @@ export function WaiterFloorPage({
             activeCall={
               floorData.callsByTableCode.get(selectedTable.tableCode) ?? null
             }
+            chairCancellations={
+              floorData.cancellationsByChairCode.get(selectedTable.tableCode) ??
+              []
+            }
+            onDismissCancellation={floorData.dismissChairCancellation}
             onClose={() => {
               setSelectedTableCode(null);
               setAutoOpenPaymentMode(null);
@@ -326,6 +334,7 @@ export function WaiterFloorPage({
             filteredTables={floorData.filteredTables}
             selectedTableCode={selectedTableCode}
             callsByTableCode={floorData.callsByTableCode}
+            cancellationsByChairCode={floorData.cancellationsByChairCode}
             isPending={isOnline && floorData.liveTablesQuery.isPending}
             isError={isOnline && floorData.liveTablesQuery.isError}
             error={floorData.liveTablesQuery.error}

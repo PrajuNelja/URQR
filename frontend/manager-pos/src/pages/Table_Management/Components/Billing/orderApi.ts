@@ -689,6 +689,7 @@ export async function fetchOrderReceipt(
 export interface CancelOrderRequest {
   reason: string;
   refundConfirmed: boolean;
+  noRefund?: boolean;
 }
 
 export interface CancelledOrderView extends OrderView {
@@ -703,6 +704,7 @@ export async function cancelOrder(
   orderId: string,
   reason: string,
   refundConfirmed: boolean,
+  noRefund = false,
 ): Promise<CancelledOrderView> {
   if (!isValidBackendId(orderId)) {
     throw new Error("Invalid backend order ID.");
@@ -721,6 +723,7 @@ export async function cancelOrder(
   const payload: CancelOrderRequest = {
     reason: trimmedReason,
     refundConfirmed,
+    ...(noRefund ? { noRefund: true } : {}),
   };
 
   // Keep Axios errors intact so the Dashboard can read

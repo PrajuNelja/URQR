@@ -244,6 +244,7 @@ function CategoryFormBody({
         <form
           id="category-form"
           noValidate
+          autoComplete="off"
           onSubmit={(event) => {
             void handleSubmit(event);
           }}

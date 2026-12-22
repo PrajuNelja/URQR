@@ -506,6 +506,16 @@ export class CentrifugoClientManager {
     const tableNumberRaw = payload.tableNumber ?? raw.tableNumber;
     const tableNumber =
       tableNumberRaw !== undefined ? (tableNumberRaw as string | number) : undefined;
+    const chairCodeRaw = payload.chairCode ?? payload.chair_code ?? raw.chairCode;
+    const chairCode =
+      typeof chairCodeRaw === "string" && chairCodeRaw.trim()
+        ? chairCodeRaw.trim()
+        : undefined;
+    const cancelledByRaw = payload.cancelledBy ?? raw.cancelledBy;
+    const cancelledBy =
+      typeof cancelledByRaw === "string" && cancelledByRaw.trim()
+        ? cancelledByRaw.trim()
+        : undefined;
     const itemsCount =
       typeof payload.itemsCount === "number"
         ? payload.itemsCount
@@ -557,6 +567,8 @@ export class CentrifugoClientManager {
       orderId,
       orderNumber,
       tableNumber,
+      ...(chairCode ? { chairCode } : {}),
+      ...(cancelledBy ? { cancelledBy } : {}),
       itemsCount,
       totalAmount,
       createdAt,

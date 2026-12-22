@@ -24,7 +24,24 @@ export const BillingPayment = (p: Props) => (
     {p.paymentMethod === "Cash" && (
       <div className="mb-4">
         <label className="text-[11px] font-bold tracking-widest text-text-muted uppercase">Cash Collected</label>
-        <input type="number" className="w-full bg-input-bg border border-border-subtle rounded-md p-2 mt-1 mb-1 text-sm outline-none focus:border-accent-gold" placeholder="Enter amount" value={p.cashCollected} onChange={(e) => p.setCashCollected(e.target.value)} />
+        <input
+          type="text"
+          inputMode="decimal"
+          className="w-full bg-input-bg border border-border-subtle rounded-md p-2 mt-1 mb-1 text-sm outline-none focus:border-accent-gold focus:placeholder:text-transparent"
+          placeholder="Enter amount"
+          value={p.cashCollected}
+          onFocus={() => {
+            if (/^0+(?:\.0+)?$/.test(p.cashCollected.trim())) {
+              p.setCashCollected("");
+            }
+          }}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val === "" || /^\d*(?:\.\d{0,2})?$/.test(val)) {
+              p.setCashCollected(val);
+            }
+          }}
+        />
         <div className="flex justify-between text-sm"><span className="text-text-muted">Change to return</span><b className={p.change >= 0 ? "text-success-text" : "text-error-text"}>{isNaN(p.change) ? "—" : `₹${p.change.toFixed(2)}`}</b></div>
       </div>
     )}

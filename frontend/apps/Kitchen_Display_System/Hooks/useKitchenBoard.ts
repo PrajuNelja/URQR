@@ -403,6 +403,14 @@ export function useKitchenBoard(
         return items.length > 0 ? [{ ...displayTicket, items }] : [];
       }
       return [displayTicket];
+    }).flatMap((ticket) => {
+      if (dismissedCancelledKeys.size === 0) return [ticket];
+      const items = ticket.items.filter(
+        (item) =>
+          !(item.kitchenStatus === "CANCELLED" && item.id && dismissedCancelledKeys.has(`${ticket.id}:${item.id}`)),
+      );
+      const hasVisibleItems = items.some((item) => item.kitchenStatus !== "SERVED");
+      return hasVisibleItems ? [{ ...ticket, items }] : [];
     });
 
     for (const [ticketId, snapshot] of Object.entries(snapshots)) {
@@ -415,7 +423,7 @@ export function useKitchenBoard(
       });
     }
     return visible;
-  }, [now, parcelReadySinceByTicket, station, tickets]);
+  }, [dismissedCancelledKeys, now, parcelReadySinceByTicket, station, tickets]);
 
   const refresh = useCallback(async (signal?: AbortSignal, queueIfInFlight = false) => {
     if (signal?.aborted) return;

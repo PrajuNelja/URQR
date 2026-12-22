@@ -142,8 +142,8 @@ export function WaiterTabletPaymentPanel({
       data-testid="waiter-payment-modal"
       className={`flex flex-col overflow-hidden rounded-2xl shadow-xs ${WAITER_THEME.surfaceCard}`}
     >
-      <header className="shrink-0 px-5 py-4 bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="shrink-0 px-5 py-4 bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
@@ -170,7 +170,7 @@ export function WaiterTabletPaymentPanel({
         />
       </header>
 
-      <div className="space-y-[16px] p-5">
+      <div className="space-y-[16px] p-5 min-w-0">
         <div className={`p-[16px] flex flex-wrap items-center justify-between gap-3 ${WAITER_THEME.summaryDarkBox}`}>
           <div>
             <span className="text-xs text-[#D7CBB5]">Total Payable</span>
@@ -218,7 +218,7 @@ export function WaiterTabletPaymentPanel({
         {requestedCallMeta && (
           <div
             data-testid="waiter-customer-mode-banner"
-            className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${requestedCallMeta.innerBoxClass} ${requestedCallMeta.titleTextClass}`}
+            className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold min-w-0 break-words [overflow-wrap:anywhere] ${requestedCallMeta.innerBoxClass} ${requestedCallMeta.titleTextClass}`}
           >
             {requestedCallMeta.customerModeHint}
           </div>
@@ -315,15 +315,24 @@ export function WaiterTabletPaymentPanel({
               <div className="relative">
                 <input
                   id="waiter-cash-tendered"
-                  type="number"
-                  min="0"
-                  step="1"
+                  type="text"
+                  inputMode="decimal"
                   value={cashTendered}
-                  onFocus={cashKeyboard.open}
+                  onFocus={() => {
+                    if (/^0+(?:\.0+)?$/.test(cashTendered.trim())) {
+                      onCashTenderedChange("");
+                    }
+                    cashKeyboard.open();
+                  }}
                   onClick={cashKeyboard.open}
-                  onChange={(e) => onCashTenderedChange(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "" || /^\d*(?:\.\d{0,2})?$/.test(val)) {
+                      onCashTenderedChange(val);
+                    }
+                  }}
                   placeholder={String(Math.ceil(paymentTotal))}
-                  className="w-full px-3 py-2 pr-9 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
+                  className="w-full px-3 py-2 pr-9 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] focus:placeholder:text-transparent focus:border-[#8A5634] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -392,7 +401,7 @@ export function WaiterTabletPaymentPanel({
           <p
             role="alert"
             data-testid="waiter-payment-error"
-            className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]"
+            className={WAITER_THEME.errorBanner}
           >
             {paymentError}
           </p>

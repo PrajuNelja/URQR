@@ -86,6 +86,15 @@ function isValidRateString(val: string): boolean {
   return Number.isFinite(num) && num >= 0 && num <= 100;
 }
 
+function clearZeroOnFocus(
+  value: string,
+  onChange: (next: string) => void,
+): void {
+  if (/^0+(?:\.0+)?$/.test(value.trim())) {
+    onChange("");
+  }
+}
+
 function createItemFormSchema(validCategoryIds: string[]) {
   return z.object({
     name: z
@@ -626,10 +635,10 @@ export function ItemForm({
             setAddonsError(null);
             setAddonsDraft((prev) => [
               ...prev,
-              { name: "", priceDelta: "0", available: true },
+              { name: "", priceDelta: "", available: true },
             ]);
           }}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#C9B393] bg-[#FFFDF8] px-3 text-xs font-semibold text-[#5C3D26] shadow-2xs transition-colors hover:border-[#8B5E3C] hover:bg-[#FAF3E6] cursor-pointer disabled:opacity-50"
+          className="inline-flex h-[34px] min-h-[34px] shrink-0 items-center justify-center gap-[6px] rounded-[8px] border border-[#C9B393] bg-[#FFFDF8] dark:bg-[#2E241C] dark:border-[#6A523F] px-[14px] py-[8px] text-[12px] leading-none font-semibold text-[#5C3D26] dark:text-[#F5EEE0] shadow-2xs transition-colors hover:border-[#8B5E3C] hover:bg-[#FAF3E6] dark:hover:bg-[#3A2D22] cursor-pointer disabled:opacity-50"
         >
           <Plus size={14} aria-hidden="true" />
           <span>Add</span>
@@ -663,18 +672,29 @@ export function ItemForm({
                     prev.map((row, i) => (i === idx ? { ...row, name: nextVal } : row)),
                   );
                 }}
-                className="h-9 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] dark:bg-[#1F1813] px-2.5 text-xs font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none"
+                className="h-9 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] dark:bg-[#1F1813] px-2.5 text-xs font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:placeholder:text-transparent focus:border-[#8B5E3C] focus:outline-none"
               />
               <input
-                type="number"
-                min={0}
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={addon.priceDelta}
                 disabled={isPending}
                 placeholder="0"
                 aria-label={`Add-on ${idx + 1} price delta`}
+                onFocus={() =>
+                  clearZeroOnFocus(addon.priceDelta, (nextVal) => {
+                    setAddonsDraft((prev) =>
+                      prev.map((row, i) =>
+                        i === idx ? { ...row, priceDelta: nextVal } : row,
+                      ),
+                    );
+                  })
+                }
                 onChange={(e) => {
                   const nextVal = e.target.value;
+                  if (nextVal !== "" && !/^\d*(?:\.\d{0,2})?$/.test(nextVal)) {
+                    return;
+                  }
                   setAddonsError(null);
                   setAddonsDraft((prev) =>
                     prev.map((row, i) =>
@@ -682,7 +702,7 @@ export function ItemForm({
                     ),
                   );
                 }}
-                className="h-9 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] dark:bg-[#1F1813] px-2 text-xs font-mono text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none"
+                className="h-9 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] dark:bg-[#1F1813] px-2 text-xs font-mono text-[#3B2A1E] dark:text-[#F5EEE0] focus:placeholder:text-transparent focus:border-[#8B5E3C] focus:outline-none"
               />
               <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5C3D26] cursor-pointer select-none">
                 <input
@@ -708,7 +728,7 @@ export function ItemForm({
                   setAddonsError(null);
                   setAddonsDraft((prev) => prev.filter((_, i) => i !== idx));
                 }}
-                className="!h-8 !min-h-[32px] !w-8 !min-w-[32px] inline-flex items-center justify-center rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#B91C1C] hover:border-[#F2C9C6] cursor-pointer"
+                className="!h-[34px] !min-h-[34px] !w-[34px] !min-w-[34px] shrink-0 inline-flex items-center justify-center rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] text-[#7A6A5A] hover:text-[#B91C1C] hover:border-[#F2C9C6] cursor-pointer"
               >
                 <Trash2 size={13} aria-hidden="true" />
               </button>
@@ -822,6 +842,7 @@ export function ItemForm({
       onPaste={handleImagePaste}
       onKeyDown={handleFormKeyDown}
       noValidate
+      autoComplete="off"
       aria-label={isEditMode ? "Edit Menu Item Form" : "Add Menu Item Form"}
       className={`flex flex-col gap-4 py-1 ${className}`.trim()}
     >
@@ -873,6 +894,7 @@ export function ItemForm({
           inputMode="decimal"
           fieldSize="sm"
           value={priceInr}
+          onFocus={() => clearZeroOnFocus(priceInr, setPriceInr)}
           onChange={(e) => {
             setPriceInr(e.target.value);
             if (fieldErrors.priceInr) {
@@ -900,6 +922,12 @@ export function ItemForm({
           inputMode="decimal"
           fieldSize="sm"
           value={cgstRate}
+          onFocus={() => clearZeroOnFocus(cgstRate, setCgstRate)}
+          onBlur={() => {
+            if (cgstRate.trim() === "" && gstPercent === "0") {
+              setCgstRate("0");
+            }
+          }}
           onChange={(e) => {
             setCgstRate(e.target.value);
             if (fieldErrors.cgstRate) {
@@ -919,6 +947,12 @@ export function ItemForm({
           inputMode="decimal"
           fieldSize="sm"
           value={sgstRate}
+          onFocus={() => clearZeroOnFocus(sgstRate, setSgstRate)}
+          onBlur={() => {
+            if (sgstRate.trim() === "" && gstPercent === "0") {
+              setSgstRate("0");
+            }
+          }}
           onChange={(e) => {
             setSgstRate(e.target.value);
             if (fieldErrors.sgstRate) {
@@ -938,6 +972,7 @@ export function ItemForm({
           inputMode="decimal"
           fieldSize="sm"
           value={vatRate}
+          onFocus={() => clearZeroOnFocus(vatRate, setVatRate)}
           onChange={(e) => {
             setVatRate(e.target.value);
             if (fieldErrors.vatRate) {
@@ -951,7 +986,7 @@ export function ItemForm({
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-[16px]">
         {renderSelectField({
           id: gstSelectId,
           name: "gstPercent",
@@ -984,6 +1019,7 @@ export function ItemForm({
           inputMode="decimal"
           fieldSize="sm"
           value={discountPercent}
+          onFocus={() => clearZeroOnFocus(discountPercent, setDiscountPercent)}
           onChange={(e) => {
             setDiscountPercent(e.target.value);
             if (fieldErrors.discountPercent) {
@@ -1017,6 +1053,7 @@ export function ItemForm({
       onPaste={handleImagePaste}
       onKeyDown={handleFormKeyDown}
       noValidate
+      autoComplete="off"
       aria-label={isEditMode ? "Edit Menu Item Form" : "Add Menu Item Form"}
       className={`flex flex-col gap-4 ${className}`.trim()}
     >
@@ -1086,6 +1123,7 @@ export function ItemForm({
           type="text"
           inputMode="decimal"
           value={priceInr}
+          onFocus={() => clearZeroOnFocus(priceInr, setPriceInr)}
           onChange={(e) => {
             setPriceInr(e.target.value);
             if (fieldErrors.priceInr) {
@@ -1106,7 +1144,7 @@ export function ItemForm({
       </div>
 
       {/* GST Rate, Discount (%) & VAT (%) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-[16px]">
         {renderSelectField({
           id: gstSelectId,
           name: "gstPercent",
@@ -1132,6 +1170,7 @@ export function ItemForm({
           type="text"
           inputMode="decimal"
           value={discountPercent}
+          onFocus={() => clearZeroOnFocus(discountPercent, setDiscountPercent)}
           onChange={(e) => {
             setDiscountPercent(e.target.value);
             if (fieldErrors.discountPercent) {
@@ -1153,6 +1192,7 @@ export function ItemForm({
           type="text"
           inputMode="decimal"
           value={vatRate}
+          onFocus={() => clearZeroOnFocus(vatRate, setVatRate)}
           onChange={(e) => {
             setVatRate(e.target.value);
             if (fieldErrors.vatRate) {

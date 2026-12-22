@@ -213,7 +213,10 @@ async function fetchFallbackChairs(signal?: AbortSignal): Promise<FallbackChair[
     const response = await apiClient.get<unknown>("/chairs/assigned", { signal });
     return z.array(FallbackChairSchema).parse(response.data);
   } catch (error) {
-    if (axios.isAxiosError(error) && error.response?.status === 403) {
+    if (
+      (axios.isAxiosError(error) && error.response?.status === 403) ||
+      isMissingLiveEndpointError(error)
+    ) {
       const response = await apiClient.get<unknown>("/chairs", { signal });
       return z.array(FallbackChairSchema).parse(response.data);
     }

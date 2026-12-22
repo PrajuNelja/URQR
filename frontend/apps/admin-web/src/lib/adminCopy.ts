@@ -73,8 +73,8 @@ export const ADMIN_COPY = {
   },
   login: {
     signInModeAria: "Admin sign-in mode",
-    enterCredentials: "Enter valid credentials.",
-    invalidCredentials: "Invalid username or password.",
+    enterCredentials: "Enter a valid username and password.",
+    invalidCredentials: "Username or password is invalid.",
     title: "Platform & Property Owner Console",
     platformAdmin: "Platform Admin",
     propertyOwner: "Property Owner",

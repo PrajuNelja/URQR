@@ -78,7 +78,10 @@ export function KitchenPosMenuView({
           <div className="menu-search">
             <Search size={16} aria-hidden="true" />
             <input
+              type="text"
+              inputMode="none"
               value={search}
+              onPointerDown={onOpenKeyboard}
               onFocus={onOpenKeyboard}
               onClick={onOpenKeyboard}
               onChange={(event) => onSearchChange(event.target.value)}

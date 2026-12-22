@@ -181,12 +181,14 @@ describe("Billing Phase 3 Task 2 fixes", () => {
     });
     expect(screen.queryByText(/URQRA9/)).toBeNull();
 
-    // Dynamic hotelName appears in Preview receipt instead of hardcoded "GRAND HORIZON"
+    // Dynamic hotelName appears in Preview receipt instead of hardcoded "GRAND HORIZON", without fake 4-digit Order #
+    expect(document.body.textContent).not.toMatch(/Order #\d{4}\b/);
     fireEvent.click(screen.getByRole("button", { name: /Preview/i }));
     await waitFor(() => {
       expect(screen.getByText("Royal Orchid Suites")).toBeTruthy();
     });
     expect(screen.queryByText("GRAND HORIZON")).toBeNull();
+    expect(screen.queryByText(/#\d{4}\b/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Close Preview" }));
 
     // Verify Dine-In mode shows chair selector + Send to Kitchen button
@@ -240,7 +242,7 @@ describe("Billing Phase 3 Task 2 fixes", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Order #ORD-20261209-0042")).toBeTruthy();
+      expect(screen.getAllByText("Order #ORD-20261209-0042").length).toBeGreaterThan(0);
     });
   });
 

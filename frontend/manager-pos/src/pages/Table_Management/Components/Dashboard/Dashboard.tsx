@@ -35,6 +35,14 @@ import {
   useOrdersList,
 } from "./useOrders";
 import { useCatalogSync } from "../../Hooks/useCatalogSync";
+import { LIVE_CHAIRS_KEY } from "../../../../lib/chairsApi";
+import {
+  WAITER_KITCHEN_TICKETS_KEY,
+  WAITER_LIVE_TABLES_KEY,
+  WAITER_ORDER_DETAIL_KEY,
+  WAITER_READY_TICKETS_KEY,
+  WAITER_TABLE_ORDERS_KEY,
+} from "../../../Waiter/Services/WaiterTabletApi";
 import { useCentrifugo } from "../../Hooks/useCentrifugo";
 import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import {
@@ -76,6 +84,15 @@ export default function Dashboard() {
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, event.orderId),
       });
+      if (event.status?.toUpperCase() === "CANCELLED") {
+        void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+        void queryClient.invalidateQueries({ queryKey: ["drawer-chair-orders"] });
+        void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
+      }
     },
   });
 
@@ -174,10 +191,16 @@ export default function Dashboard() {
       const combinedReason = payload.notes
         ? `${payload.reason} - ${payload.notes}`.slice(0, 500)
         : payload.reason;
-      const refundConfirmed =
-        payload.refundConfirmed ??
-        (order.paymentStatus === "PAID" || order.paymentStatus === "PARTIAL");
-      return cancelOrder(order.id, combinedReason, refundConfirmed);
+      const isPaidOrPartial =
+        order.paymentStatus === "PAID" || order.paymentStatus === "PARTIAL";
+      const refundConfirmed = payload.refundConfirmed ?? isPaidOrPartial;
+      const noRefund = isPaidOrPartial && !refundConfirmed;
+      return cancelOrder(
+        order.id,
+        combinedReason,
+        refundConfirmed,
+        ...(noRefund ? ([true] as const) : ([] as const)),
+      );
     },
     onSuccess: (cancelledOrder) => {
       const tenantKey = tenantId ?? "anonymous";
@@ -191,6 +214,14 @@ export default function Dashboard() {
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, cancelledOrder.id),
       });
+      void queryClient.invalidateQueries({ queryKey: ["pos", "orders"] });
+      void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["drawer-chair-orders"] });
+      void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
+      void queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY });
+      void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
+      void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
+      void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
       if (cancelledOrder.refundStatus === "REFUNDED") {
         const refundAmount =
           cancelledOrder.refundedAmount > 0
@@ -245,6 +276,14 @@ export default function Dashboard() {
         void queryClient.invalidateQueries({
           queryKey: getOrderDetailQueryKey(tenantId, nextOrder.orderId),
         });
+        void queryClient.invalidateQueries({ queryKey: ["pos", "orders"] });
+        void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+        void queryClient.invalidateQueries({ queryKey: ["drawer-chair-orders"] });
+        void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
+        void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
       }
     });
 

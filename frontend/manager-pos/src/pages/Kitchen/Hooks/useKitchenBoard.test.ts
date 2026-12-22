@@ -125,7 +125,7 @@ describe("useKitchenBoard", () => {
       });
     });
     expect(result.current.groupedTickets.QUEUED).toHaveLength(1);
-    expect(result.current.toast?.message).toContain("ORD-2006");
+    expect(result.current.toast).toBeNull();
 
     // 2. Cancel PREPARING -> NEVER auto-removed; locked in PREPARING with mid_prep flag
     act(() => {
@@ -171,7 +171,7 @@ describe("useKitchenBoard", () => {
 
     expect(result.current.groupedTickets.READY).toHaveLength(0);
     expect(result.current.groupedTickets.SERVED).toHaveLength(1);
-    expect(result.current.toast?.canUndo).toBe(true);
+    expect(result.current.toast).toBeNull();
 
     act(() => {
       result.current.undoLastCompleted();

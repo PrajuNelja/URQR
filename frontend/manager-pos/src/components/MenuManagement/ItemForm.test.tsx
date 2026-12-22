@@ -550,4 +550,39 @@ describe("ItemForm", () => {
       });
     });
   });
+
+  it("renders spaced Add button in Add-on Options without number steppers and clears 0 values on focus", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ItemForm
+        variant="reference"
+        isOpen={true}
+        categories={sampleCategories}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    const addAddonBtn = screen.getByTestId("item-addon-add-btn");
+    expect(addAddonBtn.textContent).toBe("Add");
+    expect(addAddonBtn.className).toContain("h-[34px]");
+    expect(addAddonBtn.className).toContain("px-[14px]");
+
+    await user.click(addAddonBtn);
+
+    const addonPriceInput = screen.getByLabelText("Add-on 1 price delta") as HTMLInputElement;
+    expect(addonPriceInput.type).toBe("text");
+    expect(addonPriceInput).toHaveValue("");
+
+    const vatInput = screen.getByLabelText(/VAT \(%\)/i) as HTMLInputElement;
+    expect(vatInput).toHaveValue("0");
+    await user.click(vatInput);
+    expect(vatInput).toHaveValue("");
+
+    const discountInput = screen.getByLabelText(/Discount/i) as HTMLInputElement;
+    expect(discountInput).toHaveValue("0");
+    await user.click(discountInput);
+    expect(discountInput).toHaveValue("");
+  });
 });
