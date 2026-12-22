@@ -7,7 +7,9 @@ import type {
   AdminOrderSummary,
   BackendDeviceStatus,
   BackendHotelSettings,
+  HotelGroup,
   PlatformHotelSummary,
+  PropertyAdminItem,
   RoleItem,
   StaffUserItem,
 } from "../lib/adminApi";
@@ -28,8 +30,11 @@ interface MockState {
     PlatformHotelSummary & {
       dayCutoff: string;
       settings: BackendHotelSettings;
+      hotelGroupId?: string;
     }
   >;
+  hotelGroups: HotelGroup[];
+  propertyAdmins: PropertyAdminItem[];
   roles: RoleItem[];
   users: Array<StaffUserItem & { hotelId?: string }>;
   categories: AdminMenuCategory[];
@@ -52,7 +57,8 @@ function createInitialMockState(): MockState {
         timezone: "Asia/Kolkata",
         status: "ACTIVE",
         createdAt: "2026-11-20T05:00:00Z",
-        activeTableCount: 12,
+        activeChairCount: 12,
+        hotelGroupId: "HG-1",
         todayOrderCount: 48,
         dayCutoff: "04:00:00",
         settings: {
@@ -73,7 +79,7 @@ function createInitialMockState(): MockState {
         timezone: "Asia/Kolkata",
         status: "ACTIVE",
         createdAt: "2026-11-28T09:15:00Z",
-        activeTableCount: 8,
+        activeChairCount: 8,
         todayOrderCount: 21,
         dayCutoff: "03:00:00",
         settings: {
@@ -88,6 +94,17 @@ function createInitialMockState(): MockState {
         },
       },
     ],
+    hotelGroups: [{ id: "HG-1", name: "Grand Horizon Group", status: "ACTIVE", hotelCount: 1 }],
+    propertyAdmins: [{
+      id: "PA-1",
+      hotelGroupId: "HG-1",
+      username: "owner@grandhorizon.in",
+      fullName: "Grand Horizon Owner",
+      email: "owner@grandhorizon.in",
+      status: "ACTIVE",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }],
     roles: [
       { id: "ROLE-MGR-1", name: "MANAGER" },
       { id: "ROLE-CSH-1", name: "CASHIER" },
@@ -511,7 +528,7 @@ export const adminMockHandlers = [
         timezone: hotel.timezone,
         status: hotel.status,
         createdAt: hotel.createdAt,
-        activeTableCount: hotel.activeTableCount,
+        activeChairCount: hotel.activeChairCount,
         todayOrderCount: hotel.todayOrderCount,
       })),
       totalPages: 1,
@@ -545,7 +562,7 @@ export const adminMockHandlers = [
       timezone: body.timezone.trim(),
       status: "ACTIVE",
       createdAt: nowIso,
-      activeTableCount: 0,
+      activeChairCount: 0,
       todayOrderCount: 0,
       dayCutoff: "04:00:00",
       settings: {
@@ -583,6 +600,107 @@ export const adminMockHandlers = [
       },
       { status: 201 },
     );
+  }),
+
+  http.post("*/api/v1/platform/hotels/onboard", async ({ request }) => {
+    const body = (await request.json()) as {
+      name: string;
+      code: string;
+      currency: string;
+      timezone: string;
+      owner: {
+        mode: "NEW" | "EXISTING";
+        groupName?: string;
+        username?: string;
+        password?: string;
+        fullName?: string;
+        email?: string;
+        propertyAdminId?: string;
+      };
+      initialSettings: { cgstRate: number; sgstRate: number; vatRate: number };
+    };
+    const hotelId = body.code.trim().toUpperCase();
+    if (db.hotels.some((hotel) => hotel.hotelId === hotelId)) {
+      return HttpResponse.json({ message: "A hotel with this code already exists" }, { status: 409 });
+    }
+
+    let groupId: string;
+    let owner: PropertyAdminItem | undefined;
+    if (body.owner.mode === "EXISTING") {
+      owner = db.propertyAdmins.find((admin) => admin.id === body.owner.propertyAdminId);
+      if (!owner || owner.status !== "ACTIVE") {
+        return HttpResponse.json({ message: "Active Property Admin not found" }, { status: 404 });
+      }
+      groupId = owner.hotelGroupId;
+      const group = db.hotelGroups.find((candidate) => candidate.id === groupId);
+      if (!group || group.status !== "ACTIVE") {
+        return HttpResponse.json({ message: "Property Admin group is suspended" }, { status: 409 });
+      }
+    } else {
+      groupId = `HG-${hotelId}`;
+      owner = {
+        id: `PA-${hotelId}`,
+        hotelGroupId: groupId,
+        username: body.owner.username || "owner@example.test",
+        fullName: body.owner.fullName ?? null,
+        email: body.owner.email ?? null,
+        status: "ACTIVE",
+      };
+      db.hotelGroups.unshift({
+        id: groupId,
+        name: body.owner.groupName?.trim() || body.name.trim(),
+        status: "ACTIVE",
+        hotelCount: 0,
+      });
+      db.propertyAdmins.unshift(owner);
+    }
+
+    const nowIso = new Date().toISOString();
+    db.hotels.unshift({
+      hotelId,
+      name: body.name.trim(),
+      currencyCode: body.currency.trim().toUpperCase(),
+      timezone: body.timezone.trim(),
+      status: "ACTIVE",
+      createdAt: nowIso,
+      activeChairCount: 0,
+      todayOrderCount: 0,
+      dayCutoff: "04:00:00",
+      hotelGroupId: groupId,
+      settings: {
+        hotelId,
+        ...body.initialSettings,
+        receiptHeader: body.name.trim(),
+        receiptFooter: "Thank you for visiting!",
+        selfCheckoutEnabled: false,
+        payAtCounterEnabled: true,
+      },
+    });
+    const group = db.hotelGroups.find((candidate) => candidate.id === groupId);
+    if (group) group.hotelCount = db.hotels.filter((hotel) => hotel.hotelGroupId === groupId).length;
+    db.audit.unshift({
+      id: `AUD-${Date.now()}`,
+      hotelId,
+      userId: null,
+      action: "PLATFORM_HOTEL_ONBOARDED",
+      entity: "Hotel",
+      entityId: hotelId,
+      oldValue: null,
+      newValue: body.name.trim(),
+      createdAt: nowIso,
+    });
+    return HttpResponse.json({
+      hotelId,
+      hotelGroupId: groupId,
+      propertyAdminId: owner?.id,
+      propertyAdminUsername: owner?.username,
+      roleIds: {
+        MANAGER: `ROLE-MGR-${hotelId}`,
+        CASHIER: `ROLE-CSH-${hotelId}`,
+        COOK: `ROLE-COK-${hotelId}`,
+        WAITER: `ROLE-WTR-${hotelId}`,
+      },
+    }, { status: 201 });
   }),
 
   http.patch("*/api/v1/platform/hotels/:hotelId/status", async ({ params, request }) => {
@@ -982,42 +1100,37 @@ export const adminMockHandlers = [
   }),
 
   http.get("*/api/v1/platform/hotel-groups", () => {
-    return HttpResponse.json([
-      {
-        id: "HG-1",
-        name: "Grand Horizon Group",
-        status: "ACTIVE",
-        hotelCount: db.hotels.length,
-      },
-    ]);
+    return HttpResponse.json(db.hotelGroups.map((group) => ({
+      ...group,
+      hotelCount: db.hotels.filter((hotel) => hotel.hotelGroupId === group.id).length,
+    })));
   }),
 
   http.post("*/api/v1/platform/hotel-groups", async ({ request }) => {
     const body = (await request.json()) as { name?: string };
-    return HttpResponse.json(
-      {
+    const group = {
         id: "HG-NEW",
         name: body.name || "New Group",
         status: "ACTIVE",
         hotelCount: 0,
-      },
-      { status: 201 },
-    );
+      };
+    db.hotelGroups.unshift(group);
+    return HttpResponse.json(group, { status: 201 });
   }),
 
   http.patch("*/api/v1/platform/hotel-groups/:groupId", async ({ params, request }) => {
     const body = (await request.json()) as { status?: string };
-    return HttpResponse.json({
-      id: String(params.groupId),
-      name: "Grand Horizon Group",
-      status: body.status || "ACTIVE",
-      hotelCount: db.hotels.length,
+    const found = db.hotelGroups.find((group) => group.id === String(params.groupId));
+    if (found) found.status = body.status || "ACTIVE";
+    return HttpResponse.json(found ?? {
+      id: String(params.groupId), name: "Group", status: body.status || "ACTIVE", hotelCount: 0,
     });
   }),
 
-  http.get("*/api/v1/platform/hotel-groups/:groupId/hotels", () => {
+  http.get("*/api/v1/platform/hotel-groups/:groupId/hotels", ({ params }) => {
+    const groupId = String(params.groupId);
     return HttpResponse.json(
-      db.hotels.map((h) => ({
+      db.hotels.filter((hotel) => hotel.hotelGroupId === groupId).map((h) => ({
         hotelId: h.hotelId,
         name: h.name,
         status: h.status,
@@ -1028,6 +1141,8 @@ export const adminMockHandlers = [
   }),
 
   http.post("*/api/v1/platform/hotel-groups/:groupId/hotels/:hotelId", ({ params }) => {
+    const hotel = db.hotels.find((candidate) => candidate.hotelId === String(params.hotelId));
+    if (hotel) hotel.hotelGroupId = String(params.groupId);
     return HttpResponse.json({
       groupId: String(params.groupId),
       hotelId: String(params.hotelId),
@@ -1036,6 +1151,8 @@ export const adminMockHandlers = [
   }),
 
   http.delete("*/api/v1/platform/hotel-groups/:groupId/hotels/:hotelId", ({ params }) => {
+    const hotel = db.hotels.find((candidate) => candidate.hotelId === String(params.hotelId));
+    if (hotel && hotel.hotelGroupId === String(params.groupId)) hotel.hotelGroupId = undefined;
     return HttpResponse.json({
       groupId: String(params.groupId),
       hotelId: String(params.hotelId),
@@ -1043,8 +1160,8 @@ export const adminMockHandlers = [
     });
   }),
 
-  http.get("*/api/v1/platform/hotel-groups/:groupId/admins", () => {
-    return HttpResponse.json([]);
+  http.get("*/api/v1/platform/hotel-groups/:groupId/admins", ({ params }) => {
+    return HttpResponse.json(db.propertyAdmins.filter((admin) => admin.hotelGroupId === String(params.groupId)));
   }),
 
   http.post("*/api/v1/platform/hotel-groups/:groupId/admins", async ({ params, request }) => {
@@ -1053,17 +1170,16 @@ export const adminMockHandlers = [
       fullName?: string;
       email?: string;
     };
-    return HttpResponse.json(
-      {
+    const created = {
         id: "PA-1",
         hotelGroupId: String(params.groupId),
         username: body.username,
         fullName: body.fullName ?? null,
         email: body.email ?? null,
         status: "ACTIVE",
-      },
-      { status: 201 },
-    );
+      };
+    db.propertyAdmins.unshift(created);
+    return HttpResponse.json(created, { status: 201 });
   }),
 
   http.patch("*/api/v1/platform/hotel-groups/:groupId/admins/:adminId/status", async ({ params, request }) => {
