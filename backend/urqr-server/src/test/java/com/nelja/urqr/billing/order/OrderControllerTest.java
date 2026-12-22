@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 @ExtendWith(MockitoExtension.class)
@@ -112,7 +113,9 @@ class OrderControllerTest {
     void updateDelegatesToServiceWithTenantHotelAndUser() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(tenant.userId(jwt)).thenReturn(USER_ID);
-        when(service.update(eq(HOTEL_ID), eq(USER_ID), eq(ORDER_ID), any(), eq(null), eq(null))).thenReturn(orderView);
+        when(tenant.role(jwt)).thenReturn("MANAGER");
+        when(service.update(eq(HOTEL_ID), eq(USER_ID), eq("MANAGER"), eq(ORDER_ID), any(), eq(null), eq(null)))
+                .thenReturn(orderView);
 
         OrderController.OrderRequest request = new OrderController.OrderRequest(
                 List.of(new OrderController.LineRequest(ITEM_ID, 2))
@@ -121,7 +124,7 @@ class OrderControllerTest {
         PosOrderService.OrderView result = controller.update(jwt, ORDER_ID, request);
 
         assertNotNull(result);
-        verify(service).update(eq(HOTEL_ID), eq(USER_ID), eq(ORDER_ID), any(), eq(null), eq(null));
+        verify(service).update(eq(HOTEL_ID), eq(USER_ID), eq("MANAGER"), eq(ORDER_ID), any(), eq(null), eq(null));
     }
 
     @Test
@@ -133,6 +136,10 @@ class OrderControllerTest {
                 OrderController.CancelRequest.class);
         assertEquals("hasAnyRole('MANAGER','WAITER')",
                 cancel.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value());
+        var list = OrderController.class.getMethod("list", Jwt.class, OrderStatus.class,
+                Instant.class, Instant.class, Pageable.class);
+        assertEquals("hasAnyRole('MANAGER','CASHIER','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')",
+                list.getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value());
     }
 
     @Test

@@ -28,6 +28,7 @@ import {
   triggerFileDownload,
 } from "../lib/qrSvg";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
+import { ADMIN_COPY } from "../lib/adminCopy";
 
 const STATIONS = KitchenStationSchema.options;
 
@@ -288,10 +289,10 @@ function OperationsPageContent({
       {/* Menu Bulk CSV & 86 Toggles */}
       <section className="no-print rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <h2 className="text-sm font-bold">Menu 86 Toggles &amp; Bulk CSV Import</h2>
+          <h2 className="text-sm font-bold">{ADMIN_COPY.operations.menuTogglesImport}</h2>
           <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--urqr-primary)] cursor-pointer">
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Load CSV File</span>
+            <span>{ADMIN_COPY.operations.loadCsv}</span>
             <input
               type="file"
               accept=".csv,text/csv"
@@ -305,11 +306,11 @@ function OperationsPageContent({
         <div className="flex flex-col sm:flex-row gap-3">
           <textarea
             rows={3}
-            aria-label="Bulk menu CSV input"
+            aria-label={ADMIN_COPY.operations.csvInputAria}
             data-testid="menu-csv-textarea"
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
-            placeholder="categoryId,name,price,cgstRate,sgstRate,kitchenStation"
+            placeholder={ADMIN_COPY.operations.csvPlaceholder}
             className="flex-1 rounded-lg border border-[var(--urqr-border-strong)] bg-white p-2.5 text-xs font-mono"
           />
           <button
@@ -363,12 +364,12 @@ function OperationsPageContent({
               <table className="w-full text-left text-[11px]">
                 <thead className="text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
                   <tr>
-                    <th className="py-1 pr-2">Line</th>
-                    <th className="py-1 pr-2">Category</th>
-                    <th className="py-1 pr-2">Name</th>
-                    <th className="py-1 pr-2">Price</th>
-                    <th className="py-1 pr-2">GST</th>
-                    <th className="py-1">Station</th>
+                    <th className="py-1 pr-2">{ADMIN_COPY.operations.line}</th>
+                    <th className="py-1 pr-2">{ADMIN_COPY.operations.category}</th>
+                    <th className="py-1 pr-2">{ADMIN_COPY.operations.name}</th>
+                    <th className="py-1 pr-2">{ADMIN_COPY.operations.price}</th>
+                    <th className="py-1 pr-2">{ADMIN_COPY.operations.gst}</th>
+                    <th className="py-1">{ADMIN_COPY.operations.station}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -404,10 +405,10 @@ function OperationsPageContent({
           <table className="w-full text-left text-sm">
             <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
-                <th className="px-3 py-2.5">Dish</th>
-                <th className="px-3 py-2.5">Price</th>
-                <th className="px-3 py-2.5">Kitchen Station</th>
-                <th className="px-3 py-2.5 text-right">86 / Availability</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.operations.dish}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.operations.price}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.operations.kitchenStation}</th>
+                <th className="px-3 py-2.5 text-right">{ADMIN_COPY.operations.availability}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
@@ -481,7 +482,7 @@ function OperationsPageContent({
             className="h-9 px-3.5 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <QrCode className="w-4 h-4" aria-hidden="true" />
-            <span>Batch QR Sticker Sheet (PDF / SVG)</span>
+            <span>{ADMIN_COPY.operations.batchQr}</span>
           </button>
         </div>
 
@@ -494,7 +495,7 @@ function OperationsPageContent({
             data-testid="ops-table-code-input"
             value={tableCode}
             onChange={(e) => setTableCode(e.target.value.toUpperCase())}
-            placeholder="Table Code (e.g. T08)"
+            placeholder={ADMIN_COPY.operations.tableCodePlaceholder}
             className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-mono"
           />
           <input
@@ -502,7 +503,7 @@ function OperationsPageContent({
             data-testid="ops-table-label-input"
             value={tableLabel}
             onChange={(e) => setTableLabel(e.target.value)}
-            placeholder="Label (e.g. Rooftop 8)"
+            placeholder={ADMIN_COPY.operations.labelPlaceholder}
             className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
           />
           <button
@@ -537,7 +538,7 @@ function OperationsPageContent({
                   className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Rotate QR</span>
+                  <span>{ADMIN_COPY.operations.rotateQr}</span>
                 </button>
                 <button
                   type="button"
@@ -564,7 +565,7 @@ function OperationsPageContent({
 
       {/* Device & urqr-bridge Health View */}
       <section className="no-print rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3">
-        <h2 className="text-sm font-bold">Device &amp; urqr-bridge Health Telemetry</h2>
+        <h2 className="text-sm font-bold">{ADMIN_COPY.operations.deviceHealth}</h2>
         <div className="overflow-x-auto">
           <table
             data-testid="device-health-table"
@@ -572,10 +573,10 @@ function OperationsPageContent({
           >
             <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
-                <th className="px-3 py-2.5">Terminal</th>
-                <th className="px-3 py-2.5">Type</th>
-                <th className="px-3 py-2.5">Bridge WebSocket</th>
-                <th className="px-3 py-2.5">Last Seen</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.operations.terminal}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.operations.terminalType}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.operations.bridgeWebSocket}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.operations.lastSeen}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
@@ -632,7 +633,7 @@ function OperationsPageContent({
           ref={batchModalRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Batch QR Sticker Sheet"
+          aria-label={ADMIN_COPY.operations.batchQr}
           data-testid="batch-qr-sheet-modal"
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
         >
@@ -654,7 +655,7 @@ function OperationsPageContent({
                   className="h-9 px-3 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Download SVG Sheet</span>
+                  <span>{ADMIN_COPY.operations.downloadSvg}</span>
                 </button>
                 <button
                   type="button"
@@ -663,11 +664,11 @@ function OperationsPageContent({
                   className="h-9 px-3 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Export PDF Sheet</span>
+                  <span>{ADMIN_COPY.operations.exportPdf}</span>
                 </button>
                 <button
                   type="button"
-                  aria-label="Close batch QR modal"
+                  aria-label={ADMIN_COPY.operations.closeQrModal}
                   onClick={() => setBatchModalOpen(false)}
                   className="p-1.5 rounded-lg hover:bg-[var(--urqr-surface-alt)] cursor-pointer"
                 >

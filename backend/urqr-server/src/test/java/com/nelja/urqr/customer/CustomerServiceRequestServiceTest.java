@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import com.nelja.urqr.customer.CustomerServiceRequestService.CreateServiceRequest;
 import com.nelja.urqr.customer.CustomerServiceRequestService.ServiceRequestResponse;
 import java.time.Instant;
@@ -28,6 +29,7 @@ class CustomerServiceRequestServiceTest {
     private JdbcTemplate jdbc;
     private PublicTableTokenService tableTokens;
     private HotelRlsContext rls;
+    private WaiterChairAssignmentGuard waiterAssignments;
     private CustomerServiceRequestService service;
 
     @BeforeEach
@@ -35,7 +37,8 @@ class CustomerServiceRequestServiceTest {
         jdbc = mock(JdbcTemplate.class);
         tableTokens = mock(PublicTableTokenService.class);
         rls = mock(HotelRlsContext.class);
-        service = new CustomerServiceRequestService(jdbc, tableTokens, rls);
+        waiterAssignments = mock(WaiterChairAssignmentGuard.class);
+        service = new CustomerServiceRequestService(jdbc, tableTokens, null, rls, waiterAssignments);
 
         when(tableTokens.resolveTable("grand-horizon", "T01", "tok"))
                 .thenReturn(new PublicTableTokenService.ResolvedTable("h-1", "t-1", "T01", "Table 01"));
@@ -117,10 +120,11 @@ class CustomerServiceRequestServiceTest {
     void attendThrowsNotFoundWhenAlreadyAttendedOrMissing() {
         when(jdbc.update(anyString(), eq("u-1"), eq("h-1"), eq("req-1"))).thenReturn(0);
 
-        assertThatThrownBy(() -> service.attend("h-1", "u-1", "req-1"))
+        assertThatThrownBy(() -> service.attend("h-1", "u-1", "WAITER", "req-1"))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
                         .isEqualTo(HttpStatus.NOT_FOUND));
+        verify(waiterAssignments).assertServiceRequestAssignedForUpdate("h-1", "u-1", "req-1");
     }
 
     @Test

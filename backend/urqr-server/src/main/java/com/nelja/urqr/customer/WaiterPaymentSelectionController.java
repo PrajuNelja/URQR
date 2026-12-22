@@ -42,6 +42,7 @@ public class WaiterPaymentSelectionController {
         return selectionService.select(
                 currentHotel.hotelId(jwt),
                 currentHotel.userId(jwt),
+                currentHotel.role(jwt),
                 request.orderIds(),
                 request.method());
     }

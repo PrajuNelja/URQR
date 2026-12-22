@@ -49,7 +49,7 @@ class TableControllerTest {
         verify(service).live(HOTEL_ID);
         var method = TableController.class.getMethod("live", Jwt.class);
         assertEquals("/live", method.getAnnotation(GetMapping.class).value()[0]);
-        assertEquals("hasAnyRole('MANAGER','CASHIER','WAITER')",
+        assertEquals("hasAnyRole('MANAGER','CASHIER','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')",
                 method.getAnnotation(PreAuthorize.class).value());
     }
 

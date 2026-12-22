@@ -11,6 +11,7 @@ import {
 } from "../lib/adminApi";
 import { adminQueryKeys } from "../lib/queryClient";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
+import { ADMIN_COPY } from "../lib/adminCopy";
 
 const TAX_SLAB_PRESETS = [
   { label: "GST 5% (2.5 + 2.5)", cgst: 2.5, sgst: 2.5, vat: 0 },
@@ -31,10 +32,28 @@ interface ConfigDraft {
   receiptFooter?: string;
   selfCheckoutEnabled?: boolean;
   payAtCounterEnabled?: boolean;
+  applyToAllItems?: boolean;
 }
 
 export function PropertyConfigPage() {
   const hotelId = useAdminAuthStore((s) => s.hotelId);
+  const isPropertyAdmin = useAdminAuthStore((s) => s.isPropertyAdmin());
+  const isPlatformAdmin = useAdminAuthStore((s) => s.isPlatformAdmin());
+
+  if (!isPropertyAdmin && !isPlatformAdmin) {
+    return (
+      <div data-testid="config-access-denied" className="flex flex-col gap-6 max-w-4xl">
+        <p className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-error)]">
+          Access Denied
+        </p>
+        <p className="text-sm text-[var(--urqr-text-secondary)]">
+          Only Property Owners and Platform Admins can configure property tax
+          and receipt settings.
+        </p>
+      </div>
+    );
+  }
+
   if (!hotelId) {
     return (
       <div data-testid="layer2-config-page" className="flex flex-col gap-6 max-w-4xl">
@@ -85,6 +104,7 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
     draft.payAtCounterEnabled ??
     settingsQuery.data?.payAtCounterEnabled ??
     true;
+  const applyToAllItems = draft.applyToAllItems ?? true;
 
   const updateDraft = (patch: Partial<ConfigDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -109,6 +129,10 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
         throw new Error("Tax rates must be between 0 and 28%.");
       }
 
+      if ((cgst > 0 || sgst > 0) && vat > 0) {
+        throw new Error("Configure either GST (CGST/SGST) or VAT, not both.");
+      }
+
       const settings = await updateHotelSettings(hotelId, {
         cgstRate: cgst,
         sgstRate: sgst,
@@ -117,6 +141,7 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
         receiptFooter: receiptFooter.trim(),
         selfCheckoutEnabled,
         payAtCounterEnabled,
+        applyToAllItems,
       });
 
       if (hotelName.trim()) {
@@ -347,7 +372,7 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
               }
               className="h-4 w-4 accent-[var(--urqr-primary)]"
             />
-            <span>Enable Customer QR Self-Checkout</span>
+            <span>{ADMIN_COPY.config.enableQrCheckout}</span>
           </label>
 
           <label className="inline-flex items-center gap-2.5 text-sm font-semibold cursor-pointer">
@@ -360,7 +385,20 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
               }
               className="h-4 w-4 accent-[var(--urqr-primary)]"
             />
-            <span>Allow Pay at Counter</span>
+            <span>{ADMIN_COPY.config.allowPayAtCounter}</span>
+          </label>
+
+          <label className="inline-flex items-center gap-2.5 text-sm font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              data-testid="config-apply-all-items-toggle"
+              checked={applyToAllItems}
+              onChange={(e) =>
+                updateDraft({ applyToAllItems: e.target.checked })
+              }
+              className="h-4 w-4 accent-[var(--urqr-primary)]"
+            />
+            <span>{ADMIN_COPY.config.applyTaxExisting}</span>
           </label>
         </section>
 

@@ -49,7 +49,7 @@ public class MenuCategoryController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public CategoryDto create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CategoryRequest request) {
         String hotelId = tenant.hotelId(jwt);
         String name = request.name().trim();
@@ -68,7 +68,7 @@ public class MenuCategoryController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public List<CategoryDto> list(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(defaultValue = "true") boolean activeOnly) {
         String hotelId = tenant.hotelId(jwt);
@@ -78,14 +78,14 @@ public class MenuCategoryController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Get one menu category for the authenticated hotel")
     public CategoryDto get(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         return dto(find(id, tenant.hotelId(jwt)));
     }
 
     @PatchMapping("/{id}")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public CategoryDto update(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
             @Valid @RequestBody CategoryRequest request) {
         String hotelId = tenant.hotelId(jwt);
@@ -107,7 +107,7 @@ public class MenuCategoryController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public CategoryDto status(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
             @Valid @RequestBody StatusRequest request) {
         String hotelId = tenant.hotelId(jwt);
@@ -124,7 +124,7 @@ public class MenuCategoryController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Deactivate a menu category without removing historical references")
     public void deactivate(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         String hotelId = tenant.hotelId(jwt);

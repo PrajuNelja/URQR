@@ -980,4 +980,162 @@ export const adminMockHandlers = [
       totalPages: 1,
     });
   }),
+
+  http.get("*/api/v1/platform/hotel-groups", () => {
+    return HttpResponse.json([
+      {
+        id: "HG-1",
+        name: "Grand Horizon Group",
+        status: "ACTIVE",
+        hotelCount: db.hotels.length,
+      },
+    ]);
+  }),
+
+  http.post("*/api/v1/platform/hotel-groups", async ({ request }) => {
+    const body = (await request.json()) as { name?: string };
+    return HttpResponse.json(
+      {
+        id: "HG-NEW",
+        name: body.name || "New Group",
+        status: "ACTIVE",
+        hotelCount: 0,
+      },
+      { status: 201 },
+    );
+  }),
+
+  http.patch("*/api/v1/platform/hotel-groups/:groupId", async ({ params, request }) => {
+    const body = (await request.json()) as { status?: string };
+    return HttpResponse.json({
+      id: String(params.groupId),
+      name: "Grand Horizon Group",
+      status: body.status || "ACTIVE",
+      hotelCount: db.hotels.length,
+    });
+  }),
+
+  http.get("*/api/v1/platform/hotel-groups/:groupId/hotels", () => {
+    return HttpResponse.json(
+      db.hotels.map((h) => ({
+        hotelId: h.hotelId,
+        name: h.name,
+        status: h.status,
+        currencyCode: h.currencyCode,
+        timezone: h.timezone,
+      })),
+    );
+  }),
+
+  http.post("*/api/v1/platform/hotel-groups/:groupId/hotels/:hotelId", ({ params }) => {
+    return HttpResponse.json({
+      groupId: String(params.groupId),
+      hotelId: String(params.hotelId),
+      status: "LINKED",
+    });
+  }),
+
+  http.delete("*/api/v1/platform/hotel-groups/:groupId/hotels/:hotelId", ({ params }) => {
+    return HttpResponse.json({
+      groupId: String(params.groupId),
+      hotelId: String(params.hotelId),
+      status: "UNLINKED",
+    });
+  }),
+
+  http.get("*/api/v1/platform/hotel-groups/:groupId/admins", () => {
+    return HttpResponse.json([]);
+  }),
+
+  http.post("*/api/v1/platform/hotel-groups/:groupId/admins", async ({ params, request }) => {
+    const body = (await request.json()) as {
+      username: string;
+      fullName?: string;
+      email?: string;
+    };
+    return HttpResponse.json(
+      {
+        id: "PA-1",
+        hotelGroupId: String(params.groupId),
+        username: body.username,
+        fullName: body.fullName ?? null,
+        email: body.email ?? null,
+        status: "ACTIVE",
+      },
+      { status: 201 },
+    );
+  }),
+
+  http.patch("*/api/v1/platform/hotel-groups/:groupId/admins/:adminId/status", async ({ params, request }) => {
+    const body = (await request.json()) as { status?: string };
+    return HttpResponse.json({
+      id: String(params.adminId),
+      hotelGroupId: String(params.groupId),
+      username: "owner_grand",
+      status: body.status || "ACTIVE",
+    });
+  }),
+
+  http.patch("*/api/v1/platform/hotel-groups/:groupId/admins/:adminId/password", ({ params }) => {
+    return HttpResponse.json({
+      id: String(params.adminId),
+      hotelGroupId: String(params.groupId),
+      username: "owner_grand",
+      status: "ACTIVE",
+    });
+  }),
+
+  http.post("*/api/v1/property-admin/auth/login", async ({ request }) => {
+    const body = (await request.json()) as { username?: string };
+    const username = body.username || "owner_grand";
+    return HttpResponse.json({
+      accessToken: encodeFakeJwt({
+        sub: username,
+        uid: "PA-1",
+        principal_type: "PROPERTY_ADMIN",
+        hotel_group_id: "HG-1",
+        roles: ["PROPERTY_ADMIN"],
+      }),
+      refreshToken: "pa-refresh-1",
+      userId: "PA-1",
+      username,
+      fullName: "Grand Owner",
+      role: "PROPERTY_ADMIN",
+      hotelGroupId: "HG-1",
+      hotels: db.hotels.map((h) => ({
+        hotelId: h.hotelId,
+        name: h.name,
+        status: h.status,
+        currencyCode: h.currencyCode,
+        timezone: h.timezone,
+      })),
+    });
+  }),
+
+  http.post("*/api/v1/property-admin/auth/logout", () => {
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get("*/api/v1/property-admin/hotels", () => {
+    return HttpResponse.json(
+      db.hotels.map((h) => ({
+        hotelId: h.hotelId,
+        name: h.name,
+        status: h.status,
+        currencyCode: h.currencyCode,
+        timezone: h.timezone,
+      })),
+    );
+  }),
+
+  http.get("*/api/v1/property-admin/roles", () => {
+    return HttpResponse.json(
+      db.roles.filter((role) =>
+        role.name === "MANAGER" ||
+        role.name === "CASHIER" ||
+        role.name === "COOK" ||
+        role.name === "WAITER"
+      ),
+    );
+  }),
 ];

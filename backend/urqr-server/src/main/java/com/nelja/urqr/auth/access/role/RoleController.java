@@ -25,7 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/roles")
-@PreAuthorize("hasRole('MANAGER')")
+@PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
 @Transactional
 @SecurityRequirement(name = "bearerAuth")
 public class RoleController {
@@ -47,9 +47,26 @@ public class RoleController {
     @PostMapping
     public RoleDto create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody RoleRequest request) {
         String name = HotelStaffRole.normalize(request.name());
-        if (!HotelStaffRole.managerCanCreateRole(name)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Managers can create CASHIER, COOK or WAITER roles; MANAGER is provisioned with the hotel");
+        String principalType = jwt.getClaimAsString("principal_type");
+        boolean canCreate;
+        if ("PROPERTY_ADMIN".equals(principalType)) {
+            canCreate = HotelStaffRole.propertyAdminCanCreateRole(name);
+            if (!canCreate) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Property Owners can create MANAGER, CASHIER, COOK, or WAITER roles");
+            }
+        } else if ("PLATFORM_ADMIN".equals(principalType)) {
+            canCreate = HotelStaffRole.supports(name);
+            if (!canCreate) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Unsupported hotel staff role");
+            }
+        } else {
+            canCreate = HotelStaffRole.managerCanCreateRole(name);
+            if (!canCreate) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Managers can only create COOK or WAITER roles");
+            }
         }
         String hotelId = tenant.hotelId(jwt);
         Role existing = roles.findByHotelIdAndName(hotelId, name).orElse(null);

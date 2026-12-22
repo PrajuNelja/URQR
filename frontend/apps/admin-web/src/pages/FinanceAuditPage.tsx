@@ -15,6 +15,7 @@ import {
 import { adminQueryKeys } from "../lib/queryClient";
 import { formatCsvCell, triggerFileDownload } from "../lib/qrSvg";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
+import { ADMIN_COPY } from "../lib/adminCopy";
 
 function getTodayDateString(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -36,7 +37,7 @@ export function FinanceAuditPage() {
   if (!hotelId) {
     return (
       <div data-testid="layer5-finance-page" className="flex flex-col gap-6">
-        <UnselectedHotelPrompt layerLabel="Layer 5 · Finance, SLA & Audit" />
+        <UnselectedHotelPrompt layerLabel={ADMIN_COPY.finance.unselectedLayer} />
       </div>
     );
   }
@@ -95,7 +96,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
   });
 
   const centrifugoQuery = useQuery({
-    queryKey: adminQueryKeys.centrifugo(role || "MANAGER", hotelId),
+    queryKey: adminQueryKeys.centrifugo(role || "PROPERTY_ADMIN", hotelId),
     queryFn: () =>
       fetchCentrifugoTelemetry({
         role,
@@ -225,14 +226,14 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
       csv,
       "text/csv;charset=utf-8",
     );
-    setExportNotice(`Exported GST CSV for ${date} (${hotelId}).`);
+    setExportNotice(ADMIN_COPY.finance.exportedCsv(date, hotelId));
   };
 
   const handleExportGstPdf = () => {
     if (typeof window !== "undefined" && typeof window.print === "function") {
       window.print();
     }
-    setExportNotice(`Prepared printable GST PDF summary for ${date}.`);
+    setExportNotice(ADMIN_COPY.finance.exportedPdf(date));
   };
 
   const queryError =
@@ -253,7 +254,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="date"
-            aria-label="Business date from"
+            aria-label={ADMIN_COPY.finance.businessDateFromAria}
             data-testid="finance-date-input"
             value={date}
             onChange={(e) => setDate(e.target.value)}
@@ -261,7 +262,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
           />
           <input
             type="date"
-            aria-label="Order log date to"
+            aria-label={ADMIN_COPY.finance.orderDateToAria}
             data-testid="finance-to-date-input"
             value={effectiveEndDate}
             min={date}
@@ -275,7 +276,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             className="h-9 px-3 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Export GST CSV</span>
+            <span>{ADMIN_COPY.finance.exportCsv}</span>
           </button>
           <button
             type="button"
@@ -284,7 +285,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             className="h-9 px-3 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Export GST PDF</span>
+            <span>{ADMIN_COPY.finance.exportPdf}</span>
           </button>
         </div>
       </header>
@@ -305,7 +306,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
           data-testid="finance-query-error-banner"
           className="no-print rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-4 py-3 text-xs font-semibold text-[var(--urqr-error)]"
         >
-          {formatAdminApiError(queryError, "Failed to load finance and audit data.")}
+          {formatAdminApiError(queryError, ADMIN_COPY.finance.loadFailure)}
         </div>
       )}
 
@@ -451,7 +452,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
           data-testid="live-order-sla-panel"
           className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3"
         >
-          <h2 className="text-sm font-bold">Live Order SLA Monitor</h2>
+          <h2 className="text-sm font-bold">{ADMIN_COPY.finance.liveOrderSla}</h2>
           <div className="divide-y divide-[var(--urqr-border)]">
             {orders.slice(0, 10).map((order) => {
               const elapsedMin = Math.max(
@@ -487,7 +488,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             })}
             {orders.length === 0 && (
               <p className="py-4 text-xs text-[var(--urqr-text-muted)]">
-                No active orders in queue.
+                {ADMIN_COPY.finance.noActiveOrders}
               </p>
             )}
           </div>
@@ -500,7 +501,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold">Customer Ratings &amp; Feedback Report</h2>
+              <h2 className="text-sm font-bold">{ADMIN_COPY.finance.ratingsFeedback}</h2>
               {feedbackQuery.data && (
                 <p
                   data-testid="feedback-summary-line"
@@ -514,16 +515,16 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
               )}
             </div>
             <select
-              aria-label="Filter ratings"
+              aria-label={ADMIN_COPY.finance.filterRatingsAria}
               data-testid="feedback-rating-filter"
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value)}
               className="h-8 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2 text-xs"
             >
-              <option value="ALL">All Ratings</option>
-              <option value="5">5 Stars</option>
-              <option value="4">4 Stars</option>
-              <option value="LOW">3 Stars &amp; Below</option>
+              <option value="ALL">{ADMIN_COPY.finance.allRatings}</option>
+              <option value="5">{ADMIN_COPY.finance.fiveStars}</option>
+              <option value="4">{ADMIN_COPY.finance.fourStars}</option>
+              <option value="LOW">{ADMIN_COPY.finance.lowStars}</option>
             </select>
           </div>
 
@@ -535,7 +536,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             >
               {formatAdminApiError(
                 feedbackQuery.error,
-                "Failed to load live feedback report.",
+                ADMIN_COPY.finance.feedbackLoadFailure,
               )}
             </div>
           ) : feedbackQuery.data && feedbackQuery.data.totalFeedback > 0 ? (
@@ -588,7 +589,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             </div>
           ) : (
             <p className="py-4 text-xs text-[var(--urqr-text-muted)]">
-              No customer feedback entries yet.
+              {ADMIN_COPY.finance.noFeedback}
             </p>
           )}
         </section>
@@ -600,16 +601,16 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         className="no-print rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] overflow-hidden"
       >
         <div className="p-4 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-bold">Audit Record Viewer</h2>
+          <h2 className="text-sm font-bold">{ADMIN_COPY.finance.auditViewer}</h2>
           <div className="flex flex-wrap gap-2">
             <select
-              aria-label="Filter audit by action"
+              aria-label={ADMIN_COPY.finance.filterActionAria}
               data-testid="audit-action-filter"
               value={auditActionFilter}
               onChange={(e) => setAuditActionFilter(e.target.value)}
               className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
             >
-              <option value="ALL">All Actions</option>
+              <option value="ALL">{ADMIN_COPY.finance.allActions}</option>
               {availableActions.map((act) => (
                 <option key={act} value={act}>
                   {act}
@@ -618,13 +619,13 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             </select>
 
             <select
-              aria-label="Filter audit by entity"
+              aria-label={ADMIN_COPY.finance.filterEntityAria}
               data-testid="audit-entity-filter"
               value={auditEntityFilter}
               onChange={(e) => setAuditEntityFilter(e.target.value)}
               className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
             >
-              <option value="ALL">All Entities</option>
+              <option value="ALL">{ADMIN_COPY.finance.allEntities}</option>
               {availableEntities.map((ent) => (
                 <option key={ent} value={ent}>
                   {ent}
@@ -637,7 +638,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
               data-testid="audit-search-input"
               value={auditSearch}
               onChange={(e) => setAuditSearch(e.target.value)}
-              placeholder="Search entity ID, actor, value..."
+              placeholder={ADMIN_COPY.finance.auditSearchPlaceholder}
               className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-xs"
             />
           </div>
@@ -647,11 +648,11 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
           <table className="w-full text-left text-xs">
             <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
-                <th className="px-3 py-2.5">Timestamp</th>
-                <th className="px-3 py-2.5">Action</th>
-                <th className="px-3 py-2.5">Entity</th>
-                <th className="px-3 py-2.5">Actor</th>
-                <th className="px-3 py-2.5">Change</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.finance.timestamp}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.finance.action}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.finance.entity}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.finance.actor}</th>
+                <th className="px-3 py-2.5">{ADMIN_COPY.finance.change}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
@@ -682,7 +683,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
                     colSpan={5}
                     className="px-3 py-6 text-center text-[var(--urqr-text-muted)]"
                   >
-                    No audit records match the active filters.
+                    {ADMIN_COPY.finance.noAuditMatches}
                   </td>
                 </tr>
               )}

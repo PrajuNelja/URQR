@@ -36,6 +36,14 @@ public class HotelRlsTransactionAspect {
                 if (hotelClaim != null && !hotelClaim.isBlank()) {
                     rlsContext.bindHotel(hotelClaim);
                 }
+                String tenantId = TenantContext.getTenantId();
+                if ((hotelClaim == null || hotelClaim.isBlank()) && tenantId != null && !tenantId.isBlank()) {
+                    rlsContext.bindHotel(tenantId);
+                }
+                String hotelGroupClaim = jwt.getToken().getClaimAsString("hotel_group_id");
+                if (hotelGroupClaim != null && !hotelGroupClaim.isBlank()) {
+                    rlsContext.bindHotelGroup(hotelGroupClaim);
+                }
             }
         }
         return invocation.proceed();

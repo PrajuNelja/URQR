@@ -13,6 +13,7 @@ import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalTime;
@@ -36,6 +37,7 @@ class WaiterPaymentSelectionServiceTest {
     private HotelRepository hotels;
     private HotelRlsContext rls;
     private PublicTableTokenService trackingTokens;
+    private WaiterChairAssignmentGuard waiterAssignments;
     private WaiterPaymentSelectionService service;
 
     @SuppressWarnings("unchecked")
@@ -48,8 +50,9 @@ class WaiterPaymentSelectionServiceTest {
         hotels = mock(HotelRepository.class);
         rls = mock(HotelRlsContext.class);
         trackingTokens = mock(PublicTableTokenService.class);
+        waiterAssignments = mock(WaiterChairAssignmentGuard.class);
         service = new WaiterPaymentSelectionService(
-                jdbc, redis, new ObjectMapper(), hotels, rls, trackingTokens);
+                jdbc, redis, new ObjectMapper(), hotels, rls, trackingTokens, waiterAssignments);
     }
 
     @SuppressWarnings("unchecked")
@@ -74,7 +77,7 @@ class WaiterPaymentSelectionServiceTest {
                     return List.of(mapper.mapRow(rs, 0));
                 });
 
-        var res = service.select("h-1", "u-waiter", List.of("ord-1"), "UPI");
+        var res = service.select("h-1", "u-waiter", "WAITER", List.of("ord-1"), "UPI");
 
         assertThat(res.method()).isEqualTo("UPI");
         assertThat(res.amountPaise()).isEqualTo(14700L);
@@ -82,6 +85,7 @@ class WaiterPaymentSelectionServiceTest {
         assertThat(res.upiUri()).contains("am=147.00");
 
         verify(rls).bindHotel("h-1");
+        verify(waiterAssignments).assertOrderAssignedForUpdate("h-1", "u-waiter", "ord-1");
         verify(valueOps).set(eq("urqr:waiter-payment-selection:v1:h-1:ord-1"),
                 anyString(), any(Duration.class));
 
@@ -111,9 +115,10 @@ class WaiterPaymentSelectionServiceTest {
                     return List.of(mapper.mapRow(rs, 0));
                 });
 
-        var res = service.select("h-1", "u-waiter", List.of("ord-1"), "NONE");
+        var res = service.select("h-1", "u-waiter", "WAITER", List.of("ord-1"), "NONE");
 
         assertThat(res.method()).isNull();
+        verify(waiterAssignments).assertOrderAssignedForUpdate("h-1", "u-waiter", "ord-1");
         verify(redis).delete("urqr:waiter-payment-selection:v1:h-1:ord-1");
 
         ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);

@@ -114,6 +114,74 @@ class SchemaRlsAuditTest {
     }
 
     @Test
+    void propertyAdminRowsRequirePlatformGroupOrCredentialBootstrapContext() throws Exception {
+        String groupA = "RLS_OWNER_GROUP_A";
+        String groupB = "RLS_OWNER_GROUP_B";
+        String adminA = "PA-RLS-OWNER-A";
+        String adminB = "PA-RLS-OWNER-B";
+        String usernameA = "rls-owner-a";
+        String usernameB = "rls-owner-b";
+        try (Connection owner = ownerConnection(); Statement statement = owner.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO hotel_group (id, name, status)
+                    VALUES ('RLS_OWNER_GROUP_A', 'RLS Owner Group A', 'ACTIVE'),
+                           ('RLS_OWNER_GROUP_B', 'RLS Owner Group B', 'ACTIVE')
+                    ON CONFLICT (id) DO NOTHING
+                    """);
+            statement.executeUpdate("""
+                    INSERT INTO property_admin (id, hotel_group_id, username, password_hash, status)
+                    VALUES ('PA-RLS-OWNER-A', 'RLS_OWNER_GROUP_A', 'rls-owner-a', 'test-hash', 'ACTIVE'),
+                           ('PA-RLS-OWNER-B', 'RLS_OWNER_GROUP_B', 'rls-owner-b', 'test-hash', 'ACTIVE')
+                    ON CONFLICT (id) DO NOTHING
+                    """);
+        }
+
+        try (Connection app = appConnection(); Statement statement = app.createStatement()) {
+            app.setAutoCommit(false);
+            statement.execute("SELECT set_config('app.hotel_group_id', '" + groupA + "', true)");
+            statement.execute("SELECT set_config('app.platform_admin', 'false', true)");
+            assertEquals(1, count(statement, "SELECT count(*) FROM property_admin"));
+            assertEquals(0, count(statement, "SELECT count(*) FROM property_admin WHERE id = '" + adminB + "'"));
+            app.commit();
+        }
+
+        try (Connection app = appConnection(); Statement statement = app.createStatement()) {
+            app.setAutoCommit(false);
+            statement.execute("SELECT set_config('app.property_admin_auth_username', '" + usernameB + "', true)");
+            assertEquals(1, count(statement, "SELECT count(*) FROM property_admin"));
+            assertEquals(0, count(statement, "SELECT count(*) FROM property_admin WHERE id = '" + adminA + "'"));
+            app.commit();
+        }
+
+        try (Connection app = appConnection(); Statement statement = app.createStatement()) {
+            app.setAutoCommit(false);
+            statement.execute("SELECT set_config('app.platform_admin', 'true', true)");
+            assertEquals(2, count(statement, "SELECT count(*) FROM property_admin"));
+            app.commit();
+        }
+
+        try (Connection owner = ownerConnection(); Statement statement = owner.createStatement();
+                ResultSet catalog = statement.executeQuery("""
+                        SELECT relation.relrowsecurity, relation.relforcerowsecurity,
+                               count(policy.policyname) FILTER (
+                                   WHERE policy.cmd = 'SELECT'
+                                     AND coalesce(policy.qual, '') ILIKE '%app.hotel_group_id%'
+                                     AND coalesce(policy.qual, '') ILIKE '%app.property_admin_auth_username%')
+                          FROM pg_class relation
+                          JOIN pg_namespace schema ON schema.oid = relation.relnamespace
+                          LEFT JOIN pg_policies policy
+                            ON policy.schemaname = schema.nspname AND policy.tablename = relation.relname
+                         WHERE schema.nspname = current_schema() AND relation.relname = 'property_admin'
+                         GROUP BY relation.relrowsecurity, relation.relforcerowsecurity
+                        """)) {
+            assertTrue(catalog.next());
+            assertTrue(catalog.getBoolean(1), "property_admin must enable RLS");
+            assertTrue(catalog.getBoolean(2), "property_admin must force RLS for the runtime role");
+            assertEquals(1, catalog.getLong(3), "property_admin must have a scoped credential-read policy");
+        }
+    }
+
+    @Test
     void runtimeRoleCanOnlyReadMessagesAddressedToItsHotel() throws Exception {
         String hotelA = "PLATFORMMSG_A";
         String hotelB = "PLATFORMMSG_B";

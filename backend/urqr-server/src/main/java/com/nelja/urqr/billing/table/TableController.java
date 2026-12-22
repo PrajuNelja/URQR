@@ -36,14 +36,14 @@ public class TableController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "List dining tables for the authenticated hotel")
     public List<TableService.TableResponse> list(@AuthenticationPrincipal Jwt jwt) {
         return service.list(currentHotel.hotelId(jwt));
     }
 
     @GetMapping("/live")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "List active dining tables with their latest live order status",
             description = "Managers, cashiers, and waiters can read the active table floor for their authenticated hotel. "
                     + "Chair-level waiter status is also provided by GET /api/v1/chairs/live.")
@@ -52,7 +52,7 @@ public class TableController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a dining table and its customer QR URL")
     public TableService.TableResponse create(@AuthenticationPrincipal Jwt jwt,
@@ -62,7 +62,7 @@ public class TableController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Activate or deactivate a dining table")
     public TableService.TableResponse setStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
             @Valid @RequestBody StatusRequest request) {
@@ -70,14 +70,14 @@ public class TableController {
     }
 
     @PostMapping("/{id}/rotate-qr")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Rotate a dining table QR token")
     public TableService.TableResponse rotateQr(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
         return service.rotateQr(currentHotel.hotelId(jwt), id);
     }
 
     @GetMapping("/qr-batch")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Return printable customer QR paths for all hotel tables")
     public List<TableService.QrBatchItem> qrBatch(@AuthenticationPrincipal Jwt jwt) {
         return service.qrBatch(currentHotel.hotelId(jwt));

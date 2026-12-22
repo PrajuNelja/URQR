@@ -1,5 +1,6 @@
 package com.nelja.urqr.customer;
 
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
@@ -39,11 +40,14 @@ public class CustomerGroupedPaymentService {
     private final HotelRepository hotels;
     private final PaymentGatewayClient paymentGateway;
     private final GuestPaymentSettlement settlement;
+    private final WaiterChairAssignmentGuard waiterAssignments;
     private final Duration intentTtl;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public CustomerGroupedPaymentService(PublicTableTokenService tokens, HotelRlsContext rls,
             JdbcTemplate jdbc, HotelRepository hotels, PaymentGatewayClient paymentGateway,
             GuestPaymentSettlement settlement,
+            WaiterChairAssignmentGuard waiterAssignments,
             @Value("${app.payment.intent-ttl-seconds:604800}") long intentTtlSeconds) {
         if (intentTtlSeconds < 60 || intentTtlSeconds > 2_592_000) {
             throw new IllegalArgumentException("Payment intent TTL must be from 60 to 2592000 seconds");
@@ -54,8 +58,17 @@ public class CustomerGroupedPaymentService {
         this.hotels = hotels;
         this.paymentGateway = paymentGateway;
         this.settlement = settlement;
+        this.waiterAssignments = waiterAssignments;
         this.intentTtl = Duration.ofSeconds(intentTtlSeconds).compareTo(MAX_PROVIDER_LINK_TTL) > 0
                 ? MAX_PROVIDER_LINK_TTL : Duration.ofSeconds(intentTtlSeconds);
+    }
+
+    /** Compatibility constructor for tests and non-staff grouped payment flows. */
+    public CustomerGroupedPaymentService(PublicTableTokenService tokens, HotelRlsContext rls,
+            JdbcTemplate jdbc, HotelRepository hotels, PaymentGatewayClient paymentGateway,
+            GuestPaymentSettlement settlement, long intentTtlSeconds) {
+        this(tokens, rls, jdbc, hotels, paymentGateway, settlement,
+                new WaiterChairAssignmentGuard(jdbc), intentTtlSeconds);
     }
 
     @Transactional
@@ -219,6 +232,11 @@ public class CustomerGroupedPaymentService {
         loadGroup(hotelId, groupId, false);
         List<String> orderIds = memberOrderIds(hotelId, groupId);
         lockOrders(hotelId, orderIds);
+        if (isWaiter(callerRole)) {
+            for (String orderId : orderIds.stream().sorted().toList()) {
+                waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
+            }
+        }
         GroupPayment group = loadGroup(hotelId, groupId, true);
         if (!"CASH".equals(group.method())) throw conflict("Only a grouped cash payment can be confirmed here");
         if ("CASH_CONFIRMED".equals(group.status())) return response(group);
@@ -784,6 +802,12 @@ public class CustomerGroupedPaymentService {
 
     private static ResponseStatusException conflict(String message) {
         return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    }
+
+    private static boolean isWaiter(String callerRole) {
+        if (callerRole == null) return false;
+        String role = callerRole.trim().toUpperCase(Locale.ROOT);
+        return "WAITER".equals(role) || "ROLE_WAITER".equals(role);
     }
 
     private static ResponseStatusException notFound() {

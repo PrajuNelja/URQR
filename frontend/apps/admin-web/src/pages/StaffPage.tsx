@@ -8,6 +8,7 @@ import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 import {
   createStaffUser,
   formatAdminApiError,
+  listPropertyAdminRoles,
   listRoles,
   listUsers,
   toggleStaffUserStatus,
@@ -16,6 +17,7 @@ import {
 } from "../lib/adminApi";
 import { adminQueryKeys } from "../lib/queryClient";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
+import { ADMIN_COPY } from "../lib/adminCopy";
 
 const STATIONS = KitchenStationSchema.options;
 
@@ -24,7 +26,7 @@ export function StaffPage() {
   if (!hotelId) {
     return (
       <div data-testid="layer3-staff-page" className="flex flex-col gap-6">
-        <UnselectedHotelPrompt layerLabel="Layer 3 · Multi-Staff & Stations" />
+        <UnselectedHotelPrompt layerLabel={ADMIN_COPY.staff.unselectedLayer} />
       </div>
     );
   }
@@ -33,10 +35,12 @@ export function StaffPage() {
 
 function StaffPageContent({ hotelId }: { hotelId: string }) {
   const queryClient = useQueryClient();
+  const isPropertyAdmin = useAdminAuthStore((s) => s.isPropertyAdmin());
+  const isPlatformAdmin = useAdminAuthStore((s) => s.isPlatformAdmin());
 
   const rolesQuery = useQuery({
     queryKey: adminQueryKeys.roles(hotelId),
-    queryFn: listRoles,
+    queryFn: () => (isPropertyAdmin ? listPropertyAdminRoles() : listRoles()),
   });
 
   const usersQuery = useQuery({
@@ -59,9 +63,19 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
 
   const roles = rolesQuery.data ?? [];
   const users = usersQuery.data ?? [];
-  const effectiveRoleId = roleId || roles[0]?.id || "";
+
+  // Property Owner (PROPERTY_ADMIN) may provision all supported hotel staff roles.
+  // Managers are restricted by backend/UI to COOK and WAITER.
+  const allowedRoles = isPropertyAdmin || isPlatformAdmin
+    ? roles
+    : roles.filter((r) => {
+        const normalized = r.name.toUpperCase();
+        return normalized === "COOK" || normalized === "WAITER";
+      });
+
+  const effectiveRoleId = roleId || allowedRoles[0]?.id || "";
   const selectedRoleName =
-    roles.find((r) => r.id === effectiveRoleId)?.name ?? "";
+    allowedRoles.find((r) => r.id === effectiveRoleId)?.name ?? "";
   const isCookSelected = selectedRoleName.toUpperCase() === "COOK";
 
   const createMutation = useMutation({
@@ -80,10 +94,10 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
       if (axios.isAxiosError(err)) {
         const msg = (err.response?.data as { message?: string } | undefined)
           ?.message;
-        setFormError(msg || "Failed to create staff user.");
+        setFormError(msg || ADMIN_COPY.staff.createFailure);
       } else {
         setFormError(
-          err instanceof Error ? err.message : "Failed to create staff user.",
+          err instanceof Error ? err.message : ADMIN_COPY.staff.createFailure,
         );
       }
     },
@@ -116,9 +130,9 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
       if (axios.isAxiosError(err)) {
         const msg = (err.response?.data as { message?: string } | undefined)
           ?.message;
-        setResetError(msg || "Failed to update staff account.");
+        setResetError(msg || ADMIN_COPY.staff.updateFailure);
       } else {
-        setResetError("Failed to update staff account.");
+        setResetError(ADMIN_COPY.staff.updateFailure);
       }
     },
   });
@@ -137,7 +151,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
     event.preventDefault();
     setFormError(null);
     if (!username.trim() || password.length < 8 || !effectiveRoleId) {
-      setFormError("Enter a valid email, role, and password (min 8 chars).");
+      setFormError(ADMIN_COPY.staff.formValidation);
       return;
     }
     createMutation.mutate({
@@ -152,8 +166,8 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
     event.preventDefault();
     setResetError(null);
     if (!resetTarget) return;
-    if (newPassword.length < 12) {
-      setResetError("Password reset requires at least 12 characters.");
+    if (newPassword.length < 8) {
+      setResetError(ADMIN_COPY.staff.resetValidation);
       return;
     }
     updateMutation.mutate({
@@ -181,7 +195,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
           data-testid="staff-query-error-banner"
           className="rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-4 py-3 text-xs font-semibold text-[var(--urqr-error)]"
         >
-          {formatAdminApiError(queryError, "Failed to load staff directory.")}
+          {formatAdminApiError(queryError, ADMIN_COPY.staff.loadFailure)}
         </div>
       )}
 
@@ -219,7 +233,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Min 8 chars"
+              placeholder={ADMIN_COPY.staff.passwordPlaceholder}
               className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
             />
           </div>
@@ -235,14 +249,14 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
               onChange={(e) => {
                 setRoleId(e.target.value);
                 const nextName =
-                  roles.find((r) => r.id === e.target.value)?.name ?? "";
+                  allowedRoles.find((r) => r.id === e.target.value)?.name ?? "";
                 if (nextName.toUpperCase() !== "COOK") {
                   setKitchenStation("ALL");
                 }
               }}
               className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
             >
-              {roles.map((r) => (
+              {allowedRoles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
                 </option>
@@ -279,7 +293,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
             className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] hover:bg-[var(--urqr-primary-hover)] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Staff</span>
+            <span>{ADMIN_COPY.staff.addStaff}</span>
           </button>
         </div>
 
@@ -308,11 +322,11 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
           <table data-testid="staff-table" className="w-full text-left text-sm">
             <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
-                <th className="px-4 py-3">User</th>
-                <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3">Kitchen Station</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3">{ADMIN_COPY.staff.user}</th>
+                <th className="px-4 py-3">{ADMIN_COPY.staff.role}</th>
+                <th className="px-4 py-3">{ADMIN_COPY.staff.kitchenStation}</th>
+                <th className="px-4 py-3">{ADMIN_COPY.staff.status}</th>
+                <th className="px-4 py-3 text-right">{ADMIN_COPY.staff.actions}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
@@ -374,7 +388,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
                         className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Reset Password</span>
+                        <span>{ADMIN_COPY.staff.resetPassword}</span>
                       </button>
                       <button
                         type="button"
@@ -392,7 +406,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
                             : "bg-[var(--urqr-success)] text-white"
                         }`}
                       >
-                        {isActive ? "Suspend" : "Activate"}
+                        {isActive ? ADMIN_COPY.staff.suspend : ADMIN_COPY.staff.activate}
                       </button>
                     </td>
                   </tr>
@@ -408,7 +422,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
           ref={resetModalRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Reset Staff Password"
+          aria-label={ADMIN_COPY.staff.resetPasswordAria}
           data-testid="password-reset-modal"
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
         >
@@ -419,7 +433,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
               </h2>
               <button
                 type="button"
-                aria-label="Close password modal"
+                aria-label={ADMIN_COPY.staff.closeModalAria}
                 onClick={() => setResetTarget(null)}
                 className="p-1 rounded hover:bg-[var(--urqr-surface-alt)] cursor-pointer"
               >

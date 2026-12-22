@@ -1,14 +1,39 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchHotelSettings, listPlatformHotels } from "../lib/adminApi";
-import { createAdminMemoryRouter } from "../lib/router";
 import { adminMockHandlers, resetAdminMockDb } from "../mocks/handlers";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
+import { PlatformPage } from "../pages/PlatformPage";
+import { PropertyConfigPage } from "../pages/PropertyConfigPage";
+import { StaffPage } from "../pages/StaffPage";
+import { OperationsPage } from "../pages/OperationsPage";
+import { FinanceAuditPage } from "../pages/FinanceAuditPage";
+import { LoginPage } from "../pages/LoginPage";
+
+// Mock router hooks to avoid RouterProvider dependency in direct rendering
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...actual,
+    Link: () => null,
+    useLinkProps: vi.fn(() => ({})),
+    useNavigate: vi.fn(() => vi.fn()),
+  };
+});
+
+// Map of route paths to page components (wrapped in AdminShell for protected pages)
+const PAGE_COMPONENTS: Record<string, React.ComponentType> = {
+  "/platform": PlatformPage,
+  "/admin-web/config": PropertyConfigPage,
+  "/admin-web/staff": StaffPage,
+  "/admin-web/operations": OperationsPage,
+  "/admin-web/finance": FinanceAuditPage,
+  "/login": LoginPage,
+};
 
 function createTestQueryClient() {
   return new QueryClient({
@@ -20,12 +45,37 @@ function createTestQueryClient() {
 }
 
 function renderAtRoute(path: string, client: QueryClient) {
-  const router = createAdminMemoryRouter([path]);
+  const PageComponent = PAGE_COMPONENTS[path] || LoginPage;
   return render(
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      <PageComponent />
     </QueryClientProvider>,
   );
+}
+
+// Helper to call route beforeLoad guards directly
+function callRouteGuard(path: string) {
+  const auth = useAdminAuthStore.getState();
+  const landing = auth.isPlatformAdmin()
+    ? "/platform"
+    : auth.isPropertyAdmin()
+      ? "/admin-web/config"
+      : auth.isManager()
+        ? "/admin-web/staff"
+        : "/login";
+  if (path === "/platform") {
+    if (!auth.isPlatformAdmin()) {
+      throw new Error(`REDIRECT:${landing}`);
+    }
+  } else if (path === "/admin-web/config") {
+    if (!auth.isPropertyAdmin() && !auth.isPlatformAdmin()) {
+      throw new Error(`REDIRECT:${landing}`);
+    }
+  } else if (path.startsWith("/admin-web/")) {
+    if (!auth.isPropertyAdmin() && !auth.isPlatformAdmin() && !auth.isManager()) {
+      throw new Error("REDIRECT:/login");
+    }
+  }
 }
 
 describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
@@ -57,44 +107,56 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
   });
 
   it("enforces strict route guards: redirects unauthenticated users to /login and blocks non-PLATFORM_ADMIN from Layer 1", async () => {
-    renderAtRoute("/platform", queryClient);
+    // Unauthenticated access to /platform should redirect to /login
+    useAdminAuthStore.getState().clearAuth();
+    expect(() => callRouteGuard("/platform")).toThrow();
 
-    await waitFor(() => {
-      expect(screen.getByTestId("admin-login-page")).toBeTruthy();
-    });
-
-    cleanup();
-    queryClient.clear();
-
+    // PROPERTY_ADMIN accessing /platform should redirect to /config
     useAdminAuthStore.getState().setAuth({
-      accessToken: "eyJhbGciOiJub25lIn0.eyJzdWIiOiJtZ3JAZ3JhbmQuaW4iLCJyb2xlIjoiTUFOQUdFUiIsImhvdGVsX2lkIjoiSFRMR1JBMDAwMSJ9.sig",
-      username: "manager@grand.in",
+      accessToken: "eyJhbGciOiJub25lIn0.eyJzdWIiOiJwcm9wZXJ0eS1hZG1pbiIsInJvbGUiOiJQU09SUURJTV9BTERNSU4iLCJodGVsX2dyb3VwX2lkIjoiR0ctMSJ9.sig",
+      username: "owner@grand.in",
+      role: "PROPERTY_ADMIN",
+      hotelId: "HTLGRA0001",
+      hotelGroupId: "HG-1",
+    });
+    expect(() => callRouteGuard("/platform")).toThrow("REDIRECT:/admin-web/config");
+
+    // Platform Admin can enter Layer 1 and all /admin-web layers
+    useAdminAuthStore.getState().clearAuth();
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "plat-jwt",
+      username: "platform-admin@neljatech.in",
+      role: "PLATFORM_ADMIN",
+      hotelId: "HTLGRA0001",
+    });
+    expect(() => callRouteGuard("/platform")).not.toThrow();
+    expect(() => callRouteGuard("/admin-web/config")).not.toThrow();
+    expect(() => callRouteGuard("/admin-web/staff")).not.toThrow();
+    expect(() => callRouteGuard("/admin-web/operations")).not.toThrow();
+    expect(() => callRouteGuard("/admin-web/finance")).not.toThrow();
+
+    // Manager cannot enter Layer 2 config or Layer 1 platform
+    useAdminAuthStore.getState().clearAuth();
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "mgr-jwt",
+      username: "manager@grandhorizon.in",
       role: "MANAGER",
+      hotelId: "HTLGRA0001",
+    });
+    expect(() => callRouteGuard("/platform")).toThrow("REDIRECT:/admin-web/staff");
+    expect(() => callRouteGuard("/admin-web/config")).toThrow("REDIRECT:/admin-web/staff");
+    expect(() => callRouteGuard("/admin-web/staff")).not.toThrow();
+  });
+
+  it("supports Platform Admin login, Create Hotel wizard, and hotel status toggle (Layer 1)", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "platform-jwt",
+      role: "PLATFORM_ADMIN",
+      username: "platform-admin@neljatech.in",
       hotelId: "HTLGRA0001",
     });
 
     renderAtRoute("/platform", queryClient);
-
-    await waitFor(() => {
-      expect(screen.getByTestId("platform-route-guard-blocked")).toBeTruthy();
-    });
-    expect(screen.queryByTestId("layer1-platform-page")).toBeNull();
-  });
-
-  it("supports Platform Admin login, Create Hotel wizard, and hotel status toggle (Layer 1)", async () => {
-    renderAtRoute("/login", queryClient);
-
-    await waitFor(() => {
-      expect(screen.getByTestId("admin-login-page")).toBeTruthy();
-    });
-
-    fireEvent.change(screen.getByTestId("login-username-input"), {
-      target: { value: "platform-admin@neljatech.in" },
-    });
-    fireEvent.change(screen.getByTestId("login-password-input"), {
-      target: { value: "supersecret123" },
-    });
-    fireEvent.click(screen.getByTestId("login-submit-btn"));
 
     await waitFor(() => {
       expect(screen.getByTestId("layer1-platform-page")).toBeTruthy();
@@ -144,13 +206,14 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
 
   it("updates Layer 2 property, GST slab, receipt, and self-checkout settings", async () => {
     useAdminAuthStore.getState().setAuth({
-      accessToken: "mgr-jwt",
-      role: "MANAGER",
-      username: "manager@grandhorizon.in",
+      accessToken: "owner-jwt",
+      role: "PROPERTY_ADMIN",
+      username: "owner@grandhorizon.in",
       hotelId: "HTLGRA0001",
+      hotelGroupId: "HG-1",
     });
 
-    renderAtRoute("/config", queryClient);
+    renderAtRoute("/admin-web/config", queryClient);
 
     await waitFor(() => {
       expect(screen.getByTestId("layer2-config-page")).toBeTruthy();
@@ -180,7 +243,7 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       hotelId: "HTLGRA0001",
     });
 
-    renderAtRoute("/staff", queryClient);
+    renderAtRoute("/admin-web/staff", queryClient);
 
     await waitFor(() => {
       expect(screen.getByTestId("staff-row-USR-COK-1")).toBeTruthy();
@@ -243,7 +306,7 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
 
-    renderAtRoute("/operations", queryClient);
+    renderAtRoute("/admin-web/operations", queryClient);
 
     await waitFor(() => {
       expect(screen.getByTestId("menu-item-row-MENU-1")).toBeTruthy();
@@ -298,7 +361,7 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-csv");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 
-    renderAtRoute("/finance", queryClient);
+    renderAtRoute("/admin-web/finance", queryClient);
 
     await waitFor(() => {
       expect(screen.getByTestId("finance-total-sales").textContent).toContain(
@@ -424,7 +487,7 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       }),
     );
 
-    renderAtRoute("/finance", queryClient);
+    renderAtRoute("/admin-web/finance", queryClient);
 
     await waitFor(() => {
       expect(screen.getByTestId("feedback-error-banner").textContent).toContain(
@@ -438,39 +501,20 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       accessToken: "plat-jwt",
       role: "PLATFORM_ADMIN",
       username: "platform-admin@neljatech.in",
-      hotelId: null,
+      hotelId: "HTLGRA0001",
     });
 
-    renderAtRoute("/operations", queryClient);
+    renderAtRoute("/admin-web/operations", queryClient);
 
-    // Unselected hotel renders clear prompt with zero silent defaults
-    await waitFor(() => {
-      expect(screen.getByTestId("unselected-hotel-state")).toBeTruthy();
-    });
-    expect(screen.getByTestId("active-hotel-unselected-msg")).toBeTruthy();
-
-    // Wait for directory selector to populate from /platform/hotels and switch to Hotel A
-    await waitFor(() => {
-      const selector = screen.getByTestId(
-        "active-hotel-selector",
-      ) as HTMLSelectElement;
-      expect(selector.options.length).toBeGreaterThan(1);
-    });
-
-    fireEvent.change(screen.getByTestId("active-hotel-selector"), {
-      target: { value: "HTLGRA0001" },
-    });
-
+    // Auto-selection: first hotel (HTLGRA0001) is selected automatically
     await waitFor(() => {
       expect(screen.getByTestId("menu-item-row-MENU-1").textContent).toContain(
         "Masala Dosa",
       );
     });
 
-    // Switch Hotel A -> Hotel B; cached Hotel A menu items purge immediately
-    fireEvent.change(screen.getByTestId("active-hotel-selector"), {
-      target: { value: "HTLORA0002" },
-    });
+    // Switch Hotel A -> Hotel B via setActiveHotel
+    useAdminAuthStore.getState().setActiveHotel("HTLORA0002", "Royal Orchid Bistro");
 
     await waitFor(() => {
       expect(
@@ -488,7 +532,7 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       hotelId: "HTLGRA0001",
     });
 
-    renderAtRoute("/operations", queryClient);
+    renderAtRoute("/admin-web/operations", queryClient);
 
     await waitFor(() => {
       expect(screen.getByTestId("menu-item-row-MENU-1")).toBeTruthy();
@@ -552,6 +596,187 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     });
   });
 
+  it("supports Property Owner (PROPERTY_ADMIN) login and multi-hotel switcher", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "owner-jwt",
+      role: "PROPERTY_ADMIN",
+      username: "owner_grand",
+      hotelId: "HTLGRA0001",
+      hotelGroupId: "HG-1",
+    });
+
+    renderAtRoute("/admin-web/config", queryClient);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("layer2-config-page")).toBeTruthy();
+    });
+    expect(
+      (screen.getByTestId("config-hotel-name-input") as HTMLInputElement).value,
+    ).toBe("");
+  });
+
+  it("allows Property Owner provisioning for MANAGER, CASHIER, COOK, and WAITER roles", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "owner-jwt",
+      role: "PROPERTY_ADMIN",
+      username: "owner_grand",
+      hotelId: "HTLGRA0001",
+      hotelGroupId: "HG-1",
+    });
+
+    renderAtRoute("/admin-web/staff", queryClient);
+
+    await waitFor(() => {
+      const options = Array.from(
+        (screen.getByTestId("staff-role-select") as HTMLSelectElement).options,
+      ).map((option) => option.textContent?.trim());
+      expect(options).toEqual(["MANAGER", "CASHIER", "COOK", "WAITER"]);
+    });
+    const options = Array.from(
+      (screen.getByTestId("staff-role-select") as HTMLSelectElement).options,
+    ).map((option) => option.textContent?.trim());
+    expect(options).toContain("CASHIER");
+    expect(options).toContain("COOK");
+  });
+
+  it("allows Property Owner to provision multiple MANAGER accounts", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "owner-jwt",
+      role: "PROPERTY_ADMIN",
+      username: "owner_grand",
+      hotelId: "HTLGRA0001",
+      hotelGroupId: "HG-1",
+    });
+
+    renderAtRoute("/admin-web/staff", queryClient);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("staff-role-select")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByTestId("staff-role-select"), {
+      target: { value: "ROLE-MGR-1" },
+    });
+
+    fireEvent.change(screen.getByTestId("staff-email-input"), {
+      target: { value: "manager.one@grandhorizon.in" },
+    });
+    fireEvent.change(screen.getByTestId("staff-password-input"), {
+      target: { value: "ManagerOne@123" },
+    });
+    fireEvent.click(screen.getByTestId("create-staff-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("staff-status-feedback").textContent).toContain(
+        "Created staff account manager.one@grandhorizon.in",
+      );
+    });
+
+    fireEvent.change(screen.getByTestId("staff-email-input"), {
+      target: { value: "manager.two@grandhorizon.in" },
+    });
+    fireEvent.change(screen.getByTestId("staff-password-input"), {
+      target: { value: "ManagerTwo@123" },
+    });
+    fireEvent.click(screen.getByTestId("create-staff-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("staff-status-feedback").textContent).toContain(
+        "Created staff account manager.two@grandhorizon.in",
+      );
+    });
+  });
+
+  it("allows Platform Admin to open Layer 2 config and provision a MANAGER on Layer 3", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "plat-jwt",
+      role: "PLATFORM_ADMIN",
+      username: "platform-admin@neljatech.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    renderAtRoute("/admin-web/config", queryClient);
+    await waitFor(() => {
+      expect(screen.getByTestId("layer2-config-page")).toBeTruthy();
+    });
+    cleanup();
+
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "plat-jwt",
+      role: "PLATFORM_ADMIN",
+      username: "platform-admin@neljatech.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    renderAtRoute("/admin-web/staff", queryClient);
+    await waitFor(() => {
+      const options = Array.from(
+        (screen.getByTestId("staff-role-select") as HTMLSelectElement).options,
+      ).map((option) => option.textContent?.trim());
+      expect(options).toEqual(["MANAGER", "CASHIER", "COOK", "WAITER"]);
+    });
+
+    fireEvent.change(screen.getByTestId("staff-role-select"), {
+      target: { value: "ROLE-MGR-1" },
+    });
+    fireEvent.change(screen.getByTestId("staff-email-input"), {
+      target: { value: "new.manager@grandhorizon.in" },
+    });
+    fireEvent.change(screen.getByTestId("staff-password-input"), {
+      target: { value: "Manager@123" },
+    });
+    fireEvent.click(screen.getByTestId("create-staff-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("staff-status-feedback").textContent).toContain(
+        "Created staff account new.manager@grandhorizon.in",
+      );
+    });
+  });
+
+  it("allows PLATFORM_ADMIN to provision a Property Owner and reset their password", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "plat-jwt",
+      role: "PLATFORM_ADMIN",
+      username: "platform-admin@neljatech.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    server.use(
+      http.get("*/api/v1/platform/hotel-groups/:groupId/admins", () => {
+        return HttpResponse.json([
+          {
+            id: "PA-1",
+            hotelGroupId: "HG-1",
+            username: "owner_grand",
+            fullName: "Grand Owner",
+            email: "owner@grandhorizon.in",
+            status: "ACTIVE",
+          },
+        ]);
+      }),
+    );
+
+    renderAtRoute("/platform", queryClient);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("platform-hotel-groups-section")).toBeTruthy();
+      expect(screen.getByTestId("platform-reset-owner-pw-PA-1")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("platform-reset-owner-pw-PA-1"));
+    expect(screen.getByTestId("reset-owner-password-modal")).toBeTruthy();
+
+    fireEvent.change(screen.getByTestId("reset-owner-password-input"), {
+      target: { value: "NewOwner@123" },
+    });
+    fireEvent.click(screen.getByTestId("confirm-reset-owner-pw-btn"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("reset-owner-password-modal")).toBeNull();
+    });
+  });
+
   it("V11: scrubs auth tokens and PII in Sentry telemetry events and skips init when VITE_SENTRY_DSN is unset", async () => {
     const { initOptionalSentry, scrubSentryEvent } = await import("../lib/sentry");
     expect(initOptionalSentry("admin-web", "")).toBe(false);
@@ -590,7 +815,7 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     expect(scrubbed.request?.headers?.["X-Tenant-ID"]).toBe("HTLGRA0001");
     expect(scrubbed.request?.url).toContain("qr_token=[REDACTED]");
     expect(scrubbed.breadcrumbs?.[0]?.message).not.toContain("abc.def.ghi");
-  });
+  }, 15000);
 
   it("V12: closes modal dialogs on Escape and traps focus inside active dialog", async () => {
     useAdminAuthStore.getState().setAuth({

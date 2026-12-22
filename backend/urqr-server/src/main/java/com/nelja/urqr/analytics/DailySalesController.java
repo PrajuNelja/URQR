@@ -27,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1/reports")
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAnyRole('MANAGER', 'PLATFORM_ADMIN')")
+@PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
 public class DailySalesController {
 
     private final DailySalesService service;
@@ -44,7 +44,7 @@ public class DailySalesController {
     }
 
     @GetMapping("/daily-sales")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
     public DailySalesService.Report report(@AuthenticationPrincipal Jwt jwt,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return service.report(tenant.hotelId(jwt), date);
@@ -52,7 +52,7 @@ public class DailySalesController {
 
     @GetMapping(value = "/daily-sales/export", produces = "text/csv")
     @Operation(summary = "Export a daily sales report as a tax-ready CSV")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
     public ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "csv") String format) {
@@ -74,7 +74,7 @@ public class DailySalesController {
     }
 
     @GetMapping("/feedback")
-    @PreAuthorize("hasAnyRole('MANAGER', 'PLATFORM_ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
     @Transactional(readOnly = true)
     public FeedbackReport feedback(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) String hotelId) {

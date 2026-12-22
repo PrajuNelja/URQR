@@ -47,36 +47,35 @@ class KitchenControllerTest {
         when(currentHotel.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(currentHotel.userId(jwt)).thenReturn(COOK_ID);
         when(currentHotel.role(jwt)).thenReturn("COOK");
+        when(currentHotel.kitchenStation(jwt)).thenReturn("ALL");
     }
 
     @Test
     void listUsesAuthenticatedHotelAndReturnsKitchenTickets() {
         when(currentHotel.role(jwt)).thenReturn("MANAGER");
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
-        when(kitchen.list(HOTEL_ID, null, false)).thenReturn(List.of(ticket));
+        when(kitchen.listForCook(HOTEL_ID, COOK_ID, null, null, null, false, "ALL")).thenReturn(List.of(ticket));
 
         List<KitchenOrderTicketDto> result = controller.list(jwt, null, null, null, null);
 
         assertEquals(List.of(ticket), result);
-        verify(kitchen).list(HOTEL_ID, null, false);
+        verify(kitchen).listForCook(HOTEL_ID, COOK_ID, null, null, null, false, "ALL");
     }
 
     @Test
     void listPassesTheRequestedStation() {
-        when(currentHotel.role(jwt)).thenReturn("MANAGER");
-        when(kitchen.list(HOTEL_ID, "BEVERAGES", false)).thenReturn(List.of());
+        when(kitchen.listForCook(HOTEL_ID, COOK_ID, "BEVERAGES", null, null, false, "ALL")).thenReturn(List.of());
 
         assertEquals(List.of(), controller.list(jwt, "BEVERAGES", null, null, null));
-        verify(kitchen).list(HOTEL_ID, "BEVERAGES", false);
+        verify(kitchen).listForCook(HOTEL_ID, COOK_ID, "BEVERAGES", null, null, false, "ALL");
     }
 
     @Test
     void listPassesIncludeServedFlag() {
-        when(currentHotel.role(jwt)).thenReturn("MANAGER");
-        when(kitchen.list(HOTEL_ID, null, true)).thenReturn(List.of());
+        when(kitchen.listForCook(HOTEL_ID, COOK_ID, null, null, null, true, "ALL")).thenReturn(List.of());
 
         assertEquals(List.of(), controller.list(jwt, null, null, null, true));
-        verify(kitchen).list(HOTEL_ID, null, true);
+        verify(kitchen).listForCook(HOTEL_ID, COOK_ID, null, null, null, true, "ALL");
     }
 
     @Test

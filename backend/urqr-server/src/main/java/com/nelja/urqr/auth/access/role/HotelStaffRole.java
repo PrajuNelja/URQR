@@ -29,6 +29,15 @@ public enum HotelStaffRole {
     }
 
     public static boolean managerCanCreateRole(String name) {
-        return CASHIER.name().equals(normalize(name)) || managerCreatedRole(name);
+        return managerCreatedRole(name);
+    }
+
+    /**
+     * Roles a PROPERTY_ADMIN may create or assign across hotels in their group.
+     * Property Owners may provision all supported hotel staff roles, including
+     * multiple MANAGER, CASHIER, COOK, and WAITER accounts.
+     */
+    public static boolean propertyAdminCanCreateRole(String name) {
+        return supports(name);
     }
 }
