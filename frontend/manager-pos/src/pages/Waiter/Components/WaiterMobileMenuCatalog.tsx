@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   Armchair,
   ArrowLeft,
@@ -12,11 +12,11 @@ import {
 } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
 import {
   WAITER_ICON_SIZES,
   formatWaiterFloorChairLabel,
-  resolveMobileDishMotif,
 } from "../Config/WaiterMobileConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
 import { formatAddonCountsSummary } from "../Services/WaiterTabletApiHelpers";
@@ -94,32 +94,18 @@ function MenuDishVisual({
   imageUrl?: string | null;
   isVeg: boolean;
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const { Icon, accent, bg } = resolveMobileDishMotif(name);
-  const showPhoto = Boolean(imageUrl?.trim()) && !imgFailed;
+  const showPhoto = Boolean(imageUrl?.trim());
 
   return (
     <div
       className="relative w-[92px] h-[92px] rounded-[12px] overflow-hidden shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
-      style={showPhoto ? undefined : { backgroundColor: bg }}
+      style={showPhoto ? undefined : { backgroundColor: "#F4EBDA" }}
     >
-      {showPhoto ? (
-        <img
-          src={imageUrl!}
-          alt={name}
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-center"
-        />
-      ) : (
-        <div className="w-full h-full flex items-center justify-center">
-          <Icon
-            size={32}
-            strokeWidth={1.75}
-            style={{ color: accent }}
-            aria-hidden="true"
-          />
-        </div>
-      )}
+      <MenuItemImage
+        name={name}
+        imageUrl={imageUrl}
+        className="w-full h-full object-cover object-center"
+      />
       <span
         aria-label={isVeg ? "Veg" : "Non-Veg"}
         className={`absolute top-[6px] left-[6px] w-[16px] h-[16px] rounded-[4px] border-[1.5px] flex items-center justify-center bg-[#FFFDF9]/95 shadow-2xs ${

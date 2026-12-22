@@ -1,4 +1,5 @@
 import { AlertCircle, ArrowLeft, Keyboard, LoaderCircle, Search, Utensils, X } from "lucide-react";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import type { KitchenPosMenuItem } from "../Hooks/useKitchenPosMenu";
 
 interface KitchenPosMenuViewProps {
@@ -151,9 +152,19 @@ export function KitchenPosMenuView({
                     {item.available ? "Available" : "Unavailable"}
                   </span>
                 </div>
-                <div className="menu-item-info">
-                  <h2>{item.name}</h2>
-                  <p className="menu-item-price">{formatPrice(item.price)}</p>
+                <div className="menu-card-body">
+                  <div className="menu-item-image-frame">
+                    <MenuItemImage
+                      name={item.name}
+                      imageUrl={item.imageUrl}
+                      alt={item.name}
+                      className="menu-item-image"
+                    />
+                  </div>
+                  <div className="menu-item-info">
+                    <h2>{item.name}</h2>
+                    <p className="menu-item-price">{formatPrice(item.price)}</p>
+                  </div>
                 </div>
                 <div className="menu-card-footer">
                   <button

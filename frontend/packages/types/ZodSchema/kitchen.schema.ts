@@ -26,6 +26,7 @@ export const KitchenOrderItemSchema = z.object({
   ),
   menuItemId: z.string().nullable().optional(),
   name: z.string().min(1),
+  imageUrl: z.string().nullable().optional(),
   quantity: z.number().int().positive(),
   notes: z.string().nullable().optional(),
   addons: z.array(z.string()).nullable().optional(),

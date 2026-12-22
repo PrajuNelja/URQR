@@ -84,6 +84,17 @@ function dispatchOrderToConsumers(event: OrderCreatedEvent): void {
   });
 }
 
+function dispatchCatalogToConsumers(tenantId: string, event: CatalogUpdatedEvent): void {
+  const seenClients = new Set<QueryClient>();
+  activeConsumers.forEach((consumer) => {
+    if (!seenClients.has(consumer.queryClient)) {
+      seenClients.add(consumer.queryClient);
+      void invalidateCatalogSync(consumer.queryClient, tenantId);
+    }
+    consumer.onCatalogUpdated?.(event);
+  });
+}
+
 function ensureSharedConnection(
   tenantId: string,
   accessToken: string,
@@ -102,20 +113,16 @@ function ensureSharedConnection(
 
   if (channelMode === "COOK") {
     centrifugoClient.subscribeToKitchen();
+    centrifugoClient.subscribeToCatalog(undefined, (event) => {
+      dispatchCatalogToConsumers(tenantId, event);
+    });
     centrifugoClient.connect();
     return;
   }
 
   if (channelMode === "WAITER") {
     centrifugoClient.subscribeToCatalog(undefined, (event) => {
-      const seenClients = new Set<QueryClient>();
-      activeConsumers.forEach((consumer) => {
-        if (!seenClients.has(consumer.queryClient)) {
-          seenClients.add(consumer.queryClient);
-          void invalidateCatalogSync(consumer.queryClient, tenantId);
-        }
-        consumer.onCatalogUpdated?.(event);
-      });
+      dispatchCatalogToConsumers(tenantId, event);
     });
 
     void fetchChairSubscriptions()
@@ -139,14 +146,7 @@ function ensureSharedConnection(
   centrifugoClient.subscribeToOrders(undefined, dispatchOrderToConsumers);
 
   centrifugoClient.subscribeToCatalog(undefined, (event) => {
-    const seenClients = new Set<QueryClient>();
-    activeConsumers.forEach((consumer) => {
-      if (!seenClients.has(consumer.queryClient)) {
-        seenClients.add(consumer.queryClient);
-        void invalidateCatalogSync(consumer.queryClient, tenantId);
-      }
-      consumer.onCatalogUpdated?.(event);
-    });
+    dispatchCatalogToConsumers(tenantId, event);
   });
 
   centrifugoClient.connect();
@@ -222,10 +222,7 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
   const isAuthenticated = Boolean(enabled && accessToken && tenantId);
   const ordersChannel =
     tenantId && channelMode === "STAFF" ? centrifugoClient.getChannelName() : null;
-  const catalogChannel =
-    tenantId && channelMode !== "COOK"
-      ? centrifugoClient.getCatalogChannelName()
-      : null;
+  const catalogChannel = tenantId ? centrifugoClient.getCatalogChannelName() : null;
   const kitchenChannel =
     tenantId && channelMode === "COOK"
       ? centrifugoClient.getKitchenChannelName()

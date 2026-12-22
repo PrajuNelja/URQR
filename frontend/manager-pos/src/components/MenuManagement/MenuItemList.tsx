@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Pencil, Plus, Trash2, UtensilsCrossed, X } from "lucide-react";
 
 import { Button } from "../Buttons/Button";
+import { MenuItemImage } from "../MenuItemImage";
 import { IconButton } from "../Buttons/IconButton";
 import { AvailabilityToggle } from "./AvailabilityToggle";
 import { DataTable } from "../DataTable/DataTable";
@@ -262,24 +263,11 @@ export function MenuItemList({
         const effectiveAvailable = resolveEffectiveAvailable(item);
         return (
           <div className="flex items-center gap-[14px] min-w-0">
-            <div
-              className={`w-14 h-14 rounded-lg bg-[#FAF3E6] border flex items-center justify-center shrink-0 overflow-hidden ${item.imageUrl
-                ? "border-[#E4D8C3]"
-                : "border-dashed border-[#E4D8C3]"
-                }`}
-            >
-              {item.imageUrl ? (
-                <img
-                  src={item.imageUrl}
-                  alt={item.name}
-                  className="block h-full w-full object-cover object-center"
-                />
-              ) : (
-                <span className="text-xs font-semibold text-[#7A6A5A]">
-                  IMG
-                </span>
-              )}
-            </div>
+            <MenuItemImage
+              name={item.name}
+              imageUrl={item.imageUrl}
+              className="block w-14 h-14 rounded-lg border border-[#E4D8C3] bg-[#FAF3E6] object-cover object-center shrink-0"
+            />
             <div className="min-w-0 flex-1 overflow-hidden flex flex-wrap items-center gap-2 whitespace-normal">
               <span
                 title={item.name}

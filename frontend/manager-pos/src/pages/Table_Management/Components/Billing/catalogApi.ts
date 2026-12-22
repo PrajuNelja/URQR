@@ -6,6 +6,7 @@ export interface CatalogProduct {
   name: string;
   price: number; // Backend MenuItemController returns BigDecimal price in Rupees
   category?: string;
+  imageUrl?: string;
 }
 
 export interface MenuCategoryDto {
@@ -45,6 +46,7 @@ export interface MenuItemDto {
   cgstRate?: number;
   sgstRate?: number;
   vatRate?: number;
+  imageUrl?: string | null;
   addons?: MenuItemAddonDto[];
 }
 
@@ -56,6 +58,7 @@ export interface MenuItemInput {
   cgstRate?: number;
   sgstRate?: number;
   vatRate?: number;
+  imageUrl?: string;
 }
 
 export class CatalogApiError extends Error {
@@ -94,7 +97,15 @@ function normalizeCatalogProduct(value: unknown): CatalogProduct | null {
       : typeof item.category === "string"
         ? item.category
         : undefined;
-  return { id: item.id.trim(), name: item.name, price, category };
+  return {
+    id: item.id.trim(),
+    name: item.name,
+    price,
+    category,
+    ...(typeof item.imageUrl === "string" && item.imageUrl.trim()
+      ? { imageUrl: item.imageUrl }
+      : {}),
+  };
 }
 
 async function readErrorMessage(response: Response): Promise<string> {
@@ -185,10 +196,74 @@ export const createItem = (input: MenuItemInput, token?: string) =>
     token,
   });
 
+async function saveItemWithImage(
+  url: string,
+  method: "POST" | "PATCH",
+  input: MenuItemInput,
+  file: File,
+  token?: string,
+): Promise<MenuItemDto> {
+  const jwt = token ?? useAuthStore.getState().accessToken;
+  const body = new FormData();
+  body.append(
+    "item",
+    new Blob([JSON.stringify({ ...input, name: input.name.trim() })], {
+      type: "application/json",
+    }),
+  );
+  body.append("file", file);
+  const response = await fetch(url, {
+    method,
+    headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
+    body,
+  });
+  if (!response.ok) {
+    throw new CatalogApiError(response.status, await readErrorMessage(response));
+  }
+  return (await response.json()) as MenuItemDto;
+}
+
+export const createItemWithImage = (input: MenuItemInput, file: File, token?: string) =>
+  saveItemWithImage("/api/v1/menu/items/with-image", "POST", input, file, token);
+
+export const updateItemWithImage = (id: string, input: MenuItemInput, file: File, token?: string) =>
+  saveItemWithImage(
+    `/api/v1/menu/items/${encodeURIComponent(id)}/with-image`,
+    "PATCH",
+    input,
+    file,
+    token,
+  );
+
 export const updateItem = (id: string, input: MenuItemInput, token?: string) =>
   requestJson<MenuItemDto>(`/api/v1/menu/items/${encodeURIComponent(id)}`, {
     method: "PATCH",
     body: { ...input, name: input.name.trim() },
+    token,
+  });
+
+export async function uploadMenuItemImage(
+  id: string,
+  file: File,
+  token?: string,
+): Promise<{ itemId: string; imageUrl: string }> {
+  const jwt = token ?? useAuthStore.getState().accessToken;
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch(`/api/v1/menu/items/${encodeURIComponent(id)}/image`, {
+    method: "PUT",
+    headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
+    body,
+  });
+  if (!response.ok) {
+    throw new CatalogApiError(response.status, await readErrorMessage(response));
+  }
+  return (await response.json()) as { itemId: string; imageUrl: string };
+}
+
+export const deleteMenuItemImage = (id: string, token?: string) =>
+  requestJson<void>(`/api/v1/menu/items/${encodeURIComponent(id)}/image`, {
+    method: "DELETE",
     token,
   });
 

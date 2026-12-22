@@ -368,13 +368,16 @@ public class CustomerPublicApiService {
         String status = customerVisibleStatus(order.orderStatus(), order.kitchenStatus());
         record OrderItemTaxRow(OrderItemResponse item, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal discount) {}
         List<OrderItemTaxRow> rows = jdbc.query("""
-                SELECT id, menu_item_id, name_snapshot, price_snapshot, quantity, customer_note, kitchen_status,
-                       kitchen_updated_at,
-                       line_total, addons::text AS addons,
-                       tax_cgst, tax_sgst, tax_vat, discount_amount
+                SELECT order_item.id AS id, order_item.menu_item_id, order_item.name_snapshot,
+                       order_item.price_snapshot, order_item.quantity, order_item.customer_note,
+                       order_item.kitchen_status, order_item.kitchen_updated_at,
+                       order_item.line_total, order_item.addons::text AS addons,
+                       tax_cgst, tax_sgst, tax_vat, discount_amount, menu.image_url AS image_url
                   FROM order_item
-                 WHERE hotel_id = ? AND order_id = ?
-                 ORDER BY id
+                  LEFT JOIN menu_item menu
+                    ON menu.hotel_id = order_item.hotel_id AND menu.id = order_item.menu_item_id
+                 WHERE order_item.hotel_id = ? AND order_item.order_id = ?
+                 ORDER BY order_item.id
                 """, (rs, row) -> {
             BigDecimal cgst = nonNullAmount(rs.getBigDecimal("tax_cgst"));
             BigDecimal sgst = nonNullAmount(rs.getBigDecimal("tax_sgst"));
@@ -394,7 +397,8 @@ public class CustomerPublicApiService {
                             rs.getString("kitchen_status"),
                             rs.getTimestamp("kitchen_updated_at") == null
                                     ? null : rs.getTimestamp("kitchen_updated_at").toInstant(),
-                            preTaxTotalPaise, lineDiscountPaise, lineCgstPaise, lineSgstPaise, lineVatPaise),
+                            preTaxTotalPaise, lineDiscountPaise, lineCgstPaise, lineSgstPaise, lineVatPaise,
+                            rs.getString("image_url")),
                     cgst, sgst, vat, discount);
         }, hotelId, orderId);
         List<OrderItemResponse> items = new ArrayList<>(rows.size());
@@ -890,24 +894,24 @@ public class CustomerPublicApiService {
     public record OrderItemResponse(String id, String menuItemId, String name, int quantity,
             long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus,
             Instant kitchenUpdatedAt, Long preTaxTotalPaise, Long discountPaise, Long cgstPaise,
-            Long sgstPaise, Long vatPaise) {
+            Long sgstPaise, Long vatPaise, String imageUrl) {
         public OrderItemResponse(String id, String menuItemId, String name, int quantity,
                 long unitPricePaise, long lineTotalPaise, String notes, List<String> addons) {
             this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons,
-                    "QUEUED", null, null, null, null, null, null);
+                    "QUEUED", null, null, null, null, null, null, null);
         }
 
         public OrderItemResponse(String id, String menuItemId, String name, int quantity,
                 long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus) {
             this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons,
-                    kitchenStatus, null, null, null, null, null, null);
+                    kitchenStatus, null, null, null, null, null, null, null);
         }
 
         public OrderItemResponse(String id, String menuItemId, String name, int quantity,
                 long unitPricePaise, long lineTotalPaise, String notes, List<String> addons, String kitchenStatus,
                 Instant kitchenUpdatedAt) {
             this(id, menuItemId, name, quantity, unitPricePaise, lineTotalPaise, notes, addons,
-                    kitchenStatus, kitchenUpdatedAt, null, null, null, null, null);
+                    kitchenStatus, kitchenUpdatedAt, null, null, null, null, null, null);
         }
     }
     public record OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,

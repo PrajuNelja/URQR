@@ -29,6 +29,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -48,6 +50,7 @@ class MenuItemControllerTest {
     @Mock private OutboxWriter outbox;
     @Mock private MenuCatalogBulkService bulk;
     @Mock private MenuItemAddonService addons;
+    @Mock private MenuItemImageStorage imageStorage;
     @Captor private ArgumentCaptor<MenuItem> itemCaptor;
     @InjectMocks private MenuItemController controller;
 
@@ -97,6 +100,65 @@ class MenuItemControllerTest {
                 org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuItem"),
                 org.mockito.ArgumentMatchers.eq(itemId), any());
         verify(catalog).evictAfterCommit(HOTEL_ID);
+    }
+
+    @Test
+    void createWithImageStoresImageOnTheNewItemWithoutLookingItUpAgain() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(jwt)).thenReturn(USER_ID);
+        MenuCategory activeCategory = mock(MenuCategory.class);
+        when(activeCategory.getName()).thenReturn("Beverages");
+        when(activeCategory.isActive()).thenReturn(true);
+        when(categories.findByIdAndHotelId(CATEGORY_ID, HOTEL_ID)).thenReturn(Optional.of(activeCategory));
+        String itemId = "BEVTES0001";
+        when(ids.nextMenuItemId(HOTEL_ID, "Beverages")).thenReturn(itemId);
+        when(imageStorage.store(any())).thenReturn(new MenuItemImageStorage.StoredImage(
+                "/api/v1/public/menu-images/12345678-1234-1234-1234-123456789012.png", MediaType.IMAGE_PNG));
+        MenuItem savedItem = mock(MenuItem.class);
+        when(savedItem.getId()).thenReturn(itemId);
+        when(savedItem.getHotelId()).thenReturn(HOTEL_ID);
+        when(savedItem.getCategoryId()).thenReturn(CATEGORY_ID);
+        when(savedItem.getName()).thenReturn("Iced Latte");
+        when(savedItem.getPrice()).thenReturn(new BigDecimal("87.00"));
+        when(savedItem.getImageUrl()).thenReturn(
+                "/api/v1/public/menu-images/12345678-1234-1234-1234-123456789012.png");
+        when(items.save(any(MenuItem.class))).thenReturn(savedItem);
+
+        MenuItemController.ItemDto result = controller.createWithImage(jwt,
+                new MenuItemController.ItemRequest(CATEGORY_ID, "Iced Latte", new BigDecimal("87.00")),
+                new MockMultipartFile("file", "latte.png", "image/png", new byte[] { 1, 2, 3 }));
+
+        verify(items).save(itemCaptor.capture());
+        assertEquals(itemId, result.id());
+        assertEquals("/api/v1/public/menu-images/12345678-1234-1234-1234-123456789012.png", result.imageUrl());
+        assertEquals(result.imageUrl(), itemCaptor.getValue().getImageUrl());
+        verify(imageStorage).deleteAfterRollback(result.imageUrl());
+        verify(items, never()).findByIdAndHotelIdAndActiveTrue(any(), any());
+    }
+
+    @Test
+    void updateWithImageSavesTheNewImageWithTheItemUpdate() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(jwt)).thenReturn(USER_ID);
+        MenuCategory activeCategory = mock(MenuCategory.class);
+        when(activeCategory.isActive()).thenReturn(true);
+        when(categories.findByIdAndHotelId(CATEGORY_ID, HOTEL_ID)).thenReturn(Optional.of(activeCategory));
+        String itemId = "BEVTES0001";
+        MenuItem item = new MenuItem(itemId, HOTEL_ID, CATEGORY_ID, "Artisanal Espresso", new BigDecimal("60.00"));
+        when(items.findByIdAndHotelIdAndActiveTrue(itemId, HOTEL_ID)).thenReturn(Optional.of(item));
+        when(imageStorage.store(any())).thenReturn(new MenuItemImageStorage.StoredImage(
+                "/api/v1/public/menu-images/12345678-1234-1234-1234-123456789012.png", MediaType.IMAGE_PNG));
+        when(items.save(any(MenuItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        MenuItemController.ItemDto result = controller.updateWithImage(jwt, itemId,
+                new MenuItemController.ItemRequest(CATEGORY_ID, "Artisanal Espresso", new BigDecimal("60.00")),
+                new MockMultipartFile("file", "espresso.png", "image/png", new byte[] { 1, 2, 3 }));
+
+        assertEquals(itemId, result.id());
+        assertEquals("/api/v1/public/menu-images/12345678-1234-1234-1234-123456789012.png", result.imageUrl());
+        verify(imageStorage).deleteAfterRollback(result.imageUrl());
+        verify(imageStorage).deleteAfterCommit(null);
+        verify(items).save(item);
     }
 
     @Test
@@ -231,6 +293,30 @@ class MenuItemControllerTest {
         verify(outbox).enqueue(org.mockito.ArgumentMatchers.eq(HOTEL_ID),
                 org.mockito.ArgumentMatchers.eq("CATALOG_UPDATED"), org.mockito.ArgumentMatchers.eq("MenuItem"),
                 org.mockito.ArgumentMatchers.eq(itemId), any());
+        verify(catalog).evictAfterCommit(HOTEL_ID);
+    }
+
+    @Test
+    void updateRemovesImageWithinTheItemUpdate() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(jwt)).thenReturn(USER_ID);
+        String itemId = "BEVTES0004";
+        MenuCategory activeCategory = mock(MenuCategory.class);
+        when(activeCategory.isActive()).thenReturn(true);
+        when(categories.findByIdAndHotelId(CATEGORY_ID, HOTEL_ID)).thenReturn(Optional.of(activeCategory));
+        MenuItem item = new MenuItem(itemId, HOTEL_ID, CATEGORY_ID, "Espresso", new BigDecimal("60.00"));
+        item.setImageUrl("/api/v1/public/menu-images/espresso.png");
+        when(items.findByIdAndHotelIdAndActiveTrue(itemId, HOTEL_ID)).thenReturn(Optional.of(item));
+        when(items.save(any(MenuItem.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        MenuItemController.ItemDto result = controller.update(jwt, itemId,
+                new MenuItemController.ItemRequest(CATEGORY_ID, "Espresso", new BigDecimal("60.00"),
+                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                        null, ""));
+
+        assertEquals(null, result.imageUrl());
+        verify(items).save(item);
+        verify(imageStorage).deleteAfterCommit("/api/v1/public/menu-images/espresso.png");
         verify(catalog).evictAfterCommit(HOTEL_ID);
     }
 

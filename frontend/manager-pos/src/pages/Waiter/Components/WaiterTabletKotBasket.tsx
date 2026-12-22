@@ -1,6 +1,7 @@
-import { ArrowLeft, Plus, Send, ShoppingCart, Trash2, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, Plus, Send, ShoppingCart, Trash2 } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import {
   calculateAddonTotalDelta,
   formatAddonCountsSummary,
@@ -131,17 +132,11 @@ export function WaiterTabletKotBasket({
                   {/* Row 1: 56px Dish Image + Full Dish Name / Add-ons / Notes + Line Total */}
                   <div className="flex items-start justify-between gap-3 min-w-0">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          className="w-[56px] h-[56px] rounded-xl object-cover shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
-                        />
-                      ) : (
-                        <div className="w-[56px] h-[56px] rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center shrink-0 text-[#8A5634]">
-                          <UtensilsCrossed size={20} aria-hidden="true" />
-                        </div>
-                      )}
+                      <MenuItemImage
+                        name={item.name}
+                        imageUrl={item.imageUrl}
+                        className="w-[56px] h-[56px] rounded-xl object-cover shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
+                      />
                       <div className="min-w-0 flex-1">
                         <h4 className="text-[13px] sm:text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug line-clamp-2 break-words">
                           {item.name}

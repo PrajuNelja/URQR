@@ -6,6 +6,7 @@ import {
   KITCHEN_AMBER_AFTER_MINUTES,
   KITCHEN_URGENT_AFTER_MINUTES,
 } from "../Config/kitchenConfig";
+import { MenuItemImage } from "./MenuItemImage";
 import type { KitchenTicket, KitchenLaneStatus, KitchenStatus } from "../Types/kitchen";
 
 interface Props {
@@ -28,6 +29,17 @@ function elapsed(ticket: KitchenTicket, now: number) {
   return {
     label: `${minutes}:${String(seconds).padStart(2, "0")}`,
     level: minutes >= KITCHEN_URGENT_AFTER_MINUTES ? "urgent" : minutes >= KITCHEN_AMBER_AFTER_MINUTES ? "late" : "",
+  };
+}
+
+function parcelReadyCountdown(readySince: number, now: number) {
+  const elapsedSeconds = Math.max(0, now - readySince);
+  const remainingSeconds = Math.max(0, Math.ceil((180000 - elapsedSeconds) / 1000));
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+  return {
+    label: `${minutes}:${String(seconds).padStart(2, "0")}`,
+    level: remainingSeconds <= 30 ? "urgent" : remainingSeconds <= 60 ? "late" : "",
   };
 }
 
@@ -115,8 +127,14 @@ function orderSourceLabel(orderSource: string | null | undefined) {
 
 export function KitchenTicketCard(props: Props) {
   const ticket = props.ticket;
-  const items = ticket.items.filter((item) => item.kitchenStatus === props.laneStatus);
-  const age = elapsed(ticket, props.now);
+  const items = ticket.items.filter((item) => (item.kitchenStatus ?? ticket.kitchenStatus) === props.laneStatus);
+  const isParcelReady =
+    props.laneStatus === "READY" &&
+    getServicePoint(ticket) === "PARCEL" &&
+    ticket.parcelReadySince !== undefined;
+  const age = isParcelReady
+    ? parcelReadyCountdown(ticket.parcelReadySince!, props.now)
+    : elapsed(ticket, props.now);
   const canCook = props.role === "COOK";
   const canServe = props.role === "WAITER";
   const nextStatus: KitchenStatus | null = props.laneStatus === "QUEUED"
@@ -145,7 +163,7 @@ export function KitchenTicketCard(props: Props) {
             <span>{orderSourceLabel(ticket.orderSource)}</span>
           </p>
         </div>
-        <span className={"ticket-age " + age.level} title="Minutes and seconds since the order was placed">
+        <span className={"ticket-age " + age.level} title={isParcelReady ? "Parcel pickup time remaining" : "Minutes and seconds since the order was placed"}>
           <Clock3 size={14} />{age.label}
         </span>
       </header>
@@ -159,10 +177,19 @@ export function KitchenTicketCard(props: Props) {
           const itemBusy =
             Boolean(props.isUpdating) ||
             item.itemIds.some((id) => props.updatingKeys.has(`${ticket.id}:${id}`));
-          const showAction = canAdvanceItems && nextStatus !== null && item.hasAnyActionableId;
+          const pickupHold =
+            item.itemIds.length > 0 &&
+            item.itemIds.every((id) => ticket.parcelPickupHoldItemIds?.includes(id));
+          const showAction =
+            canAdvanceItems && nextStatus !== null && item.hasAnyActionableId && !pickupHold;
           return (
             <div className="ticket-item" key={item.key}>
               <div className="item-main">
+                <MenuItemImage
+                  name={item.name}
+                  imageUrl={item.imageUrl}
+                  className="ticket-item-image"
+                />
                 <span className="item-quantity">{item.quantity}<small>x</small></span>
                 <div className="item-description">
                   <div className="item-name">{item.name}</div>

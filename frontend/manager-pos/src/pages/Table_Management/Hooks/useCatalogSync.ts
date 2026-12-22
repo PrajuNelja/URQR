@@ -46,7 +46,15 @@ export async function invalidateCatalogSync(
     client.invalidateQueries({ queryKey: POS_CATALOG_QUERY_KEY, refetchType: "active" }),
     client.invalidateQueries({ queryKey: POS_MENU_CATEGORIES_KEY, refetchType: "active" }),
     client.invalidateQueries({ queryKey: POS_MENU_ITEMS_KEY, refetchType: "active" }),
+    client.invalidateQueries({ queryKey: ["pos", "waiter-menu-items"], refetchType: "active" }),
+    client.invalidateQueries({ queryKey: ["pos", "waiter-kitchen-tickets"], refetchType: "active" }),
+    client.invalidateQueries({ queryKey: ["pos", "waiter-ready-tickets"], refetchType: "active" }),
+    client.invalidateQueries({ queryKey: ["pos", "waiter-order-detail"], refetchType: "active" }),
+    client.invalidateQueries({ queryKey: ["pos", "waiter-table-orders"], refetchType: "active" }),
   ]);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("urqr:catalog-updated"));
+  }
 }
 
 function toOptionalNumber(value: unknown): number | undefined {

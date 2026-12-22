@@ -15,17 +15,23 @@ public record KitchenOrderItemDto(
         @Schema(description = "Persisted state for this item: QUEUED, PREPARING, READY, SERVED, or CANCELLED")
         KitchenStatus kitchenStatus,
         @Schema(description = "Time this item's kitchen status was last changed")
-        Instant kitchenUpdatedAt) {
+        Instant kitchenUpdatedAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String imageUrl) {
+
+    public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons,
+            KitchenStatus kitchenStatus, Instant kitchenUpdatedAt) {
+        this(id, name, quantity, notes, addons, kitchenStatus, kitchenUpdatedAt, null);
+    }
 
     public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons) {
-        this(id, name, quantity, notes, addons, KitchenStatus.QUEUED, null);
+        this(id, name, quantity, notes, addons, KitchenStatus.QUEUED, null, null);
     }
 
     public KitchenOrderItemDto(String id, String name, int quantity) {
-        this(id, name, quantity, null, null, KitchenStatus.QUEUED, null);
+        this(id, name, quantity, null, null, KitchenStatus.QUEUED, null, null);
     }
 
     public KitchenOrderItemDto(String name, int quantity) {
-        this(null, name, quantity, null, null, KitchenStatus.QUEUED, null);
+        this(null, name, quantity, null, null, KitchenStatus.QUEUED, null, null);
     }
 }
