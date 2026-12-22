@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -158,28 +157,30 @@ class CustomerServiceRequestServiceTest {
         ServiceRequestResponse waiterCall = new ServiceRequestResponse(
                 "req-w1", null, "GRHA2", "GRHA2", "BILL_SETTLEMENT", "Ready to pay", "OPEN",
                 Instant.parse("2026-12-19T08:00:00Z"));
-        when(waiterAssignments.activeChairIdsAssignedTo("h-1", "waiter-1"))
-                .thenReturn(List.of("ch-2"));
         when(jdbc.query(
                 org.mockito.ArgumentMatchers.argThat(
-                        (String sql) -> sql != null && sql.contains("call.chair_id IN (?)")),
+                        (String sql) -> sql != null && sql.contains("dining_chair.assigned_waiter_id = ?")),
                 org.mockito.ArgumentMatchers.<RowMapper<ServiceRequestResponse>>any(),
                 eq("h-1"),
-                eq("ch-2")))
+                eq("waiter-1")))
                 .thenReturn(List.of(waiterCall));
 
         assertThat(service.activeCalls("h-1", "waiter-1", "WAITER")).containsExactly(waiterCall);
 
-        ResponseStatusException forbidden = new ResponseStatusException(
-                HttpStatus.FORBIDDEN, "Chair is not assigned to this waiter");
-        doThrow(forbidden).when(waiterAssignments)
-                .assertServiceRequestAssignedForUpdate("h-1", "waiter-1", "req-other");
+        when(jdbc.query(
+                org.mockito.ArgumentMatchers.argThat(
+                        (String sql) -> sql != null && sql.contains("SELECT dining_chair.assigned_waiter_id")),
+                org.mockito.ArgumentMatchers.<RowMapper<String>>any(),
+                eq("h-1"),
+                eq("req-other")))
+                .thenReturn(List.of("waiter-2"));
 
         org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Not assigned"))
                 .when(waiterAssignments).assertServiceRequestAssignedForUpdate("h-1", "waiter-1", "req-other");
 
         assertThatThrownBy(() -> service.attend("h-1", "waiter-1", "WAITER", "req-other"))
                 .isInstanceOf(ResponseStatusException.class)
-                .isSameAs(forbidden);
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                        .isEqualTo(HttpStatus.FORBIDDEN));
     }
 }
