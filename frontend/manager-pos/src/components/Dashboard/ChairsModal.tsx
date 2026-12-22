@@ -351,6 +351,36 @@ export function ChairsModal({
   const handleBulkSubmit = (e: FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+    if (!hotelChairCode) {
+      setFeedback({
+        kind: "error",
+        text: "Set your 3-letter Hotel Chair Prefix first (Step 1 above), then click Create Chairs.",
+      });
+      return;
+    }
+    const firstNum = Number.parseInt(firstNumber.trim(), 10);
+    const lastNum = Number.parseInt(lastNumber.trim(), 10);
+    if (!Number.isInteger(firstNum) || !Number.isInteger(lastNum) || firstNum < 1 || lastNum < 1) {
+      setFeedback({
+        kind: "error",
+        text: "Enter valid positive numbers for First # and Last # (e.g., 1 to 5).",
+      });
+      return;
+    }
+    if (lastNum < firstNum) {
+      setFeedback({
+        kind: "error",
+        text: "Last # must be greater than or equal to First #.",
+      });
+      return;
+    }
+    if (lastNum - firstNum + 1 > 500) {
+      setFeedback({
+        kind: "error",
+        text: "Cannot create more than 500 chairs at once.",
+      });
+      return;
+    }
     bulkCreateMutation.mutate();
   };
 
@@ -410,9 +440,63 @@ export function ChairsModal({
             Only managers can create chairs, assign waiters, or rotate chair QR codes.
           </p>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_348px] gap-6 items-stretch lg:min-h-[560px]">
-            <div className="flex flex-col gap-5 min-w-0 lg:h-0 lg:min-h-full">
-            {/* Bulk Create Chairs Card */}
+          <div className="space-y-4">
+            {feedback && (
+              <div
+                role="status"
+                className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                  feedback.kind === "success"
+                    ? "border-[#C5E2C8] bg-[#EBF5EC] text-[#2F6B3B]"
+                    : "border-[#F2C9C6] bg-[#FDF1F0] text-[#B91C1C]"
+                }`}
+              >
+                {feedback.text}
+              </div>
+            )}
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_348px] gap-6 items-stretch lg:min-h-[560px]">
+              <div className="flex flex-col gap-5 min-w-0 lg:h-0 lg:min-h-full">
+              {!hotelChairCode && !hotelChairCodeQuery.isPending && (
+                <section
+                  aria-label="Set Hotel Chair Prefix"
+                  className="shrink-0 rounded-xl border border-[#E0B973] bg-[#FFF8EA] p-4 space-y-2.5"
+                >
+                  <div>
+                    <h3 className="text-sm font-bold text-[#3B2A1E]">
+                      Step 1: Set Hotel Chair Prefix (One-Time Setup)
+                    </h3>
+                    <p className="text-xs text-[#7A6A5A] mt-0.5">
+                      Save a 3-letter hotel code (e.g., GRH or URQ) once before creating chairs.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      maxLength={3}
+                      value={hotelCodeInput}
+                      onChange={(e) => setHotelCodeInput(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+                      placeholder="e.g., GRH"
+                      aria-label="Hotel 3-letter chair code"
+                      className="h-10 w-28 rounded-lg border border-[#D5C5AA] bg-white px-3 text-sm font-mono font-bold uppercase text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
+                    />
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={!/^[A-Z]{3}$/.test(hotelCodeInput.trim()) || setHotelCodeMutation.isPending}
+                      isLoading={setHotelCodeMutation.isPending}
+                      onClick={() => {
+                        setFeedback(null);
+                        setHotelCodeMutation.mutate();
+                      }}
+                      className="!h-10 !rounded-lg !bg-[#5C3D26] hover:!bg-[#4A301D]"
+                    >
+                      Save Chair Code
+                    </Button>
+                  </div>
+                </section>
+              )}
+              {/* Bulk Create Chairs Card */}
             <section className="shrink-0 rounded-xl border border-[#E4D8C3] bg-[#FAF3E6] p-5">
               <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
                 <h3 className="text-[15px] font-bold text-[#3B2A1E]">
@@ -421,6 +505,7 @@ export function ChairsModal({
               </div>
               <form
                 onSubmit={handleBulkSubmit}
+                autoComplete="off"
                 className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_164px] gap-4 items-end"
               >
                 <label className="flex flex-col gap-2 min-w-0">
@@ -445,11 +530,21 @@ export function ChairsModal({
                     First #
                   </span>
                   <input
-                    type="number"
-                    min={1}
-                    max={99999}
+                    type="text"
+                    inputMode="numeric"
                     value={firstNumber}
-                    onChange={(e) => setFirstNumber(e.target.value)}
+                    onFocus={() => {
+                      if (/^0+$/.test(firstNumber.trim())) {
+                        setFirstNumber("");
+                      }
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (/^\d{0,5}$/.test(val)) {
+                        setFirstNumber(val);
+                      }
+                    }}
+                    placeholder="e.g., 1"
                     className="h-[44px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3.5 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
                   />
                 </label>
@@ -458,11 +553,21 @@ export function ChairsModal({
                     Last #
                   </span>
                   <input
-                    type="number"
-                    min={1}
-                    max={99999}
+                    type="text"
+                    inputMode="numeric"
                     value={lastNumber}
-                    onChange={(e) => setLastNumber(e.target.value)}
+                    onFocus={() => {
+                      if (/^0+$/.test(lastNumber.trim())) {
+                        setLastNumber("");
+                      }
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (/^\d{0,5}$/.test(val)) {
+                        setLastNumber(val);
+                      }
+                    }}
+                    placeholder="e.g., 20"
                     className="h-[44px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3.5 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
                   />
                 </label>
@@ -470,7 +575,7 @@ export function ChairsModal({
                   type="submit"
                   variant="primary"
                   size="sm"
-                  disabled={!hotelChairCode || bulkCreateMutation.isPending}
+                  disabled={bulkCreateMutation.isPending}
                   isLoading={bulkCreateMutation.isPending}
                   leftIcon={<Plus size={16} aria-hidden="true" />}
                   className="col-span-2 sm:col-span-1 !h-[44px] !w-full !rounded-lg !bg-[#5C3D26] hover:!bg-[#4A301D] !text-sm !font-semibold"
@@ -489,6 +594,7 @@ export function ChairsModal({
               </div>
               <form
                 onSubmit={handleRangeSubmit}
+                autoComplete="off"
                 className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(140px,1.35fr)_148px] gap-4 items-end"
               >
                 <label className="flex flex-col gap-2 min-w-0">
@@ -664,19 +770,6 @@ export function ChairsModal({
             </div>
 
             <div className="flex flex-col gap-3 min-w-0">
-              {feedback && (
-                <div
-                  role="status"
-                  className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
-                    feedback.kind === "success"
-                      ? "border-[#C5E2C8] bg-[#EBF5EC] text-[#2F6B3B]"
-                      : "border-[#F2C9C6] bg-[#FDF1F0] text-[#B91C1C]"
-                  }`}
-                >
-                  {feedback.text}
-                </div>
-              )}
-
               {/* Prefix Banner */}
               <section
                 aria-label="Hotel chair prefix"
@@ -694,41 +787,9 @@ export function ChairsModal({
                     </span>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    <div>
-                      <h3 className="text-sm font-bold text-[#3B2A1E]">
-                        Set Hotel Chair Prefix (One-Time Setup)
-                      </h3>
-                      <p className="text-[11px] text-[#7A6A5A]">
-                        Set a 3-letter hotel code (e.g., URQ) before creating chairs.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        maxLength={3}
-                        value={hotelCodeInput}
-                        onChange={(e) => setHotelCodeInput(e.target.value.toUpperCase())}
-                        placeholder="3-letter code"
-                        aria-label="Hotel 3-letter chair code"
-                        className="h-9 w-24 rounded-lg border border-[#D5C5AA] bg-white px-2.5 text-xs font-mono font-bold uppercase text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
-                      />
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        disabled={!/^[A-Z]{3}$/.test(hotelCodeInput.trim()) || setHotelCodeMutation.isPending}
-                        isLoading={setHotelCodeMutation.isPending}
-                        onClick={() => {
-                          setFeedback(null);
-                          setHotelCodeMutation.mutate();
-                        }}
-                        className="!h-9 !rounded-lg !bg-[#5C3D26] hover:!bg-[#4A301D]"
-                      >
-                        Save Chair Code
-                      </Button>
-                    </div>
-                  </div>
+                  <p className="text-xs text-[#7A6A5A]">
+                    Complete Step 1 on the left to set your 3-letter hotel prefix.
+                  </p>
                 )}
               </section>
 
@@ -739,6 +800,7 @@ export function ChairsModal({
                 onFeedback={setFeedback}
               />
             </div>
+          </div>
           </div>
         )}
       </div>
