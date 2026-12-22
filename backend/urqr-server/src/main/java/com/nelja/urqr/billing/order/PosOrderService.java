@@ -455,6 +455,7 @@ public class PosOrderService {
         }
 
         orders.save(order);
+        orders.flush();
         if (order.getChairId() != null) {
             Integer remainingActive = jdbc.queryForObject("""
                     SELECT COUNT(*) FROM pos_order
