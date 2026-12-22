@@ -165,7 +165,10 @@ export function useWaiterTabletOrderSheet({
     refetchInterval: table?.tableCode && isOnline ? 2_000 : false,
   });
 
-  const existingOrder = orderDetailQuery.data;
+  const existingOrder =
+    orderDetailQuery.data?.status === "CANCELLED"
+      ? undefined
+      : orderDetailQuery.data;
   const resolvedPaymentStatus =
     existingOrder?.paymentStatus ?? table?.paymentStatus ?? null;
   const resolvedKitchenStatus =
@@ -174,7 +177,9 @@ export function useWaiterTabletOrderSheet({
   const existingLines =
     existingOrder?.items && existingOrder.items.length > 0
       ? existingOrder.items
-      : (table?.items ?? []).map((line, index) => ({
+      : table?.orderStatus === "CANCELLED" || table?.floorState === "FREE"
+        ? []
+        : (table?.items ?? []).map((line, index) => ({
         id: line.id ?? `${table?.tableCode ?? "tbl"}-line-${index}`,
         menuItemId: line.menuItemId ?? null,
         name: line.name,
@@ -201,7 +206,10 @@ export function useWaiterTabletOrderSheet({
   );
 
   const tableOrders = useMemo(
-    () => tableOrdersQuery.data ?? [],
+    () =>
+      (tableOrdersQuery.data ?? []).filter(
+        (order) => order.status !== "CANCELLED",
+      ),
     [tableOrdersQuery.data],
   );
   const outstandingOrders = useMemo(
