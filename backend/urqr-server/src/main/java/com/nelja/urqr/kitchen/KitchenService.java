@@ -42,6 +42,7 @@ public class KitchenService {
                    NULL::text AS notes, i.id AS item_id, i.name_snapshot,
                    (i.quantity - COALESCE(addon_items.quantity, 0)) AS quantity,
                    i.customer_note, i.addons::text AS addons, m.kitchen_station,
+                   m.image_url AS image_url,
                    i.kitchen_status AS item_kitchen_status,
                    i.kitchen_updated_at AS item_kitchen_updated_at
               FROM pos_order o
@@ -594,10 +595,12 @@ public class KitchenService {
         String filter = orderId == null
                 ? includeServed
                         ? " AND o.kitchen_status <> 'CANCELLED'"
-                        : " AND o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                        : " AND ((o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
                                 + " AND EXISTS (SELECT 1 FROM order_item active_item"
                                 + " WHERE active_item.hotel_id = o.hotel_id AND active_item.order_id = o.id"
-                                + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED'))"
+                                + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED')))"
+                                + " OR (o.order_type = 'TAKEAWAY' AND o.kitchen_status = 'SERVED'"
+                                + " AND o.kitchen_updated_at >= CURRENT_TIMESTAMP - INTERVAL '3 minutes'))"
                 : " AND o.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
@@ -641,6 +644,7 @@ public class KitchenService {
                        'Additional items'::text AS notes, ticket_item.id AS item_id,
                        ticket_item.name_snapshot, ticket_item.quantity,
                        ticket_item.customer_note, ticket_item.addons::text AS addons,
+                       menu.image_url AS image_url,
                        ticket_item.kitchen_status AS item_kitchen_status,
                        ticket_item.kitchen_updated_at AS item_kitchen_updated_at,
                        menu.kitchen_station
@@ -714,7 +718,8 @@ public class KitchenService {
                         itemStatus == null ? currentTicket.kitchenStatus()
                                 : KitchenStatus.valueOf(itemStatus),
                         itemUpdatedAt == null ? currentTicket.kitchenUpdatedAt()
-                                : itemUpdatedAt.toInstant()));
+                                : itemUpdatedAt.toInstant(),
+                        rs.getString("image_url")));
             }
         }
         if (currentTicket != null) tickets.add(currentTicket.toDto());

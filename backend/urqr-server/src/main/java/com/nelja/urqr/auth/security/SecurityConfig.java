@@ -102,6 +102,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
                                 "/api/v1/public/h/*/t/*/service-requests",
                                 "/api/v1/public/h/*/t/*/service-requests/*",
+                                "/api/v1/public/menu-images/*",
                                 "/api/v1/public/c/*/menu",
                                 "/api/v1/public/c/*/active-orders",
                                 "/api/v1/public/c/*/service-requests",

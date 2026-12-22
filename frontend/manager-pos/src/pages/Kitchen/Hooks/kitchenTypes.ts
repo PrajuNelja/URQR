@@ -46,6 +46,9 @@ export interface KitchenDisplayItem extends KitchenOrderItem {
 export interface KitchenDisplayTicket
   extends Omit<KitchenOrderTicket, "items"> {
   items: KitchenDisplayItem[];
+  /** Client-side start time for the temporary parcel Ready lane display. */
+  parcelReadySince?: number;
+  parcelPickupHoldItemIds?: string[];
   orderSource?: string | null;
   urgent?: boolean;
   cancelledMidPrep?: KitchenMidPrepCancelStage;

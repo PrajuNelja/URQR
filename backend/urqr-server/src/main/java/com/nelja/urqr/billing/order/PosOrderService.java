@@ -803,6 +803,27 @@ public class PosOrderService {
                 .orElseThrow(() -> missing("Receipt not found"));
     }
 
+    @Transactional(readOnly = true)
+    public String resolveSettledByForOrder(String hotelId, String orderId) {
+        List<String> rows = jdbc.query("""
+                SELECT su.username
+                  FROM payment p
+                  JOIN audit_record ar ON ar.hotel_id = p.hotel_id
+                    AND ar.entity = 'Payment'
+                    AND ar.entity_id = p.id
+                    AND ar.action = 'PAYMENT_RECORDED'
+                  JOIN staff_user su ON su.hotel_id = ar.hotel_id AND su.id = ar.user_id
+                 WHERE p.hotel_id = ? AND p.order_id = ?
+                   AND p.refund_status = 'NONE'
+                 ORDER BY p.created_at DESC, ar.created_at DESC
+                 LIMIT 1
+                """, (rs, rowNum) -> rs.getString("username"), hotelId, orderId);
+        if (!rows.isEmpty() && rows.getFirst() != null && !rows.getFirst().isBlank()) {
+            return rows.getFirst().trim();
+        }
+        return null;
+    }
+
     private CalculatedTotals replaceLines(Order order, String hotelId, List<LineInput> inputs) {
         validateLines(inputs);
         Set<String> itemIds = new HashSet<>();
@@ -886,7 +907,7 @@ public class PosOrderService {
         if (total.signum() == 0) {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
-            saveReceipt(hotelId, order);
+            saveReceipt(hotelId, order, order.getCreatedBy());
         }
         return new CalculatedTotals(subtotal, discounts, taxes, total);
     }
@@ -976,7 +997,7 @@ public class PosOrderService {
         if (paid.compareTo(order.getGrandTotal()) == 0) {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
-            saveReceipt(hotelId, order);
+            saveReceipt(hotelId, order, userId);
         } else {
             order.setPaymentStatus(PaymentStatus.PARTIAL);
         }
@@ -990,16 +1011,33 @@ public class PosOrderService {
         if (receipts.findByHotelIdAndOrderId(hotelId, order.getId()).isPresent()) return;
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE").orElseThrow(() -> missing("Hotel not found"));
         List<Map<String, Object>> lineSnapshot = lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId())
-                .stream().map(line -> Map.<String, Object>of(
-                        "name", line.getNameSnapshot(), "price", line.getPriceSnapshot(),
-                        "quantity", line.getQuantity(), "discount", line.getDiscountAmount(),
-                        "cgst", line.getTaxCgst(), "sgst", line.getTaxSgst(), "vat", line.getTaxVat(),
-                        "lineTotal", line.getLineTotal())).toList();
+                .stream().map(line -> {
+                    Map<String, Object> itemMap = new LinkedHashMap<>();
+                    itemMap.put("name", line.getNameSnapshot());
+                    itemMap.put("price", line.getPriceSnapshot());
+                    itemMap.put("quantity", line.getQuantity());
+                    itemMap.put("discount", line.getDiscountAmount());
+                    itemMap.put("cgst", line.getTaxCgst());
+                    itemMap.put("sgst", line.getTaxSgst());
+                    itemMap.put("vat", line.getTaxVat());
+                    itemMap.put("lineTotal", line.getLineTotal());
+                    if (line.getAddons() != null && !line.getAddons().isEmpty()) {
+                        itemMap.put("addons", line.getAddons());
+                    }
+                    return itemMap;
+                }).toList();
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("hotelName", hotel.getName());
         snapshot.put("currency", hotel.getCurrencyCode());
         snapshot.put("receiptDetails", hotel.getReceiptDetails());
         snapshot.put("orderNumber", order.getOrderNumber());
+        snapshot.put("billNumber", "BILL-" + order.getOrderNumber().replaceFirst("^ORD-", ""));
+        String orderType = (order.getChairId() != null || order.getTableId() != null) ? "DINE_IN" : "TAKEAWAY";
+        snapshot.put("orderType", orderType);
+        String chairCode = resolveReceiptChairCode(hotelId, order);
+        if (chairCode != null) {
+            snapshot.put("chairCode", chairCode);
+        }
         snapshot.put("items", lineSnapshot);
         snapshot.put("subtotal", order.getSubtotal());
         snapshot.put("discountTotal", order.getDiscountTotal());
@@ -1022,6 +1060,18 @@ public class PosOrderService {
         } catch (org.springframework.dao.DataIntegrityViolationException ignored) {
             // Concurrent completion already persisted the unique receipt for this order.
         }
+    }
+
+    private String resolveReceiptChairCode(String hotelId, Order order) {
+        if (order.getChairId() != null) {
+            List<String> codes = jdbc.query(
+                    "SELECT chair_code FROM dining_chair WHERE hotel_id = ? AND id = ? LIMIT 1",
+                    (rs, rowNum) -> rs.getString("chair_code"), hotelId, order.getChairId());
+            if (!codes.isEmpty() && codes.getFirst() != null && !codes.getFirst().isBlank()) {
+                return codes.getFirst().trim();
+            }
+        }
+        return order.getTableCode() != null && !order.getTableCode().isBlank() ? order.getTableCode().trim() : null;
     }
 
     private void enqueueOrderPaid(String hotelId, Order order) {
@@ -1127,29 +1177,11 @@ public class PosOrderService {
                     "SELECT username FROM staff_user WHERE hotel_id = ? AND id = ?",
                     (rs, rowNum) -> rs.getString("username"), hotelId, userId);
             if (usernames.isEmpty()) return null;
-            return formatStaffDisplayName(usernames.getFirst());
+            String username = usernames.getFirst();
+            return username == null || username.isBlank() ? null : username.trim();
         } catch (Exception ignored) {
             return null;
         }
-    }
-
-    private static String formatStaffDisplayName(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        String base = raw.trim();
-        int at = base.indexOf('@');
-        if (at > 0) base = base.substring(0, at);
-        String[] parts = base.replaceAll("[._-]+", " ").trim().split("\\s+");
-        StringBuilder builder = new StringBuilder();
-        for (String part : parts) {
-            if (part.isEmpty()) continue;
-            if (!builder.isEmpty()) builder.append(' ');
-            builder.append(Character.toUpperCase(part.charAt(0)));
-            if (part.length() > 1) {
-                builder.append(part.substring(1).toLowerCase(java.util.Locale.ROOT));
-            }
-        }
-        String formatted = builder.toString().trim();
-        return formatted.isEmpty() ? null : formatted;
     }
 
     private PaymentSummary paymentSummary(String hotelId, String orderId) {

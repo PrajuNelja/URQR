@@ -4,14 +4,17 @@ import {
   CatalogApiError,
   createCategory,
   createItem,
+  createItemWithImage,
   deleteCategory,
   deleteItem,
   fetchAllItems,
   fetchCategories,
   fetchProducts,
+  uploadMenuItemImage,
   toggleItemAvailability,
   updateCategory,
   updateItem,
+  updateItemWithImage,
 } from "./catalogApi";
 
 describe("catalogApi", () => {
@@ -29,7 +32,7 @@ describe("catalogApi", () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => [
-        { id: "SOUGRA0001", name: "Masala Dosa", price: "80.00", categoryName: "South Meals" },
+        { id: "SOUGRA0001", name: "Masala Dosa", price: "80.00", categoryName: "South Meals", imageUrl: "/api/v1/public/menu-images/dosa.png" },
         { id: "BEVGRA0001", name: "Filter Coffee", price: 35, category: "Beverages" },
       ],
     });
@@ -41,9 +44,109 @@ describe("catalogApi", () => {
       headers: { Authorization: "Bearer jwt-token-123" },
     });
     expect(products).toEqual([
-      { id: "SOUGRA0001", name: "Masala Dosa", price: 80, category: "South Meals" },
+      { id: "SOUGRA0001", name: "Masala Dosa", price: 80, category: "South Meals", imageUrl: "/api/v1/public/menu-images/dosa.png" },
       { id: "BEVGRA0001", name: "Filter Coffee", price: 35, category: "Beverages" },
     ]);
+  });
+
+  it("uploads menu photos as multipart without overriding the browser boundary", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ itemId: "ITEM01", imageUrl: "/api/v1/public/menu-images/dish.png" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["image-bytes"], "dish.png", { type: "image/png" });
+
+    const result = await uploadMenuItemImage("ITEM 1", file, "jwt-token");
+
+    expect(result).toEqual({ itemId: "ITEM01", imageUrl: "/api/v1/public/menu-images/dish.png" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/menu/items/ITEM%201/image",
+      expect.objectContaining({
+        method: "PUT",
+        headers: { Authorization: "Bearer jwt-token" },
+      }),
+    );
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(request.headers).not.toHaveProperty("Content-Type");
+    expect((request.body as FormData).get("file")).toBe(file);
+  });
+
+  it("creates a menu item and stores its first image in one multipart request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: "BEVGRA0001",
+        categoryId: "CAT001",
+        name: "Iced Latte",
+        price: 87,
+        available: true,
+        imageUrl: "/api/v1/public/menu-images/123.png",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["image-bytes"], "latte.png", { type: "image/png" });
+
+    const result = await createItemWithImage(
+      { categoryId: "CAT001", name: " Iced Latte ", price: 87 },
+      file,
+      "jwt-token",
+    );
+
+    expect(result.imageUrl).toBe("/api/v1/public/menu-images/123.png");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/menu/items/with-image",
+      expect.objectContaining({
+        method: "POST",
+        headers: { Authorization: "Bearer jwt-token" },
+      }),
+    );
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const body = request.body as FormData;
+    expect((body.get("item") as Blob).type).toBe("application/json");
+    expect(await (body.get("item") as Blob).text()).toBe(
+      JSON.stringify({ categoryId: "CAT001", name: "Iced Latte", price: 87 }),
+    );
+    expect(body.get("file")).toBe(file);
+    expect(request.headers).not.toHaveProperty("Content-Type");
+  });
+
+  it("updates a menu item and replaces its image in one multipart request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: "BEVGRA0001",
+        categoryId: "CAT001",
+        name: "Iced Latte",
+        price: 87,
+        available: true,
+        imageUrl: "/api/v1/public/menu-images/123.png",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const file = new File(["image-bytes"], "latte.png", { type: "image/png" });
+
+    const result = await updateItemWithImage(
+      "BEVGRA0001",
+      { categoryId: "CAT001", name: "Iced Latte", price: 87 },
+      file,
+      "jwt-token",
+    );
+
+    expect(result.imageUrl).toBe("/api/v1/public/menu-images/123.png");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/menu/items/BEVGRA0001/with-image",
+      expect.objectContaining({
+        method: "PATCH",
+        headers: { Authorization: "Bearer jwt-token" },
+      }),
+    );
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect((request.body as FormData).get("file")).toBe(file);
+    expect(request.headers).not.toHaveProperty("Content-Type");
   });
 
   it("throws on HTTP errors and invalid product payloads in fetchProducts", async () => {

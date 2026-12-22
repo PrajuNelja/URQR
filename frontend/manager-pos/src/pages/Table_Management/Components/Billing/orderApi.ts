@@ -128,6 +128,12 @@ export interface ReceiptSnapshot {
   currency: string;
   receiptDetails: Record<string, unknown>;
   orderNumber: string;
+  billNumber?: string;
+  orderType?: string;
+  chairCode?: string;
+  settledBy?: string;
+  paymentMethod?: string;
+  paymentMethods?: string[];
   items: ReceiptLineSnapshot[];
   subtotal: number;
   discountTotal: number;
@@ -144,6 +150,7 @@ export interface ReceiptView {
   id: string;
   receiptNumber: string;
   orderId: string;
+  settledBy?: string | null;
   snapshot: ReceiptSnapshot;
   createdAt: string;
 }

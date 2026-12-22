@@ -7,6 +7,9 @@ import {
 
 import type { RefObject } from "react";
 
+import { Mail } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { PosIcon } from "../Icons/PosIcon";
 import { Header } from "./Header";
 import { IconButton } from "../Buttons/IconButton";
@@ -16,7 +19,8 @@ import { NetworkStatusPill } from "./NetworkStatusPill";
 import { CurrentDatePill } from "./CurrentDatePill";
 import { CentrifugoStatusPill } from "./CentrifugoStatusPill";
 import { PwaInstallPill } from "./PwaInstallPill";
-import { PrintLastIcon } from "../Icons/UrqrPosIcons";
+import { useAuthStore } from "../../lib/authStore";
+import { HOTEL_MESSAGES_KEY, getHotelMessages } from "../../lib/hotelMessageApi";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 
 import "../../Styles/PosNavigation.css";
@@ -75,11 +79,28 @@ export function PosHeader({
   onToggleKeyboard,
   onClearSearch,
   pathname,
-  onReprintLastReceipt,
-  canReprintLastReceipt = false,
 }: PosHeaderProps) {
   const pageTitle = getPosPageTitle(pathname);
-  const showReprintPill = pageTitle === "Billing" || Boolean(onReprintLastReceipt);
+  const navigate = useNavigate();
+  const userRole = useAuthStore((state) => state.user?.role);
+  const normalizedRole = userRole?.trim().toUpperCase();
+  const isManager =
+    normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
+
+  const unreadMessagesQuery = useQuery({
+    queryKey: [...HOTEL_MESSAGES_KEY, "unread-badge"],
+    queryFn: ({ signal }) =>
+      getHotelMessages({ unreadOnly: true, page: 0, size: 1 }, signal),
+    enabled: isManager,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  const unreadMessagesCount = unreadMessagesQuery.data?.unreadCount ?? 0;
+  const normalizedPath = (
+    pathname ?? (typeof window !== "undefined" ? window.location.pathname : "")
+  ).replace(/\/+$/, "");
+  const isMessagesActive = normalizedPath === "/pos/messages";
 
   const headerRef = useRef<HTMLElement>(null);
 
@@ -400,30 +421,51 @@ export function PosHeader({
 
       actions={
         <div className="urqr-billing-header-actions flex items-center gap-2">
-          {showReprintPill && (
-            <button
-              type="button"
-              data-testid="pos-reprint-f9-pill"
-              onClick={onReprintLastReceipt}
-              disabled={!onReprintLastReceipt || !canReprintLastReceipt}
-              aria-label="Reprint last receipt (F9)"
-              aria-keyshortcuts="F9"
-              title="Reprint last receipt (F9)"
-              className="hidden md:inline-flex h-[34px] items-center gap-1.5 rounded-full border border-border bg-surface-alt px-2.5 text-xs font-medium text-text transition-colors hover:bg-border/30 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <PrintLastIcon size={15} strokeWidth={1.75} aria-hidden="true" />
-              <span>Reprint</span>
-              <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-text-secondary">
-                F9
-              </kbd>
-            </button>
-          )}
-
           <CentrifugoStatusPill />
 
           <NetworkStatusPill />
 
           <CurrentDatePill />
+
+          {isManager && (
+            <button
+              type="button"
+              data-testid="pos-header-messages-btn"
+              onClick={() => void navigate({ to: "/pos/messages" as "/pos/billing" })}
+              aria-label={
+                unreadMessagesCount > 0
+                  ? `Messages (${unreadMessagesCount} unread)`
+                  : "Messages"
+              }
+              title="Messages"
+              aria-current={isMessagesActive ? "page" : undefined}
+              className={`relative inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                isMessagesActive
+                  ? "border-[#8B5E3C] bg-[#8B5E3C] text-white"
+                  : "border-border bg-surface-alt text-text hover:bg-border/30"
+              }`}
+            >
+              <Mail
+                size={16}
+                strokeWidth={1.85}
+                className={
+                  !isMessagesActive && unreadMessagesCount > 0
+                    ? "text-[#D97706]"
+                    : undefined
+                }
+                aria-hidden="true"
+              />
+              {unreadMessagesCount > 0 && (
+                <span
+                  data-testid="header-messages-unread-dot"
+                  className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[#D97706] text-white text-[9px] font-bold leading-none ring-2 ring-[#FFFDF8]"
+                  aria-hidden="true"
+                >
+                  {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <PwaInstallPill />
         </div>

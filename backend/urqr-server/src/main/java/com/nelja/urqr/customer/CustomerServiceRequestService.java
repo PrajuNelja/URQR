@@ -4,7 +4,6 @@ import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicChairTokenService;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
 import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
-import java.util.ArrayList;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -39,7 +38,7 @@ public class CustomerServiceRequestService {
 
     public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
             PublicChairTokenService chairTokens, HotelRlsContext rls) {
-        this(jdbc, tableTokens, chairTokens, rls, new WaiterChairAssignmentGuard(jdbc));
+        this(jdbc, tableTokens, chairTokens, rls, null);
     }
 
     /** Compatibility constructor for table-scoped service tests and legacy table ordering. */
@@ -266,9 +265,30 @@ public class CustomerServiceRequestService {
     }
 
     @Transactional(readOnly = true)
-    public List<ServiceRequestResponse> activeCalls(String hotelId, String userId, String callerRole) {
+    public List<ServiceRequestResponse> activeCalls(String hotelId, String userId, String role) {
         rls.bindHotel(hotelId);
-        String sql = """
+        if (isWaiterRole(role)) {
+            if (userId == null || userId.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Waiter identity is required to read assigned customer calls");
+            }
+            return jdbc.query("""
+                    SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                           dining_chair.chair_code,
+                           call.request_type, call.message, call.status, call.created_at
+                      FROM customer_service_request call
+                      LEFT JOIN dining_table
+                        ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                      JOIN dining_chair
+                        ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                     WHERE call.hotel_id = ?
+                       AND call.status = 'OPEN'
+                       AND call.vacated_at IS NULL
+                       AND dining_chair.assigned_waiter_id = ?
+                     ORDER BY call.created_at, call.id
+                    """, (rs, rowNum) -> toResponse(rs), hotelId, userId);
+        }
+        return jdbc.query("""
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
                        dining_chair.chair_code,
                        call.request_type, call.message, call.status, call.created_at
@@ -278,19 +298,8 @@ public class CustomerServiceRequestService {
                   LEFT JOIN dining_chair
                     ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
                  WHERE call.hotel_id = ? AND call.status = 'OPEN' AND call.vacated_at IS NULL
-                """;
-        if (!isWaiter(callerRole)) {
-            return jdbc.query(sql + " ORDER BY call.created_at, call.id",
-                    (rs, rowNum) -> toResponse(rs), hotelId);
-        }
-        List<Object> parameters = new ArrayList<>();
-        parameters.add(hotelId);
-        List<String> chairIds = waiterAssignments.activeChairIdsAssignedTo(hotelId, userId);
-        if (chairIds.isEmpty()) return List.of();
-        sql += " AND call.chair_id IN (" + String.join(",", java.util.Collections.nCopies(chairIds.size(), "?")) + ")";
-        parameters.addAll(chairIds);
-        sql += " ORDER BY call.created_at, call.id";
-        return jdbc.query(sql, (rs, rowNum) -> toResponse(rs), parameters.toArray());
+                 ORDER BY call.created_at, call.id
+                """, (rs, rowNum) -> toResponse(rs), hotelId);
     }
 
     @Transactional
@@ -299,10 +308,31 @@ public class CustomerServiceRequestService {
     }
 
     @Transactional
-    public ServiceRequestResponse attend(String hotelId, String userId, String callerRole, String requestId) {
+    public ServiceRequestResponse attend(String hotelId, String userId, String role, String requestId) {
         rls.bindHotel(hotelId);
-        if (isWaiter(callerRole)) {
-            waiterAssignments.assertServiceRequestAssignedForUpdate(hotelId, userId, requestId);
+        if (isWaiterRole(role)) {
+            if (waiterAssignments != null) {
+                waiterAssignments.assertServiceRequestAssignedForUpdate(hotelId, userId, requestId);
+            } else {
+                if (userId == null || userId.isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Waiter identity is required to attend customer calls");
+                }
+                List<String> assignedWaiters = jdbc.query("""
+                        SELECT dining_chair.assigned_waiter_id
+                          FROM customer_service_request call
+                          LEFT JOIN dining_chair
+                            ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                         WHERE call.hotel_id = ? AND call.id = ?
+                        """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), hotelId, requestId);
+                if (!assignedWaiters.isEmpty()) {
+                    String assignedWaiterId = assignedWaiters.getFirst();
+                    if (assignedWaiterId == null || !assignedWaiterId.equals(userId)) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                                "Chair is not assigned to this waiter");
+                    }
+                }
+            }
         }
         int updated = jdbc.update("""
                 UPDATE customer_service_request
@@ -326,10 +356,8 @@ public class CustomerServiceRequestService {
                 """, rs -> rs.next() ? toResponse(rs) : null, hotelId, requestId);
     }
 
-    private static boolean isWaiter(String callerRole) {
-        if (callerRole == null) return false;
-        String role = callerRole.trim().toUpperCase(java.util.Locale.ROOT);
-        return "WAITER".equals(role) || "ROLE_WAITER".equals(role);
+    private static boolean isWaiterRole(String role) {
+        return role != null && ("WAITER".equalsIgnoreCase(role.trim()) || "ROLE_WAITER".equalsIgnoreCase(role.trim()));
     }
 
     private List<ServiceRequestResponse> findOpenTableCalls(String hotelId, String tableId, String requestType) {

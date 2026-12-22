@@ -1,5 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { inferDietaryTags } from "./menuFilterOptions";
+import {
+  MENU_ATTRIBUTE_FILTER_OPTIONS,
+  getMenuItemAttributeFilters,
+  inferDietaryTags,
+} from "./menuFilterOptions";
+
+describe("getMenuItemAttributeFilters", () => {
+  it("derives real-time stock, add-on, and discount attributes strictly from item data", () => {
+    expect(
+      getMenuItemAttributeFilters({
+        available: true,
+        addons: [{ id: "a1", name: "Extra Cheese", price: 30 }],
+        discountPercent: 10,
+      }),
+    ).toEqual(["in-stock", "with-addons", "discounted"]);
+
+    expect(
+      getMenuItemAttributeFilters({
+        available: false,
+        addons: [],
+        discountPercent: 0,
+      }),
+    ).toEqual(["sold-out", "no-addons"]);
+  });
+
+  it("exposes non-hardcoded real catalog attribute filter options", () => {
+    expect(MENU_ATTRIBUTE_FILTER_OPTIONS.map((o) => o.id)).toEqual([
+      "in-stock",
+      "sold-out",
+      "with-addons",
+      "no-addons",
+      "discounted",
+    ]);
+  });
+});
 
 describe("inferDietaryTags", () => {
   it("returns exact seeded dietary tags for default HTML menu items", () => {

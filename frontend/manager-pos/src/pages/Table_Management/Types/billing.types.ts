@@ -31,6 +31,7 @@ export interface CartItem {
   dish: Dish;
   quantity: number;
   notes?: string;
+  selectedAddons?: Array<DishAddonOption & { count?: number }>;
 }
 
 export type PaymentMethod = "Cash" | "UPI" | "Card";
@@ -38,7 +39,10 @@ export type PaymentMethod = "Cash" | "UPI" | "Card";
 export interface ReceiptData {
   orderId: string;
   orderNumber?: string;
+  orderType?: "DINE_IN" | "TAKEAWAY";
+  chairCode?: string;
   backendReceipt?: ReceiptView;
+  settledBy?: string;
   date: string;
   time: string;
 

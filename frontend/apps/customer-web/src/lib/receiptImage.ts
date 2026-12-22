@@ -303,7 +303,6 @@ function renderThermalReceiptCanvas(
   const footerRows: Array<[string, string]> = [
     ["Payment Status", paymentStatusText],
     ["Payment Mode", params.paymentMode],
-    ...(params.settledBy ? ([["Settled By", params.settledBy]] as Array<[string, string]>) : []),
     ["Receipt Ref", params.receiptNumber],
   ];
   const measuredFooter = footerRows.map(([label, value]) => {

@@ -52,13 +52,15 @@ export function useWaiterTabletKeyboardField(
     }
   });
 
+  const unregisterTarget = ctx.unregisterTarget;
+
   useEffect(() => {
     return () => {
       if (targetId) {
-        ctx.unregisterTarget(targetId);
+        unregisterTarget(targetId);
       }
     };
-  }, [ctx, targetId]);
+  }, [unregisterTarget, targetId]);
 
   return {
     isActive: Boolean(targetId && ctx.isOpen && ctx.activeId === targetId),

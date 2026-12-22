@@ -53,6 +53,8 @@ export interface ItemFormSubmitPayload {
   available: boolean;
   discountPercent: number;
   imageUrl?: string;
+  imageFile?: File;
+  removeImage?: boolean;
   addons?: ItemAddonOptionInput[];
 }
 

@@ -13,6 +13,10 @@ import {
 import { QueryClientContext } from "@tanstack/react-query";
 import { LIVE_CHAIRS_KEY } from "../../../lib/chairsApi";
 import { WAITER_LIVE_TABLES_KEY } from "../../Waiter/waiterApi";
+import {
+  expandOrderItemsWithAddonCounts,
+  normalizeAddonCounts,
+} from "../../Waiter/Services/WaiterTabletApiHelpers";
 
 import { useCatalogSync } from "./useCatalogSync";
 import { useCentrifugo } from "./useCentrifugo";
@@ -111,6 +115,9 @@ export const useBilling = () => {
   const [selectedAddonIdsByDishId, setSelectedAddonIdsByDishId] = useState<
     Record<string, string[]>
   >({});
+  const [selectedAddonCountsByDishId, setSelectedAddonCountsByDishId] = useState<
+    Record<string, Record<string, number>>
+  >({});
 
   const setDishNote = useCallback((dishId: string | number, note: string) => {
     const key = String(dishId);
@@ -127,16 +134,38 @@ export const useBilling = () => {
   }, []);
 
   const setDishAddons = useCallback(
-    (dishId: string | number, addonIds: string[]) => {
+    (
+      dishId: string | number,
+      addonIds: string[],
+      addonCounts?: Record<string, number>,
+    ) => {
       const key = String(dishId);
+      const cleanIds = addonCounts
+        ? Object.entries(addonCounts)
+            .filter(([, count]) => Number.isFinite(count) && Math.floor(count) > 0)
+            .map(([id]) => id)
+        : addonIds;
       setSelectedAddonIdsByDishId((prev) => {
-        if (addonIds.length === 0) {
+        if (cleanIds.length === 0) {
           if (!(key in prev)) return prev;
           const next = { ...prev };
           delete next[key];
           return next;
         }
-        return { ...prev, [key]: addonIds };
+        return { ...prev, [key]: cleanIds };
+      });
+      setSelectedAddonCountsByDishId((prev) => {
+        if (!addonCounts || cleanIds.length === 0) {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        }
+        const cleanCounts: Record<string, number> = {};
+        for (const id of cleanIds) {
+          cleanCounts[id] = Math.max(1, Math.floor(addonCounts[id]));
+        }
+        return { ...prev, [key]: cleanCounts };
       });
     },
     [],
@@ -183,7 +212,18 @@ export const useBilling = () => {
       ? lastReceiptEntry.receipt
       : null;
 
-  const pendingReceipt = useRef<{ token: string | null; orderId: string; orderNumber: string; receivedPaise: number; payablePaise: number; tenantId: string | null; paymentMethod: PaymentMethod; transactionId?: string } | null>(null);
+  const pendingReceipt = useRef<{
+    token: string | null;
+    orderId: string;
+    orderNumber: string;
+    receivedPaise: number;
+    payablePaise: number;
+    tenantId: string | null;
+    paymentMethod: PaymentMethod;
+    transactionId?: string;
+    orderType?: "DINE_IN" | "TAKEAWAY";
+    chairCode?: string;
+  } | null>(null);
   const receiptFetchLock = useRef(false);
   const [isReceiptLoading, setIsReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
@@ -202,16 +242,27 @@ export const useBilling = () => {
         throw new Error("Receipt does not match the confirmed payment.");
       }
       const paidAt = new Date(snapshot.paidAt);
+      const authUserName = useAuthStore.getState().user?.name?.trim();
+      const resolvedSettledBy =
+        backendReceipt.settledBy?.trim() ||
+        snapshot.settledBy?.trim() ||
+        (typeof snapshot.receiptDetails?.settledBy === "string"
+          ? snapshot.receiptDetails.settledBy.trim()
+          : "") ||
+        (authUserName || undefined);
       const mapped: ReceiptData = {
         orderId: snapshot.orderNumber,
         orderNumber: snapshot.orderNumber,
         backendReceipt,
+        ...(resolvedSettledBy ? { settledBy: resolvedSettledBy } : {}),
         date: paidAt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
         time: paidAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
         items: snapshot.items.map(({ name, price, quantity }) => ({ name, price, quantity })),
         subtotal: snapshot.subtotal, tax: snapshot.taxTotal,
         taxRate: 0, // Live taxes are amounts, not an assumed percentage.
         total: snapshot.grandTotal, paymentMethod: pending.paymentMethod,
+        ...(pending.orderType ? { orderType: pending.orderType } : {}),
+        ...(pending.chairCode ? { chairCode: pending.chairCode } : {}),
         ...(pending.transactionId ? { transactionId: pending.transactionId } : {}),
         ...(pending.paymentMethod === "Cash" ? {
           cashCollected: pending.receivedPaise / 100,
@@ -402,11 +453,31 @@ export const useBilling = () => {
       }
 
       const currentQuantity = cart[String(dishId)] ?? 0;
-      if (currentQuantity + delta <= 0) {
+      const nextQty = currentQuantity + delta;
+      if (nextQty <= 0) {
         setNotesByDishId((previous) => {
           const next = { ...previous };
           delete next[String(dishId)];
           return next;
+        });
+        setSelectedAddonIdsByDishId((previous) => {
+          if (!(String(dishId) in previous)) return previous;
+          const next = { ...previous };
+          delete next[String(dishId)];
+          return next;
+        });
+        setSelectedAddonCountsByDishId((previous) => {
+          if (!(String(dishId) in previous)) return previous;
+          const next = { ...previous };
+          delete next[String(dishId)];
+          return next;
+        });
+      } else {
+        setSelectedAddonCountsByDishId((previous) => {
+          const existing = previous[String(dishId)];
+          if (!existing) return previous;
+          const clamped = normalizeAddonCounts(existing, nextQty);
+          return { ...previous, [String(dishId)]: clamped };
         });
       }
 
@@ -449,6 +520,7 @@ export const useBilling = () => {
 
     setCart({});
     setSelectedAddonIdsByDishId({});
+    setSelectedAddonCountsByDishId({});
     setNotesByDishId({});
 
     setCashCollected("");
@@ -509,6 +581,7 @@ export const useBilling = () => {
 
     setCart({});
     setSelectedAddonIdsByDishId({});
+    setSelectedAddonCountsByDishId({});
     setNotesByDishId({});
 
     setCashCollected("");
@@ -587,11 +660,24 @@ export const useBilling = () => {
 
           if (!dish) return null;
 
+          const qty = cart[id];
+          const explicitCounts = selectedAddonCountsByDishId[id];
+          const selectedSet = new Set(selectedAddonIdsByDishId[id] ?? []);
+          const selectedAddons = (dish.addons ?? []).flatMap((addon) => {
+            const count = explicitCounts
+              ? Math.min(qty, Math.max(0, Math.floor(explicitCounts[addon.id] ?? 0)))
+              : selectedSet.has(addon.id)
+                ? qty
+                : 0;
+            return count > 0 ? [{ ...addon, count }] : [];
+          });
+
           return {
             dish,
 
-            quantity: cart[id],
+            quantity: qty,
             notes: notesByDishId[id] ?? "",
+            ...(selectedAddons.length > 0 ? { selectedAddons } : {}),
           };
         })
         .filter(
@@ -616,14 +702,13 @@ export const useBilling = () => {
       let taxPaise = 0;
       let totalPaise = 0;
 
-      for (const { dish, quantity } of items) {
-        const selectedSet = new Set(selectedAddonIdsByDishId[String(dish.id)] ?? []);
-        const addonDelta = (dish.addons ?? []).reduce(
-          (sum, addon) => (selectedSet.has(addon.id) ? sum + addon.priceDelta : sum),
+      for (const { dish, quantity, selectedAddons } of items) {
+        const addonTotalDelta = (selectedAddons ?? []).reduce(
+          (sum, addon) => sum + addon.priceDelta * (addon.count ?? quantity),
           0,
         );
         // Mirror backend OrderCalculationEngine: round each line component HALF_UP to 2 decimals.
-        const grossPaise = Math.round((dish.price + addonDelta) * quantity * 100);
+        const grossPaise = Math.round((dish.price * quantity + addonTotalDelta) * 100);
         const discountPaise = Math.round(
           (grossPaise * (dish.discountPercent ?? 0)) / 100
         );
@@ -663,12 +748,11 @@ export const useBilling = () => {
 
     const subtotal = items.reduce(
       (sum, item) => {
-        const selectedSet = new Set(selectedAddonIdsByDishId[String(item.dish.id)] ?? []);
-        const addonDelta = (item.dish.addons ?? []).reduce(
-          (acc, addon) => (selectedSet.has(addon.id) ? acc + addon.priceDelta : acc),
+        const addonTotalDelta = (item.selectedAddons ?? []).reduce(
+          (acc, addon) => acc + addon.priceDelta * (addon.count ?? item.quantity),
           0,
         );
-        return sum + (item.dish.price + addonDelta) * item.quantity;
+        return sum + item.dish.price * item.quantity + addonTotalDelta;
       },
       0
     );
@@ -700,7 +784,7 @@ export const useBilling = () => {
       tax,
       total,
     };
-  }, [cart, dishes, notesByDishId, selectedAddonIdsByDishId]);
+  }, [cart, dishes, notesByDishId, selectedAddonCountsByDishId, selectedAddonIdsByDishId]);
 
   // ==========================================
   // CHANGE DUE CALCULATION
@@ -831,18 +915,23 @@ export const useBilling = () => {
       // ======================================
 
       const basePayload: OrderPayload = {
-        items: totals.items.map(
-          ({ dish, quantity, notes }) => {
-            const addonIds = selectedAddonIdsByDishId[String(dish.id)];
-            const cleanNote = notes?.trim();
-            return {
-              menuItemId: String(dish.id),
+        items: totals.items.flatMap(({ dish, quantity, notes }) => {
+          const id = String(dish.id);
+          const explicitCounts = selectedAddonCountsByDishId[id];
+          if (explicitCounts && Object.keys(explicitCounts).length > 0) {
+            return expandOrderItemsWithAddonCounts(id, quantity, explicitCounts, notes);
+          }
+          const addonIds = selectedAddonIdsByDishId[id];
+          const cleanNote = notes?.trim();
+          return [
+            {
+              menuItemId: id,
               quantity,
               ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
               ...(cleanNote ? { notes: cleanNote } : {}),
-            };
-          }
-        ),
+            },
+          ];
+        }),
 
         payments: [
           {
@@ -994,7 +1083,18 @@ export const useBilling = () => {
             setReceiptError(`Payment confirmed (${result.orderNumber}). Backend order ID missing; contact support.`);
             return true;
           }
-          pendingReceipt.current = { token, orderId: result.orderId, orderNumber: result.orderNumber, receivedPaise, payablePaise, tenantId, paymentMethod: selectedMethod, ...(paymentReference ? { transactionId: paymentReference } : {}) };
+          pendingReceipt.current = {
+            token,
+            orderId: result.orderId,
+            orderNumber: result.orderNumber,
+            receivedPaise,
+            payablePaise,
+            tenantId,
+            paymentMethod: selectedMethod,
+            ...(orderContext?.orderType ? { orderType: orderContext.orderType } : {}),
+            ...(orderContext?.chairCode ? { chairCode: orderContext.chairCode } : {}),
+            ...(paymentReference ? { transactionId: paymentReference } : {}),
+          };
           const confirmedReceipt = await loadConfirmedReceipt();
           if (confirmedReceipt) {
             // The print hook retains the Day 7 live-receipt safety gate.
@@ -1060,6 +1160,8 @@ export const useBilling = () => {
             totals.total,
 
           paymentMethod: selectedMethod,
+          ...(orderContext?.orderType ? { orderType: orderContext.orderType } : {}),
+          ...(orderContext?.chairCode ? { chairCode: orderContext.chairCode } : {}),
           ...(paymentReference ? { transactionId: paymentReference } : {}),
           ...(cashOnly ? {
             cashCollected: receivedPaise / 100,
@@ -1121,6 +1223,8 @@ export const useBilling = () => {
       clearCart,
       loadConfirmedReceipt,
       printConfirmedReceipt,
+      selectedAddonCountsByDishId,
+      selectedAddonIdsByDishId,
       tenantId,
       storeId,
       token,
@@ -1150,6 +1254,7 @@ export const useBilling = () => {
     updateQuantity,
     clearCart,
     selectedAddonIdsByDishId,
+    selectedAddonCountsByDishId,
     setDishAddons,
     notesByDishId,
     setDishNote,

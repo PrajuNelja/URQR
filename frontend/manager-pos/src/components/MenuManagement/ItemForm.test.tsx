@@ -120,6 +120,50 @@ describe("ItemForm", () => {
     });
   });
 
+  it("shows the shared menu image in Edit mode when the item has no custom image URL", () => {
+    render(
+      <ItemForm
+        initialValues={{
+          id: "item-beverage",
+          name: "Fresh Lime Soda",
+          pricePaise: 5000,
+          categoryId: "cat-beverages",
+        }}
+        categories={sampleCategories}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByAltText("Fresh Lime Soda preview")).toHaveAttribute(
+      "src",
+      "/images/dishes/beverage.webp"
+    );
+    expect(screen.queryByText("UPLOAD PRODUCT IMAGE")).not.toBeInTheDocument();
+  });
+
+  it("shows an item's stored image URL in Edit mode", () => {
+    render(
+      <ItemForm
+        initialValues={{
+          id: "item-with-photo",
+          name: "Fresh Lime Soda",
+          pricePaise: 5000,
+          categoryId: "cat-beverages",
+          imageUrl: "/api/v1/public/menu-images/00000000-0000-0000-0000-000000000001.png",
+        }}
+        categories={sampleCategories}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    expect(screen.getByAltText("Fresh Lime Soda preview")).toHaveAttribute(
+      "src",
+      "/api/v1/public/menu-images/00000000-0000-0000-0000-000000000001.png"
+    );
+  });
+
   it("rejects missing name and name exceeding 160 characters", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
@@ -149,6 +193,29 @@ describe("ItemForm", () => {
 
     expect(
       await screen.findByText("Item name must be 160 characters or fewer.")
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("rejects names with fewer than three letters before submitting", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      <ItemForm
+        categories={sampleCategories}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />
+    );
+
+    await user.type(screen.getByLabelText(/Item Name/i), "ui");
+    await user.type(screen.getByLabelText(/Price/i), "345");
+    await user.selectOptions(screen.getByLabelText(/Category/i), "cat-mains");
+    await user.click(screen.getByRole("button", { name: "Save Item" }));
+
+    expect(
+      await screen.findByText("Item name must contain at least three letters.")
     ).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });

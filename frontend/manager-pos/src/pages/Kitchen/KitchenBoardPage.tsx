@@ -231,7 +231,13 @@ export function KitchenBoardPage({
               canEdit={canEditMenu}
               updatingIds={menu.updatingIds}
               onToggleAvailability={menu.toggleAvailability}
-              onBack={() => setActiveScreen("kitchen")}
+              isKeyboardOpen={isKeyboardOpen}
+              onOpenKeyboard={() => setIsKeyboardOpen(true)}
+              onToggleKeyboard={() => setIsKeyboardOpen((prev) => !prev)}
+              onBack={() => {
+                setIsKeyboardOpen(false);
+                setActiveScreen("kitchen");
+              }}
             />
           ) : (
             <div className="board-main">
@@ -346,16 +352,16 @@ export function KitchenBoardPage({
                   />
                   <KitchenColumn
                     status="READY"
-                    title="Served"
+                    title="Ready"
                     tickets={readyColumnTickets}
                     nowMs={nowMs}
-                    emptyMessage="No items currently in Served."
+                    emptyMessage="No items currently in Ready."
                     onTransition={transitionTicket}
                     onAdvanceItem={advanceItem}
                     onDiscardCancelled={discardCancelledTicket}
                     updatingTicketIds={updatingTicketIds}
                     updatingItemKeys={updatingItemKeys}
-                    canServe={canServeFromKitchen}
+                    canServe={false}
                     isOffline={resolvedOffline}
                   />
                 </main>
@@ -386,9 +392,27 @@ export function KitchenBoardPage({
         >
           <VirtualKeyboard
             isOpen={isKeyboardOpen}
-            onKeyPress={(key) => setSearchQuery((prev) => prev + key)}
-            onBackspace={() => setSearchQuery((prev) => prev.slice(0, -1))}
-            onClear={clearSearch}
+            onKeyPress={(key) => {
+              if (activeScreen === "menu") {
+                menu.setSearch((prev) => prev + key);
+              } else {
+                setSearchQuery((prev) => prev + key);
+              }
+            }}
+            onBackspace={() => {
+              if (activeScreen === "menu") {
+                menu.setSearch((prev) => prev.slice(0, -1));
+              } else {
+                setSearchQuery((prev) => prev.slice(0, -1));
+              }
+            }}
+            onClear={() => {
+              if (activeScreen === "menu") {
+                menu.setSearch("");
+              } else {
+                clearSearch();
+              }
+            }}
             onEnter={() => setIsKeyboardOpen(false)}
           />
         </div>

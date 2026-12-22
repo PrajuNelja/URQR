@@ -7,3 +7,33 @@
 @import "./Styles/base.css";
 @import "./Styles/typography.css";
 @import "./Styles/components.css";
+
+/* Hide visual scrollbars across all manager-pos views while preserving scroll interactions */
+html,
+body,
+.dashboard-shell,
+.dashboard-shell *,
+[data-testid="waiter-floor-page"],
+[data-testid="waiter-floor-page"] *,
+[data-testid="waiter-mobile-page"],
+[data-testid="waiter-mobile-page"] *,
+[role="dialog"],
+[role="dialog"] * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.dashboard-shell::-webkit-scrollbar,
+.dashboard-shell *::-webkit-scrollbar,
+[data-testid="waiter-floor-page"]::-webkit-scrollbar,
+[data-testid="waiter-floor-page"] *::-webkit-scrollbar,
+[data-testid="waiter-mobile-page"]::-webkit-scrollbar,
+[data-testid="waiter-mobile-page"] *::-webkit-scrollbar,
+[role="dialog"]::-webkit-scrollbar,
+[role="dialog"] *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}

@@ -5,7 +5,7 @@ import type { MenuItem } from "../Types/kitchen";
 
 type ToastType = "success" | "info" | "warning";
 
-const MENU_CACHE_KEY = "urqr_kds_menu_v1";
+const MENU_CACHE_KEY = "urqr_kds_menu_v2";
 
 function readCachedMenu(): MenuItem[] {
   try {
@@ -54,19 +54,23 @@ export function useKitchenMenu({
       setLoading(false);
       return;
     }
-    const controller = new AbortController();
     setLoading(cached.length === 0 && items.length === 0);
-    void menuService
-      .fetchMenuItems(controller.signal)
+    let controller: AbortController | undefined;
+    const refresh = () => {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
+      void menuService.fetchMenuItems(requestController.signal)
       .then((menuItems) => {
-        if (!controller.signal.aborted) {
+        if (!requestController.signal.aborted) {
           setItems(menuItems);
           writeCachedMenu(menuItems);
           setError("");
         }
       })
       .catch((loadError: unknown) => {
-        if (!controller.signal.aborted) {
+        if (!requestController.signal.aborted) {
           if (typeof navigator !== "undefined" && !navigator.onLine) {
             setError("");
           } else {
@@ -75,9 +79,19 @@ export function useKitchenMenu({
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!requestController.signal.aborted) setLoading(false);
       });
-    return () => controller.abort();
+    };
+    refresh();
+    const intervalId = window.setInterval(refresh, 12_000);
+    window.addEventListener("urqr:catalog-updated", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      controller?.abort();
+      window.clearInterval(intervalId);
+      window.removeEventListener("urqr:catalog-updated", refresh);
+      window.removeEventListener("online", refresh);
+    };
   }, [enabled, isOnline]);
 
   const toggleAvailability = useCallback(async (item: MenuItem) => {

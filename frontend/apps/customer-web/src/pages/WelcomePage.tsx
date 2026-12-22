@@ -30,6 +30,7 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   const setCartCustomerDetails = useCartStore(
     (state) => state.setCustomerDetails,
   );
+  const syncMenuItemImages = useCartStore((state) => state.syncMenuItemImages);
 
   const [guestName, setGuestName] = useState(storedGuestName ?? "");
 
@@ -40,7 +41,13 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   } = useQuery({
     queryKey: customerQueryKeys.menu(hotelCode, tableCode),
     queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
+    refetchOnWindowFocus: "always",
+    refetchInterval: 10_000,
   });
+
+  useEffect(() => {
+    if (menu) syncMenuItemImages(menu.items);
+  }, [menu, syncMenuItemImages]);
 
   const isExpiredOrInvalidQr =
     isError &&

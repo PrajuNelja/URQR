@@ -6,6 +6,7 @@ import {
   KITCHEN_AMBER_AFTER_MINUTES,
   KITCHEN_URGENT_AFTER_MINUTES,
 } from "../Config/kitchenConfig";
+import { MenuItemImage } from "./MenuItemImage";
 import type { KitchenTicket, KitchenLaneStatus, KitchenStatus } from "../Types/kitchen";
 
 interface Props {
@@ -31,8 +32,85 @@ function elapsed(ticket: KitchenTicket, now: number) {
   };
 }
 
+function parcelReadyCountdown(readySince: number, now: number) {
+  const elapsedSeconds = Math.max(0, now - readySince);
+  const remainingSeconds = Math.max(0, Math.ceil((180000 - elapsedSeconds) / 1000));
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+  return {
+    label: `${minutes}:${String(seconds).padStart(2, "0")}`,
+    level: remainingSeconds <= 30 ? "urgent" : remainingSeconds <= 60 ? "late" : "",
+  };
+}
+
 function statusLabel(status: KitchenStatus | undefined) {
   return status?.replace("_", " ") ?? "QUEUED";
+}
+
+interface GroupedKitchenDisplayItem {
+  key: string;
+  name: string;
+  quantity: number;
+  notes?: string | null;
+  addons: string[];
+  itemIds: string[];
+  hasAnyActionableId: boolean;
+}
+
+function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchenDisplayItem[] {
+  const groups: Array<{
+    key: string;
+    name: string;
+    quantity: number;
+    notes?: string | null;
+    addonCounts: Map<string, number>;
+    itemIds: string[];
+  }> = [];
+  const byKey = new Map<string, number>();
+
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx];
+    const cleanName = item.name.trim();
+    const cleanNotes = item.notes?.trim() ?? "";
+    const groupKey = `${cleanName.toLowerCase()}::${cleanNotes}::${item.kitchenStatus}`;
+    const existingIdx = byKey.get(groupKey);
+    if (existingIdx === undefined) {
+      const addonCounts = new Map<string, number>();
+      for (const addon of item.addons ?? []) {
+        const label = addon.trim();
+        if (label) addonCounts.set(label, (addonCounts.get(label) ?? 0) + item.quantity);
+      }
+      byKey.set(groupKey, groups.length);
+      groups.push({
+        key: item.id ?? `${cleanName}-${idx}`,
+        name: item.name,
+        quantity: item.quantity,
+        notes: item.notes,
+        addonCounts,
+        itemIds: item.id ? [item.id] : [],
+      });
+    } else {
+      const target = groups[existingIdx];
+      target.quantity += item.quantity;
+      if (item.id) target.itemIds.push(item.id);
+      for (const addon of item.addons ?? []) {
+        const label = addon.trim();
+        if (label) target.addonCounts.set(label, (target.addonCounts.get(label) ?? 0) + item.quantity);
+      }
+    }
+  }
+
+  return groups.map((g) => ({
+    key: g.key,
+    name: g.name,
+    quantity: g.quantity,
+    notes: g.notes,
+    addons: Array.from(g.addonCounts.entries()).map(([label, count]) =>
+      g.quantity > 1 && count < g.quantity ? `${count}× ${label}` : label,
+    ),
+    itemIds: g.itemIds,
+    hasAnyActionableId: g.itemIds.length > 0,
+  }));
 }
 
 function orderSourceLabel(orderSource: string | null | undefined) {
@@ -49,8 +127,14 @@ function orderSourceLabel(orderSource: string | null | undefined) {
 
 export function KitchenTicketCard(props: Props) {
   const ticket = props.ticket;
-  const items = ticket.items.filter((item) => item.kitchenStatus === props.laneStatus);
-  const age = elapsed(ticket, props.now);
+  const items = ticket.items.filter((item) => (item.kitchenStatus ?? ticket.kitchenStatus) === props.laneStatus);
+  const isParcelReady =
+    props.laneStatus === "READY" &&
+    getServicePoint(ticket) === "PARCEL" &&
+    ticket.parcelReadySince !== undefined;
+  const age = isParcelReady
+    ? parcelReadyCountdown(ticket.parcelReadySince!, props.now)
+    : elapsed(ticket, props.now);
   const canCook = props.role === "COOK";
   const canServe = props.role === "WAITER";
   const nextStatus: KitchenStatus | null = props.laneStatus === "QUEUED"
@@ -79,7 +163,7 @@ export function KitchenTicketCard(props: Props) {
             <span>{orderSourceLabel(ticket.orderSource)}</span>
           </p>
         </div>
-        <span className={"ticket-age " + age.level} title="Minutes and seconds since the order was placed">
+        <span className={"ticket-age " + age.level} title={isParcelReady ? "Parcel pickup time remaining" : "Minutes and seconds since the order was placed"}>
           <Clock3 size={14} />{age.label}
         </span>
       </header>
@@ -89,18 +173,28 @@ export function KitchenTicketCard(props: Props) {
       )}
 
       <div className="ticket-items" aria-label="Items in this order">
-        {items.map((item, index) => {
-          const itemKey = ticket.id + ":" + (item.id ?? index);
-          const itemBusy = props.updatingKeys.has(itemKey) || Boolean(props.isUpdating);
-          const showAction = canAdvanceItems && nextStatus !== null && Boolean(item.id);
+        {groupKitchenDisplayItems(items).map((item) => {
+          const itemBusy =
+            Boolean(props.isUpdating) ||
+            item.itemIds.some((id) => props.updatingKeys.has(`${ticket.id}:${id}`));
+          const pickupHold =
+            item.itemIds.length > 0 &&
+            item.itemIds.every((id) => ticket.parcelPickupHoldItemIds?.includes(id));
+          const showAction =
+            canAdvanceItems && nextStatus !== null && item.hasAnyActionableId && !pickupHold;
           return (
-            <div className="ticket-item" key={item.id ?? item.name + index}>
+            <div className="ticket-item" key={item.key}>
               <div className="item-main">
+                <MenuItemImage
+                  name={item.name}
+                  imageUrl={item.imageUrl}
+                  className="ticket-item-image"
+                />
                 <span className="item-quantity">{item.quantity}<small>x</small></span>
                 <div className="item-description">
                   <div className="item-name">{item.name}</div>
-                  {(item.addons?.length ?? 0) > 0 && (
-                    <div className="item-addons">+ {item.addons?.join(", ")}</div>
+                  {item.addons.length > 0 && (
+                    <div className="item-addons">+ {item.addons.join(", ")}</div>
                   )}
                   {item.notes?.trim() && <div className="item-note"><MessageSquareText size={12} /><span>Note: {item.notes}</span></div>}
                 </div>
@@ -110,9 +204,11 @@ export function KitchenTicketCard(props: Props) {
                     type="button"
                     disabled={isOffline}
                     aria-busy={itemBusy || undefined}
-                    onClick={() => {
+                    onClick={async () => {
                       if (itemBusy) return;
-                      props.onAdvanceItem(ticket, item.id!, nextStatus!);
+                      for (const id of item.itemIds) {
+                        await props.onAdvanceItem(ticket, id, nextStatus!);
+                      }
                     }}
                   >
                     {props.laneStatus === "PREPARING" ? <Check size={15} /> : props.laneStatus === "READY" ? <Utensils size={15} /> : <ArrowRight size={15} />}

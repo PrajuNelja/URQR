@@ -198,6 +198,7 @@ export function WaiterCardDetailsForm({
           autoComplete="off"
           value={cardDetails.holderName}
           onFocus={holderKeyboard.open}
+          onClick={holderKeyboard.open}
           onChange={(e) =>
             onChange({ ...cardDetails, holderName: e.target.value })
           }
@@ -233,6 +234,7 @@ export function WaiterCardDetailsForm({
             setCardNumberFocused(true);
             numberKeyboard.open();
           }}
+          onClick={numberKeyboard.open}
           onBlur={() => setCardNumberFocused(false)}
           onChange={(e) => {
             const rawDigits = extractWaiterCardDigits(e.target.value, 16);
@@ -265,6 +267,7 @@ export function WaiterCardDetailsForm({
             maxLength={5}
             value={cardDetails.expiry}
             onFocus={expiryKeyboard.open}
+            onClick={expiryKeyboard.open}
             onChange={(e) =>
               onChange({
                 ...cardDetails,
@@ -291,6 +294,7 @@ export function WaiterCardDetailsForm({
             maxLength={12}
             value={cardDetails.authCode}
             onFocus={authKeyboard.open}
+            onClick={authKeyboard.open}
             onChange={(e) =>
               onChange({
                 ...cardDetails,

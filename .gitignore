@@ -35,6 +35,7 @@ coverage/
 logs/
 tmp/
 temp/
+uploads/menu-images/
 *.tmp
 *.swp
 *.swo

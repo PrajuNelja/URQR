@@ -176,7 +176,7 @@ export function StaffManagementPage() {
     <>
       <div
         data-testid="pos-staff-management-page"
-        className="flex flex-col w-full min-w-0 max-w-full overflow-x-hidden px-[16px] sm:px-[32px] py-7 gap-5 bg-[#F5EEE0] dark:bg-[#1B1511] text-[#3B2A1E] dark:text-[#F5EEE0] min-h-full"
+        className="flex flex-col w-full min-w-0 max-w-full overflow-x-hidden px-6 py-5 gap-5 bg-[#F5EEE0] dark:bg-[#1B1511] text-[#3B2A1E] dark:text-[#F5EEE0] min-h-full"
       >
         {/* Manager Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">

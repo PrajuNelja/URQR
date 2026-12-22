@@ -53,7 +53,6 @@ export function ThermalReceiptSheet({
   totalPaise,
   hasOrder,
   paymentMode,
-  settledBy,
   isPaid,
   receiptNumber,
 }: ThermalReceiptSheetProps) {
@@ -284,7 +283,7 @@ export function ThermalReceiptSheet({
               </div>
             </div>
 
-            {/* Payment Mode, Status, Settled By & Receipt Ref */}
+            {/* Payment Mode, Status & Receipt Ref */}
             <div className="flex flex-col gap-0.5 text-[12px] leading-[1.45] tabular-nums">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="shrink-0 whitespace-nowrap text-[#111827]">
@@ -309,19 +308,6 @@ export function ThermalReceiptSheet({
                   {paymentMode}
                 </span>
               </div>
-              {settledBy ? (
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="shrink-0 whitespace-nowrap text-[#111827]">
-                    Settled By
-                  </span>
-                  <span
-                    data-testid="receipt-settled-by"
-                    className="min-w-0 truncate text-right font-semibold text-[#111827]"
-                  >
-                    {settledBy}
-                  </span>
-                </div>
-              ) : null}
               <div className="flex items-baseline justify-between gap-3">
                 <span className="shrink-0 whitespace-nowrap text-[#111827]">
                   Receipt Ref

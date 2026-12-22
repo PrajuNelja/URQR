@@ -1,3 +1,4 @@
+import type { KitchenStatus } from "../../Kitchen/Hooks/kitchenTypes";
 import type { WaiterKitchenTicket } from "../Types/waiterTablet.types";
 
 export interface WaiterOrderGroupItem {
@@ -100,68 +101,135 @@ export function WaiterOrderGroupList({
                 data-testid={`${isMobile ? "waiter-mobile" : "waiter"}-kitchen-ticket-${ticket.id}`}
                 className="space-y-1.5 min-w-0"
               >
-                {ticket.items.map((item, index) => {
-                  const itemStatus = item.kitchenStatus ?? ticket.kitchenStatus;
-                  const servingThisItem =
-                    isServingItem &&
-                    servingVariable?.ticketId === ticket.id &&
-                    servingVariable?.itemId === item.id;
-                  const showServeBtn =
-                    itemStatus === "READY" &&
-                    Boolean(item.id) &&
-                    !allUnservedItemsReady;
+                {(() => {
+                  const grouped: Array<{
+                    key: string;
+                    name: string;
+                    quantity: number;
+                    notes?: string | null;
+                    itemStatus: KitchenStatus;
+                    itemIds: string[];
+                    addonCounts: Map<string, number>;
+                  }> = [];
+                  const byKey = new Map<string, number>();
 
-                  return (
-                    <li
-                      key={item.id ?? `${ticket.id}-item-${index}`}
-                      className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 lg:py-2.5 text-xs lg:text-sm xl:text-[15px] 2xl:text-base border border-[#E6DEC8]/70 dark:border-[#43352A]/70 min-w-0 ${
-                        isMobile
-                          ? "flex-wrap bg-[#FAF3E6] dark:bg-[#2E241C]"
-                          : "flex-nowrap bg-[#FFFDF9] dark:bg-[#251D17]"
-                      }`}
-                    >
-                      <span
-                        className={`min-w-0 flex-1 font-extrabold leading-snug break-words ${
-                          isMobile ? "basis-[140px]" : ""
-                        } ${
-                          itemStatus === "SERVED"
-                            ? "text-[#78695B] dark:text-[#BFAEA0]"
-                            : "text-[#2B1F17] dark:text-[#F5EEE0]"
+                  ticket.items.forEach((item, index) => {
+                    const itemStatus = item.kitchenStatus ?? ticket.kitchenStatus;
+                    const groupKey = `${item.name.trim().toLowerCase()}::${(item.notes ?? "").trim()}::${itemStatus}`;
+                    const existingIdx = byKey.get(groupKey);
+                    if (existingIdx === undefined) {
+                      const addonCounts = new Map<string, number>();
+                      for (const addon of item.addons ?? []) {
+                        const label = addon.trim();
+                        if (label) addonCounts.set(label, (addonCounts.get(label) ?? 0) + item.quantity);
+                      }
+                      byKey.set(groupKey, grouped.length);
+                      grouped.push({
+                        key: item.id ?? `${ticket.id}-item-${index}`,
+                        name: item.name,
+                        quantity: item.quantity,
+                        notes: item.notes,
+                        itemStatus,
+                        itemIds: item.id ? [item.id] : [],
+                        addonCounts,
+                      });
+                    } else {
+                      const target = grouped[existingIdx];
+                      target.quantity += item.quantity;
+                      if (item.id) target.itemIds.push(item.id);
+                      for (const addon of item.addons ?? []) {
+                        const label = addon.trim();
+                        if (label) target.addonCounts.set(label, (target.addonCounts.get(label) ?? 0) + item.quantity);
+                      }
+                    }
+                  });
+
+                  return grouped.map((group) => {
+                    const servingThisItem =
+                      isServingItem &&
+                      servingVariable?.ticketId === ticket.id &&
+                      group.itemIds.includes(servingVariable?.itemId ?? "");
+                    const showServeBtn =
+                      group.itemStatus === "READY" &&
+                      group.itemIds.length > 0 &&
+                      !allUnservedItemsReady;
+                    const formattedAddons = Array.from(group.addonCounts.entries()).map(
+                      ([label, count]) =>
+                        group.quantity > 1 && count < group.quantity
+                          ? `${count}× ${label}`
+                          : label,
+                    );
+
+                    return (
+                      <li
+                        key={group.key}
+                        className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 lg:py-2.5 text-xs lg:text-sm xl:text-[15px] 2xl:text-base border border-[#E6DEC8]/70 dark:border-[#43352A]/70 min-w-0 ${
+                          isMobile
+                            ? "flex-wrap bg-[#FAF3E6] dark:bg-[#2E241C]"
+                            : "flex-nowrap bg-[#FFFDF9] dark:bg-[#251D17]"
                         }`}
                       >
-                        {item.quantity}× {item.name}
-                      </span>
-
-                      <div className={`flex items-center gap-1.5 shrink-0 ${isMobile ? "ml-auto gap-2" : ""}`}>
-                        <span
-                          className={`inline-flex items-center rounded-full font-bold border whitespace-nowrap ${
-                            isMobile
-                              ? "px-2.5 py-0.5 text-[11px]"
-                              : "px-2 lg:px-2.5 xl:px-3 py-0.5 lg:py-1 text-[10px] lg:text-xs xl:text-[13px]"
-                          } ${kitchenItemBadgeClass(itemStatus)}`}
+                        <div
+                          className={`min-w-0 flex-1 leading-snug break-words ${
+                            isMobile ? "basis-[140px]" : ""
+                          }`}
                         >
-                          {kitchenStatusLabel(itemStatus)}
-                        </span>
-
-                        {showServeBtn && (
-                          <button
-                            type="button"
-                            data-testid={`${isMobile ? "waiter-mobile" : "waiter"}-serve-item-${item.id}`}
-                            disabled={isBusy}
-                            onClick={() => onServeItem(ticket.id, item.id!)}
-                            className={`inline-flex items-center justify-center rounded-xl bg-[#2A7B46] font-extrabold text-[#FFFDF9] hover:bg-[#23663A] disabled:opacity-60 cursor-pointer whitespace-nowrap ${
-                              isMobile
-                                ? "min-h-[34px] px-3 py-1 text-xs"
-                                : "min-h-[30px] lg:min-h-[36px] xl:min-h-[38px] px-2.5 lg:px-3.5 py-1 text-[11px] lg:text-xs xl:text-sm"
+                          <span
+                            className={`block font-extrabold ${
+                              group.itemStatus === "SERVED"
+                                ? "text-[#78695B] dark:text-[#BFAEA0]"
+                                : "text-[#2B1F17] dark:text-[#F5EEE0]"
                             }`}
                           >
-                            {servingThisItem ? "Serving..." : "Serve"}
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
+                            {group.quantity}× {group.name}
+                          </span>
+                          {formattedAddons.length > 0 && (
+                            <span className="mt-0.5 block text-[11px] font-semibold text-[#8A5634] dark:text-[#E5B887]">
+                              + {formattedAddons.join(", ")}
+                            </span>
+                          )}
+                          {group.notes?.trim() && (
+                            <span className="mt-0.5 block text-[11px] italic text-[#78695B] dark:text-[#BFAEA0]">
+                              Note: {group.notes.trim()}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className={`flex items-center gap-1.5 shrink-0 ${isMobile ? "ml-auto gap-2" : ""}`}>
+                          <span
+                            className={`inline-flex items-center rounded-full font-bold border whitespace-nowrap ${
+                              isMobile
+                                ? "px-2.5 py-0.5 text-[11px]"
+                                : "px-2 lg:px-2.5 xl:px-3 py-0.5 lg:py-1 text-[10px] lg:text-xs xl:text-[13px]"
+                            } ${kitchenItemBadgeClass(group.itemStatus)}`}
+                          >
+                            {kitchenStatusLabel(group.itemStatus)}
+                          </span>
+
+                          {showServeBtn && (
+                            <button
+                              type="button"
+                              data-testid={`${isMobile ? "waiter-mobile" : "waiter"}-serve-item-${group.itemIds[0]}`}
+                              disabled={isBusy}
+                              onClick={async () => {
+                                for (const id of group.itemIds) {
+                                  await onServeItem(ticket.id, id);
+                                }
+                              }}
+                              className={`inline-flex items-center justify-center rounded-xl bg-[#2A7B46] font-extrabold text-[#FFFDF9] hover:bg-[#23663A] disabled:opacity-60 cursor-pointer whitespace-nowrap ${
+                                isMobile
+                                  ? "min-h-[34px] px-3 py-1 text-xs"
+                                  : "min-h-[30px] lg:min-h-[36px] xl:min-h-[38px] px-2.5 lg:px-3.5 py-1 text-[11px] lg:text-xs xl:text-sm"
+                              }`}
+                            >
+                              {servingThisItem ? "Serving..." : "Serve"}
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  });
+                })()}
               </ul>
             ))}
           </section>

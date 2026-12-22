@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Armchair, ArrowLeft, Banknote, BellRing, CreditCard, Plus, Smartphone, Wallet } from "lucide-react";
+import { Armchair, ArrowLeft, Banknote, BellRing, CreditCard, Smartphone, Wallet } from "lucide-react";
 
 import {
   FLOOR_STATE_META,
@@ -158,7 +158,7 @@ export function WaiterOrderSheet({
       className="min-w-0 md:flex-1 md:min-h-0 md:flex md:flex-col"
     >
       {/* 2-Column 50% / 50% Split Workspace: Left 50% Chair Order | Right 50% Menu Items, Cart, or Payment */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 lg:gap-5 items-start md:items-stretch md:flex-1 md:min-h-0">
+      <div className="grid grid-cols-1 md:grid-cols-12 md:grid-rows-[minmax(0,1fr)] gap-3.5 lg:gap-5 items-start md:items-stretch md:flex-1 md:min-h-0">
         {/* LEFT COLUMN — Sticky / Fixed 50% Order Details */}
         <div className="md:col-span-6 md:sticky md:top-0 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col md:h-full md:min-h-0 shadow-xs">
           {/* Pinned Chair Header (single non-wrapping row so status badge stays aligned on top) */}
@@ -301,82 +301,75 @@ export function WaiterOrderSheet({
             />
           </div>
 
-          <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-3 sm:px-4 lg:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2.5">
-            {state.submitError && (
-              <p
-                role="alert"
-                data-testid="waiter-order-error"
-                className={WAITER_THEME.errorBanner}
-              >
-                {state.submitError}
-              </p>
-            )}
-
-            <div className="flex items-center gap-2 lg:gap-2.5">
-              <button
-                type="button"
-                data-testid="waiter-tablet-add-items-btn"
-                disabled={isBusy}
-                onClick={() => {
-                  state.setShowPaymentModal(false);
-                  state.setPaymentError(null);
-                }}
-                className="flex-1 min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] px-2.5 lg:px-3.5 xl:px-4 py-2 lg:py-2.5 rounded-xl border-2 border-[#8A5634]/45 bg-[#FFFDF9] hover:bg-[#F5ECE4] text-[#8A5634] dark:bg-[#251D17] dark:text-[#F3D9A4] dark:border-[#8A5634]/60 text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
-              >
-                <Plus size={16} strokeWidth={2.4} className="shrink-0" aria-hidden="true" />
-                <span>Add Items</span>
-              </button>
-
-              {state.isOccupied ? (
-                <button
-                  type="button"
-                  data-testid="waiter-bottom-order-payment-btn"
-                  disabled={
-                    !state.isOnline ||
-                    !state.tableOrdersQuery.isSuccess ||
-                    !state.allTableOrdersServed ||
-                    isBusy
-                  }
-                  onClick={() =>
-                    state.openCompleteTablePayment(
-                      isCustomerCashCall && billCallMeta.requestedMode
-                        ? billCallMeta.requestedMode
-                        : undefined,
-                    )
-                  }
-                  className={`flex-[1.2] min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] px-3 lg:px-4 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-extrabold inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
-                    state.isOnline && state.allTableOrdersServed && !isBusy
-                      ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} cursor-pointer shadow-sm`
-                      : isCustomerCashCall
-                        ? `cursor-not-allowed border ${billCallMeta.pillClass}`
-                        : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
-                  }`}
+          {(state.submitError ||
+            state.isOccupied ||
+            ((isPaid ||
+              occupiedChairs > 0 ||
+              table.floorState === "VACATE_PENDING") &&
+              Boolean(onVacateTable))) && (
+            <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-3 sm:px-4 lg:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2.5">
+              {state.submitError && (
+                <p
+                  role="alert"
+                  data-testid="waiter-order-error"
+                  className={WAITER_THEME.errorBanner}
                 >
-                  {isCustomerCashCall ? (
-                    <BillCallIcon size={WAITER_ICON_SIZES.md} className="shrink-0" aria-hidden="true" />
-                  ) : (
-                    <Wallet size={WAITER_ICON_SIZES.md} className="shrink-0" aria-hidden="true" />
-                  )}
-                  <span>Payment</span>
-                </button>
-              ) : (
-                (isPaid ||
-                  occupiedChairs > 0 ||
-                  table.floorState === "VACATE_PENDING") &&
-                onVacateTable && (
+                  {state.submitError}
+                </p>
+              )}
+
+              <div className="flex items-center gap-2 lg:gap-2.5">
+                {state.isOccupied ? (
                   <button
                     type="button"
-                    data-testid="waiter-vacate-table-btn"
-                    disabled={!state.isOnline || isBusy}
-                    onClick={() => onVacateTable(table.tableCode)}
-                    className={`flex-[1.2] min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl font-extrabold text-xs lg:text-sm xl:text-[15px] 2xl:text-base transition cursor-pointer shrink-0 ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed`}
+                    data-testid="waiter-bottom-order-payment-btn"
+                    disabled={
+                      !state.isOnline ||
+                      !state.tableOrdersQuery.isSuccess ||
+                      !state.allTableOrdersServed ||
+                      isBusy
+                    }
+                    onClick={() =>
+                      state.openCompleteTablePayment(
+                        isCustomerCashCall && billCallMeta.requestedMode
+                          ? billCallMeta.requestedMode
+                          : undefined,
+                      )
+                    }
+                    className={`w-full min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] px-3 lg:px-4 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-extrabold inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+                      state.isOnline && state.allTableOrdersServed && !isBusy
+                        ? `${isCustomerCashCall ? billCallMeta.buttonClass : WAITER_THEME.successBtn} cursor-pointer shadow-sm`
+                        : isCustomerCashCall
+                          ? `cursor-not-allowed border ${billCallMeta.pillClass}`
+                          : "cursor-not-allowed border border-[#D7CBB5] bg-[#E6DEC8] text-[#78695B] dark:border-[#43352A] dark:bg-[#382A20] dark:text-[#9E8E7E]"
+                    }`}
                   >
-                    Vacate Chair
+                    {isCustomerCashCall ? (
+                      <BillCallIcon size={WAITER_ICON_SIZES.md} className="shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Wallet size={WAITER_ICON_SIZES.md} className="shrink-0" aria-hidden="true" />
+                    )}
+                    <span>Payment</span>
                   </button>
-                )
-              )}
-            </div>
-          </footer>
+                ) : (
+                  (isPaid ||
+                    occupiedChairs > 0 ||
+                    table.floorState === "VACATE_PENDING") &&
+                  onVacateTable && (
+                    <button
+                      type="button"
+                      data-testid="waiter-vacate-table-btn"
+                      disabled={!state.isOnline || isBusy}
+                      onClick={() => onVacateTable(table.tableCode)}
+                      className={`w-full min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl font-extrabold text-xs lg:text-sm xl:text-[15px] 2xl:text-base transition cursor-pointer shrink-0 ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed`}
+                    >
+                      Vacate Chair
+                    </button>
+                  )
+                )}
+              </div>
+            </footer>
+          )}
         </div>
 
         {/* RIGHT COLUMN — 50% Menu Items Screen, KOT Cart Screen, OR Payment Screen */}

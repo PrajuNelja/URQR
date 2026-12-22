@@ -7,6 +7,10 @@ import { createRef } from "react";
 
 const mockUseNetworkStatus = vi.fn<() => boolean>();
 
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+}));
+
 vi.mock("../../pages/Table_Management/Hooks/useNetworkStatus", () => ({
   useNetworkStatus: () => mockUseNetworkStatus(),
 }));
@@ -96,7 +100,7 @@ describe("Day 10 Stage 3: 1366x768 & 1920x1080 stacking with NetworkBanner + Pos
         document.documentElement.style.getPropertyValue("--pos-network-banner-height"),
       ).toBe("36px");
 
-      expect(screen.getByTestId("pos-reprint-f9-pill")).toBeDefined();
+      expect(screen.queryByTestId("pos-reprint-f9-pill")).toBeNull();
       expect(screen.getByTestId("pwa-pill-wrapper")).toBeDefined();
       expect(screen.getByTestId("login-pwa-section")).toBeDefined();
       expect(screen.getByText("Live Sync")).toBeDefined();

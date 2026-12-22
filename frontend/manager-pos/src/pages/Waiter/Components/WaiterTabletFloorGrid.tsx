@@ -83,7 +83,7 @@ export function WaiterTabletFloorGrid({
           })}
         </div>
 
-        <div className="w-full md:w-[145px] lg:w-[205px] xl:w-[250px] 2xl:w-[290px] shrink-0">
+        <div className="w-full md:w-[168px] lg:w-[220px] xl:w-[260px] 2xl:w-[290px] shrink-0">
           <div className="relative w-full">
             <Search
               size={14}
@@ -95,6 +95,7 @@ export function WaiterTabletFloorGrid({
               inputMode="search"
               value={searchQuery}
               onFocus={keyboard.open}
+              onClick={keyboard.open}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Chair or order #..."
               aria-label="Search tables by code or order number"

@@ -1,3 +1,45 @@
+export type MenuAttributeFilterId =
+  | "in-stock"
+  | "sold-out"
+  | "with-addons"
+  | "no-addons"
+  | "discounted";
+
+export interface MenuAttributeOptionItem {
+  id: MenuAttributeFilterId;
+  label: string;
+}
+
+export const MENU_ATTRIBUTE_FILTER_OPTIONS: MenuAttributeOptionItem[] = [
+  { id: "in-stock", label: "In Stock" },
+  { id: "sold-out", label: "Sold Out" },
+  { id: "with-addons", label: "With Add-ons" },
+  { id: "no-addons", label: "No Add-ons" },
+  { id: "discounted", label: "Discounted" },
+];
+
+export function getMenuItemAttributeFilters(item: {
+  available?: boolean;
+  addons?: readonly unknown[] | null;
+  discountPercent?: number | null;
+}): MenuAttributeFilterId[] {
+  const tags: MenuAttributeFilterId[] = [];
+  if (item.available === false) {
+    tags.push("sold-out");
+  } else {
+    tags.push("in-stock");
+  }
+  if ((item.addons?.length ?? 0) > 0) {
+    tags.push("with-addons");
+  } else {
+    tags.push("no-addons");
+  }
+  if ((item.discountPercent ?? 0) > 0) {
+    tags.push("discounted");
+  }
+  return tags;
+}
+
 export type DietaryOptionId =
   | "veg"
   | "non-veg"
@@ -24,40 +66,11 @@ export const DEFAULT_DIETARY_OPTIONS: DietaryOptionItem[] = [
   { id: "gluten-free", label: "Gluten-Free" },
 ];
 
-const SEEDED_DIETARY_MAP: Record<string, DietaryOptionId[]> = {
-  "truffle mushroom soup": ["veg", "gluten-free"],
-  "classic caesar salad": ["non-veg", "egg"],
-  "grilled salmon steak": ["non-veg", "seafood", "dairy-free", "gluten-free"],
-  "wagyu ribeye": ["non-veg", "dairy-free", "gluten-free"],
-  "lobster linguine": ["non-veg", "seafood"],
-  "ribeye beef burger": ["non-veg", "egg"],
-  "belgian chocolate lava cake": ["veg", "egg"],
-  "artisanal espresso": ["veg", "vegan", "dairy-free", "gluten-free"],
-  "fresh lime soda": ["veg", "vegan", "jain", "dairy-free", "gluten-free"],
-  "crispy paneer tikka": ["veg", "gluten-free"],
-  "tandoori chicken skewers": ["non-veg", "dairy-free", "gluten-free"],
-  "garlic butter prawns": ["non-veg", "seafood", "gluten-free"],
-  "jain raw banana cutlet": ["veg", "vegan", "jain", "dairy-free", "gluten-free"],
-  "mediterranean chickpea vegan bowl": ["veg", "vegan", "dairy-free", "gluten-free"],
-  "jain sweet corn soup": ["veg", "vegan", "jain", "dairy-free", "gluten-free"],
-  "palak paneer & jeera rice": ["veg", "gluten-free"],
-  "butter chicken masala": ["non-veg", "gluten-free"],
-  "spanish herb omelette": ["veg", "egg", "dairy-free", "gluten-free"],
-  "jain dal fry & steamed rice": ["veg", "vegan", "jain", "dairy-free", "gluten-free"],
-  "vegan coconut vegetable curry": ["veg", "vegan", "dairy-free", "gluten-free"],
-  "eggless mango panna cotta": ["veg", "gluten-free"],
-  "coconut chia vegan pudding": ["veg", "vegan", "dairy-free", "gluten-free"],
-  "caramel custard tart": ["veg", "egg"],
-};
-
 export function inferDietaryTags(
   name: string,
   categoryName?: string,
 ): DietaryOptionId[] {
   const normalizedName = name.trim().toLowerCase();
-  const exact = SEEDED_DIETARY_MAP[normalizedName];
-  if (exact) return exact;
-
   const combined = `${normalizedName} ${(categoryName ?? "").trim().toLowerCase()}`;
   const tags = new Set<DietaryOptionId>();
 
@@ -69,7 +82,7 @@ export function inferDietaryTags(
     /\b(chicken|beef|ribeye|wagyu|mutton|lamb|pork|bacon|ham|steaks?|burgers?|pepperoni|keema|duck|turkey|sausages?|salami|non[- ]veg)\b/.test(
       combined,
     );
-  const hasEgg = /\b(eggs?|omelets?|omelettes?|caesar|mayo|brioche|custard)\b/.test(
+  const hasEgg = /\b(eggs?|omelets?|omelettes?|caesar|mayo|brioche|custard|lava cakes?)\b/.test(
     combined,
   );
   const hasDairy =

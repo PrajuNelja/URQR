@@ -1516,8 +1516,12 @@
   padding-left: 12px;
 }
 
-.dashboard-shell--collapsed .dashboard-nav-link span {
+.dashboard-shell--collapsed .dashboard-nav-link > span:not(.dashboard-nav-icon) {
   display: none;
+}
+
+.dashboard-shell--collapsed .dashboard-nav-link .dashboard-nav-icon {
+  display: inline-flex;
 }
 
 .dashboard-shell--collapsed .dashboard-main {
