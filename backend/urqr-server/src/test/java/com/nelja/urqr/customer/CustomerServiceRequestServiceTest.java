@@ -175,6 +175,9 @@ class CustomerServiceRequestServiceTest {
                 eq("req-other")))
                 .thenReturn(List.of("waiter-2"));
 
+        org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Not assigned"))
+                .when(waiterAssignments).assertServiceRequestAssignedForUpdate("h-1", "waiter-1", "req-other");
+
         assertThatThrownBy(() -> service.attend("h-1", "waiter-1", "WAITER", "req-other"))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())

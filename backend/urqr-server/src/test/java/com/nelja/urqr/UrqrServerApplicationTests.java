@@ -309,12 +309,12 @@ class UrqrServerApplicationTests {
         String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
                 .path("accessToken").asText();
 
-        // The reported 401 is expected without a staff token; platform admin is also not a POS staff role.
+        // The reported 401 is expected without a staff token; platform admin without X-Hotel-Id gets 400.
         mockMvc.perform(get("/api/v1/menu/categories"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/menu/categories")
                         .header("Authorization", "Bearer " + platformToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isBadRequest());
 
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String managerUsername = "platform-manager-" + suffix + "@example.test";

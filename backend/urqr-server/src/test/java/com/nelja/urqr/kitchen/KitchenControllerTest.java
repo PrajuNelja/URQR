@@ -52,7 +52,6 @@ class KitchenControllerTest {
 
     @Test
     void listUsesAuthenticatedHotelAndReturnsKitchenTickets() {
-        when(currentHotel.role(jwt)).thenReturn("MANAGER");
         KitchenOrderTicketDto ticket = ticket("order-1", KitchenStatus.QUEUED);
         when(kitchen.listForCook(HOTEL_ID, COOK_ID, null, null, null, false, "ALL")).thenReturn(List.of(ticket));
 
