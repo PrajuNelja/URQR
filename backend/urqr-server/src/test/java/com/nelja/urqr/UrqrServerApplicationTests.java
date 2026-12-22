@@ -402,7 +402,7 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$.kitchenChannel").value("hotel:" + hotelId + ":kitchen"))
                 .andExpect(jsonPath("$.kitchenSubscriptionToken").isNotEmpty())
                 .andExpect(jsonPath("$.subscriptionToken").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.catalogSubscriptionToken").value(org.hamcrest.Matchers.nullValue()));
+                .andExpect(jsonPath("$.catalogSubscriptionToken").isNotEmpty());
         mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", "Bearer " + cookToken))
                 .andExpect(status().isOk());
         mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", "missing-order")
