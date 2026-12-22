@@ -4,6 +4,10 @@ import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import { PosIcon } from "../../../../components/Icons/PosIcon";
 import { IconButton } from "../../../../components/Buttons/IconButton";
 
+import {
+  formatReceiptOrderNumberToken,
+  formatReceiptOrderType,
+} from "../../../../components/PopupModal/receiptBarcode";
 import { Receipt } from "../../../../components/PopupModal/Receipt";
 import { Button } from "../../../../components/Buttons/Button";
 import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
@@ -68,8 +72,14 @@ export function BillingReceiptModal({
 
   const isPreview = Boolean(previewOrder);
 
-  const { isPrinting, reprintReceipt } = useReceiptReprint();
+  const { isPrinting, reprintReceipt, reprintFeedback, clearReprintFeedback } = useReceiptReprint();
   const [reprintState, setReprintState] = useState<{ orderId: string; printedAt: string } | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      clearReprintFeedback();
+    }
+  }, [clearReprintFeedback, isOpen]);
 
   const currentReprint =
     reprintState?.orderId === receipt?.orderId ? reprintState : null;
@@ -129,10 +139,15 @@ export function BillingReceiptModal({
       width: 100%;
       max-width: 400px;
       margin: 0 auto;
-      padding: 16px;
+      padding: 12px;
       background: #ffffff !important;
       color: #111827 !important;
       visibility: visible !important;
+    }
+    .receipt-wrap .urqr-receipt-paper {
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 4px 2px !important;
     }
     .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
     @media print {
@@ -148,6 +163,11 @@ export function BillingReceiptModal({
         margin: 0 auto !important;
         background: #ffffff !important;
         color: #111827 !important;
+      }
+      .receipt-wrap .urqr-receipt-paper {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 2px 1px !important;
       }
       .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
     }
@@ -301,34 +321,50 @@ export function BillingReceiptModal({
               </header>
 
               {/* ORDER META INFO */}
-              <div className="flex items-center justify-between gap-3 py-3 border-b border-[#EFE8DE] dark:border-[#3A2F27] text-xs">
-                <div>
-                  <span className="block text-[10px] font-semibold text-[#82766D] dark:text-[#BFAEA0] uppercase tracking-wider">
-                    Order ID
-                  </span>
-                  <span className="font-mono font-bold text-sm text-[#3B2A1E] dark:text-[#F5EEE0]">
-                    #{previewOrder.orderId}
-                  </span>
-                </div>
-                {previewOrder.orderTypeLabel && (
-                  <div className="text-center">
-                    <span className="block text-[10px] font-semibold text-[#82766D] dark:text-[#BFAEA0] uppercase tracking-wider">
-                      Order Type
+              <div className="flex flex-col gap-1 py-3 border-b border-[#EFE8DE] dark:border-[#3A2F27] text-xs font-mono">
+                {previewOrder.orderId.trim() && (
+                  <div className="grid grid-cols-[84px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+                    <span className="font-semibold text-[#82766D] dark:text-[#BFAEA0] whitespace-nowrap">
+                      Order No.
                     </span>
-                    <span className="font-semibold text-xs text-[#3B2A1E] dark:text-[#F5EEE0]">
-                      {previewOrder.orderTypeLabel}
-                      {previewOrder.chairCode ? ` (${previewOrder.chairCode})` : ""}
+                    <span className="text-center text-[#82766D] dark:text-[#BFAEA0]">:</span>
+                    <span className="text-right font-bold text-[#3B2A1E] dark:text-[#F5EEE0] tabular-nums whitespace-nowrap">
+                      {formatReceiptOrderNumberToken(previewOrder.orderId)}
                     </span>
                   </div>
                 )}
-                <div className="text-right">
-                  <span className="block text-[10px] font-semibold text-[#82766D] dark:text-[#BFAEA0] uppercase tracking-wider">
-                    Date & Time
+                <div className="grid grid-cols-[84px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+                  <span className="font-semibold text-[#82766D] dark:text-[#BFAEA0] whitespace-nowrap">
+                    Date
                   </span>
-                  <span className="font-medium text-xs text-[#3B2A1E] dark:text-[#F5EEE0]">
-                    {previewOrder.date} · {previewOrder.time}
+                  <span className="text-center text-[#82766D] dark:text-[#BFAEA0]">:</span>
+                  <span className="text-right font-medium text-[#3B2A1E] dark:text-[#F5EEE0] tabular-nums whitespace-nowrap">
+                    {previewOrder.date}
                   </span>
                 </div>
+                <div className="grid grid-cols-[84px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+                  <span className="font-semibold text-[#82766D] dark:text-[#BFAEA0] whitespace-nowrap">
+                    Time
+                  </span>
+                  <span className="text-center text-[#82766D] dark:text-[#BFAEA0]">:</span>
+                  <span className="text-right font-medium text-[#3B2A1E] dark:text-[#F5EEE0] tabular-nums whitespace-nowrap">
+                    {previewOrder.time}
+                  </span>
+                </div>
+                {previewOrder.orderTypeLabel && (
+                  <div className="grid grid-cols-[84px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+                    <span className="font-semibold text-[#82766D] dark:text-[#BFAEA0] whitespace-nowrap">
+                      Order Type
+                    </span>
+                    <span className="text-center text-[#82766D] dark:text-[#BFAEA0]">:</span>
+                    <span className="text-right font-semibold text-[#3B2A1E] dark:text-[#F5EEE0] tabular-nums whitespace-nowrap">
+                      {formatReceiptOrderType(
+                        previewOrder.orderTypeLabel,
+                        previewOrder.chairCode,
+                      )}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* ITEMS LIST */}
@@ -497,28 +533,45 @@ export function BillingReceiptModal({
           </div>
 
           {/* ACTION BUTTONS DIRECTLY AT BOTTOM OF BILL */}
-          <div className="shrink-0 p-4 sm:px-6 sm:py-3.5 border-t border-dashed border-[#9ca3af] dark:border-[#43352A] flex items-center gap-2.5 bg-white dark:bg-[#1E1712]">
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              className="flex-1"
-              onClick={onClose}
-            >
-              Close
-            </Button>
+          <div className="shrink-0 p-4 sm:px-6 sm:py-3.5 border-t border-dashed border-[#9ca3af] dark:border-[#43352A] flex flex-col gap-2.5 bg-white dark:bg-[#1E1712]">
+            {reprintFeedback && (
+              <p
+                role={reprintFeedback.kind === "error" ? "alert" : "status"}
+                data-testid="receipt-reprint-feedback"
+                className={`rounded-lg border px-3 py-2 text-xs font-sans font-semibold ${
+                  reprintFeedback.kind === "success"
+                    ? "border-[#CBE3D1] bg-[#EEF7F0] text-[#2A7B46]"
+                    : reprintFeedback.kind === "error"
+                      ? "border-[#F2C9C6] bg-[#FDF1F0] text-[#B91C1C]"
+                      : "border-[#E4D8C3] bg-[#FAF3E6] text-[#5C3D26]"
+                }`}
+              >
+                {reprintFeedback.message}
+              </p>
+            )}
+            <div className="flex items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                className="flex-1"
+                onClick={onClose}
+              >
+                Close
+              </Button>
 
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              className="flex-1"
-              onClick={() => void handlePrintAction()}
-              disabled={!receipt || isPrinting}
-              aria-label="Reprint receipt"
-            >
-              {isPrinting ? "Printing..." : "Print receipt"}
-            </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                className="flex-1"
+                onClick={() => void handlePrintAction()}
+                disabled={!receipt || isPrinting}
+                aria-label="Reprint receipt"
+              >
+                {isPrinting ? "Printing..." : "Print receipt"}
+              </Button>
+            </div>
           </div>
         </article>
       </div>
