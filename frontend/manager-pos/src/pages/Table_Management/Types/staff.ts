@@ -50,16 +50,60 @@ export const StaffUserDtoSchema = z.object({
 export type StaffUserDto = z.infer<typeof StaffUserDtoSchema>;
 export const StaffUserListSchema = z.array(StaffUserDtoSchema);
 
+export const PASSWORD_MIN_LENGTH = 9;
+export const PASSWORD_MAX_LENGTH = 12;
+export const USERNAME_MAX_LENGTH = 254;
+
+export const PASSWORD_POLICY_HINT =
+  "Use 9–12 characters (more than 8, max 12) with uppercase (A–Z), lowercase (a–z), a number (0–9), and a special symbol (!@#$%^&*).";
+
+export function getPasswordValidationIssues(password: string): string[] {
+  const issues: string[] = [];
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    issues.push("Must be more than 8 characters (9–12 characters required)");
+  }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    issues.push("Must be at most 12 characters");
+  }
+  if (/\s/.test(password)) {
+    issues.push("Spaces are not allowed");
+  }
+  if (!/[A-Z]/.test(password)) {
+    issues.push("Include at least 1 uppercase letter (A–Z)");
+  }
+  if (!/[a-z]/.test(password)) {
+    issues.push("Include at least 1 lowercase letter (a–z)");
+  }
+  if (!/[0-9]/.test(password)) {
+    issues.push("Include at least 1 number (0–9)");
+  }
+  if (!/[^A-Za-z0-9\s]/.test(password)) {
+    issues.push("Include at least 1 special symbol (e.g., !@#$%^&*)");
+  }
+  return issues;
+}
+
+export function validateStrongPasswordMessage(password: string): string | null {
+  const issues = getPasswordValidationIssues(password);
+  return issues.length > 0 ? issues[0] : null;
+}
+
 export const CreateStaffUserSchema = z.object({
   username: z
     .string()
     .trim()
-    .email("Enter a valid staff email address")
-    .max(254, "Email must be at most 254 characters")
+    .min(1, "Staff email is required")
+    .email("Enter a valid staff email address (e.g., ananya@hotel.com)")
+    .max(USERNAME_MAX_LENGTH, "Email must be at most 254 characters")
     .transform((v) => v.toLowerCase()),
   password: z
     .string()
-    .min(8, "Password must be at least 8 characters"),
+    .superRefine((v, ctx) => {
+      const msg = validateStrongPasswordMessage(v);
+      if (msg) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: msg });
+      }
+    }),
   roleId: z.string().trim().min(1, "Role is required"),
   kitchenStation: KitchenStationSchema.optional().default("ALL"),
 });
@@ -69,10 +113,13 @@ export const UpdateStaffUserSchema = z.object({
   roleId: z.string().trim().min(1).optional(),
   password: z
     .string()
-    .refine(
-      (v) => v.length === 0 || v.length >= 12,
-      "New password must be at least 12 characters",
-    )
+    .superRefine((v, ctx) => {
+      if (v.length === 0) return;
+      const msg = validateStrongPasswordMessage(v);
+      if (msg) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: msg });
+      }
+    })
     .optional(),
   kitchenStation: KitchenStationSchema.optional(),
 });

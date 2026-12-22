@@ -14,7 +14,10 @@ import {
   CreateStaffUserSchema,
   KITCHEN_STATION_OPTIONS,
   KitchenStationSchema,
+  PASSWORD_MAX_LENGTH,
+  USERNAME_MAX_LENGTH,
   UpdateStaffUserSchema,
+  validateStrongPasswordMessage,
   type KitchenStation,
   type StaffRoleDto,
   type StaffUserDto,
@@ -51,6 +54,8 @@ export function StaffFormModal({
   const [roleId, setRoleId] = useState("");
   const [kitchenStation, setKitchenStation] = useState<KitchenStation>("ALL");
   const [formError, setFormError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [prevOpen, setPrevOpen] = useState(false);
   const [prevEditingUser, setPrevEditingUser] = useState<StaffUserDto | null>(null);
   const [prevDefaultRoleId, setPrevDefaultRoleId] = useState("");
@@ -70,6 +75,8 @@ export function StaffFormModal({
     setPrevDefaultRoleId(defaultRoleId);
     if (isOpen) {
       setFormError(null);
+      setEmailError(null);
+      setPasswordError(null);
       setShowPassword(false);
       if (editingUser) {
         setUsername(editingUser.username);
@@ -149,11 +156,37 @@ export function StaffFormModal({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setEmailError(null);
+    setPasswordError(null);
+
     if (isEditing) {
+      if (password.length > 0) {
+        const pwMsg = validateStrongPasswordMessage(password);
+        if (pwMsg) {
+          setPasswordError(pwMsg);
+          setFormError(pwMsg);
+          return;
+        }
+      }
       updateMutation.mutate();
-    } else {
-      createMutation.mutate();
+      return;
     }
+
+    const parsed = CreateStaffUserSchema.safeParse({
+      username,
+      password,
+      roleId,
+      kitchenStation: isCookSelected ? kitchenStation : "ALL",
+    });
+    if (!parsed.success) {
+      const usernameIssue = parsed.error.issues.find((i) => i.path[0] === "username");
+      const passwordIssue = parsed.error.issues.find((i) => i.path[0] === "password");
+      if (usernameIssue) setEmailError(usernameIssue.message);
+      if (passwordIssue) setPasswordError(passwordIssue.message);
+      setFormError(parsed.error.issues[0]?.message ?? "Invalid staff details.");
+      return;
+    }
+    createMutation.mutate();
   };
 
   return (
@@ -163,7 +196,12 @@ export function StaffFormModal({
       title={isEditing ? "Edit Staff Member" : "Add Staff Member"}
       size="md"
     >
-      <form onSubmit={handleSubmit} className="space-y-4 text-[#3B2A1E] dark:text-[#F5EEE0]">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        autoComplete="off"
+        className="space-y-4 text-[#3B2A1E] dark:text-[#F5EEE0]"
+      >
         {formError && (
           <div
             role="alert"
@@ -180,14 +218,34 @@ export function StaffFormModal({
           </span>
           <input
             type="email"
+            name="staff-email"
+            autoComplete="off"
             required
+            maxLength={USERNAME_MAX_LENGTH}
             disabled={isEditing || isPending}
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="waiter@hotel.com"
+            onChange={(e) => {
+              setUsername(e.target.value);
+              if (emailError) setEmailError(null);
+            }}
+            placeholder="Enter staff email (e.g., ananya@hotel.com)"
             aria-label="Staff email"
-            className="h-[44px] w-full rounded-[10px] border border-[#D5C5AA] bg-[#FFFDF9] dark:bg-[#1F1813] px-[14px] text-[14px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]/15 disabled:bg-[#FAF3E6] disabled:text-[#7A6A5A]"
+            aria-invalid={Boolean(emailError)}
+            className={`h-[44px] w-full rounded-[10px] border bg-[#FFFDF9] dark:bg-[#1F1813] px-[14px] text-[14px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:outline-none focus:ring-2 disabled:bg-[#FAF3E6] disabled:text-[#7A6A5A] ${
+              emailError
+                ? "border-[#D92D20] focus:border-[#D92D20] focus:ring-[#D92D20]/15"
+                : "border-[#D5C5AA] focus:border-[#8B5E3C] focus:ring-[#8B5E3C]/15"
+            }`}
           />
+          {emailError && (
+            <span
+              role="alert"
+              data-testid="staff-email-error"
+              className="text-[12px] font-medium text-[#B91C1C] leading-[1.4]"
+            >
+              {emailError}
+            </span>
+          )}
         </label>
 
         <label className="flex flex-col gap-[7px]">
@@ -246,18 +304,28 @@ export function StaffFormModal({
           <div className="relative">
             <input
               type={showPassword ? "text" : "password"}
+              name="staff-new-password"
+              autoComplete="new-password"
               required={!isEditing}
-              minLength={isEditing ? 12 : 8}
+              maxLength={PASSWORD_MAX_LENGTH}
               disabled={isPending}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (passwordError) setPasswordError(null);
+              }}
               placeholder={
                 isEditing
-                  ? "Leave blank to keep current (min 12 chars)"
-                  : "Minimum 8 characters"
+                  ? "Enter new password (9–12 chars, optional)"
+                  : "Enter password (9–12 chars, A-Z, a-z, 0-9, symbol)"
               }
               aria-label={isEditing ? "New password" : "Password"}
-              className="h-[44px] w-full rounded-[10px] border border-[#D5C5AA] bg-[#FFFDF9] dark:bg-[#1F1813] pl-[14px] pr-[44px] text-[14px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]/15"
+              aria-invalid={Boolean(passwordError)}
+              className={`h-[44px] w-full rounded-[10px] border bg-[#FFFDF9] dark:bg-[#1F1813] pl-[14px] pr-[44px] text-[14px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:outline-none focus:ring-2 ${
+                passwordError
+                  ? "border-[#D92D20] focus:border-[#D92D20] focus:ring-[#D92D20]/15"
+                  : "border-[#D5C5AA] focus:border-[#8B5E3C] focus:ring-[#8B5E3C]/15"
+              }`}
             />
             <button
               type="button"
@@ -275,11 +343,15 @@ export function StaffFormModal({
               )}
             </button>
           </div>
-          <span className="text-[12px] text-[#7A6A5A] leading-[1.4]">
-            {isEditing
-              ? "Changing a staff password immediately signs out their active sessions."
-              : "Minimum 8 characters required."}
-          </span>
+          {passwordError && (
+            <span
+              role="alert"
+              data-testid="staff-password-error"
+              className="text-[12px] font-medium text-[#B91C1C] leading-[1.4]"
+            >
+              {passwordError}
+            </span>
+          )}
         </label>
 
         <div className="pt-2 flex items-center justify-end gap-2.5">

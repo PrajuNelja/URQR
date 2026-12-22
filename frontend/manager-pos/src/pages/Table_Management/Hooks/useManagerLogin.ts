@@ -15,8 +15,15 @@ import type { BackendAuthResponse, HotelBranding, LoginFeedback } from "../Types
 // LOGIN VALIDATION (Matches @urqr/types)
 // ---------------------------------------------
 const LoginFormSchema = z.object({
-  username: z.string().trim().min(1, "Enter your username."),
-  password: z.string().min(4, "Password must be at least 4 characters."),
+  username: z
+    .string()
+    .trim()
+    .min(1, "Enter your username or email (2–254 characters).")
+    .max(254, "Username cannot exceed 254 characters."),
+  password: z
+    .string()
+    .min(4, "Password must be at least 4 characters.")
+    .max(72, "Password cannot exceed 72 characters."),
 });
 
 export type LoginFormValues = z.infer<typeof LoginFormSchema>;
@@ -243,9 +250,9 @@ export const useManagerLogin = () => {
           errorMessage = "Too many failed login attempts. Please try again later.";
         } else if (status === 401) {
           errorMessage =
-            serverMessage && !/invalid credentials/i.test(serverMessage)
+            serverMessage && !/invalid credentials|bad credentials|credentials/i.test(serverMessage)
               ? serverMessage
-              : "Unable to sign in. Check your credentials and try again.";
+              : "Username or password is invalid. Please check and try again.";
           form.setValue("password", "", {
             shouldValidate: false,
             shouldDirty: false,

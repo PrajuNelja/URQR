@@ -118,23 +118,40 @@ export function StaffManagementPage() {
     queryFn: ({ signal }) => getStaffRoles(signal),
   });
 
+  const [pendingStatusUserId, setPendingStatusUserId] = useState<string | null>(null);
+
   const statusMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
       setStaffStatus(id, active),
-    onSuccess: async (updated) => {
-      setFeedback({
-        kind: "success",
-        text: `${updated.username} is now ${
-          updated.status === "ACTIVE" ? "Active" : "Suspended"
-        }.`,
-      });
-      await queryClient.invalidateQueries({ queryKey: STAFF_LIST_KEY });
+    onMutate: async ({ id, active }) => {
+      setPendingStatusUserId(id);
+      await queryClient.cancelQueries({ queryKey: STAFF_LIST_KEY });
+      const previous = queryClient.getQueryData<StaffUserDto[]>(STAFF_LIST_KEY);
+      queryClient.setQueryData<StaffUserDto[]>(STAFF_LIST_KEY, (current) =>
+        current?.map((user) =>
+          user.id === id
+            ? { ...user, status: active ? "ACTIVE" : "SUSPENDED" }
+            : user,
+        ),
+      );
+      return { previous };
     },
-    onError: (err) => {
+    onSuccess: (updated) => {
+      queryClient.setQueryData<StaffUserDto[]>(STAFF_LIST_KEY, (current) =>
+        current?.map((user) => (user.id === updated.id ? updated : user)),
+      );
+    },
+    onError: (err, _vars, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(STAFF_LIST_KEY, context.previous);
+      }
       setFeedback({
         kind: "error",
         text: extractStaffApiErrorMessage(err, "Failed to update staff status."),
       });
+    },
+    onSettled: () => {
+      setPendingStatusUserId(null);
     },
   });
 
@@ -300,15 +317,15 @@ export function StaffManagementPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[820px] table-fixed text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E4D8C3] dark:border-[#43352A] text-[11.5px] font-bold uppercase tracking-[0.06em] text-[#7A6A5A] dark:text-[#BFAEA0]">
-                    <th className="py-[13px] px-[18px]">Staff Email</th>
-                    <th className="py-[13px] px-[18px]">Role</th>
-                    <th className="py-[13px] px-[18px]">Kitchen Station</th>
-                    <th className="py-[13px] px-[18px]">Status</th>
-                    <th className="py-[13px] px-[18px]">Created</th>
-                    <th className="py-[13px] px-[18px] text-right">Actions</th>
+                    <th className="py-[13px] px-[20px] w-[28%]">Staff Email</th>
+                    <th className="py-[13px] px-[20px] w-[14%]">Role</th>
+                    <th className="py-[13px] px-[20px] w-[18%]">Kitchen Station</th>
+                    <th className="py-[13px] px-[20px] w-[15%]">Status</th>
+                    <th className="py-[13px] px-[20px] w-[14%]">Created</th>
+                    <th className="py-[13px] px-[20px] w-[11%] text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E4D8C3]/60 dark:divide-[#43352A] text-[13.5px]">
@@ -325,44 +342,46 @@ export function StaffManagementPage() {
                         data-testid={`staff-row-${member.id}`}
                         className="hover:bg-[#FFFBF2] dark:hover:bg-[#2E241C]/60 transition-colors"
                       >
-                        <td className="py-[14px] px-[18px]">
-                          <div className="flex items-center gap-[11px]">
+                        <td className="py-[14px] px-[20px] w-[28%]">
+                          <div className="flex items-center gap-[11px] min-w-0">
                             <span
                               className="!w-[32px] !h-[32px] !min-w-[32px] !min-h-[32px] rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#D5C5AA] dark:border-[#43352A] text-[#5C3D26] dark:text-[#F5EEE0] text-[11.5px] font-bold inline-flex items-center justify-center shrink-0 leading-none select-none"
                               aria-hidden="true"
                             >
                               {getStaffInitials(member.username)}
                             </span>
-                            <span className="font-semibold text-[#3B2A1E] dark:text-[#F5EEE0]">
+                            <span
+                              title={member.username}
+                              className="font-semibold text-[#3B2A1E] dark:text-[#F5EEE0] truncate"
+                            >
                               {member.username}
                             </span>
                           </div>
                         </td>
-                        <td className="py-[14px] px-[18px]">
+                        <td className="py-[14px] px-[20px] w-[14%]">
                           <span
-                            className={`inline-flex items-center px-2.5 py-[3px] rounded-full border text-[11px] font-bold tracking-[0.04em] uppercase ${badgeClass}`}
+                            className={`inline-flex items-center px-2.5 py-[3px] rounded-full border text-[11px] font-bold tracking-[0.04em] uppercase whitespace-nowrap ${badgeClass}`}
                           >
                             {member.role}
                           </span>
                         </td>
-                        <td className="py-[14px] px-[18px] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0]">
+                        <td className="py-[14px] px-[20px] w-[18%] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0] whitespace-nowrap">
                           {roleKey === "COOK"
                             ? formatStationLabel(member.kitchenStation)
                             : "—"}
                         </td>
-                        <td className="py-[14px] px-[18px]">
+                        <td className="py-[14px] px-[20px] w-[15%]">
                           <button
                             type="button"
                             data-testid={`staff-status-btn-${member.id}`}
-                            disabled={statusMutation.isPending}
+                            disabled={pendingStatusUserId === member.id}
                             onClick={() => {
-                              setFeedback(null);
                               statusMutation.mutate({
                                 id: member.id,
                                 active: !isActive,
                               });
                             }}
-                            className={`inline-flex !h-[26px] !min-h-[26px] items-center gap-1.5 !px-2.5 !py-0 rounded-full border text-xs font-semibold cursor-pointer transition-opacity hover:opacity-85 disabled:opacity-50 ${
+                            className={`inline-flex !h-[26px] !min-h-[26px] w-[104px] items-center justify-center gap-1.5 !px-2.5 !py-0 rounded-full border text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors hover:opacity-85 disabled:opacity-50 ${
                               isActive
                                 ? "bg-[#EBF5EC] text-[#2F6B3B] border-[#C5E2C8]"
                                 : "bg-[#F2ECE0] text-[#7A6A5A] border-[#D5C5AA]"
@@ -375,12 +394,12 @@ export function StaffManagementPage() {
                             <span>{isActive ? "Active" : "Suspended"}</span>
                           </button>
                         </td>
-                        <td className="py-[14px] px-[18px] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0] tabular-nums">
+                        <td className="py-[14px] px-[20px] w-[14%] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0] tabular-nums whitespace-nowrap">
                           {member.createdAt
                             ? formatIstDate(member.createdAt)
                             : "—"}
                         </td>
-                        <td className="py-[14px] px-[18px] text-right">
+                        <td className="py-[14px] px-[20px] w-[11%] text-right">
                           {roleKey === "MANAGER" ? (
                             <span className="text-xs font-medium text-[#A39587]">
                               —
