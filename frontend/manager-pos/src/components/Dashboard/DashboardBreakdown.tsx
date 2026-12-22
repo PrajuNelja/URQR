@@ -292,8 +292,8 @@ export function DashboardBreakdown({
               className="block text-[15.5px] font-bold text-[#3B2A1E] tabular-nums leading-[1.2]"
             >
               {currentMetric === "units"
-                ? `${totalUnits.toLocaleString("en-IN")} Units Sold`
-                : `${formatInr(totalRevenue)} Revenue`}
+                ? totalUnits.toLocaleString("en-IN")
+                : formatInr(totalRevenue)}
             </span>
           </div>
         </header>

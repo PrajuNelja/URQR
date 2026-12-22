@@ -153,9 +153,19 @@ export function DashboardOrderDrawer({
       ? sessionOrders!.find((o) => o.id === selectedSessionOrderId)
       : undefined;
   const isCombinedSession = hasSessionRounds && !selectedRoundOrder;
+  const nonCancelledSessionOrders = hasSessionRounds
+    ? sessionOrders!.filter((o) => o.status !== "CANCELLED")
+    : [];
+  const effectiveSessionOrders = hasSessionRounds
+    ? nonCancelledSessionOrders.length > 0
+      ? nonCancelledSessionOrders
+      : sessionOrders!
+    : [];
   const combinedSessionGrandTotal = hasSessionRounds
     ? Number(
-        sessionOrders!.reduce((sum, o) => sum + o.grandTotal, 0).toFixed(2),
+        effectiveSessionOrders
+          .reduce((sum, o) => sum + o.grandTotal, 0)
+          .toFixed(2),
       )
     : 0;
   const sessionFeedbackOrder = hasSessionRounds
@@ -173,38 +183,38 @@ export function DashboardOrderDrawer({
         feedbackCreatedAt:
           selectedRoundOrder.feedbackCreatedAt ?? sessionFeedbackOrder?.feedbackCreatedAt,
       }
-    : isCombinedSession && sessionOrders
+    : isCombinedSession && effectiveSessionOrders.length > 0
       ? {
-          ...sessionOrders[0],
+          ...effectiveSessionOrders[0],
           customerName:
-            sessionOrders.map((o) => o.customerName?.trim()).find(Boolean) ??
+            effectiveSessionOrders.map((o) => o.customerName?.trim()).find(Boolean) ??
             null,
-          orderNumber: `${sessionOrders[0].chairCode || sessionOrders[0].tableCode || "Session"} (${sessionOrders.length} orders)`,
+          orderNumber: `${effectiveSessionOrders[0].chairCode || effectiveSessionOrders[0].tableCode || "Session"} (${effectiveSessionOrders.length} ${effectiveSessionOrders.length === 1 ? "order" : "orders"})`,
           subtotal: Number(
-            sessionOrders.reduce((sum, o) => sum + o.subtotal, 0).toFixed(2),
+            effectiveSessionOrders.reduce((sum, o) => sum + o.subtotal, 0).toFixed(2),
           ),
           discountTotal: Number(
-            sessionOrders.reduce((sum, o) => sum + o.discountTotal, 0).toFixed(2),
+            effectiveSessionOrders.reduce((sum, o) => sum + o.discountTotal, 0).toFixed(2),
           ),
           taxTotal: Number(
-            sessionOrders.reduce((sum, o) => sum + o.taxTotal, 0).toFixed(2),
+            effectiveSessionOrders.reduce((sum, o) => sum + o.taxTotal, 0).toFixed(2),
           ),
           grandTotal: combinedSessionGrandTotal,
           paidAmount: Number(
-            sessionOrders.reduce((sum, o) => sum + (o.paidAmount ?? 0), 0).toFixed(2),
+            effectiveSessionOrders.reduce((sum, o) => sum + (o.paidAmount ?? 0), 0).toFixed(2),
           ),
           balanceDue: Number(
-            sessionOrders.reduce((sum, o) => sum + (o.balanceDue ?? 0), 0).toFixed(2),
+            effectiveSessionOrders.reduce((sum, o) => sum + (o.balanceDue ?? 0), 0).toFixed(2),
           ),
-          items: sessionOrders.flatMap((o) => o.items),
+          items: effectiveSessionOrders.flatMap((o) => o.items),
           feedbackRating:
-            sessionOrders[0].feedbackRating ?? sessionFeedbackOrder?.feedbackRating,
+            effectiveSessionOrders[0].feedbackRating ?? sessionFeedbackOrder?.feedbackRating,
           feedbackTags:
-            sessionOrders[0].feedbackTags && sessionOrders[0].feedbackTags.length > 0
-              ? sessionOrders[0].feedbackTags
+            effectiveSessionOrders[0].feedbackTags && effectiveSessionOrders[0].feedbackTags.length > 0
+              ? effectiveSessionOrders[0].feedbackTags
               : sessionFeedbackOrder?.feedbackTags,
           feedbackCreatedAt:
-            sessionOrders[0].feedbackCreatedAt ?? sessionFeedbackOrder?.feedbackCreatedAt,
+            effectiveSessionOrders[0].feedbackCreatedAt ?? sessionFeedbackOrder?.feedbackCreatedAt,
         }
       : fetchedOrder;
   const shouldRender = isOpen || rendered;
@@ -318,11 +328,14 @@ export function DashboardOrderDrawer({
       })();
 
   const hasMultipleChairOrders = drawerOrders.length > 1;
-  const unpaidDrawerOrders = drawerOrders.filter(
+  const nonCancelledDrawerOrders = drawerOrders.filter(
+    (ord) => ord.status !== "CANCELLED",
+  );
+  const unpaidDrawerOrders = nonCancelledDrawerOrders.filter(
     (ord) => ord.status === "OPEN" && ord.paymentStatus !== "PAID",
   );
   const summaryOrders =
-    unpaidDrawerOrders.length > 0 ? unpaidDrawerOrders : drawerOrders;
+    unpaidDrawerOrders.length > 0 ? unpaidDrawerOrders : nonCancelledDrawerOrders;
   const liveChairsQuery = useQuery({
     queryKey: LIVE_CHAIRS_KEY,
     queryFn: ({ signal }) => getLiveChairs(signal),
@@ -638,7 +651,7 @@ export function DashboardOrderDrawer({
     paymentMethod === "CASH" &&
     typeof order?.changeDue === "number" &&
     Number.isFinite(order.changeDue);
-  const receiptOrders =
+  const rawReceiptOrders =
     drawerOrders.length > 1
       ? drawerOrders
       : isCombinedSession && sessionOrders && sessionOrders.length > 0
@@ -648,6 +661,11 @@ export function DashboardOrderDrawer({
           : order
             ? [order]
             : [];
+  const activeReceiptOrders = rawReceiptOrders.filter(
+    (ord) => ord.status !== "CANCELLED",
+  );
+  const receiptOrders =
+    activeReceiptOrders.length > 0 ? activeReceiptOrders : rawReceiptOrders;
   const receiptPrimaryOrder = receiptOrders[0] ?? order;
   const receiptOrderNumbers = receiptOrders.map((ord) => ord.orderNumber);
   const fallbackReceiptOrderNumber = (
@@ -841,10 +859,15 @@ export function DashboardOrderDrawer({
       width: 100%;
       max-width: 400px;
       margin: 0 auto;
-      padding: 16px;
+      padding: 12px;
       background: #ffffff !important;
       color: #111827 !important;
       visibility: visible !important;
+    }
+    .receipt-wrap .urqr-receipt-paper {
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 4px 2px !important;
     }
     .receipt-wrap .hidden { display: block !important; }
     .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
@@ -861,6 +884,11 @@ export function DashboardOrderDrawer({
         margin: 0 auto !important;
         background: #ffffff !important;
         color: #111827 !important;
+      }
+      .receipt-wrap .urqr-receipt-paper {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 2px 1px !important;
       }
       .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
     }
@@ -993,9 +1021,16 @@ export function DashboardOrderDrawer({
             cashCollected={receiptCashTendered}
             change={receiptChangeDue}
             orderTypeLabel={
-              targetChairCode || order.tableCode ? "Dine In" : "Takeaway"
+              orderReceiptQuery.data?.snapshot?.orderType?.toUpperCase() === "TAKEAWAY" ||
+              !(targetChairCode || order.tableCode)
+                ? "Takeaway"
+                : "Dine In"
             }
-            chairCode={targetChairCode || order.tableCode || undefined}
+            chairCode={
+              orderReceiptQuery.data?.snapshot?.orderType?.toUpperCase() === "TAKEAWAY"
+                ? undefined
+                : targetChairCode || order.tableCode || undefined
+            }
           />
         </div>
       )}

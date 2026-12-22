@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1132,6 +1132,8 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
         expect(printable.textContent).toContain("DISCOUNT");
         expect(printable.textContent).toContain("OTHER TAX");
         expect(printable.textContent).toContain("Payment Status");
+        expect(printable.textContent).toContain("Dine In · Chair GRHA1");
+        expect(printable.textContent).not.toContain("Chair / Table");
       });
 
       fireEvent.click(screen.getByRole("button", { name: "Print Receipt" }));
@@ -1140,9 +1142,75 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
       expect(writtenHtml).toContain("BILL-REC-99");
       expect(writtenHtml).toContain("RCP-REC-99");
       expect(writtenHtml).toContain("Masala Chai");
+      expect(writtenHtml).toContain("Dine In · Chair GRHA1");
+      expect(writtenHtml).not.toContain("Chair / Table");
     } finally {
       getSpy.mockRestore();
       openSpy.mockRestore();
     }
+  });
+
+  it("excludes CANCELLED round amounts from combined chair active totals in DashboardOrderDrawer", async () => {
+    const cancelledRound: OrderView = {
+      ...sampleOrders[0],
+      id: "ord-can-round",
+      orderNumber: "ORD-CAN-1",
+      chairCode: "GRHA1",
+      status: "CANCELLED",
+      paymentStatus: "UNPAID",
+      subtotal: 300,
+      taxTotal: 15,
+      grandTotal: 315,
+      balanceDue: 0,
+      items: [],
+    };
+    const activeRound: OrderView = {
+      ...sampleOrders[1],
+      id: "ord-act-round",
+      orderNumber: "ORD-ACT-2",
+      chairCode: "GRHA1",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      subtotal: 200,
+      taxTotal: 10,
+      grandTotal: 210,
+      balanceDue: 210,
+      items: [
+        {
+          id: "li-act-1",
+          menuItemId: "m-1",
+          name: "Veg Pulao",
+          price: 200,
+          quantity: 1,
+          discount: 0,
+          cgst: 5,
+          sgst: 5,
+          vat: 0,
+          lineTotal: 210,
+        },
+      ],
+    };
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(activeRound);
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ord-act-round"
+        chairCode="GRHA1"
+        sessionOrders={[cancelledRound, activeRound]}
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() => {
+      expect(within(drawer).getByText("Veg Pulao")).toBeTruthy();
+    });
+    expect(within(drawer).getAllByText(/210\.00/).length).toBeGreaterThan(0);
+    expect(within(drawer).queryByText(/525\.00/)).toBeNull();
   });
 });
