@@ -1,4 +1,8 @@
-import { buildReceiptBarcodePayload } from "../../../../components/PopupModal/receiptBarcode";
+import {
+  buildReceiptBarcodePayload,
+  formatReceiptOrderNumberToken,
+  formatReceiptOrderType,
+} from "../../../../components/PopupModal/receiptBarcode";
 import { ReceiptBarcode } from "../../../../components/PopupModal/ReceiptBarcodeSvg";
 import type { ReceiptData } from "../../Types/billing.types";
 
@@ -26,6 +30,8 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
           (typeof snapshot.chairCode === "string" ? snapshot.chairCode : undefined) ??
           (read("chairCode") || undefined))
       : undefined;
+  const formattedOrderType = formatReceiptOrderType(orderTypeLabel, resolvedChairCode);
+  const formattedOrderNo = formatReceiptOrderNumberToken(orderId);
   const business = {
     name: snapshot.hotelName,
     address: read("address"),
@@ -90,7 +96,7 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
   return (
     <div className={`w-full flex justify-center ${className}`.trim()}>
       {/* PAPER CONTAINER: Pure white, no extra shadows or borders to match the reference perfectly */}
-      <div className="bg-white text-[#111827] w-full max-w-[400px] p-6 font-mono text-[12.5px] leading-[1.45]">
+      <div className="urqr-receipt-paper bg-white text-[#111827] w-full max-w-[400px] p-5 sm:p-6 print:p-1 font-mono text-[12px] leading-[1.45]">
         
         {/* --- HEADER --- */}
         <div className="text-center">
@@ -130,26 +136,31 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
         <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- META --- */}
-        <div className="flex flex-col gap-0.5 my-2">
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Bill No.</span><span>:</span><span className="text-right tabular-nums break-all">{resolvedBillNo}</span>
+        <div className="flex flex-col gap-0.5 my-2 text-[11.5px] sm:text-[12px]">
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Bill No.</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums whitespace-nowrap">{resolvedBillNo}</span>
           </div>
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Date</span><span>:</span><span className="text-right tabular-nums">{date}</span>
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Date</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums whitespace-nowrap">{date}</span>
           </div>
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Time</span><span>:</span><span className="text-right tabular-nums">{time}</span>
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Time</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums whitespace-nowrap">{time}</span>
           </div>
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Order Type</span><span>:</span><span className="text-right tabular-nums">{orderTypeLabel}</span>
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Order Type</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums whitespace-nowrap">{formattedOrderType}</span>
           </div>
-          {resolvedChairCode && (
-            <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-              <span className="font-semibold">Chair / Table</span><span>:</span><span className="text-right tabular-nums">{resolvedChairCode}</span>
-            </div>
-          )}
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Order No.</span><span>:</span><span className="text-right tabular-nums font-bold">#{orderId}</span>
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Order No.</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums font-bold whitespace-nowrap">{formattedOrderNo}</span>
           </div>
         </div>
 

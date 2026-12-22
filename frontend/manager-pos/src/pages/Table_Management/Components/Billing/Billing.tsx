@@ -28,6 +28,7 @@ import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
 import { MAX_HELD_CARTS } from "../../../../lib/cartStore";
 import { formatINR } from "../../../../lib/money";
 import { LIVE_CHAIRS_KEY, getLiveChairs } from "../../../../lib/chairsApi";
+import { useCentrifugo } from "../../Hooks/useCentrifugo";
 import { WAITER_LIVE_TABLES_KEY } from "../../../Waiter/waiterApi";
 import { expandOrderItemsWithAddonCounts } from "../../../Waiter/Services/WaiterTabletApiHelpers";
 import { useAuthStore } from "../../../../lib/authStore";
@@ -42,12 +43,6 @@ import { OrderSummarySkeleton } from "./BillingSkeleton";
 import { BillingReceiptModal } from "./BillingReceiptModal";
 import { PosCheckoutModal } from "./PosCheckoutModal";
 import { useHotelProfile } from "../../../../lib/useHotelProfile";
-
-// Temporary preview order reference.
-const generateOrderId = (): string =>
-  String(
-    Math.floor(1000 + Math.random() * 9000)
-  );
 
 type PosOrderType = "DINE_IN" | "TAKEAWAY";
   
@@ -119,6 +114,19 @@ export default function Billing() {
   const [addonModalDish, setAddonModalDish] = useState<Dish | null>(null);
 
   const queryClient = useQueryClient();
+
+  useCentrifugo({
+    enabled: Boolean(token && tenantId && isOnline),
+    onOrder: () => {
+      void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+    },
+    onOrderPaid: () => {
+      void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+    },
+    onOrderStatusChanged: () => {
+      void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+    },
+  });
 
   const chairsQuery = useQuery({
     queryKey: [...LIVE_CHAIRS_KEY, tenantId],
@@ -223,32 +231,18 @@ export default function Billing() {
 
   useEffect(() => resetQuantityBuffer, [resetQuantityBuffer]);
 
-  const [orderId, setOrderId] =
-    useState(generateOrderId);
-
   const [previewTime, setPreviewTime] =
     useState(() => new Date());
 
   const searchRef =
     useRef<HTMLInputElement>(null);
 
-  const hadItems = useRef(false);
-
-  // ==========================================
-  // GENERATE NEW ORDER REFERENCE
-  // ==========================================
-
-  useEffect(() => {
-    if (
-      hadItems.current &&
-      totals.items.length === 0
-    ) {
-      setOrderId(generateOrderId());
-    }
-
-    hadItems.current =
-      totals.items.length > 0;
-  }, [totals.items.length]);
+  const resolvedBackendOrderNumber =
+    receipt && receipt !== checkoutBaselineReceipt
+      ? receipt.orderNumber || receipt.orderId || undefined
+      : checkoutConfirmed
+        ? receipt?.orderNumber || receipt?.orderId || confirmedOrderNumber || undefined
+        : undefined;
 
   // ==========================================
   // ORDER TOTALS
@@ -900,7 +894,7 @@ export default function Billing() {
             aria-label="Order Summary"
           >
           <BillingCart
-            orderId={orderId}
+            orderId={resolvedBackendOrderNumber ?? null}
 
             items={totals.items}
 
@@ -1267,7 +1261,7 @@ export default function Billing() {
         receipt={null}
 
         previewOrder={{
-          orderId: `#${orderId}`,
+          orderId: resolvedBackendOrderNumber ? `#${resolvedBackendOrderNumber}` : "",
           orderTypeLabel: orderType === "TAKEAWAY" ? "Takeaway" : "Dine In",
           ...(orderType === "DINE_IN" && selectedChairCode ? { chairCode: selectedChairCode } : {}),
 
@@ -1319,13 +1313,7 @@ export default function Billing() {
 
         onClose={closePaymentModal}
 
-        orderId={
-          (receipt && receipt !== checkoutBaselineReceipt
-            ? receipt.orderNumber || receipt.orderId
-            : checkoutConfirmed
-              ? receipt?.orderNumber || receipt?.orderId || confirmedOrderNumber || undefined
-              : undefined)
-        }
+        orderId={resolvedBackendOrderNumber}
 
         subtotal={totals.subtotal}
 
