@@ -195,6 +195,13 @@ class WaiterFlowE2EIntegrationTest {
         assertEquals("DINE_IN", ownerJdbc.queryForObject(
                 "SELECT order_type FROM pos_order WHERE id = ? AND hotel_id = ?", String.class, orderId, HOTEL_ID));
 
+        HttpResponse<String> lockedChairMenu = send("GET",
+                "/api/v1/public/c/" + CHAIR_CODE + "/menu?t=" + CHAIR_SECRET, null, null, null);
+        assertEquals(409, lockedChairMenu.statusCode(), lockedChairMenu.body());
+        HttpResponse<String> lockedChairOrders = send("GET",
+                "/api/v1/public/c/" + CHAIR_CODE + "/active-orders?t=" + CHAIR_SECRET, null, null, null);
+        assertEquals(409, lockedChairOrders.statusCode(), lockedChairOrders.body());
+
         HttpResponse<String> kitchenTickets = send("GET", "/api/v1/kitchen/orders", waiterToken, null, null);
         assertEquals(200, kitchenTickets.statusCode());
         Map<String, Object> waiterTicket = jsonList(kitchenTickets.body()).stream()
