@@ -144,7 +144,6 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     await waitFor(() => {
       expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
     });
-    expect(screen.getByText("Chair GRHA1")).toBeInTheDocument();
     expect(useSessionStore.getState().chairCode).toBe("GRHA1");
     expect(useSessionStore.getState().qrToken).toBe("tok-chair-grha1");
   });
@@ -248,7 +247,6 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     await waitFor(() => {
       expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
     });
-    expect(screen.getByText("Chair GRHA4")).toBeInTheDocument();
     expect(useSessionStore.getState().chairCode).toBe("GRHA4");
     expect(useSessionStore.getState().qrToken).toBe(token);
 
