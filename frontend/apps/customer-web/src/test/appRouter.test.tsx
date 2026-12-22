@@ -262,7 +262,7 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     await waitFor(() => {
       expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
     });
-    expect(screen.getByText("Chair GRHA4")).toBeInTheDocument();
+    expect(useSessionStore.getState().chairCode).toBe("GRHA4");
     cleanup();
 
     // 3. Visiting a different chair /c/GRHA5 without ?t= redirects to /invalid-qr instead of reusing GRHA4's token
@@ -275,8 +275,9 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     // 4. ?qr_token= alias also activates /order/GRHA4
     renderWithQuery([`/order/GRHA4?qr_token=${token}`]);
     await waitFor(() => {
-      expect(screen.getByText("Chair GRHA4")).toBeInTheDocument();
+      expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
     });
+    expect(useSessionStore.getState().chairCode).toBe("GRHA4");
   });
 
   it("shows ChairOccupiedDialog immediately when chair menu returns vacatePending=true", async () => {
