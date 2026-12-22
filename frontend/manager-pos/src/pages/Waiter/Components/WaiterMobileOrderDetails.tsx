@@ -22,7 +22,10 @@ import {
 } from "../Config/WaiterMobileConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
 import { getCustomerBillCallMeta } from "../Services/WaiterTabletApiHelpers";
-import { WaiterOrderGroupList } from "./WaiterOrderGroupList";
+import {
+  WaiterChairCancellationBanner,
+  WaiterOrderGroupList,
+} from "./WaiterOrderGroupList";
 import type {
   BackendKitchenStatus,
   BackendOrderSource,
@@ -31,12 +34,15 @@ import type {
   FloorState,
   LiveTableStatusDto,
   PaymentSettlementMode,
+  WaiterChairCancellationNotice,
   WaiterKitchenTicket,
 } from "../Types/waiterMobile.types";
 
 export interface WaiterMobileOrderDetailsProps {
   chair: LiveTableStatusDto;
   activeCall: CustomerCallItem | null;
+  chairCancellations?: WaiterChairCancellationNotice[];
+  onDismissCancellation?: (orderId: string) => void;
   groupedKitchenOrders: Array<{
     orderId: string;
     orderNumber: string;
@@ -115,6 +121,8 @@ function renderLineKitchenBadge(status: BackendKitchenStatus | null) {
 export function WaiterMobileOrderDetails({
   chair,
   activeCall,
+  chairCancellations = [],
+  onDismissCancellation,
   groupedKitchenOrders,
   existingLines,
   shouldShowExistingLines,
@@ -256,16 +264,23 @@ export function WaiterMobileOrderDetails({
         </div>
       </header>
 
+      {/* Inline Manager Order Cancellation Banner (persistent per chair, not toast) */}
+      <WaiterChairCancellationBanner
+        cancellations={chairCancellations}
+        onDismiss={onDismissCancellation}
+        variant="mobile"
+      />
+
       {/* Active Customer Assistance Banner (if chair has an open call) */}
       {activeCall && onAttendCall && (
         <div
           data-testid="waiter-mobile-customer-waiting-banner"
-          className={`shrink-0 border-b ${
+          className={`shrink-0 border-b overflow-hidden min-w-0 ${
             billCallMeta.innerBoxClass
           }`}
         >
-          <div className="max-w-2xl mx-auto px-3.5 py-2.5 space-y-2">
-            <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="max-w-2xl mx-auto px-3.5 py-2.5 space-y-2 min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-2.5 min-w-0">
               <div className="flex items-start gap-2.5 min-w-0 flex-1 basis-[210px]">
                 <div
                   className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 text-[#FFFDF9] ${
@@ -275,9 +290,9 @@ export function WaiterMobileOrderDetails({
                   <BillCallIcon size={14} aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 min-w-0">
                     <p
-                      className={`text-[11px] font-extrabold leading-snug break-words ${
+                      className={`text-[11px] font-extrabold leading-snug break-words [overflow-wrap:anywhere] min-w-0 ${
                         billCallMeta.titleTextClass
                       }`}
                     >
@@ -288,7 +303,7 @@ export function WaiterMobileOrderDetails({
                       {activeCall.timestamp}
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-[#2B1F17] break-words mt-0.5">
+                  <p className="text-xs font-semibold text-[#2B1F17] break-words [overflow-wrap:anywhere] mt-0.5">
                     {activeCall.message}
                   </p>
                   <p className={`text-[11px] font-bold mt-0.5 ${billCallMeta.titleTextClass}`}>
@@ -311,7 +326,7 @@ export function WaiterMobileOrderDetails({
       )}
 
       {/* Scrollable Unified Chair Order Pipeline */}
-      <main className="flex-1 min-h-0 overflow-y-auto w-full max-w-2xl mx-auto px-3.5 pt-3.5 pb-[16px] flex flex-col gap-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full max-w-2xl mx-auto px-3.5 pt-3.5 pb-[16px] flex flex-col gap-3 min-w-0 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex flex-nowrap items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <h3 className={`${WAITER_TYPOGRAPHY.sectionTitle} shrink-0`}>Chair Order</h3>
@@ -364,8 +379,8 @@ export function WaiterMobileOrderDetails({
           isError &&
           existingLines.length === 0 &&
           groupedKitchenOrders.length === 0 ? (
-          <div className="inline-flex w-fit max-w-full items-center rounded-full border border-[#F3D9A4] bg-[#FEF6E7] px-2.5 py-1">
-            <p className="text-[11px] font-semibold text-[#92400E]">
+          <div className="flex w-full min-w-0 items-center rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2">
+            <p className="text-[11px] font-semibold text-[#92400E] break-words [overflow-wrap:anywhere] min-w-0 flex-1">
               {extractWaiterApiErrorMessage(
                 error,
                 "Unable to load existing order items.",
@@ -383,16 +398,16 @@ export function WaiterMobileOrderDetails({
             onServeItem={onServeItem}
           />
         ) : shouldShowExistingLines ? (
-          <ul className="space-y-2">
+          <ul className="space-y-2 min-w-0">
             {existingLines.map((line) => (
               <li
                 key={line.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-3.5 dark:border-[#43352A] dark:bg-[#251D17]"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-3.5 min-w-0 overflow-hidden dark:border-[#43352A] dark:bg-[#251D17]"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start gap-1 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] min-w-0">
                     <span className="shrink-0 font-mono">{line.quantity}×</span>
-                    <span className="truncate">{line.name}</span>
+                    <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{line.name}</span>
                   </div>
                   <p className="mt-0.5 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] tabular-nums">
                     {formatInr(line.lineTotal)}

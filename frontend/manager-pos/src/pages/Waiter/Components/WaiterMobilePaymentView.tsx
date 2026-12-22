@@ -198,7 +198,7 @@ export function WaiterMobilePaymentView({
         {requestedCallMeta && (
           <div
             data-testid="waiter-mobile-customer-mode-banner"
-            className={`rounded-[12px] border px-3.5 py-2.5 text-xs font-semibold ${requestedCallMeta.innerBoxClass} ${requestedCallMeta.titleTextClass}`}
+            className={`rounded-[12px] border px-3.5 py-2.5 text-xs font-semibold min-w-0 break-words [overflow-wrap:anywhere] ${requestedCallMeta.innerBoxClass} ${requestedCallMeta.titleTextClass}`}
           >
             {requestedCallMeta.customerModeHint}
           </div>
@@ -311,14 +311,22 @@ export function WaiterMobilePaymentView({
               </label>
               <input
                 id="waiter-mobile-cash-tendered"
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min="0"
-                step="1"
                 value={cashTendered}
-                onChange={(e) => onCashTenderedChange(e.target.value)}
+                onFocus={() => {
+                  if (/^0+(?:\.0+)?$/.test(cashTendered.trim())) {
+                    onCashTenderedChange("");
+                  }
+                }}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "" || /^\d*(?:\.\d{0,2})?$/.test(val)) {
+                    onCashTenderedChange(val);
+                  }
+                }}
                 placeholder={`Enter amount (e.g. ${Math.ceil(paymentTotal)})`}
-                className="w-full h-[46px] px-[14px] rounded-[10px] border border-[#D8CBB8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#1F1813] text-base font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans placeholder:text-xs placeholder:font-medium focus:border-[#8A5634] focus:bg-[#FFFDF9] focus:outline-none"
+                className="w-full h-[46px] px-[14px] rounded-[10px] border border-[#D8CBB8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#1F1813] text-base font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans placeholder:text-xs placeholder:font-medium focus:placeholder:text-transparent focus:border-[#8A5634] focus:bg-[#FFFDF9] focus:outline-none"
               />
             </div>
 
@@ -391,7 +399,7 @@ export function WaiterMobilePaymentView({
             isLoading={isSubmitting}
             onClick={onConfirm}
             leftIcon={<Check size={16} aria-hidden="true" />}
-            className={`!min-h-[48px] !rounded-[12px] !text-[#FFFDF9] !text-sm !font-extrabold ${
+            className={`!min-h-[48px] !h-auto !py-2.5 !px-3.5 !rounded-[12px] !text-[#FFFDF9] !text-sm !font-extrabold !whitespace-normal !text-center !leading-snug ${
               shouldUseCustomerAccent && requestedCallMeta
                 ? requestedCallMeta.confirmButtonClass
                 : "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]"

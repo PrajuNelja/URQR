@@ -208,10 +208,11 @@ export function WaiterMobileFloorPage({
         queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
       ]);
+      floorData.dismissChairCancellationsForChair(chairCode);
       nav.backToFloor();
       setToastMessage({ kind: "success", text: `Chair ${chairCode} vacated.` });
     },
-    [floorData.liveTables, nav, queryClient, tenantId],
+    [floorData, nav, queryClient, tenantId],
   );
 
   const handleAttendCall = useCallback(
@@ -254,7 +255,9 @@ export function WaiterMobileFloorPage({
           : "bg-[#FEF6E7] border-[#F3D9A4] text-[#92400E]"
       }`}
     >
-      <span>{toastMessage.text}</span>
+      <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+        {toastMessage.text}
+      </span>
       <button
         type="button"
         onClick={() => setToastMessage(null)}
@@ -324,6 +327,7 @@ export function WaiterMobileFloorPage({
                 totalChairCount={floorData.liveTables.length}
                 filteredTables={floorData.filteredTables}
                 callsByTableCode={floorData.callsByTableCode}
+                cancellationsByChairCode={floorData.cancellationsByChairCode}
                 isPending={isOnline && floorData.liveTablesQuery.isPending}
                 isError={isOnline && floorData.liveTablesQuery.isError}
                 error={floorData.liveTablesQuery.error}
@@ -373,6 +377,10 @@ export function WaiterMobileFloorPage({
               chair={selectedChair}
               liveTables={floorData.liveTables}
               activeCall={floorData.callsByTableCode.get(orderScreen.chairCode) ?? null}
+              chairCancellations={
+                floorData.cancellationsByChairCode.get(orderScreen.chairCode) ?? []
+              }
+              onDismissCancellation={floorData.dismissChairCancellation}
               activeSubView={orderScreen.view === "payment" ? "payment" : "order"}
               autoOpenPaymentMode={autoOpenPaymentMode}
               onAutoOpenPaymentHandled={() => setAutoOpenPaymentMode(null)}
