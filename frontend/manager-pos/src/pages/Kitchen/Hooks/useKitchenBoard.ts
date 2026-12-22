@@ -649,7 +649,9 @@ export function useKitchenBoard({
   ));
   const pendingIncomingOrderIdsRef = useRef(new Set<string>());
   const incomingAlertTimersRef = useRef(new Set<number>());
-  soundEnabledRef.current = soundEnabled;
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   const scheduleIncomingOrderAlerts = useCallback((count: number) => {
     if (!soundEnabledRef.current) return;
