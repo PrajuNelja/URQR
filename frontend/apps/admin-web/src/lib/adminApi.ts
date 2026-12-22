@@ -17,6 +17,7 @@ import {
 import { apiClient } from "./apiClient";
 import type { QrBatchSticker } from "./qrSvg";
 import { ADMIN_COPY } from "./adminCopy";
+import { useAdminAuthStore } from "../stores/adminAuthStore";
 
 export function formatAdminApiError(
   error: unknown,
@@ -45,7 +46,7 @@ export const PlatformHotelSummarySchema = z.object({
   timezone: z.string().min(1),
   status: z.string().min(1),
   createdAt: z.string().min(1),
-  activeTableCount: z.number().int().nonnegative(),
+  activeChairCount: z.number().int().nonnegative(),
   todayOrderCount: z.number().int().nonnegative(),
 });
 export type PlatformHotelSummary = z.infer<typeof PlatformHotelSummarySchema>;
@@ -72,15 +73,25 @@ export const CreateWizardHotelRequestSchema = z.object({
     ),
   timezone: z.string().trim().min(1, ADMIN_COPY.validation.timezoneRequired),
   currency: z.string().trim().length(3, ADMIN_COPY.validation.currencyIso),
-  managerUsername: z
-    .string()
-    .trim()
-    .email(ADMIN_COPY.validation.managerEmailRequired)
-    .max(254),
-  managerPassword: z
-    .string()
-    .min(8, ADMIN_COPY.validation.passwordMin8)
-    .max(72),
+  owner: z.discriminatedUnion("mode", [
+    z.object({
+      mode: z.literal("NEW"),
+      groupName: z.string().trim().max(120).optional(),
+      username: z.string().trim().min(1, "Property Admin username is required").max(80),
+      password: z.string().min(8, ADMIN_COPY.validation.passwordMin8).max(72),
+      fullName: z.string().trim().max(120).optional(),
+      email: z.union([z.string().trim().email().max(254), z.literal("")]).optional(),
+    }),
+    z.object({
+      mode: z.literal("EXISTING"),
+      propertyAdminId: z.string().trim().min(1, "Select an existing Property Admin"),
+    }),
+  ]),
+  initialSettings: z.object({
+    cgstRate: z.number().min(0).max(28),
+    sgstRate: z.number().min(0).max(28),
+    vatRate: z.number().min(0).max(28),
+  }),
 });
 export type CreateWizardHotelRequest = z.infer<
   typeof CreateWizardHotelRequestSchema
@@ -88,7 +99,9 @@ export type CreateWizardHotelRequest = z.infer<
 
 export const CreateWizardHotelResponseSchema = z.object({
   hotelId: z.string().min(1),
-  managerUserId: z.string().min(1),
+  hotelGroupId: z.string().min(1),
+  propertyAdminId: z.string().min(1),
+  propertyAdminUsername: z.string().min(1),
   roleIds: z.record(z.string(), z.string()).optional(),
 });
 export type CreateWizardHotelResponse = z.infer<
@@ -254,7 +267,9 @@ export type PropertyAdminHotelSummary = z.infer<
 export const PropertyAdminAuthResponseSchema = z.object({
   accessToken: z.string().min(1),
   tokenType: z.string().optional(),
+  expiresAt: z.string().optional(),
   refreshToken: z.string().nullable().optional(),
+  refreshExpiresAt: z.string().nullable().optional(),
   userId: z.string().min(1),
   username: z.string().min(1),
   fullName: z.string().nullable().optional(),
@@ -286,8 +301,23 @@ export async function listPropertyAdminRoles(): Promise<RoleItem[]> {
   return z.array(RoleItemSchema).parse(res.data);
 }
 
-export async function logoutPropertyAdmin(): Promise<void> {
-  await apiClient.post("/property-admin/auth/logout", {});
+export interface LogoutPropertyAdminOptions {
+  allSessions?: boolean;
+}
+
+export async function logoutPropertyAdmin(
+  options?: LogoutPropertyAdminOptions,
+): Promise<void> {
+  // Callers sign out locally right after firing this request, so capture the
+  // bearer token now instead of relying on the async request interceptor.
+  const accessToken = useAdminAuthStore.getState().accessToken;
+  await apiClient.post(
+    "/property-admin/auth/logout",
+    options?.allSessions ? { allSessions: true } : {},
+    accessToken
+      ? { headers: { Authorization: `Bearer ${accessToken}` } }
+      : undefined,
+  );
 }
 
 export async function listPlatformHotels(params: {
@@ -313,7 +343,7 @@ export async function createPlatformHotel(
   payload: CreateWizardHotelRequest,
 ): Promise<CreateWizardHotelResponse> {
   const valid = CreateWizardHotelRequestSchema.parse(payload);
-  const res = await apiClient.post<unknown>("/platform/hotels", {
+  const res = await apiClient.post<unknown>("/platform/hotels/onboard", {
     ...valid,
     code: valid.code.trim().toUpperCase(),
     currency: valid.currency.trim().toUpperCase(),
@@ -360,6 +390,11 @@ export const PropertyAdminItemSchema = z.object({
   updatedAt: z.string().optional(),
 });
 export type PropertyAdminItem = z.infer<typeof PropertyAdminItemSchema>;
+
+export interface PlatformHotelGroupDetails extends HotelGroup {
+  hotels: HotelGroupHotel[];
+  propertyAdmins: PropertyAdminItem[];
+}
 
 export async function listPlatformHotelGroups(): Promise<HotelGroup[]> {
   const res = await apiClient.get<unknown>("/platform/hotel-groups");
@@ -420,6 +455,17 @@ export async function listGroupPropertyAdmins(
     `/platform/hotel-groups/${encodeURIComponent(groupId)}/admins`,
   );
   return z.array(PropertyAdminItemSchema).parse(res.data);
+}
+
+export async function listPlatformHotelGroupDetails(): Promise<PlatformHotelGroupDetails[]> {
+  const groups = await listPlatformHotelGroups();
+  return Promise.all(groups.map(async (group) => {
+    const [hotels, propertyAdmins] = await Promise.all([
+      listGroupHotels(group.id),
+      listGroupPropertyAdmins(group.id),
+    ]);
+    return { ...group, hotels, propertyAdmins };
+  }));
 }
 
 export async function createGroupPropertyAdmin(
@@ -521,8 +567,7 @@ export async function fetchActuatorHealth(): Promise<ActuatorHealthTelemetry> {
       null;
     const rawStatus = res.data?.status || "UP";
     const centrifugoHealth =
-      res.data?.components?.centrifugo?.status ??
-      (rawStatus.toUpperCase() === "UP" ? "UP" : "UNKNOWN");
+      res.data?.components?.centrifugo?.status ?? "UNKNOWN";
     return {
       status: rawStatus,
       checkedAt,
@@ -570,18 +615,19 @@ export async function fetchCentrifugoTelemetry(options: {
         checkedAt,
       };
     }
-    const brokerStatus = actuator.centrifugoHealth?.toUpperCase();
-    const scopeLabel =
-      normalizedRole === "PROPERTY_ADMIN" ? "property" : "multi-tenant";
+    const brokerStatus = (actuator.centrifugoHealth ?? "UNKNOWN")
+      .trim()
+      .toUpperCase();
+    const channel = options.hotelId
+      ? `orders:hotel-${options.hotelId}`
+      : "platform:stream";
     return {
-      status: brokerStatus === "DOWN" ? "DEGRADED" : "CONNECTED",
+      status: brokerStatus === "UP" ? "CONNECTED" : "DEGRADED",
       detail:
         brokerStatus === "DOWN"
           ? ADMIN_COPY.telemetry.brokerReportedDown
-          : scopeLabel === "property"
-            ? ADMIN_COPY.telemetry.brokerHealthyProperty
-            : ADMIN_COPY.telemetry.brokerHealthyPlatform,
-      channel: options.hotelId ? `orders:hotel-${options.hotelId}` : "platform:stream",
+          : `Centrifugo health: ${brokerStatus || "UNKNOWN"} · channel: ${channel}`,
+      channel,
       expiresAt: null,
       checkedAt,
     };

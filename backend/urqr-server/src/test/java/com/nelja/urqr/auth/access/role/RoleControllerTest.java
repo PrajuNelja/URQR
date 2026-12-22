@@ -84,6 +84,23 @@ class RoleControllerTest {
     }
 
     @Test
+    void managerCanCreateCashierRole() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(jwt)).thenReturn(USER_ID);
+        when(ids.nextRoleId(HOTEL_ID, "CASHIER")).thenReturn("CSHTES01");
+        Role savedRole = mock(Role.class);
+        when(savedRole.getId()).thenReturn("CSHTES01");
+        when(savedRole.getName()).thenReturn("CASHIER");
+        when(roles.save(any(Role.class))).thenReturn(savedRole);
+
+        RoleController.RoleDto result = controller.create(jwt, new RoleController.RoleRequest("cashier"));
+
+        assertEquals("CASHIER", result.name());
+        verify(roles).save(roleCaptor.capture());
+        assertEquals("CASHIER", roleCaptor.getValue().getName());
+    }
+
+    @Test
     void createReturnsAnAlreadyProvisionedRoleWithoutDuplicatingIt() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         Role existing = mock(Role.class);
