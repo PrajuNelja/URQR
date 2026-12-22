@@ -220,7 +220,7 @@ class StaffUserControllerTest {
     }
 
     @Test
-    void managerCannotCreateCashierRole() {
+    void managerCanCreateCashierRole() {
         Jwt jwt = Jwt.withTokenValue("tok")
                 .header("alg", "none")
                 .claim("principal_type", "MANAGER")
@@ -229,14 +229,18 @@ class StaffUserControllerTest {
                 .build();
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         Role cashierRole = mock(Role.class);
-        lenient().when(cashierRole.getId()).thenReturn("ROLE-CASH");
-        lenient().when(cashierRole.getName()).thenReturn("CASHIER");
-        lenient().when(roles.findByIdAndHotelId("ROLE-CASH", HOTEL_ID)).thenReturn(Optional.of(cashierRole));
+        when(cashierRole.getId()).thenReturn("ROLE-CASH");
+        when(cashierRole.getName()).thenReturn("CASHIER");
+        when(roles.findByIdAndHotelId("ROLE-CASH", HOTEL_ID)).thenReturn(Optional.of(cashierRole));
+        when(users.existsByHotelIdAndUsernameIgnoreCase(HOTEL_ID, "cash2")).thenReturn(false);
+        when(encoder.encode("Pass@123")).thenReturn("hashed");
+        when(ids.nextStaffId(HOTEL_ID, "CASHIER")).thenReturn("STF-CASH");
+        when(users.saveAndFlush(any(StaffUser.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                controller.create(jwt, new StaffUserController.CreateUser(
-                        "cash2", "Pass@123", "ROLE-CASH")));
+        var result = controller.create(jwt, new StaffUserController.CreateUser(
+                "cash2", "Pass@123", "ROLE-CASH"));
 
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        assertEquals("CASHIER", result.role());
+        assertEquals("STF-CASH", result.id());
     }
 }

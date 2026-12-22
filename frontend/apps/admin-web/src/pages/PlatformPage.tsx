@@ -16,6 +16,7 @@ import {
   listDevices,
   listGroupHotels,
   listGroupPropertyAdmins,
+  listPlatformHotelGroupDetails,
   listPlatformHotelGroups,
   listPlatformHotels,
   resetGroupPropertyAdminPassword,
@@ -58,8 +59,16 @@ export function PlatformPage() {
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("INR");
   const [timezone, setTimezone] = useState("Asia/Kolkata");
-  const [managerPassword, setManagerPassword] = useState("");
-  const [managerEmail, setManagerEmail] = useState("");
+  const [wizardOwnerMode, setWizardOwnerMode] = useState<"NEW" | "EXISTING">("NEW");
+  const [wizardGroupName, setWizardGroupName] = useState("");
+  const [wizardOwnerUsername, setWizardOwnerUsername] = useState("");
+  const [wizardOwnerPassword, setWizardOwnerPassword] = useState("");
+  const [wizardOwnerFullName, setWizardOwnerFullName] = useState("");
+  const [wizardOwnerEmail, setWizardOwnerEmail] = useState("");
+  const [existingPropertyAdminId, setExistingPropertyAdminId] = useState("");
+  const [cgstRate, setCgstRate] = useState("2.5");
+  const [sgstRate, setSgstRate] = useState("2.5");
+  const [vatRate, setVatRate] = useState("0");
   const [wizardError, setWizardError] = useState<string | null>(null);
   const [provisionedResult, setProvisionedResult] =
     useState<CreateWizardHotelResponse | null>(null);
@@ -73,7 +82,6 @@ export function PlatformPage() {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [groupFeedback, setGroupFeedback] = useState<string | null>(null);
   const [groupError, setGroupError] = useState<string | null>(null);
-  const [wizardGroupId, setWizardGroupId] = useState("");
   const [resetOwnerTarget, setResetOwnerTarget] = useState<PropertyAdminItem | null>(null);
   const [resetOwnerPassword, setResetOwnerPassword] = useState("");
   const [resetOwnerError, setResetOwnerError] = useState<string | null>(null);
@@ -121,22 +129,19 @@ export function PlatformPage() {
 
   const createHotelMutation = useMutation({
     mutationFn: createPlatformHotel,
-    onSuccess: async (created) => {
-      if (wizardGroupId) {
-        try {
-          await linkHotelToGroup(wizardGroupId, created.hotelId);
-          void queryClient.invalidateQueries({
-            queryKey: ["admin", "platform", "hotel-groups"],
-          });
-        } catch {
-          // Hotel is created even if optional group link fails
-        }
-      }
+    onSuccess: (created) => {
       setProvisionedResult(created);
+      setSelectedGroupId(created.hotelGroupId);
       setWizardError(null);
       handleSelectActiveHotel(created.hotelId, name.trim());
       void queryClient.invalidateQueries({
         queryKey: ["admin", "platform", "hotels"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "platform", "hotel-groups"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "platform", "onboarding-owner-groups"],
       });
     },
     onError: (err) => {
@@ -166,6 +171,12 @@ export function PlatformPage() {
     queryKey: ["admin", "platform", "hotel-groups"],
     enabled: isPlatformAdmin,
     queryFn: listPlatformHotelGroups,
+  });
+
+  const onboardingOwnersQuery = useQuery({
+    queryKey: ["admin", "platform", "onboarding-owner-groups"],
+    enabled: isPlatformAdmin && wizardOpen && wizardStep === 2,
+    queryFn: listPlatformHotelGroupDetails,
   });
 
   const hotelGroups = hotelGroupsQuery.data ?? [];
@@ -379,9 +390,16 @@ export function PlatformPage() {
     setName("");
     setCurrency("INR");
     setTimezone("Asia/Kolkata");
-    setWizardGroupId("");
-    setManagerPassword("");
-    setManagerEmail("");
+    setWizardOwnerMode("NEW");
+    setWizardGroupName("");
+    setWizardOwnerUsername("");
+    setWizardOwnerPassword("");
+    setWizardOwnerFullName("");
+    setWizardOwnerEmail("");
+    setExistingPropertyAdminId("");
+    setCgstRate("2.5");
+    setSgstRate("2.5");
+    setVatRate("0");
     setWizardError(null);
     setProvisionedResult(null);
   };
@@ -394,8 +412,21 @@ export function PlatformPage() {
       code,
       currency,
       timezone,
-      managerUsername: managerEmail,
-      managerPassword,
+      owner: wizardOwnerMode === "NEW"
+        ? {
+            mode: "NEW",
+            groupName: wizardGroupName.trim() || undefined,
+            username: wizardOwnerUsername,
+            password: wizardOwnerPassword,
+            fullName: wizardOwnerFullName.trim() || undefined,
+            email: wizardOwnerEmail.trim() || undefined,
+          }
+        : { mode: "EXISTING", propertyAdminId: existingPropertyAdminId },
+      initialSettings: {
+        cgstRate: Number(cgstRate),
+        sgstRate: Number(sgstRate),
+        vatRate: Number(vatRate),
+      },
     });
     if (!parsed.success) {
       setWizardError(
@@ -428,7 +459,7 @@ export function PlatformPage() {
           className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] hover:bg-[var(--urqr-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>{ADMIN_COPY.platform.createHotelManager}</span>
+          <span>Create Hotel + Property Owner</span>
         </button>
       </header>
 
@@ -612,7 +643,7 @@ export function PlatformPage() {
                       · {hotel.timezone}
                     </td>
                     <td className="px-4 py-3 text-xs font-mono">
-                      {hotel.activeTableCount} tables · {hotel.todayOrderCount} orders
+                      {hotel.activeChairCount} chairs · {hotel.todayOrderCount} orders
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -1119,24 +1150,24 @@ export function PlatformPage() {
         )}
       </section>
 
-      {/* Create Hotel + Manager Wizard Modal */}
+      {/* Create Hotel + Property Owner Wizard Modal */}
       {wizardOpen && (
         <div
           ref={wizardModalRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Create Hotel and Manager Wizard"
+          aria-label="Create Hotel and Property Owner Wizard"
           data-testid="create-hotel-wizard-modal"
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 shadow-xl">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-lg font-bold text-[var(--urqr-text)]">
-                  Onboard New Hotel &amp; Branch POS Manager (Step {wizardStep} of 2)
+                  Onboard Hotel (Step {wizardStep} of 2)
                 </h2>
                 <p className="text-xs text-[var(--urqr-text-secondary)]">
-                  Provisions hotel tenant, staff roles &amp; initial POS manager. Multi-hotel owners (PROPERTY_ADMIN) are managed below.
+                  Creates a hotel, its supported staff roles, and a Property Admin owner. No Manager account is created here.
                 </p>
               </div>
               <button
@@ -1158,7 +1189,10 @@ export function PlatformPage() {
                   Hotel {provisionedResult.hotelId} provisioned!
                 </p>
                 <p className="mt-1 text-xs font-mono">
-                  Manager ID: {provisionedResult.managerUserId}
+                  Property Admin: {provisionedResult.propertyAdminUsername}
+                </p>
+                <p className="mt-1 text-xs font-mono">
+                  Owner ID: {provisionedResult.propertyAdminId} · Group: {provisionedResult.hotelGroupId}
                 </p>
                 <button
                   type="button"
@@ -1220,25 +1254,6 @@ export function PlatformPage() {
                       />
                     </div>
 
-                    <div className="flex flex-col gap-1">
-                      <label className="text-xs font-semibold">
-                        Assign to Hotel Group (optional)
-                      </label>
-                      <select
-                        data-testid="hotel-wizard-group-select"
-                        value={wizardGroupId}
-                        onChange={(e) => setWizardGroupId(e.target.value)}
-                        className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
-                      >
-                        <option value="">No group (link later)</option>
-                        {hotelGroups.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.name} ({g.status})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
                     <div className="flex justify-end gap-2 pt-2">
                       <button
                         type="button"
@@ -1253,38 +1268,98 @@ export function PlatformPage() {
                         }}
                         className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold cursor-pointer"
                       >
-                        Next: Branch POS Manager
+                        Next: Owner &amp; Tax
                       </button>
                     </div>
                   </>
                 ) : (
                   <>
                     <div className="flex flex-col gap-1">
-                      <label className="text-xs font-semibold">
-                        Branch POS Manager Email
-                      </label>
-                      <input
-                        data-testid="hotel-manager-email-input"
-                        type="email"
-                        value={managerEmail}
-                        onChange={(e) => setManagerEmail(e.target.value)}
-                        placeholder="manager@coastal.in"
+                      <label htmlFor="hotel-owner-mode" className="text-xs font-semibold">Property Owner</label>
+                      <select
+                        id="hotel-owner-mode"
+                        data-testid="hotel-owner-mode-select"
+                        value={wizardOwnerMode}
+                        onChange={(event) => {
+                          setWizardOwnerMode(event.target.value as "NEW" | "EXISTING");
+                          setWizardError(null);
+                        }}
                         className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
-                      />
+                      >
+                        <option value="NEW">Create a new Property Admin and hotel group</option>
+                        <option value="EXISTING">Add this hotel to an existing Property Admin</option>
+                      </select>
                     </div>
 
-                    <div className="flex flex-col gap-1">
-                      <label className="text-xs font-semibold">
-                        Branch POS Manager Password (min 8 chars)
-                      </label>
-                      <input
-                        data-testid="hotel-manager-password-input"
-                        type="password"
-                        value={managerPassword}
-                        onChange={(e) => setManagerPassword(e.target.value)}
-                        className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
-                      />
-                    </div>
+                    {wizardOwnerMode === "NEW" ? (
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label className="flex flex-col gap-1 text-xs font-semibold">
+                          Hotel Group Name
+                          <input data-testid="property-group-name-input" type="text" value={wizardGroupName} onChange={(event) => setWizardGroupName(event.target.value)} placeholder={`${name || "Hotel"} Group`} className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs font-semibold">
+                          Property Admin Username
+                          <input data-testid="property-admin-username-input" type="text" autoComplete="off" value={wizardOwnerUsername} onChange={(event) => setWizardOwnerUsername(event.target.value)} placeholder="owner@coastal.in" className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs font-semibold">
+                          Initial Password (min 8 chars)
+                          <input data-testid="property-admin-password-input" type="password" autoComplete="new-password" value={wizardOwnerPassword} onChange={(event) => setWizardOwnerPassword(event.target.value)} className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs font-semibold">
+                          Owner Name (optional)
+                          <input data-testid="property-admin-full-name-input" type="text" value={wizardOwnerFullName} onChange={(event) => setWizardOwnerFullName(event.target.value)} className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
+                        </label>
+                        <label className="flex flex-col gap-1 text-xs font-semibold sm:col-span-2">
+                          Contact Email (optional)
+                          <input data-testid="property-admin-email-input" type="email" value={wizardOwnerEmail} onChange={(event) => setWizardOwnerEmail(event.target.value)} placeholder="owner@coastal.in" className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
+                        </label>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1">
+                        <label htmlFor="existing-property-admin" className="text-xs font-semibold">Existing Property Admin</label>
+                        <select
+                          id="existing-property-admin"
+                          data-testid="existing-property-admin-select"
+                          value={existingPropertyAdminId}
+                          onChange={(event) => setExistingPropertyAdminId(event.target.value)}
+                          disabled={onboardingOwnersQuery.isPending || onboardingOwnersQuery.isError}
+                          className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm disabled:opacity-60"
+                        >
+                          <option value="">Select an active owner...</option>
+                          {(onboardingOwnersQuery.data ?? [])
+                            .filter((group) => group.status.toUpperCase() === "ACTIVE")
+                            .flatMap((group) => group.propertyAdmins
+                              .filter((admin) => admin.status.toUpperCase() === "ACTIVE")
+                              .map((admin) => (
+                                <option key={admin.id} value={admin.id}>
+                                  {admin.fullName || admin.username} · {group.name} · {admin.username}
+                                </option>
+                              )))}
+                        </select>
+                        {onboardingOwnersQuery.isError && <p role="alert" className="text-xs text-[var(--urqr-error)]">Could not load owners. Retry before creating the hotel.</p>}
+                        {!onboardingOwnersQuery.isPending && !onboardingOwnersQuery.isError && !(onboardingOwnersQuery.data ?? []).some((group) => group.status.toUpperCase() === "ACTIVE" && group.propertyAdmins.some((admin) => admin.status.toUpperCase() === "ACTIVE")) && <p className="text-xs text-[var(--urqr-text-secondary)]">No active Property Admins found. Create a new owner first.</p>}
+                        {existingPropertyAdminId && (onboardingOwnersQuery.data ?? []).flatMap((group) => group.propertyAdmins.map((admin) => ({ group, admin }))).find(({ admin }) => admin.id === existingPropertyAdminId) && (() => {
+                          const selected = (onboardingOwnersQuery.data ?? []).flatMap((group) => group.propertyAdmins.map((admin) => ({ group, admin }))).find(({ admin }) => admin.id === existingPropertyAdminId)!;
+                          return <p className="text-xs text-[var(--urqr-text-secondary)]">This hotel will join <strong>{selected.group.name}</strong> ({selected.group.id}); the existing owner account will be reused.</p>;
+                        })()}
+                      </div>
+                    )}
+
+                    <fieldset className="rounded-lg border border-[var(--urqr-border)] p-3">
+                      <legend className="px-1 text-xs font-bold text-[var(--urqr-text)]">Initial tax rates (%)</legend>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        {([
+                          ["CGST", cgstRate, setCgstRate],
+                          ["SGST", sgstRate, setSgstRate],
+                          ["VAT", vatRate, setVatRate],
+                        ] as const).map(([label, value, setValue]) => (
+                          <label key={label} className="flex flex-col gap-1 text-xs font-semibold">
+                            {label}
+                            <input data-testid={`initial-tax-${label.toLowerCase()}-input`} type="number" min="0" max="28" step="0.01" value={value} onChange={(event) => setValue(event.target.value)} className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
 
                     <div className="flex justify-between gap-2 pt-2">
                       <button
@@ -1298,12 +1373,10 @@ export function PlatformPage() {
                       <button
                         type="submit"
                         data-testid="create-hotel-submit-btn"
-                        disabled={createHotelMutation.isPending}
+                        disabled={createHotelMutation.isPending || (wizardOwnerMode === "EXISTING" && onboardingOwnersQuery.isPending)}
                         className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                       >
-                        {createHotelMutation.isPending
-                          ? "Provisioning..."
-                          : "Provision Hotel"}
+                        {createHotelMutation.isPending ? "Creating..." : "Create Hotel"}
                       </button>
                     </div>
                   </>

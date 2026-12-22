@@ -65,13 +65,13 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
   const roles = rolesQuery.data ?? [];
   const users = usersQuery.data ?? [];
 
-  // Property Owner (PROPERTY_ADMIN) may provision all supported hotel staff roles.
-  // Managers are restricted by backend/UI to COOK and WAITER.
+  // Property Admin may provision all staff roles; Managers may provision CASHIER,
+  // COOK, and WAITER but cannot create another Manager.
   const allowedRoles = isPropertyAdmin || isPlatformAdmin
     ? roles
     : roles.filter((r) => {
         const normalized = r.name.toUpperCase();
-        return normalized === "COOK" || normalized === "WAITER";
+        return normalized === "CASHIER" || normalized === "COOK" || normalized === "WAITER";
       });
 
   const effectiveRoleId = roleId || allowedRoles[0]?.id || "";

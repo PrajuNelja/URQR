@@ -29,7 +29,8 @@ public enum HotelStaffRole {
     }
 
     public static boolean managerCanCreateRole(String name) {
-        return managerCreatedRole(name);
+        String normalized = normalize(name);
+        return CASHIER.name().equals(normalized) || managerCreatedRole(normalized);
     }
 
     /**

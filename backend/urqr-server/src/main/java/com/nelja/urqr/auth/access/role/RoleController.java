@@ -65,7 +65,7 @@ public class RoleController {
             canCreate = HotelStaffRole.managerCanCreateRole(name);
             if (!canCreate) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Managers can only create COOK or WAITER roles");
+                        "Managers can only create CASHIER, COOK, or WAITER roles");
             }
         }
         String hotelId = tenant.hotelId(jwt);

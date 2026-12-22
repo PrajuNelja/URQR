@@ -170,7 +170,7 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       expect(screen.getByTestId("global-health-status").textContent).toBe("UP");
     });
 
-    // Open Create Hotel + Manager Wizard
+    // Create a hotel together with its new owner and group; no Manager is created here.
     fireEvent.click(screen.getByTestId("open-create-hotel-wizard-btn"));
     expect(screen.getByTestId("create-hotel-wizard-modal")).toBeTruthy();
 
@@ -182,11 +182,20 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     });
     fireEvent.click(screen.getByTestId("wizard-next-btn"));
 
-    fireEvent.change(screen.getByTestId("hotel-manager-email-input"), {
+    fireEvent.change(screen.getByTestId("property-group-name-input"), {
+      target: { value: "Coastal Group" },
+    });
+    fireEvent.change(screen.getByTestId("property-admin-username-input"), {
       target: { value: "owner@coastal.in" },
     });
-    fireEvent.change(screen.getByTestId("hotel-manager-password-input"), {
+    fireEvent.change(screen.getByTestId("property-admin-password-input"), {
       target: { value: "coastalpass99" },
+    });
+    fireEvent.change(screen.getByTestId("initial-tax-cgst-input"), {
+      target: { value: "9" },
+    });
+    fireEvent.change(screen.getByTestId("initial-tax-sgst-input"), {
+      target: { value: "9" },
     });
     fireEvent.click(screen.getByTestId("create-hotel-submit-btn"));
 
@@ -194,12 +203,44 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       expect(screen.getByTestId("wizard-success-banner").textContent).toContain(
         "HTLCOAST01",
       );
+      expect(screen.getByTestId("wizard-success-banner").textContent).toContain(
+        "owner@coastal.in",
+      );
     });
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("hotel-row-HTLCOAST01")).toBeTruthy();
     });
+
+    // Add another hotel to the same Property Admin without creating a duplicate owner.
+    fireEvent.click(screen.getByTestId("open-create-hotel-wizard-btn"));
+    fireEvent.change(screen.getByTestId("hotel-code-input"), {
+      target: { value: "HTLCOAST02" },
+    });
+    fireEvent.change(screen.getByTestId("hotel-name-input"), {
+      target: { value: "Coastal Palms Annex" },
+    });
+    fireEvent.click(screen.getByTestId("wizard-next-btn"));
+    fireEvent.change(screen.getByTestId("hotel-owner-mode-select"), {
+      target: { value: "EXISTING" },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("existing-property-admin-select").textContent).toContain(
+        "owner@coastal.in",
+      );
+    });
+    fireEvent.change(screen.getByTestId("existing-property-admin-select"), {
+      target: { value: "PA-HTLCOAST01" },
+    });
+    fireEvent.click(screen.getByTestId("create-hotel-submit-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("hotel-row-HTLCOAST02")).toBeTruthy();
+      expect(screen.getByTestId("platform-hotel-groups-section").textContent).toContain(
+        "HTLCOAST02",
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
     // Suspend HTLCOAST01
     fireEvent.click(screen.getByTestId("toggle-hotel-status-HTLCOAST01"));
@@ -772,6 +813,41 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     ).map((option) => option.textContent?.trim());
     expect(options).toContain("CASHIER");
     expect(options).toContain("COOK");
+  });
+
+  it("allows Managers to provision CASHIER, COOK, and WAITER but not another Manager", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "mgr-jwt",
+      role: "MANAGER",
+      username: "manager@grandhorizon.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    renderAtRoute("/admin-web/staff", queryClient);
+
+    await waitFor(() => {
+      const options = Array.from(
+        (screen.getByTestId("staff-role-select") as HTMLSelectElement).options,
+      ).map((option) => option.textContent?.trim());
+      expect(options).toEqual(["CASHIER", "COOK", "WAITER"]);
+    });
+
+    fireEvent.change(screen.getByTestId("staff-role-select"), {
+      target: { value: "ROLE-CSH-1" },
+    });
+    fireEvent.change(screen.getByTestId("staff-email-input"), {
+      target: { value: "new.cashier@grandhorizon.in" },
+    });
+    fireEvent.change(screen.getByTestId("staff-password-input"), {
+      target: { value: "CashierPass@123" },
+    });
+    fireEvent.click(screen.getByTestId("create-staff-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("staff-status-feedback").textContent).toContain(
+        "Created staff account new.cashier@grandhorizon.in",
+      );
+    });
   });
 
   it("allows Property Owner to provision multiple MANAGER accounts", async () => {
