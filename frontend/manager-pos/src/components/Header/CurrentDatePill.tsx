@@ -10,8 +10,9 @@ const formatDate = (date: Date) => {
   const month = new Intl.DateTimeFormat("en-IN", {
     month: "short",
   }).format(date);
+  const year = date.getFullYear();
 
-  return `${day}, ${month}`;
+  return `${day} ${month} ${year}`;
 };
 
 const getLocalDate = (date: Date) => {

@@ -1755,12 +1755,12 @@
 
 .urqr-date-pill {
   display: inline-flex;
-  width: 154px;
+  width: auto;
   height: 34px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--color-pos-header-border);
   border-radius: var(--radius-lg);
   background: var(--color-pos-header-surface);
@@ -1768,6 +1768,7 @@
   font-family: var(--font-sans);
   font-size: 14px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
 }
@@ -1976,12 +1977,12 @@
 /* Current Date — 154 × 34px */
 .urqr-date-pill {
   display: inline-flex;
-  width: 154px;
+  width: auto;
   height: 34px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--color-pos-header-border);
   border-radius: var(--radius-lg);
   background: var(--color-pos-header-surface);
@@ -1989,6 +1990,7 @@
   font-family: var(--font-sans);
   font-size: 14px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
 }
@@ -2551,3 +2553,11 @@
     .urqr-billing-summary .pos-cart-row__controls { grid-column: 2; justify-content: flex-start; }
   }
 }
+
+[role="dialog"] input:focus::placeholder,
+[role="dialog"] textarea:focus::placeholder,
+form input:focus::placeholder,
+form textarea:focus::placeholder {
+  color: transparent;
+}
+
