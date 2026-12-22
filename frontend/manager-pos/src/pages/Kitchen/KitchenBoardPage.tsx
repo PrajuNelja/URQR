@@ -17,6 +17,7 @@ import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
 import { KitchenPosHeader } from "./Components/KitchenPosHeader";
+import { KitchenCookProfileDialog } from "./Components/KitchenCookProfileDialog";
 import { KitchenPosLogoutDialog } from "./Components/KitchenPosLogoutDialog";
 import { KitchenPosMenuView } from "./Components/KitchenPosMenuView";
 import {
@@ -29,6 +30,7 @@ import {
 import { useKitchenBoard } from "./Hooks/useKitchenBoard";
 import { useKitchenPosMenu } from "./Hooks/useKitchenPosMenu";
 import { useKitchenRealtime } from "./Hooks/useKitchenRealtime";
+import { primeKitchenAudio } from "./Hooks/kitchenChime";
 
 import "./KitchenPos.css";
 
@@ -80,6 +82,7 @@ export function KitchenBoardPage({
   const hotelName = layoutContext?.hotelName ?? "Grand Horizon Hotel & Restaurant";
   const accessToken = useAuthStore((state) => state.accessToken);
   const userName = useAuthStore((state) => state.user?.name) ?? "Kitchen Staff";
+  const userEmail = userName.includes("@") ? userName : null;
   const userRole = useAuthStore((state) => state.user?.role);
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const normalizedRole = userRole?.trim().toUpperCase();
@@ -92,6 +95,7 @@ export function KitchenBoardPage({
     normalizedRole === "ROLE_MANAGER";
   const [activeScreen, setActiveScreen] = useState<"kitchen" | "menu">("kitchen");
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
 
@@ -126,6 +130,7 @@ export function KitchenBoardPage({
     initialTickets,
     initialCancelledAlert,
     enableApi,
+    soundEnabled,
     onFetchOrders,
     onUpdateStatus,
     onUpdateItemStatus,
@@ -206,7 +211,6 @@ export function KitchenBoardPage({
         <div className={`kds-screen${activeScreen === "menu" ? " menu-screen" : ""}`}>
           <KitchenPosHeader
             hotelName={hotelName}
-            username={userName}
             role={userRole ?? "COOK"}
             activeScreen={activeScreen}
             station={selectedStation}
@@ -214,8 +218,12 @@ export function KitchenBoardPage({
             isConnected={isRealtimeConnected}
             soundEnabled={soundEnabled}
             onScreenChange={setActiveScreen}
-            onToggleSound={() => setSoundEnabled((prev) => !prev)}
+            onToggleSound={() => {
+              primeKitchenAudio();
+              setSoundEnabled((prev) => !prev);
+            }}
             onRefresh={() => void syncTickets()}
+            onOpenProfile={() => setProfileOpen(true)}
             onLogout={() => setLogoutOpen(true)}
           />
 
@@ -381,6 +389,13 @@ export function KitchenBoardPage({
           open={logoutOpen}
           onCancel={() => setLogoutOpen(false)}
           onConfirm={handleConfirmLogout}
+        />
+        <KitchenCookProfileDialog
+          open={profileOpen}
+          onClose={() => setProfileOpen(false)}
+          userName={userName}
+          userEmail={userEmail}
+          role={userRole ?? "COOK"}
         />
       </div>
 

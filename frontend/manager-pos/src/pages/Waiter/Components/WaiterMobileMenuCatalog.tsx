@@ -94,17 +94,12 @@ function MenuDishVisual({
   imageUrl?: string | null;
   isVeg: boolean;
 }) {
-  const showPhoto = Boolean(imageUrl?.trim());
-
   return (
-    <div
-      className="relative w-[92px] h-[92px] rounded-[12px] overflow-hidden shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
-      style={showPhoto ? undefined : { backgroundColor: "#F4EBDA" }}
-    >
+    <div className="relative w-[92px] h-[92px] rounded-[12px] overflow-hidden shrink-0 border border-[#E6DEC8] dark:border-[#43352A]">
       <MenuItemImage
         name={name}
         imageUrl={imageUrl}
-        className="w-full h-full object-cover object-center"
+        className="w-full h-full object-contain object-center"
       />
       <span
         aria-label={isVeg ? "Veg" : "Non-Veg"}

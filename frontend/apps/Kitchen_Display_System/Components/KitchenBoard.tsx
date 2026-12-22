@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { AlertCircle, Check, ChefHat, ChevronDown, LoaderCircle, WifiOff } from "lucide-react";
+import { AlertCircle, Check, ChefHat, ChevronDown, LoaderCircle, Search, WifiOff, X } from "lucide-react";
 import { KITCHEN_LANES, KITCHEN_STATIONS, type KitchenStation } from "../Config/kitchenConfig";
-import type { KitchenTicket, KitchenLaneStatus, KitchenStatus } from "../Types/kitchen";
+import type { KitchenCancelledAlert, KitchenTicket, KitchenLaneStatus, KitchenStatus } from "../Types/kitchen";
 import { KitchenTicketCard } from "./KitchenTicketCard";
 
 interface Props {
@@ -19,6 +19,11 @@ interface Props {
   onAdvanceItem: (ticket: KitchenTicket, itemId: string, target: KitchenStatus) => void;
   onAdvanceTicket: (ticket: KitchenTicket, from: KitchenStatus, target: KitchenStatus) => void;
   onVanishItem: (ticketId: string, itemId: string) => void;
+  onVanishAll: (ticketId: string) => void;
+  searchQuery: string;
+  onSearchQueryChange: (query: string) => void;
+  cancelledAlert: KitchenCancelledAlert | null;
+  onDismissCancelledAlert: () => void;
 }
 
 function itemBelongsToLane(ticket: KitchenTicket, item: KitchenTicket["items"][number], laneStatus: KitchenLaneStatus) {
@@ -34,6 +39,21 @@ export function KitchenBoard(props: Props) {
   return (
     <main className="board-main">
       <div className="board-toolbar">
+        <label className="kitchen-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            value={props.searchQuery}
+            onChange={(event) => props.onSearchQueryChange(event.target.value)}
+            placeholder="Search orders or items..."
+            aria-label="Search kitchen orders or items"
+          />
+          {props.searchQuery && (
+            <button type="button" onClick={() => props.onSearchQueryChange("")} aria-label="Clear kitchen search">
+              <X size={15} />
+            </button>
+          )}
+        </label>
         <StationSelector station={props.station} onStationChange={props.onStationChange} />
       </div>
       {!isOnline ? (
@@ -61,8 +81,23 @@ export function KitchenBoard(props: Props) {
           <button type="button" onClick={props.onRefresh}>Retry</button>
         </div>
       )}
+      {props.cancelledAlert && (
+        <div className="kitchen-cancelled-banner" role="alert" aria-live="assertive">
+          <AlertCircle size={16} aria-hidden="true" />
+          <strong>Order #{props.cancelledAlert.orderNumber} cancelled</strong>
+          {props.cancelledAlert.reason && <span>Reason: {props.cancelledAlert.reason}</span>}
+          <button type="button" onClick={props.onDismissCancelledAlert}>Dismiss</button>
+        </div>
+      )}
       {isOnline && props.isLoading && props.tickets.length === 0 ? (
         <div className="board-state"><LoaderCircle className="spin" size={28} /><span>Loading kitchen orders…</span></div>
+      ) : props.searchQuery.trim() && props.tickets.length === 0 ? (
+        <div className="board-state kitchen-search-empty" data-testid="kitchen-search-empty">
+          <Search size={25} aria-hidden="true" />
+          <strong>No orders or items match this search</strong>
+          <span>Try a different order number, chair, item, or customer name.</span>
+          <button type="button" onClick={() => props.onSearchQueryChange("")}>Clear search</button>
+        </div>
       ) : (
         <div className="lane-grid">
           {KITCHEN_LANES.map((lane) => {
@@ -85,6 +120,7 @@ export function KitchenBoard(props: Props) {
                 onAdvanceItem={props.onAdvanceItem}
                 onAdvanceTicket={props.onAdvanceTicket}
                 onVanishItem={props.onVanishItem}
+                onVanishAll={props.onVanishAll}
               />
             );
           })}
@@ -239,6 +275,7 @@ function KitchenLane(props: {
   onAdvanceItem: Props["onAdvanceItem"];
   onAdvanceTicket: Props["onAdvanceTicket"];
   onVanishItem: Props["onVanishItem"];
+  onVanishAll: Props["onVanishAll"];
 }) {
   return (
     <section
@@ -263,6 +300,7 @@ function KitchenLane(props: {
             onAdvanceItem={props.onAdvanceItem}
             onAdvanceTicket={props.onAdvanceTicket}
             onVanishItem={props.onVanishItem}
+            onVanishAll={props.onVanishAll}
           />
         )) : (
           <div className="lane-empty">

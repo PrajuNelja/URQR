@@ -16,10 +16,7 @@ describe("MenuItemImage", () => {
     );
 
     fireEvent.error(screen.getByRole("img", { name: "Artisanal Espresso" }));
-    expect(screen.getByRole("img", { name: "Artisanal Espresso" })).toHaveAttribute(
-      "src",
-      "/images/dishes/beverage.webp",
-    );
+    expect(screen.queryByRole("img", { name: "Artisanal Espresso" })).not.toBeInTheDocument();
 
     rerender(
       <MenuItemImage

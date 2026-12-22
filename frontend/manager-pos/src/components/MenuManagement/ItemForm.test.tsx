@@ -120,7 +120,7 @@ describe("ItemForm", () => {
     });
   });
 
-  it("shows the shared menu image in Edit mode when the item has no custom image URL", () => {
+  it("asks for an uploaded image in Edit mode when the item has no image URL", () => {
     render(
       <ItemForm
         initialValues={{
@@ -135,11 +135,8 @@ describe("ItemForm", () => {
       />
     );
 
-    expect(screen.getByAltText("Fresh Lime Soda preview")).toHaveAttribute(
-      "src",
-      "/images/dishes/beverage.webp"
-    );
-    expect(screen.queryByText("UPLOAD PRODUCT IMAGE")).not.toBeInTheDocument();
+    expect(screen.queryByAltText("Fresh Lime Soda preview")).not.toBeInTheDocument();
+    expect(screen.getByText("UPLOAD PRODUCT IMAGE")).toBeInTheDocument();
   });
 
   it("shows an item's stored image URL in Edit mode", () => {

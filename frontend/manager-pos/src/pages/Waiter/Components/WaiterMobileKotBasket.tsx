@@ -51,7 +51,7 @@ function BasketItemThumb({
     <MenuItemImage
       name={name}
       imageUrl={imageUrl}
-      className="w-[56px] h-[56px] rounded-[10px] object-cover object-center shrink-0 border border-[#E6DEC8]"
+      className="w-[56px] h-[56px] rounded-[10px] object-contain object-center shrink-0 border border-[#E6DEC8]"
     />
   );
 }

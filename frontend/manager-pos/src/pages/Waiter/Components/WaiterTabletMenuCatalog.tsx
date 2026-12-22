@@ -372,7 +372,7 @@ export function WaiterTabletMenuCatalog({
                   <MenuItemImage
                     name={item.name}
                     imageUrl={item.imageUrl}
-                    className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
+                    className="w-14 h-14 rounded-xl object-contain shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
                   />
 
                   <div className="min-w-0 flex-1">

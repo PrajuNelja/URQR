@@ -228,19 +228,25 @@ export function AddonSelectionModal({
         <header className="relative isolate shrink-0 overflow-hidden px-6 pt-5 pb-4">
           <div
             className="pointer-events-none absolute right-0 top-0 h-full w-[48%] overflow-hidden"
-            style={{
-              WebkitMaskImage:
-                "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
-              maskImage:
-                "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
-            }}
+            style={
+              imageUrl?.trim()
+                ? {
+                    WebkitMaskImage:
+                      "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
+                    maskImage:
+                      "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
+                  }
+                : undefined
+            }
           >
             <MenuItemImage
               name={itemName}
               imageUrl={imageUrl}
-              className="h-full w-full object-cover object-center opacity-85"
+              className="h-full w-full object-contain object-center opacity-85"
             />
-            <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#FFF8EC] via-[#FFF8EC]/60 to-transparent" />
+            {imageUrl?.trim() ? (
+              <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#FFF8EC] via-[#FFF8EC]/60 to-transparent" />
+            ) : null}
           </div>
 
           <button

@@ -50,6 +50,8 @@ export interface KitchenDisplayTicket
   parcelReadySince?: number;
   parcelPickupHoldItemIds?: string[];
   orderSource?: string | null;
+  customerName?: string | null;
+  waiterName?: string | null;
   urgent?: boolean;
   cancelledMidPrep?: KitchenMidPrepCancelStage;
   cancelReason?: string;

@@ -135,7 +135,7 @@ export function WaiterTabletKotBasket({
                       <MenuItemImage
                         name={item.name}
                         imageUrl={item.imageUrl}
-                        className="w-[56px] h-[56px] rounded-xl object-cover shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
+                        className="w-[56px] h-[56px] rounded-xl object-contain shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
                       />
                       <div className="min-w-0 flex-1">
                         <h4 className="text-[13px] sm:text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug line-clamp-2 break-words">
