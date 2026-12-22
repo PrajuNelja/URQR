@@ -400,11 +400,11 @@ export function useWaiterTabletOrderSheet({
   };
 
   const serveItemMutation = useMutation({
-    mutationFn: ({ ticketId, itemId }: { ticketId: string; itemId: string }) => {
+    mutationFn: async ({ ticketId, itemId }: { ticketId: string; itemId: string }) => {
       if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
         throw new Error("Offline — serving updates are paused until back online.");
       }
-      return updateKitchenItemStatus(ticketId, itemId, "SERVED");
+      return (await updateKitchenItemStatus(ticketId, itemId, "SERVED")) as WaiterKitchenTicket;
     },
     onSuccess: async (ticket, variables) => {
       rememberServedTickets([ticket]);
@@ -437,11 +437,11 @@ export function useWaiterTabletOrderSheet({
       }
       const updatedTickets = new Map<string, WaiterKitchenTicket>();
       for (const item of request.items) {
-        const updatedTicket = await updateKitchenItemStatus(
+        const updatedTicket = (await updateKitchenItemStatus(
           item.ticketId,
           item.itemId,
           "SERVED",
-        );
+        )) as WaiterKitchenTicket;
         updatedTickets.set(updatedTicket.id, updatedTicket);
       }
       return Array.from(updatedTickets.values());

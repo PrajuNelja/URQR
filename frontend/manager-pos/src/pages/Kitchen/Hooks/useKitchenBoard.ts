@@ -164,14 +164,15 @@ function getItemUiKey(
 }
 
 function isLiveKitchenOrder(ticket: KitchenDisplayTicket): boolean {
+  const ticketKitchenStatus: string = ticket.kitchenStatus;
   if (
     ticket.cancelledMidPrep ||
-    ticket.kitchenStatus === "CANCELLED" ||
-    ticket.kitchenStatus === "SERVED" ||
+    ticketKitchenStatus === "CANCELLED" ||
+    ticketKitchenStatus === "SERVED" ||
     ticket.status?.toUpperCase() === "CANCELLED"
   ) return false;
   return ticket.items.some((item) => {
-    const status = item.kitchenStatus ?? ticket.kitchenStatus;
+    const status: string = item.kitchenStatus ?? ticketKitchenStatus;
     return status !== "SERVED" && status !== "CANCELLED";
   });
 }
@@ -1217,7 +1218,7 @@ export function useKitchenBoard({
         setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
       }
     },
-    [guardKitchenAction, resolvedUpdateStatus, selectedStation, showToast, soundEnabled, tenantId],
+    [guardKitchenAction, resolvedUpdateStatus, selectedStation, soundEnabled, tenantId],
   );
 
   const advanceItem = useCallback(
