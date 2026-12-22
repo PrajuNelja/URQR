@@ -88,7 +88,7 @@ export function WaiterTabletKotBasket({
       </header>
 
       {/* Scrollable Middle Items (or Full-Height Empty State) */}
-      <div className="flex-1 min-h-0 overflow-y-auto bg-[#FAF3E6]/65 dark:bg-[#1E1712] px-4 py-4 flex flex-col [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-[#FAF3E6]/65 dark:bg-[#1E1712] px-4 py-4 flex flex-col [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         {selectedEntries.length === 0 ? (
           <div className="flex-1 min-h-[240px] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] p-8 flex flex-col items-center justify-center text-center gap-3.5 shadow-2xs">
             <div className="w-14 h-14 rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] dark:text-[#D7CBB5] shadow-xs">
@@ -127,7 +127,7 @@ export function WaiterTabletKotBasket({
               return (
                 <article
                   key={itemId}
-                  className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] space-y-2.5 min-w-0 shadow-2xs"
+                  className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] space-y-2.5 min-w-0 overflow-hidden shadow-2xs"
                 >
                   {/* Row 1: 56px Dish Image + Full Dish Name / Add-ons / Notes + Line Total */}
                   <div className="flex items-start justify-between gap-3 min-w-0">
@@ -138,16 +138,16 @@ export function WaiterTabletKotBasket({
                         className="w-[56px] h-[56px] rounded-xl object-cover shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
                       />
                       <div className="min-w-0 flex-1">
-                        <h4 className="text-[13px] sm:text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug line-clamp-2 break-words">
+                        <h4 className="text-[13px] sm:text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug line-clamp-2 break-words [overflow-wrap:anywhere]">
                           {item.name}
                         </h4>
                         {addonSummary ? (
-                          <p className="text-[11px] font-semibold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 break-words">
+                          <p className="text-[11px] font-semibold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 break-words [overflow-wrap:anywhere]">
                             + {addonSummary}
                           </p>
                         ) : null}
                         {savedNote ? (
-                          <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] mt-0.5 break-words">
+                          <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] mt-0.5 break-words [overflow-wrap:anywhere]">
                             &ldquo;{savedNote}&rdquo;
                           </p>
                         ) : null}

@@ -17,6 +17,7 @@ import type {
   WaiterOrderSheetProps,
 } from "../Types/waiterTablet.types";
 import { WaiterMenuView } from "./WaiterTabletMenuView";
+import { WaiterChairCancellationBanner } from "./WaiterOrderGroupList";
 import { WaiterTabletOrderPipeline } from "./WaiterTabletOrderPipeline";
 import { WaiterTabletPaymentPanel } from "./WaiterTabletPaymentPanel";
 
@@ -27,6 +28,8 @@ export function WaiterOrderSheet({
   liveTables = [],
   occupiedChairs = 0,
   activeCall = null,
+  chairCancellations = [],
+  onDismissCancellation,
   onClose,
   onVacateTable,
   onAttendCall,
@@ -213,6 +216,11 @@ export function WaiterOrderSheet({
           </div>
 
           <div className="flex flex-col flex-1 min-h-0">
+            <WaiterChairCancellationBanner
+              cancellations={chairCancellations}
+              onDismiss={onDismissCancellation}
+              variant="tablet"
+            />
             {activeCall && (
               <section
                 data-testid="waiter-tablet-customer-waiting-banner"
@@ -221,11 +229,11 @@ export function WaiterOrderSheet({
                     ? "Active bill settlement request"
                     : "Active customer assistance call"
                 }
-                className={`shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl border flex flex-col gap-2.5 ${
+                className={`shrink-0 mx-4 sm:mx-5 mt-3.5 p-3.5 rounded-2xl border flex flex-col gap-2.5 min-w-0 overflow-hidden ${
                   billCallMeta.innerBoxClass
                 }`}
               >
-                <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5 min-w-0">
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <div
                       className={`w-[34px] h-[34px] rounded-xl text-[#FFFDF9] flex items-center justify-center shrink-0 ${
@@ -235,20 +243,20 @@ export function WaiterOrderSheet({
                       <BillCallIcon size={17} className="w-[17px] h-[17px]" aria-hidden="true" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
                         <p
-                          className={`text-xs font-extrabold ${
+                          className={`text-xs font-extrabold break-words [overflow-wrap:anywhere] min-w-0 ${
                             billCallMeta.titleTextClass
                           }`}
                         >
                           {billCallMeta.orderBannerTitle}
                         </p>
-                        <span className="text-[11px] font-mono text-[#78695B] whitespace-nowrap">
+                        <span className="text-[11px] font-mono text-[#78695B] whitespace-nowrap shrink-0">
                           {displayOrderNumber ? `#${displayOrderNumber} • ` : ""}
                           {activeCall.timestamp}
                         </span>
                       </div>
-                      <p className="text-xs text-[#2B1F17] font-semibold mt-0.5 break-words">
+                      <p className="text-xs text-[#2B1F17] font-semibold mt-0.5 break-words [overflow-wrap:anywhere]">
                         {activeCall.message}
                       </p>
                       <p className={`text-[11px] font-bold mt-1 ${billCallMeta.titleTextClass}`}>
