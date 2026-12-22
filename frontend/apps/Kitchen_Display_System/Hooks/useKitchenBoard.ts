@@ -6,20 +6,93 @@ import {
   getServicePoint,
   getTicketErrorMessage,
   playKitchenChime,
+  playKitchenOrderAlert,
+  primeKitchenAudio,
 } from "../Config/kitchenConfig";
-import type { KitchenTicket, KitchenStatus } from "../Types/kitchen";
+import type { KitchenCancelledAlert, KitchenTicket, KitchenStatus } from "../Types/kitchen";
 import type { KitchenStation } from "../Config/kitchenConfig";
 import * as kitchenService from "../Services/kitchenService";
 
 type ToastType = "success" | "info" | "warning";
 const PARCEL_READY_WINDOW_MS = 180000;
-const PARCEL_READY_STORAGE_PREFIX = "urqr:kds:parcel-ready-since:";
-const PARCEL_READY_SNAPSHOT_PREFIX = "urqr:kds:parcel-ready-snapshot:v1:";
+const PARCEL_READY_STORAGE_PREFIX = "urqr:kds:parcel-ready-since:v2:";
+const PARCEL_READY_SNAPSHOT_PREFIX = "urqr:kds:parcel-ready-snapshot:v2:";
+const CANCELLED_TICKETS_STORAGE_PREFIX = "urqr:kds:cancelled-tickets:v1:";
+
+type PersistedCancelledTicket = { ticket: KitchenTicket; alert: KitchenCancelledAlert };
+
+function readCancellationEvent(data: unknown): KitchenCancelledAlert | null {
+  if (!data || typeof data !== "object") return null;
+  const raw = data as Record<string, unknown>;
+  const payload = raw.payload && typeof raw.payload === "object" && !Array.isArray(raw.payload)
+    ? raw.payload as Record<string, unknown>
+    : raw;
+  const eventType = String(raw.type ?? raw.event ?? raw.eventType ?? "").toLowerCase();
+  const status = String(payload.status ?? raw.status ?? "").toUpperCase();
+  if (eventType !== "kitchen.order_cancelled" && !(eventType === "order.status_changed" && status === "CANCELLED")) {
+    return null;
+  }
+  const orderId = String(payload.orderId ?? payload.id ?? raw.orderId ?? raw.id ?? "");
+  if (!orderId) return null;
+  const orderNumber = String(payload.orderNumber ?? raw.orderNumber ?? orderId);
+  return {
+    orderId,
+    orderNumber,
+    reason: typeof payload.reason === "string" ? payload.reason : undefined,
+    cancelledAt: typeof payload.kitchenUpdatedAt === "string"
+      ? payload.kitchenUpdatedAt
+      : typeof payload.cancelledAt === "string"
+        ? payload.cancelledAt
+        : new Date().toISOString(),
+    eventId: typeof raw.eventId === "string" ? raw.eventId : undefined,
+  };
+}
+
+function readCreatedOrderId(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const raw = data as Record<string, unknown>;
+  const payload = raw.payload && typeof raw.payload === "object" && !Array.isArray(raw.payload)
+    ? raw.payload as Record<string, unknown>
+    : raw;
+  const eventType = String(raw.type ?? raw.event ?? raw.eventType ?? "").toLowerCase();
+  if (eventType !== "kitchen.order_created" && eventType !== "order.created") return null;
+  const orderId = String(payload.orderId ?? payload.id ?? raw.orderId ?? raw.id ?? "");
+  return orderId || null;
+}
+
+function cancelledTicketsStorageKey(tenantId: string | undefined, station: KitchenStation) {
+  return `${CANCELLED_TICKETS_STORAGE_PREFIX}${tenantId ?? "default"}:${station}`;
+}
+
+function readCancelledTickets(tenantId: string | undefined, station: KitchenStation): PersistedCancelledTicket[] {
+  try {
+    const raw = window.localStorage.getItem(cancelledTicketsStorageKey(tenantId, station));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed as PersistedCancelledTicket[] : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCancelledTickets(
+  tenantId: string | undefined,
+  station: KitchenStation,
+  tickets: PersistedCancelledTicket[],
+) {
+  try {
+    const key = cancelledTicketsStorageKey(tenantId, station);
+    if (tickets.length === 0) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, JSON.stringify(tickets));
+  } catch {
+    // The in-memory cancelled ticket remains visible if storage is unavailable.
+  }
+}
 
 type ParcelReadySnapshot = { readySince: number; ticket: KitchenTicket };
 
 function getParcelServerReadySince(ticket: KitchenTicket): number | undefined {
-  if (ticket.kitchenStatus === "SERVED") {
+  if (ticket.kitchenStatus === "READY" || ticket.kitchenStatus === "SERVED") {
     const completedAt = Date.parse(ticket.kitchenUpdatedAt ?? "");
     if (Number.isFinite(completedAt)) return completedAt;
   }
@@ -70,7 +143,7 @@ function storeParcelReadySnapshot(station: KitchenStation, ticket: KitchenTicket
 
 function rememberParcelReadyTicket(ticket: KitchenTicket, station: KitchenStation): void {
   if (getServicePoint(ticket) !== "PARCEL") return;
-  if (!ticket.items.some((item) => ["READY", "SERVED"].includes(item.kitchenStatus ?? ticket.kitchenStatus))) return;
+  if (ticket.kitchenStatus !== "READY" && ticket.kitchenStatus !== "SERVED") return;
   const serverTimestamp = Date.parse(ticket.kitchenUpdatedAt ?? "");
   const readySince = getParcelReadySince(ticket.id) ?? (Number.isFinite(serverTimestamp) ? serverTimestamp : Date.now());
   storeParcelReadySince(ticket.id, readySince);
@@ -125,9 +198,14 @@ export function useKitchenBoard(
   soundEnabled: boolean,
   station: KitchenStation = "ALL",
   isOnline = true,
+  tenantId?: string,
+  role?: string,
 ) {
   const [tickets, setTickets] = useState<KitchenTicket[]>(() =>
-    enabled ? readCachedTickets(station) : [],
+    enabled
+      ? [...readCachedTickets(station), ...readCancelledTickets(tenantId, station).map((entry) => entry.ticket)]
+          .filter((ticket, index, all) => all.findIndex((candidate) => candidate.id === ticket.id) === index)
+      : [],
   );
   const [isLoading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -135,20 +213,121 @@ export function useKitchenBoard(
   const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(() => new Set());
   const [now, setNow] = useState(Date.now());
   const [parcelReadySinceByTicket, setParcelReadySinceByTicket] = useState<Record<string, number>>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [cancelledAlert, setCancelledAlert] = useState<KitchenCancelledAlert | null>(() =>
+    (() => {
+      const stored = readCancelledTickets(tenantId, station);
+      return stored[stored.length - 1]?.alert ?? null;
+    })(),
+  );
   const currentTickets = useRef(tickets);
   const currentStation = useRef(station);
+  const soundEnabledRef = useRef(soundEnabled);
+  const incomingOrderStationRef = useRef(station);
+  const hasIncomingOrderBaselineRef = useRef(tickets.some((ticket) =>
+    ticket.kitchenStatus !== "SERVED" && ticket.kitchenStatus !== "CANCELLED",
+  ));
+  const seenIncomingOrderIdsRef = useRef(new Set(tickets
+    .filter((ticket) => ticket.kitchenStatus !== "SERVED" && ticket.kitchenStatus !== "CANCELLED")
+    .map((ticket) => ticket.id)));
+  const pendingIncomingOrderIdsRef = useRef(new Set<string>());
+  const incomingAlertTimersRef = useRef(new Set<number>());
   const requestInFlight = useRef(false);
   const refreshQueued = useRef(false);
   const queuedRefreshTimer = useRef<number | undefined>(undefined);
   const boardActive = useRef(false);
+  const seenCancellationEventIds = useRef(new Set<string>());
   currentTickets.current = tickets;
   currentStation.current = station;
+  soundEnabledRef.current = soundEnabled;
+
+  const notifyIncomingOrders = useCallback((incomingTickets: KitchenTicket[], requestedStation: KitchenStation) => {
+    const liveTickets = incomingTickets.filter((ticket) =>
+      ticket.status?.toUpperCase() !== "CANCELLED" &&
+      ticket.kitchenStatus !== "SERVED" &&
+      ticket.kitchenStatus !== "CANCELLED" &&
+      ticket.items.some((item) => {
+        const itemStatus = item.kitchenStatus ?? ticket.kitchenStatus;
+        return itemStatus !== "SERVED" && itemStatus !== "CANCELLED";
+      }),
+    );
+
+    if (incomingOrderStationRef.current !== requestedStation) {
+      incomingOrderStationRef.current = requestedStation;
+      seenIncomingOrderIdsRef.current = new Set(liveTickets.map((ticket) => ticket.id));
+      hasIncomingOrderBaselineRef.current = true;
+      const pendingTickets = liveTickets.filter((ticket) => pendingIncomingOrderIdsRef.current.has(ticket.id));
+      for (const ticket of incomingTickets) pendingIncomingOrderIdsRef.current.delete(ticket.id);
+      if (soundEnabledRef.current) {
+        pendingTickets.forEach((_, index) => {
+          const timerId = window.setTimeout(() => {
+            incomingAlertTimersRef.current.delete(timerId);
+            if (soundEnabledRef.current) playKitchenOrderAlert();
+          }, index * 1250);
+          incomingAlertTimersRef.current.add(timerId);
+        });
+      }
+      return;
+    }
+    if (!hasIncomingOrderBaselineRef.current) {
+      seenIncomingOrderIdsRef.current = new Set(liveTickets.map((ticket) => ticket.id));
+      hasIncomingOrderBaselineRef.current = true;
+      const pendingTickets = liveTickets.filter((ticket) => pendingIncomingOrderIdsRef.current.has(ticket.id));
+      for (const ticket of incomingTickets) pendingIncomingOrderIdsRef.current.delete(ticket.id);
+      if (soundEnabledRef.current) {
+        pendingTickets.forEach((_, index) => {
+          const timerId = window.setTimeout(() => {
+            incomingAlertTimersRef.current.delete(timerId);
+            if (soundEnabledRef.current) playKitchenOrderAlert();
+          }, index * 1250);
+          incomingAlertTimersRef.current.add(timerId);
+        });
+      }
+      return;
+    }
+
+    const newTickets = liveTickets.filter((ticket) =>
+      pendingIncomingOrderIdsRef.current.has(ticket.id) || !seenIncomingOrderIdsRef.current.has(ticket.id),
+    );
+    for (const ticket of liveTickets) {
+      seenIncomingOrderIdsRef.current.add(ticket.id);
+      pendingIncomingOrderIdsRef.current.delete(ticket.id);
+    }
+    if (!soundEnabledRef.current || newTickets.length === 0) return;
+
+    newTickets.forEach((_, index) => {
+      const timerId = window.setTimeout(() => {
+        incomingAlertTimersRef.current.delete(timerId);
+        if (soundEnabledRef.current) playKitchenOrderAlert();
+      }, index * 1250);
+      incomingAlertTimersRef.current.add(timerId);
+    });
+  }, []);
+
+  useEffect(() => () => {
+    for (const timerId of incomingAlertTimersRef.current) window.clearTimeout(timerId);
+    incomingAlertTimersRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    const unlockAudio = () => {
+      primeKitchenAudio();
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
+    };
+    window.addEventListener("pointerdown", unlockAudio, { once: true });
+    window.addEventListener("keydown", unlockAudio, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
+    };
+  }, []);
 
   useEffect(() => {
     const readyParcelIds = tickets
       .filter((ticket) =>
         getServicePoint(ticket) === "PARCEL" &&
-        ticket.items.some((item) => (item.kitchenStatus ?? ticket.kitchenStatus) === "READY"),
+        (ticket.kitchenStatus === "READY" || ticket.kitchenStatus === "SERVED"),
       )
       .map((ticket) => ticket.id);
     const next: Record<string, number> = {};
@@ -177,6 +356,7 @@ export function useKitchenBoard(
     const currentIds = new Set(tickets.map((ticket) => ticket.id));
     const visible = tickets.flatMap((ticket) => {
       if (getServicePoint(ticket) !== "PARCEL") return [ticket];
+      if (ticket.kitchenStatus !== "READY" && ticket.kitchenStatus !== "SERVED") return [ticket];
       const snapshot = snapshots[ticket.id];
       const readySince = parcelReadySinceByTicket[ticket.id]
         ?? getParcelReadySince(ticket.id)
@@ -252,8 +432,13 @@ export function useKitchenBoard(
     setLoading(currentTickets.current.length === 0);
     const requestedStation = currentStation.current;
     try {
-      const next = await kitchenService.fetchKitchenOrders(signal, requestedStation);
+      const fetched = await kitchenService.fetchKitchenOrders(signal, requestedStation);
       if (signal?.aborted || requestedStation !== currentStation.current) return;
+      const cancelled = readCancelledTickets(tenantId, requestedStation);
+      const next = [...cancelled.map((entry) => entry.ticket), ...fetched]
+        .filter((ticket, index, all) => all.findIndex((candidate) => candidate.id === ticket.id) === index);
+      notifyIncomingOrders(fetched, requestedStation);
+      currentTickets.current = next;
       setTickets(next);
       writeCachedTickets(requestedStation, next);
       setError("");
@@ -276,7 +461,7 @@ export function useKitchenBoard(
         }, 0);
       }
     }
-  }, [isOnline]);
+  }, [isOnline, notifyIncomingOrders, tenantId]);
 
   useEffect(() => {
     if (!enabled) {
@@ -288,7 +473,10 @@ export function useKitchenBoard(
       return;
     }
     boardActive.current = true;
-    const cached = readCachedTickets(station);
+    const cancelled = readCancelledTickets(tenantId, station);
+    const cached = [...cancelled.map((entry) => entry.ticket), ...readCachedTickets(station)]
+        .filter((ticket, index, all) => all.findIndex((candidate) => candidate.id === ticket.id) === index);
+    if (cancelled.length > 0) setCancelledAlert(cancelled[cancelled.length - 1]?.alert ?? null);
     if (cached.length > 0) {
       setTickets(cached);
     } else if (isOnline) {
@@ -312,7 +500,7 @@ export function useKitchenBoard(
         queuedRefreshTimer.current = undefined;
       }
     };
-  }, [enabled, isOnline, refresh, station]);
+  }, [enabled, isOnline, refresh, station, tenantId]);
 
   useEffect(() => {
     if (!enabled || !isOnline) return;
@@ -322,14 +510,6 @@ export function useKitchenBoard(
     const pollId = window.setInterval(() => void refresh(), interval);
     return () => window.clearInterval(pollId);
   }, [enabled, isOnline, isRealtimeConnected, refresh]);
-
-  const onRealtimeEvent = useCallback(() => {
-    if (isOnline) void refresh(undefined, true);
-  }, [isOnline, refresh]);
-
-  // The connection hook owns connection lifecycle; its callback is kept stable to avoid reconnect loops.
-  const { isRealtimeConnected: realtimeConnected } = useKitchenRealtime(enabled && isOnline, onRealtimeEvent);
-  useEffect(() => setRealtimeConnected(realtimeConnected), [realtimeConnected]);
 
   const replaceTicket = useCallback((updated: KitchenTicket) => {
     rememberParcelReadyTicket(updated, station);
@@ -341,6 +521,120 @@ export function useKitchenBoard(
       return next;
     });
   }, [station]);
+
+  const persistCancelled = useCallback((nextTickets: KitchenTicket[]) => {
+    const persisted = nextTickets.flatMap((ticket) => {
+      if (!ticket.cancelledMidPrep || !ticket.items.some((item) => item.kitchenStatus === "CANCELLED")) return [];
+      const alert: KitchenCancelledAlert = {
+        orderId: ticket.id,
+        orderNumber: ticket.orderNumber,
+        reason: ticket.cancelReason ?? undefined,
+        cancelledAt: ticket.cancelledAt ?? new Date().toISOString(),
+      };
+      return [{ ticket, alert }];
+    });
+    writeCancelledTickets(tenantId, station, persisted);
+  }, [station, tenantId]);
+
+  const handleOrderCancelled = useCallback((alert: KitchenCancelledAlert) => {
+    if (alert.eventId && seenCancellationEventIds.current.has(alert.eventId)) return;
+    if (alert.eventId) seenCancellationEventIds.current.add(alert.eventId);
+    const existing = currentTickets.current.find((ticket) =>
+      ticket.id === alert.orderId || ticket.orderNumber === alert.orderNumber,
+    );
+    if (!existing) return;
+
+    const hasPreparedItem = existing.items.some((item) => {
+      const status = item.kitchenStatus ?? existing.kitchenStatus;
+      return status === "PREPARING" || status === "READY";
+    });
+    if (existing.kitchenStatus === "QUEUED" && !hasPreparedItem) {
+      const next = currentTickets.current.filter((ticket) => ticket.id !== existing.id);
+      currentTickets.current = next;
+      setTickets(next);
+      persistCancelled(next);
+      showToast(`Order #${existing.orderNumber} cancelled before prep and removed from the queue`, "info");
+      return;
+    }
+
+    const cancelStage = existing.kitchenStatus === "READY" ? "after_prep" : "mid_prep";
+    const reason = alert.reason?.trim() || (cancelStage === "mid_prep"
+      ? "Stop cooking immediately · Voided at POS"
+      : "Order cancelled after prep · Recall from pass");
+    const cancelledAt = alert.cancelledAt || new Date().toISOString();
+    const cancelledTicket: KitchenTicket = {
+      ...existing,
+      status: "CANCELLED",
+      cancelledMidPrep: cancelStage,
+      cancelReason: reason,
+      cancelledAt,
+      items: existing.items.map((item) => {
+        const itemStatus = item.kitchenStatus ?? existing.kitchenStatus;
+        if (itemStatus === "SERVED" || itemStatus === "CANCELLED") return item;
+        return {
+          ...item,
+          kitchenStatus: "CANCELLED" as const,
+          cancelledFromStatus: itemStatus === "QUEUED"
+            ? "QUEUED"
+            : itemStatus === "READY"
+              ? "READY"
+              : "PREPARING",
+          cancelReason: item.cancelReason?.trim() || reason,
+          cancelledAt: item.cancelledAt ?? cancelledAt,
+        };
+      }),
+    };
+    const next = currentTickets.current.map((ticket) => ticket.id === existing.id ? cancelledTicket : ticket);
+    currentTickets.current = next;
+    setTickets(next);
+    persistCancelled(next);
+    setCancelledAlert({ ...alert, orderId: existing.id, orderNumber: existing.orderNumber, reason, cancelledAt });
+  }, [persistCancelled, showToast]);
+
+  const vanishCancelledItem = useCallback((ticketId: string, itemId: string) => {
+    if (role?.trim().toUpperCase().replace(/^ROLE_/, "") !== "COOK") return;
+    const next = currentTickets.current.flatMap((ticket) => {
+      if (ticket.id !== ticketId || !ticket.cancelledMidPrep) return [ticket];
+      const items = ticket.items.filter((item) => !(item.id === itemId && item.kitchenStatus === "CANCELLED"));
+      return items.some((item) => item.kitchenStatus === "CANCELLED") ? [{ ...ticket, items }] : [];
+    });
+    currentTickets.current = next;
+    setTickets(next);
+    persistCancelled(next);
+    setCancelledAlert((current) => current?.orderId === ticketId
+      && !next.some((ticket) => ticket.id === ticketId && ticket.items.some((item) => item.kitchenStatus === "CANCELLED"))
+      ? null
+      : current);
+  }, [persistCancelled, role]);
+
+  const vanishAllCancelledItems = useCallback((ticketId: string) => {
+    if (role?.trim().toUpperCase().replace(/^ROLE_/, "") !== "COOK") return;
+    const next = currentTickets.current.flatMap((ticket) => {
+      if (ticket.id !== ticketId || !ticket.cancelledMidPrep) return [ticket];
+      const items = ticket.items.filter((item) => item.kitchenStatus !== "CANCELLED");
+      return items.some((item) => item.kitchenStatus === "CANCELLED") ? [{ ...ticket, items }] : [];
+    });
+    currentTickets.current = next;
+    setTickets(next);
+    persistCancelled(next);
+    setCancelledAlert((current) => current?.orderId === ticketId ? null : current);
+  }, [persistCancelled, role]);
+
+  const onRealtimeEvent = useCallback((event?: unknown) => {
+    const cancelled = readCancellationEvent(event);
+    if (cancelled) {
+      pendingIncomingOrderIdsRef.current.delete(cancelled.orderId);
+      handleOrderCancelled(cancelled);
+      return;
+    }
+    const createdOrderId = readCreatedOrderId(event);
+    if (createdOrderId) pendingIncomingOrderIdsRef.current.add(createdOrderId);
+    if (isOnline) void refresh(undefined, true);
+  }, [handleOrderCancelled, isOnline, refresh]);
+
+  // The connection hook owns connection lifecycle; its callback is kept stable to avoid reconnect loops.
+  const { isRealtimeConnected: realtimeConnected } = useKitchenRealtime(enabled && isOnline, onRealtimeEvent);
+  useEffect(() => setRealtimeConnected(realtimeConnected), [realtimeConnected]);
 
   const withUpdatingKey = useCallback(async (
     key: string,
@@ -428,7 +722,24 @@ export function useKitchenBoard(
     }
   }, [isOnline, refresh, replaceTicket, showToast, soundEnabled, station]);
 
-  const activeCount = visibleTickets.filter((ticket) =>
+  const searchedTickets = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return visibleTickets;
+    return visibleTickets.filter((ticket) =>
+      ticket.orderNumber.toLowerCase().includes(query) ||
+      [ticket.tableLabel, ticket.tableCode, ticket.chairCode, ticket.customerName, ticket.waiterName]
+        .some((value) => value?.toLowerCase().includes(query)) ||
+      ticket.items.some((item) =>
+        item.name.toLowerCase().includes(query) ||
+        item.station?.toLowerCase().includes(query) ||
+        item.notes?.toLowerCase().includes(query) ||
+        item.cancelReason?.toLowerCase().includes(query) ||
+        item.addons?.some((addon) => addon.toLowerCase().includes(query)),
+      ),
+    );
+  }, [searchQuery, visibleTickets]);
+
+  const activeCount = searchedTickets.filter((ticket) =>
     ticket.items.some((item) =>
       item.kitchenStatus === "QUEUED" ||
       item.kitchenStatus === "PREPARING" ||
@@ -437,7 +748,7 @@ export function useKitchenBoard(
   ).length;
 
   return {
-    tickets: visibleTickets,
+    tickets: searchedTickets,
     isLoading,
     error,
     isRealtimeConnected,
@@ -447,6 +758,12 @@ export function useKitchenBoard(
     refresh: () => void refresh(undefined, true),
     advanceItem,
     advanceTicket,
+    searchQuery,
+    setSearchQuery,
+    cancelledAlert,
+    dismissCancelledAlert: () => setCancelledAlert(null),
+    vanishCancelledItem,
+    vanishAllCancelledItems,
   };
 }
 

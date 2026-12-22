@@ -311,55 +311,24 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   color: #8d603e;
 }
 
-.kds-pos-root .user-profile {
-  display: flex;
-  min-width: 0;
+.kds-pos-root .profile-button {
+  display: grid;
+  width: 48px;
   min-height: 48px;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 10px;
+  flex: none;
+  place-items: center;
+  padding: 0;
   border: 1px solid #e7dac3;
   border-radius: 14px;
   background: #fffdfa;
-  flex-shrink: 0;
+  color: #805634;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.kds-pos-root .user-avatar {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border: 1px solid #e3d5bd;
-  border-radius: 10px;
-  background: #f4ecdf;
-  color: #5a412c;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.kds-pos-root .user-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.kds-pos-root .user-copy strong {
-  max-width: clamp(80px, 9vw, 135px);
-  overflow: hidden;
-  color: #382a20;
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.kds-pos-root .user-copy small {
-  color: #328354;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+.kds-pos-root .profile-button:hover {
+  background: #f2e9da;
+  color: #583d27;
 }
 
 .kds-pos-root .logout-button {
@@ -738,7 +707,7 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   flex: none;
   border: 1px solid #e7dac3;
   border-radius: 8px;
-  object-fit: cover;
+  object-fit: fill;
 }
 
 .kds-pos-root .item-quantity {
@@ -983,13 +952,28 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
 
 .kds-pos-root .menu-item-image {
   display: block;
-  width: auto;
-  height: auto;
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
-  object-fit: contain;
+  object-fit: fill;
   object-position: center;
 }
+.kds-pos-root .menu-item-image-frame .menu-item-image-placeholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  background: var(--color-surface-alt, #f7efe2);
+  color: var(--color-text-secondary, #8a7763);
+}
+.kds-pos-root .kitchen-ticket-item-image.menu-item-image-placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--color-surface-alt, #f7efe2);
+  color: var(--color-text-secondary, #8a7763);
+}
+.kds-pos-root .menu-item-image-placeholder svg { width: 22px; height: 22px; opacity: .75; }
 
 .kds-pos-root .menu-card-disabled {
   opacity: 0.85;
@@ -998,7 +982,7 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
 .kds-pos-root .menu-card-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   min-height: 32px;
   gap: 8px;
 }
@@ -1012,37 +996,6 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
-}
-
-.kds-pos-root .availability-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid;
-  border-radius: 9px;
-  font-size: 13px;
-  white-space: nowrap;
-  flex: none;
-}
-
-.kds-pos-root .availability-badge i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.kds-pos-root .availability-badge.is-available {
-  border-color: #c1e9d3;
-  background: #ecf9f2;
-  color: #145b38;
-}
-
-.kds-pos-root .availability-badge.is-unavailable {
-  border-color: #f2c6c8;
-  background: #fff2f2;
-  color: #92252d;
 }
 
 .kds-pos-root .menu-item-info {
@@ -1093,13 +1046,13 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   opacity: 0.58;
 }
 
-.kds-pos-root .availability-action.is-mark-available {
+.kds-pos-root .availability-action.is-available {
   border-color: #18764c;
   background: #18764c;
   color: #ffffff;
 }
 
-.kds-pos-root .availability-action.is-mark-unavailable {
+.kds-pos-root .availability-action.is-unavailable {
   border-color: #b91c1c;
   background: #b91c1c;
   color: #ffffff;
@@ -1261,13 +1214,14 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
     gap: calc(10 * var(--s));
   }
   .kds-pos-root .header-tools .utility-group,
-  .kds-pos-root .header-tools .user-profile,
+  .kds-pos-root .header-tools .profile-button,
   .kds-pos-root .header-tools > .logout-button {
     height: calc(54 * var(--s));
     min-height: calc(54 * var(--s));
     border-radius: calc(16 * var(--s));
   }
   .kds-pos-root .header-tools .utility-group,
+  .kds-pos-root .header-tools .profile-button,
   .kds-pos-root .header-tools > .logout-button {
     width: calc(54 * var(--s));
     min-width: calc(54 * var(--s));
@@ -1280,26 +1234,13 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
     width: calc(17 * var(--s));
     height: calc(17 * var(--s));
   }
+  .kds-pos-root .header-tools .profile-button svg {
+    width: calc(19 * var(--s));
+    height: calc(19 * var(--s));
+  }
   .kds-pos-root .header-tools > .logout-button svg {
     width: calc(18 * var(--s));
     height: calc(18 * var(--s));
-  }
-  .kds-pos-root .user-profile {
-    gap: calc(10 * var(--s));
-    padding: calc(6 * var(--s)) calc(10 * var(--s));
-  }
-  .kds-pos-root .user-avatar {
-    width: calc(38 * var(--s));
-    height: calc(38 * var(--s));
-    border-radius: calc(11 * var(--s));
-    font-size: calc(14 * var(--s));
-  }
-  .kds-pos-root .user-copy strong {
-    max-width: calc(135 * var(--s));
-    font-size: calc(14 * var(--s));
-  }
-  .kds-pos-root .user-copy small {
-    font-size: calc(10 * var(--s));
   }
   .kds-pos-root .board-main {
     padding: calc(20 * var(--s)) calc(23 * var(--s)) calc(18 * var(--s));
@@ -1490,12 +1431,6 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   .kds-pos-root .menu-category {
     font-size: calc(14 * var(--s));
   }
-  .kds-pos-root .availability-badge {
-    gap: calc(6 * var(--s));
-    padding: calc(7 * var(--s)) calc(10 * var(--s));
-    border-radius: calc(9 * var(--s));
-    font-size: calc(14 * var(--s));
-  }
   .kds-pos-root .menu-item-info {
     padding: 0;
   }
@@ -1568,9 +1503,6 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   .kds-pos-root .nav-tab.nav-action-btn {
     width: 100%;
     min-height: 38px;
-  }
-  .kds-pos-root .user-profile {
-    display: none;
   }
   .kds-pos-root .lane-grid {
     grid-template-columns: 1fr;

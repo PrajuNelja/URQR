@@ -489,7 +489,7 @@
   .pos-product-card__image img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
   .pos-product-card--hover .pos-product-card__image { background: #F5EEE0; }
   .pos-product-card--active .pos-product-card__image { background: #FAF3E6; }
@@ -2124,7 +2124,7 @@
   .pos-product-card--active { min-height: 292px; border: 2px solid var(--color-pos-primary, #8B5E3C) !important; background: #F4E7D4 !important; }
   .pos-product-card--sold-out { background: #EAE2D3 !important; color: #827565; }
   .pos-product-card__image { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 100%; height: 120px; overflow: hidden; border-radius: 11px; background: var(--color-pos-surface-alt, #FAF3E6); color: var(--color-pos-primary, #8B5E3C); font-size: 12px; }
-  .pos-product-card__image img { width: 100%; height: 100%; object-fit: cover; }
+  .pos-product-card__image img { width: 100%; height: 100%; object-fit: contain; }
   .pos-product-card--hover .pos-product-card__image { background: #F5EEE0; }
   .pos-product-card--active .pos-product-card__image { background: #FAF3E6; }
   .pos-product-card--sold-out .pos-product-card__image { background: #D5CBB8; }
@@ -2549,5 +2549,52 @@
     .urqr-billing-cart-items, .urqr-billing-summary-footer { padding-inline: 14px; }
     .urqr-billing-summary .pos-cart-row { grid-template-columns: 36px minmax(0, 1fr); }
     .urqr-billing-summary .pos-cart-row__controls { grid-column: 2; justify-content: flex-start; }
+  }
+}
+
+.menu-item-image-placeholder {
+  display: grid !important;
+  place-items: center;
+  overflow: hidden;
+  background: var(--color-pos-surface-alt, #FAF3E6);
+  color: var(--color-pos-text-secondary, #7A6A5A);
+}
+.menu-item-image-placeholder__icon {
+  width: clamp(18px, 35%, 34px);
+  height: clamp(18px, 35%, 34px);
+  opacity: .72;
+}
+
+@layer components {
+  /* Fill the billing card edge-to-edge. Stretching to this fixed frame avoids
+     blank bands and cropping when uploaded photos have different ratios. */
+  .urqr-billing-screen .pos-product-card--billing {
+    overflow: hidden;
+    padding: 0 !important;
+  }
+  .urqr-billing-screen .pos-product-card--billing > .pos-product-card__image {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 174px;
+    max-width: 100%;
+    max-height: none;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--color-pos-surface-alt, #FAF3E6);
+    object-fit: fill !important;
+    object-position: center;
+  }
+  .urqr-billing-screen .pos-product-card--billing > .pos-product-card__image.menu-item-image-placeholder {
+    display: grid;
+  }
+  .urqr-billing-screen .pos-product-card--billing .pos-product-card__content {
+    padding: 13px 15px 15px;
+  }
+  .urqr-billing-screen .pos-product-card--billing .pos-product-card__name-row {
+    margin-top: 0;
   }
 }

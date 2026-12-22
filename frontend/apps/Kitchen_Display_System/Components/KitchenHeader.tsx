@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  LogOut, Menu, RefreshCw, Volume2, VolumeX, WifiOff,
+  LogOut, Menu, RefreshCw, UserRound, Volume2, VolumeX, WifiOff,
 } from "lucide-react";
 import type { KitchenSession } from "../Types/auth";
 import { getKitchenStationLabel, type KitchenStation } from "../Config/kitchenConfig";
@@ -15,6 +15,7 @@ interface Props {
   onScreenChange: (screen: "kitchen" | "menu") => void;
   onToggleSound: () => void;
   onRefresh: () => void;
+  onOpenProfile: () => void;
   onLogout: () => void;
 }
 
@@ -87,6 +88,9 @@ export function KitchenHeader(props: Props) {
           <span className="user-avatar">{initials}</span>
           <span className="user-copy"><strong>{displayName}</strong><small>{props.session.role} · ACTIVE</small></span>
         </div>
+        <button className="profile-button" type="button" onClick={props.onOpenProfile} aria-label="Open kitchen profile" title="View profile">
+          <UserRound size={19} aria-hidden="true" />
+        </button>
         <button className="logout-button" type="button" onClick={props.onLogout} aria-label="Logout" title="Logout">
           <LogOut size={18} strokeWidth={2.1} aria-hidden="true" />
         </button>

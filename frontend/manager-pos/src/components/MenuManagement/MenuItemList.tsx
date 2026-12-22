@@ -266,7 +266,7 @@ export function MenuItemList({
             <MenuItemImage
               name={item.name}
               imageUrl={item.imageUrl}
-              className="block w-14 h-14 rounded-lg border border-[#E4D8C3] bg-[#FAF3E6] object-cover object-center shrink-0"
+              className="block w-14 h-14 rounded-lg border border-[#E4D8C3] object-contain object-center shrink-0"
             />
             <div className="min-w-0 flex-1 overflow-hidden flex flex-wrap items-center gap-2 whitespace-normal">
               <span

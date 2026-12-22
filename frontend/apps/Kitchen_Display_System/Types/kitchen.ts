@@ -14,6 +14,9 @@ export const KitchenStatusSchema = z.enum([
 export type KitchenStatus = z.infer<typeof KitchenStatusSchema>;
 
 const KitchenDisplayItemSchema = KitchenOrderItemSchema.extend({
+  imageUrl: z.string().nullable().optional(),
+  station: z.string().nullable().optional(),
+  uiKey: z.string().optional(),
   kitchenStatus: KitchenStatusSchema.optional(),
   cancelReason: z.string().nullable().optional(),
   cancelledAt: z.string().nullable().optional(),
@@ -28,6 +31,7 @@ export const KitchenTicketSchema = KitchenOrderTicketSchema.extend({
   tableCode: z.string().nullable().optional(),
   tableLabel: z.string().nullable().optional(),
   customerName: z.string().nullable().optional(),
+  waiterName: z.string().nullable().optional(),
   chairCode: z.string().nullable().optional(),
   status: z.string().nullable().optional(),
   cancelledMidPrep: z.enum(["mid_prep", "after_prep"]).optional(),
@@ -59,4 +63,12 @@ export interface KitchenToast {
   id: number;
   message: string;
   type: "success" | "info" | "warning";
+}
+
+export interface KitchenCancelledAlert {
+  orderId: string;
+  orderNumber: string;
+  reason?: string;
+  cancelledAt: string;
+  eventId?: string;
 }
