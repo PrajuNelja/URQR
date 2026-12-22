@@ -138,7 +138,7 @@ export function KitchenTicketCard({
         ? "Customer"
         : "POS";
 
-  const renderItemButton = (itemKey: string, itemName: string) => {
+  const renderItemButton = (itemKeys: string[], itemName: string) => {
     if (isCancelledMidPrep) {
       return (
         <button
@@ -156,7 +156,8 @@ export function KitchenTicketCard({
 
     const canClick = Boolean(onAdvanceItem || onTransition);
     const isItemUpdating =
-      isUpdating || updatingItemKeys.includes(`${ticket.id}::${itemKey}`);
+      isUpdating ||
+      itemKeys.some((k) => updatingItemKeys.includes(`${ticket.id}::${k}`));
 
     return (
       <button
@@ -164,10 +165,12 @@ export function KitchenTicketCard({
         disabled={!canClick || isOffline}
         aria-busy={isItemUpdating || undefined}
         aria-label={`${actionMeta.label} — ${itemName}`}
-        onClick={() => {
+        onClick={async () => {
           if (isItemUpdating) return;
           if (onAdvanceItem) {
-            void onAdvanceItem(ticket.id, itemKey);
+            for (const k of itemKeys) {
+              await onAdvanceItem(ticket.id, k);
+            }
             return;
           }
           onTransition?.(ticket.id, nextStatus);
@@ -241,71 +244,116 @@ export function KitchenTicketCard({
 
       {/* One Item = One Compact Button Line Items List */}
       <ul className="ticket-items">
-        {ticket.items.map((item, idx) => {
-          const itemKey =
-            item.uiKey ?? item.id ?? `${ticket.id}-${item.name}-${idx}`;
+        {(() => {
+          const grouped: Array<{
+            itemKey: string;
+            itemKeys: string[];
+            name: string;
+            quantity: number;
+            notes?: string | null;
+            addonCounts: Map<string, number>;
+          }> = [];
+          const byGroup = new Map<string, number>();
+          ticket.items.forEach((item, idx) => {
+            const itemKey =
+              item.uiKey ?? item.id ?? `${ticket.id}-${item.name}-${idx}`;
+            const groupKey = `${item.name.trim().toLowerCase()}::${(item.notes ?? "").trim()}::${item.kitchenStatus ?? ticket.kitchenStatus}`;
+            const existingIdx = byGroup.get(groupKey);
+            if (existingIdx === undefined) {
+              const addonCounts = new Map<string, number>();
+              for (const addon of item.addons ?? []) {
+                const label = addon.trim();
+                if (label) addonCounts.set(label, (addonCounts.get(label) ?? 0) + item.quantity);
+              }
+              byGroup.set(groupKey, grouped.length);
+              grouped.push({
+                itemKey,
+                itemKeys: [itemKey],
+                name: item.name,
+                quantity: item.quantity,
+                notes: item.notes,
+                addonCounts,
+              });
+            } else {
+              const target = grouped[existingIdx];
+              target.quantity += item.quantity;
+              target.itemKeys.push(itemKey);
+              for (const addon of item.addons ?? []) {
+                const label = addon.trim();
+                if (label) target.addonCounts.set(label, (target.addonCounts.get(label) ?? 0) + item.quantity);
+              }
+            }
+          });
 
-          return (
-            <li
-              key={itemKey}
-              data-testid={`kitchen-item-${itemKey}`}
-              className="ticket-item"
-            >
-              <div className="item-main">
-                <span
-                  data-testid={`kitchen-item-qty-${itemKey}`}
-                  className={`item-quantity tabular-nums ${
-                    isCancelledMidPrep
-                      ? "!bg-[var(--color-error-bg)] !text-[var(--color-error)]"
-                      : ""
-                  }`}
-                >
-                  {item.quantity}x
-                </span>
-                <div className="flex flex-col gap-[2px] min-w-0 flex-1">
-                  <h3
-                    className={`item-name text-balance ${
+          return grouped.map((group) => {
+            const formattedAddons = Array.from(group.addonCounts.entries()).map(
+              ([label, count]) =>
+                group.quantity > 1 && count < group.quantity
+                  ? `${count}× ${label}`
+                  : label,
+            );
+            return (
+              <li
+                key={group.itemKey}
+                data-testid={`kitchen-item-${group.itemKey}`}
+                className="ticket-item"
+              >
+                <div className="item-main">
+                  <span
+                    data-testid={`kitchen-item-qty-${group.itemKey}`}
+                    className={`item-quantity tabular-nums ${
                       isCancelledMidPrep
-                        ? "text-[var(--color-text-secondary)] line-through"
-                        : "text-[var(--color-text)]"
+                        ? "!bg-[var(--color-error-bg)] !text-[var(--color-error)]"
+                        : ""
                     }`}
                   >
-                    {item.name}
-                  </h3>
-
-                  {/* Add-ons placed below each item */}
-                  {item.addons && item.addons.length > 0 && (
-                    <ul
-                      data-testid={`kitchen-item-addons-${itemKey}`}
-                      className="item-addons list-none m-0 p-0 flex flex-col gap-[2px]"
+                    {group.quantity}x
+                  </span>
+                  <div className="flex flex-col gap-[2px] min-w-0 flex-1">
+                    <h3
+                      className={`item-name text-balance ${
+                        isCancelledMidPrep
+                          ? "text-[var(--color-text-secondary)] line-through"
+                          : "text-[var(--color-text)]"
+                      }`}
                     >
-                      {item.addons.map((addon, addonIndex) => (
-                        <li key={`${itemKey}-addon-${addonIndex}`} className="list-none">
-                          + {addon}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                      {group.name}
+                    </h3>
 
-                  {item.notes && (
-                    <p className="item-note text-balance">
-                      Note: {item.notes}
-                    </p>
-                  )}
+                    {/* Add-ons placed below each item */}
+                    {formattedAddons.length > 0 && (
+                      <ul
+                        data-testid={`kitchen-item-addons-${group.itemKey}`}
+                        className="item-addons list-none m-0 p-0 flex flex-col gap-[2px]"
+                      >
+                        {formattedAddons.map((addon, addonIndex) => (
+                          <li key={`${group.itemKey}-addon-${addonIndex}`} className="list-none">
+                            + {addon}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
-                  {isCancelledMidPrep && (
-                    <p className="text-[12px] leading-[16px] font-bold text-[var(--color-error)]">
-                      {ticket.cancelReason ??
-                        "Stop cooking immediately · Voided at POS"}
-                    </p>
-                  )}
+                    {group.notes && (
+                      <p className="item-note text-balance">
+                        Note: {group.notes}
+                      </p>
+                    )}
+
+                    {isCancelledMidPrep && (
+                      <p className="text-[12px] leading-[16px] font-bold text-[var(--color-error)]">
+                        {ticket.cancelReason ??
+                          "Stop cooking immediately · Voided at POS"}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              {renderItemButton(itemKey, item.name)}
-            </li>
-          );
-        })}
+                {renderItemButton(group.itemKeys, group.name)}
+              </li>
+            );
+          });
+        })()}
       </ul>
 
       {ticket.notes && !isCancelledMidPrep && (

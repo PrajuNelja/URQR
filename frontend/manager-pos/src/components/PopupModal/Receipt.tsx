@@ -12,13 +12,22 @@ const formatMoney = (n: number) =>
 export const Receipt = ({
   business,
   orderId,
+  billNumber,
+  receiptNumber,
+  orderNumbers,
   date,
   time,
   items,
   subtotal,
+  discount = 0,
   tax,
+  cgstAmount,
+  sgstAmount,
+  vatAmount,
   total,
   paymentMethod,
+  paymentStatusLabel,
+  settledBy,
   transactionId,
   cashCollected,
   change,
@@ -30,9 +39,29 @@ export const Receipt = ({
 }: ReceiptProps) => {
   const normalizedMethod = paymentMethod.trim().toUpperCase();
   const isCash = normalizedMethod === "CASH";
-  // Mock logic for CGST/SGST based on the reference layout
-  const cgst = +(subtotal * 0.025).toFixed(2);
-  const sgst = +(subtotal * 0.025).toFixed(2);
+  const taxableAmount = Math.max(0, subtotal - discount);
+  const cgst =
+    typeof cgstAmount === "number"
+      ? cgstAmount
+      : +(subtotal * 0.025).toFixed(2);
+  const sgst =
+    typeof sgstAmount === "number"
+      ? sgstAmount
+      : +(subtotal * 0.025).toFixed(2);
+  const otherTax =
+    typeof vatAmount === "number"
+      ? vatAmount
+      : Math.max(0, +(tax - cgst - sgst).toFixed(2));
+  const formatTaxLabel = (label: string, amount: number) => {
+    if (taxableAmount <= 0 || amount <= 0) return `${label} (0%)`;
+    const pct = Number(((amount / taxableAmount) * 100).toFixed(2));
+    return `${label} (${pct}%)`;
+  };
+  const resolvedBillNo = billNumber?.trim() || orderId;
+  const resolvedOrderNos =
+    orderNumbers && orderNumbers.length > 0
+      ? orderNumbers.map((num) => (num.startsWith("#") ? num : `#${num}`)).join(", ")
+      : orderId;
   const hasCashCollected =
     typeof cashCollected === "number" && Number.isFinite(cashCollected) && cashCollected >= 0;
   const computedChange =
@@ -46,8 +75,8 @@ export const Receipt = ({
 
   const barcodePayload = buildReceiptBarcodePayload({
     hotelName: business.name,
-    billNumber: orderId,
-    orderId,
+    billNumber: resolvedBillNo,
+    orderId: resolvedOrderNos,
     date,
     time,
     paymentMethod,
@@ -58,6 +87,7 @@ export const Receipt = ({
     })),
     subtotal,
     tax,
+    discount,
     total,
     currency,
   });
@@ -85,8 +115,17 @@ export const Receipt = ({
             <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
           </div>
           <div className="text-[#4b5563] dark:text-[#C8B9A6] mb-1.5">
-            {business.address || "Your Restaurant Address"}<br />
-            Bengaluru, Karnataka 560001<br />
+            {business.address ? (
+              <>
+                {business.address}
+                <br />
+              </>
+            ) : (
+              <>
+                Your Restaurant Address<br />
+                Bengaluru, Karnataka 560001<br />
+              </>
+            )}
             {business.phone ? `Ph: ${business.phone}` : "Ph: 080-4567-8910"}
           </div>
           <div className="font-bold mb-2.5">
@@ -99,7 +138,7 @@ export const Receipt = ({
         {/* --- META --- */}
         <div className="flex flex-col gap-0.5 my-2">
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Bill No.</span><span>:</span><span className="text-right tabular-nums">{orderId}</span>
+            <span className="font-semibold">Bill No.</span><span>:</span><span className="text-right tabular-nums break-all">{resolvedBillNo}</span>
           </div>
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
             <span className="font-semibold">Date</span><span>:</span><span className="text-right tabular-nums">{date}</span>
@@ -116,7 +155,7 @@ export const Receipt = ({
             </div>
           )}
           <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Order No.</span><span>:</span><span className="text-right tabular-nums font-bold">{orderId}</span>
+            <span className="font-semibold">Order No.</span><span>:</span><span className="text-right tabular-nums font-bold break-words">{resolvedOrderNos}</span>
           </div>
         </div>
 
@@ -157,14 +196,26 @@ export const Receipt = ({
             <span>SUBTOTAL</span>
             <span className="font-bold">{formatMoney(subtotal)}</span>
           </div>
+          {discount > 0 && (
+            <div className="flex justify-between">
+              <span>DISCOUNT</span>
+              <span className="font-medium">−{formatMoney(discount)}</span>
+            </div>
+          )}
           <div className="flex justify-between">
-            <span>CGST (2.5%)</span>
+            <span>{typeof cgstAmount === "number" ? formatTaxLabel("CGST", cgst) : "CGST (2.5%)"}</span>
             <span>{formatMoney(cgst)}</span>
           </div>
           <div className="flex justify-between">
-            <span>SGST (2.5%)</span>
+            <span>{typeof sgstAmount === "number" ? formatTaxLabel("SGST", sgst) : "SGST (2.5%)"}</span>
             <span>{formatMoney(sgst)}</span>
           </div>
+          {otherTax > 0 && (
+            <div className="flex justify-between">
+              <span>OTHER TAX</span>
+              <span>{formatMoney(otherTax)}</span>
+            </div>
+          )}
         </div>
 
         {/* --- GRAND TOTAL --- */}
@@ -175,17 +226,23 @@ export const Receipt = ({
 
         {/* --- PAYMENT INFO --- */}
         <div className="flex flex-col gap-1 tabular-nums">
+          {paymentStatusLabel && (
+            <div className="flex justify-between">
+              <span>Payment Status</span>
+              <span className="font-bold">{paymentStatusLabel}</span>
+            </div>
+          )}
           <div className="flex justify-between">
             <span>Payment Mode</span>
             <span className="font-bold uppercase">{paymentMethod}</span>
           </div>
           {isCash && (
             <>
-              <div className="flex justify-between">
+              <div data-print-hide="true" className="urqr-print-hide flex justify-between">
                 <span>Cash Tendered</span>
                 <span className="font-semibold">{hasCashCollected ? formatMoney(cashCollected) : "—"}</span>
               </div>
-              <div className="flex justify-between">
+              <div data-print-hide="true" className="urqr-print-hide flex justify-between">
                 <span>Change Due</span>
                 <span className="font-semibold">{computedChange !== null ? formatMoney(computedChange) : "—"}</span>
               </div>
@@ -195,6 +252,18 @@ export const Receipt = ({
             <div className="flex justify-between gap-2">
               <span>Transaction ID</span>
               <span className="text-right break-all font-semibold">{txnId}</span>
+            </div>
+          )}
+          {settledBy && (
+            <div className="flex justify-between gap-2">
+              <span>Settled By</span>
+              <span className="text-right font-semibold">{settledBy}</span>
+            </div>
+          )}
+          {receiptNumber && (
+            <div className="flex justify-between gap-2">
+              <span>Receipt Ref</span>
+              <span className="text-right break-all font-semibold">{receiptNumber}</span>
             </div>
           )}
         </div>

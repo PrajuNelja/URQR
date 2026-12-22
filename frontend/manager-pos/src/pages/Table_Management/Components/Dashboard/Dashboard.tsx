@@ -11,7 +11,6 @@ import { DashboardOrdersTable } from "../../../../components/Dashboard/Dashboard
 import { DashboardOrderDrawer } from "../../../../components/Dashboard/DashboardOrderDrawer";
 import { DashboardDateRangeFilter } from "../../../../components/Dashboard/DashboardDateRangeFilter";
 import { downloadDashboardOrdersCsv } from "../../../../components/Dashboard/DashboardOrdersExport";
-import { ChairsModal } from "../../../../components/Dashboard/ChairsModal";
 import {
   OrderCancelModal,
   type OrderCancelPayload,
@@ -62,14 +61,9 @@ export default function Dashboard() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedSessionOrders, setSelectedSessionOrders] = useState<OrderView[] | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [tablesModalOpen, setTablesModalOpen] = useState(false);
   const [cancellingOrder, setCancellingOrder] = useState<OrderView | null>(null);
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
-  const userRole = useAuthStore((state) => state.user?.role);
-  const normalizedRole = userRole?.trim().toUpperCase();
-  const isManager =
-    normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
   const notification = useNotification();
   const isOnline = useNetworkStatus();
   const isOfflineSkeleton = !isOnline || showSkeleton;
@@ -324,20 +318,6 @@ export default function Dashboard() {
               onApply={handleApplyDateRange}
             />
 
-            {isManager && (
-              <button
-                type="button"
-                data-testid="open-tables-modal-btn"
-                onClick={() => setTablesModalOpen(true)}
-                className="h-10 px-space-md bg-[#FAF3E6] hover:bg-[#F4EBDA] text-[#5C3D26] border border-[#E4D8C3] font-label-lg text-xs font-bold rounded-lg transition-all flex items-center gap-space-xs shadow-sm cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[18px]">
-                  qr_code_2
-                </span>
-                <span>Chairs &amp; QR</span>
-              </button>
-            )}
-
             {/* Export Report Button */}
             <button
               type="button"
@@ -431,12 +411,6 @@ export default function Dashboard() {
           setSelectedSessionOrders(null);
         }}
         onCancelClick={(order) => setCancellingOrder(order)}
-      />
-
-      {/* ================= CHAIRS & QR MODAL ================= */}
-      <ChairsModal
-        isOpen={tablesModalOpen}
-        onClose={() => setTablesModalOpen(false)}
       />
 
       {/* ================= ORDER CANCELLATION MODAL ================= */}

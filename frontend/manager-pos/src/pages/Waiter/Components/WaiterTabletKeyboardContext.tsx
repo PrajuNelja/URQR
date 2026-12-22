@@ -89,7 +89,7 @@ export function WaiterTabletKeyboardProvider({
       {children}
       {isOpen && activeTarget && (
         <div
-          className="fixed inset-x-3 bottom-3 z-[70] mx-auto max-w-3xl shadow-2xl rounded-xl"
+          className="fixed inset-x-3 md:inset-x-4 bottom-3 z-[80] mx-auto max-w-[900px]"
           role="region"
           aria-label={`Waiter tablet touch keyboard — ${activeTarget.label}`}
           data-testid="waiter-tablet-keyboard-dock"

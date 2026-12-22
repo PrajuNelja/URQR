@@ -231,7 +231,13 @@ export function KitchenBoardPage({
               canEdit={canEditMenu}
               updatingIds={menu.updatingIds}
               onToggleAvailability={menu.toggleAvailability}
-              onBack={() => setActiveScreen("kitchen")}
+              isKeyboardOpen={isKeyboardOpen}
+              onOpenKeyboard={() => setIsKeyboardOpen(true)}
+              onToggleKeyboard={() => setIsKeyboardOpen((prev) => !prev)}
+              onBack={() => {
+                setIsKeyboardOpen(false);
+                setActiveScreen("kitchen");
+              }}
             />
           ) : (
             <div className="board-main">
@@ -386,9 +392,27 @@ export function KitchenBoardPage({
         >
           <VirtualKeyboard
             isOpen={isKeyboardOpen}
-            onKeyPress={(key) => setSearchQuery((prev) => prev + key)}
-            onBackspace={() => setSearchQuery((prev) => prev.slice(0, -1))}
-            onClear={clearSearch}
+            onKeyPress={(key) => {
+              if (activeScreen === "menu") {
+                menu.setSearch((prev) => prev + key);
+              } else {
+                setSearchQuery((prev) => prev + key);
+              }
+            }}
+            onBackspace={() => {
+              if (activeScreen === "menu") {
+                menu.setSearch((prev) => prev.slice(0, -1));
+              } else {
+                setSearchQuery((prev) => prev.slice(0, -1));
+              }
+            }}
+            onClear={() => {
+              if (activeScreen === "menu") {
+                menu.setSearch("");
+              } else {
+                clearSearch();
+              }
+            }}
             onEnter={() => setIsKeyboardOpen(false)}
           />
         </div>

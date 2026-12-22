@@ -591,10 +591,10 @@ export function ItemForm({
               { name: "", priceDelta: "0", available: true },
             ]);
           }}
-          className="inline-flex !h-8 !min-h-[32px] items-center gap-1 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] px-2.5 text-xs font-semibold text-[#5C3D26] hover:bg-[#FAF3E6] cursor-pointer disabled:opacity-50"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#C9B393] bg-[#FFFDF8] px-3 text-xs font-semibold text-[#5C3D26] shadow-2xs transition-colors hover:border-[#8B5E3C] hover:bg-[#FAF3E6] cursor-pointer disabled:opacity-50"
         >
-          <Plus size={13} aria-hidden="true" />
-          <span>Add Option</span>
+          <Plus size={14} aria-hidden="true" />
+          <span>Add</span>
         </button>
       </div>
 

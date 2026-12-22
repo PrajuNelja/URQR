@@ -30,7 +30,7 @@ export const NOTIFICATION_POSITIONS: Record<NotificationPosition, string> = {
 };
 
 export const NOTIFICATION_STACK_BASE =
-  "fixed z-[1100] flex flex-col gap-2.5 pointer-events-none bottom-4 right-4 w-full max-w-sm";
+  "fixed z-[1100] flex flex-col gap-2.5 pointer-events-none bottom-4 right-4 left-4 sm:left-auto w-auto sm:w-full max-w-[min(24rem,calc(100vw-2rem))]";
 
 export const ALERT_BASE = "flex items-start gap-3 p-4 rounded-[8px] border text-sm w-full";
 

@@ -169,7 +169,6 @@ public class CustomerPaymentService {
                          WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id) AS payment_method,
                        r.receipt_number, r.created_at AS receipt_created_at,
                        COALESCE(
-                           NULLIF(BTRIM(r.snapshot->>'settledBy'), ''),
                            (SELECT NULLIF(BTRIM(su.username), '')
                               FROM payment p2
                               JOIN audit_record ar ON ar.hotel_id = p2.hotel_id
@@ -180,7 +179,8 @@ public class CustomerPaymentService {
                              WHERE p2.hotel_id = o.hotel_id AND p2.order_id = o.id
                                AND p2.refund_status = 'NONE'
                              ORDER BY p2.created_at DESC, ar.created_at DESC
-                             LIMIT 1)
+                             LIMIT 1),
+                           NULLIF(BTRIM(r.snapshot->>'settledBy'), '')
                        ) AS settled_by
                   FROM pos_order o
                   LEFT JOIN receipt r ON r.hotel_id = o.hotel_id AND r.order_id = o.id
@@ -188,9 +188,11 @@ public class CustomerPaymentService {
                    AND (o.order_source = 'QR_CUSTOMER' OR o.chair_id IS NOT NULL)
                 """, (rs, row) -> {
             var receiptTimestamp = rs.getTimestamp("receipt_created_at");
+            String settledBy = rs.getString("settled_by");
+            String cleanSettledBy = settledBy == null || settledBy.isBlank() ? null : settledBy.trim();
             return new OrderPaymentDetails(rs.getString("payment_status"), rs.getString("payment_method"),
                     rs.getString("receipt_number"), receiptTimestamp == null ? null : receiptTimestamp.toInstant(),
-                    formatStaffDisplayName(rs.getString("settled_by")));
+                    cleanSettledBy);
         }, hotelId, orderId);
         return details.stream().findFirst().orElseThrow(CustomerPaymentService::notFound);
     }
@@ -577,25 +579,6 @@ public class CustomerPaymentService {
 
     private static ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer QR order not found");
-    }
-
-    private static String formatStaffDisplayName(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        String base = raw.trim();
-        int at = base.indexOf('@');
-        if (at > 0) base = base.substring(0, at);
-        String[] parts = base.replaceAll("[._-]+", " ").trim().split("\\s+");
-        StringBuilder builder = new StringBuilder();
-        for (String part : parts) {
-            if (part.isEmpty()) continue;
-            if (!builder.isEmpty()) builder.append(' ');
-            builder.append(Character.toUpperCase(part.charAt(0)));
-            if (part.length() > 1) {
-                builder.append(part.substring(1).toLowerCase(Locale.ROOT));
-            }
-        }
-        String formatted = builder.toString().trim();
-        return formatted.isEmpty() ? null : formatted;
     }
 
     private record OrderPaymentState(String status, String paymentStatus, String orderSource, String chairId,

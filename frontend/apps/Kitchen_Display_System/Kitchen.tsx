@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { KitchenBoard } from "./Components/KitchenBoard";
 import { KitchenHeader } from "./Components/KitchenHeader";
 import { KitchenLoginOverlay } from "./Components/KitchenLoginOverlay";
+import { KitchenTouchKeyboard } from "./Components/KitchenTouchKeyboard";
 import { LogoutConfirmation } from "./Components/LogoutConfirmation";
 import { MenuManagement } from "./Components/MenuManagement";
 import { ToastViewport } from "./Components/ToastViewport";
@@ -18,6 +19,7 @@ export default function Kitchen() {
   const [station, setStation] = useState<KitchenStation>("ALL");
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine !== false : true,
   );
@@ -68,7 +70,10 @@ export default function Kitchen() {
             isOnline={isOnline}
             isConnected={board.isRealtimeConnected}
             soundEnabled={soundEnabled}
-            onScreenChange={setActiveScreen}
+            onScreenChange={(nextScreen) => {
+              if (nextScreen !== "menu") setIsKeyboardOpen(false);
+              setActiveScreen(nextScreen);
+            }}
             onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
             onRefresh={board.refresh}
             onLogout={() => setLogoutOpen(true)}
@@ -101,9 +106,22 @@ export default function Kitchen() {
               canEdit={session.role === "MANAGER" || session.role === "COOK"}
               updatingIds={menu.updatingIds}
               onToggleAvailability={menu.toggleAvailability}
-              onBack={() => setActiveScreen("kitchen")}
+              isKeyboardOpen={isKeyboardOpen}
+              onOpenKeyboard={() => setIsKeyboardOpen(true)}
+              onToggleKeyboard={() => setIsKeyboardOpen((prev) => !prev)}
+              onBack={() => {
+                setIsKeyboardOpen(false);
+                setActiveScreen("kitchen");
+              }}
             />
           )}
+          <KitchenTouchKeyboard
+            isOpen={activeScreen === "menu" && isKeyboardOpen}
+            onKeyPress={(key) => menu.setSearch(menu.search + key)}
+            onBackspace={() => menu.setSearch(menu.search.slice(0, -1))}
+            onClear={() => menu.setSearch("")}
+            onDone={() => setIsKeyboardOpen(false)}
+          />
         </div>
       )}
       <LogoutConfirmation

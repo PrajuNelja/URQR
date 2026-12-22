@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Printer, QrCode, RefreshCw, Unlock } from "lucide-react";
+import { Plus, Printer, QrCode, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
 import { PopupModal } from "../PopupModal/PopupModal";
@@ -19,12 +19,12 @@ import {
   getChairWaiters,
   getChairs,
   getHotelChairCode,
-  resetChairDeviceLock,
   rotateChairQr,
   setChairStatus,
   setHotelChairCode,
 } from "../../lib/chairsApi";
 import type { ChairResponse } from "../../pages/Table_Management/Types/chairs";
+import { CHAIR_CODE_REGEX } from "../../pages/Table_Management/Types/chairs";
 
 export interface ChairsModalProps {
   isOpen: boolean;
@@ -233,34 +233,14 @@ export function ChairsModal({
       setSelectedChairCode(updated.chairCode);
       setFeedback({
         kind: "success",
-        text: `Rotated QR code for ${updated.chairCode}.`,
+        text: `Loaded QR code for ${updated.chairCode}.`,
       });
       await invalidateChairQueries();
     },
     onError: (err) => {
       setFeedback({
         kind: "error",
-        text: extractChairApiErrorMessage(err, "Failed to rotate chair QR."),
-      });
-    },
-  });
-
-  const resetLockMutation = useMutation({
-    mutationFn: (chairCode: string) => resetChairDeviceLock(chairCode),
-    onSuccess: async (updated) => {
-      setFeedback({
-        kind: "success",
-        text: `Cleared customer device lock for ${updated.chairCode}.`,
-      });
-      await invalidateChairQueries();
-    },
-    onError: (err) => {
-      setFeedback({
-        kind: "error",
-        text: extractChairApiErrorMessage(
-          err,
-          "Failed to clear chair device lock.",
-        ),
+        text: extractChairApiErrorMessage(err, "Failed to load chair QR."),
       });
     },
   });
@@ -377,6 +357,42 @@ export function ChairsModal({
   const handleRangeSubmit = (e: FormEvent) => {
     e.preventDefault();
     setFeedback(null);
+    const trimmedFrom = fromChairCode.trim().toUpperCase();
+    const trimmedTo = toChairCode.trim().toUpperCase();
+    const sampleFrom = hotelChairCode ? `${hotelChairCode}A1` : "GRHA1";
+    const sampleTo = hotelChairCode ? `${hotelChairCode}A5` : "GRHA5";
+
+    if (!trimmedFrom || !trimmedTo) {
+      setFeedback({
+        kind: "error",
+        text: `Please enter both From Code and To Code (e.g. ${sampleFrom} to ${sampleTo}).`,
+      });
+      return;
+    }
+
+    if (
+      !CHAIR_CODE_REGEX.test(trimmedFrom) ||
+      !CHAIR_CODE_REGEX.test(trimmedTo)
+    ) {
+      setFeedback({
+        kind: "error",
+        text: `Enter valid chair codes like ${sampleFrom} and ${sampleTo}.`,
+      });
+      return;
+    }
+
+    const fromPrefix = trimmedFrom.slice(0, 4);
+    const toPrefix = trimmedTo.slice(0, 4);
+    const fromNum = Number.parseInt(trimmedFrom.slice(4), 10);
+    const toNum = Number.parseInt(trimmedTo.slice(4), 10);
+    if (fromPrefix === toPrefix && fromNum > toNum) {
+      setFeedback({
+        kind: "error",
+        text: `From Code (${trimmedFrom}) must be less than or equal to To Code (${trimmedTo}).`,
+      });
+      return;
+    }
+
     assignRangeMutation.mutate();
   };
 
@@ -384,30 +400,30 @@ export function ChairsModal({
     <PopupModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Manage Chairs & QR"
+      title="Manage Chairs"
       size="xl"
       className="!max-w-[1080px]"
     >
-      <div className="text-[#3B2A1E] dark:text-[#F5EEE0]">
+      <div className="p-1 text-[#3B2A1E] dark:text-[#F5EEE0]">
         {!isManager ? (
           <p className="rounded-xl border border-[#E4D8C3] bg-[#FAF3E6] p-4 text-xs font-semibold text-[#7A6A5A]">
             Only managers can create chairs, assign waiters, or rotate chair QR codes.
           </p>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_344px] gap-5 items-stretch lg:min-h-[540px]">
-            <div className="flex flex-col gap-4 min-w-0 lg:h-0 lg:min-h-full">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_348px] gap-6 items-stretch lg:min-h-[560px]">
+            <div className="flex flex-col gap-5 min-w-0 lg:h-0 lg:min-h-full">
             {/* Bulk Create Chairs Card */}
-            <section className="shrink-0 rounded-xl border border-[#E4D8C3] bg-[#FAF3E6] px-5 py-[18px]">
-              <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-3">
+            <section className="shrink-0 rounded-xl border border-[#E4D8C3] bg-[#FAF3E6] p-5">
+              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
                 <h3 className="text-[15px] font-bold text-[#3B2A1E]">
                   Bulk Create Chairs
                 </h3>
               </div>
               <form
                 onSubmit={handleBulkSubmit}
-                className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_164px] gap-3 items-end"
+                className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_164px] gap-4 items-end"
               >
-                <label className="flex flex-col gap-1.5 min-w-0">
+                <label className="flex flex-col gap-2 min-w-0">
                   <span className="text-[13px] font-semibold text-[#3B2A1E]">
                     Section
                   </span>
@@ -415,7 +431,7 @@ export function ChairsModal({
                     value={section}
                     onChange={(e) => setSection(e.target.value)}
                     aria-label="Chair section"
-                    className="h-[42px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none cursor-pointer"
+                    className="h-[44px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3.5 py-2 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none cursor-pointer"
                   >
                     {SECTIONS.map((letter) => (
                       <option key={letter} value={letter}>
@@ -424,7 +440,7 @@ export function ChairsModal({
                     ))}
                   </select>
                 </label>
-                <label className="flex flex-col gap-1.5 min-w-0">
+                <label className="flex flex-col gap-2 min-w-0">
                   <span className="text-[13px] font-semibold text-[#3B2A1E]">
                     First #
                   </span>
@@ -434,10 +450,10 @@ export function ChairsModal({
                     max={99999}
                     value={firstNumber}
                     onChange={(e) => setFirstNumber(e.target.value)}
-                    className="h-[42px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
+                    className="h-[44px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3.5 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 min-w-0">
+                <label className="flex flex-col gap-2 min-w-0">
                   <span className="text-[13px] font-semibold text-[#3B2A1E]">
                     Last #
                   </span>
@@ -447,7 +463,7 @@ export function ChairsModal({
                     max={99999}
                     value={lastNumber}
                     onChange={(e) => setLastNumber(e.target.value)}
-                    className="h-[42px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
+                    className="h-[44px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3.5 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
                   />
                 </label>
                 <Button
@@ -457,7 +473,7 @@ export function ChairsModal({
                   disabled={!hotelChairCode || bulkCreateMutation.isPending}
                   isLoading={bulkCreateMutation.isPending}
                   leftIcon={<Plus size={16} aria-hidden="true" />}
-                  className="col-span-2 sm:col-span-1 !h-[42px] !w-full !rounded-lg !bg-[#5C3D26] hover:!bg-[#4A301D] !text-sm !font-semibold"
+                  className="col-span-2 sm:col-span-1 !h-[44px] !w-full !rounded-lg !bg-[#5C3D26] hover:!bg-[#4A301D] !text-sm !font-semibold"
                 >
                   Create Chairs
                 </Button>
@@ -465,17 +481,17 @@ export function ChairsModal({
             </section>
 
             {/* Assign Chair Range to Waiter Card */}
-            <section className="shrink-0 rounded-xl border border-[#E4D8C3] bg-[#FFFDF8] px-5 py-[18px]">
-              <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-3">
+            <section className="shrink-0 rounded-xl border border-[#E4D8C3] bg-[#FFFDF8] p-5">
+              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
                 <h3 className="text-[15px] font-bold text-[#3B2A1E]">
                   Assign Chair Range to Waiter
                 </h3>
               </div>
               <form
                 onSubmit={handleRangeSubmit}
-                className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(118px,1.25fr)_148px] gap-3 items-end"
+                className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(140px,1.35fr)_148px] gap-4 items-end"
               >
-                <label className="flex flex-col gap-1.5 min-w-0">
+                <label className="flex flex-col gap-2 min-w-0">
                   <span className="text-[13px] font-semibold text-[#3B2A1E]">
                     From Code
                   </span>
@@ -484,10 +500,10 @@ export function ChairsModal({
                     value={fromChairCode}
                     onChange={(e) => setFromChairCode(e.target.value.toUpperCase())}
                     placeholder={hotelChairCode ? `${hotelChairCode}A1` : "From"}
-                    className="h-[42px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3 text-sm font-medium text-[#3B2A1E] placeholder:text-[#A69784] focus:border-[#8B5E3C] focus:outline-none"
+                    className="h-[44px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3.5 text-sm font-medium text-[#3B2A1E] placeholder:text-[#A69784] focus:border-[#8B5E3C] focus:outline-none"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 min-w-0">
+                <label className="flex flex-col gap-2 min-w-0">
                   <span className="text-[13px] font-semibold text-[#3B2A1E]">
                     To Code
                   </span>
@@ -496,10 +512,10 @@ export function ChairsModal({
                     value={toChairCode}
                     onChange={(e) => setToChairCode(e.target.value.toUpperCase())}
                     placeholder={hotelChairCode ? `${hotelChairCode}A5` : "To"}
-                    className="h-[42px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3 text-sm font-medium text-[#3B2A1E] placeholder:text-[#A69784] focus:border-[#8B5E3C] focus:outline-none"
+                    className="h-[44px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3.5 text-sm font-medium text-[#3B2A1E] placeholder:text-[#A69784] focus:border-[#8B5E3C] focus:outline-none"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 min-w-0">
+                <label className="flex flex-col gap-2 min-w-0">
                   <span className="text-[13px] font-semibold text-[#3B2A1E]">
                     Waiter
                   </span>
@@ -507,7 +523,7 @@ export function ChairsModal({
                     value={rangeWaiterId}
                     onChange={(e) => setRangeWaiterId(e.target.value)}
                     aria-label="Range waiter"
-                    className="h-[42px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none cursor-pointer"
+                    className="h-[44px] w-full rounded-lg border border-[#D5C5AA] bg-white px-3.5 py-2 text-sm font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none cursor-pointer"
                   >
                     <option value="">Unassign</option>
                     {waiters.map((w) => (
@@ -522,7 +538,7 @@ export function ChairsModal({
                   variant="secondary"
                   size="sm"
                   isLoading={assignRangeMutation.isPending}
-                  className="col-span-2 sm:col-span-1 !h-[42px] !w-full !rounded-lg !border-[#D5C5AA] !bg-[#FAF3E6] hover:!bg-[#F5EEE0] !text-[#3B2A1E] !text-sm !font-semibold"
+                  className="col-span-2 sm:col-span-1 !h-[44px] !w-full !rounded-lg !border-[#D5C5AA] !bg-[#FAF3E6] hover:!bg-[#F5EEE0] !text-[#3B2A1E] !text-sm !font-semibold"
                 >
                   Apply Range
                 </Button>
@@ -545,9 +561,9 @@ export function ChairsModal({
                       data-testid="chairs-print-all-qrs-btn"
                       disabled={isPrintingAllQrs}
                       onClick={() => void handlePrintAllActiveQrs()}
-                      className="h-7 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] px-2.5 text-[11px] font-bold text-[#3B2A1E] hover:bg-[#F3E9D8] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                      className="h-8.5 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] px-3.5 text-xs font-bold text-[#3B2A1E] hover:bg-[#F3E9D8] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-2xs"
                     >
-                      <Printer size={12} aria-hidden="true" />
+                      <Printer size={14} aria-hidden="true" />
                       <span>{isPrintingAllQrs ? "Preparing..." : "Print All QRs"}</span>
                     </button>
                   )}
@@ -570,13 +586,13 @@ export function ChairsModal({
                       <li
                         key={chair.id}
                         onClick={() => setSelectedChairCode(chair.chairCode)}
-                        className={`px-[18px] py-3 grid grid-cols-1 sm:grid-cols-[146px_minmax(0,1fr)_124px] gap-3 items-center transition-colors cursor-pointer hover:bg-[#FCF9F2] ${
+                        className={`px-5 py-3.5 grid grid-cols-1 sm:grid-cols-[152px_minmax(0,1fr)_128px] gap-4 items-center transition-colors cursor-pointer hover:bg-[#FCF9F2] ${
                           isFocused
                             ? "bg-[#F8F0E2] border-l-[3px] border-l-[#5C3D26]"
                             : ""
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                           <span className="text-sm font-bold text-[#3B2A1E] tabular-nums min-w-[54px]">
                             {chair.chairCode}
                           </span>
@@ -611,7 +627,7 @@ export function ChairsModal({
                               waiterId: e.target.value || null,
                             })
                           }
-                          className="h-9 w-full rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] px-2.5 text-[13px] font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none cursor-pointer disabled:opacity-60"
+                          className="h-10 w-full rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] px-3.5 py-2 text-[13px] font-medium text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none cursor-pointer disabled:opacity-60"
                         >
                           <option value="">Unassigned</option>
                           {waiters.map((w) => (
@@ -636,20 +652,7 @@ export function ChairsModal({
                             ) : (
                               <QrCode size={14} className="shrink-0" aria-hidden="true" />
                             )}
-                            <span>Rotate QR</span>
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`chair-reset-lock-btn-${chair.chairCode}`}
-                            disabled={resetLockMutation.isPending}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              resetLockMutation.mutate(chair.chairCode);
-                            }}
-                            className="h-8 w-full rounded-lg border border-[#E4D8C3] bg-white px-2 text-[11.5px] font-semibold text-[#5C3D26] hover:bg-[#FAF3E6] inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
-                          >
-                            <Unlock size={12} className="shrink-0" aria-hidden="true" />
-                            <span>Unlock Device</span>
+                            <span>View QR</span>
                           </button>
                         </div>
                       </li>

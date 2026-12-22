@@ -1,4 +1,5 @@
 import axios from "axios";
+import { ZodError } from "zod";
 
 import { apiClient } from "./apiClient";
 import {
@@ -41,6 +42,18 @@ export function extractChairApiErrorMessage(
     }
     if (err.response?.status === 403) {
       return "Only managers can manage dining chairs.";
+    }
+  }
+  if (err instanceof ZodError) {
+    const messages = Array.from(
+      new Set(
+        err.issues
+          .map((issue) => issue.message.trim())
+          .filter(Boolean),
+      ),
+    );
+    if (messages.length > 0) {
+      return messages.join(" • ");
     }
   }
   if (err instanceof Error && err.message.trim()) {

@@ -236,7 +236,7 @@ export function WaiterFloorPage({
         data-testid="waiter-floor-page"
       className={`min-h-dvh w-full max-w-full overflow-x-clip pt-[var(--pos-network-banner-height,0px)] ${WAITER_THEME.pageShell} flex flex-col ${
         isSplitOrderSheet
-          ? "pb-6 [@media(min-width:768px)_and_(min-height:620px)]:h-dvh [@media(min-width:768px)_and_(min-height:620px)]:overflow-hidden [@media(min-width:768px)_and_(min-height:620px)]:pb-0"
+          ? "pb-6 md:h-dvh md:overflow-hidden md:pb-0"
           : "pb-6"
       }`}
     >
@@ -258,7 +258,7 @@ export function WaiterFloorPage({
       <main
         className={`flex-1 max-w-[1600px] w-full mx-auto px-3 md:px-4 lg:px-6 xl:px-8 pt-[14px] lg:pt-[18px] xl:pt-[22px] space-y-[14px] lg:space-y-[18px] min-w-0 ${
           isSplitOrderSheet
-            ? "pb-[24px] [@media(min-width:768px)_and_(min-height:620px)]:min-h-0 [@media(min-width:768px)_and_(min-height:620px)]:pb-4 [@media(min-width:768px)_and_(min-height:620px)]:flex [@media(min-width:768px)_and_(min-height:620px)]:flex-col"
+            ? "pb-[24px] md:min-h-0 md:pb-3 lg:pb-4 md:flex md:flex-col"
             : "pb-[24px]"
         }`}
       >

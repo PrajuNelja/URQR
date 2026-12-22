@@ -279,6 +279,7 @@ export function WaiterTabletPaymentPanel({
                 type="text"
                 value={paymentRef}
                 onFocus={upiRefKeyboard.open}
+                onClick={upiRefKeyboard.open}
                 onChange={(e) => onPaymentRefChange(e.target.value)}
                 placeholder="e.g. 418293012931"
                 aria-label="UPI reference number"
@@ -319,6 +320,7 @@ export function WaiterTabletPaymentPanel({
                   step="1"
                   value={cashTendered}
                   onFocus={cashKeyboard.open}
+                  onClick={cashKeyboard.open}
                   onChange={(e) => onCashTenderedChange(e.target.value)}
                   placeholder={String(Math.ceil(paymentTotal))}
                   className="w-full px-3 py-2 pr-9 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"

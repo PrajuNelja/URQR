@@ -35,6 +35,72 @@ function statusLabel(status: KitchenStatus | undefined) {
   return status?.replace("_", " ") ?? "QUEUED";
 }
 
+interface GroupedKitchenDisplayItem {
+  key: string;
+  name: string;
+  quantity: number;
+  notes?: string | null;
+  addons: string[];
+  itemIds: string[];
+  hasAnyActionableId: boolean;
+}
+
+function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchenDisplayItem[] {
+  const groups: Array<{
+    key: string;
+    name: string;
+    quantity: number;
+    notes?: string | null;
+    addonCounts: Map<string, number>;
+    itemIds: string[];
+  }> = [];
+  const byKey = new Map<string, number>();
+
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx];
+    const cleanName = item.name.trim();
+    const cleanNotes = item.notes?.trim() ?? "";
+    const groupKey = `${cleanName.toLowerCase()}::${cleanNotes}::${item.kitchenStatus}`;
+    const existingIdx = byKey.get(groupKey);
+    if (existingIdx === undefined) {
+      const addonCounts = new Map<string, number>();
+      for (const addon of item.addons ?? []) {
+        const label = addon.trim();
+        if (label) addonCounts.set(label, (addonCounts.get(label) ?? 0) + item.quantity);
+      }
+      byKey.set(groupKey, groups.length);
+      groups.push({
+        key: item.id ?? `${cleanName}-${idx}`,
+        name: item.name,
+        quantity: item.quantity,
+        notes: item.notes,
+        addonCounts,
+        itemIds: item.id ? [item.id] : [],
+      });
+    } else {
+      const target = groups[existingIdx];
+      target.quantity += item.quantity;
+      if (item.id) target.itemIds.push(item.id);
+      for (const addon of item.addons ?? []) {
+        const label = addon.trim();
+        if (label) target.addonCounts.set(label, (target.addonCounts.get(label) ?? 0) + item.quantity);
+      }
+    }
+  }
+
+  return groups.map((g) => ({
+    key: g.key,
+    name: g.name,
+    quantity: g.quantity,
+    notes: g.notes,
+    addons: Array.from(g.addonCounts.entries()).map(([label, count]) =>
+      g.quantity > 1 && count < g.quantity ? `${count}× ${label}` : label,
+    ),
+    itemIds: g.itemIds,
+    hasAnyActionableId: g.itemIds.length > 0,
+  }));
+}
+
 function orderSourceLabel(orderSource: string | null | undefined) {
   switch (orderSource?.trim().toUpperCase()) {
     case "WAITER":
@@ -89,18 +155,19 @@ export function KitchenTicketCard(props: Props) {
       )}
 
       <div className="ticket-items" aria-label="Items in this order">
-        {items.map((item, index) => {
-          const itemKey = ticket.id + ":" + (item.id ?? index);
-          const itemBusy = props.updatingKeys.has(itemKey) || Boolean(props.isUpdating);
-          const showAction = canAdvanceItems && nextStatus !== null && Boolean(item.id);
+        {groupKitchenDisplayItems(items).map((item) => {
+          const itemBusy =
+            Boolean(props.isUpdating) ||
+            item.itemIds.some((id) => props.updatingKeys.has(`${ticket.id}:${id}`));
+          const showAction = canAdvanceItems && nextStatus !== null && item.hasAnyActionableId;
           return (
-            <div className="ticket-item" key={item.id ?? item.name + index}>
+            <div className="ticket-item" key={item.key}>
               <div className="item-main">
                 <span className="item-quantity">{item.quantity}<small>x</small></span>
                 <div className="item-description">
                   <div className="item-name">{item.name}</div>
-                  {(item.addons?.length ?? 0) > 0 && (
-                    <div className="item-addons">+ {item.addons?.join(", ")}</div>
+                  {item.addons.length > 0 && (
+                    <div className="item-addons">+ {item.addons.join(", ")}</div>
                   )}
                   {item.notes?.trim() && <div className="item-note"><MessageSquareText size={12} /><span>Note: {item.notes}</span></div>}
                 </div>
@@ -110,9 +177,11 @@ export function KitchenTicketCard(props: Props) {
                     type="button"
                     disabled={isOffline}
                     aria-busy={itemBusy || undefined}
-                    onClick={() => {
+                    onClick={async () => {
                       if (itemBusy) return;
-                      props.onAdvanceItem(ticket, item.id!, nextStatus!);
+                      for (const id of item.itemIds) {
+                        await props.onAdvanceItem(ticket, id, nextStatus!);
+                      }
                     }}
                   >
                     {props.laneStatus === "PREPARING" ? <Check size={15} /> : props.laneStatus === "READY" ? <Utensils size={15} /> : <ArrowRight size={15} />}
