@@ -23,6 +23,7 @@ public class HotelService {
     private final String defaultUpiId;
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
+
     public record HotelCatalogUpdatedEvent(String hotelId) { }
 
     public HotelService(HotelRepository hotels) {
