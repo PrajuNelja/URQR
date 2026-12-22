@@ -22,6 +22,7 @@ export function useReceiptReprint() {
   const reprintReceipt = useCallback(async (
     receipt: ReceiptData | null,
     requireConfirmed = true,
+    options?: { onBrowserPrintFallback?: () => boolean },
   ): Promise<ReprintResult> => {
     if (reprintInFlight) return "busy";
 
@@ -78,6 +79,15 @@ export function useReceiptReprint() {
       success("Receipt reprint accepted by the bridge.");
       return "accepted";
     } catch (cause) {
+      if (
+        typeof options?.onBrowserPrintFallback === "function" &&
+        !isTauriRuntime() &&
+        import.meta.env.MODE !== "test" &&
+        options.onBrowserPrintFallback()
+      ) {
+        info("Opened browser print dialog for receipt.");
+        return "accepted";
+      }
       const message = cause instanceof Error ? cause.message : "Unknown bridge error";
       error(`Receipt reprint failed: ${message}`);
       return "failed";

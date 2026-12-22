@@ -28,8 +28,9 @@ class KitchenSecurityTest {
 
         CentrifugoTokenService.TokenPair cook = tokens.issueCredentials(hotelId, "COOK01", "COOK");
         assertEquals("hotel:" + hotelId + ":kitchen", cook.kitchenChannel());
+        assertEquals("hotel:" + hotelId + ":catalog", cook.catalogChannel());
         assertNull(cook.subscriptionToken());
-        assertNull(cook.catalogSubscriptionToken());
+        assertTrue(cook.catalogSubscriptionToken() != null);
         Map<String, Object> claims = claims(cook.kitchenSubscriptionToken());
         assertEquals("COOK01", claims.get("sub"));
         assertEquals(cook.kitchenChannel(), claims.get("channel"));

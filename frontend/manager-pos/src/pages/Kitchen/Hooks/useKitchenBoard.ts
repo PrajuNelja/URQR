@@ -22,9 +22,100 @@ import {
 } from "./kitchenTypes";
 
 const MAX_SEEN_EVENT_IDS = 500;
-const TAKEAWAY_SERVED_HOLD_MS = 5000;
+const PARCEL_READY_WINDOW_MS = 180000;
+const TAKEAWAY_SERVED_HOLD_MS = PARCEL_READY_WINDOW_MS;
 const FALLBACK_STAGE_STORAGE_PREFIX = "urqr:kds:fallback-stage:";
+const PARCEL_READY_STORAGE_PREFIX = "urqr:kds:parcel-ready-since:";
+const PARCEL_READY_SNAPSHOT_PREFIX = "urqr:kds:parcel-ready-snapshot:v1:";
+const BOARD_CACHE_STORAGE_PREFIX = "urqr:kds:board-cache:v1:";
 export const KITCHEN_STATION_STORAGE_KEY = "urqr:kds:station";
+
+type ParcelReadySnapshot = { readySince: number; ticket: KitchenDisplayTicket };
+
+function parcelReadySnapshotKey(tenantId: string | null, station: KitchenStation): string {
+  return `${PARCEL_READY_SNAPSHOT_PREFIX}${tenantId ?? "default"}:${station}`;
+}
+
+function readParcelReadySnapshots(
+  tenantId: string | null,
+  station: KitchenStation,
+): Record<string, ParcelReadySnapshot> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(parcelReadySnapshotKey(tenantId, station));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" ? parsed as Record<string, ParcelReadySnapshot> : {};
+  } catch {
+    return {};
+  }
+}
+
+function storeParcelReadySnapshot(
+  tenantId: string | null,
+  station: KitchenStation,
+  ticket: KitchenDisplayTicket,
+  readySince: number,
+): void {
+  if (typeof window === "undefined") return;
+  const readyItems = ticket.items
+    .filter((item) => ["READY", "SERVED"].includes(item.kitchenStatus ?? ticket.kitchenStatus))
+    .map((item) => ({ ...item, kitchenStatus: "READY" as const }));
+  if (readyItems.length === 0) return;
+  try {
+    const snapshots = readParcelReadySnapshots(tenantId, station);
+    const pickupHoldItemIds = ticket.items.flatMap((item) =>
+      (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED"
+        ? [item.uiKey ?? item.id].filter((id): id is string => Boolean(id))
+        : [],
+    );
+    snapshots[ticket.id] = {
+      readySince,
+      ticket: {
+        ...ticket,
+        kitchenStatus: "READY",
+        items: readyItems,
+        parcelPickupHoldItemIds: pickupHoldItemIds,
+      },
+    };
+    window.localStorage.setItem(parcelReadySnapshotKey(tenantId, station), JSON.stringify(snapshots));
+  } catch {
+    // Keep the in-memory ticket visible when browser storage is unavailable.
+  }
+}
+
+function readCachedBoardTickets(
+  tenantId: string | null,
+  station: KitchenStation,
+): KitchenDisplayTicket[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(
+      `${BOARD_CACHE_STORAGE_PREFIX}${tenantId ?? "default"}:${station}`,
+    );
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as KitchenDisplayTicket[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedBoardTickets(
+  tenantId: string | null,
+  station: KitchenStation,
+  tickets: KitchenDisplayTicket[],
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${BOARD_CACHE_STORAGE_PREFIX}${tenantId ?? "default"}:${station}`,
+      JSON.stringify(tickets),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export function readPersistedKitchenStation(): KitchenStation {
   if (typeof window === "undefined") return "ALL";
@@ -227,6 +318,111 @@ function recordBoardEventId(seenSet: Set<string>, eventId?: string): boolean {
   return false;
 }
 
+function isParcelTicket(ticket: KitchenDisplayTicket): boolean {
+  return ["TAKEAWAY", "PARCEL"].includes(ticket.orderType?.trim().toUpperCase() ?? "") || (
+    !ticket.chairCode?.trim() &&
+    !ticket.tableLabel?.trim() &&
+    !ticket.tableCode?.trim() &&
+    !ticket.tableNumber?.trim()
+  );
+}
+
+function getParcelServerReadySince(ticket: KitchenDisplayTicket): number | undefined {
+  if (ticket.kitchenStatus === "SERVED") {
+    const completedAt = Date.parse(ticket.kitchenUpdatedAt ?? "");
+    if (Number.isFinite(completedAt)) return completedAt;
+  }
+  const itemReadyTimes = ticket.items
+    .filter((item) => ["READY", "SERVED"].includes(item.kitchenStatus ?? ticket.kitchenStatus))
+    .map((item) => Date.parse(item.kitchenUpdatedAt ?? ""))
+    .filter(Number.isFinite);
+  if (itemReadyTimes.length > 0) return Math.min(...itemReadyTimes);
+  const ticketUpdatedAt = Date.parse(ticket.kitchenUpdatedAt ?? "");
+  return Number.isFinite(ticketUpdatedAt) ? ticketUpdatedAt : undefined;
+}
+
+function rememberParcelReadyTicket(
+  ticket: KitchenDisplayTicket,
+  tenantId: string | null,
+  station: KitchenStation,
+): void {
+  if (!isParcelTicket(ticket)) return;
+  const hasReadyOrServedItems = ticket.items.some((item) =>
+    ["READY", "SERVED"].includes(item.kitchenStatus ?? ticket.kitchenStatus),
+  );
+  if (!hasReadyOrServedItems) return;
+  const serverTimestamp = Date.parse(ticket.kitchenUpdatedAt ?? ticket.updatedAt ?? "");
+  const readySince = getParcelReadySince(ticket.id) ?? (Number.isFinite(serverTimestamp) ? serverTimestamp : Date.now());
+  storeParcelReadySince(ticket.id, readySince);
+  storeParcelReadySnapshot(tenantId, station, ticket, readySince);
+}
+
+function restoreParcelReadySnapshots(
+  fetched: KitchenDisplayTicket[],
+  tenantId: string | null,
+  station: KitchenStation,
+  now: number,
+): KitchenDisplayTicket[] {
+  const restored = [...fetched];
+  for (const [ticketId, snapshot] of Object.entries(readParcelReadySnapshots(tenantId, station))) {
+    if (now - snapshot.readySince >= PARCEL_READY_WINDOW_MS) continue;
+    const index = restored.findIndex((ticket) => ticket.id === ticketId);
+    const heldItemIds: string[] = [];
+    const ticket = index >= 0 ? restored[index] : undefined;
+    const currentItemsById = new Map(ticket?.items.filter((item) => item.id).map((item) => [item.id!, item] as const) ?? []);
+    const heldItems = snapshot.ticket.items.flatMap((savedItem) => {
+      const currentItem = savedItem.id ? currentItemsById.get(savedItem.id) : undefined;
+      if (currentItem && currentItem.kitchenStatus !== "SERVED") return [];
+      const heldItemKey = savedItem.uiKey ?? savedItem.id;
+      if (heldItemKey && (currentItem?.kitchenStatus === "SERVED" || !ticket)) {
+        heldItemIds.push(heldItemKey);
+      }
+      return [{ ...savedItem, kitchenStatus: "READY" as const }];
+    });
+    if (heldItems.length === 0) continue;
+    if (ticket) {
+      restored[index] = {
+        ...ticket,
+        items: [...ticket.items.filter((item) => item.kitchenStatus !== "SERVED"), ...heldItems],
+        parcelReadySince: snapshot.readySince,
+        parcelPickupHoldItemIds: heldItemIds,
+      };
+    } else {
+      restored.push({
+        ...snapshot.ticket,
+        parcelReadySince: snapshot.readySince,
+        parcelPickupHoldItemIds: heldItemIds,
+      });
+    }
+  }
+  return restored;
+}
+
+function getParcelReadySince(ticketId: string): number | undefined {
+  try {
+    const value = Number(window.localStorage.getItem(`${PARCEL_READY_STORAGE_PREFIX}${ticketId}`));
+    return Number.isFinite(value) && value > 0 ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function storeParcelReadySince(ticketId: string, readySince: number): void {
+  try {
+    window.localStorage.setItem(`${PARCEL_READY_STORAGE_PREFIX}${ticketId}`, String(readySince));
+  } catch {
+    // The in-memory timer still works when browser storage is unavailable.
+  }
+}
+
+function clearParcelReadySince(ticketId: string): void {
+  try {
+    window.localStorage.removeItem(`${PARCEL_READY_STORAGE_PREFIX}${ticketId}`);
+  } catch {
+    // Ignore browser storage restrictions.
+  }
+}
+
 /**
  * Hardened board state hook for Kitchen Display System:
  * - Fetches live tickets from `fetchKitchenOrders()` on mount & reconnect when authenticated
@@ -248,22 +444,44 @@ export function useKitchenBoard({
   const accessToken = useAuthStore((state) => state.accessToken);
   const tenantId = useAuthStore((state) => state.tenantId);
   const userRole = useAuthStore((state) => state.user?.role);
+  const userKitchenStation = useAuthStore((state) => state.user?.kitchenStation);
   const centrifugoStatus = useCentrifugoStore((state) => state.status);
   const shouldUseLiveApi =
     enableApi ?? (Boolean(accessToken) && initialTickets === undefined);
 
-  const [selectedStation, setSelectedStationState] = useState<KitchenStation>(
-    () => initialStation ?? readPersistedKitchenStation(),
-  );
-
-  const setSelectedStation = useCallback((nextStation: string) => {
+  const lockedCookStation = useMemo<KitchenStation | null>(() => {
+    if (!isCookRole(userRole) || !userKitchenStation) {
+      return null;
+    }
     const parsed = KitchenStationSchema.safeParse(
-      nextStation.trim().toUpperCase(),
+      userKitchenStation.trim().toUpperCase(),
     );
-    const resolved: KitchenStation = parsed.success ? parsed.data : "ALL";
-    persistKitchenStation(resolved);
-    setSelectedStationState(resolved);
-  }, []);
+    if (!parsed.success || parsed.data === "ALL") {
+      return null;
+    }
+    return parsed.data;
+  }, [userKitchenStation, userRole]);
+
+  const [selectedStationState, setSelectedStationState] = useState<KitchenStation>(
+    () => initialStation ?? lockedCookStation ?? readPersistedKitchenStation(),
+  );
+  const selectedStation = lockedCookStation ?? selectedStationState;
+  const isStationLocked = lockedCookStation !== null;
+
+  const setSelectedStation = useCallback(
+    (nextStation: string) => {
+      if (lockedCookStation !== null) {
+        return;
+      }
+      const parsed = KitchenStationSchema.safeParse(
+        nextStation.trim().toUpperCase(),
+      );
+      const resolved: KitchenStation = parsed.success ? parsed.data : "ALL";
+      persistKitchenStation(resolved);
+      setSelectedStationState(resolved);
+    },
+    [lockedCookStation],
+  );
 
   const liveFetchWithFallback = useCallback(
     async (
@@ -274,6 +492,7 @@ export function useKitchenBoard({
       try {
         const liveTickets = await fetchKitchenOrders(signal, station);
         fallbackActiveTenants.delete(tenantKey);
+        writeCachedBoardTickets(tenantId, station, liveTickets);
         return liveTickets;
       } catch (primaryError) {
         if (!isMissingKitchenEndpointError(primaryError)) {
@@ -362,10 +581,14 @@ export function useKitchenBoard({
   const [updatingTicketIds, setUpdatingTicketIds] = useState<string[]>([]);
   const [updatingItemKeys, setUpdatingItemKeys] = useState<string[]>([]);
   const [heldTakeawayTicketIds, setHeldTakeawayTicketIds] = useState<string[]>([]);
+  const [parcelReadySinceByTicket, setParcelReadySinceByTicket] = useState<Record<string, number>>({});
   const [toast, setToast] = useState<KitchenToastState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const guardKitchenAction = useCallback((targetStatus?: KitchenStatus): boolean => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      return true;
+    }
     const activeRole = useAuthStore.getState().user?.role ?? userRole;
     if (isCookRole(activeRole) && targetStatus === "SERVED") {
       setErrorMessage(KITCHEN_SERVE_FORBIDDEN_MESSAGE);
@@ -484,8 +707,35 @@ export function useKitchenBoard({
     async (signal?: AbortSignal): Promise<boolean> => {
       if (!resolvedFetchOrders) return false;
       try {
-        const fetched = await resolvedFetchOrders(signal, selectedStation);
+        const fetchedFromServer = await resolvedFetchOrders(signal, selectedStation);
         if (signal?.aborted) return false;
+        const fetched = restoreParcelReadySnapshots(
+          fetchedFromServer,
+          tenantId,
+          selectedStation,
+          Date.now(),
+        );
+        for (const ticket of fetched) {
+          if (!isParcelTicket(ticket)) continue;
+          const hasExplicitItemStatuses = ticket.items.some(
+            (item) => item.kitchenStatus !== undefined,
+          );
+          const hasReadyItem = ticket.items.some(
+            (item) => item.kitchenStatus === "READY",
+          ) || (!hasExplicitItemStatuses && ticket.kitchenStatus === "READY");
+          const readySince = getParcelReadySince(ticket.id);
+          const isRecentServedParcel =
+            ticket.kitchenStatus === "SERVED" &&
+            readySince !== undefined &&
+            Date.now() - readySince < PARCEL_READY_WINDOW_MS;
+          if (
+            !hasReadyItem &&
+            !isRecentServedParcel &&
+            !heldTakeawayIdsRef.current.includes(ticket.id)
+          ) {
+            clearParcelReadySince(ticket.id);
+          }
+        }
         const merged = mergeFetchedWithLockedCancelled(
           fetched,
           ticketsRef.current,
@@ -508,16 +758,47 @@ export function useKitchenBoard({
         if (signal?.aborted || isAbortError(error)) {
           return false;
         }
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          const cached = readCachedBoardTickets(tenantId, selectedStation);
+          if (cached.length > 0 && ticketsRef.current.length === 0) {
+            ticketsRef.current = cached;
+            setTickets(cached);
+          }
+          setErrorMessage(null);
+          setHasInitialLoaded(true);
+          return false;
+        }
         setErrorMessage(getErrorMessage(error));
         return false;
       }
     },
-    [mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation],
+    [mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation, tenantId],
   );
 
   useEffect(() => {
     if (!resolvedFetchOrders) {
       return;
+    }
+
+    if (
+      initialTickets === undefined &&
+      typeof navigator !== "undefined" &&
+      !navigator.onLine
+    ) {
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        const cached = readCachedBoardTickets(tenantId, selectedStation);
+        if (cached.length > 0) {
+          ticketsRef.current = cached;
+          setTickets(cached);
+        }
+        setErrorMessage(null);
+        setHasInitialLoaded(true);
+      });
+      return () => {
+        active = false;
+      };
     }
 
     const controller = new AbortController();
@@ -544,6 +825,16 @@ export function useKitchenBoard({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbortError(error)) return;
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          const cached = readCachedBoardTickets(tenantId, selectedStation);
+          if (cached.length > 0 && ticketsRef.current.length === 0) {
+            ticketsRef.current = cached;
+            setTickets(cached);
+          }
+          setErrorMessage(null);
+          setHasInitialLoaded(true);
+          return;
+        }
         setErrorMessage(getErrorMessage(error));
         setHasInitialLoaded(true);
       });
@@ -551,7 +842,7 @@ export function useKitchenBoard({
     return () => {
       controller.abort();
     };
-  }, [mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation]);
+  }, [initialTickets, mergeFetchedWithLockedCancelled, resolvedFetchOrders, selectedStation, tenantId]);
 
   useEffect(() => {
     const timerId = window.setInterval(() => {
@@ -581,6 +872,19 @@ export function useKitchenBoard({
 
     return () => {
       unsubscribe();
+    };
+  }, [shouldUseLiveApi, onFetchOrders, syncTickets]);
+
+  useEffect(() => {
+    if (!shouldUseLiveApi || onFetchOrders) {
+      return;
+    }
+    const handleCatalogUpdated = () => {
+      void syncTickets();
+    };
+    window.addEventListener("urqr:catalog-updated", handleCatalogUpdated);
+    return () => {
+      window.removeEventListener("urqr:catalog-updated", handleCatalogUpdated);
     };
   }, [shouldUseLiveApi, onFetchOrders, syncTickets]);
 
@@ -619,9 +923,10 @@ export function useKitchenBoard({
             typeof item.station === "string" && item.station.trim().length > 0,
         );
         if (hasStationTaggedItems) {
-          const matchingItems = ticket.items.filter(
-            (item) => item.station?.trim().toUpperCase() === selectedStation,
-          );
+          const matchingItems = ticket.items.filter((item) => {
+            const st = item.station?.trim().toUpperCase();
+            return !st || st === "ALL" || st === selectedStation;
+          });
           if (matchingItems.length === 0) {
             return acc;
           }
@@ -683,9 +988,10 @@ export function useKitchenBoard({
         READY: [],
       };
 
-      const isTakeaway = ticket.orderType?.trim().toUpperCase() === "TAKEAWAY";
+      const isTakeaway = isParcelTicket(ticket);
       let anyActiveItem = false;
       let anyServedItem = false;
+      const parcelPickupHoldItemIds: string[] = [];
 
       ticket.items.forEach((item, index) => {
         const uiKey = getItemUiKey(ticket.id, item, index);
@@ -694,12 +1000,13 @@ export function useKitchenBoard({
         if (itemStage === "SERVED") {
           anyServedItem = true;
           if (isTakeaway) {
-            byStage.READY.push({ ...item, uiKey });
+            byStage.READY.push({ ...item, kitchenStatus: "READY", uiKey });
+            parcelPickupHoldItemIds.push(uiKey);
           }
           return;
         }
         anyActiveItem = true;
-        byStage[itemStage].push({ ...item, uiKey });
+        byStage[itemStage].push({ ...item, kitchenStatus: itemStage, uiKey });
       });
 
       if (!anyActiveItem && anyServedItem) {
@@ -713,6 +1020,9 @@ export function useKitchenBoard({
             ...ticket,
             kitchenStatus: stage,
             items: byStage[stage],
+            ...(stage === "READY" && parcelPickupHoldItemIds.length > 0
+              ? { parcelPickupHoldItemIds }
+              : {}),
           });
         }
       });
@@ -813,6 +1123,7 @@ export function useKitchenBoard({
       try {
         const persisted = await resolvedUpdateStatus(ticketId, targetStatus);
         if (persisted) {
+          rememberParcelReadyTicket(persisted, tenantId, selectedStation);
           setTickets((prev) =>
             prev.map((ticket) =>
               ticket.id === ticketId ? { ...ticket, ...persisted } : ticket,
@@ -859,7 +1170,7 @@ export function useKitchenBoard({
         setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
       }
     },
-    [guardKitchenAction, resolvedUpdateStatus, showToast],
+    [guardKitchenAction, resolvedUpdateStatus, selectedStation, showToast, tenantId],
   );
 
   const advanceItem = useCallback(
@@ -954,6 +1265,7 @@ export function useKitchenBoard({
           nextStage,
         );
         if (persisted) {
+          rememberParcelReadyTicket(persisted, tenantId, selectedStation);
           const nextTickets = ticketsRef.current.map((current) =>
             current.id === ticketId ? persisted : current,
           );
@@ -1017,7 +1329,7 @@ export function useKitchenBoard({
         setUpdatingItemKeys((prev) => prev.filter((key) => key !== updatingKey));
       }
     },
-    [guardKitchenAction, resolvedUpdateItemStatus, showToast],
+    [guardKitchenAction, resolvedUpdateItemStatus, selectedStation, showToast, tenantId],
   );
 
   const undoLastCompleted = useCallback(() => {
@@ -1300,21 +1612,76 @@ export function useKitchenBoard({
     setSearchQuery("");
   }, []);
 
-  const readyColumnTickets = useMemo(() => {
-    if (heldTakeawayTicketIds.length === 0) {
-      return groupedTickets.READY;
-    }
+  const baseReadyColumnTickets = useMemo(() => {
     const heldSet = new Set(heldTakeawayTicketIds);
     const heldTakeaway = groupedTickets.SERVED.filter(
-      (ticket) =>
-        heldSet.has(ticket.id) &&
-        ticket.orderType?.trim().toUpperCase() === "TAKEAWAY",
+      (ticket) => {
+        if (!isParcelTicket(ticket)) return false;
+        if (heldSet.has(ticket.id)) return true;
+        const readySince = getParcelReadySince(ticket.id) ?? ticket.parcelReadySince
+          ?? getParcelServerReadySince(ticket);
+        return readySince !== undefined && nowMs - readySince < PARCEL_READY_WINDOW_MS;
+      },
     );
     if (heldTakeaway.length === 0) {
       return groupedTickets.READY;
     }
     return [...groupedTickets.READY, ...heldTakeaway];
-  }, [groupedTickets.READY, groupedTickets.SERVED, heldTakeawayTicketIds]);
+  }, [groupedTickets.READY, groupedTickets.SERVED, heldTakeawayTicketIds, nowMs]);
+
+  useEffect(() => {
+    const parcelTicketIds = baseReadyColumnTickets
+      .filter(isParcelTicket)
+      .map((ticket) => ticket.id);
+    const next: Record<string, number> = {};
+    for (const ticketId of parcelTicketIds) {
+      const ticket = baseReadyColumnTickets.find((candidate) => candidate.id === ticketId);
+      const readySince = parcelReadySinceByTicket[ticketId] ?? getParcelReadySince(ticketId)
+        ?? ticket?.parcelReadySince
+        ?? (ticket ? getParcelServerReadySince(ticket) : undefined)
+        ?? Date.now();
+      next[ticketId] = readySince;
+      storeParcelReadySince(ticketId, readySince);
+      if (ticket) storeParcelReadySnapshot(tenantId, selectedStation, ticket, readySince);
+    }
+    const currentIds = Object.keys(parcelReadySinceByTicket);
+    const nextIds = Object.keys(next);
+    const unchanged =
+      currentIds.length === nextIds.length &&
+      nextIds.every((ticketId) => parcelReadySinceByTicket[ticketId] === next[ticketId]);
+    if (!unchanged) {
+      queueMicrotask(() => setParcelReadySinceByTicket(next));
+    }
+  }, [baseReadyColumnTickets, parcelReadySinceByTicket, selectedStation, tenantId]);
+
+  const readyColumnTickets = useMemo(
+    () => baseReadyColumnTickets.flatMap((ticket) => {
+      if (!isParcelTicket(ticket)) return [ticket];
+      const readySince = parcelReadySinceByTicket[ticket.id] ?? getParcelReadySince(ticket.id)
+        ?? ticket.parcelReadySince
+        ?? getParcelServerReadySince(ticket)
+        ?? nowMs;
+      if (nowMs - readySince >= PARCEL_READY_WINDOW_MS) return [];
+      if (ticket.kitchenStatus === "SERVED") {
+        const servedItems = ticket.items
+          .filter((item) => item.kitchenStatus === "SERVED")
+          .map((item) => ({ ...item, kitchenStatus: "READY" as const }));
+        const pickupHoldItemIds = servedItems.flatMap((item) => {
+          const id = item.uiKey ?? item.id;
+          return id ? [id] : [];
+        });
+        return [{
+          ...ticket,
+          kitchenStatus: "READY" as const,
+          items: servedItems,
+          parcelReadySince: readySince,
+          parcelPickupHoldItemIds: pickupHoldItemIds,
+        }];
+      }
+      return [{ ...ticket, parcelReadySince: readySince }];
+    }),
+    [baseReadyColumnTickets, nowMs, parcelReadySinceByTicket],
+  );
 
   const activeCount = activeOrderCount;
 
@@ -1328,6 +1695,7 @@ export function useKitchenBoard({
     nowMs,
     selectedStation,
     setSelectedStation,
+    isStationLocked,
     searchQuery,
     setSearchQuery,
     clearSearch,

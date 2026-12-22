@@ -68,7 +68,7 @@ export function getServicePoint(ticket: {
   orderNumber?: string | null;
   orderType?: string | null;
 }): string {
-  if (ticket.orderType?.trim().toUpperCase() === "TAKEAWAY") return "PARCEL";
+  if (["TAKEAWAY", "PARCEL"].includes(ticket.orderType?.trim().toUpperCase() ?? "")) return "PARCEL";
   if (ticket.chairCode?.trim()) return `CHAIR ${ticket.chairCode.trim()}`;
   if (ticket.tableLabel?.trim()) return ticket.tableLabel.trim();
   if (ticket.tableCode?.trim()) return `TABLE ${ticket.tableCode.trim()}`;

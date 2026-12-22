@@ -3,6 +3,7 @@ package com.nelja.urqr.customer;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicChairTokenService;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -22,14 +23,22 @@ public class CustomerServiceRequestService {
     private final PublicTableTokenService tableTokens;
     private final PublicChairTokenService chairTokens;
     private final HotelRlsContext rls;
+    private final WaiterChairAssignmentGuard waiterAssignments;
 
     @org.springframework.beans.factory.annotation.Autowired
     public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
-            PublicChairTokenService chairTokens, HotelRlsContext rls) {
+            PublicChairTokenService chairTokens, HotelRlsContext rls,
+            WaiterChairAssignmentGuard waiterAssignments) {
         this.jdbc = jdbc;
         this.tableTokens = tableTokens;
         this.chairTokens = chairTokens;
         this.rls = rls;
+        this.waiterAssignments = waiterAssignments;
+    }
+
+    public CustomerServiceRequestService(JdbcTemplate jdbc, PublicTableTokenService tableTokens,
+            PublicChairTokenService chairTokens, HotelRlsContext rls) {
+        this(jdbc, tableTokens, chairTokens, rls, null);
     }
 
     /** Compatibility constructor for table-scoped service tests and legacy table ordering. */
@@ -61,19 +70,29 @@ public class CustomerServiceRequestService {
         }
 
         String cleanMessage = request.message().trim();
-        ServiceRequestResponse existing = findOpenTableCall(table.hotelId(), table.tableId(), request.requestType());
-        if (existing != null) {
-            if (!existing.message().equals(cleanMessage)) {
-                jdbc.update("""
-                        UPDATE customer_service_request
-                           SET message = ?
-                         WHERE hotel_id = ? AND id = ? AND status = 'OPEN'
-                        """, cleanMessage, table.hotelId(), existing.id());
-                return new ServiceRequestResponse(existing.id(), existing.tableCode(), existing.tableLabel(),
-                        existing.chairCode(), existing.requestType(), cleanMessage, existing.status(),
-                        existing.createdAt());
+        List<ServiceRequestResponse> openCalls = findOpenTableCalls(table.hotelId(), table.tableId(),
+                request.requestType());
+        if ("BILL_SETTLEMENT".equals(request.requestType())) {
+            ServiceRequestResponse existing = openCalls.isEmpty() ? null : openCalls.getFirst();
+            if (existing != null) {
+                if (!existing.message().equals(cleanMessage)) {
+                    jdbc.update("""
+                            UPDATE customer_service_request
+                               SET message = ?
+                             WHERE hotel_id = ? AND id = ? AND status = 'OPEN'
+                            """, cleanMessage, table.hotelId(), existing.id());
+                    return new ServiceRequestResponse(existing.id(), existing.tableCode(), existing.tableLabel(),
+                            existing.chairCode(), existing.requestType(), cleanMessage, existing.status(),
+                            existing.createdAt());
+                }
+                return existing;
             }
-            return existing;
+        } else {
+            for (ServiceRequestResponse existing : openCalls) {
+                if (existing.message() != null && existing.message().trim().equalsIgnoreCase(cleanMessage)) {
+                    return existing;
+                }
+            }
         }
 
         String id = UUID.randomUUID().toString();
@@ -114,19 +133,29 @@ public class CustomerServiceRequestService {
         }
 
         String cleanMessage = request.message().trim();
-        ServiceRequestResponse existing = findOpenChairCall(chair.hotelId(), chair.chairId(), request.requestType());
-        if (existing != null) {
-            if (!existing.message().equals(cleanMessage)) {
-                jdbc.update("""
-                        UPDATE customer_service_request
-                           SET message = ?
-                         WHERE hotel_id = ? AND id = ? AND status = 'OPEN'
-                        """, cleanMessage, chair.hotelId(), existing.id());
-                return new ServiceRequestResponse(existing.id(), existing.tableCode(), existing.tableLabel(),
-                        existing.chairCode(), existing.requestType(), cleanMessage, existing.status(),
-                        existing.createdAt());
+        List<ServiceRequestResponse> openCalls = findOpenChairCalls(chair.hotelId(), chair.chairId(),
+                request.requestType());
+        if ("BILL_SETTLEMENT".equals(request.requestType())) {
+            ServiceRequestResponse existing = openCalls.isEmpty() ? null : openCalls.getFirst();
+            if (existing != null) {
+                if (!existing.message().equals(cleanMessage)) {
+                    jdbc.update("""
+                            UPDATE customer_service_request
+                               SET message = ?
+                             WHERE hotel_id = ? AND id = ? AND status = 'OPEN'
+                            """, cleanMessage, chair.hotelId(), existing.id());
+                    return new ServiceRequestResponse(existing.id(), existing.tableCode(), existing.tableLabel(),
+                            existing.chairCode(), existing.requestType(), cleanMessage, existing.status(),
+                            existing.createdAt());
+                }
+                return existing;
             }
-            return existing;
+        } else {
+            for (ServiceRequestResponse existing : openCalls) {
+                if (existing.message() != null && existing.message().trim().equalsIgnoreCase(cleanMessage)) {
+                    return existing;
+                }
+            }
         }
 
         String id = UUID.randomUUID().toString();
@@ -190,8 +219,75 @@ public class CustomerServiceRequestService {
     }
 
     @Transactional(readOnly = true)
+    public List<ServiceRequestResponse> listForTable(String hotelCode, String tableCode, String qrToken) {
+        PublicTableTokenService.ResolvedTable table = tableTokens.resolveTable(hotelCode, tableCode, qrToken);
+        rls.bindHotel(table.hotelId());
+        List<ServiceRequestResponse> rows = jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  LEFT JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                 WHERE call.hotel_id = ? AND call.table_id = ? AND call.vacated_at IS NULL
+                 ORDER BY call.created_at DESC, call.id DESC
+                """, (rs, rowNum) -> toResponse(rs), table.hotelId(), table.tableId());
+        return rows == null ? List.of() : rows;
+    }
+
+    @Transactional(readOnly = true)
+    public List<ServiceRequestResponse> listForChair(String chairCode, String qrToken) {
+        if (chairTokens == null) {
+            throw new IllegalStateException("Chair QR service is not configured");
+        }
+        PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrToken);
+        rls.bindHotel(chair.hotelId());
+        List<ServiceRequestResponse> rows = jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  LEFT JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                 WHERE call.hotel_id = ? AND call.chair_id = ? AND call.vacated_at IS NULL
+                 ORDER BY call.created_at DESC, call.id DESC
+                """, (rs, rowNum) -> toResponse(rs), chair.hotelId(), chair.chairId());
+        return rows == null ? List.of() : rows;
+    }
+
+    @Transactional(readOnly = true)
     public List<ServiceRequestResponse> activeCalls(String hotelId) {
+        return activeCalls(hotelId, null, "MANAGER");
+    }
+
+    @Transactional(readOnly = true)
+    public List<ServiceRequestResponse> activeCalls(String hotelId, String userId, String role) {
         rls.bindHotel(hotelId);
+        if (isWaiterRole(role)) {
+            if (userId == null || userId.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Waiter identity is required to read assigned customer calls");
+            }
+            return jdbc.query("""
+                    SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                           dining_chair.chair_code,
+                           call.request_type, call.message, call.status, call.created_at
+                      FROM customer_service_request call
+                      LEFT JOIN dining_table
+                        ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                      JOIN dining_chair
+                        ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                     WHERE call.hotel_id = ?
+                       AND call.status = 'OPEN'
+                       AND call.vacated_at IS NULL
+                       AND dining_chair.assigned_waiter_id = ?
+                     ORDER BY call.created_at, call.id
+                    """, (rs, rowNum) -> toResponse(rs), hotelId, userId);
+        }
         return jdbc.query("""
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
                        dining_chair.chair_code,
@@ -201,14 +297,43 @@ public class CustomerServiceRequestService {
                     ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
                   LEFT JOIN dining_chair
                     ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
-                 WHERE call.hotel_id = ? AND call.status = 'OPEN'
+                 WHERE call.hotel_id = ? AND call.status = 'OPEN' AND call.vacated_at IS NULL
                  ORDER BY call.created_at, call.id
                 """, (rs, rowNum) -> toResponse(rs), hotelId);
     }
 
     @Transactional
     public ServiceRequestResponse attend(String hotelId, String userId, String requestId) {
+        return attend(hotelId, userId, null, requestId);
+    }
+
+    @Transactional
+    public ServiceRequestResponse attend(String hotelId, String userId, String role, String requestId) {
         rls.bindHotel(hotelId);
+        if (isWaiterRole(role)) {
+            if (waiterAssignments != null) {
+                waiterAssignments.assertServiceRequestAssignedForUpdate(hotelId, userId, requestId);
+            } else {
+                if (userId == null || userId.isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Waiter identity is required to attend customer calls");
+                }
+                List<String> assignedWaiters = jdbc.query("""
+                        SELECT dining_chair.assigned_waiter_id
+                          FROM customer_service_request call
+                          LEFT JOIN dining_chair
+                            ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                         WHERE call.hotel_id = ? AND call.id = ?
+                        """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), hotelId, requestId);
+                if (!assignedWaiters.isEmpty()) {
+                    String assignedWaiterId = assignedWaiters.getFirst();
+                    if (assignedWaiterId == null || !assignedWaiterId.equals(userId)) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                                "Chair is not assigned to this waiter");
+                    }
+                }
+            }
+        }
         int updated = jdbc.update("""
                 UPDATE customer_service_request
                    SET status = 'ATTENDED', attended_at = clock_timestamp(), attended_by = ?
@@ -231,24 +356,11 @@ public class CustomerServiceRequestService {
                 """, rs -> rs.next() ? toResponse(rs) : null, hotelId, requestId);
     }
 
-    private ServiceRequestResponse findOpenTableCall(String hotelId, String tableId, String requestType) {
-        List<ServiceRequestResponse> rows = jdbc.query("""
-                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
-                       dining_chair.chair_code,
-                       call.request_type, call.message, call.status, call.created_at
-                  FROM customer_service_request call
-                  LEFT JOIN dining_table
-                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
-                  LEFT JOIN dining_chair
-                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
-                 WHERE call.hotel_id = ? AND call.table_id = ? AND call.request_type = ? AND call.status = 'OPEN'
-                 ORDER BY call.created_at, call.id
-                 LIMIT 1
-                """, (rs, rowNum) -> toResponse(rs), hotelId, tableId, requestType);
-        return rows == null || rows.isEmpty() ? null : rows.getFirst();
+    private static boolean isWaiterRole(String role) {
+        return role != null && ("WAITER".equalsIgnoreCase(role.trim()) || "ROLE_WAITER".equalsIgnoreCase(role.trim()));
     }
 
-    private ServiceRequestResponse findOpenChairCall(String hotelId, String chairId, String requestType) {
+    private List<ServiceRequestResponse> findOpenTableCalls(String hotelId, String tableId, String requestType) {
         List<ServiceRequestResponse> rows = jdbc.query("""
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
                        dining_chair.chair_code,
@@ -258,11 +370,26 @@ public class CustomerServiceRequestService {
                     ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
                   LEFT JOIN dining_chair
                     ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
-                 WHERE call.hotel_id = ? AND call.chair_id = ? AND call.request_type = ? AND call.status = 'OPEN'
+                 WHERE call.hotel_id = ? AND call.table_id = ? AND call.request_type = ? AND call.status = 'OPEN' AND call.vacated_at IS NULL
                  ORDER BY call.created_at, call.id
-                 LIMIT 1
+                """, (rs, rowNum) -> toResponse(rs), hotelId, tableId, requestType);
+        return rows == null ? List.of() : rows;
+    }
+
+    private List<ServiceRequestResponse> findOpenChairCalls(String hotelId, String chairId, String requestType) {
+        List<ServiceRequestResponse> rows = jdbc.query("""
+                SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
+                       dining_chair.chair_code,
+                       call.request_type, call.message, call.status, call.created_at
+                  FROM customer_service_request call
+                  LEFT JOIN dining_table
+                    ON dining_table.hotel_id = call.hotel_id AND dining_table.id = call.table_id
+                  LEFT JOIN dining_chair
+                    ON dining_chair.hotel_id = call.hotel_id AND dining_chair.id = call.chair_id
+                 WHERE call.hotel_id = ? AND call.chair_id = ? AND call.request_type = ? AND call.status = 'OPEN' AND call.vacated_at IS NULL
+                 ORDER BY call.created_at, call.id
                 """, (rs, rowNum) -> toResponse(rs), hotelId, chairId, requestType);
-        return rows == null || rows.isEmpty() ? null : rows.getFirst();
+        return rows == null ? List.of() : rows;
     }
 
     private static ServiceRequestResponse toResponse(ResultSet rs) throws SQLException {

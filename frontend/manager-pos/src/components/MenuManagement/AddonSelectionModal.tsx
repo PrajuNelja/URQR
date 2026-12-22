@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Minus, Plus, UtensilsCrossed, X } from "lucide-react";
+import { Check, Minus, Plus, X } from "lucide-react";
+import { MenuItemImage } from "../MenuItemImage";
 
 export interface AddonOptionItem {
   id: string;
@@ -86,7 +87,6 @@ export function AddonSelectionModal({
     buildInitialAddonCounts(initialQty, initialSelectedIds, initialAddonCounts),
   );
   const [note, setNote] = useState<string>(initialNote);
-  const [imgFailed, setImgFailed] = useState(false);
 
   const [prevOpen, setPrevOpen] = useState(false);
   const [prevInitKey, setPrevInitKey] = useState("");
@@ -102,7 +102,6 @@ export function AddonSelectionModal({
         buildInitialAddonCounts(initialQty, initialSelectedIds, initialAddonCounts),
       );
       setNote(initialNote);
-      setImgFailed(false);
     }
   }
 
@@ -144,7 +143,6 @@ export function AddonSelectionModal({
   }, [availableAddons, addonCounts, itemQuantity]);
 
   const grandTotal = basePrice * itemQuantity + addonsTotalDelta;
-  const showHeroImage = Boolean(imageUrl?.trim()) && !imgFailed;
 
   const updateItemQty = (delta: number) => {
     setItemQuantity((prev) => {
@@ -237,18 +235,11 @@ export function AddonSelectionModal({
                 "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
             }}
           >
-            {showHeroImage ? (
-              <img
-                src={imageUrl!}
-                alt={itemName}
-                onError={() => setImgFailed(true)}
-                className="h-full w-full object-cover object-center opacity-85"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#F4DFC4]/80 to-[#E8CEAE]/90 text-[#8A5634]/55">
-                <UtensilsCrossed size={44} strokeWidth={1.6} aria-hidden="true" />
-              </div>
-            )}
+            <MenuItemImage
+              name={itemName}
+              imageUrl={imageUrl}
+              className="h-full w-full object-cover object-center opacity-85"
+            />
             <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#FFF8EC] via-[#FFF8EC]/60 to-transparent" />
           </div>
 

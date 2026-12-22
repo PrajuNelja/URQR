@@ -27,6 +27,10 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   const setCustomerName = useSessionStore((state) => state.setCustomerName);
   const clearSession = useSessionStore((state) => state.clearSession);
   const clearCart = useCartStore((state) => state.clearCart);
+  const setCartCustomerDetails = useCartStore(
+    (state) => state.setCustomerDetails,
+  );
+  const syncMenuItemImages = useCartStore((state) => state.syncMenuItemImages);
 
   const [guestName, setGuestName] = useState(storedGuestName ?? "");
 
@@ -37,7 +41,13 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   } = useQuery({
     queryKey: customerQueryKeys.menu(hotelCode, tableCode),
     queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
+    refetchOnWindowFocus: "always",
+    refetchInterval: 10_000,
   });
+
+  useEffect(() => {
+    if (menu) syncMenuItemImages(menu.items);
+  }, [menu, syncMenuItemImages]);
 
   const isExpiredOrInvalidQr =
     isError &&
@@ -80,7 +90,9 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
   });
 
   const goToMenu = (saveName: boolean) => {
-    setCustomerName(saveName ? guestName : "");
+    const cleanName = saveName ? guestName.trim() : "";
+    setCustomerName(cleanName);
+    setCartCustomerDetails({ customerName: cleanName });
     const isChairSession = hotelCode === CHAIR_ROUTE_SENTINEL;
     if (isChairSession) {
       void navigate({

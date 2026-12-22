@@ -895,4 +895,254 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     });
     expect(screen.queryByTestId("collect-payment-btn-ORD-QR-QUEUED")).toBeNull();
   });
+
+  it("inherits customer feedback from a sibling round in the same chair session", async () => {
+    const round1NoFeedback: OrderView = {
+      ...sampleOrders[0],
+      id: "ORD-SESS-1",
+      orderNumber: "ORD-SESS-1",
+      chairCode: "GRHA1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      kitchenStatus: "SERVED",
+      feedbackRating: null,
+      feedbackTags: [],
+      feedbackCreatedAt: null,
+    };
+    const round2WithFeedback: OrderView = {
+      ...sampleOrders[0],
+      id: "ORD-SESS-2",
+      orderNumber: "ORD-SESS-2",
+      chairCode: "GRHA1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      kitchenStatus: "SERVED",
+      feedbackRating: 5,
+      feedbackTags: ["Great Food"],
+      feedbackCreatedAt: "2026-12-19T06:00:00Z",
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(round1NoFeedback);
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ORD-SESS-1"
+        sessionOrders={[round1NoFeedback, round2WithFeedback]}
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    expect(
+      (await screen.findByTestId("drawer-feedback-rating")).textContent,
+    ).toContain("5 / 5");
+    expect(
+      screen.getByTestId("drawer-customer-feedback-section").textContent,
+    ).toContain("Great Food");
+
+    fireEvent.click(screen.getByRole("button", { name: /ORD-SESS-1/i }));
+    expect(screen.getByTestId("drawer-feedback-rating").textContent).toContain(
+      "5 / 5",
+    );
+  });
+
+  it("displays exact customerName from Welcome screen on Dashboard rows and keeps combined session name instead of waiter placeholder", async () => {
+    const round1: OrderView = {
+      ...sampleOrders[1],
+      id: "ORD-CUST-1",
+      orderNumber: "ORD-CUST-1",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "QR_CUSTOMER",
+      chairCode: "GRHA2",
+      customerName: "Ananya Rao",
+      grandTotal: 250,
+    };
+    const round2Waiter: OrderView = {
+      ...sampleOrders[1],
+      id: "ORD-WTR-2",
+      orderNumber: "ORD-WTR-2",
+      status: "OPEN",
+      paymentStatus: "UNPAID",
+      orderSource: "WAITER",
+      chairCode: "GRHA2",
+      customerName: null,
+      grandTotal: 150,
+    };
+
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: [round2Waiter, round1],
+      number: 0,
+      size: 10,
+      totalElements: 2,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("order-customer-name-ORD-WTR-2")).toHaveTextContent(
+        "Ananya Rao",
+      );
+    });
+  });
+
+  it("renders full customer-parity receipt details across session rounds and prints 80mm popup", async () => {
+    const r1: OrderView = {
+      ...sampleOrders[0],
+      id: "ord-rec-1",
+      orderNumber: "ORD-REC-1",
+      chairCode: "GRHA1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      paymentMethod: "UPI",
+      subtotal: 200,
+      discountTotal: 20,
+      taxTotal: 15,
+      grandTotal: 195,
+      items: [
+        {
+          id: "li-1",
+          menuItemId: "m-1",
+          name: "Paneer Tikka",
+          price: 200,
+          quantity: 1,
+          discount: 20,
+          cgst: 4.5,
+          sgst: 4.5,
+          vat: 6,
+          lineTotal: 195,
+        },
+      ],
+    };
+    const r2: OrderView = {
+      ...sampleOrders[0],
+      id: "ord-rec-2",
+      orderNumber: "ORD-REC-2",
+      chairCode: "GRHA1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      paymentMethod: "UPI",
+      subtotal: 100,
+      discountTotal: 0,
+      taxTotal: 5,
+      grandTotal: 105,
+      items: [
+        {
+          id: "li-2",
+          menuItemId: "m-2",
+          name: "Masala Chai",
+          price: 50,
+          quantity: 2,
+          discount: 0,
+          cgst: 2.5,
+          sgst: 2.5,
+          vat: 0,
+          lineTotal: 105,
+        },
+      ],
+    };
+
+    const getSpy = vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url === "/hotel") {
+        return {
+          data: {
+            id: "HTLGRA0001",
+            name: "Grand Horizon Hotel & Restaurant",
+            receiptDetails: {
+              address: "18 MG Road, Indiranagar",
+              phone: "080-4123-4567",
+              gstin: "29ABCDE1234F1Z5",
+            },
+          },
+        };
+      }
+      if (url === "/orders/ord-rec-1/receipt") {
+        return {
+          data: {
+            receiptNumber: "RCP-REC-99",
+            paymentMethod: "UPI",
+            settledBy: "waiter@example.com",
+            snapshot: {
+              receiptDetails: {
+                billNumber: "BILL-REC-99",
+                transactionId: "UPI-TXN-7788",
+              },
+            },
+          },
+        };
+      }
+      if (url.startsWith("/orders?page=")) {
+        return { data: { content: [r1, r2], page: { size: 100, number: 0, totalElements: 2, totalPages: 1 } } };
+      }
+      return { data: [] };
+    });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(r1);
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+
+    let writtenHtml = "";
+    const openSpy = vi.spyOn(window, "open").mockReturnValue({
+      closed: false,
+      document: {
+        write: (html: string) => { writtenHtml = html; },
+        close: vi.fn(),
+      },
+      addEventListener: vi.fn(),
+      focus: vi.fn(),
+      print: vi.fn(),
+    } as unknown as Window);
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    try {
+      render(
+        <DashboardOrderDrawer
+          orderId="ord-rec-1"
+          chairCode="GRHA1"
+          sessionOrders={[r1, r2]}
+          isOpen={true}
+          onClose={vi.fn()}
+        />,
+        { wrapper: createWrapper(client) },
+      );
+
+      await waitFor(() => {
+        const printable = screen.getByTestId("drawer-print-receipt");
+        expect(printable.textContent).toContain("BILL-REC-99");
+        expect(printable.textContent).toContain("RCP-REC-99");
+        expect(printable.textContent).toContain("waiter@example.com");
+        expect(printable.textContent).toContain("18 MG Road, Indiranagar");
+        expect(printable.textContent).toContain("Paneer Tikka");
+        expect(printable.textContent).toContain("Masala Chai");
+        expect(printable.textContent).toContain("#ORD-REC-1, #ORD-REC-2");
+        expect(printable.textContent).toContain("DISCOUNT");
+        expect(printable.textContent).toContain("OTHER TAX");
+        expect(printable.textContent).toContain("Payment Status");
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Print Receipt" }));
+      expect(openSpy).toHaveBeenCalled();
+      expect(writtenHtml).toContain("@page { size: 80mm auto; margin: 4mm; }");
+      expect(writtenHtml).toContain("BILL-REC-99");
+      expect(writtenHtml).toContain("RCP-REC-99");
+      expect(writtenHtml).toContain("Masala Chai");
+    } finally {
+      getSpy.mockRestore();
+      openSpy.mockRestore();
+    }
+  });
 });

@@ -66,8 +66,11 @@ export function StitchDishThumb({
   size = "md",
   imageUrl,
 }: StitchDishThumbProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const src = imageUrl?.trim() || resolveLocalDishPhoto(name, size);
+  const customImage = imageUrl?.trim();
+  const sourceKey = JSON.stringify([name, size, customImage ?? null]);
+  const [failedSourceKey, setFailedSourceKey] = useState<string | null>(null);
+  const imgFailed = failedSourceKey === sourceKey;
+  const src = customImage || resolveLocalDishPhoto(name, size);
   const { Icon, accent, bg } = resolveFallbackMotif(name);
 
   const intrinsicWidth = size === "sm" ? 48 : 720;
@@ -82,7 +85,7 @@ export function StitchDishThumb({
         height={intrinsicHeight}
         loading={size === "hero" ? "eager" : "lazy"}
         decoding="async"
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedSourceKey(sourceKey)}
         className={`block object-cover object-center ${className}`}
       />
     );

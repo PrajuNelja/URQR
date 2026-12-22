@@ -157,6 +157,23 @@ class PublicRateLimitFilterTest {
         assertTrue(response.getContentAsString().contains("RATE_LIMIT_UNAVAILABLE"));
     }
 
+    @Test
+    void separatesPublicGetPollingFromOrderCreationWrites() throws Exception {
+        PublicRateLimitFilter filter = filter(true);
+        AtomicInteger allowed = new AtomicInteger();
+
+        for (int requestNumber = 1; requestNumber <= 61; requestNumber++) {
+            request(filter, "GET", "/api/v1/public/c/GRHA4/active-orders", CLIENT_IP, allowed);
+        }
+
+        MockHttpServletResponse postOrderResponse = request(filter, "POST", "/api/v1/public/c/GRHA4/orders",
+                CLIENT_IP, allowed);
+
+        assertEquals(200, postOrderResponse.getStatus(),
+                "GET polling exhaustion must not block POST /orders from placing an order");
+        assertEquals(61, allowed.get());
+    }
+
     private PublicRateLimitFilter filter(boolean failOpen) {
         return new PublicRateLimitFilter(redis, 60, 15, 60, failOpen, true);
     }

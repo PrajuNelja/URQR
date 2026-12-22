@@ -73,6 +73,7 @@ export function CustomerMenuPage({
   const [selectedMode, setSelectedMode] = useState<"add" | "edit">("add");
 
   const items = useCartStore((state) => state.items);
+  const syncMenuItemImages = useCartStore((state) => state.syncMenuItemImages);
   const addItem = useCartStore((state) => state.addItem);
   const replaceMenuItemLines = useCartStore((state) => state.replaceMenuItemLines);
   const decrementItem = useCartStore((state) => state.decrementItem);
@@ -179,10 +180,14 @@ export function CustomerMenuPage({
   } = useQuery({
     queryKey: customerQueryKeys.menu(hotelCode, tableCode),
     queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: 10_000,
   });
 
   useEffect(() => {
     if (menu) {
+      syncMenuItemImages(menu.items);
       setTableMetadata(
         menu.hotelName,
         formatCustomerSeatLabel({
@@ -192,7 +197,7 @@ export function CustomerMenuPage({
         }),
       );
     }
-  }, [hotelCode, menu, setTableMetadata, tableCode]);
+  }, [hotelCode, menu, setTableMetadata, syncMenuItemImages, tableCode]);
 
   const categoryTabs = useMemo(() => {
     if (!menu) return [];
@@ -373,7 +378,11 @@ export function CustomerMenuPage({
                 {menu?.hotelName ?? (hotelCode === CHAIR_ROUTE_SENTINEL ? "URQR" : hotelCode)}
               </span>
               <span className="truncate text-[12px] font-medium leading-tight text-[var(--urqr-text-muted)]">
-                {menu?.tableLabel ?? tableCode}
+                {formatCustomerSeatLabel({
+                  hotelCode,
+                  tableCode,
+                  tableLabel: menu?.tableLabel,
+                })}
               </span>
             </div>
           </div>
@@ -444,7 +453,7 @@ export function CustomerMenuPage({
 
           {isLoading ? <MenuSkeleton /> : null}
 
-          {isError ? (
+          {isError && !menu ? (
             <ErrorRecoveryState
               title={!isOnline ? "You're offline" : "Couldn't load menu"}
               message={

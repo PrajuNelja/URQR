@@ -745,7 +745,7 @@ describe("Day 10 Morning Task 5: useCentrifugo, token refresh, and catalog.updat
     expect(firstClient.subs.has("hotel:HTLGRA0001:catalog")).toBe(true);
     expect(firstClient.subs.has("hotel:HTLGRA0001:kitchen")).toBe(false);
 
-    // Switch to COOK in the same hotel -> must tear down orders/catalog and subscribe only to kitchen
+    // Switch to COOK in the same hotel -> must tear down orders and subscribe to kitchen + catalog
     act(() => {
       useAuthStore.setState({
         accessToken: "cook-jwt-2",
@@ -757,11 +757,11 @@ describe("Day 10 Morning Task 5: useCentrifugo, token refresh, and catalog.updat
 
     expect(firstClient.disconnectCalls).toBeGreaterThanOrEqual(1);
     expect(result.current.ordersChannel).toBeNull();
-    expect(result.current.catalogChannel).toBeNull();
+    expect(result.current.catalogChannel).toBe("hotel:HTLGRA0001:catalog");
     expect(result.current.kitchenChannel).toBe("hotel:HTLGRA0001:kitchen");
     expect(firstClient.subs.has("hotel:HTLGRA0001:kitchen")).toBe(true);
     expect(firstClient.subs.has("hotel:HTLGRA0001:orders")).toBe(false);
-    expect(firstClient.subs.has("hotel:HTLGRA0001:catalog")).toBe(false);
+    expect(firstClient.subs.has("hotel:HTLGRA0001:catalog")).toBe(true);
 
     unmount();
   });

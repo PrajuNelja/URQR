@@ -214,7 +214,7 @@ describe("TablesTrackerPage (Chair-Centric Manager Floor)", () => {
 
     expect(screen.getByText("Live Chairs Tracker")).toBeTruthy();
     expect(screen.getByTestId("tracker-manage-qr-btn").textContent).toContain(
-      "Manage Chairs & QR",
+      "Manage Chairs",
     );
     expect(screen.queryByText(/Realtime Sync Active/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /Refresh/i })).toBeNull();
@@ -444,7 +444,7 @@ describe("TablesTrackerPage (Chair-Centric Manager Floor)", () => {
       expect(within(drawer).getByText("Pepper Dry")).toBeTruthy();
     });
     expect(within(drawer).getByText(/Combined Chair Total \(2 Orders\)/i)).toBeTruthy();
-    expect(within(drawer).getByText(/1,060\.00/)).toBeTruthy();
+    expect(within(drawer).getAllByText(/1,060\.00/).length).toBeGreaterThan(0);
     expect(within(drawer).getByTestId("drawer-awaiting-served-hint")).toBeTruthy();
     expect(within(drawer).queryByTestId("drawer-open-payment-btn")).toBeNull();
 

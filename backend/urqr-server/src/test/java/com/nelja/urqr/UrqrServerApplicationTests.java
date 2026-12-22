@@ -309,12 +309,12 @@ class UrqrServerApplicationTests {
         String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
                 .path("accessToken").asText();
 
-        // The reported 401 is expected without a staff token; platform admin is also not a POS staff role.
+        // The reported 401 is expected without a staff token; platform admin without X-Hotel-Id gets 400.
         mockMvc.perform(get("/api/v1/menu/categories"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/menu/categories")
                         .header("Authorization", "Bearer " + platformToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isBadRequest());
 
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String managerUsername = "platform-manager-" + suffix + "@example.test";
@@ -402,7 +402,7 @@ class UrqrServerApplicationTests {
                 .andExpect(jsonPath("$.kitchenChannel").value("hotel:" + hotelId + ":kitchen"))
                 .andExpect(jsonPath("$.kitchenSubscriptionToken").isNotEmpty())
                 .andExpect(jsonPath("$.subscriptionToken").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.catalogSubscriptionToken").value(org.hamcrest.Matchers.nullValue()));
+                .andExpect(jsonPath("$.catalogSubscriptionToken").isNotEmpty());
         mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", "Bearer " + cookToken))
                 .andExpect(status().isOk());
         mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", "missing-order")

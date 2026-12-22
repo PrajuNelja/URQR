@@ -97,9 +97,14 @@
   padding-left: 12px;
 }
 
-.dashboard-shell--collapsed .dashboard-nav-link span,
-.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-nav-link span {
+.dashboard-shell--collapsed .dashboard-nav-link > span:not(.dashboard-nav-icon),
+.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-nav-link > span:not(.dashboard-nav-icon) {
   display: none;
+}
+
+.dashboard-shell--collapsed .dashboard-nav-link .dashboard-nav-icon,
+.dashboard-sidebar.dashboard-sidebar--collapsed .dashboard-nav-link .dashboard-nav-icon {
+  display: inline-flex;
 }
 
 
@@ -112,7 +117,7 @@
     padding-left: 12px;
   }
 
-  .dashboard-nav-link span {
+  .dashboard-nav-link > span:not(.dashboard-nav-icon) {
     display: none;
   }
 
@@ -229,6 +234,17 @@
 
 /* Persistent layout overrides: only apply to the new common parent. */
 .pos-shared-layout { --pos-sidebar-width: 240px; }
+.pos-shared-layout.pos-kitchen-screen {
+  --pos-sidebar-width: 0px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  width: 100%;
+  min-width: 0;
+  padding-top: var(--pos-network-banner-height, 0px);
+  padding-left: 0;
+  background: #f7f1e5;
+}
 .pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 72px; }
 .pos-shared-layout .urqr-billing-header {
   top: var(--pos-network-banner-height, 0px);
@@ -255,6 +271,14 @@
 }
 .dashboard-shell--collapsed .dashboard-keyboard-dock {
   left: 96px;
+}
+[data-testid="waiter-floor-page"] .dashboard-keyboard-dock,
+.kds-pos-root .dashboard-keyboard-dock {
+  left: 16px;
+  right: 16px;
+  max-width: 920px;
+  margin: 0 auto;
+  z-index: 60;
 }
 @media (max-width: 760px) {
   .pos-shared-layout, .pos-shared-layout.dashboard-shell--collapsed { --pos-sidebar-width: 72px; }

@@ -3,8 +3,10 @@ import type { KitchenSession } from "../Types/auth";
 import * as authService from "../Services/authService";
 
 export function useKitchenSession() {
-  // Opening the Kitchen URL always starts at sign-in; a successful login opens the board.
-  const [session, setSession] = useState<KitchenSession | null>(null);
+  // Restore the signed-in cook after a page refresh without storing credentials.
+  const [session, setSession] = useState<KitchenSession | null>(() =>
+    authService.restoreSession(),
+  );
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [loginError, setLoginError] = useState("");
 

@@ -31,6 +31,8 @@ export interface PosLayoutContextValue {
   setSidebarCollapsed: Dispatch<
     SetStateAction<boolean>
   >;
+
+  hotelName?: string;
 }
 
 export const PosLayoutContext =

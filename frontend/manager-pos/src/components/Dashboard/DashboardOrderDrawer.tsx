@@ -4,7 +4,9 @@ import { Star, Wallet, XCircle } from "lucide-react";
 import { PaymentMethodSchema, type PaymentMethod } from "@urqr/types";
 import axios from "axios";
 import { useAuthStore } from "../../lib/authStore";
+import { apiClient } from "../../lib/apiClient";
 import { useHotelProfile } from "../../lib/useHotelProfile";
+import { HOTEL_SETTINGS_KEY, getHotelSettings } from "../../lib/hotelSettingsApi";
 import { getLiveChairs, LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
 import type { ChairFloorState } from "../../pages/Table_Management/Types/chairs";
 import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
@@ -133,7 +135,15 @@ export function DashboardOrderDrawer({
   const isOnline = useNetworkStatus();
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
-  const { hotelName } = useHotelProfile();
+  const { hotelName, hotelAddress, hotelPhone, hotelGstin } = useHotelProfile();
+  const printableReceiptRef = useRef<HTMLDivElement | null>(null);
+  const hotelSettingsQuery = useQuery({
+    queryKey: [...HOTEL_SETTINGS_KEY, tenantId],
+    queryFn: ({ signal }) => getHotelSettings(tenantId!, signal),
+    enabled: Boolean(tenantId && isManager && isOpen),
+    retry: false,
+    staleTime: 60_000,
+  });
 
   const detailQuery = useOrderDetail(orderId, isOpen);
   const fetchedOrder = detailQuery.data;
@@ -148,11 +158,27 @@ export function DashboardOrderDrawer({
         sessionOrders!.reduce((sum, o) => sum + o.grandTotal, 0).toFixed(2),
       )
     : 0;
+  const sessionFeedbackOrder = hasSessionRounds
+    ? sessionOrders!.find((o) => Boolean(o.feedbackRating))
+    : undefined;
   const order: OrderView | undefined = selectedRoundOrder
-    ? selectedRoundOrder
+    ? {
+        ...selectedRoundOrder,
+        feedbackRating:
+          selectedRoundOrder.feedbackRating ?? sessionFeedbackOrder?.feedbackRating,
+        feedbackTags:
+          selectedRoundOrder.feedbackTags && selectedRoundOrder.feedbackTags.length > 0
+            ? selectedRoundOrder.feedbackTags
+            : sessionFeedbackOrder?.feedbackTags,
+        feedbackCreatedAt:
+          selectedRoundOrder.feedbackCreatedAt ?? sessionFeedbackOrder?.feedbackCreatedAt,
+      }
     : isCombinedSession && sessionOrders
       ? {
           ...sessionOrders[0],
+          customerName:
+            sessionOrders.map((o) => o.customerName?.trim()).find(Boolean) ??
+            null,
           orderNumber: `${sessionOrders[0].chairCode || sessionOrders[0].tableCode || "Session"} (${sessionOrders.length} orders)`,
           subtotal: Number(
             sessionOrders.reduce((sum, o) => sum + o.subtotal, 0).toFixed(2),
@@ -171,6 +197,14 @@ export function DashboardOrderDrawer({
             sessionOrders.reduce((sum, o) => sum + (o.balanceDue ?? 0), 0).toFixed(2),
           ),
           items: sessionOrders.flatMap((o) => o.items),
+          feedbackRating:
+            sessionOrders[0].feedbackRating ?? sessionFeedbackOrder?.feedbackRating,
+          feedbackTags:
+            sessionOrders[0].feedbackTags && sessionOrders[0].feedbackTags.length > 0
+              ? sessionOrders[0].feedbackTags
+              : sessionFeedbackOrder?.feedbackTags,
+          feedbackCreatedAt:
+            sessionOrders[0].feedbackCreatedAt ?? sessionFeedbackOrder?.feedbackCreatedAt,
         }
       : fetchedOrder;
   const shouldRender = isOpen || rendered;
@@ -195,6 +229,33 @@ export function DashboardOrderDrawer({
     enabled: shouldLoadChairOrders,
     staleTime: 4_000,
     refetchInterval: shouldLoadChairOrders ? 5_000 : false,
+  });
+
+  const primaryReceiptOrderId = order?.id ?? orderId ?? null;
+  const isOrderPaidOrPartial =
+    order?.paymentStatus === "PAID" || order?.paymentStatus === "PARTIAL";
+  const orderReceiptQuery = useQuery({
+    queryKey: ["pos", "order-receipt", primaryReceiptOrderId],
+    queryFn: async ({ signal }) => {
+      const res = await apiClient.get<{
+        receiptNumber?: string;
+        paymentMethod?: string | null;
+        settledBy?: string | null;
+        snapshot?: {
+          settledBy?: string | null;
+          billNumber?: string | null;
+          orderType?: string | null;
+          chairCode?: string | null;
+          receiptDetails?: Record<string, unknown>;
+        };
+      }>(`/orders/${encodeURIComponent(primaryReceiptOrderId!)}/receipt`, {
+        signal,
+      });
+      return res.data;
+    },
+    enabled: Boolean(isOpen && primaryReceiptOrderId && isOrderPaidOrPartial),
+    retry: false,
+    staleTime: 60_000,
   });
 
   const drawerOrders: OrderView[] = (() => {
@@ -238,6 +299,23 @@ export function DashboardOrderDrawer({
     }
     return order ? [order] : [];
   })();
+
+  const resolvedFeedback = order?.feedbackRating
+    ? {
+        feedbackRating: order.feedbackRating,
+        feedbackTags: order.feedbackTags,
+        feedbackCreatedAt: order.feedbackCreatedAt,
+      }
+    : (() => {
+        const donor =
+          sessionOrders?.find((o) => Boolean(o.feedbackRating)) ??
+          drawerOrders.find((o) => Boolean(o.feedbackRating));
+        return {
+          feedbackRating: donor?.feedbackRating ?? null,
+          feedbackTags: donor?.feedbackTags ?? [],
+          feedbackCreatedAt: donor?.feedbackCreatedAt ?? null,
+        };
+      })();
 
   const hasMultipleChairOrders = drawerOrders.length > 1;
   const unpaidDrawerOrders = drawerOrders.filter(
@@ -545,6 +623,7 @@ export function DashboardOrderDrawer({
 
   const statusStyle = order ? getDrawerStatusStyles(order.status) : null;
   const paymentStyle = order ? getPaymentLabel(order.paymentStatus) : null;
+
   const paymentMethod = order
     ? resolveDrawerPaymentMethod(order.paymentMethod)
     : null;
@@ -559,6 +638,251 @@ export function DashboardOrderDrawer({
     paymentMethod === "CASH" &&
     typeof order?.changeDue === "number" &&
     Number.isFinite(order.changeDue);
+  const receiptOrders =
+    drawerOrders.length > 1
+      ? drawerOrders
+      : isCombinedSession && sessionOrders && sessionOrders.length > 0
+        ? sessionOrders
+        : drawerOrders.length > 0
+          ? drawerOrders
+          : order
+            ? [order]
+            : [];
+  const receiptPrimaryOrder = receiptOrders[0] ?? order;
+  const receiptOrderNumbers = receiptOrders.map((ord) => ord.orderNumber);
+  const fallbackReceiptOrderNumber = (
+    receiptPrimaryOrder?.orderNumber ?? order?.orderNumber ?? ""
+  ).trim();
+  const cleanCoreReceiptOrder = fallbackReceiptOrderNumber.replace(/^ORD-/, "");
+  const receiptDetailsSnapshot =
+    orderReceiptQuery.data?.snapshot?.receiptDetails ?? {};
+  const readSnapshotDetail = (key: string): string => {
+    const raw = receiptDetailsSnapshot[key];
+    return typeof raw === "string" ? raw.trim() : "";
+  };
+  const resolvedReceiptNumber =
+    orderReceiptQuery.data?.receiptNumber?.trim() ||
+    (cleanCoreReceiptOrder ? `RCP-${cleanCoreReceiptOrder}` : undefined);
+  const resolvedSettledBy =
+    orderReceiptQuery.data?.settledBy?.trim() ||
+    orderReceiptQuery.data?.snapshot?.settledBy?.trim() ||
+    readSnapshotDetail("settledBy") ||
+    undefined;
+  const resolvedSnapshotBillNo =
+    orderReceiptQuery.data?.snapshot?.billNumber?.trim() ||
+    readSnapshotDetail("billNumber");
+  const resolvedBillNumber =
+    resolvedSnapshotBillNo && resolvedSnapshotBillNo !== resolvedReceiptNumber
+      ? resolvedSnapshotBillNo
+      : cleanCoreReceiptOrder
+        ? `BILL-${cleanCoreReceiptOrder}`
+        : order?.orderNumber;
+  const receiptSubtotal = Number(
+    receiptOrders.reduce((sum, ord) => sum + ord.subtotal, 0).toFixed(2),
+  );
+  const receiptDiscount = Number(
+    receiptOrders.reduce((sum, ord) => sum + ord.discountTotal, 0).toFixed(2),
+  );
+  const receiptTax = Number(
+    receiptOrders.reduce((sum, ord) => sum + ord.taxTotal, 0).toFixed(2),
+  );
+  const receiptGrandTotal = Number(
+    receiptOrders.reduce((sum, ord) => sum + ord.grandTotal, 0).toFixed(2),
+  );
+  const rawReceiptCgst = Number(
+    receiptOrders
+      .reduce(
+        (sum, ord) =>
+          sum + ord.items.reduce((itemSum, item) => itemSum + item.cgst, 0),
+        0,
+      )
+      .toFixed(2),
+  );
+  const rawReceiptSgst = Number(
+    receiptOrders
+      .reduce(
+        (sum, ord) =>
+          sum + ord.items.reduce((itemSum, item) => itemSum + item.sgst, 0),
+        0,
+      )
+      .toFixed(2),
+  );
+  const receiptVat = Number(
+    receiptOrders
+      .reduce(
+        (sum, ord) =>
+          sum + ord.items.reduce((itemSum, item) => itemSum + item.vat, 0),
+        0,
+      )
+      .toFixed(2),
+  );
+  const receiptCgst =
+    rawReceiptCgst === 0 && rawReceiptSgst === 0 && receiptVat === 0 && receiptTax > 0
+      ? Number((receiptTax / 2).toFixed(2))
+      : rawReceiptCgst;
+  const receiptSgst =
+    rawReceiptCgst === 0 && rawReceiptSgst === 0 && receiptVat === 0 && receiptTax > 0
+      ? Number((receiptTax - receiptCgst).toFixed(2))
+      : rawReceiptSgst;
+  const receiptMethods = Array.from(
+    new Set(
+      receiptOrders
+        .map((ord) => resolveDrawerPaymentMethod(ord.paymentMethod))
+        .filter((m): m is PaymentMethod => Boolean(m)),
+    ),
+  );
+  const resolvedReceiptPaymentMethod =
+    receiptMethods.length > 1
+      ? "MIXED"
+      : receiptMethods[0] ??
+        paymentMethod ??
+        orderReceiptQuery.data?.paymentMethod?.trim() ??
+        order?.paymentStatus ??
+        "UNPAID";
+  const allReceiptOrdersPaid =
+    receiptOrders.length > 0 &&
+    receiptOrders.every((ord) => ord.paymentStatus === "PAID");
+  const anyReceiptOrderPaidOrPartial = receiptOrders.some(
+    (ord) => ord.paymentStatus === "PAID" || ord.paymentStatus === "PARTIAL",
+  );
+  const receiptPaymentStatusLabel = allReceiptOrdersPaid
+    ? "Paid"
+    : anyReceiptOrderPaidOrPartial
+      ? "Partial"
+      : paymentStyle?.label ?? "Unpaid";
+  const cashReceiptOrders = receiptOrders.filter(
+    (ord) =>
+      resolveDrawerPaymentMethod(ord.paymentMethod) === "CASH" &&
+      typeof ord.cashTendered === "number" &&
+      Number.isFinite(ord.cashTendered),
+  );
+  const hasReceiptCashTendered = cashReceiptOrders.length > 0;
+  const receiptCashTendered = hasReceiptCashTendered
+    ? Number(
+        cashReceiptOrders
+          .reduce((sum, ord) => sum + (ord.cashTendered ?? 0), 0)
+          .toFixed(2),
+      )
+    : undefined;
+  const changeReceiptOrders = receiptOrders.filter(
+    (ord) =>
+      resolveDrawerPaymentMethod(ord.paymentMethod) === "CASH" &&
+      typeof ord.changeDue === "number" &&
+      Number.isFinite(ord.changeDue),
+  );
+  const receiptChangeDue =
+    changeReceiptOrders.length > 0
+      ? Number(
+          changeReceiptOrders
+            .reduce((sum, ord) => sum + (ord.changeDue ?? 0), 0)
+            .toFixed(2),
+        )
+      : undefined;
+  const resolvedReceiptTxnId =
+    readSnapshotDetail("transactionId") ||
+    readSnapshotDetail("paymentReference") ||
+    undefined;
+  const handlePrintDrawerReceipt = () => {
+    const contentEl = printableReceiptRef.current;
+    if (!contentEl || typeof window === "undefined") {
+      window.print();
+      return;
+    }
+    const win = window.open("", "_blank", "width=460,height=720");
+    if (!win) {
+      window.print();
+      return;
+    }
+    const safeOrderId = (
+      receiptPrimaryOrder?.orderNumber ?? order?.orderNumber ?? "Receipt"
+    ).replace(/[<>&"']/g, "");
+    const printClone = contentEl.cloneNode(true) as HTMLElement;
+    printClone.querySelectorAll('[data-print-hide="true"]').forEach((node) => node.remove());
+    const clonedHeadStyles = Array.from(
+      document.querySelectorAll<HTMLStyleElement | HTMLLinkElement>(
+        'style, link[rel="stylesheet"]',
+      ),
+    )
+      .map((node) => {
+        if (node.tagName.toLowerCase() === "link") {
+          const link = node as HTMLLinkElement;
+          const hrefAttr = link.getAttribute("href");
+          if (!hrefAttr) return "";
+          const resolvedHref = new URL(hrefAttr, window.location.href).href.replace(
+            /"/g,
+            "&quot;",
+          );
+          const media = link.media ? ` media="${link.media.replace(/"/g, "&quot;")}"` : "";
+          return `<link rel="stylesheet" href="${resolvedHref}"${media}>`;
+        }
+        return `<style>${node.textContent ?? ""}</style>`;
+      })
+      .join("\n  ");
+
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <title>URQR Receipt ${safeOrderId}</title>
+  ${clonedHeadStyles}
+  <style>
+    @page { size: 80mm auto; margin: 4mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+      color: #111827 !important;
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+      visibility: visible !important;
+    }
+    .receipt-wrap {
+      width: 100%;
+      max-width: 400px;
+      margin: 0 auto;
+      padding: 16px;
+      background: #ffffff !important;
+      color: #111827 !important;
+      visibility: visible !important;
+    }
+    .receipt-wrap .hidden { display: block !important; }
+    .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
+    @media print {
+      html, body, body *, .receipt-wrap, .receipt-wrap * {
+        visibility: visible !important;
+      }
+      body { padding: 0 !important; background: #ffffff !important; color: #111827 !important; }
+      .receipt-wrap {
+        position: static !important;
+        width: 100% !important;
+        max-width: 80mm !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        background: #ffffff !important;
+        color: #111827 !important;
+      }
+      .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt-wrap print-receipt">${printClone.innerHTML}</div>
+</body>
+</html>`);
+    win.document.close();
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed || win.closed) return;
+      printed = true;
+      win.focus();
+      win.print();
+    };
+    win.addEventListener("load", () => {
+      window.setTimeout(triggerPrint, 80);
+    });
+    window.setTimeout(triggerPrint, 250);
+  };
   const totalCgst = summaryOrders.reduce(
     (sum, ord) =>
       sum + ord.items.reduce((itemSum, item) => itemSum + item.cgst, 0),
@@ -600,50 +924,74 @@ export function DashboardOrderDrawer({
     >
       {order && (
         <div
+          ref={printableReceiptRef}
           data-testid="drawer-print-receipt"
           className="hidden print:block print-receipt"
         >
           <Receipt
             business={{
               name: hotelName || "Grand Horizon",
+              address: readSnapshotDetail("address") || hotelAddress || undefined,
+              phone: readSnapshotDetail("phone") || hotelPhone || undefined,
+              gstin: readSnapshotDetail("gstin") || hotelGstin || undefined,
+              receiptHeader:
+                readSnapshotDetail("receiptHeader") ||
+                hotelSettingsQuery.data?.receiptHeader ||
+                undefined,
+              receiptFooter:
+                readSnapshotDetail("receiptFooter") ||
+                hotelSettingsQuery.data?.receiptFooter ||
+                undefined,
             }}
-            orderId={order.orderNumber}
-            date={formatIstDate(order.createdAt)}
-            time={formatIstTime(order.createdAt)}
-            items={order.items.map((item) => {
-              const preTaxAmount = Math.max(
-                0,
-                Number(
-                  (
-                    item.lineTotal -
-                    item.cgst -
-                    item.sgst -
-                    item.vat +
-                    item.discount
-                  ).toFixed(2),
-                ),
-              );
-              const unitPrice =
-                item.quantity > 0
-                  ? Number((preTaxAmount / item.quantity).toFixed(2))
-                  : item.price;
-              return {
-                name: item.name,
-                price: unitPrice,
-                quantity: item.quantity,
-              };
-            })}
-            subtotal={order.subtotal}
+            orderId={receiptPrimaryOrder?.orderNumber ?? order.orderNumber}
+            billNumber={resolvedBillNumber}
+            receiptNumber={resolvedReceiptNumber}
+            orderNumbers={receiptOrderNumbers}
+            date={formatIstDate(receiptPrimaryOrder?.createdAt ?? order.createdAt)}
+            time={formatIstTime(receiptPrimaryOrder?.createdAt ?? order.createdAt)}
+            items={receiptOrders.flatMap((ord) =>
+              ord.items.map((item) => {
+                const preTaxAmount = Math.max(
+                  0,
+                  Number(
+                    (
+                      item.lineTotal -
+                      item.cgst -
+                      item.sgst -
+                      item.vat +
+                      item.discount
+                    ).toFixed(2),
+                  ),
+                );
+                const unitPrice =
+                  item.quantity > 0
+                    ? Number((preTaxAmount / item.quantity).toFixed(2))
+                    : item.price;
+                return {
+                  name: item.name,
+                  price: unitPrice,
+                  quantity: item.quantity,
+                };
+              }),
+            )}
+            subtotal={receiptSubtotal}
+            discount={receiptDiscount}
             taxRate={
-              order.subtotal > 0
-                ? Number(((order.taxTotal / order.subtotal) * 100).toFixed(2))
+              receiptSubtotal > 0
+                ? Number(((receiptTax / receiptSubtotal) * 100).toFixed(2))
                 : 5
             }
-            tax={order.taxTotal}
-            total={order.grandTotal}
-            paymentMethod={paymentMethod ?? order.paymentStatus}
-            cashCollected={hasCashTendered ? order.cashTendered! : undefined}
-            change={hasChangeDue ? order.changeDue! : undefined}
+            tax={receiptTax}
+            cgstAmount={receiptCgst}
+            sgstAmount={receiptSgst}
+            vatAmount={receiptVat}
+            total={receiptGrandTotal}
+            paymentMethod={resolvedReceiptPaymentMethod}
+            paymentStatusLabel={receiptPaymentStatusLabel}
+            settledBy={resolvedSettledBy}
+            transactionId={resolvedReceiptTxnId}
+            cashCollected={receiptCashTendered}
+            change={receiptChangeDue}
             orderTypeLabel={
               targetChairCode || order.tableCode ? "Dine In" : "Takeaway"
             }
@@ -765,13 +1113,6 @@ export function DashboardOrderDrawer({
                       <span id="drawerDateTime">
                         {formatIstDateTime(order.createdAt)}
                       </span>
-                    </span>
-                    <span>•</span>
-                    <span
-                      className="font-ticket-mono text-[11px] font-semibold text-[#3B2A1E]"
-                      id="drawerTableService"
-                    >
-                      {order.id}
                     </span>
                   </div>
                 )}
@@ -918,7 +1259,11 @@ export function DashboardOrderDrawer({
                         data-testid="drawer-customer-name"
                         className="font-bold text-[#3B2A1E] text-xs"
                       >
-                        {order.customerName?.trim() || "Dining Guest"}
+                        {([order, ...drawerOrders, ...(sessionOrders ?? [])]
+                          .map((entry) => entry?.customerName?.trim())
+                          .find(Boolean) ??
+                          null) ||
+                          "Not provided"}
                         {order.customerPhone?.trim()
                           ? ` · ${order.customerPhone.trim()}`
                           : ""}
@@ -938,25 +1283,25 @@ export function DashboardOrderDrawer({
                       <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider">
                         Customer Feedback
                       </span>
-                      {order.feedbackCreatedAt && (
+                      {resolvedFeedback.feedbackCreatedAt && (
                         <span
                           className="font-ticket-mono text-[10px] text-[#7A6A5A]"
                           style={{ fontFamily: "'JetBrains Mono', monospace" }}
                         >
-                          {formatIstDateTime(order.feedbackCreatedAt)}
+                          {formatIstDateTime(resolvedFeedback.feedbackCreatedAt)}
                         </span>
                       )}
                     </div>
 
-                    {order.feedbackRating ? (
+                    {resolvedFeedback.feedbackRating ? (
                       <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <div
                             className="flex items-center gap-1"
-                            aria-label={`Rated ${order.feedbackRating} out of 5 stars`}
+                            aria-label={`Rated ${resolvedFeedback.feedbackRating} out of 5 stars`}
                           >
                             {[1, 2, 3, 4, 5].map((starVal) => {
-                              const filled = starVal <= (order.feedbackRating ?? 0);
+                              const filled = starVal <= (resolvedFeedback.feedbackRating ?? 0);
                               return (
                                 <Star
                                   key={starVal}
@@ -975,13 +1320,13 @@ export function DashboardOrderDrawer({
                             data-testid="drawer-feedback-rating"
                             className="px-2 py-0.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] text-[11px] font-extrabold text-[#92400E] font-mono"
                           >
-                            {order.feedbackRating} / 5
+                            {resolvedFeedback.feedbackRating} / 5
                           </span>
                         </div>
 
-                        {order.feedbackTags && order.feedbackTags.length > 0 && (
+                        {resolvedFeedback.feedbackTags && resolvedFeedback.feedbackTags.length > 0 && (
                           <div className="flex flex-wrap gap-1.5">
-                            {order.feedbackTags.map((tag) => (
+                            {resolvedFeedback.feedbackTags.map((tag) => (
                               <span
                                 key={tag}
                                 className="px-2 py-0.5 rounded-full bg-[#FFFDF8] border border-[#E4D8C3] text-[10.5px] font-semibold text-[#5C3D26]"
@@ -1065,9 +1410,6 @@ export function DashboardOrderDrawer({
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#5C3D26]">
                         Session Rounds ({sessionOrders.length})
                       </span>
-                      <span className="text-[11px] text-[#7A6A5A]">
-                        Select a round to inspect or cancel
-                      </span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       <button
@@ -1114,12 +1456,6 @@ export function DashboardOrderDrawer({
                       Ordered Items (
                       <span id="drawerItemCount">{combinedDrawerItems.length}</span>)
                     </h4>
-                    <span
-                      className="text-[11px] font-ticket-mono text-[#7A6A5A]"
-                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                    >
-                      Qty × Rate = Total
-                    </span>
                   </div>
 
                   {/* Items Table / Container */}
@@ -1127,53 +1463,115 @@ export function DashboardOrderDrawer({
                     className="border border-[#E4D8C3] rounded-xl overflow-hidden divide-y divide-[#E4D8C3]/70 bg-[#FFFDF8]"
                     id="drawerItemsList"
                   >
-                    {combinedDrawerItems.map(({ orderId: lineOrderId, orderNumber: lineOrderNumber, orderSource: lineOrderSource, kitchenStatus: lineOrderKitchenStatus, item }) => {
-                      const preTaxAmount = Math.max(
-                        0,
-                        Number(
-                          (
-                            item.lineTotal -
-                            item.cgst -
-                            item.sgst -
-                            item.vat +
-                            item.discount
-                          ).toFixed(2),
-                        ),
-                      );
-                      return (
+                    {(() => {
+                      const groupedRows: Array<{
+                        key: string;
+                        lineOrderId: string;
+                        lineOrderNumber: string;
+                        lineOrderSource: typeof combinedDrawerItems[number]["orderSource"];
+                        lineOrderKitchenStatus: typeof combinedDrawerItems[number]["kitchenStatus"];
+                        name: string;
+                        quantity: number;
+                        price: number;
+                        discount: number;
+                        preTaxAmount: number;
+                        addonCounts: Map<string, number>;
+                      }> = [];
+                      const byGroup = new Map<string, number>();
+
+                      for (const entry of combinedDrawerItems) {
+                        const preTaxAmount = Math.max(
+                          0,
+                          Number(
+                            (
+                              entry.item.lineTotal -
+                              entry.item.cgst -
+                              entry.item.sgst -
+                              entry.item.vat +
+                              entry.item.discount
+                            ).toFixed(2),
+                          ),
+                        );
+                        const groupKey = `${entry.orderId}::${entry.item.name.trim().toLowerCase()}`;
+                        const existingIdx = byGroup.get(groupKey);
+                        if (existingIdx === undefined) {
+                          const addonCounts = new Map<string, number>();
+                          for (const addon of entry.item.addons ?? []) {
+                            const label = addon.trim();
+                            if (label) addonCounts.set(label, (addonCounts.get(label) ?? 0) + entry.item.quantity);
+                          }
+                          byGroup.set(groupKey, groupedRows.length);
+                          groupedRows.push({
+                            key: `${entry.orderId}-${entry.item.id}`,
+                            lineOrderId: entry.orderId,
+                            lineOrderNumber: entry.orderNumber,
+                            lineOrderSource: entry.orderSource,
+                            lineOrderKitchenStatus: entry.kitchenStatus,
+                            name: entry.item.name,
+                            quantity: entry.item.quantity,
+                            price: entry.item.price,
+                            discount: entry.item.discount,
+                            preTaxAmount,
+                            addonCounts,
+                          });
+                        } else {
+                          const target = groupedRows[existingIdx];
+                          target.quantity += entry.item.quantity;
+                          target.discount = Number((target.discount + entry.item.discount).toFixed(2));
+                          target.preTaxAmount = Number((target.preTaxAmount + preTaxAmount).toFixed(2));
+                          for (const addon of entry.item.addons ?? []) {
+                            const label = addon.trim();
+                            if (label) target.addonCounts.set(label, (target.addonCounts.get(label) ?? 0) + entry.item.quantity);
+                          }
+                        }
+                      }
+
+                      return groupedRows.map((row) => {
+                        const formattedAddons = Array.from(row.addonCounts.entries()).map(
+                          ([label, count]) =>
+                            row.quantity > 1 && count < row.quantity
+                              ? `${count}× ${label}`
+                              : label,
+                        );
+                        return (
                       <div
-                        key={`${lineOrderId}-${item.id}`}
+                        key={row.key}
                         className="p-3.5 flex items-start justify-between gap-3 hover:bg-[#FAF3E6]/40 transition-colors"
                       >
                         <div className="flex flex-col gap-0.5 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-bold text-xs text-[#3B2A1E]">
-                              {item.name}
+                              {row.name}
                             </span>
                             <span
                               className="px-1.5 py-0.2 rounded bg-[#FAF3E6] border border-[#E4D8C3] text-[10px] font-bold text-[#8B5E3C]"
                               style={{ fontFamily: "'JetBrains Mono', monospace" }}
                             >
-                              ×{item.quantity}
+                              ×{row.quantity}
                             </span>
                             {hasMultipleChairOrders && (
                               <span
                                 className="px-1.5 py-0.2 rounded bg-[#EEF3E8] border border-[#3F6B3A]/20 text-[10px] font-semibold text-[#3F6B3A]"
                                 style={{ fontFamily: "'JetBrains Mono', monospace" }}
                               >
-                                {lineOrderNumber}
-                                {lineOrderSource === "WAITER" ? " · Waiter" : ""}
-                                {lineOrderKitchenStatus ? ` · ${lineOrderKitchenStatus}` : ""}
+                                {row.lineOrderNumber}
+                                {row.lineOrderSource === "WAITER" ? " · Waiter" : ""}
+                                {row.lineOrderKitchenStatus ? ` · ${row.lineOrderKitchenStatus}` : ""}
                               </span>
                             )}
                           </div>
+                          {formattedAddons.length > 0 && (
+                            <span className="text-[11px] font-semibold text-[#8B5E3C]">
+                              + {formattedAddons.join(", ")}
+                            </span>
+                          )}
                           <span
                             className="text-[10px] text-[#7A6A5A]"
                             style={{ fontFamily: "'JetBrains Mono', monospace" }}
                           >
-                            Rate: {formatInr(item.price)} each
-                            {item.discount > 0
-                              ? ` • Discount: ${formatInr(item.discount)}`
+                            Rate: {formatInr(row.price)} each
+                            {row.discount > 0
+                              ? ` • Discount: ${formatInr(row.discount)}`
                               : ""}
                           </span>
                         </div>
@@ -1182,12 +1580,13 @@ export function DashboardOrderDrawer({
                           style={{ fontFamily: "'JetBrains Mono', monospace" }}
                         >
                           <span className="font-bold text-xs text-[#3B2A1E]">
-                            {formatInr(preTaxAmount)}
+                            {formatInr(row.preTaxAmount)}
                           </span>
                         </div>
                       </div>
-                      );
-                    })}
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
 
@@ -1395,7 +1794,7 @@ export function DashboardOrderDrawer({
                 type="button"
                 id="drawerPrintBtn"
                 aria-label="Print Receipt"
-                onClick={() => window.print()}
+                onClick={handlePrintDrawerReceipt}
                 className="p-2 text-[#5C3D26] hover:text-[#3B2A1E] transition-colors flex items-center justify-center cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>

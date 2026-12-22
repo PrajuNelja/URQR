@@ -1,4 +1,5 @@
 import { evaluateKitchenTimer } from "../Hooks/kitchenTimer";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import {
   NEXT_KITCHEN_STATUS,
   type KitchenDisplayTicket,
@@ -23,6 +24,7 @@ export interface KitchenTicketCardProps {
   isUpdating?: boolean;
   updatingItemKeys?: string[];
   canServe?: boolean;
+  isOffline?: boolean;
 }
 
 const TIMER_BADGE_CLASSES: Record<KitchenTimerSeverity, string> = {
@@ -88,6 +90,7 @@ export function KitchenTicketCard({
   isUpdating = false,
   updatingItemKeys = [],
   canServe = true,
+  isOffline = false,
 }: KitchenTicketCardProps) {
   const timer = evaluateKitchenTimer(ticket.createdAt, nowMs);
   const nextStatus = NEXT_KITCHEN_STATUS[ticket.kitchenStatus];
@@ -109,6 +112,25 @@ export function KitchenTicketCard({
     : isReadyOrServed
       ? "Completed"
       : timer.statusLabel;
+  const parcelReadyRemainingMs = ticket.parcelReadySince === undefined
+    ? null
+    : Math.max(0, 180000 - Math.max(0, nowMs - ticket.parcelReadySince));
+  const parcelReadyRemainingSeconds = parcelReadyRemainingMs === null
+    ? null
+    : Math.ceil(parcelReadyRemainingMs / 1000);
+  const displayTimer = parcelReadyRemainingSeconds === null
+    ? timer.formatted
+    : `${Math.floor(parcelReadyRemainingSeconds / 60)}:${String(parcelReadyRemainingSeconds % 60).padStart(2, "0")}`;
+  const displayTimerSeverity: KitchenTimerSeverity = parcelReadyRemainingMs === null
+    ? effectiveTimerSeverity
+    : parcelReadyRemainingMs <= 30_000
+      ? "red"
+      : parcelReadyRemainingMs <= 60_000
+        ? "amber"
+        : "green";
+  const displayTimerLabel = parcelReadyRemainingMs === null
+    ? effectiveTimerLabel
+    : `Parcel pickup time remaining ${displayTimer}`;
 
   const cardBorderClass = isCancelledMidPrep
     ? "border-2 border-[var(--color-error)]"
@@ -127,12 +149,16 @@ export function KitchenTicketCard({
     : ticket.chairCode?.trim()
       ? `CHAIR ${ticket.chairCode.trim()}`
       : ticket.tableLabel?.trim() ||
-        (ticket.tableCode?.trim() ? `TABLE ${ticket.tableCode.trim()}` : ticket.tableNumber);
-  const headerLabel = servicePoint
-    ? `${servicePoint} · #${ticket.orderNumber}`
-    : `#${ticket.orderNumber}`;
+        (ticket.tableCode?.trim() ? `TABLE ${ticket.tableCode.trim()}` : ticket.tableNumber) ||
+        "COUNTER";
+  const orderSourceLabel =
+    ticket.orderSource?.trim().toUpperCase() === "WAITER"
+      ? "Waiter"
+      : ticket.orderSource?.trim().toUpperCase() === "QR_CUSTOMER"
+        ? "Customer"
+        : "POS";
 
-  const renderItemButton = (itemKey: string, itemName: string) => {
+  const renderItemButton = (itemKeys: string[], itemName: string) => {
     if (isCancelledMidPrep) {
       return (
         <button
@@ -148,142 +174,229 @@ export function KitchenTicketCard({
 
     if (!nextStatus || !actionMeta) return null;
 
+    if (
+      itemKeys.length > 0 &&
+      itemKeys.every((k) => ticket.parcelPickupHoldItemIds?.includes(k))
+    ) {
+      return <span className="item-status item-status-ready">READY</span>;
+    }
+
     const canClick = Boolean(onAdvanceItem || onTransition);
     const isItemUpdating =
-      isUpdating || updatingItemKeys.includes(`${ticket.id}::${itemKey}`);
+      isUpdating ||
+      itemKeys.some((k) => updatingItemKeys.includes(`${ticket.id}::${k}`));
 
     return (
       <button
         type="button"
-        disabled={isItemUpdating || !canClick}
+        disabled={!canClick || isOffline}
+        aria-busy={isItemUpdating || undefined}
         aria-label={`${actionMeta.label} — ${itemName}`}
-        onClick={() => {
+        onClick={async () => {
+          if (isItemUpdating) return;
           if (onAdvanceItem) {
-            void onAdvanceItem(ticket.id, itemKey);
+            for (const k of itemKeys) {
+              await onAdvanceItem(ticket.id, k);
+            }
             return;
           }
           onTransition?.(ticket.id, nextStatus);
         }}
-        className={`min-h-[48px] px-[14px] py-[8px] rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[6px] text-[13px] leading-tight font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-dark)] focus-visible:ring-offset-1 disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed ${actionMeta.buttonClass}`}
+        className={`item-action min-h-[48px] px-[14px] py-[8px] rounded-[var(--radius-btn,8px)] inline-flex items-center justify-center gap-[6px] text-[13px] leading-tight font-bold shadow-[var(--shadow-sm)] active:scale-[0.98] shrink-0 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-dark)] focus-visible:ring-offset-1 disabled:bg-[var(--color-disabled)] disabled:text-[var(--color-disabled-text)] disabled:border-transparent disabled:shadow-none disabled:cursor-not-allowed ${actionMeta.buttonClass}`}
       >
         <ActionIcon kind={actionMeta.kind} />
-        <span>{isItemUpdating ? "Updating..." : actionMeta.label}</span>
+        <span>{actionMeta.label}</span>
       </button>
     );
   };
+
+  const severityCardClass =
+    effectiveTimerSeverity === "red"
+      ? "ticket-urgent"
+      : effectiveTimerSeverity === "amber"
+        ? "ticket-late"
+        : isReadyOrServed
+          ? "ticket-ready"
+          : "";
 
   return (
     <article
       data-testid={`kitchen-ticket-${ticket.id}`}
       role={isCancelledMidPrep ? "alert" : undefined}
       aria-live={isCancelledMidPrep ? "assertive" : undefined}
-      className={`bg-[var(--color-surface)] ${cardBorderClass} rounded-[var(--radius-xl,12px)] p-[16px] flex flex-col gap-[12px] text-[var(--color-text)] shadow-[var(--shadow-sm)]`}
+      className={`ticket-card ticket-${ticket.kitchenStatus.toLowerCase()} ${severityCardClass} ${cardBorderClass}`}
     >
-      {/* Card Header: Table / Order # + Cancelled Mid-Prep (if applicable) + Elapsed Timer */}
-      <header className="flex items-center justify-between gap-[8px] pb-[10px] border-b border-[var(--color-border)]">
-        <div className="flex flex-wrap items-center gap-[8px] min-w-0">
-          <span className="font-mono text-[13px] font-semibold text-[var(--color-text)] tabular-nums truncate">
-            {headerLabel}
-          </span>
-          {isCancelledMidPrep && (
-            <span className="inline-flex items-center gap-[4px] px-[8px] py-[2px] rounded-full bg-[var(--color-error)] text-[var(--color-on-primary)] text-[11px] font-bold uppercase tracking-wide">
-              <AlertTriangleIcon className="w-[12px] h-[12px]" />
-              <span>
-                {ticket.cancelledMidPrep === "after_prep"
-                  ? "Cancelled After Prep"
-                  : "Cancelled Mid-Prep"}
-              </span>
+      {/* Card Header: Service Point, Status Pill, Order #, & Elapsed Timer */}
+      <header className="ticket-header">
+        <div className="ticket-heading-main">
+          <div className="ticket-title-row">
+            <h3>{servicePoint}</h3>
+            <span className="ticket-state">
+              {ticket.kitchenStatus.replace("_", " ")}
             </span>
-          )}
+            {isCancelledMidPrep && (
+              <span className="inline-flex items-center gap-[4px] px-[8px] py-[2px] rounded-full bg-[var(--color-error)] text-[var(--color-on-primary)] text-[10px] font-bold uppercase tracking-wide shrink-0">
+                <AlertTriangleIcon className="w-[11px] h-[11px]" />
+                <span>
+                  {ticket.cancelledMidPrep === "after_prep"
+                    ? "Cancelled After Prep"
+                    : "Cancelled Mid-Prep"}
+                </span>
+              </span>
+            )}
+          </div>
+          <p className="ticket-meta">
+            <strong>#{ticket.orderNumber}</strong>
+            <span aria-hidden="true">·</span>
+            <span>{orderSourceLabel}</span>
+          </p>
         </div>
 
         <span
           data-testid={`kitchen-timer-${ticket.id}`}
-          data-severity={effectiveTimerSeverity}
-          aria-label={`Elapsed time ${timer.formatted}, ${effectiveTimerLabel}`}
-          className={`inline-flex items-center gap-[5px] px-[10px] py-[4px] rounded-full border font-mono text-[13px] font-semibold tabular-nums shrink-0 ${TIMER_BADGE_CLASSES[effectiveTimerSeverity]}`}
+          data-severity={displayTimerSeverity}
+          aria-label={displayTimerLabel}
+          title={parcelReadyRemainingMs === null ? undefined : "Parcel pickup time remaining"}
+          className={`ticket-age ${
+            displayTimerSeverity === "red"
+              ? "urgent"
+              : displayTimerSeverity === "amber"
+                ? "late"
+                : ""
+          } border text-[13px] ${TIMER_BADGE_CLASSES[displayTimerSeverity]}`}
         >
-          <ClockIcon className="w-[15px] h-[15px]" />
-          <span>{timer.formatted}</span>
+          <ClockIcon className="w-[14px] h-[14px]" />
+          <span>{displayTimer}</span>
         </span>
       </header>
 
       {/* One Item = One Compact Button Line Items List */}
-      <ul className="list-none m-0 p-0 flex flex-col divide-y divide-[var(--color-border-subtle)]">
-        {ticket.items.map((item, idx) => {
-          const itemKey =
-            item.uiKey ?? item.id ?? `${ticket.id}-${item.name}-${idx}`;
+      <ul className="ticket-items">
+        {(() => {
+          const grouped: Array<{
+            itemKey: string;
+            itemKeys: string[];
+            name: string;
+            quantity: number;
+            notes?: string | null;
+            imageUrl?: string | null;
+            addonCounts: Map<string, number>;
+          }> = [];
+          const byGroup = new Map<string, number>();
+          ticket.items.forEach((item, idx) => {
+            const itemKey =
+              item.uiKey ?? item.id ?? `${ticket.id}-${item.name}-${idx}`;
+            const groupKey = `${item.name.trim().toLowerCase()}::${(item.notes ?? "").trim()}::${item.kitchenStatus ?? ticket.kitchenStatus}`;
+            const existingIdx = byGroup.get(groupKey);
+            if (existingIdx === undefined) {
+              const addonCounts = new Map<string, number>();
+              for (const addon of item.addons ?? []) {
+                const label = addon.trim();
+                if (label) addonCounts.set(label, (addonCounts.get(label) ?? 0) + item.quantity);
+              }
+              byGroup.set(groupKey, grouped.length);
+              grouped.push({
+                itemKey,
+                itemKeys: [itemKey],
+                name: item.name,
+                quantity: item.quantity,
+                notes: item.notes,
+                imageUrl: item.imageUrl,
+                addonCounts,
+              });
+            } else {
+              const target = grouped[existingIdx];
+              target.quantity += item.quantity;
+              target.itemKeys.push(itemKey);
+              for (const addon of item.addons ?? []) {
+                const label = addon.trim();
+                if (label) target.addonCounts.set(label, (target.addonCounts.get(label) ?? 0) + item.quantity);
+              }
+            }
+          });
 
-          return (
-            <li
-              key={itemKey}
-              data-testid={`kitchen-item-${itemKey}`}
-              className="list-none py-[10px] first:pt-0 last:pb-0 flex items-center justify-between gap-[10px]"
-            >
-              <div className="flex flex-col gap-[2px] min-w-0 flex-1">
-                <div className="flex items-center gap-[8px] flex-wrap">
-                  <h3
-                    className={`text-[14px] font-bold leading-[20px] text-balance ${
-                      isCancelledMidPrep
-                        ? "text-[var(--color-text-secondary)] line-through"
-                        : "text-[var(--color-text)]"
-                    }`}
-                  >
-                    {item.name}
-                  </h3>
+          return grouped.map((group) => {
+            const formattedAddons = Array.from(group.addonCounts.entries()).map(
+              ([label, count]) =>
+                group.quantity > 1 && count < group.quantity
+                  ? `${count}× ${label}`
+                  : label,
+            );
+            return (
+              <li
+                key={group.itemKey}
+                data-testid={`kitchen-item-${group.itemKey}`}
+                className="ticket-item"
+              >
+                <div className="item-main">
+                  <MenuItemImage
+                    name={group.name}
+                    imageUrl={group.imageUrl}
+                    className="kitchen-ticket-item-image"
+                  />
                   <span
-                    data-testid={`kitchen-item-qty-${itemKey}`}
-                    className={`inline-flex items-center px-[8px] py-[2px] rounded-full font-mono text-[11px] font-medium tabular-nums shrink-0 ${
+                    data-testid={`kitchen-item-qty-${group.itemKey}`}
+                    className={`item-quantity tabular-nums ${
                       isCancelledMidPrep
-                        ? "bg-[var(--color-error-bg)] text-[var(--color-error)]"
-                        : "bg-[var(--color-surface-alt)] text-[var(--color-primary-dark)] border border-[var(--color-border)]"
+                        ? "!bg-[var(--color-error-bg)] !text-[var(--color-error)]"
+                        : ""
                     }`}
                   >
-                    {item.quantity}x
+                    {group.quantity}x
                   </span>
+                  <div className="flex flex-col gap-[2px] min-w-0 flex-1">
+                    <h3
+                      className={`item-name text-balance ${
+                        isCancelledMidPrep
+                          ? "text-[var(--color-text-secondary)] line-through"
+                          : "text-[var(--color-text)]"
+                      }`}
+                    >
+                      {group.name}
+                    </h3>
+
+                    {/* Add-ons placed below each item */}
+                    {formattedAddons.length > 0 && (
+                      <ul
+                        data-testid={`kitchen-item-addons-${group.itemKey}`}
+                        className="item-addons list-none m-0 p-0 flex flex-col gap-[2px]"
+                      >
+                        {formattedAddons.map((addon, addonIndex) => (
+                          <li key={`${group.itemKey}-addon-${addonIndex}`} className="list-none">
+                            + {addon}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {group.notes && (
+                      <p className="item-note text-balance">
+                        Note: {group.notes}
+                      </p>
+                    )}
+
+                    {isCancelledMidPrep && (
+                      <p className="text-[12px] leading-[16px] font-bold text-[var(--color-error)]">
+                        {ticket.cancelReason ??
+                          "Stop cooking immediately · Voided at POS"}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                {/* Add-ons placed below each item */}
-                {item.addons && item.addons.length > 0 && (
-                  <ul
-                    data-testid={`kitchen-item-addons-${itemKey}`}
-                    className="list-none m-0 p-0 flex flex-col gap-[2px] mt-[2px]"
-                  >
-                    {item.addons.map((addon, addonIndex) => (
-                      <li
-                        key={`${itemKey}-addon-${addonIndex}`}
-                        className="list-none text-[12px] leading-[16px] text-[var(--color-text-secondary)]"
-                      >
-                        + {addon}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {item.notes && (
-                  <p className="text-[12px] leading-[16px] text-[var(--color-text-secondary)] text-balance">
-                    Note: {item.notes}
-                  </p>
-                )}
-
-                {isCancelledMidPrep && (
-                  <p className="text-[12px] leading-[16px] font-bold text-[var(--color-error)]">
-                    {ticket.cancelReason ??
-                      "Stop cooking immediately · Voided at POS"}
-                  </p>
-                )}
-              </div>
-
-              {renderItemButton(itemKey, item.name)}
-            </li>
-          );
-        })}
+                {renderItemButton(group.itemKeys, group.name)}
+              </li>
+            );
+          });
+        })()}
       </ul>
 
       {ticket.notes && !isCancelledMidPrep && (
-        <p className="px-[12px] py-[8px] text-[12px] font-medium bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] rounded-[var(--radius-lg,8px)]">
-          Order Note: {ticket.notes}
-        </p>
+        <div className="ticket-note-footer">
+          <p className="px-[12px] py-[8px] text-[12px] font-medium bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] rounded-[var(--radius-lg,8px)] m-0">
+            Order Note: {ticket.notes}
+          </p>
+        </div>
       )}
     </article>
   );

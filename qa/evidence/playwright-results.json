@@ -2,14 +2,12 @@
   "config": {
     "argv": [
       "C:\\Program Files\\nodejs\\node.exe",
-      "C:\\Users\\User\\URQR\\node_modules\\@playwright\\test\\cli.js",
+      "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\node_modules\\@playwright\\test\\cli.js",
       "test",
-      "tests/responsive-viewports-audit.spec.ts",
-      "--project=chromium",
-      "--workers=1"
+      "--list"
     ],
-    "configFile": "C:\\Users\\User\\URQR\\playwright.config.ts",
-    "rootDir": "C:/Users/User/URQR/tests",
+    "configFile": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\playwright.config.ts",
+    "rootDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
     "failOnFlakyTests": false,
     "forbidOnly": false,
     "fullyParallel": true,
@@ -19,21 +17,17 @@
     "grep": {},
     "grepInvert": null,
     "maxFailures": 0,
-    "metadata": {
-      "actualWorkers": 1
-    },
+    "metadata": {},
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "chromium",
         "name": "chromium",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -43,15 +37,13 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "firefox",
         "name": "firefox",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -61,15 +53,13 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "webkit",
         "name": "webkit",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -79,15 +69,13 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "POS-Counter-1366x768",
         "name": "POS-Counter-1366x768",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -97,15 +85,13 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "POS-Standard-1600x900",
         "name": "POS-Standard-1600x900",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -115,15 +101,13 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "POS-Desktop-1920x1080",
         "name": "POS-Desktop-1920x1080",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [
           "/phase3-customer-mobile\\.spec\\.ts|waiter-floor\\.spec\\.ts/"
         ],
@@ -133,15 +117,13 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "Customer-Mobile-360x800",
         "name": "Customer-Mobile-360x800",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [
           "/waiter-floor\\.spec\\.ts/"
         ],
@@ -151,15 +133,13 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "Waiter-Mobile-360x800",
         "name": "Waiter-Mobile-360x800",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [],
         "testMatch": [
           "/waiter-floor\\.spec\\.ts/"
@@ -167,15 +147,13 @@
         "timeout": 30000
       },
       {
-        "outputDir": "C:/Users/User/URQR/test-results",
+        "outputDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "Waiter-Tablet-820x1180",
         "name": "Waiter-Tablet-820x1180",
-        "testDir": "C:/Users/User/URQR/tests",
+        "testDir": "C:/Users/Manjunath/Work-Nelja/urqr/URQR/tests",
         "testIgnore": [],
         "testMatch": [
           "/waiter-floor\\.spec\\.ts/"
@@ -187,15 +165,13 @@
       {
         "grep": {},
         "grepInvert": null,
-        "outputDir": "C:\\Users\\User\\URQR\\test-results",
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "name": "chromium",
-        "testDir": "C:\\Users\\User\\URQR\\tests",
-        "snapshotDir": "C:\\Users\\User\\URQR\\tests",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
         "testIgnore": {},
         "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
         "timeout": 30000,
@@ -221,6 +197,294 @@
         "dependencies": [],
         "ignoreSnapshots": false,
         "__projectId": "chromium"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "firefox",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:5173",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "firefox"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "firefox"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "webkit",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:5173",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+          "viewport": {
+            "width": 1280,
+            "height": 720
+          },
+          "screen": {
+            "width": 1792,
+            "height": 1120
+          },
+          "deviceScaleFactor": 2,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "webkit"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "webkit"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "POS-Counter-1366x768",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:5173",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 1366,
+            "height": 768
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "POS-Counter-1366x768"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "POS-Standard-1600x900",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:5173",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 1600,
+            "height": 900
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "POS-Standard-1600x900"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "POS-Desktop-1920x1080",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:5173",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "POS-Desktop-1920x1080"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "Customer-Mobile-360x800",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": {},
+        "testMatch": {},
+        "timeout": 30000,
+        "use": {
+          "baseURL": "http://localhost:4174",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 360,
+            "height": 800
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": true,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "Customer-Mobile-360x800"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "Waiter-Mobile-360x800",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": [],
+        "testMatch": {},
+        "timeout": 30000,
+        "use": {
+          "baseURL": "https://pos.neljatech.in",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 360,
+            "height": 800
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": true,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "Waiter-Mobile-360x800"
+      },
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {},
+        "name": "Waiter-Tablet-820x1180",
+        "testDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "snapshotDir": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests",
+        "testIgnore": [],
+        "testMatch": {},
+        "timeout": 30000,
+        "use": {
+          "baseURL": "https://pos.neljatech.in",
+          "trace": "on-first-retry",
+          "screenshot": "only-on-failure",
+          "video": "off",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+          "viewport": {
+            "width": 820,
+            "height": 1180
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": true,
+          "hasTouch": true,
+          "defaultBrowserType": "chromium"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "Waiter-Tablet-820x1180"
       }
     ],
     "quiet": false,
@@ -251,10 +515,1340 @@
     "updateSnapshots": "default",
     "updateSourceMethod": "patch",
     "version": "1.65.1",
-    "workers": 1,
+    "workers": 4,
     "webServer": null
   },
   "suites": [
+    {
+      "title": "backend-health.spec.ts",
+      "file": "backend-health.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "URQR backend liveness health check (/actuator/health/liveness)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "firefox",
+              "projectName": "firefox",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Counter-1366x768",
+              "projectName": "POS-Counter-1366x768",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Standard-1600x900",
+              "projectName": "POS-Standard-1600x900",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Desktop-1920x1080",
+              "projectName": "POS-Desktop-1920x1080",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "8c73e4d0008e0557f2e3-4dbd3b56c69ebb2c194c",
+          "file": "backend-health.spec.ts",
+          "line": 14,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "dashboard.spec.ts",
+      "file": "dashboard.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 10: POS Dashboard",
+          "file": "dashboard.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Manager can open dashboard and see its main controls",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "90cda532ab82d274b30b-35a9e8b2e91d8d7dd6e5",
+              "file": "dashboard.spec.ts",
+              "line": 25,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "day10-offline-mode.spec.ts",
+      "file": "day10-offline-mode.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 10: Offline Mode Queue & Auto-Drain E2E",
+          "file": "day10-offline-mode.spec.ts",
+          "line": 8,
+          "column": 6,
+          "specs": [
+            {
+              "title": "queues offline Cash order in IndexedDB and drains cleanly when online",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "7b252cd6a4288d9e5252-41560f6405e30ceabf03",
+              "file": "day10-offline-mode.spec.ts",
+              "line": 9,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "day10-realtime-cancel.spec.ts",
+      "file": "day10-realtime-cancel.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 10: Two-Context Realtime Sync & Order Cancellation",
+          "file": "day10-realtime-cancel.spec.ts",
+          "line": 16,
+          "column": 6,
+          "specs": [
+            {
+              "title": "syncs Billing -> Dashboard (<2s), Menu -> Billing catalog.updated, and Order Cancel strikethrough",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2e1b268f741edbb0a201-a0d5eb28c6294ccab145",
+              "file": "day10-realtime-cancel.spec.ts",
+              "line": 17,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "frontend-smoke.spec.ts",
+      "file": "frontend-smoke.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "URQR frontend server and asset bundles are available without network drop",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "firefox",
+              "projectName": "firefox",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Counter-1366x768",
+              "projectName": "POS-Counter-1366x768",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Standard-1600x900",
+              "projectName": "POS-Standard-1600x900",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Desktop-1920x1080",
+              "projectName": "POS-Desktop-1920x1080",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "16704e7cfce4863981bc-ef8f157082d4c2fea9e9",
+          "file": "frontend-smoke.spec.ts",
+          "line": 5,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "kitchen-e2e.spec.ts",
+      "file": "kitchen-e2e.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Phase 2: Kitchen KDS E2E, COOK Route Isolation & Viewport Overflow",
+          "file": "kitchen-e2e.spec.ts",
+          "line": 164,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Unauthenticated /kitchen redirects to /login with redirect query",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "672b16b05aee7e82d757-6b4537a4268a729be342",
+              "file": "kitchen-e2e.spec.ts",
+              "line": 165,
+              "column": 3
+            },
+            {
+              "title": "COOK login redirects to /kitchen and renders 3-column KDS board with zero horizontal overflow",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "672b16b05aee7e82d757-f9cadb3422831ebaa933",
+              "file": "kitchen-e2e.spec.ts",
+              "line": 178,
+              "column": 3
+            },
+            {
+              "title": "COOK route isolation redirects /pos/billing, /pos/dashboard, and /pos/menu back to /kitchen",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "672b16b05aee7e82d757-4c5a7a55cdb608992f44",
+              "file": "kitchen-e2e.spec.ts",
+              "line": 192,
+              "column": 3
+            },
+            {
+              "title": "MANAGER can access /kitchen with zero horizontal overflow and zero console/500 errors",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "672b16b05aee7e82d757-aa52b71f1a708ee61449",
+              "file": "kitchen-e2e.spec.ts",
+              "line": 212,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "menu-crud.spec.ts",
+      "file": "menu-crud.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 9: POS Menu Category CRUD",
+          "file": "menu-crud.spec.ts",
+          "line": 5,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Manager can create a category and see it in the category list",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "493d3e6791a7de0e9752-87bad51ce44ee2bb8e4b",
+              "file": "menu-crud.spec.ts",
+              "line": 26,
+              "column": 3
+            },
+            {
+              "title": "Manager can rename an existing category",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "493d3e6791a7de0e9752-72862790d7a33b88dd8f",
+              "file": "menu-crud.spec.ts",
+              "line": 55,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "menu-item-crud.spec.ts",
+      "file": "menu-item-crud.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 9: POS Menu Item CRUD",
+          "file": "menu-item-crud.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Manager can create a menu item and toggle its availability",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "53482862b36548100628-1cc3fb9bfd3df8bc01b8",
+              "file": "menu-item-crud.spec.ts",
+              "line": 25,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "menu-management.spec.ts",
+      "file": "menu-management.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Day 9: Menu Management CRUD & Billing Sync (/pos/menu)",
+          "file": "menu-management.spec.ts",
+          "line": 7,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Manager creates and renames a menu category",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "03ee49a96d0e087825a3-3777fa88e71fc81315a0",
+              "file": "menu-management.spec.ts",
+              "line": 27,
+              "column": 3
+            },
+            {
+              "title": "Manager creates a menu item and toggles availability",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "03ee49a96d0e087825a3-695e09fbdded37fd6886",
+              "file": "menu-management.spec.ts",
+              "line": 31,
+              "column": 3
+            },
+            {
+              "title": "New or toggled item reflects immediately on /pos/billing",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "03ee49a96d0e087825a3-faa1b8eb3e3de8e60e81",
+              "file": "menu-management.spec.ts",
+              "line": 36,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "payment-methods.spec.ts",
+      "file": "payment-methods.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "POS UPI and CARD checkout",
+          "file": "payment-methods.spec.ts",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "UPI payment completes and displays receipt",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "0189b5f48252861b5a29-577a9397ce01f6cc1986",
+              "file": "payment-methods.spec.ts",
+              "line": 32,
+              "column": 5
+            },
+            {
+              "title": "Card payment completes and displays receipt",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "0189b5f48252861b5a29-d64fb34d16e7799beea8",
+              "file": "payment-methods.spec.ts",
+              "line": 32,
+              "column": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "pos-viewport.spec.ts",
+      "file": "pos-viewport.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "POS viewport dimensions and touch capabilities are configured correctly",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "firefox",
+              "projectName": "firefox",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "webkit",
+              "projectName": "webkit",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Counter-1366x768",
+              "projectName": "POS-Counter-1366x768",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Standard-1600x900",
+              "projectName": "POS-Standard-1600x900",
+              "results": [],
+              "status": "skipped"
+            },
+            {
+              "timeout": 30000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "POS-Desktop-1920x1080",
+              "projectName": "POS-Desktop-1920x1080",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "29427c0c1228b1d15cac-b614f532fc74f63bf50f",
+          "file": "pos-viewport.spec.ts",
+          "line": 11,
+          "column": 1
+        }
+      ]
+    },
     {
       "title": "responsive-viewports-audit.spec.ts",
       "file": "responsive-viewports-audit.spec.ts",
@@ -274,27 +1868,58 @@
               "tags": [],
               "tests": [
                 {
-                  "timeout": 120000,
+                  "timeout": 30000,
                   "annotations": [],
                   "expectedStatus": "passed",
                   "projectId": "chromium",
                   "projectName": "chromium",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 58600,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-12-18T15:45:20.243Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
                 }
               ],
               "id": "10a7beb5840cade81cde-3d6a549d34897a8f519e",
@@ -308,27 +1933,58 @@
               "tags": [],
               "tests": [
                 {
-                  "timeout": 120000,
+                  "timeout": 30000,
                   "annotations": [],
                   "expectedStatus": "passed",
                   "projectId": "chromium",
                   "projectName": "chromium",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 21606,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-12-18T15:46:19.218Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
                 }
               ],
               "id": "10a7beb5840cade81cde-fbb55cd6f1a935720252",
@@ -342,27 +1998,58 @@
               "tags": [],
               "tests": [
                 {
-                  "timeout": 120000,
+                  "timeout": 30000,
                   "annotations": [],
                   "expectedStatus": "passed",
                   "projectId": "chromium",
                   "projectName": "chromium",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 19502,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-12-18T15:46:40.864Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
                 }
               ],
               "id": "10a7beb5840cade81cde-ac50a1c64ba81e7c22ce",
@@ -376,27 +2063,58 @@
               "tags": [],
               "tests": [
                 {
-                  "timeout": 120000,
+                  "timeout": 30000,
                   "annotations": [],
                   "expectedStatus": "passed",
                   "projectId": "chromium",
                   "projectName": "chromium",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4789,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-12-18T15:47:00.391Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
                 }
               ],
               "id": "10a7beb5840cade81cde-eaf5337b871bdcf8e853",
@@ -407,14 +2125,1189 @@
           ]
         }
       ]
+    },
+    {
+      "title": "screen1-login.spec.ts",
+      "file": "screen1-login.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Screen 1: POS Manager Login & Authentication (Zero-Tenant)",
+          "file": "screen1-login.spec.ts",
+          "line": 13,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Login form renders strictly username and password without tenant slug field",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "10162e83f6d4198524a2-ff904d2b44eb9fc126ad",
+              "file": "screen1-login.spec.ts",
+              "line": 16,
+              "column": 3
+            },
+            {
+              "title": "Submitting empty form triggers client validation feedback",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "10162e83f6d4198524a2-0be37ef6256c7a1049c9",
+              "file": "screen1-login.spec.ts",
+              "line": 38,
+              "column": 3
+            },
+            {
+              "title": "Submitting short password displays client-side validation error",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "10162e83f6d4198524a2-7a77caf8fb671e06f47c",
+              "file": "screen1-login.spec.ts",
+              "line": 54,
+              "column": 3
+            },
+            {
+              "title": "Happy path login transitions to /pos/billing",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "10162e83f6d4198524a2-fbf3dc9674e7e409b2a5",
+              "file": "screen1-login.spec.ts",
+              "line": 80,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "screen2-billing.spec.ts",
+      "file": "screen2-billing.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Screen 2: POS Billing & Cart Management",
+          "file": "screen2-billing.spec.ts",
+          "line": 12,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Catalog browsing renders categories and products accurately",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "da931fa3b35c43f40b50-b7fbb2254ed194495570",
+              "file": "screen2-billing.spec.ts",
+              "line": 34,
+              "column": 3
+            },
+            {
+              "title": "Catalog search filters items dynamically",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "da931fa3b35c43f40b50-6aab9672d32b2dd1c7b3",
+              "file": "screen2-billing.spec.ts",
+              "line": 64,
+              "column": 3
+            },
+            {
+              "title": "Cart line item quantity stepper increments and decrements correctly",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "da931fa3b35c43f40b50-dff0cacb934be6366dde",
+              "file": "screen2-billing.spec.ts",
+              "line": 82,
+              "column": 3
+            },
+            {
+              "title": "Cart clear confirmation dialog preserves cart on Cancel and clears on Confirm",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "da931fa3b35c43f40b50-ec4e43144f3ca8c59afc",
+              "file": "screen2-billing.spec.ts",
+              "line": 108,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "ui-primitives.spec.ts",
+      "file": "ui-primitives.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Task 1: Form, Input, Button, and Alert Primitives",
+          "file": "ui-primitives.spec.ts",
+          "line": 294,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Renders shadcn/ui primitives with minimum 48px touch targets",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-5bc3085374846edbcf5f",
+              "file": "ui-primitives.spec.ts",
+              "line": 295,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Task 2: Touch-Screen Virtual Keypad Accessibility Bounds",
+          "file": "ui-primitives.spec.ts",
+          "line": 315,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Assert input fields remain strictly visible above virtual keypad without overlap",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-378af350f42cca924733",
+              "file": "ui-primitives.spec.ts",
+              "line": 316,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Task 3: Form Validation States on Blur",
+          "file": "ui-primitives.spec.ts",
+          "line": 344,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Assert instant field-level error messages render when invalid inputs are blurred",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-579ff2fb367d5b525afe",
+              "file": "ui-primitives.spec.ts",
+              "line": 345,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Task 4: Button Loading & Disabled States",
+          "file": "ui-primitives.spec.ts",
+          "line": 371,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Assert button is disabled and shows animated loading spinner during async events",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-925f070fe79a050e50fc",
+              "file": "ui-primitives.spec.ts",
+              "line": 372,
+              "column": 3
+            },
+            {
+              "title": "Alert banner displays error message and supports dismissal",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "firefox",
+                  "projectName": "firefox",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "webkit",
+                  "projectName": "webkit",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Counter-1366x768",
+                  "projectName": "POS-Counter-1366x768",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Standard-1600x900",
+                  "projectName": "POS-Standard-1600x900",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "POS-Desktop-1920x1080",
+                  "projectName": "POS-Desktop-1920x1080",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "558c2d087fdd9d10f2d3-63d608a589c5702fb5f0",
+              "file": "ui-primitives.spec.ts",
+              "line": 394,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "phase3-customer-mobile.spec.ts",
+      "file": "phase3-customer-mobile.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Phase 3: Customer Mobile QR Ordering (360x800)",
+          "file": "phase3-customer-mobile.spec.ts",
+          "line": 155,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Table QR menu route loads at 360x800 with zero horizontal overflow",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Customer-Mobile-360x800",
+                  "projectName": "Customer-Mobile-360x800",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "85e0060afdc704dd21c9-5749ce19fa09b65788cc",
+              "file": "phase3-customer-mobile.spec.ts",
+              "line": 159,
+              "column": 3
+            },
+            {
+              "title": "Category filter, item customization sheet, and cart total update cleanly at 360x800",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Customer-Mobile-360x800",
+                  "projectName": "Customer-Mobile-360x800",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "85e0060afdc704dd21c9-514181614d7083053341",
+              "file": "phase3-customer-mobile.spec.ts",
+              "line": 167,
+              "column": 3
+            },
+            {
+              "title": "Double-tap-safe order submit navigates to live 4-step order tracker (/order/:orderId)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Customer-Mobile-360x800",
+                  "projectName": "Customer-Mobile-360x800",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "85e0060afdc704dd21c9-3697b9a382447d1feb77",
+              "file": "phase3-customer-mobile.spec.ts",
+              "line": 195,
+              "column": 3
+            },
+            {
+              "title": "Invalid QR (/invalid-qr) and offline fallback banner render cleanly without overflow",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "Customer-Mobile-360x800",
+                  "projectName": "Customer-Mobile-360x800",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "85e0060afdc704dd21c9-21372381d2193040a5be",
+              "file": "phase3-customer-mobile.spec.ts",
+              "line": 230,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "waiter-floor.spec.ts",
+      "file": "waiter-floor.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Waiter Mobile + Tablet Floor & Manager /pos/tables Tracker",
+          "file": "waiter-floor.spec.ts",
+          "line": 128,
+          "column": 6,
+          "specs": [
+            {
+              "title": "M-W2: Waiter floor order -> Cook READY -> Centrifugo Ready badge -> Mark Served -> Bill Due",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 128,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "Waiter-Mobile-360x800",
+                  "projectName": "Waiter-Mobile-360x800",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 128,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "Waiter-Tablet-820x1180",
+                  "projectName": "Waiter-Tablet-820x1180",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "acb1ca5536e029996827-8644519cb70b529152f2",
+              "file": "waiter-floor.spec.ts",
+              "line": 131,
+              "column": 3
+            },
+            {
+              "title": "M-W3: Manager /pos/tables live settlement resets table to Free + Waiter RBAC guards",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 128,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "Waiter-Mobile-360x800",
+                  "projectName": "Waiter-Mobile-360x800",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 128,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "Waiter-Tablet-820x1180",
+                  "projectName": "Waiter-Tablet-820x1180",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "acb1ca5536e029996827-a0a868e8ddec986bfc19",
+              "file": "waiter-floor.spec.ts",
+              "line": 227,
+              "column": 3
+            },
+            {
+              "title": "M-W4: Customer-QR T01 order syncs live to Manager /pos/tables & Waiter /waiter as Cooking",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 128,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "Waiter-Mobile-360x800",
+                  "projectName": "Waiter-Mobile-360x800",
+                  "results": [],
+                  "status": "skipped"
+                },
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "serial",
+                      "location": {
+                        "file": "C:\\Users\\Manjunath\\Work-Nelja\\urqr\\URQR\\tests\\waiter-floor.spec.ts",
+                        "line": 128,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "Waiter-Tablet-820x1180",
+                  "projectName": "Waiter-Tablet-820x1180",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "acb1ca5536e029996827-0493bb22bfe2c1ac91a7",
+              "file": "waiter-floor.spec.ts",
+              "line": 286,
+              "column": 3
+            }
+          ]
+        }
+      ]
     }
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-18T15:45:18.418Z",
-    "duration": 106954.878,
-    "expected": 4,
-    "skipped": 0,
+    "startTime": "2026-12-20T15:49:45.618Z",
+    "duration": 1253.92,
+    "expected": 0,
+    "skipped": 220,
     "unexpected": 0,
     "flaky": 0
   }

@@ -344,17 +344,21 @@ export function getCustomerBillCallMeta(
       isBillSettlement: true,
       requestedMode: "CASH",
       modeLabel: "Cash",
-      badgeLabel: "SETTLE BILL • CASH",
-      floorPillLabel: "BILL • CASH",
-      headline: "Cash Settlement Requested",
-      orderBannerTitle: "Settle Cash Bill Request",
-      bottomBtnLabel: "Settle Cash Bill",
-      pendingServeLabel: "Cash Request • Pending Serve",
-      ctaLabel: "Settle Bill (Cash)",
+      badgeLabel: "SETTLE BILL",
+      floorPillLabel: "PAY BILL",
+      headline: "Bill Settlement Requested",
+      orderBannerTitle: "Settle Bill Request",
+      bottomBtnLabel: "Settle Bill",
+      pendingServeLabel: "Bill Requested • Pending Serve",
+      ctaLabel: "Settle Bill",
       customerModeHint:
-        "Customer requested Cash settlement — collect cash at the chair & confirm below.",
-      paymentConfirmLabel: (formattedTotal) =>
-        `Confirm Cash Payment (${formattedTotal})`,
+        "Confirm Cash, UPI, or Card settlement at the chair below.",
+      paymentConfirmLabel: (formattedTotal, activeMode = "CASH") =>
+        activeMode === "CARD"
+          ? `Confirm & Approve Card Payment (${formattedTotal})`
+          : activeMode === "UPI"
+            ? `Confirm UPI Received (${formattedTotal})`
+            : `Confirm Cash Payment (${formattedTotal})`,
       accentBgClass: "bg-[#D97706]",
       floorCardClass: "border-[#D97706] bg-[#FEF6E7]/40 dark:bg-[#3A2B18]/30",
       floorIconClass: "text-[#D97706]",

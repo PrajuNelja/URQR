@@ -18,6 +18,7 @@ import type {
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { useAuthStore } from "../../../../lib/authStore";
+import { HOTEL_SETTINGS_KEY, getHotelSettings } from "../../../../lib/hotelSettingsApi";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import {
   INITIAL_ITEMS,
@@ -32,9 +33,12 @@ import {
 import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import {
   CatalogApiError,
+  createItemWithImage,
+  deleteMenuItemImage,
   fetchAllItems,
   fetchCategories,
   replaceItemAddons,
+  updateItemWithImage,
 } from "../Billing/catalogApi";
 import { CategoryDeleteModal } from "./CategoryDeleteModal";
 import { CategoryForm, type CategoryFormValues } from "./CategoryForm";
@@ -44,15 +48,11 @@ import {
   type MenuCategoryItem,
 } from "./MenuCategoryList";
 import {
-  DEFAULT_DIETARY_OPTIONS,
-  inferDietaryTags,
-  type DietaryOptionId,
+  MENU_ATTRIBUTE_FILTER_OPTIONS,
+  getMenuItemAttributeFilters,
+  type MenuAttributeFilterId,
 } from "./menuFilterOptions";
 import { MenuKpiGrid } from "./MenuKpiGrid";
-
-const ALL_DIETARY_IDS: DietaryOptionId[] = DEFAULT_DIETARY_OPTIONS.map(
-  (opt) => opt.id,
-);
 
 const INITIAL_LOCAL_ITEMS: MenuItemListItem[] = INITIAL_ITEMS.map((item) => {
   const cat = useMenuCategorySyncStore
@@ -136,8 +136,8 @@ export default function MenuManagementPage() {
     null,
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDietary, setSelectedDietary] =
-    useState<DietaryOptionId[]>(ALL_DIETARY_IDS);
+  const [customDietaryFilters, setCustomDietaryFilters] =
+    useState<MenuAttributeFilterId[] | null>(null);
 
   const [categoryFormOpen, setCategoryFormOpen] = useState(false);
   const [editingCategory, setEditingCategory] =
@@ -153,10 +153,6 @@ export default function MenuManagementPage() {
   const [deletingItemIds, setDeletingItemIds] = useState<Set<string | number>>(
     () => new Set(),
   );
-  const [itemImagesById, setItemImagesById] = useState<Record<string, string>>(
-    () => ({}),
-  );
-
   // Connect top PosHeader search bar and full-width virtual keyboard
   const setPageHeader = posLayout?.setPageHeader;
   const headerConfig = useMemo(
@@ -230,7 +226,6 @@ export default function MenuManagementPage() {
     if (itemsQuery.data) {
       return itemsQuery.data.map((item) => {
         const paise = Math.round(item.price * 100);
-        const localImage = itemImagesById[String(item.id)];
         return {
           id: item.id,
           categoryId: item.categoryId,
@@ -246,7 +241,7 @@ export default function MenuManagementPage() {
           sgstRate: item.sgstRate,
           vatRate: item.vatRate,
           addons: item.addons,
-          ...(localImage ? { imageUrl: localImage } : {}),
+          ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
         };
       });
     }
@@ -279,7 +274,6 @@ export default function MenuManagementPage() {
     localItems,
     itemsQuery.data,
     categories,
-    itemImagesById,
     isOffline,
     catalogSync.data,
   ]);
@@ -323,44 +317,74 @@ export default function MenuManagementPage() {
     });
   }, [items, searchQuery, selectedCategoryId]);
 
+  const availableDietaryOptions = useMemo(() => {
+    const presentTags = new Set<MenuAttributeFilterId>();
+    for (const item of items) {
+      for (const tag of getMenuItemAttributeFilters(item)) {
+        presentTags.add(tag);
+      }
+    }
+    return MENU_ATTRIBUTE_FILTER_OPTIONS.filter((opt) => presentTags.has(opt.id));
+  }, [items]);
+
+  const availableOptionIds = useMemo(
+    () => availableDietaryOptions.map((opt) => opt.id),
+    [availableDietaryOptions],
+  );
+
+  const selectedDietary = useMemo(
+    () =>
+      customDietaryFilters === null
+        ? availableOptionIds
+        : customDietaryFilters.filter((id) => availableOptionIds.includes(id)),
+    [customDietaryFilters, availableOptionIds],
+  );
+
   const dietaryOptionCounts = useMemo(() => {
-    const counts: Partial<Record<DietaryOptionId, number>> = {};
-    for (const opt of DEFAULT_DIETARY_OPTIONS) {
+    const counts: Partial<Record<MenuAttributeFilterId, number>> = {};
+    for (const opt of availableDietaryOptions) {
       counts[opt.id] = 0;
     }
     for (const item of scopedItems) {
-      const tags = inferDietaryTags(item.name, item.category);
+      const tags = getMenuItemAttributeFilters(item);
       for (const tag of tags) {
-        counts[tag] = (counts[tag] ?? 0) + 1;
+        if (tag in counts) {
+          counts[tag] = (counts[tag] ?? 0) + 1;
+        }
       }
     }
     return counts;
-  }, [scopedItems]);
+  }, [availableDietaryOptions, scopedItems]);
 
   const filterItemsByDietary = (
     sourceItems: MenuItemListItem[],
-    activeFilters: DietaryOptionId[],
+    activeFilters: MenuAttributeFilterId[],
   ) => {
-    if (activeFilters.length === ALL_DIETARY_IDS.length) {
+    if (
+      availableOptionIds.length === 0 ||
+      availableOptionIds.every((id) => activeFilters.includes(id))
+    ) {
       return sourceItems;
     }
     if (activeFilters.length === 0) {
       return [];
     }
     return sourceItems.filter((item) => {
-      const tags = inferDietaryTags(item.name, item.category);
+      const tags = getMenuItemAttributeFilters(item);
       return tags.some((tag) => activeFilters.includes(tag));
     });
   };
 
   const dietaryFilteredItems = useMemo(
     () => filterItemsByDietary(items, selectedDietary),
-    [items, selectedDietary],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, selectedDietary, availableOptionIds],
   );
 
   const visibleMatchedCount = useMemo(
     () => filterItemsByDietary(scopedItems, selectedDietary).length,
-    [scopedItems, selectedDietary],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scopedItems, selectedDietary, availableOptionIds],
   );
 
   const isLoading =
@@ -370,6 +394,14 @@ export default function MenuManagementPage() {
     isLiveMode &&
     !isOffline &&
     (categoriesQuery.isError || itemsQuery.isError);
+
+  const hotelSettingsQuery = useQuery({
+    queryKey: [...HOTEL_SETTINGS_KEY, tenantId],
+    queryFn: ({ signal }) => getHotelSettings(tenantId!, signal),
+    enabled: Boolean(tenantId && isLiveMode && !isOffline),
+    retry: false,
+    staleTime: 60_000,
+  });
 
   const itemFormInitialValues = useMemo<
     ItemFormInitialValues | undefined
@@ -390,11 +422,18 @@ export default function MenuManagementPage() {
         addons: editingItem.addons,
       };
     }
+    const defaultTaxes = hotelSettingsQuery.data
+      ? {
+          cgstRate: hotelSettingsQuery.data.cgstRate,
+          sgstRate: hotelSettingsQuery.data.sgstRate,
+          vatRate: hotelSettingsQuery.data.vatRate,
+        }
+      : undefined;
     if (selectedCategoryId) {
-      return { categoryId: selectedCategoryId };
+      return { categoryId: selectedCategoryId, ...defaultTaxes };
     }
-    return undefined;
-  }, [editingItem, selectedCategoryId]);
+    return defaultTaxes;
+  }, [editingItem, hotelSettingsQuery.data, selectedCategoryId]);
 
   const guardOnlineMutation = (): boolean => {
     if ((typeof navigator !== "undefined" && !navigator.onLine) || isOffline) {
@@ -585,38 +624,51 @@ export default function MenuManagementPage() {
 
     try {
       if (editingItem) {
-        const updated = await mutations.updateItem.mutateAsync({
-          id: String(editingItem.id),
-          input,
-        });
-        setItemImagesById((prev) => {
-          const next = { ...prev };
-          if (payload.imageUrl) {
-            next[String(updated.id)] = payload.imageUrl;
-          } else {
-            delete next[String(updated.id)];
-          }
-          return next;
-        });
+        const updated = payload.imageFile
+          ? await updateItemWithImage(String(editingItem.id), input, payload.imageFile)
+          : await mutations.updateItem.mutateAsync({
+              id: String(editingItem.id),
+              input,
+            });
+        const itemId = String(updated.id || editingItem.id);
+        if (payload.imageFile) {
+          await invalidateCatalogSync();
+        }
         if (updated.available !== payload.available) {
           await mutations.toggleItemAvailability.mutateAsync({
-            id: updated.id,
+            id: itemId,
             available: payload.available,
           });
         }
-        if (payload.addons !== undefined) {
-          await replaceItemAddons(String(updated.id), payload.addons);
+        const currentAddons = editingItem.addons ?? [];
+        const nextAddons = payload.addons ?? [];
+        const addonsChanged =
+          currentAddons.length !== nextAddons.length ||
+          currentAddons.some((addon, index) => {
+            const next = nextAddons[index];
+            return (
+              !next ||
+              addon.id !== next.id ||
+              addon.name !== next.name ||
+              Number(addon.priceDelta) !== Number(next.priceDelta) ||
+              addon.available !== next.available ||
+              (addon.sortOrder ?? index) !== (next.sortOrder ?? index)
+            );
+          });
+        if (addonsChanged) {
+          await replaceItemAddons(itemId, nextAddons);
+          await invalidateCatalogSync();
+        }
+        if (!payload.imageFile && payload.removeImage) {
+          await deleteMenuItemImage(itemId);
           await invalidateCatalogSync();
         }
         notification.success(`"${payload.name}" updated.`);
       } else {
-        const created = await mutations.createItem.mutateAsync(input);
-        if (payload.imageUrl) {
-          setItemImagesById((prev) => ({
-            ...prev,
-            [String(created.id)]: payload.imageUrl!,
-          }));
-        }
+        const created = payload.imageFile
+          ? await createItemWithImage(input, payload.imageFile)
+          : await mutations.createItem.mutateAsync(input);
+        if (payload.imageFile) await invalidateCatalogSync();
         if (!payload.available) {
           await mutations.toggleItemAvailability.mutateAsync({
             id: created.id,
@@ -702,7 +754,7 @@ export default function MenuManagementPage() {
   };
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-[20px] bg-bg px-[24px] py-[20px] text-text">
+    <div className="flex w-full min-w-0 min-h-[calc(100dvh-var(--pos-header-height,72px)-var(--pos-network-banner-height,0px))] flex-1 flex-col gap-[20px] bg-bg px-[24px] py-[20px] text-text">
       {/* 1. Summary KPI Cards & Add Category Row */}
       <section
         className="flex flex-col justify-between gap-[16px] lg:flex-row lg:items-center"
@@ -776,7 +828,7 @@ export default function MenuManagementPage() {
 
       {/* 2 & 3. Borderless Category Bar + Menu Items List */}
       <ErrorBoundary>
-        <div className="flex flex-col gap-5 min-w-0">
+        <div className="flex flex-1 min-h-0 flex-col gap-5 min-w-0">
           <MenuCategoryList
             variant="bar"
             categories={categories}
@@ -798,15 +850,23 @@ export default function MenuManagementPage() {
             }}
             filterSlot={
               <>
-                <DietaryFilterDropdown
-                  selectedFilters={selectedDietary}
-                  optionCounts={dietaryOptionCounts}
-                  totalMatchingCount={visibleMatchedCount}
-                  previewMatchingCount={(draft) =>
-                    filterItemsByDietary(scopedItems, draft).length
-                  }
-                  onApply={setSelectedDietary}
-                />
+                {availableDietaryOptions.length > 0 && (
+                  <DietaryFilterDropdown
+                    options={availableDietaryOptions}
+                    selectedFilters={selectedDietary}
+                    optionCounts={dietaryOptionCounts}
+                    totalMatchingCount={visibleMatchedCount}
+                    previewMatchingCount={(draft) =>
+                      filterItemsByDietary(scopedItems, draft).length
+                    }
+                    onApply={(next) => {
+                      const isAll =
+                        availableOptionIds.length > 0 &&
+                        availableOptionIds.every((id) => next.includes(id));
+                      setCustomDietaryFilters(isAll ? null : next);
+                    }}
+                  />
+                )}
                 <Button
                   id="open-add-item-btn"
                   type="button"

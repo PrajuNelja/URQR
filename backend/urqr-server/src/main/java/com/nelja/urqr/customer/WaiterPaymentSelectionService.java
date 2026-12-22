@@ -1,5 +1,6 @@
 package com.nelja.urqr.customer;
 
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nelja.urqr.auth.hotel.Hotel;
@@ -44,26 +45,44 @@ public class WaiterPaymentSelectionService {
     private final HotelRepository hotels;
     private final HotelRlsContext rls;
     private final PublicTableTokenService trackingTokens;
+    private final WaiterChairAssignmentGuard waiterAssignments;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public WaiterPaymentSelectionService(
             JdbcTemplate jdbc,
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
             HotelRepository hotels,
             HotelRlsContext rls,
-            PublicTableTokenService trackingTokens) {
+            PublicTableTokenService trackingTokens,
+            WaiterChairAssignmentGuard waiterAssignments) {
         this.jdbc = jdbc;
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.hotels = hotels;
         this.rls = rls;
         this.trackingTokens = trackingTokens;
+        this.waiterAssignments = waiterAssignments;
+    }
+
+    /** Compatibility constructor for service tests which exercise non-waiter callers. */
+    public WaiterPaymentSelectionService(JdbcTemplate jdbc, StringRedisTemplate redis,
+            ObjectMapper objectMapper, HotelRepository hotels, HotelRlsContext rls,
+            PublicTableTokenService trackingTokens) {
+        this(jdbc, redis, objectMapper, hotels, rls, trackingTokens,
+                new WaiterChairAssignmentGuard(jdbc));
     }
 
     @Transactional
-    public SelectionResponse select(String hotelId, String userId, List<String> rawOrderIds, String rawMethod) {
+    public SelectionResponse select(String hotelId, String userId, String callerRole,
+            List<String> rawOrderIds, String rawMethod) {
         rls.bindHotel(hotelId);
         List<String> orderIds = normalizeOrderIds(rawOrderIds);
+        if (isWaiter(callerRole)) {
+            for (String orderId : orderIds.stream().sorted().toList()) {
+                waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
+            }
+        }
         String method = normalizeMethod(rawMethod);
         List<SelectedOrderRow> rows = loadOrders(hotelId, orderIds);
         if (rows.isEmpty()) {
@@ -299,6 +318,12 @@ public class WaiterPaymentSelectionService {
     private static boolean isCustomerSyncable(SelectedOrderRow row) {
         return "QR_CUSTOMER".equals(row.orderSource())
                 || (row.chairId() != null && !row.chairId().isBlank());
+    }
+
+    private static boolean isWaiter(String callerRole) {
+        if (callerRole == null) return false;
+        String role = callerRole.trim().toUpperCase(Locale.ROOT);
+        return "WAITER".equals(role) || "ROLE_WAITER".equals(role);
     }
 
     private record SelectedOrderRow(

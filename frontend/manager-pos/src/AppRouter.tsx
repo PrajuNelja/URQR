@@ -115,7 +115,7 @@ function MenuRouteView() {
 
 function KitchenRouteFallback() {
   return (
-    <div className="flex flex-col gap-[20px] w-full min-h-full px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[var(--color-bg)]">
+    <div className="flex flex-col gap-[20px] w-full min-h-dvh px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[#f7f1e5]">
       <KitchenSkeleton />
     </div>
   );

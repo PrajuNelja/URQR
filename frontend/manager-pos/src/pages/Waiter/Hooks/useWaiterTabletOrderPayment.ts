@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type SetStateAction } from "r
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { recordPayment } from "../../Table_Management/Components/Billing/orderApi";
+import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import { formatInr, type OrderView } from "../../Table_Management/Types/Orders";
 import {
   WAITER_CUSTOMER_CALLS_KEY,
@@ -97,6 +98,7 @@ export function useWaiterTabletOrderPayment({
   onOrderSuccess,
 }: UseWaiterTabletOrderPaymentParams) {
   const queryClient = useQueryClient();
+  const isOnline = useNetworkStatus();
   const [sessionState, setSessionState] = useState<SessionPaymentState>(() =>
     createDefaultSessionPaymentState(currentSessionKey),
   );
@@ -139,6 +141,9 @@ export function useWaiterTabletOrderPayment({
 
   const broadcastSelection = useCallback(
     (orderIds: string[], mode: PaymentSettlementMode | "NONE") => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        return;
+      }
       const targetIds = orderIds.filter(Boolean);
       if (targetIds.length === 0) return;
       void syncWaiterPaymentSelection(targetIds, mode).then((result) => {
@@ -151,7 +156,7 @@ export function useWaiterTabletOrderPayment({
         }
       });
     },
-    [updateSessionState],
+    [isOnline, updateSessionState],
   );
 
   const setShowPaymentModal = useCallback(
@@ -312,6 +317,9 @@ export function useWaiterTabletOrderPayment({
 
   const recordPaymentMutation = useMutation({
     mutationFn: async () => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        throw new Error("Offline — payments cannot be processed until back online.");
+      }
       const orders = paymentOrders;
       if (!table || orders.length === 0) {
         throw new Error("Select at least one unpaid order for payment.");

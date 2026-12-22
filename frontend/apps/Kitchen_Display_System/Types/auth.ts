@@ -30,6 +30,8 @@ export interface RealtimeTokenResponse {
   channel: string | null;
   kitchenSubscriptionToken: string | null;
   kitchenChannel: string | null;
+  catalogSubscriptionToken?: string | null;
+  catalogChannel?: string | null;
   chairSubscriptions?: Array<{
     chairCode: string;
     subscriptionToken: string;

@@ -74,7 +74,7 @@ public class CentrifugoTokenService {
         String normalizedRole = normalizeRole(role);
         boolean waiter = "WAITER".equals(normalizedRole);
         boolean orderAccess = "MANAGER".equals(normalizedRole) || "CASHIER".equals(normalizedRole);
-        boolean catalogAccess = orderAccess || waiter;
+        boolean catalogAccess = orderAccess || waiter || "COOK".equals(normalizedRole);
         boolean kitchenAccess = "MANAGER".equals(normalizedRole) || "COOK".equals(normalizedRole);
         String ordersChannel = orderAccess ? CentrifugoChannels.orders(hotelId) : null;
         String catalogChannel = catalogAccess ? CentrifugoChannels.catalog(hotelId) : null;

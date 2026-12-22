@@ -3,10 +3,14 @@ import { useNavigate } from "@tanstack/react-router";
 import axios from "axios";
 import { Lock, ShieldCheck } from "lucide-react";
 import { LoginRequestSchema } from "@urqr/types";
-import { loginPlatformAdmin, loginPropertyManager } from "../lib/adminApi";
+import { ADMIN_COPY } from "../lib/adminCopy";
+import {
+  loginPlatformAdmin,
+  loginPropertyAdmin,
+} from "../lib/adminApi";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 
-type LoginMode = "PLATFORM_ADMIN" | "MANAGER";
+type LoginMode = "PLATFORM_ADMIN" | "PROPERTY_ADMIN";
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -24,37 +28,51 @@ export function LoginPage() {
 
     const parsed = LoginRequestSchema.safeParse({ username, password });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message || "Enter valid credentials.");
+      setError(parsed.error.issues[0]?.message || ADMIN_COPY.login.enterCredentials);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const response =
-        mode === "PLATFORM_ADMIN"
-          ? await loginPlatformAdmin(parsed.data)
-          : await loginPropertyManager(parsed.data);
+      if (mode === "PROPERTY_ADMIN") {
+        const response = await loginPropertyAdmin(parsed.data);
+        const firstHotel = response.hotels[0] ?? null;
+        setAuth({
+          accessToken: response.accessToken,
+          refreshToken: response.refreshToken ?? null,
+          username: response.username ?? parsed.data.username,
+          role: response.role ?? "PROPERTY_ADMIN",
+          userId: response.userId,
+          hotelId: firstHotel?.hotelId ?? null,
+          hotelGroupId: response.hotelGroupId,
+          activeHotelName: firstHotel?.name ?? null,
+        });
+        await navigate({ to: "/admin-web/config", replace: true });
+        return;
+      }
+
+      const response = await loginPlatformAdmin(parsed.data);
 
       setAuth({
         accessToken: response.accessToken,
         refreshToken: response.refreshToken ?? null,
         username: response.username ?? parsed.data.username,
-        role: response.role ?? mode,
+        role: response.role ?? "PLATFORM_ADMIN",
         userId: response.userId ?? null,
         hotelId: response.hotelId ?? null,
+        hotelGroupId: null,
         activeHotelName: null,
       });
 
-      const isPlatform = useAdminAuthStore.getState().isPlatformAdmin();
       await navigate({
-        to: isPlatform ? "/platform" : "/config",
+        to: "/platform",
         replace: true,
       });
     } catch (err) {
       if (axios.isAxiosError(err)) {
         const msg = (err.response?.data as { message?: string } | undefined)
           ?.message;
-        setError(msg || "Invalid username or password.");
+        setError(msg || ADMIN_COPY.login.invalidCredentials);
       } else {
         setError(err instanceof Error ? err.message : "Sign in failed.");
       }
@@ -78,14 +96,14 @@ export function LoginPage() {
               URQR Master Admin
             </h1>
             <p className="text-xs text-[var(--urqr-text-secondary)]">
-              5-Layer Platform &amp; Property Governance
+              {ADMIN_COPY.login.title}
             </p>
           </div>
         </div>
 
         <div
           role="tablist"
-          aria-label="Admin sign-in mode"
+          aria-label={ADMIN_COPY.login.signInModeAria}
           className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--urqr-surface-alt)] p-1 border border-[var(--urqr-border)] mb-5"
         >
           <button
@@ -103,24 +121,24 @@ export function LoginPage() {
                 : "text-[var(--urqr-text-secondary)] hover:text-[var(--urqr-text)]"
             }`}
           >
-            Platform Admin
+            {ADMIN_COPY.login.platformAdmin}
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={mode === "MANAGER"}
-            data-testid="login-mode-manager"
+            aria-selected={mode === "PROPERTY_ADMIN"}
+            data-testid="login-mode-property-admin"
             onClick={() => {
-              setMode("MANAGER");
+              setMode("PROPERTY_ADMIN");
               setError(null);
             }}
             className={`h-9 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              mode === "MANAGER"
+              mode === "PROPERTY_ADMIN"
                 ? "bg-[var(--urqr-primary)] text-white shadow-xs"
                 : "text-[var(--urqr-text-secondary)] hover:text-[var(--urqr-text)]"
             }`}
           >
-            Property Manager
+            {ADMIN_COPY.login.propertyOwner}
           </button>
         </div>
 
@@ -130,7 +148,9 @@ export function LoginPage() {
               htmlFor="admin-username"
               className="text-xs font-semibold text-[var(--urqr-text-secondary)]"
             >
-              {mode === "PLATFORM_ADMIN" ? "Operator Username" : "Manager Email"}
+              {mode === "PLATFORM_ADMIN"
+                ? "Operator Username"
+                : "Owner Username or Email"}
             </label>
             <input
               id="admin-username"
@@ -141,8 +161,8 @@ export function LoginPage() {
               onChange={(e) => setUsername(e.target.value)}
               placeholder={
                 mode === "PLATFORM_ADMIN"
-                  ? "platform-admin@neljatech.in"
-                  : "manager@grandhorizon.in"
+                  ? ADMIN_COPY.login.operatorPlaceholder
+                  : "Username or email"
               }
               className="h-11 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm text-[var(--urqr-text)] focus:border-[var(--urqr-primary)] focus:outline-none"
             />
@@ -162,7 +182,7 @@ export function LoginPage() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
+              placeholder={ADMIN_COPY.login.passwordPlaceholder}
               className="h-11 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm text-[var(--urqr-text)] focus:border-[var(--urqr-primary)] focus:outline-none"
             />
           </div>

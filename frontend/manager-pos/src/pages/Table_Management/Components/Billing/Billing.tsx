@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CheckoutRequest } from "@urqr/types";
 
 
+import { CreditCard, Send, Trash2 } from "lucide-react";
 import { PosIcon } from "../../../../components/Icons/PosIcon";
 import { Button } from "../../../../components/Buttons/Button";
 import { OrderTotals } from "../../../../components/Cart/OrderTotals";
@@ -25,8 +26,10 @@ import { useBilling } from "../../Hooks/useBilling";
 import { useNetworkStatus } from "../../Hooks/useNetworkStatus";
 import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
 import { MAX_HELD_CARTS } from "../../../../lib/cartStore";
+import { formatINR } from "../../../../lib/money";
 import { LIVE_CHAIRS_KEY, getLiveChairs } from "../../../../lib/chairsApi";
 import { WAITER_LIVE_TABLES_KEY } from "../../../Waiter/waiterApi";
+import { expandOrderItemsWithAddonCounts } from "../../../Waiter/Services/WaiterTabletApiHelpers";
 import { useAuthStore } from "../../../../lib/authStore";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import { fetchCategories } from "./catalogApi";
@@ -71,6 +74,7 @@ export default function Billing() {
     updateQuantity,
     clearCart,
     selectedAddonIdsByDishId,
+    selectedAddonCountsByDishId = {},
     setDishAddons,
     notesByDishId,
     setDishNote,
@@ -254,28 +258,58 @@ export default function Billing() {
     totals.subtotal * 100
   );
 
-  const taxPaise = Math.round(
-    totals.tax * 100
-  );
-
   const grandTotalPaise = Math.round(
     totals.total * 100
   );
 
+  const taxablePaise = Math.round(
+    (totals.taxable ?? totals.subtotal) * 100
+  );
   const cgstPaise = Math.round(
-    taxPaise / 2
+    (totals.cgst ?? totals.tax / 2) * 100
+  );
+  const sgstPaise = Math.round(
+    (totals.sgst ?? totals.tax - totals.tax / 2) * 100
+  );
+  const vatPaise = Math.round(
+    (totals.vat ?? 0) * 100
   );
 
-  const taxLines = [
-    {
-      label: `CGST (${TAX_RATE / 2}%)`,
-      amountPaise: cgstPaise,
-    },
-    {
-      label: `SGST (${TAX_RATE / 2}%)`,
-      amountPaise: taxPaise - cgstPaise,
-    },
-  ];
+  const formatRateLabel = (componentPaise: number, fallbackPct: number) => {
+    const pct =
+      taxablePaise > 0
+        ? (componentPaise / taxablePaise) * 100
+        : fallbackPct;
+    const rounded = Number(pct.toFixed(2));
+    return `${rounded}%`;
+  };
+
+  const taxLines =
+    vatPaise > 0 && cgstPaise === 0 && sgstPaise === 0
+      ? [
+          {
+            label: `VAT (${formatRateLabel(vatPaise, 0)})`,
+            amountPaise: vatPaise,
+          },
+        ]
+      : [
+          {
+            label: `CGST (${formatRateLabel(cgstPaise, TAX_RATE / 2)})`,
+            amountPaise: cgstPaise,
+          },
+          {
+            label: `SGST (${formatRateLabel(sgstPaise, TAX_RATE / 2)})`,
+            amountPaise: sgstPaise,
+          },
+          ...(vatPaise > 0
+            ? [
+                {
+                  label: `VAT (${formatRateLabel(vatPaise, 0)})`,
+                  amountPaise: vatPaise,
+                },
+              ]
+            : []),
+        ];
 
   const hasItems =
     totals.items.length > 0;
@@ -406,15 +440,22 @@ export default function Billing() {
           {
             orderType: "DINE_IN",
             chairCode: selectedChairCode,
-            items: totals.items.map(({ dish, quantity, notes }) => {
-              const addonIds = selectedAddonIdsByDishId[String(dish.id)];
+            items: totals.items.flatMap(({ dish, quantity, notes }) => {
+              const id = String(dish.id);
+              const explicitCounts = selectedAddonCountsByDishId[id];
+              if (explicitCounts && Object.keys(explicitCounts).length > 0) {
+                return expandOrderItemsWithAddonCounts(id, quantity, explicitCounts, notes);
+              }
+              const addonIds = selectedAddonIdsByDishId[id];
               const cleanNote = notes?.trim();
-              return {
-                menuItemId: String(dish.id),
-                quantity,
-                ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
-                ...(cleanNote ? { notes: cleanNote } : {}),
-              };
+              return [
+                {
+                  menuItemId: id,
+                  quantity,
+                  ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
+                  ...(cleanNote ? { notes: cleanNote } : {}),
+                },
+              ];
             }),
             payments: [],
           },
@@ -624,8 +665,21 @@ export default function Billing() {
       '.urqr-billing-summary [data-active-cart-item="true"] input[aria-label="Item quantity"], .urqr-billing-summary input[aria-label="Item quantity"]'
     );
     if (activeInput) {
+      activeInput.dataset.replaceNextDigit = "true";
       activeInput.focus();
       activeInput.select();
+      window.requestAnimationFrame(() => {
+        if (document.activeElement === activeInput) {
+          activeInput.select();
+        }
+      });
+      activeInput.addEventListener(
+        "blur",
+        () => {
+          delete activeInput.dataset.replaceNextDigit;
+        },
+        { once: true }
+      );
     }
   };
 
@@ -795,11 +849,7 @@ export default function Billing() {
                   const hasAvailableAddons = (targetDish?.addons ?? []).some(
                     (a) => a.available !== false,
                   );
-                  if (
-                    targetDish &&
-                    hasAvailableAddons &&
-                    (cart[dishId] ?? 0) === 0
-                  ) {
+                  if (targetDish && hasAvailableAddons) {
                     setAddonModalDish(targetDish);
                     return;
                   }
@@ -854,8 +904,6 @@ export default function Billing() {
 
             items={totals.items}
 
-            onItemNoteChange={setDishNote}
-
             activeDishId={resolvedActiveItem?.dish.id ?? null}
 
             onSelectDish={(dishId) => setActiveCartDishId(dishId)}
@@ -872,133 +920,141 @@ export default function Billing() {
                 );
               }
             }}
+
+            orderContextSlot={
+              <div
+                data-testid="billing-order-context"
+                className="mx-5 mb-2 flex items-center justify-between gap-2"
+              >
+                <div
+                  role="group"
+                  aria-label="Order type"
+                  className="inline-flex shrink-0 items-center rounded-full bg-[#EFECE4] p-1 dark:bg-[#2A211A]"
+                >
+                  <button
+                    type="button"
+                    data-testid="order-type-dine-in"
+                    aria-pressed={orderType === "DINE_IN"}
+                    disabled={billingLocked}
+                    onClick={() => setOrderType("DINE_IN")}
+                    className={`h-[30px] rounded-full px-3.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+                      orderType === "DINE_IN"
+                        ? "bg-primary text-on-primary shadow-sm"
+                        : "text-text-secondary hover:text-text"
+                    }`}
+                  >
+                    Dine-In
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="order-type-takeaway"
+                    aria-pressed={orderType === "TAKEAWAY"}
+                    disabled={billingLocked}
+                    onClick={() => {
+                      setOrderType("TAKEAWAY");
+                      setSelectedChairCode("");
+                    }}
+                    className={`h-[30px] rounded-full px-3.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+                      orderType === "TAKEAWAY"
+                        ? "bg-primary text-on-primary shadow-sm"
+                        : "text-text-secondary hover:text-text"
+                    }`}
+                  >
+                    Takeaway
+                  </button>
+                </div>
+
+                {orderType === "DINE_IN" && (
+                  <div className="min-w-0 shrink">
+                    <label
+                      htmlFor="billing-chair-select"
+                      className="sr-only"
+                    >
+                      Chair (Required for Dine-In)
+                    </label>
+                    <select
+                      id="billing-chair-select"
+                      data-testid="billing-chair-select"
+                      aria-label="Select Chair"
+                      disabled={billingLocked || dineInSubmitting}
+                      value={selectedChairCode}
+                      onChange={(event) => setSelectedChairCode(event.target.value)}
+                      className="h-[34px] max-w-[140px] rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-text focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <option value="">
+                        {chairsQuery.isLoading
+                          ? "Loading..."
+                          : "Chair No"}
+                      </option>
+                      {activeChairs.map((chair) => {
+                        const isOccupied = Boolean(
+                          chair.floorState && chair.floorState !== "FREE",
+                        );
+                        return (
+                          <option
+                            key={chair.chairId}
+                            value={chair.chairCode}
+                            disabled={isOccupied}
+                          >
+                            {isOccupied
+                              ? `${chair.chairCode} · ${chair.floorState} (Occupied)`
+                              : chair.chairCode}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
+              </div>
+            }
           />
 
           <div ref={summaryFooterRef} className="urqr-billing-summary-footer">
 
-            {/* DINE-IN / TAKEAWAY TOGGLE & OPTIONAL TABLE SELECTOR */}
+            {/* BACKGROUND ORDER TOTALS (PRESERVED FOR ACCESSIBILITY & ALT+T TAX BREAKDOWN) */}
 
-            <div
-              data-testid="billing-order-context"
-              className="flex flex-col gap-2 rounded-xl border border-border bg-surface-alt/70 p-2.5"
-            >
-              <div
-                role="group"
-                aria-label="Order type"
-                className="grid grid-cols-2 gap-1.5"
-              >
-                <button
-                  type="button"
-                  data-testid="order-type-dine-in"
-                  aria-pressed={orderType === "DINE_IN"}
-                  disabled={billingLocked}
-                  onClick={() => setOrderType("DINE_IN")}
-                  className={`min-h-[38px] rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-                    orderType === "DINE_IN"
-                      ? "bg-primary text-on-primary shadow-sm"
-                      : "bg-surface border border-border text-text-secondary hover:text-text"
-                  }`}
-                >
-                  Dine-In
-                </button>
-                <button
-                  type="button"
-                  data-testid="order-type-takeaway"
-                  aria-pressed={orderType === "TAKEAWAY"}
-                  disabled={billingLocked}
-                  onClick={() => {
-                    setOrderType("TAKEAWAY");
-                    setSelectedChairCode("");
-                  }}
-                  className={`min-h-[38px] rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-                    orderType === "TAKEAWAY"
-                      ? "bg-primary text-on-primary shadow-sm"
-                      : "bg-surface border border-border text-text-secondary hover:text-text"
-                  }`}
-                >
-                  Takeaway
-                </button>
-              </div>
+            <div className="sr-only">
+              <OrderTotals
+                subtotalPaise={subtotalPaise}
 
-              {orderType === "DINE_IN" && (
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="billing-chair-select"
-                    className="text-[11px] font-semibold uppercase tracking-wide text-text-secondary"
-                  >
-                    Chair (Required for Dine-In)
-                  </label>
-                  <select
-                    id="billing-chair-select"
-                    data-testid="billing-chair-select"
-                    aria-label="Select Chair"
-                    disabled={billingLocked || dineInSubmitting}
-                    value={selectedChairCode}
-                    onChange={(event) => setSelectedChairCode(event.target.value)}
-                    className="min-h-[38px] w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-text focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <option value="">
-                      {chairsQuery.isLoading
-                        ? "Loading chairs..."
-                        : "Select Free Chair"}
-                    </option>
-                    {activeChairs.map((chair) => {
-                      const isOccupied = Boolean(
-                        chair.floorState && chair.floorState !== "FREE",
-                      );
-                      return (
-                        <option
-                          key={chair.chairId}
-                          value={chair.chairCode}
-                          disabled={isOccupied}
-                        >
-                          {isOccupied
-                            ? `${chair.chairCode} · ${chair.floorState} (Occupied)`
-                            : chair.chairCode}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-              )}
+                grandTotalPaise={grandTotalPaise}
+
+                taxLines={taxLines}
+
+                collapsibleTaxes
+              />
             </div>
 
-            {/* REUSABLE ORDER TOTALS */}
+            {/* GRAND TOTAL */}
 
-            <OrderTotals
-              subtotalPaise={subtotalPaise}
-
-              grandTotalPaise={grandTotalPaise}
-
-              taxLines={taxLines}
-
-              collapsibleTaxes
-            />
+            <div className="flex items-center justify-between gap-3 py-0.5">
+              <span className="text-[14px] font-medium text-[#5E5042] dark:text-[#C8B9A6]">
+                Grand Total
+              </span>
+              <strong className="font-mono text-[22px] font-bold tracking-tight tabular-nums text-[#2A1F16] dark:text-[#F5EEE0]">
+                {formatINR(grandTotalPaise)}
+              </strong>
+            </div>
 
             {/* =================================
                 HOLD AND CLEAR BUTTONS
                 ================================= */}
 
-            <div className="flex gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
 
               {/* HOLD CART */}
 
               <Button
                 aria-keyshortcuts="F6"
-                leftIcon={<PosIcon name="cart" size={20} aria-hidden="true" />}
-                rightIcon={
-                  <kbd className="rounded border border-amber-300/70 bg-white/70 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-amber-900 dark:border-[#5C3D26] dark:bg-[#241C16] dark:text-[#E08A2E]">
-                    F6
-                  </kbd>
-                }
+                leftIcon={<PosIcon name="cart" size={17} aria-hidden="true" />}
                 variant="outline"
 
                 className="
-                  flex-1 text-xs py-2
-                  text-amber-800 dark:text-[#E08A2E]
-                  bg-amber-50/80 dark:bg-[#332414]
-                  hover:bg-amber-100 dark:hover:bg-[#422E1A]
-                  border-amber-200 dark:border-[#5C3D26]
+                  h-10 text-xs font-semibold rounded-xl
+                  text-[#3B2A1E] dark:text-[#F5EEE0]
+                  bg-[#FAF8F4] dark:bg-[#2A2018]
+                  hover:bg-[#F2ECE2] dark:hover:bg-[#382B20]
+                  border-[#D8CFC2] dark:border-[#4A3B2E]
                   transition-colors
                 "
 
@@ -1010,13 +1066,13 @@ export default function Billing() {
                 title={
                   heldCarts.length >= MAX_HELD_CARTS
                     ? "Only one order can be held at a time"
-                    : "Hold current order (F7)"
+                    : "Hold current order (F6)"
                 }
 
                 onClick={handleHoldCartShortcut}
               >
                 {heldCarts.length >= MAX_HELD_CARTS
-                  ? "Hold Cart (1/1)"
+                  ? "Hold (1/1)"
                   : "Hold Cart"}
               </Button>
 
@@ -1024,21 +1080,18 @@ export default function Billing() {
 
               <Button
                 aria-keyshortcuts="Escape"
-                rightIcon={
-                  <kbd className="rounded border border-rose-300/70 bg-white/70 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-rose-800 dark:border-[#5C2626] dark:bg-[#241414] dark:text-[#E55353]">
-                    Esc
-                  </kbd>
-                }
+                leftIcon={<Trash2 size={15} aria-hidden="true" />}
                 variant="outline"
 
                 className="
-                  text-xs py-2
-                  text-rose-700 dark:text-[#E55353]
-                  bg-rose-50/80 dark:bg-[#361A1A]
-                  hover:bg-rose-100 dark:hover:bg-[#4A2020]
-                  border-rose-200 dark:border-[#5C2626]
+                  h-10 text-xs font-semibold rounded-xl
+                  text-[#B9382C] dark:text-[#E55353]
+                  bg-[#FDF4F3] dark:bg-[#361A1A]
+                  hover:bg-[#FAE7E5] dark:hover:bg-[#4A2020]
+                  border-[#EBC8C5] dark:border-[#5C2626]
                   transition-colors
                 "
+                title="Clear cart (Esc)"
 
                 disabled={
                   !hasItems ||
@@ -1133,22 +1186,13 @@ export default function Billing() {
             )}
 
             {/* =================================
-                PREVIEW BUTTON
+                PREVIEW BUTTON (HIDDEN VISUALLY — F7 HOTKEY PRESERVED)
                 ================================= */}
 
             <Button
               variant="outline"
               aria-keyshortcuts="F7"
-
-              fullWidth
-
-              rightIcon={
-                <kbd className="rounded border border-border bg-surface px-1.5 py-0.5 font-sans text-[10px] font-semibold text-text-secondary dark:border-[#43352A] dark:bg-[#241C16] dark:text-[#BFAEA0]">
-                  F7
-                </kbd>
-              }
-
-              className="urqr-billing-preview-button"
+              className="sr-only !w-px !h-px !min-w-0 !min-h-0 !p-0 !m-0 !border-0"
 
               disabled={
                 !hasItems ||
@@ -1172,12 +1216,12 @@ export default function Billing() {
 
               fullWidth
 
-              rightIcon={
-                !isCheckoutSubmitting ? (
-                  <kbd className="rounded border border-white/30 bg-white/15 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white">
-                    F4
-                  </kbd>
-                ) : undefined
+              leftIcon={
+                orderType === "DINE_IN" ? (
+                  <Send size={15} aria-hidden="true" />
+                ) : (
+                  <CreditCard size={16} aria-hidden="true" />
+                )
               }
 
               className="urqr-billing-pay-button"
@@ -1224,6 +1268,8 @@ export default function Billing() {
 
         previewOrder={{
           orderId: `#${orderId}`,
+          orderTypeLabel: orderType === "TAKEAWAY" ? "Takeaway" : "Dine In",
+          ...(orderType === "DINE_IN" && selectedChairCode ? { chairCode: selectedChairCode } : {}),
 
           date: previewTime.toLocaleDateString(
             "en-GB",
@@ -1335,12 +1381,19 @@ export default function Billing() {
         categoryName={addonModalDish?.category}
         addons={addonModalDish?.addons ?? []}
         initialQuantity={
-          addonModalDish ? Math.max(1, cart[addonModalDish.id] ?? 1) : 1
+          addonModalDish
+            ? Math.min(15, addonModalDish.stock ?? 15, (cart[addonModalDish.id] ?? 0) + 1)
+            : 1
         }
         initialSelectedIds={
           addonModalDish
             ? selectedAddonIdsByDishId[String(addonModalDish.id)] ?? []
             : []
+        }
+        initialAddonCounts={
+          addonModalDish
+            ? selectedAddonCountsByDishId[String(addonModalDish.id)]
+            : undefined
         }
         initialNote={
           addonModalDish ? notesByDishId[String(addonModalDish.id)] ?? "" : ""
@@ -1350,7 +1403,7 @@ export default function Billing() {
         }
         onClose={() => setAddonModalDish(null)}
         onConfirm={() => {}}
-        onConfirmSelection={({ quantity, addonIds, note }) => {
+        onConfirmSelection={({ quantity, addonCounts, addonIds, note }) => {
           if (!addonModalDish) return;
           const currentQty = cart[addonModalDish.id] ?? 0;
           if (currentQty === 0) {
@@ -1361,7 +1414,7 @@ export default function Billing() {
           } else if (quantity !== currentQty) {
             updateQuantity(addonModalDish.id, quantity - currentQty);
           }
-          setDishAddons(addonModalDish.id, addonIds);
+          setDishAddons(addonModalDish.id, addonIds, addonCounts);
           setDishNote(addonModalDish.id, note ?? "");
           setActiveCartDishId(addonModalDish.id);
           setAddonModalDish(null);

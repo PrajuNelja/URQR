@@ -3,10 +3,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRef } from "react";
+
+const mockNavigate = vi.fn();
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => mockNavigate,
+}));
+
 import { PosHeader } from "./PosHeader";
 import { useAuthStore } from "../../lib/authStore";
 import { apiClient } from "../../lib/apiClient";
-import { createRef } from "react";
 
 describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () => {
   let queryClient: QueryClient;
@@ -66,11 +72,16 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
       accessToken: "mock.token",
     });
 
-    vi.spyOn(apiClient, "get").mockResolvedValueOnce({
-      data: {
-        id: "hotel-uuid-1",
-        name: "Emerald Bay Resort & Spa",
-      },
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url.includes("/messages")) {
+        return { data: { content: [], unreadCount: 0 } };
+      }
+      return {
+        data: {
+          id: "hotel-uuid-1",
+          name: "Emerald Bay Resort & Spa",
+        },
+      };
     });
 
     renderHeader();
@@ -125,9 +136,16 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
     expect(screen.getByText("Dashboard")).toBeDefined();
   });
 
-  it("renders Reprint (F9) pill on /pos/billing and invokes onReprintLastReceipt when enabled", () => {
+  it("omits the Reprint (F9) pill from PosHeader while keeping F9 callback compatibility and exposes Messages icon for managers", () => {
     const searchRef = createRef<HTMLInputElement>();
     const onReprint = vi.fn();
+    mockNavigate.mockReset();
+    useAuthStore.setState({
+      user: { id: "u-101", name: "pos_manager_1", role: "MANAGER" },
+      tenantId: "hotel-uuid-1",
+      accessToken: "mock.token",
+    });
+
     const baseProps = {
       searchText: "",
       onSearchChange: vi.fn(),
@@ -139,14 +157,7 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
       onClearSearch: vi.fn(),
     };
 
-    const { rerender } = render(
-      <QueryClientProvider client={queryClient}>
-        <PosHeader {...baseProps} pathname="/pos/dashboard" />
-      </QueryClientProvider>,
-    );
-    expect(screen.queryByTestId("pos-reprint-f9-pill")).toBeNull();
-
-    rerender(
+    render(
       <QueryClientProvider client={queryClient}>
         <PosHeader
           {...baseProps}
@@ -157,13 +168,10 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
       </QueryClientProvider>,
     );
 
-    const reprintPill = screen.getByTestId("pos-reprint-f9-pill");
-    expect(reprintPill.getAttribute("aria-keyshortcuts")).toBe("F9");
-    expect(reprintPill.textContent).toContain("Reprint");
-    expect(reprintPill.textContent).toContain("F9");
-    expect(reprintPill.hasAttribute("disabled")).toBe(false);
-
-    fireEvent.click(reprintPill);
-    expect(onReprint).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("pos-reprint-f9-pill")).toBeNull();
+    const messagesBtn = screen.getByTestId("pos-header-messages-btn");
+    expect(messagesBtn).toBeDefined();
+    fireEvent.click(messagesBtn);
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/pos/messages" });
   });
 });

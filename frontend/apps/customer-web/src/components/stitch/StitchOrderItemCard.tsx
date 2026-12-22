@@ -54,6 +54,7 @@ export function StitchOrderItemCard({
             <StitchDishThumb
               name={item.name}
               size="sm"
+              imageUrl={item.imageUrl}
               className="h-full w-full"
             />
           </div>

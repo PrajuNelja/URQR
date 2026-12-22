@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KitchenBoard } from "./Components/KitchenBoard";
 import { KitchenHeader } from "./Components/KitchenHeader";
 import { KitchenLoginOverlay } from "./Components/KitchenLoginOverlay";
+import { KitchenTouchKeyboard } from "./Components/KitchenTouchKeyboard";
 import { LogoutConfirmation } from "./Components/LogoutConfirmation";
 import { MenuManagement } from "./Components/MenuManagement";
 import { ToastViewport } from "./Components/ToastViewport";
@@ -18,8 +19,22 @@ export default function Kitchen() {
   const [station, setStation] = useState<KitchenStation>("ALL");
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const board = useKitchenBoard(Boolean(session), showToast, soundEnabled, station);
-  const menu = useKitchenMenu({ enabled: Boolean(session) && activeScreen === "menu", showToast });
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== "undefined" ? navigator.onLine !== false : true,
+  );
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+  }, []);
+  const board = useKitchenBoard(Boolean(session), showToast, soundEnabled, station, isOnline);
+  const menu = useKitchenMenu({ enabled: Boolean(session), isOnline, showToast });
 
   const handleSignIn = async (username: string, password: string) => {
     const nextSession = await signIn(username, password);
@@ -52,9 +67,13 @@ export default function Kitchen() {
             session={session}
             activeScreen={activeScreen}
             station={station}
+            isOnline={isOnline}
             isConnected={board.isRealtimeConnected}
             soundEnabled={soundEnabled}
-            onScreenChange={setActiveScreen}
+            onScreenChange={(nextScreen) => {
+              if (nextScreen !== "menu") setIsKeyboardOpen(false);
+              setActiveScreen(nextScreen);
+            }}
             onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
             onRefresh={board.refresh}
             onLogout={() => setLogoutOpen(true)}
@@ -64,6 +83,7 @@ export default function Kitchen() {
               tickets={board.tickets}
               isLoading={board.isLoading}
               error={board.error}
+              isOnline={isOnline}
               isConnected={board.isRealtimeConnected}
               now={board.now}
               role={session.role}
@@ -73,6 +93,7 @@ export default function Kitchen() {
               onRefresh={board.refresh}
               onAdvanceItem={board.advanceItem}
               onAdvanceTicket={board.advanceTicket}
+              onVanishItem={board.vanishCancelledItem}
             />
           ) : (
             <MenuManagement
@@ -82,11 +103,26 @@ export default function Kitchen() {
               onSearchChange={menu.setSearch}
               isLoading={menu.isLoading}
               error={menu.error}
+              isOnline={isOnline}
               canEdit={session.role === "MANAGER" || session.role === "COOK"}
               updatingIds={menu.updatingIds}
               onToggleAvailability={menu.toggleAvailability}
+              isKeyboardOpen={isKeyboardOpen}
+              onOpenKeyboard={() => setIsKeyboardOpen(true)}
+              onToggleKeyboard={() => setIsKeyboardOpen((prev) => !prev)}
+              onBack={() => {
+                setIsKeyboardOpen(false);
+                setActiveScreen("kitchen");
+              }}
             />
           )}
+          <KitchenTouchKeyboard
+            isOpen={activeScreen === "menu" && isKeyboardOpen}
+            onKeyPress={(key) => menu.setSearch(menu.search + key)}
+            onBackspace={() => menu.setSearch(menu.search.slice(0, -1))}
+            onClear={() => menu.setSearch("")}
+            onDone={() => setIsKeyboardOpen(false)}
+          />
         </div>
       )}
       <LogoutConfirmation

@@ -10,6 +10,7 @@ export interface AdminAuthSession {
   role: string | null;
   userId: string | null;
   hotelId: string | null;
+  hotelGroupId: string | null;
   activeHotelName: string | null;
 }
 
@@ -21,12 +22,14 @@ interface AdminAuthState extends AdminAuthSession {
     role?: string | null;
     userId?: string | null;
     hotelId?: string | null;
+    hotelGroupId?: string | null;
     activeHotelName?: string | null;
   }) => void;
   setActiveHotel: (hotelId: string, name?: string | null) => void;
   clearAuth: () => void;
   isAuthenticated: () => boolean;
   isPlatformAdmin: () => boolean;
+  isPropertyAdmin: () => boolean;
   isManager: () => boolean;
 }
 
@@ -37,6 +40,7 @@ const EMPTY_SESSION: AdminAuthSession = {
   role: null,
   userId: null,
   hotelId: null,
+  hotelGroupId: null,
   activeHotelName: null,
 };
 
@@ -88,6 +92,7 @@ function readPersistedSession(): AdminAuthSession {
       role: parsed.role ?? null,
       userId: parsed.userId ?? null,
       hotelId: parsed.hotelId ?? null,
+      hotelGroupId: parsed.hotelGroupId ?? null,
       activeHotelName: parsed.activeHotelName ?? null,
     };
   } catch {
@@ -127,6 +132,8 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
           : null;
     const claimSub = typeof claims?.sub === "string" ? claims.sub : null;
     const claimUid = typeof claims?.uid === "string" ? claims.uid : null;
+    const claimGroupId =
+      typeof claims?.hotel_group_id === "string" ? claims.hotel_group_id : null;
 
     const current = get();
     const resolvedRole = normalizeAdminRole(
@@ -135,7 +142,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
     const resolvedHotelId =
       payload.hotelId !== undefined
         ? payload.hotelId
-        : (claimHotelId ?? current.hotelId ?? "HTLGRA0001");
+        : (claimHotelId ?? current.hotelId ?? null);
 
     const nextSession: AdminAuthSession = {
       accessToken: payload.accessToken,
@@ -147,6 +154,10 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
       role: resolvedRole || null,
       userId: payload.userId ?? claimUid ?? current.userId,
       hotelId: resolvedHotelId,
+      hotelGroupId:
+        payload.hotelGroupId !== undefined
+          ? payload.hotelGroupId
+          : (claimGroupId ?? current.hotelGroupId),
       activeHotelName:
         payload.activeHotelName !== undefined
           ? payload.activeHotelName
@@ -167,6 +178,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
       role: current.role,
       userId: current.userId,
       hotelId,
+      hotelGroupId: current.hotelGroupId,
       activeHotelName: name !== undefined ? name : current.activeHotelName,
     };
     persistSession(nextSession);
@@ -195,6 +207,12 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
     const { role, accessToken } = get();
     if (!accessToken) return false;
     return normalizeAdminRole(role) === "PLATFORM_ADMIN";
+  },
+
+  isPropertyAdmin: () => {
+    const { role, accessToken } = get();
+    if (!accessToken) return false;
+    return normalizeAdminRole(role) === "PROPERTY_ADMIN";
   },
 
   isManager: () => {

@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   Armchair,
   ArrowLeft,
   ArrowRight,
   Filter,
-  Minus,
-  Plus,
   Search,
   ShoppingBag,
   ShoppingCart,
@@ -14,15 +12,19 @@ import {
 } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import { inferDietaryTags } from "../../Table_Management/Components/MenuManagement/menuFilterOptions";
 import {
   WAITER_ICON_SIZES,
   formatWaiterFloorChairLabel,
-  resolveMobileDishMotif,
 } from "../Config/WaiterMobileConfig";
 import { extractWaiterApiErrorMessage } from "../Services/WaiterMobileApi";
 import { formatAddonCountsSummary } from "../Services/WaiterTabletApiHelpers";
 import type { VegFilterMode, WaiterMenuItem } from "../Types/waiterMobile.types";
+import {
+  WaiterMenuAddButton,
+  WaiterQuantityStepper,
+} from "./WaiterQuantityControls";
 
 export interface WaiterMobileMenuCatalogProps {
   chairCode: string;
@@ -92,32 +94,18 @@ function MenuDishVisual({
   imageUrl?: string | null;
   isVeg: boolean;
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const { Icon, accent, bg } = resolveMobileDishMotif(name);
-  const showPhoto = Boolean(imageUrl?.trim()) && !imgFailed;
+  const showPhoto = Boolean(imageUrl?.trim());
 
   return (
     <div
       className="relative w-[92px] h-[92px] rounded-[12px] overflow-hidden shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
-      style={showPhoto ? undefined : { backgroundColor: bg }}
+      style={showPhoto ? undefined : { backgroundColor: "#F4EBDA" }}
     >
-      {showPhoto ? (
-        <img
-          src={imageUrl!}
-          alt={name}
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-center"
-        />
-      ) : (
-        <div className="w-full h-full flex items-center justify-center">
-          <Icon
-            size={32}
-            strokeWidth={1.75}
-            style={{ color: accent }}
-            aria-hidden="true"
-          />
-        </div>
-      )}
+      <MenuItemImage
+        name={name}
+        imageUrl={imageUrl}
+        className="w-full h-full object-cover object-center"
+      />
       <span
         aria-label={isVeg ? "Veg" : "Non-Veg"}
         className={`absolute top-[6px] left-[6px] w-[16px] h-[16px] rounded-[4px] border-[1.5px] flex items-center justify-center bg-[#FFFDF9]/95 shadow-2xs ${
@@ -192,7 +180,7 @@ export function WaiterMobileMenuCatalog({
   }, [showFilterMenu, onCloseFilterMenu]);
 
   return (
-    <div className="h-dvh w-full max-w-full overflow-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]">
+    <div className="h-[calc(100dvh-var(--pos-network-banner-height,0px))] w-full max-w-full overflow-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]">
       {/* Fixed Top Controls: Context Strip + [Back Icon | Search | Filter | Cart] + Category Pills */}
       <header className="shrink-0 z-30 bg-[#FFFDF9]/98 dark:bg-[#251D17]/98 backdrop-blur-md border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)] shadow-2xs">
         <div className="max-w-2xl mx-auto px-[14px] pt-[10px] pb-[12px] space-y-[10px]">
@@ -326,11 +314,11 @@ export function WaiterMobileMenuCatalog({
             </button>
           </div>
 
-          {/* Row 2: Scrollable Category Pills (non-overlapping) */}
+          {/* Row 2: Scrollable Category Pills (single horizontal scrollable line) */}
           <div
             role="tablist"
             aria-label="Menu categories"
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
             {categories.map((cat) => (
               <button
@@ -454,55 +442,25 @@ export function WaiterMobileMenuCatalog({
                       </span>
 
                       <div className="shrink-0">
-                        {!item.available ? (
-                          <button
-                            type="button"
-                            data-testid={`waiter-mobile-menu-item-${item.id}`}
-                            disabled
-                            className="h-[34px] px-[12px] rounded-[10px] bg-[#FAF3E6] border border-[#E6DEC8] text-[11px] font-bold text-[#9E8E7E] cursor-not-allowed"
-                          >
-                            Sold out
-                          </button>
-                        ) : qty === 0 ? (
-                          <button
-                            type="button"
-                            data-testid={`waiter-mobile-menu-item-${item.id}`}
+                        {item.available && qty > 0 ? (
+                          <WaiterQuantityStepper
+                            itemName={item.name}
+                            quantity={qty}
+                            isSubmitting={isSubmitting}
+                            decTestId={`waiter-mobile-qty-dec-${item.id}`}
+                            valTestId={`waiter-mobile-qty-val-${item.id}`}
+                            incTestId={`waiter-mobile-qty-inc-${item.id}`}
+                            onDecrement={() => onUpdateQty(item, -1)}
+                            onIncrement={() => onUpdateQty(item, 1)}
+                          />
+                        ) : (
+                          <WaiterMenuAddButton
+                            testId={`waiter-mobile-menu-item-${item.id}`}
+                            itemName={item.name}
+                            available={item.available}
                             disabled={isSubmitting}
                             onClick={() => onUpdateQty(item, 1)}
-                            className="h-[34px] px-[16px] rounded-[10px] bg-[#8A5634] hover:bg-[#734527] text-[#FFFDF9] text-xs font-extrabold transition cursor-pointer inline-flex items-center justify-center gap-1.5 shadow-2xs"
-                          >
-                            <Plus size={14} aria-hidden="true" />
-                            <span>Add</span>
-                          </button>
-                        ) : (
-                          <div className="inline-flex items-center gap-[6px]">
-                            <button
-                              type="button"
-                              data-testid={`waiter-mobile-qty-dec-${item.id}`}
-                              aria-label={`Decrease ${item.name}`}
-                              disabled={isSubmitting}
-                              onClick={() => onUpdateQty(item, -1)}
-                              className="w-[30px] h-[30px] rounded-[8px] bg-[#FAF3E6] dark:bg-[#251D17] border border-[#D8CBB8] dark:border-[#43352A] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center cursor-pointer"
-                            >
-                              <Minus size={13} aria-hidden="true" />
-                            </button>
-                            <span
-                              data-testid={`waiter-mobile-qty-val-${item.id}`}
-                              className="w-[24px] text-center text-xs font-extrabold font-mono text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums"
-                            >
-                              {qty}
-                            </span>
-                            <button
-                              type="button"
-                              data-testid={`waiter-mobile-qty-inc-${item.id}`}
-                              aria-label={`Increase ${item.name}`}
-                              disabled={isSubmitting}
-                              onClick={() => onUpdateQty(item, 1)}
-                              className="w-[30px] h-[30px] rounded-[8px] bg-[#8A5634] text-[#FFFDF9] font-bold inline-flex items-center justify-center cursor-pointer"
-                            >
-                              <Plus size={13} aria-hidden="true" />
-                            </button>
-                          </div>
+                          />
                         )}
                       </div>
                     </div>

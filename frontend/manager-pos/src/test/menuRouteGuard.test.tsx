@@ -432,7 +432,8 @@ describe("Day 9: /pos/menu route guard, split-pane integration, live sync, 409 &
         cgstRate: 2.5,
         sgstRate: 2.5,
         vatRate: 0,
-        discountPercent: 0,
+        discountPercent: 10,
+        addons: [{ id: "ad-1", name: "Garlic Croutons", price: 25, available: true }],
       },
       {
         id: "item-2",
@@ -440,11 +441,12 @@ describe("Day 9: /pos/menu route guard, split-pane integration, live sync, 409 &
         categoryName: "Main Course",
         name: "Grilled Salmon Steak",
         price: 350,
-        available: true,
+        available: false,
         cgstRate: 2.5,
         sgstRate: 2.5,
         vatRate: 0,
         discountPercent: 0,
+        addons: [],
       },
     ];
 
@@ -468,23 +470,23 @@ describe("Day 9: /pos/menu route guard, split-pane integration, live sync, 409 &
       expect(screen.getByText("Truffle Mushroom Soup")).toBeInTheDocument();
     });
 
-    const trigger = screen.getByRole("button", { name: /All Dishes/i });
+    const trigger = screen.getByRole("button", { name: /All Items/i });
     expect(trigger).toHaveTextContent("2");
 
     fireEvent.click(trigger);
 
-    const vegRow = screen.getByLabelText(/Vegetarian \(Veg\)/i).closest("label")!;
-    expect(vegRow).toHaveTextContent("1");
-    const seafoodRow = screen.getByLabelText(/Seafood/i).closest("label")!;
-    expect(seafoodRow).toHaveTextContent("1");
-    const glutenFreeRow = screen.getByLabelText(/Gluten-Free/i).closest("label")!;
-    expect(glutenFreeRow).toHaveTextContent("2");
+    const inStockRow = screen.getByLabelText(/In Stock/i).closest("label")!;
+    expect(inStockRow).toHaveTextContent("1");
+    const soldOutRow = screen.getByLabelText(/Sold Out/i).closest("label")!;
+    expect(soldOutRow).toHaveTextContent("1");
+    const discountedRow = screen.getByLabelText(/Discounted/i).closest("label")!;
+    expect(discountedRow).toHaveTextContent("1");
 
     fireEvent.click(screen.getByRole("button", { name: "Clear All" }));
-    fireEvent.click(screen.getByLabelText(/Vegetarian \(Veg\)/i));
+    fireEvent.click(screen.getByLabelText(/In Stock/i));
     fireEvent.click(screen.getByRole("button", { name: "Apply Filter" }));
 
-    expect(screen.getByRole("button", { name: /Filtered Dishes/i })).toHaveTextContent("1");
+    expect(screen.getByRole("button", { name: /Filtered Items/i })).toHaveTextContent("1");
     expect(screen.getByText("Truffle Mushroom Soup")).toBeInTheDocument();
     expect(screen.queryByText("Grilled Salmon Steak")).not.toBeInTheDocument();
   }, 15000);

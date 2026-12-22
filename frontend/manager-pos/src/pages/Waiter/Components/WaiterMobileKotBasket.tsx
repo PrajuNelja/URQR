@@ -1,7 +1,5 @@
-import { useState } from "react";
 import {
   ArrowLeft,
-  Minus,
   Plus,
   Send,
   ShoppingCart,
@@ -9,6 +7,7 @@ import {
 } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import {
   calculateAddonTotalDelta,
   formatAddonCountsSummary,
@@ -18,9 +17,9 @@ import {
   WAITER_ICON_SIZES,
   WAITER_THEME,
   formatWaiterFloorChairLabel,
-  resolveMobileDishMotif,
 } from "../Config/WaiterMobileConfig";
 import type { WaiterMenuItem } from "../Types/waiterMobile.types";
+import { WaiterQuantityStepper } from "./WaiterQuantityControls";
 
 export interface WaiterMobileKotBasketProps {
   chairCode: string;
@@ -48,28 +47,12 @@ function BasketItemThumb({
   name: string;
   imageUrl?: string | null;
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const { Icon, accent, bg } = resolveMobileDishMotif(name);
-  const showPhoto = Boolean(imageUrl?.trim()) && !imgFailed;
-
-  if (showPhoto) {
-    return (
-      <img
-        src={imageUrl!}
-        alt={name}
-        onError={() => setImgFailed(true)}
-        className="w-[56px] h-[56px] rounded-[10px] object-cover object-center shrink-0 border border-[#E6DEC8]"
-      />
-    );
-  }
-
   return (
-    <div
-      className="w-[56px] h-[56px] rounded-[10px] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center shrink-0"
-      style={{ backgroundColor: bg }}
-    >
-      <Icon size={22} strokeWidth={1.85} style={{ color: accent }} aria-hidden="true" />
-    </div>
+    <MenuItemImage
+      name={name}
+      imageUrl={imageUrl}
+      className="w-[56px] h-[56px] rounded-[10px] object-cover object-center shrink-0 border border-[#E6DEC8]"
+    />
   );
 }
 
@@ -96,7 +79,7 @@ export function WaiterMobileKotBasket({
   return (
     <div
       data-testid="waiter-mobile-kot-basket-screen"
-      className="h-dvh w-full max-w-full overflow-x-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]"
+      className="h-[calc(100dvh-var(--pos-network-banner-height,0px))] w-full max-w-full overflow-x-hidden flex flex-col bg-[#FAF3E6] dark:bg-[#1A1410]"
     >
       {/* Pinned Header */}
       <header className="shrink-0 w-full bg-[#FFFDF9]/98 dark:bg-[#251D17]/98 border-b border-[#E6DEC8] dark:border-[#43352A] pt-[env(safe-area-inset-top)] shadow-2xs">
@@ -213,35 +196,21 @@ export function WaiterMobileKotBasket({
                       </span>
                     </div>
 
-                    {/* Bottom Row: Category + Crisp Mobile Stepper */}
-                    <div className="flex items-center justify-between gap-2 pt-[8px] border-t border-[#E6DEC8]/60 dark:border-[#43352A]/60 min-w-0">
-                      <span className="text-[11px] font-semibold text-[#78695B] dark:text-[#BFAEA0] truncate">
-                        {item.categoryName ?? "Menu Item"}
+                    {/* Bottom Row: Unit Breakdown + Unified Boxed Stepper */}
+                    <div className="flex items-center justify-between gap-2 pt-[8px] border-t border-dashed border-[#DFCBB3] dark:border-[#43352A] min-w-0">
+                      <span className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] truncate min-w-0">
+                        {formatInr(item.price)} × {qty}
+                        {addonTotalDelta > 0 ? ` + ${formatInr(addonTotalDelta)}` : ""}
                       </span>
 
-                      <div className="flex items-center gap-[6px] shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateQty(item, -1)}
-                          aria-label={`Decrease ${item.name}`}
-                          disabled={isSubmitting}
-                          className="w-[30px] h-[30px] rounded-[8px] bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#D8CBB8] dark:border-[#43352A] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center cursor-pointer"
-                        >
-                          <Minus size={13} aria-hidden="true" />
-                        </button>
-                        <span className="w-[24px] text-center text-xs font-extrabold font-mono text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                          {qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateQty(item, 1)}
-                          aria-label={`Increase ${item.name}`}
-                          disabled={!item.available || isSubmitting}
-                          className="w-[30px] h-[30px] rounded-[8px] bg-[#8A5634] text-[#FFFDF9] font-bold inline-flex items-center justify-center cursor-pointer"
-                        >
-                          <Plus size={13} aria-hidden="true" />
-                        </button>
-                      </div>
+                      <WaiterQuantityStepper
+                        itemName={item.name}
+                        quantity={qty}
+                        isSubmitting={isSubmitting}
+                        disableIncrement={!item.available}
+                        onDecrement={() => onUpdateQty(item, -1)}
+                        onIncrement={() => onUpdateQty(item, 1)}
+                      />
                     </div>
                   </article>
                 );

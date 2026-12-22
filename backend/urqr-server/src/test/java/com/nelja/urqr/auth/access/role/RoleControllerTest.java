@@ -106,4 +106,107 @@ class RoleControllerTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
     }
+
+    @Test
+    void createAllowsPropertyAdminToCreateManagerRole() {
+        Jwt propertyAdminJwt = Jwt.withTokenValue("owner-token")
+                .header("alg", "none")
+                .claim("sub", "owner1")
+                .claim("principal_type", "PROPERTY_ADMIN")
+                .claim("uid", "PA-1")
+                .claim("hotel_group_id", "HG-1")
+                .build();
+        when(tenant.hotelId(propertyAdminJwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(propertyAdminJwt)).thenReturn("PA-1");
+        String roleId = "MGRTES01";
+        when(ids.nextRoleId(HOTEL_ID, "MANAGER")).thenReturn(roleId);
+        Role savedRole = mock(Role.class);
+        when(savedRole.getId()).thenReturn(roleId);
+        when(savedRole.getName()).thenReturn("MANAGER");
+        when(roles.save(any(Role.class))).thenReturn(savedRole);
+
+        RoleController.RoleDto result = controller.create(propertyAdminJwt,
+                new RoleController.RoleRequest(" MANAGER "));
+
+        assertEquals("MANAGER", result.name());
+        verify(roles).save(roleCaptor.capture());
+        assertEquals("MANAGER", roleCaptor.getValue().getName());
+    }
+
+    @Test
+    void createAllowsPropertyAdminToCreateCashierRole() {
+        Jwt propertyAdminJwt = Jwt.withTokenValue("owner-token")
+                .header("alg", "none")
+                .claim("sub", "owner1")
+                .claim("principal_type", "PROPERTY_ADMIN")
+                .claim("uid", "PA-1")
+                .claim("hotel_group_id", "HG-1")
+                .build();
+        when(tenant.hotelId(propertyAdminJwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(propertyAdminJwt)).thenReturn("PA-1");
+        String roleId = "CSHTES01";
+        when(ids.nextRoleId(HOTEL_ID, "CASHIER")).thenReturn(roleId);
+        Role savedRole = mock(Role.class);
+        when(savedRole.getId()).thenReturn(roleId);
+        when(savedRole.getName()).thenReturn("CASHIER");
+        when(roles.save(any(Role.class))).thenReturn(savedRole);
+
+        RoleController.RoleDto result = controller.create(propertyAdminJwt,
+                new RoleController.RoleRequest(" CASHIER "));
+
+        assertEquals("CASHIER", result.name());
+        verify(roles).save(roleCaptor.capture());
+        assertEquals("CASHIER", roleCaptor.getValue().getName());
+    }
+
+    @Test
+    void createAllowsPropertyAdminToCreateWaiterRole() {
+        Jwt propertyAdminJwt = Jwt.withTokenValue("owner-token")
+                .header("alg", "none")
+                .claim("sub", "owner1")
+                .claim("principal_type", "PROPERTY_ADMIN")
+                .claim("uid", "PA-1")
+                .claim("hotel_group_id", "HG-1")
+                .build();
+        when(tenant.hotelId(propertyAdminJwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(propertyAdminJwt)).thenReturn("PA-1");
+        String roleId = "WTRTES01";
+        when(ids.nextRoleId(HOTEL_ID, "WAITER")).thenReturn(roleId);
+        Role savedRole = mock(Role.class);
+        when(savedRole.getId()).thenReturn(roleId);
+        when(savedRole.getName()).thenReturn("WAITER");
+        when(roles.save(any(Role.class))).thenReturn(savedRole);
+
+        RoleController.RoleDto result = controller.create(propertyAdminJwt,
+                new RoleController.RoleRequest(" waiter "));
+
+        assertEquals("WAITER", result.name());
+        verify(roles).save(roleCaptor.capture());
+        assertEquals("WAITER", roleCaptor.getValue().getName());
+    }
+
+    @Test
+    void createAllowsPlatformAdminToCreateManagerRole() {
+        Jwt platformAdminJwt = Jwt.withTokenValue("platform-token")
+                .header("alg", "none")
+                .subject("platform-admin")
+                .claim("principal_type", "PLATFORM_ADMIN")
+                .claim("roles", List.of("PLATFORM_ADMIN"))
+                .build();
+        when(tenant.hotelId(platformAdminJwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(platformAdminJwt)).thenReturn("PLATFORM_ADMIN:platform-admin");
+        String roleId = "MGRTES01";
+        when(ids.nextRoleId(HOTEL_ID, "MANAGER")).thenReturn(roleId);
+        Role savedRole = mock(Role.class);
+        when(savedRole.getId()).thenReturn(roleId);
+        when(savedRole.getName()).thenReturn("MANAGER");
+        when(roles.save(any(Role.class))).thenReturn(savedRole);
+
+        RoleController.RoleDto result = controller.create(platformAdminJwt,
+                new RoleController.RoleRequest(" manager "));
+
+        assertEquals("MANAGER", result.name());
+        verify(roles).save(roleCaptor.capture());
+        assertEquals("MANAGER", roleCaptor.getValue().getName());
+    }
 }

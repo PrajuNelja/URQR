@@ -45,12 +45,20 @@ public class ReceiptController {
     private ReceiptView view(Receipt receipt, PosOrderService.OrderView order) {
         Object method = receipt.getSnapshot().get("paymentMethod");
         Object drawer = receipt.getSnapshot().get("openCashDrawer");
+        String settledBy = service.resolveSettledByForOrder(receipt.getHotelId(), receipt.getOrderId());
+        if (settledBy == null) {
+            Object rawSettled = receipt.getSnapshot().get("settledBy");
+            if (rawSettled instanceof String s && !s.isBlank()) {
+                settledBy = s.trim();
+            }
+        }
         return new ReceiptView(receipt.getId(), receipt.getReceiptNumber(), receipt.getOrderId(),
                 receipt.getSnapshot(), receipt.getCreatedAt(), method instanceof String value ? value : null,
-                Boolean.TRUE.equals(drawer), order.status(), order.refundStatus(), order.refundedAmount());
+                Boolean.TRUE.equals(drawer), order.status(), order.refundStatus(), order.refundedAmount(),
+                settledBy);
     }
 
     public record ReceiptView(String id, String receiptNumber, String orderId, Map<String, Object> snapshot,
             Instant createdAt, String paymentMethod, boolean openCashDrawer, OrderStatus orderStatus,
-            RefundStatus refundStatus, BigDecimal refundedAmount) { }
+            RefundStatus refundStatus, BigDecimal refundedAmount, String settledBy) { }
 }

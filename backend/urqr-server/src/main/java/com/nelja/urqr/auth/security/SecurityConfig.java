@@ -54,9 +54,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, CorsConfigurationSource corsConfigurationSource)
             throws Exception {
         DefaultBearerTokenResolver defaultBearerTokenResolver = new DefaultBearerTokenResolver();
-        BearerTokenResolver bearerTokenResolver = request -> isCredentialEndpoint(request)
-                ? null
-                : defaultBearerTokenResolver.resolve(request);
+        BearerTokenResolver bearerTokenResolver = credentialAwareBearerTokenResolver(defaultBearerTokenResolver);
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -68,13 +66,13 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/kitchen/**")
                         .hasAnyRole("MANAGER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables")
-                        .hasAnyRole("MANAGER", "CASHIER")
+                        .hasAnyRole("MANAGER", "CASHIER", "WAITER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/tables/live")
-                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
+                        .hasAnyRole("MANAGER", "CASHIER", "WAITER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/chairs/live")
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers("/api/v1/tables/**")
-                        .hasAnyRole("MANAGER", "CASHIER")
+                        .hasAnyRole("MANAGER", "CASHIER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders")
                         .hasAnyRole("MANAGER", "CASHIER", "WAITER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/payments")
@@ -89,22 +87,25 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/cancel/**")
                         .hasRole("MANAGER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/reports/feedback")
-                        .hasAnyRole("MANAGER", "PLATFORM_ADMIN")
+                        .hasAnyRole("MANAGER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers("/api/v1/reports/**", "/api/v1/users/**")
-                        .hasRole("MANAGER")
+                        .hasAnyRole("MANAGER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/menu/items/all")
-                        .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
+                        .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/menu/items/*/availability",
                                 "/api/v1/menu/items/availability")
-                        .hasAnyRole("MANAGER", "COOK")
+                        .hasAnyRole("MANAGER", "COOK", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers("/api/v1/menu/**")
-                        .hasAnyRole("MANAGER", "CASHIER", "WAITER")
+                        .hasAnyRole("MANAGER", "CASHIER", "WAITER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/realtime/token")
                         .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/h/*/t/*/menu",
+                                "/api/v1/public/h/*/t/*/service-requests",
                                 "/api/v1/public/h/*/t/*/service-requests/*",
+                                "/api/v1/public/menu-images/*",
                                 "/api/v1/public/c/*/menu",
                                 "/api/v1/public/c/*/active-orders",
+                                "/api/v1/public/c/*/service-requests",
                                 "/api/v1/public/c/*/service-requests/*",
                                 "/api/v1/public/orders/*",
                                 "/api/v1/public/orders/*/chair-orders",
@@ -118,12 +119,14 @@ public class SecurityConfig {
                                 "/api/v1/public/c/*/service-requests",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
                                 "/api/v1/public/orders/group-payment-intent",
+                                "/api/v1/public/orders/*/payment-intents/*/dev-outcome",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/api/v1/auth/login", "/api/v1/auth/refresh",
                                 "/api/v1/auth/branding", "/api/v1/platform/auth/login",
-                                "/api/v1/platform/auth/refresh")
+                                "/api/v1/platform/auth/refresh", "/api/v1/property-admin/auth/login",
+                                "/api/v1/property-admin/auth/refresh")
                         .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint)
@@ -137,11 +140,16 @@ public class SecurityConfig {
                 .build();
     }
 
-    private static boolean isCredentialEndpoint(HttpServletRequest request) {
+    static BearerTokenResolver credentialAwareBearerTokenResolver(BearerTokenResolver delegate) {
+        return request -> isCredentialEndpoint(request) ? null : delegate.resolve(request);
+    }
+
+    static boolean isCredentialEndpoint(HttpServletRequest request) {
         if (!HttpMethod.POST.matches(request.getMethod())) return false;
         return switch (request.getServletPath()) {
             case "/api/v1/auth/login", "/api/v1/auth/refresh",
-                    "/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh" -> true;
+                    "/api/v1/platform/auth/login", "/api/v1/platform/auth/refresh",
+                    "/api/v1/property-admin/auth/login", "/api/v1/property-admin/auth/refresh" -> true;
             default -> false;
         };
     }

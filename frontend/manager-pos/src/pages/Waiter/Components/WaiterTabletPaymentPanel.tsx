@@ -1,12 +1,10 @@
-import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowLeft,
   Banknote,
   Check,
-  ChevronDown,
   CreditCard,
-  ReceiptText,
+  Keyboard,
   Smartphone,
 } from "lucide-react";
 
@@ -27,7 +25,9 @@ import {
   type WaiterCardFormDetails,
 } from "../Services/WaiterCardValidation";
 import { WaiterCardDetailsForm } from "./WaiterCardDetailsForm";
+import { WaiterPaymentBreakdownCard } from "./WaiterPaymentBreakdownCard";
 import { WaiterTabletDrawerCloseButton } from "./WaiterTabletDrawerCloseButton";
+import { useWaiterTabletKeyboardField } from "../Hooks/useWaiterTabletKeyboard";
 
 export interface WaiterTabletPaymentPanelProps {
   tableCode: string;
@@ -88,6 +88,34 @@ export function WaiterTabletPaymentPanel({
 }: WaiterTabletPaymentPanelProps) {
   const resolvedRequestedMode: CustomerBillSettlementMode | null =
     customerRequestedMode ?? null;
+
+  const upiRefKeyboard = useWaiterTabletKeyboardField(
+    paymentMode === "UPI"
+      ? {
+          id: "waiter-tablet-upi-ref",
+          label: "UPI reference number",
+          onKeyPress: (key) => onPaymentRefChange(paymentRef + key),
+          onBackspace: () => onPaymentRefChange(paymentRef.slice(0, -1)),
+          onClear: () => onPaymentRefChange(""),
+        }
+      : null,
+  );
+
+  const cashKeyboard = useWaiterTabletKeyboardField(
+    paymentMode === "CASH"
+      ? {
+          id: "waiter-tablet-cash-tendered",
+          label: "Cash tendered",
+          onKeyPress: (key) => {
+            if (/^[0-9.]$/.test(key)) {
+              onCashTenderedChange(cashTendered + key);
+            }
+          },
+          onBackspace: () => onCashTenderedChange(cashTendered.slice(0, -1)),
+          onClear: () => onCashTenderedChange(""),
+        }
+      : null,
+  );
   const requestedCallMeta = isCustomerCashRequested
     ? getCustomerBillCallMeta({
         requestType: "BILL_SETTLEMENT",
@@ -105,30 +133,6 @@ export function WaiterTabletPaymentPanel({
     requestedCallMeta &&
       (requestedCallMeta.requestedMode === null ||
         requestedCallMeta.requestedMode === paymentMode),
-  );
-  const [breakdownOpen, setBreakdownOpen] = useState(false);
-  const combinedBillItems = paymentOrders.flatMap((order) =>
-    order.items.map((item, idx) => {
-      const preTaxAmount = Math.max(
-        0,
-        Number(
-          (
-            item.lineTotal -
-            item.cgst -
-            item.sgst -
-            item.vat +
-            item.discount
-          ).toFixed(2),
-        ),
-      );
-      return {
-        key: `${order.id}-${item.id ?? item.menuItemId ?? idx}`,
-        orderNumber: order.orderNumber,
-        name: item.name,
-        quantity: item.quantity,
-        preTaxAmount,
-      };
-    }),
   );
 
   return (
@@ -200,64 +204,16 @@ export function WaiterTabletPaymentPanel({
           </div>
         )}
 
-        {combinedBillItems.length > 0 && (
-          <div
-            data-testid="waiter-payment-bill-breakdown"
-            className="rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#2E241C] px-3.5 py-2.5"
-          >
-            <button
-              type="button"
-              onClick={() => setBreakdownOpen((prev) => !prev)}
-              aria-expanded={breakdownOpen}
-              className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
-                <ReceiptText size={14} className="text-[#8A5634]" aria-hidden="true" />
-                Bill &amp; Tax Breakdown ({combinedBillItems.length} item line
-                {combinedBillItems.length === 1 ? "" : "s"})
-              </span>
-              <ChevronDown
-                size={15}
-                className={`text-[#78695B] transition-transform ${
-                  breakdownOpen ? "rotate-180" : ""
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-            {breakdownOpen && (
-              <div className="mt-2.5 pt-2.5 border-t border-dashed border-[#DFCBB3] dark:border-[#43352A] space-y-1.5 text-xs">
-                {combinedBillItems.map((entry) => (
-                  <div
-                    key={entry.key}
-                    className="flex items-center justify-between gap-2 text-[#2B1F17] dark:text-[#F5EEE0]"
-                  >
-                    <span className="min-w-0 truncate font-semibold">
-                      {entry.quantity}× {entry.name}
-                      {paymentOrders.length > 1 ? (
-                        <span className="ml-1.5 text-[10px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
-                          #{entry.orderNumber}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="shrink-0 font-mono font-bold tabular-nums">
-                      {formatInr(entry.preTaxAmount)}
-                    </span>
-                  </div>
-                ))}
-                <div className="pt-2 mt-1 border-t border-[#E6DEC8] dark:border-[#43352A] flex flex-wrap justify-between gap-2 text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0]">
-                  <span>Subtotal {formatInr(paymentSubtotal)}</span>
-                  {paymentDiscountTotal > 0 && (
-                    <span>Disc −{formatInr(paymentDiscountTotal)}</span>
-                  )}
-                  <span>Taxes {formatInr(paymentTaxTotal)}</span>
-                  {paymentPaidTotal > 0 && (
-                    <span>Paid −{formatInr(paymentPaidTotal)}</span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        <WaiterPaymentBreakdownCard
+          testId="waiter-payment-bill-breakdown"
+          paymentOrders={paymentOrders}
+          paymentSubtotal={paymentSubtotal}
+          paymentDiscountTotal={paymentDiscountTotal}
+          paymentTaxTotal={paymentTaxTotal}
+          paymentPaidTotal={paymentPaidTotal}
+          paymentTotal={paymentTotal}
+          variant="tablet"
+        />
 
         {requestedCallMeta && (
           <div
@@ -318,14 +274,32 @@ export function WaiterTabletPaymentPanel({
             <p className="text-[11px] font-semibold text-[#78695B] dark:text-[#BFAEA0]">
               UPI QR is synced to the customer chair screen
             </p>
-            <input
-              type="text"
-              value={paymentRef}
-              onChange={(e) => onPaymentRefChange(e.target.value)}
-              placeholder="e.g. 418293012931"
-              aria-label="UPI reference number"
-              className="w-full px-3 py-2 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-xs font-mono text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
-            />
+            <div className="relative">
+              <input
+                type="text"
+                value={paymentRef}
+                onFocus={upiRefKeyboard.open}
+                onClick={upiRefKeyboard.open}
+                onChange={(e) => onPaymentRefChange(e.target.value)}
+                placeholder="e.g. 418293012931"
+                aria-label="UPI reference number"
+                className="w-full px-3 py-2 pr-9 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-xs font-mono text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
+              />
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={upiRefKeyboard.toggle}
+                aria-label="Toggle touch keyboard for UPI reference"
+                aria-pressed={upiRefKeyboard.isActive}
+                className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded cursor-pointer ${
+                  upiRefKeyboard.isActive
+                    ? "text-[#8A5634]"
+                    : "text-[#78695B] hover:text-[#2B1F17]"
+                }`}
+              >
+                <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -338,16 +312,34 @@ export function WaiterTabletPaymentPanel({
               >
                 Cash Tendered (₹)
               </label>
-              <input
-                id="waiter-cash-tendered"
-                type="number"
-                min="0"
-                step="1"
-                value={cashTendered}
-                onChange={(e) => onCashTenderedChange(e.target.value)}
-                placeholder={String(Math.ceil(paymentTotal))}
-                className="w-full px-3 py-2 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
-              />
+              <div className="relative">
+                <input
+                  id="waiter-cash-tendered"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={cashTendered}
+                  onFocus={cashKeyboard.open}
+                  onClick={cashKeyboard.open}
+                  onChange={(e) => onCashTenderedChange(e.target.value)}
+                  placeholder={String(Math.ceil(paymentTotal))}
+                  className="w-full px-3 py-2 pr-9 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] focus:border-[#8A5634] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={cashKeyboard.toggle}
+                  aria-label="Toggle touch keyboard for cash tendered"
+                  aria-pressed={cashKeyboard.isActive}
+                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded cursor-pointer ${
+                    cashKeyboard.isActive
+                      ? "text-[#8A5634]"
+                      : "text-[#78695B] hover:text-[#2B1F17]"
+                  }`}
+                >
+                  <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {[
@@ -395,12 +387,12 @@ export function WaiterTabletPaymentPanel({
         )}
       </div>
 
-      <footer className="shrink-0 space-y-3 border-t border-[#E6DEC8] bg-[#FAF3E6] px-5 py-4 dark:border-[#43352A] dark:bg-[#2E241C]">
+      <footer className="shrink-0 space-y-3 border-t border-[#E6DEC8] bg-[#FAF3E6] px-4 lg:px-5 py-3.5 lg:py-4 dark:border-[#43352A] dark:bg-[#2E241C]">
         {paymentError && (
           <p
             role="alert"
             data-testid="waiter-payment-error"
-            className="rounded-xl bg-[#FEF6E7] border border-[#F3D9A4] px-3 py-2 text-xs font-semibold text-[#92400E]"
+            className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] px-2.5 py-0.5 text-[11px] font-semibold text-[#92400E]"
           >
             {paymentError}
           </p>
@@ -414,8 +406,8 @@ export function WaiterTabletPaymentPanel({
           disabled={!canConfirm || isSubmitting}
           isLoading={isSubmitting}
           onClick={onConfirm}
-          leftIcon={<Check size={16} className="w-[16px] h-[16px]" aria-hidden="true" />}
-          className={`!min-h-[48px] !rounded-2xl !text-[#FFFDF9] !text-sm !font-extrabold ${
+          leftIcon={<Check size={16} className="w-[16px] h-[16px] shrink-0" aria-hidden="true" />}
+          className={`!min-h-[46px] !h-auto !py-2.5 !px-3.5 !rounded-2xl !text-[#FFFDF9] !text-xs sm:!text-sm !font-extrabold !whitespace-normal !text-center !leading-snug ${
             shouldUseCustomerAccent && requestedCallMeta
               ? requestedCallMeta.confirmButtonClass
               : "!bg-[#2A7B46] hover:!bg-[#23663A] !border-[#2A7B46]"

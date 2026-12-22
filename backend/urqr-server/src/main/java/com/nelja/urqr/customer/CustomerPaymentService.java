@@ -87,6 +87,10 @@ public class CustomerPaymentService {
         long amountPaise = toPaise(order.grandTotal());
         if (amountPaise <= 0) throw conflict("A zero-value order does not need a payment intent");
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE").orElseThrow(CustomerPaymentService::notFound);
+        if (Boolean.FALSE.equals(hotel.getReceiptDetails().get("selfCheckoutEnabled"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Self-checkout is disabled for this hotel; please pay at the counter or via waiter.");
+        }
 
         String digest = sha256(hotelId + "\u0000" + orderId + "\u0000" + idempotencyKey);
         String idempotencyRedisKey = IDEMPOTENCY_KEY_PREFIX + digest;
@@ -165,7 +169,6 @@ public class CustomerPaymentService {
                          WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id) AS payment_method,
                        r.receipt_number, r.created_at AS receipt_created_at,
                        COALESCE(
-                           NULLIF(BTRIM(r.snapshot->>'settledBy'), ''),
                            (SELECT NULLIF(BTRIM(su.username), '')
                               FROM payment p2
                               JOIN audit_record ar ON ar.hotel_id = p2.hotel_id
@@ -176,7 +179,8 @@ public class CustomerPaymentService {
                              WHERE p2.hotel_id = o.hotel_id AND p2.order_id = o.id
                                AND p2.refund_status = 'NONE'
                              ORDER BY p2.created_at DESC, ar.created_at DESC
-                             LIMIT 1)
+                             LIMIT 1),
+                           NULLIF(BTRIM(r.snapshot->>'settledBy'), '')
                        ) AS settled_by
                   FROM pos_order o
                   LEFT JOIN receipt r ON r.hotel_id = o.hotel_id AND r.order_id = o.id
@@ -184,11 +188,79 @@ public class CustomerPaymentService {
                    AND (o.order_source = 'QR_CUSTOMER' OR o.chair_id IS NOT NULL)
                 """, (rs, row) -> {
             var receiptTimestamp = rs.getTimestamp("receipt_created_at");
+            String settledBy = rs.getString("settled_by");
+            String cleanSettledBy = settledBy == null || settledBy.isBlank() ? null : settledBy.trim();
             return new OrderPaymentDetails(rs.getString("payment_status"), rs.getString("payment_method"),
                     rs.getString("receipt_number"), receiptTimestamp == null ? null : receiptTimestamp.toInstant(),
-                    formatStaffDisplayName(rs.getString("settled_by")));
+                    cleanSettledBy);
         }, hotelId, orderId);
         return details.stream().findFirst().orElseThrow(CustomerPaymentService::notFound);
+    }
+
+    @Transactional
+    public DevOutcomeResult applyDevOutcome(String orderId, String trackingToken, String intentId,
+            String requestedOutcome, String failureReason) {
+        if (!validIdentifier(intentId, 96)) {
+            throw badRequest("Valid payment intent id is required");
+        }
+        String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
+        rls.bindHotel(hotelId);
+
+        String normalizedOutcome = requestedOutcome == null ? "" : requestedOutcome.trim().toUpperCase(Locale.ROOT);
+        if (!List.of("CAPTURED", "PAYMENT_FAILED", "CANCELLED").contains(normalizedOutcome)) {
+            throw badRequest("Outcome must be CAPTURED, PAYMENT_FAILED, or CANCELLED");
+        }
+
+        if (intentId.startsWith("gpi_")) {
+            if ("CANCELLED".equals(normalizedOutcome)) {
+                var cancelled = groupedPayments.cancelGroupReservationForSwitch(hotelId, orderId, intentId);
+                return new DevOutcomeResult(cancelled.intentId(), orderId, cancelled.method(),
+                        cancelled.amountPaise(), "CANCELLED", null);
+            }
+            var group = groupedPayments.loadGroupForDevOutcome(hotelId, orderId, intentId);
+            String providerRef = ("CAPTURED".equals(normalizedOutcome) ? "devpay_" : "devfail_")
+                    + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            PaymentEvent event = new PaymentEvent(normalizedOutcome, group.intentId(), null,
+                    providerRef, group.amountPaise(), group.method());
+            if ("CAPTURED".equals(normalizedOutcome)) {
+                WebhookResult res = capture(event);
+                return new DevOutcomeResult(group.intentId(), orderId, group.method(),
+                        group.amountPaise(), res.status(), null);
+            }
+            WebhookResult res = paymentFailed(event);
+            return new DevOutcomeResult(group.intentId(), orderId, group.method(),
+                    group.amountPaise(), res.status(), failureReason);
+        }
+
+        PaymentIntentRecord intent = resolveWebhookIntent(intentId);
+        if (intent == null || !intent.hotelId().equals(hotelId) || !intent.orderId().equals(orderId)) {
+            throw notFound();
+        }
+        if ("CANCELLED".equals(normalizedOutcome)) {
+            jdbc.update("""
+                    UPDATE pos_order
+                       SET active_customer_payment_id = NULL,
+                           active_customer_payment_expires_at = NULL
+                     WHERE hotel_id = ? AND id = ? AND active_customer_payment_id = ?
+                    """, hotelId, orderId, intentId);
+            if ("PENDING".equals(intent.status())) {
+                scheduleIntentUpdate(withStatus(intent, "CANCELLED"), intent.providerTransactionId());
+            }
+            return new DevOutcomeResult(intent.intentId(), orderId, intent.method(),
+                    intent.amountPaise(), "CANCELLED", null);
+        }
+        String providerRef = ("CAPTURED".equals(normalizedOutcome) ? "devpay_" : "devfail_")
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        PaymentEvent event = new PaymentEvent(normalizedOutcome, intent.intentId(), intent.orderId(),
+                providerRef, intent.amountPaise(), intent.method());
+        if ("CAPTURED".equals(normalizedOutcome)) {
+            WebhookResult res = capture(event);
+            return new DevOutcomeResult(intent.intentId(), orderId, intent.method(),
+                    intent.amountPaise(), res.status(), null);
+        }
+        WebhookResult res = paymentFailed(event);
+        return new DevOutcomeResult(intent.intentId(), orderId, intent.method(),
+                intent.amountPaise(), res.status(), failureReason);
     }
 
     @Transactional
@@ -509,25 +581,6 @@ public class CustomerPaymentService {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer QR order not found");
     }
 
-    private static String formatStaffDisplayName(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        String base = raw.trim();
-        int at = base.indexOf('@');
-        if (at > 0) base = base.substring(0, at);
-        String[] parts = base.replaceAll("[._-]+", " ").trim().split("\\s+");
-        StringBuilder builder = new StringBuilder();
-        for (String part : parts) {
-            if (part.isEmpty()) continue;
-            if (!builder.isEmpty()) builder.append(' ');
-            builder.append(Character.toUpperCase(part.charAt(0)));
-            if (part.length() > 1) {
-                builder.append(part.substring(1).toLowerCase(Locale.ROOT));
-            }
-        }
-        String formatted = builder.toString().trim();
-        return formatted.isEmpty() ? null : formatted;
-    }
-
     private record OrderPaymentState(String status, String paymentStatus, String orderSource, String chairId,
             String kitchenStatus, BigDecimal grandTotal) { }
     private record ExistingPayment(String hotelId, String orderId, String method, BigDecimal amount,
@@ -547,6 +600,8 @@ public class CustomerPaymentService {
         }
     }
     public record WebhookResult(String status, boolean duplicate) { }
+    public record DevOutcomeResult(String intentId, String orderId, String method, long amountPaise,
+            String status, String failureReason) { }
     public record PaymentEvent(String event, String intentId, String orderId,
             String providerPaymentId, long amountPaise, String method) { }
 }

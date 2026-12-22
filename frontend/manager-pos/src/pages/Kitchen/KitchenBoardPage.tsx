@@ -2,9 +2,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
   useState,
 } from "react";
 
@@ -16,8 +13,12 @@ import { UtensilsIcon } from "./Components/KitchenIcons";
 import { KitchenSkeleton } from "./Components/KitchenSkeleton";
 import { KitchenToast } from "./Components/KitchenToast";
 import { useAuthStore } from "../../lib/authStore";
+import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
+import { KitchenPosHeader } from "./Components/KitchenPosHeader";
+import { KitchenPosLogoutDialog } from "./Components/KitchenPosLogoutDialog";
+import { KitchenPosMenuView } from "./Components/KitchenPosMenuView";
 import {
   KITCHEN_STATION_OPTIONS,
   type KitchenCancelledAlert,
@@ -26,7 +27,10 @@ import {
   type KitchenStatus,
 } from "./Hooks/kitchenTypes";
 import { useKitchenBoard } from "./Hooks/useKitchenBoard";
+import { useKitchenPosMenu } from "./Hooks/useKitchenPosMenu";
 import { useKitchenRealtime } from "./Hooks/useKitchenRealtime";
+
+import "./KitchenPos.css";
 
 export interface KitchenBoardPageProps {
   initialTickets?: KitchenDisplayTicket[];
@@ -73,12 +77,22 @@ export function KitchenBoardPage({
   enableApi,
 }: KitchenBoardPageProps) {
   const layoutContext = useContext(PosLayoutContext);
-  const setPageHeader = layoutContext?.setPageHeader;
+  const hotelName = layoutContext?.hotelName ?? "Grand Horizon Hotel & Restaurant";
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const userName = useAuthStore((state) => state.user?.name) ?? "Kitchen Staff";
   const userRole = useAuthStore((state) => state.user?.role);
+  const clearAuth = useAuthStore((state) => state.clearAuth);
   const normalizedRole = userRole?.trim().toUpperCase();
   const canServeFromKitchen =
     !normalizedRole || (normalizedRole !== "COOK" && normalizedRole !== "ROLE_COOK");
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const canEditMenu =
+    normalizedRole === "COOK" ||
+    normalizedRole === "ROLE_COOK" ||
+    normalizedRole === "MANAGER" ||
+    normalizedRole === "ROLE_MANAGER";
+  const [activeScreen, setActiveScreen] = useState<"kitchen" | "menu">("kitchen");
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
 
   const {
@@ -89,6 +103,7 @@ export function KitchenBoardPage({
     nowMs,
     selectedStation,
     setSelectedStation,
+    isStationLocked,
     searchQuery,
     setSearchQuery,
     clearSearch,
@@ -153,28 +168,19 @@ export function KitchenBoardPage({
       (realtimeStatus === "connecting" ||
         (hasRealtimeConnected && realtimeStatus === "disconnected")));
 
-  const handleToggleKeyboard = useCallback(() => {
-    setIsKeyboardOpen((prev) => !prev);
-  }, []);
+  const menu = useKitchenPosMenu({
+    enabled: Boolean(accessToken) && activeScreen === "menu",
+    isOnline: !resolvedOffline,
+  });
 
-  const headerConfig = useMemo(
-    () => ({
-      searchText: searchQuery,
-      onSearchChange: setSearchQuery,
-      searchInputRef,
-      isKeyboardOpen,
-      onToggleKeyboard: handleToggleKeyboard,
-      onClearSearch: clearSearch,
-      pathname: "/kitchen",
-    }),
-    [searchQuery, setSearchQuery, isKeyboardOpen, handleToggleKeyboard, clearSearch],
-  );
-
-  useLayoutEffect(() => {
-    if (!setPageHeader) return;
-    setPageHeader(headerConfig);
-    return () => setPageHeader(null);
-  }, [setPageHeader, headerConfig]);
+  const handleConfirmLogout = useCallback(() => {
+    teardownCentrifugoSession();
+    clearAuth();
+    setLogoutOpen(false);
+    if (typeof window !== "undefined") {
+      window.location.assign("/login");
+    }
+  }, [clearAuth]);
 
   // Esc clears active search on KDS board
   useEffect(() => {
@@ -189,129 +195,192 @@ export function KitchenBoardPage({
 
   const displayedError = externalErrorMessage ?? boardErrorMessage;
   const isSearchEmpty = Boolean(searchQuery.trim()) && activeCount === 0;
+  const isRealtimeConnected = realtimeStatus === "connected";
 
   return (
     <>
       <div
         data-testid="kitchen-board-page"
-        className="flex flex-col gap-[20px] w-full min-h-full lg:h-[calc(100dvh-var(--pos-header-height,72px)-var(--pos-network-banner-height,0px))] lg:overflow-hidden px-[16px] pt-[24px] pb-[24px] sm:px-[24px] sm:pt-[28px] sm:pb-[24px] bg-[var(--color-bg)] text-[var(--color-text)]"
+        className="kds-pos-root theme-light dashboard-shell"
       >
-        {/* Banner Slots (Offline / Reconnecting / P0 Mid-prep Cancel / 409 & API Errors) */}
-        <KitchenBanners
-          isOffline={resolvedOffline}
-          isReconnecting={resolvedReconnecting}
-          errorMessage={displayedError}
-          onDismissError={boardErrorMessage ? clearError : undefined}
-          cancelledAlert={cancelledAlert}
-          onDismissCancelledAlert={dismissCancelledAlert}
-        />
+        <div className={`kds-screen${activeScreen === "menu" ? " menu-screen" : ""}`}>
+          <KitchenPosHeader
+            hotelName={hotelName}
+            username={userName}
+            role={userRole ?? "COOK"}
+            activeScreen={activeScreen}
+            station={selectedStation}
+            isOnline={!resolvedOffline}
+            isConnected={isRealtimeConnected}
+            soundEnabled={soundEnabled}
+            onScreenChange={setActiveScreen}
+            onToggleSound={() => setSoundEnabled((prev) => !prev)}
+            onRefresh={() => void syncTickets()}
+            onLogout={() => setLogoutOpen(true)}
+          />
 
-        <div className="flex justify-end" data-testid="kitchen-station-filter">
-          <span className="relative inline-flex h-[44px] items-center">
-            <select
-              data-testid="kitchen-station-select"
-              aria-label="Kitchen station"
-              value={selectedStation}
-              onChange={(event) => setSelectedStation(event.currentTarget.value)}
-              className="h-[40px] min-w-[180px] cursor-pointer appearance-none rounded-[var(--radius-xl,12px)] border border-[var(--color-border)] bg-transparent pl-[14px] pr-[38px] text-[13px] font-medium text-[var(--color-text)] outline-none transition-colors hover:border-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
-            >
-              {KITCHEN_STATION_OPTIONS.map((station) => (
-                <option key={station.value} value={station.value}>
-                  {station.label}
-                </option>
-              ))}
-            </select>
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute right-[12px] h-[14px] w-[14px] text-[var(--color-text-secondary)]"
-              viewBox="0 0 20 20"
-              fill="none"
-            >
-              <path
-                d="m5 7.5 5 5 5-5"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+          {activeScreen === "menu" ? (
+            <KitchenPosMenuView
+              items={menu.items}
+              totalItemCount={menu.totalItemCount}
+              search={menu.search}
+              onSearchChange={menu.setSearch}
+              isLoading={menu.isLoading}
+              error={menu.error}
+              isOnline={!resolvedOffline}
+              canEdit={canEditMenu}
+              updatingIds={menu.updatingIds}
+              onToggleAvailability={menu.toggleAvailability}
+              isKeyboardOpen={isKeyboardOpen}
+              onOpenKeyboard={() => setIsKeyboardOpen(true)}
+              onToggleKeyboard={() => setIsKeyboardOpen((prev) => !prev)}
+              onBack={() => {
+                setIsKeyboardOpen(false);
+                setActiveScreen("kitchen");
+              }}
+            />
+          ) : (
+            <div className="board-main">
+              <div className="board-toolbar" data-testid="kitchen-station-filter">
+                <span className="station-select-wrap">
+                  <span
+                    className={`station-select-dot station-select-dot-${selectedStation.toLowerCase()}`}
+                    aria-hidden="true"
+                  />
+                  <select
+                    data-testid="kitchen-station-select"
+                    aria-label="Kitchen station"
+                    value={selectedStation}
+                    disabled={isStationLocked}
+                    title={
+                      isStationLocked
+                        ? "Station is locked to your assigned kitchen station"
+                        : undefined
+                    }
+                    onChange={(event) => setSelectedStation(event.currentTarget.value)}
+                    className="station-select-native"
+                  >
+                    {KITCHEN_STATION_OPTIONS.map((station) => (
+                      <option key={station.value} value={station.value}>
+                        {station.label}
+                      </option>
+                    ))}
+                  </select>
+                  <svg
+                    aria-hidden="true"
+                    className="station-select-chevron h-[14px] w-[14px]"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                  >
+                    <path
+                      d="m5 7.5 5 5 5-5"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              </div>
+
+              {/* Compact Banner Slots (Offline / Reconnecting / P0 Mid-prep Cancel / Errors) */}
+              <KitchenBanners
+                isOffline={resolvedOffline}
+                isReconnecting={resolvedReconnecting}
+                errorMessage={
+                  resolvedOffline ? (externalErrorMessage ?? null) : displayedError
+                }
+                onDismissError={boardErrorMessage ? clearError : undefined}
+                cancelledAlert={cancelledAlert}
+                onDismissCancelledAlert={dismissCancelledAlert}
               />
-            </svg>
-          </span>
+
+              {/* Loading Skeleton | Empty Search State | 3-Column Wireframe Queue */}
+              {isLoading && !resolvedOffline ? (
+                <KitchenSkeleton />
+              ) : isSearchEmpty ? (
+                <div
+                  data-testid="kitchen-search-empty"
+                  className="bg-[var(--color-surface-alt)] border border-[var(--color-border)] rounded-[var(--radius-xl,12px)] p-[32px] text-center flex flex-col items-center gap-[12px]"
+                >
+                  <span className="text-[var(--color-text-secondary)]">
+                    <UtensilsIcon className="w-[36px] h-[36px]" />
+                  </span>
+                  <h2 className="text-[18px] font-semibold text-[var(--color-text)]">
+                    No items match this search
+                  </h2>
+                  <p className="text-[14px] text-[var(--color-text-secondary)]">
+                    Try clearing the search query.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    className="h-[36px] px-[16px] py-[8px] rounded-[var(--radius-btn,8px)] bg-[var(--color-primary)] text-[var(--color-on-primary)] hover:bg-[var(--color-primary-dark)] text-[12px] font-bold transition-colors cursor-pointer"
+                  >
+                    Clear Search
+                  </button>
+                </div>
+              ) : (
+                <main className="lane-grid">
+                  <KitchenColumn
+                    status="QUEUED"
+                    title="Queued"
+                    tickets={groupedTickets.QUEUED}
+                    nowMs={nowMs}
+                    emptyMessage="No items currently in Queued."
+                    onTransition={transitionTicket}
+                    onAdvanceItem={advanceItem}
+                    onDiscardCancelled={discardCancelledTicket}
+                    updatingTicketIds={updatingTicketIds}
+                    updatingItemKeys={updatingItemKeys}
+                    canServe={canServeFromKitchen}
+                    isOffline={resolvedOffline}
+                  />
+                  <KitchenColumn
+                    status="PREPARING"
+                    title="Preparing"
+                    tickets={groupedTickets.PREPARING}
+                    nowMs={nowMs}
+                    emptyMessage="No items currently in Preparing."
+                    onTransition={transitionTicket}
+                    onAdvanceItem={advanceItem}
+                    onDiscardCancelled={discardCancelledTicket}
+                    updatingTicketIds={updatingTicketIds}
+                    updatingItemKeys={updatingItemKeys}
+                    canServe={canServeFromKitchen}
+                    isOffline={resolvedOffline}
+                  />
+                  <KitchenColumn
+                    status="READY"
+                    title="Ready"
+                    tickets={readyColumnTickets}
+                    nowMs={nowMs}
+                    emptyMessage="No items currently in Ready."
+                    onTransition={transitionTicket}
+                    onAdvanceItem={advanceItem}
+                    onDiscardCancelled={discardCancelledTicket}
+                    updatingTicketIds={updatingTicketIds}
+                    updatingItemKeys={updatingItemKeys}
+                    canServe={false}
+                    isOffline={resolvedOffline}
+                  />
+                </main>
+              )}
+            </div>
+          )}
+
+          {/* Live Action & 4.5s Undo Toast */}
+          <KitchenToast
+            toast={toast}
+            onUndo={undoLastCompleted}
+            onDismiss={dismissToast}
+          />
         </div>
 
-        {/* Loading Skeleton | Empty Search State | 3-Column Wireframe Queue */}
-        {isLoading ? (
-          <KitchenSkeleton />
-        ) : isSearchEmpty ? (
-          <div
-            data-testid="kitchen-search-empty"
-            className="bg-[var(--color-surface-alt)] border border-[var(--color-border)] rounded-[var(--radius-xl,12px)] p-[32px] text-center flex flex-col items-center gap-[12px]"
-          >
-            <span className="text-[var(--color-text-secondary)]">
-              <UtensilsIcon className="w-[36px] h-[36px]" />
-            </span>
-            <h2 className="text-[18px] font-semibold text-[var(--color-text)]">
-              No items match this search
-            </h2>
-            <p className="text-[14px] text-[var(--color-text-secondary)]">
-              Try clearing the search query.
-            </p>
-            <button
-              type="button"
-              onClick={clearSearch}
-              className="h-[36px] px-[16px] py-[8px] rounded-[var(--radius-btn,8px)] bg-[var(--color-primary)] text-[var(--color-on-primary)] hover:bg-[var(--color-primary-dark)] text-[12px] font-bold transition-colors cursor-pointer"
-            >
-              Clear Search
-            </button>
-          </div>
-        ) : (
-          <main className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px] items-stretch flex-1 min-h-0">
-            <KitchenColumn
-              status="QUEUED"
-              title="Queued"
-              tickets={groupedTickets.QUEUED}
-              nowMs={nowMs}
-              emptyMessage="No items currently in Queued."
-              onTransition={transitionTicket}
-              onAdvanceItem={advanceItem}
-              onDiscardCancelled={discardCancelledTicket}
-              updatingTicketIds={updatingTicketIds}
-              updatingItemKeys={updatingItemKeys}
-              canServe={canServeFromKitchen}
-            />
-            <KitchenColumn
-              status="PREPARING"
-              title="Preparing"
-              tickets={groupedTickets.PREPARING}
-              nowMs={nowMs}
-              emptyMessage="No items currently in Preparing."
-              onTransition={transitionTicket}
-              onAdvanceItem={advanceItem}
-              onDiscardCancelled={discardCancelledTicket}
-              updatingTicketIds={updatingTicketIds}
-              updatingItemKeys={updatingItemKeys}
-              canServe={canServeFromKitchen}
-            />
-            <KitchenColumn
-              status="READY"
-              title="Served"
-              tickets={readyColumnTickets}
-              nowMs={nowMs}
-              emptyMessage="No items currently in Served."
-              onTransition={transitionTicket}
-              onAdvanceItem={advanceItem}
-              onDiscardCancelled={discardCancelledTicket}
-              updatingTicketIds={updatingTicketIds}
-              updatingItemKeys={updatingItemKeys}
-              canServe={canServeFromKitchen}
-            />
-          </main>
-        )}
-
-        {/* Live Action & 4.5s Undo Toast */}
-        <KitchenToast
-          toast={toast}
-          onUndo={undoLastCompleted}
-          onDismiss={dismissToast}
+        <KitchenPosLogoutDialog
+          open={logoutOpen}
+          onCancel={() => setLogoutOpen(false)}
+          onConfirm={handleConfirmLogout}
         />
       </div>
 
@@ -323,9 +392,27 @@ export function KitchenBoardPage({
         >
           <VirtualKeyboard
             isOpen={isKeyboardOpen}
-            onKeyPress={(key) => setSearchQuery((prev) => prev + key)}
-            onBackspace={() => setSearchQuery((prev) => prev.slice(0, -1))}
-            onClear={clearSearch}
+            onKeyPress={(key) => {
+              if (activeScreen === "menu") {
+                menu.setSearch((prev) => prev + key);
+              } else {
+                setSearchQuery((prev) => prev + key);
+              }
+            }}
+            onBackspace={() => {
+              if (activeScreen === "menu") {
+                menu.setSearch((prev) => prev.slice(0, -1));
+              } else {
+                setSearchQuery((prev) => prev.slice(0, -1));
+              }
+            }}
+            onClear={() => {
+              if (activeScreen === "menu") {
+                menu.setSearch("");
+              } else {
+                clearSearch();
+              }
+            }}
             onEnter={() => setIsKeyboardOpen(false)}
           />
         </div>

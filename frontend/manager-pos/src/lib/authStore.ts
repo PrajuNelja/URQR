@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { decodeJWT, type JwtPayload } from "./jwt";
 
 interface AuthState {
-  user: { id: string; name: string; role: string } | null;
+  user: { id: string; name: string; role: string; kitchenStation?: string } | null;
   tenantId: string | null;
   accessToken: string | null;
   refreshToken: string | null;
@@ -24,7 +24,10 @@ function extractAuthFromPayload(payload: JwtPayload, fallbackTenantId: string | 
     "";
   const id = payload.uid || payload.sub;
   const name = payload.username || payload.sub || "Manager";
-  return { tenantId, user: { id, name, role } };
+  const kitchenStation = payload.kitchen_station
+    ? payload.kitchen_station.trim().toUpperCase()
+    : undefined;
+  return { tenantId, user: { id, name, role, kitchenStation } };
 }
 
 const getInitialState = () => {

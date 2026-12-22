@@ -1,5 +1,6 @@
 package com.nelja.urqr.billing.order;
 
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
 import com.nelja.urqr.billing.catalog.item.MenuItem;
 import com.nelja.urqr.billing.catalog.item.MenuItemRepository;
@@ -14,11 +15,17 @@ import com.nelja.urqr.billing.payment.PaymentRepository;
 import com.nelja.urqr.billing.receipt.Receipt;
 import com.nelja.urqr.billing.receipt.ReceiptRepository;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,12 +58,23 @@ public class PosOrderService {
     private final OutboxWriter outbox;
     private final JdbcTemplate jdbc;
     private final BusinessIdGenerator ids;
+    private final WaiterChairAssignmentGuard waiterAssignments;
     private final OrderCalculationEngine calculation = new OrderCalculationEngine();
+    private static final SecureRandom STAFF_LOCK_RANDOM = new SecureRandom();
 
     public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
             MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids) {
+        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
+                new WaiterChairAssignmentGuard(jdbc));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
+            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments) {
         this.orders = orders;
         this.lines = lines;
         this.menu = menu;
@@ -68,6 +86,7 @@ public class PosOrderService {
         this.outbox = outbox;
         this.jdbc = jdbc;
         this.ids = ids;
+        this.waiterAssignments = waiterAssignments;
     }
 
     /** Order, lines, any initial payments, audit, and outbox row commit as one unit. */
@@ -106,14 +125,32 @@ public class PosOrderService {
         }
         if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
             if (chair == null) throw forbidden("Waiters must create orders for an assigned chair");
-            assertChairAssignment(hotelId, userId, chair.id());
+            waiterAssignments.assertChairAssignedForUpdate(hotelId, userId, chair.chairCode());
         }
         String orderId = ids.nextOrderId(hotelId);
         Order newOrder = new Order(orderId, hotelId, userId, "ORD-" + orderId);
         if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
             newOrder.setOrderSource("WAITER");
         }
-        if (chair != null) newOrder.setDiningChair(chair.id(), chair.chairCode());
+        if (chair != null) {
+            newOrder.setDiningChair(chair.id(), chair.chairCode());
+            // Preserve the guest's entered name across waiter-added rounds for the same active chair session.
+            List<String> existingNames = jdbc.query("""
+                    SELECT customer_name
+                      FROM pos_order
+                     WHERE hotel_id = ? AND chair_id = ?
+                       AND status <> 'CANCELLED'
+                       AND (status = 'OPEN' OR payment_status <> 'PAID')
+                       AND customer_name IS NOT NULL
+                       AND BTRIM(customer_name) <> ''
+                     ORDER BY created_at DESC, id DESC
+                     LIMIT 1
+                    """, (rs, rowNum) -> rs.getString("customer_name"), hotelId, chair.id());
+            if (!existingNames.isEmpty() && existingNames.getFirst() != null
+                    && !existingNames.getFirst().isBlank()) {
+                newOrder.setCustomerName(existingNames.getFirst().trim());
+            }
+        }
         else if (normalizedTableCode != null) newOrder.setDiningTable(tableId, normalizedTableCode);
         Order order = orders.save(newOrder);
         orders.flush();
@@ -122,6 +159,9 @@ public class PosOrderService {
         CalculatedTotals totals = replaceLines(order, hotelId, inputs);
         applyInitialPayments(order, hotelId, userId, initialPayments);
         orders.save(order);
+        if (chair != null) {
+            lockChairIfUnlocked(hotelId, chair.id());
+        }
         audit.record(hotelId, userId, "ORDER_CREATED", "Order", order.getId().toString(), null,
                 order.getGrandTotal().toPlainString());
         Map<String, Object> createdPayload = new LinkedHashMap<>();
@@ -244,11 +284,21 @@ public class PosOrderService {
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView update(String hotelId, String userId, String id, List<LineInput> inputs,
             String tableCode, String orderType) {
+        return update(hotelId, userId, null, id, inputs, tableCode, orderType);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public OrderView update(String hotelId, String userId, String callerRole, String id,
+            List<LineInput> inputs, String tableCode, String orderType) {
         validateLines(inputs);
         String normalizedTableCode = normalizeTableCode(tableCode);
         String normalizedOrderType = normalizeOrderType(orderType);
         String tableId = resolveTableId(hotelId, normalizedTableCode);
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
+            waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, id);
+        }
         if (order.getChairId() != null && normalizedTableCode != null) {
             throw bad("Chair orders are independent of dining tables");
         }
@@ -316,6 +366,7 @@ public class PosOrderService {
     private OrderView cancelInternal(String hotelId, String userId, String id, String reason,
             boolean refundConfirmed, boolean waiterCancellation) {
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        if (waiterCancellation) waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, id);
         assertNoActiveGroupedPayment(hotelId, id, true);
         String kitchenStatus = jdbc.queryForObject(
                 "SELECT kitchen_status FROM pos_order WHERE id = ? AND hotel_id = ? FOR UPDATE",
@@ -404,6 +455,7 @@ public class PosOrderService {
         }
 
         orders.save(order);
+        orders.flush();
         if (order.getChairId() != null) {
             Integer remainingActive = jdbc.queryForObject("""
                     SELECT COUNT(*) FROM pos_order
@@ -443,18 +495,13 @@ public class PosOrderService {
 
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
-    public OrderView cancelItem(String hotelId, String userId, String orderId, String itemId, String reason) {
-        return cancelItem(hotelId, userId, null, orderId, itemId, reason);
-    }
-
-    @Transactional
-    @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView cancelItem(String hotelId, String userId, String callerRole, String orderId,
             String itemId, String reason) {
         Order order = orders.findForUpdate(orderId, hotelId)
                 .orElseThrow(() -> missing("Order not found"));
         boolean waiterCancellation = callerRole != null
                 && ("WAITER".equalsIgnoreCase(callerRole) || "ROLE_WAITER".equalsIgnoreCase(callerRole));
+        if (waiterCancellation) waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
         if (order.getStatus() != OrderStatus.OPEN || order.getPaymentStatus() != PaymentStatus.UNPAID
                 || payments.sumAmount(hotelId, orderId).signum() != 0) {
             throw conflict("Order items can only be cancelled on open, unpaid orders");
@@ -625,6 +672,9 @@ public class PosOrderService {
     public PaymentView recordPayment(String hotelId, String userId, String callerRole, String orderId,
             PaymentMethod method, BigDecimal amount, String reference) {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
+        if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
+            waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
+        }
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
         assertDineInServedBeforePayment(hotelId, order);
         money(amount, "Payment amount");
@@ -646,6 +696,12 @@ public class PosOrderService {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
             orders.save(order);
+            jdbc.update("""
+                    UPDATE pos_order
+                       SET active_customer_payment_id = NULL,
+                           active_customer_payment_expires_at = NULL
+                     WHERE hotel_id = ? AND id = ? AND active_customer_payment_id IS NOT NULL
+                    """, hotelId, orderId);
             saveReceipt(hotelId, order, userId);
             closeOpenBillSettlementCallsIfSettled(hotelId, order, userId);
             enqueueOrderPaid(hotelId, order);
@@ -668,6 +724,9 @@ public class PosOrderService {
     public PaymentView recordItemsPayment(String hotelId, String userId, String callerRole, String orderId,
             List<String> itemIds, PaymentMethod method, String reference) {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
+        if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
+            waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
+        }
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
         assertDineInServedBeforePayment(hotelId, order);
         if (itemIds == null || itemIds.isEmpty()) throw bad("At least one order item is required");
@@ -755,6 +814,27 @@ public class PosOrderService {
                 .orElseThrow(() -> missing("Receipt not found"));
     }
 
+    @Transactional(readOnly = true)
+    public String resolveSettledByForOrder(String hotelId, String orderId) {
+        List<String> rows = jdbc.query("""
+                SELECT su.username
+                  FROM payment p
+                  JOIN audit_record ar ON ar.hotel_id = p.hotel_id
+                    AND ar.entity = 'Payment'
+                    AND ar.entity_id = p.id
+                    AND ar.action = 'PAYMENT_RECORDED'
+                  JOIN staff_user su ON su.hotel_id = ar.hotel_id AND su.id = ar.user_id
+                 WHERE p.hotel_id = ? AND p.order_id = ?
+                   AND p.refund_status = 'NONE'
+                 ORDER BY p.created_at DESC, ar.created_at DESC
+                 LIMIT 1
+                """, (rs, rowNum) -> rs.getString("username"), hotelId, orderId);
+        if (!rows.isEmpty() && rows.getFirst() != null && !rows.getFirst().isBlank()) {
+            return rows.getFirst().trim();
+        }
+        return null;
+    }
+
     private CalculatedTotals replaceLines(Order order, String hotelId, List<LineInput> inputs) {
         validateLines(inputs);
         Set<String> itemIds = new HashSet<>();
@@ -838,7 +918,7 @@ public class PosOrderService {
         if (total.signum() == 0) {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
-            saveReceipt(hotelId, order);
+            saveReceipt(hotelId, order, order.getCreatedBy());
         }
         return new CalculatedTotals(subtotal, discounts, taxes, total);
     }
@@ -928,7 +1008,7 @@ public class PosOrderService {
         if (paid.compareTo(order.getGrandTotal()) == 0) {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
-            saveReceipt(hotelId, order);
+            saveReceipt(hotelId, order, userId);
         } else {
             order.setPaymentStatus(PaymentStatus.PARTIAL);
         }
@@ -942,16 +1022,33 @@ public class PosOrderService {
         if (receipts.findByHotelIdAndOrderId(hotelId, order.getId()).isPresent()) return;
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE").orElseThrow(() -> missing("Hotel not found"));
         List<Map<String, Object>> lineSnapshot = lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId())
-                .stream().map(line -> Map.<String, Object>of(
-                        "name", line.getNameSnapshot(), "price", line.getPriceSnapshot(),
-                        "quantity", line.getQuantity(), "discount", line.getDiscountAmount(),
-                        "cgst", line.getTaxCgst(), "sgst", line.getTaxSgst(), "vat", line.getTaxVat(),
-                        "lineTotal", line.getLineTotal())).toList();
+                .stream().map(line -> {
+                    Map<String, Object> itemMap = new LinkedHashMap<>();
+                    itemMap.put("name", line.getNameSnapshot());
+                    itemMap.put("price", line.getPriceSnapshot());
+                    itemMap.put("quantity", line.getQuantity());
+                    itemMap.put("discount", line.getDiscountAmount());
+                    itemMap.put("cgst", line.getTaxCgst());
+                    itemMap.put("sgst", line.getTaxSgst());
+                    itemMap.put("vat", line.getTaxVat());
+                    itemMap.put("lineTotal", line.getLineTotal());
+                    if (line.getAddons() != null && !line.getAddons().isEmpty()) {
+                        itemMap.put("addons", line.getAddons());
+                    }
+                    return itemMap;
+                }).toList();
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("hotelName", hotel.getName());
         snapshot.put("currency", hotel.getCurrencyCode());
         snapshot.put("receiptDetails", hotel.getReceiptDetails());
         snapshot.put("orderNumber", order.getOrderNumber());
+        snapshot.put("billNumber", "BILL-" + order.getOrderNumber().replaceFirst("^ORD-", ""));
+        String orderType = (order.getChairId() != null || order.getTableId() != null) ? "DINE_IN" : "TAKEAWAY";
+        snapshot.put("orderType", orderType);
+        String chairCode = resolveReceiptChairCode(hotelId, order);
+        if (chairCode != null) {
+            snapshot.put("chairCode", chairCode);
+        }
         snapshot.put("items", lineSnapshot);
         snapshot.put("subtotal", order.getSubtotal());
         snapshot.put("discountTotal", order.getDiscountTotal());
@@ -974,6 +1071,18 @@ public class PosOrderService {
         } catch (org.springframework.dao.DataIntegrityViolationException ignored) {
             // Concurrent completion already persisted the unique receipt for this order.
         }
+    }
+
+    private String resolveReceiptChairCode(String hotelId, Order order) {
+        if (order.getChairId() != null) {
+            List<String> codes = jdbc.query(
+                    "SELECT chair_code FROM dining_chair WHERE hotel_id = ? AND id = ? LIMIT 1",
+                    (rs, rowNum) -> rs.getString("chair_code"), hotelId, order.getChairId());
+            if (!codes.isEmpty() && codes.getFirst() != null && !codes.getFirst().isBlank()) {
+                return codes.getFirst().trim();
+            }
+        }
+        return order.getTableCode() != null && !order.getTableCode().isBlank() ? order.getTableCode().trim() : null;
     }
 
     private void enqueueOrderPaid(String hotelId, Order order) {
@@ -1079,29 +1188,11 @@ public class PosOrderService {
                     "SELECT username FROM staff_user WHERE hotel_id = ? AND id = ?",
                     (rs, rowNum) -> rs.getString("username"), hotelId, userId);
             if (usernames.isEmpty()) return null;
-            return formatStaffDisplayName(usernames.getFirst());
+            String username = usernames.getFirst();
+            return username == null || username.isBlank() ? null : username.trim();
         } catch (Exception ignored) {
             return null;
         }
-    }
-
-    private static String formatStaffDisplayName(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        String base = raw.trim();
-        int at = base.indexOf('@');
-        if (at > 0) base = base.substring(0, at);
-        String[] parts = base.replaceAll("[._-]+", " ").trim().split("\\s+");
-        StringBuilder builder = new StringBuilder();
-        for (String part : parts) {
-            if (part.isEmpty()) continue;
-            if (!builder.isEmpty()) builder.append(' ');
-            builder.append(Character.toUpperCase(part.charAt(0)));
-            if (part.length() > 1) {
-                builder.append(part.substring(1).toLowerCase(java.util.Locale.ROOT));
-            }
-        }
-        String formatted = builder.toString().trim();
-        return formatted.isEmpty() ? null : formatted;
     }
 
     private PaymentSummary paymentSummary(String hotelId, String orderId) {
@@ -1158,29 +1249,7 @@ public class PosOrderService {
     @Transactional(readOnly = true)
     public void assertOrderAccess(String hotelId, String userId, String callerRole, String orderId) {
         if (!"WAITER".equalsIgnoreCase(roleName(callerRole))) return;
-        List<String> assignments = jdbc.query("""
-                SELECT c.assigned_waiter_id
-                  FROM pos_order o
-                  LEFT JOIN dining_chair c ON c.hotel_id = o.hotel_id AND c.id = o.chair_id
-                 WHERE o.hotel_id = ? AND o.id = ?
-                """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), hotelId, orderId);
-        if (assignments.isEmpty()) throw missing("Order not found");
-        String assignedWaiter = assignments.getFirst();
-        if (assignedWaiter == null || !assignedWaiter.equals(userId)) {
-            throw forbidden("Order is not assigned to this waiter");
-        }
-    }
-
-    private void assertChairAssignment(String hotelId, String userId, String chairId) {
-        List<String> assignments = jdbc.query("""
-                SELECT assigned_waiter_id FROM dining_chair
-                 WHERE hotel_id = ? AND id = ? AND active = TRUE
-                """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), hotelId, chairId);
-        if (assignments.isEmpty()) throw bad("Chair was not found or is inactive");
-        String assignedWaiter = assignments.getFirst();
-        if (assignedWaiter == null || !assignedWaiter.equals(userId)) {
-            throw forbidden("Chair is not assigned to this waiter");
-        }
+        waiterAssignments.assertOrderAssigned(hotelId, userId, orderId);
     }
 
     private static String normalizeChairCode(String chairCode) {
@@ -1337,6 +1406,28 @@ public class PosOrderService {
                     timestamps.get(oid)));
         }
         return result;
+    }
+
+    /** Locks an unlocked chair when a waiter or manager opens an order directly on it until vacated. */
+    private void lockChairIfUnlocked(String hotelId, String chairId) {
+        byte[] bytes = new byte[32];
+        STAFF_LOCK_RANDOM.nextBytes(bytes);
+        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String lockHash;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            lockHash = HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+        jdbc.update("""
+                UPDATE dining_chair
+                   SET active_session_token_hash = ?,
+                       session_locked_at = COALESCE(session_locked_at, NOW()),
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND id = ? AND active_session_token_hash IS NULL
+                """, lockHash, hotelId, chairId);
     }
 
     private boolean isChairAwaitingVacate(String hotelId, String chairId) {

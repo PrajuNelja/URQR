@@ -21,6 +21,8 @@ interface BillingCartProps {
   activeDishId?: string | number | null;
 
   onSelectDish?: (id: string | number) => void;
+
+  orderContextSlot?: React.ReactNode;
 }
 
 // Temporary 4-digit order reference
@@ -38,6 +40,7 @@ export function BillingCart({
   orderId,
   activeDishId,
   onSelectDish,
+  orderContextSlot,
 }: BillingCartProps) {
 
   const [temporaryOrderId, setTemporaryOrderId] =
@@ -100,23 +103,8 @@ export function BillingCart({
           </p>
 
           {items.length > 0 && (
-            <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-normal text-text-secondary">
-              <span>Qty:</span>
-              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-mono text-[10px] font-semibold text-text">
-                0-9
-              </kbd>
-              <span>or</span>
-              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-mono text-[10px] font-semibold text-text">
-                Q
-              </kbd>
-              <span>·</span>
-              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-mono text-[10px] font-semibold text-text">
-                +/-
-              </kbd>
-              <span>·</span>
-              <kbd className="rounded border border-border bg-surface-alt px-1 py-0.5 font-mono text-[10px] font-semibold text-text">
-                Del
-              </kbd>
+            <p className="sr-only">
+              Qty: 0-9 or Q · +/- · Del
             </p>
           )}
 
@@ -134,6 +122,8 @@ export function BillingCart({
         </span>
 
       </div>
+
+      {orderContextSlot}
 
       {/* CART ITEMS */}
 
@@ -204,51 +194,59 @@ export function BillingCart({
 
           /* REUSABLE CART ITEM ROWS */
 
-          items.map(({ dish, quantity, notes }) => (
+          items.map(({ dish, quantity, notes, selectedAddons }) => {
+            const fullUnitAddonDelta = (selectedAddons ?? []).reduce(
+              (sum, addon) =>
+                addon.count === undefined || addon.count >= quantity
+                  ? sum + addon.priceDelta
+                  : sum,
+              0,
+            );
+            return (
+              <CartItemRow
+                key={dish.id}
 
-            <CartItemRow
-              key={dish.id}
+                productName={dish.name}
 
-              productName={dish.name}
+                unitPricePaise={
+                  Math.round((dish.price + fullUnitAddonDelta) * 100)
+                }
 
-              unitPricePaise={
-                Math.round(dish.price * 100)
-              }
+                quantity={quantity}
+                note={notes}
+                selectedAddons={selectedAddons}
+                onNoteChange={onItemNoteChange ? (note) => onItemNoteChange(dish.id, note) : undefined}
 
-              quantity={quantity}
-              note={notes}
-              onNoteChange={onItemNoteChange ? (note) => onItemNoteChange(dish.id, note) : undefined}
+                maxQuantity={
+                  Math.min(15, dish.stock ?? 15)
+                }
 
-              maxQuantity={
-                Math.min(15, dish.stock ?? 15)
-              }
+                isActive={
+                  activeDishId !== null &&
+                  activeDishId !== undefined &&
+                  String(activeDishId) === String(dish.id)
+                }
 
-              isActive={
-                activeDishId !== null &&
-                activeDishId !== undefined &&
-                String(activeDishId) === String(dish.id)
-              }
+                onSelect={() => {
+                  onSelectDish?.(dish.id);
+                }}
 
-              onSelect={() => {
-                onSelectDish?.(dish.id);
-              }}
+                onQuantityChange={(newQuantity) => {
+                  updateQuantity(
+                    dish.id,
+                    newQuantity - quantity
+                  );
+                }}
 
-              onQuantityChange={(newQuantity) => {
-                updateQuantity(
-                  dish.id,
-                  newQuantity - quantity
-                );
-              }}
-
-              onRemove={() => {
-                updateQuantity(
-                  dish.id,
-                  -quantity
-                );
-              }}
-            />
-
-          ))
+                onRemove={() => {
+                  updateQuantity(
+                    dish.id,
+                    -quantity
+                  );
+                }}
+              />
+            );
+          })
 
         )}
 

@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useAuthStore } from "../../../lib/authStore";
 import { type OrderView } from "../../Table_Management/Types/Orders";
+import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import { updateKitchenItemStatus } from "../../Kitchen/kitchenApi";
 import { formatWaiterFloorChairLabel } from "../Config/WaiterTabletFloorStatusConfig";
 import {
@@ -15,6 +17,10 @@ import {
   fetchOpenTableOrders,
   fetchWaiterOrderDetail,
 } from "../Services/WaiterTabletApi";
+import {
+  readWaiterOfflineCache,
+  writeWaiterOfflineCache,
+} from "../Services/WaiterOfflineCache";
 import type {
   CustomerCallItem,
   LiveTableStatusDto,
@@ -50,6 +56,8 @@ export function useWaiterTabletOrderSheet({
   onOrderSuccess,
 }: UseWaiterTabletOrderSheetParams) {
   const queryClient = useQueryClient();
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const isOnline = useNetworkStatus();
   const currentSessionKey = table
     ? `${table.tableCode}:${table.orderId ?? "FREE"}`
     : null;
@@ -96,35 +104,65 @@ export function useWaiterTabletOrderSheet({
 
   const orderDetailQuery = useQuery({
     queryKey: [...WAITER_ORDER_DETAIL_KEY, orderId],
-    enabled: Boolean(orderId),
-    queryFn: ({ signal }) => fetchWaiterOrderDetail(orderId!, signal),
+    enabled: Boolean(orderId && isOnline),
+    networkMode: "offlineFirst",
+    queryFn: async ({ signal }) => {
+      const detail = await fetchWaiterOrderDetail(orderId!, signal);
+      if (orderId) {
+        writeWaiterOfflineCache(tenantId, { orderDetails: { [orderId]: detail } });
+      }
+      return detail;
+    },
+    placeholderData: (prev) =>
+      prev ?? (orderId ? readWaiterOfflineCache(tenantId).orderDetails?.[orderId] : undefined),
     staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: isOnline ? "always" : false,
+    refetchOnWindowFocus: isOnline,
     refetchOnReconnect: true,
-    refetchInterval: orderId ? 2_000 : false,
+    refetchInterval: orderId && isOnline ? 2_000 : false,
   });
 
   const tableOrdersQuery = useQuery({
     queryKey: [...WAITER_TABLE_ORDERS_KEY, table?.tableCode ?? "none"],
-    enabled: Boolean(table?.tableCode),
-    queryFn: ({ signal }) => fetchOpenTableOrders(table!.tableCode, signal),
+    enabled: Boolean(table?.tableCode && isOnline),
+    networkMode: "offlineFirst",
+    queryFn: async ({ signal }) => {
+      const orders = await fetchOpenTableOrders(table!.tableCode, signal);
+      if (table?.tableCode) {
+        writeWaiterOfflineCache(tenantId, {
+          tableOrders: { [table.tableCode]: orders },
+        });
+      }
+      return orders;
+    },
+    placeholderData: (prev) =>
+      prev ??
+      (table?.tableCode
+        ? readWaiterOfflineCache(tenantId).tableOrders?.[table.tableCode]
+        : undefined),
     staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: isOnline ? "always" : false,
+    refetchOnWindowFocus: isOnline,
     refetchOnReconnect: true,
-    refetchInterval: table?.tableCode ? 2_000 : false,
+    refetchInterval: table?.tableCode && isOnline ? 2_000 : false,
   });
 
   const kitchenTicketsQuery = useQuery({
     queryKey: [...WAITER_KITCHEN_TICKETS_KEY, orderId],
-    enabled: Boolean(table?.tableCode),
-    queryFn: ({ signal }) => fetchKitchenTickets(signal),
+    enabled: Boolean(table?.tableCode && isOnline),
+    networkMode: "offlineFirst",
+    queryFn: async ({ signal }) => {
+      const tickets = await fetchKitchenTickets(signal);
+      writeWaiterOfflineCache(tenantId, { kitchenTickets: tickets });
+      return tickets;
+    },
+    placeholderData: (prev) =>
+      prev ?? readWaiterOfflineCache(tenantId).kitchenTickets,
     staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: true,
+    refetchOnMount: isOnline ? "always" : false,
+    refetchOnWindowFocus: isOnline,
     refetchOnReconnect: true,
-    refetchInterval: table?.tableCode ? 2_000 : false,
+    refetchInterval: table?.tableCode && isOnline ? 2_000 : false,
   });
 
   const existingOrder = orderDetailQuery.data;
@@ -354,8 +392,12 @@ export function useWaiterTabletOrderSheet({
   };
 
   const serveItemMutation = useMutation({
-    mutationFn: ({ ticketId, itemId }: { ticketId: string; itemId: string }) =>
-      updateKitchenItemStatus(ticketId, itemId, "SERVED"),
+    mutationFn: ({ ticketId, itemId }: { ticketId: string; itemId: string }) => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        throw new Error("Offline — serving updates are paused until back online.");
+      }
+      return updateKitchenItemStatus(ticketId, itemId, "SERVED");
+    },
     onSuccess: async (ticket, variables) => {
       rememberServedTickets([ticket]);
       queryClient.setQueriesData<WaiterKitchenTicket[]>(
@@ -382,6 +424,9 @@ export function useWaiterTabletOrderSheet({
       orderNumber: string;
       items: Array<{ ticketId: string; itemId: string }>;
     }) => {
+      if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        throw new Error("Offline — serving updates are paused until back online.");
+      }
       const updatedTickets = new Map<string, WaiterKitchenTicket>();
       for (const item of request.items) {
         const updatedTicket = await updateKitchenItemStatus(
@@ -433,6 +478,7 @@ export function useWaiterTabletOrderSheet({
   });
 
   return {
+    isOnline,
     submitError,
     ...payment,
     isOccupied: isOccupiedChair,

@@ -64,6 +64,10 @@ export function useActiveTableOrders(
   const [connectedByOrderId, setConnectedByOrderId] = useState<
     Record<string, boolean>
   >({});
+  const hasConnectedRealtime = useMemo(
+    () => Object.values(connectedByOrderId).some(Boolean),
+    [connectedByOrderId],
+  );
 
   const isChairSession = hotelCode?.trim() === CHAIR_ROUTE_SENTINEL;
   const cleanChairCode = tableCode?.trim() ?? "";
@@ -99,9 +103,16 @@ export function useActiveTableOrders(
         cleanChairCode &&
         (isMockApiEnabled() || Boolean(qrToken?.trim())),
     ),
-    staleTime: 4_000,
-    refetchInterval: isMockApiEnabled() ? false : 5_000,
-    refetchOnWindowFocus: true,
+    staleTime: 7_000,
+    refetchInterval: (query) => {
+      if (isMockApiEnabled()) return false;
+      const err = query.state.error;
+      if (isCustomerApiError(err) && err.status === 429) {
+        return 30_000;
+      }
+      return hasConnectedRealtime ? 25_000 : 8_000;
+    },
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     retry: false,
   });
@@ -117,9 +128,16 @@ export function useActiveTableOrders(
     enabled: Boolean(
       isChairSession && sourceOrderId && sourceTrackingToken,
     ),
-    staleTime: 4_000,
-    refetchInterval: isMockApiEnabled() ? false : 5_000,
-    refetchOnWindowFocus: true,
+    staleTime: 7_000,
+    refetchInterval: (query) => {
+      if (isMockApiEnabled()) return false;
+      const err = query.state.error;
+      if (isCustomerApiError(err) && err.status === 429) {
+        return 30_000;
+      }
+      return hasConnectedRealtime ? 25_000 : 8_000;
+    },
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     retry: false,
   });
@@ -316,8 +334,8 @@ export function useActiveTableOrders(
   }, [candidatesKey, queryClient]);
 
   const fallbackPollMs = useMemo(() => {
-    if (candidates.length === 0) return 10_000;
-    return Math.min(25_000, Math.max(4_000, candidates.length * 4_000));
+    if (candidates.length === 0) return 12_000;
+    return Math.min(25_000, Math.max(6_000, candidates.length * 4_500));
   }, [candidates.length]);
 
   const results = useQueries({

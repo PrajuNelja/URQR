@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { subscribeKitchenEvents } from "../Services/realtimeService";
 
-export function useKitchenRealtime(enabled: boolean, onEvent: () => void) {
+export function useKitchenRealtime(enabled: boolean, onEvent: (event?: unknown) => void) {
   const [isRealtimeConnected, setRealtimeConnected] = useState(false);
   useEffect(() => {
     if (!enabled) {
@@ -11,8 +11,8 @@ export function useKitchenRealtime(enabled: boolean, onEvent: () => void) {
     let cancelled = false;
     let stop: (() => void) | undefined;
     void subscribeKitchenEvents(
-      () => {
-        if (!cancelled) onEvent();
+      (event) => {
+        if (!cancelled) onEvent(event);
       },
       (connected) => {
         if (!cancelled) setRealtimeConnected(connected);

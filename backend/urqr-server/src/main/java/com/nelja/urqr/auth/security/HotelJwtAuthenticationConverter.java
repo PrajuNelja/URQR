@@ -37,6 +37,20 @@ public class HotelJwtAuthenticationConverter implements Converter<Jwt, JwtAuthen
                 return new JwtAuthenticationToken(jwt,
                         List.of(new SimpleGrantedAuthority("ROLE_PLATFORM_ADMIN")), jwt.getSubject());
             }
+            if ("PROPERTY_ADMIN".equals(jwt.getClaimAsString("principal_type"))) {
+                String adminId = jwt.getClaimAsString("uid");
+                String groupId = jwt.getClaimAsString("hotel_group_id");
+                if (adminId == null || adminId.isBlank() || adminId.length() > 64
+                        || adminId.chars().anyMatch(Character::isISOControl)) {
+                    throw new BadCredentialsException("Missing property admin identity");
+                }
+                if (groupId == null || groupId.isBlank() || groupId.length() > 96
+                        || groupId.chars().anyMatch(Character::isISOControl)) {
+                    throw new BadCredentialsException("Missing hotel group identity");
+                }
+                return new JwtAuthenticationToken(jwt,
+                        List.of(new SimpleGrantedAuthority("ROLE_PROPERTY_ADMIN")), jwt.getSubject());
+            }
             String hotel = jwt.getClaimAsString("hotel_id");
             if (hotel == null || hotel.isBlank() || hotel.length() > 64) {
                 throw new BadCredentialsException("Missing hotel identity");

@@ -188,4 +188,55 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     );
     createSpy.mockRestore();
   });
+
+  it("persists multiple requests across refresh with live Attended/Sent badges until chair vacate", async () => {
+    useSessionStore.getState().setChairSession({
+      chairCode: "GRHA2",
+      qrToken: "tok-chair-2",
+    });
+
+    const createSpy = vi.spyOn(customerApi, "createCustomerServiceRequest");
+    const { unmount } = renderWithQuery(["/c/GRHA2/assistance?t=tok-chair-2"]);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-assistance-page")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Drinking Water" }));
+    fireEvent.click(screen.getByRole("button", { name: "Call waiter to chair" }));
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    const waterReq = await createSpy.mock.results[0].value;
+
+    fireEvent.change(screen.getByLabelText(/Custom message to captain/i), {
+      target: { value: "Hot coffee" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Call waiter to chair" }));
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
+    const coffeeReq = await createSpy.mock.results[1].value;
+
+    expect(screen.getByTestId(`assistance-request-status-${waterReq.id}`)).toHaveTextContent("Sent");
+    expect(screen.getByTestId(`assistance-request-status-${coffeeReq.id}`)).toHaveTextContent("Sent");
+
+    // Waiter attends Drinking Water only -> badge switches to Attended while Hot coffee stays Sent
+    setMockServiceRequestStatusForTests(waterReq.id, "ATTENDED");
+    await waitFor(
+      () => {
+        expect(screen.getByTestId(`assistance-request-status-${waterReq.id}`)).toHaveTextContent("Attended");
+      },
+      { timeout: 4500 },
+    );
+    expect(screen.getByTestId(`assistance-request-status-${coffeeReq.id}`)).toHaveTextContent("Sent");
+
+    // Page refresh (remount) reloads persisted backend session list with both states intact
+    unmount();
+    renderWithQuery(["/c/GRHA2/assistance?t=tok-chair-2"]);
+    await waitFor(() => {
+      expect(screen.getByTestId(`assistance-request-status-${waterReq.id}`)).toHaveTextContent("Attended");
+      expect(screen.getByTestId(`assistance-request-status-${coffeeReq.id}`)).toHaveTextContent("Sent");
+    });
+
+    // Chair vacated -> new visit starts empty
+    customerApi.clearMockServiceRequestsForSeatForTests("CHAIR", "GRHA2");
+    createSpy.mockRestore();
+  });
 });

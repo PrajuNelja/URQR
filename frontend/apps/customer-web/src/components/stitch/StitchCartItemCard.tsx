@@ -35,6 +35,7 @@ export function StitchCartItemCard({
         name={item.name}
         veg={item.veg}
         size="sm"
+        imageUrl={item.imageUrl}
         className="h-12 w-12 shrink-0 rounded-[12px] border border-[var(--urqr-border)]"
       />
 

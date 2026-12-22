@@ -8,10 +8,18 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 public record StaffPrincipal(String staffId, String hotelId, String username, String password,
-        String role, boolean enabled) implements UserDetails, AuthenticatedStaff {
+        String role, boolean enabled, String kitchenStation) implements UserDetails, AuthenticatedStaff {
+    public StaffPrincipal(String staffId, String hotelId, String username, String password,
+            String role, boolean enabled) {
+        this(staffId, hotelId, username, password, role, enabled, "ALL");
+    }
+
     public static StaffPrincipal from(StaffUser user, String roleName) {
+        String station = user.getKitchenStation() == null || user.getKitchenStation().isBlank()
+                ? "ALL"
+                : user.getKitchenStation().trim().toUpperCase(java.util.Locale.ROOT);
         return new StaffPrincipal(user.getId(), user.getHotelId(), user.getUsername(),
-                user.getPasswordHash(), roleName, user.isActive());
+                user.getPasswordHash(), roleName, user.isActive(), station);
     }
 
     @Override public Collection<? extends GrantedAuthority> getAuthorities() {

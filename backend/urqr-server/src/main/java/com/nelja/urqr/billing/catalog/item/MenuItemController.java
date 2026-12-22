@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.Operation;
 
 import com.nelja.urqr.auth.audit.AuditService;
+import com.nelja.urqr.auth.hotel.HotelService;
+import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
 import com.nelja.urqr.billing.outbox.OutboxWriter;
 import com.nelja.urqr.auth.security.CurrentHotel;
@@ -27,6 +29,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import com.nelja.urqr.billing.catalog.item.MenuItemAddonService.AddonOptionRequest;
 
@@ -42,21 +45,67 @@ public class MenuItemController {
     private final OutboxWriter outbox;
     private final MenuCatalogBulkService bulk;
     private final MenuItemAddonService addons;
+    private final HotelService hotels;
+    private final MenuItemImageStorage imageStorage;
 
     public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
             CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
             MenuCatalogBulkService bulk, MenuItemAddonService addons) {
-        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit;
-        this.ids=ids; this.outbox=outbox; this.bulk=bulk; this.addons=addons;
+        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, null, null);
     }
 
-    @PostMapping @PreAuthorize("hasRole('MANAGER')")
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
+            CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
+            MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels) {
+        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, hotels, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
+            CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
+            MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels,
+            MenuItemImageStorage imageStorage) {
+        this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit;
+        this.ids=ids; this.outbox=outbox; this.bulk=bulk; this.addons=addons; this.hotels=hotels;
+        this.imageStorage=imageStorage;
+    }
+
+    @PostMapping @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public ItemDto create(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ItemRequest request) {
+        return createItem(jwt, request);
+    }
+
+    @PostMapping(value = "/with-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('MANAGER')")
+    public ItemDto createWithImage(@AuthenticationPrincipal Jwt jwt,
+            @RequestPart("item") @Valid ItemRequest request,
+            @RequestPart("file") MultipartFile file) {
+        if (imageStorage == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Menu image storage is unavailable");
+        }
+        MenuItemImageStorage.StoredImage stored = imageStorage.store(file);
+        imageStorage.deleteAfterRollback(stored.imageUrl());
+        ItemRequest requestWithImage = new ItemRequest(request.categoryId(), request.name(), request.price(),
+                request.discountPercent(), request.cgstRate(), request.sgstRate(), request.vatRate(),
+                request.kitchenStation(), stored.imageUrl());
+        return createItem(jwt, requestWithImage);
+    }
+
+    private ItemDto createItem(Jwt jwt, ItemRequest request) {
         String hotel=tenant.hotelId(jwt); MenuCategory category=requireCategory(request.categoryId(),hotel);
         String name = request.name().trim();
         ensureUniqueName(hotel, name, null);
+        BigDecimal cgstRate = request.cgstRate();
+        BigDecimal sgstRate = request.sgstRate();
+        BigDecimal vatRate = request.vatRate();
+        if (cgstRate == null && sgstRate == null && vatRate == null && hotels != null) {
+            HotelSettings hotelSettings = hotels.getSettings(hotel);
+            cgstRate = hotelSettings.cgstRate();
+            sgstRate = hotelSettings.sgstRate();
+            vatRate = hotelSettings.vatRate();
+        }
         MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),name,request.price());
-        item.update(request.categoryId(),name,request.price(),request.cgstRate(),request.sgstRate(),request.vatRate(),request.discountPercent());
+        item.update(request.categoryId(),name,request.price(),cgstRate,sgstRate,vatRate,request.discountPercent());
         applyStation(item, request.kitchenStation());
         applyImageUrl(item, request.imageUrl());
         try {
@@ -71,7 +120,7 @@ public class MenuItemController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public Object list(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(required=false) String categoryId,
             @RequestParam(defaultValue="true") Boolean available,
@@ -114,7 +163,7 @@ public class MenuItemController {
     }
 
     @GetMapping("/all")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(
             summary = "List active menu items across all active categories, including unavailable items",
             description = "Items with available=false are returned for visibility but cannot be added to an order. "
@@ -130,14 +179,35 @@ public class MenuItemController {
                 .toList();
     }
 
-    @GetMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')") public ItemDto get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);return dto(item,addons.listForItem(hotel,id));}
+    @GetMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')") public ItemDto get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);return dto(item,addons.listForItem(hotel,id));}
 
-    @PatchMapping("/{id}") @PreAuthorize("hasRole('MANAGER')")
+    @PatchMapping("/{id}") @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public ItemDto update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody ItemRequest request) {
+        return updateItem(jwt, id, request);
+    }
+
+    @PatchMapping(value = "/{id}/with-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('MANAGER')")
+    public ItemDto updateWithImage(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+            @RequestPart("item") @Valid ItemRequest request,
+            @RequestPart("file") MultipartFile file) {
+        if (imageStorage == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Menu image storage is unavailable");
+        }
+        MenuItemImageStorage.StoredImage stored = imageStorage.store(file);
+        imageStorage.deleteAfterRollback(stored.imageUrl());
+        ItemRequest requestWithImage = new ItemRequest(request.categoryId(), request.name(), request.price(),
+                request.discountPercent(), request.cgstRate(), request.sgstRate(), request.vatRate(),
+                request.kitchenStation(), stored.imageUrl());
+        return updateItem(jwt, id, requestWithImage);
+    }
+
+    private ItemDto updateItem(Jwt jwt, String id, ItemRequest request) {
         String hotel=tenant.hotelId(jwt); requireCategory(request.categoryId(),hotel); MenuItem item=find(id,hotel);
         String name = request.name().trim();
         ensureUniqueName(hotel, name, id);
         String old=item.getName()+" "+item.getPrice();
+        String previousImage = item.getImageUrl();
         BigDecimal cgst = request.cgstRate() != null ? request.cgstRate() : item.getCgstRate();
         BigDecimal sgst = request.sgstRate() != null ? request.sgstRate() : item.getSgstRate();
         BigDecimal vat = request.vatRate() != null ? request.vatRate() : item.getVatRate();
@@ -150,17 +220,20 @@ public class MenuItemController {
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Menu item already exists in this hotel");
         }
+        if (imageStorage != null && !java.util.Objects.equals(previousImage, item.getImageUrl())) {
+            imageStorage.deleteAfterCommit(previousImage);
+        }
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_CHANGED","MenuItem",id.toString(),old,item.getName()+" "+item.getPrice()); enqueueCatalogUpdated(item, "MENU_ITEM_UPDATED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
-    @PatchMapping("/{id}/availability") @PreAuthorize("hasAnyRole('MANAGER','COOK')")
+    @PatchMapping("/{id}/availability") @PreAuthorize("hasAnyRole('MANAGER','COOK','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody AvailabilityRequest request) {
         String hotel=tenant.hotelId(jwt); MenuItem item=find(id,hotel); item.setAvailable(request.available()); items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
     }
 
     @PostMapping(value = "/import-csv", consumes = { "text/csv", "text/plain" })
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Validate and atomically import menu items from CSV")
     public ResponseEntity<MenuCatalogBulkService.ImportResponse> importCsv(
             @AuthenticationPrincipal Jwt jwt, @RequestBody String csv) {
@@ -172,7 +245,7 @@ public class MenuItemController {
     }
 
     @GetMapping(value = "/export-csv", produces = "text/csv")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Export the authenticated hotel's active menu catalog")
     public ResponseEntity<String> exportCsv(@AuthenticationPrincipal Jwt jwt) {
         String csv = bulk.exportCsv(tenant.hotelId(jwt));
@@ -183,7 +256,7 @@ public class MenuItemController {
     }
 
     @PatchMapping("/availability")
-    @PreAuthorize("hasAnyRole('MANAGER','COOK')")
+    @PreAuthorize("hasAnyRole('MANAGER','COOK','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Change availability for multiple menu items atomically")
     public MenuCatalogBulkService.AvailabilityResponse availabilityBatch(
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody BatchAvailabilityRequest request) {
@@ -198,7 +271,7 @@ public class MenuItemController {
     }
 
     @GetMapping("/{id}/addons")
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "List add-on options configured for one menu item")
     public List<MenuItemAddonService.AddonOptionDto> addons(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String id) {
@@ -206,7 +279,7 @@ public class MenuItemController {
     }
 
     @PutMapping("/{id}/addons")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Replace the add-on options configured for one menu item")
     public List<MenuItemAddonService.AddonOptionDto> replaceAddons(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String id, @Valid @RequestBody AddonOptionsRequest request) {
@@ -225,7 +298,7 @@ public class MenuItemController {
         }
     }
 
-    @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasRole('MANAGER')")
+    @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT) @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public void deactivate(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);MenuItem item=find(id,hotel);item.deactivate();items.save(item);audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_DEACTIVATED","MenuItem",id,null,item.getName());enqueueCatalogUpdated(item, "MENU_ITEM_DEACTIVATED");catalog.evictAfterCommit(hotel);}
 
     private void enqueueCatalogUpdated(MenuItem item, String operation) {

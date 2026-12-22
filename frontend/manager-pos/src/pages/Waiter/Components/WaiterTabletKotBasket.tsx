@@ -1,6 +1,7 @@
-import { ArrowLeft, Minus, Plus, Send, ShoppingCart, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, Plus, Send, ShoppingCart, Trash2 } from "lucide-react";
 
 import { formatInr } from "../../Table_Management/Types/Orders";
+import { MenuItemImage } from "../../../components/MenuItemImage";
 import {
   calculateAddonTotalDelta,
   formatAddonCountsSummary,
@@ -11,6 +12,7 @@ import {
   WAITER_THEME,
 } from "../Config/WaiterTabletThemeConfig";
 import type { WaiterMenuItem } from "../Types/waiterTablet.types";
+import { WaiterQuantityStepper } from "./WaiterQuantityControls";
 
 export interface WaiterTabletKotBasketProps {
   selectedEntries: Array<[string, number]>;
@@ -53,23 +55,22 @@ export function WaiterTabletKotBasket({
       className="flex-1 min-h-0 flex flex-col bg-[#FFFDF9] dark:bg-[#251D17]"
     >
       {/* Pinned Header */}
-      <header className="shrink-0 px-4 sm:px-5 py-3.5 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="shrink-0 px-4 py-3 bg-[#FFFDF9] dark:bg-[#251D17] border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBackToMenu}
             aria-label="Back to Menu"
-            className="px-3 py-1.5 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] dark:hover:bg-[#382A20] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer shadow-2xs"
+            className="w-10 h-10 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] dark:hover:bg-[#382A20] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer shadow-2xs"
           >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Menu</span>
+            <ArrowLeft size={19} strokeWidth={2.2} aria-hidden="true" />
           </button>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h3 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-tight truncate">
               KOT Order Basket
             </h3>
-            <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight mt-0.5">
-              {totalSelectedCount} item(s)
+            <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight mt-0.5 truncate">
+              {totalSelectedCount} {totalSelectedCount === 1 ? "item" : "items"} selected
             </p>
           </div>
         </div>
@@ -78,18 +79,19 @@ export function WaiterTabletKotBasket({
           <button
             type="button"
             onClick={onClear}
-            className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#C53939] hover:bg-[#FDF1F0] dark:hover:bg-[#361A1A] transition cursor-pointer shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-[#FDF1F0] hover:bg-[#FCE2E0] border border-[#F2C9C6] text-xs font-bold text-[#C53939] inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
           >
-            Clear Basket
+            <Trash2 size={14} aria-hidden="true" />
+            <span>Clear Basket</span>
           </button>
         )}
       </header>
 
       {/* Scrollable Middle Items (or Full-Height Empty State) */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 flex flex-col [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-[#FAF3E6]/65 dark:bg-[#1E1712] px-4 py-4 flex flex-col [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         {selectedEntries.length === 0 ? (
-          <div className="flex-1 min-h-[240px] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6]/65 dark:bg-[#2E241C]/50 p-8 flex flex-col items-center justify-center text-center gap-3.5">
-            <div className="w-14 h-14 rounded-full bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] dark:text-[#D7CBB5] shadow-xs">
+          <div className="flex-1 min-h-[240px] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] p-8 flex flex-col items-center justify-center text-center gap-3.5 shadow-2xs">
+            <div className="w-14 h-14 rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center text-[#8A5634] dark:text-[#D7CBB5] shadow-xs">
               <ShoppingCart size={24} aria-hidden="true" />
             </div>
             <div className="space-y-1 max-w-xs">
@@ -109,7 +111,7 @@ export function WaiterTabletKotBasket({
             </button>
           </div>
         ) : (
-          <div className="space-y-2.5 pb-1">
+          <div className="space-y-3 pb-1 min-w-0">
             {selectedEntries.map(([itemId, qty]) => {
               const item = menuById.get(itemId);
               if (!item) return null;
@@ -123,81 +125,75 @@ export function WaiterTabletKotBasket({
               const addonTotalDelta = calculateAddonTotalDelta(addons, qty, counts);
               const lineAmount = item.price * qty + addonTotalDelta;
               return (
-                <div
+                <article
                   key={itemId}
-                  className="p-3.5 rounded-2xl bg-[#FAF3E6]/80 dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-3"
+                  className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] space-y-2.5 min-w-0 shadow-2xs"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    {item.imageUrl ? (
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="w-11 h-11 rounded-xl object-cover shrink-0 border border-[#E6DEC8]"
+                  {/* Row 1: 56px Dish Image + Full Dish Name / Add-ons / Notes + Line Total */}
+                  <div className="flex items-start justify-between gap-3 min-w-0">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <MenuItemImage
+                        name={item.name}
+                        imageUrl={item.imageUrl}
+                        className="w-[56px] h-[56px] rounded-xl object-cover shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
                       />
-                    ) : (
-                      <div className="w-11 h-11 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-center shrink-0 text-[#8A5634]">
-                        <UtensilsCrossed size={16} aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-[13px] sm:text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug line-clamp-2 break-words">
+                          {item.name}
+                        </h4>
+                        {addonSummary ? (
+                          <p className="text-[11px] font-semibold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 break-words">
+                            + {addonSummary}
+                          </p>
+                        ) : null}
+                        {savedNote ? (
+                          <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] mt-0.5 break-words">
+                            &ldquo;{savedNote}&rdquo;
+                          </p>
+                        ) : null}
                       </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
-                        {item.name}
-                      </p>
-                      {addonSummary ? (
-                        <p className="text-[11px] text-[#8A5634] dark:text-[#E6D8C8] truncate">
-                          + {addonSummary}
-                        </p>
-                      ) : null}
-                      {savedNote ? (
-                        <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] truncate">
-                          &ldquo;{savedNote}&rdquo;
-                        </p>
-                      ) : null}
-                      <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] mt-0.5">
-                        {formatInr(item.price)} × {qty}
-                        {addonTotalDelta > 0 ? ` + ${formatInr(addonTotalDelta)}` : ""}
-                      </p>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQty(item, -1)}
-                        aria-label={`Decrease ${item.name}`}
-                        disabled={isSubmitting}
-                        className="w-7 h-7 rounded-lg bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] font-bold text-[#2B1F17] dark:text-[#F5EEE0] inline-flex items-center justify-center cursor-pointer"
-                      >
-                        <Minus size={12} aria-hidden="true" />
-                      </button>
-                      <span className="w-6 text-center text-xs font-extrabold font-mono text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                        {qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQty(item, 1)}
-                        aria-label={`Increase ${item.name}`}
-                        disabled={!item.available || isSubmitting}
-                        className="w-7 h-7 rounded-lg bg-[#8A5634] text-[#FFFDF9] font-bold inline-flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus size={12} aria-hidden="true" />
-                      </button>
-                    </div>
-                    <span className="min-w-[64px] text-right font-mono text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+                    <span className="shrink-0 font-mono text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums whitespace-nowrap pt-0.5">
                       {formatInr(lineAmount)}
                     </span>
                   </div>
-                </div>
+
+                  {/* Row 2: Unit Breakdown + Unified Boxed Stepper */}
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-dashed border-[#DFCBB3] dark:border-[#43352A] min-w-0">
+                    <p className="text-[11.5px] font-mono text-[#78695B] dark:text-[#BFAEA0] truncate min-w-0">
+                      {formatInr(item.price)} × {qty}
+                      {addonTotalDelta > 0 ? ` + ${formatInr(addonTotalDelta)}` : ""}
+                    </p>
+
+                    <WaiterQuantityStepper
+                      itemName={item.name}
+                      quantity={qty}
+                      isSubmitting={isSubmitting}
+                      disableIncrement={!item.available}
+                      onDecrement={() => onUpdateQty(item, -1)}
+                      onIncrement={() => onUpdateQty(item, 1)}
+                    />
+                  </div>
+                </article>
               );
             })}
+
+            <button
+              type="button"
+              onClick={onBackToMenu}
+              className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-[#8A5634]/45 bg-[#FFFDF9] hover:bg-[#FAF3E6] text-[#8A5634] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
+              <span>Add Items</span>
+            </button>
           </div>
         )}
       </div>
 
       {/* Pinned Footer */}
-      <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-4 sm:px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-3">
-        <div className="space-y-1.5 text-xs">
+      <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] px-4 sm:px-5 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-3 shadow-xs">
+        <div className="rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8]/80 dark:border-[#43352A] px-3.5 py-2.5 space-y-1.5 text-xs">
           <div className="flex justify-between text-[#78695B] dark:text-[#BFAEA0]">
             <span>Subtotal</span>
             <span className="font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
@@ -210,7 +206,7 @@ export function WaiterTabletKotBasket({
               {formatInr(basketTax)}
             </span>
           </div>
-          <div className="flex justify-between text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] pt-2 border-t border-[#E6DEC8]/80 dark:border-[#43352A]">
+          <div className="flex justify-between text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] pt-1.5 border-t border-[#E6DEC8]/80 dark:border-[#43352A]">
             <span>Total Payable</span>
             <span className="font-mono tabular-nums">{formatInr(basketTotal)}</span>
           </div>

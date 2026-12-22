@@ -115,22 +115,145 @@ export function DashboardDateRangeFilter({
     return cells;
   }, [viewYear, viewMonth]);
 
+  const formatInputDate = (iso: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+    if (!match) return iso;
+    return `${match[3]}/${match[2]}/${match[1]}`;
+  };
+
+  const toValidIso = (year: number, month: number, day: number): string | null => {
+    if (
+      !Number.isInteger(year) ||
+      !Number.isInteger(month) ||
+      !Number.isInteger(day) ||
+      year < 1970 ||
+      year > 2100 ||
+      month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > 31
+    ) {
+      return null;
+    }
+    const candidate = new Date(year, month - 1, day);
+    if (
+      candidate.getFullYear() !== year ||
+      candidate.getMonth() !== month - 1 ||
+      candidate.getDate() !== day
+    ) {
+      return null;
+    }
+    return dashboardDateToIso(candidate);
+  };
+
+  const parseTypedDate = (
+    raw: string,
+    fallbackIso: string,
+    allowPartial: boolean,
+  ): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+
+    const isoMatch = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(trimmed);
+    if (isoMatch) {
+      return toValidIso(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
+    }
+
+    const dmyFullMatch = /^(\d{1,2})[/.\s-](\d{1,2})[/.\s-](\d{4})$/.exec(trimmed);
+    if (dmyFullMatch) {
+      return toValidIso(
+        Number(dmyFullMatch[3]),
+        Number(dmyFullMatch[2]),
+        Number(dmyFullMatch[1]),
+      );
+    }
+
+    if (!allowPartial) return null;
+
+    let baseYear = viewYear;
+    let baseMonth = viewMonth + 1;
+    try {
+      const fb = dashboardDateFromIso(fallbackIso);
+      baseYear = fb.getFullYear();
+      baseMonth = fb.getMonth() + 1;
+    } catch {
+      // use active calendar month/year
+    }
+
+    const dmMatch = /^(\d{1,2})[/.\s-](\d{1,2})$/.exec(trimmed);
+    if (dmMatch) {
+      return toValidIso(baseYear, Number(dmMatch[2]), Number(dmMatch[1]));
+    }
+
+    const dayOnlyMatch = /^(\d{1,2})$/.exec(trimmed);
+    if (dayOnlyMatch) {
+      return toValidIso(baseYear, baseMonth, Number(dayOnlyMatch[1]));
+    }
+
+    return null;
+  };
+
+  const [fromInputText, setFromInputText] = useState(() => formatInputDate(from));
+  const [toInputText, setToInputText] = useState(() => formatInputDate(to));
+
   const handleCellClick = (iso: string) => {
     if (pickingStep === "start") {
       setTempFrom(iso);
-      setTempTo(iso);
+      setFromInputText(formatInputDate(iso));
+      if (iso > tempTo) {
+        setTempTo(iso);
+        setToInputText(formatInputDate(iso));
+      }
       setPickingStep("end");
       setSelectedPreset("Custom");
     } else {
       if (iso < tempFrom) {
         setTempFrom(iso);
-        setTempTo(tempFrom);
+        setFromInputText(formatInputDate(iso));
+        setPickingStep("end");
       } else {
         setTempTo(iso);
+        setToInputText(formatInputDate(iso));
+        setPickingStep("start");
       }
-      setPickingStep("start");
       setSelectedPreset("Custom");
     }
+  };
+
+  const syncBoundaryFromText = (boundary: "start" | "end", raw: string, commitPartial: boolean) => {
+    const fallbackIso = boundary === "start" ? tempFrom : tempTo;
+    const parsedIso = parseTypedDate(raw, fallbackIso, commitPartial);
+    if (!parsedIso) {
+      if (commitPartial) {
+        if (boundary === "start") setFromInputText(formatInputDate(tempFrom));
+        else setToInputText(formatInputDate(tempTo));
+      }
+      return fallbackIso;
+    }
+    if (boundary === "start") {
+      setTempFrom(parsedIso);
+      setFromInputText(commitPartial ? formatInputDate(parsedIso) : raw);
+      if (parsedIso > tempTo) {
+        setTempTo(parsedIso);
+        setToInputText(formatInputDate(parsedIso));
+      }
+    } else {
+      setTempTo(parsedIso);
+      setToInputText(commitPartial ? formatInputDate(parsedIso) : raw);
+      if (parsedIso < tempFrom) {
+        setTempFrom(parsedIso);
+        setFromInputText(formatInputDate(parsedIso));
+      }
+    }
+    setSelectedPreset("Custom");
+    try {
+      const target = dashboardDateFromIso(parsedIso);
+      setViewYear(target.getFullYear());
+      setViewMonth(target.getMonth());
+    } catch {
+      // keep current calendar view
+    }
+    return parsedIso;
   };
 
   const handlePresetSelect = (preset: string) => {
@@ -144,6 +267,8 @@ export function DashboardDateRangeFilter({
     );
     setTempFrom(resolved.from);
     setTempTo(resolved.to);
+    setFromInputText(formatInputDate(resolved.from));
+    setToInputText(formatInputDate(resolved.to));
     setPickingStep("start");
     try {
       const targetDate = dashboardDateFromIso(resolved.from);
@@ -155,21 +280,18 @@ export function DashboardDateRangeFilter({
   };
 
   const handleApplyRange = () => {
-    onApply(tempFrom, tempTo);
+    const resolvedFrom = parseTypedDate(fromInputText, tempFrom, true) ?? tempFrom;
+    const resolvedTo = parseTypedDate(toInputText, tempTo, true) ?? tempTo;
+    const [finalFrom, finalTo] =
+      resolvedFrom <= resolvedTo
+        ? [resolvedFrom, resolvedTo]
+        : [resolvedTo, resolvedFrom];
+    setTempFrom(finalFrom);
+    setTempTo(finalTo);
+    setFromInputText(formatInputDate(finalFrom));
+    setToInputText(formatInputDate(finalTo));
+    onApply(finalFrom, finalTo);
     setDatePopoverOpen(false);
-  };
-
-  const formatDisplayDate = (iso: string) => {
-    try {
-      const d = dashboardDateFromIso(iso);
-      return new Intl.DateTimeFormat("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }).format(d);
-    } catch {
-      return iso;
-    }
   };
 
   const rangeDaysCount = useMemo(() => {
@@ -195,6 +317,8 @@ export function DashboardDateRangeFilter({
           if (!datePopoverOpen) {
             setTempFrom(from);
             setTempTo(to);
+            setFromInputText(formatInputDate(from));
+            setToInputText(formatInputDate(to));
             setPickingStep("start");
             try {
               const d = dashboardDateFromIso(from);
@@ -237,7 +361,7 @@ export function DashboardDateRangeFilter({
           id="datePopover"
           role="dialog"
           aria-label="Filter Analytics Range"
-          className="absolute top-full left-0 mt-2 w-96 p-5 bg-[#FFFDF8] rounded-xl shadow-2xl z-50 flex flex-col gap-4 border border-[#E4D8C3]"
+          className="absolute top-full right-0 mt-2 w-96 max-w-[calc(100vw-32px)] p-5 bg-[#FFFDF8] rounded-xl shadow-2xl z-50 flex flex-col gap-4 border border-[#E4D8C3]"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[#7A6A5A] uppercase tracking-wider flex items-center gap-1.5">
@@ -272,35 +396,127 @@ export function DashboardDateRangeFilter({
           {/* Date Input Displays */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-bold text-[#7A6A5A] uppercase tracking-wider">
+              <label
+                htmlFor="custom-range-from-input"
+                className="text-[11px] font-bold text-[#7A6A5A] uppercase tracking-wider"
+              >
                 From Date
-              </span>
-              <div className="h-9 px-2.5 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[16px] text-[#7A6A5A]">
+              </label>
+              <div
+                onClick={() => {
+                  setPickingStep("start");
+                  setSelectedPreset("Custom");
+                  try {
+                    const d = dashboardDateFromIso(tempFrom);
+                    setViewYear(d.getFullYear());
+                    setViewMonth(d.getMonth());
+                  } catch {
+                    // keep view
+                  }
+                }}
+                className={`h-9 px-2.5 rounded-lg bg-[#FAF3E6] border flex items-center gap-1.5 transition-colors ${
+                  pickingStep === "start" ? "border-[#8B5E3C] ring-1 ring-[#8B5E3C]/20" : "border-[#E4D8C3]"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[16px] text-[#7A6A5A] shrink-0">
                   calendar_month
                 </span>
-                <span
-                  className="text-xs font-semibold text-[#3B2A1E]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {formatDisplayDate(tempFrom)}
-                </span>
+                <input
+                  id="custom-range-from-input"
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="From Date"
+                  placeholder="DD/MM/YYYY"
+                  value={fromInputText}
+                  onFocus={(e) => {
+                    e.currentTarget.select();
+                    setPickingStep("start");
+                    setSelectedPreset("Custom");
+                    try {
+                      const d = dashboardDateFromIso(tempFrom);
+                      setViewYear(d.getFullYear());
+                      setViewMonth(d.getMonth());
+                    } catch {
+                      // keep view
+                    }
+                  }}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setFromInputText(nextVal);
+                    syncBoundaryFromText("start", nextVal, false);
+                  }}
+                  onBlur={() => syncBoundaryFromText("start", fromInputText, true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      syncBoundaryFromText("start", fromInputText, true);
+                    }
+                  }}
+                  className="w-full min-w-0 border-0 bg-transparent text-xs font-semibold text-[#3B2A1E] placeholder:text-[#A39587] !outline-none focus:!outline-none focus-visible:!outline-none !ring-0 tabular-nums"
+                  style={{ fontFamily: "'JetBrains Mono', monospace", outline: "0px none transparent", boxShadow: "none" }}
+                />
               </div>
             </div>
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-bold text-[#7A6A5A] uppercase tracking-wider">
+              <label
+                htmlFor="custom-range-to-input"
+                className="text-[11px] font-bold text-[#7A6A5A] uppercase tracking-wider"
+              >
                 To Date
-              </span>
-              <div className="h-9 px-2.5 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3] flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[16px] text-[#7A6A5A]">
+              </label>
+              <div
+                onClick={() => {
+                  setPickingStep("end");
+                  setSelectedPreset("Custom");
+                  try {
+                    const d = dashboardDateFromIso(tempTo);
+                    setViewYear(d.getFullYear());
+                    setViewMonth(d.getMonth());
+                  } catch {
+                    // keep view
+                  }
+                }}
+                className={`h-9 px-2.5 rounded-lg bg-[#FAF3E6] border flex items-center gap-1.5 transition-colors ${
+                  pickingStep === "end" ? "border-[#8B5E3C] ring-1 ring-[#8B5E3C]/20" : "border-[#E4D8C3]"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[16px] text-[#7A6A5A] shrink-0">
                   calendar_month
                 </span>
-                <span
-                  className="text-xs font-semibold text-[#3B2A1E]"
-                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                >
-                  {formatDisplayDate(tempTo)}
-                </span>
+                <input
+                  id="custom-range-to-input"
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="To Date"
+                  placeholder="DD/MM/YYYY"
+                  value={toInputText}
+                  onFocus={(e) => {
+                    e.currentTarget.select();
+                    setPickingStep("end");
+                    setSelectedPreset("Custom");
+                    try {
+                      const d = dashboardDateFromIso(tempTo);
+                      setViewYear(d.getFullYear());
+                      setViewMonth(d.getMonth());
+                    } catch {
+                      // keep view
+                    }
+                  }}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setToInputText(nextVal);
+                    syncBoundaryFromText("end", nextVal, false);
+                  }}
+                  onBlur={() => syncBoundaryFromText("end", toInputText, true)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      syncBoundaryFromText("end", toInputText, true);
+                    }
+                  }}
+                  className="w-full min-w-0 border-0 bg-transparent text-xs font-semibold text-[#3B2A1E] placeholder:text-[#A39587] !outline-none focus:!outline-none focus-visible:!outline-none !ring-0 tabular-nums"
+                  style={{ fontFamily: "'JetBrains Mono', monospace", outline: "0px none transparent", boxShadow: "none" }}
+                />
               </div>
             </div>
           </div>

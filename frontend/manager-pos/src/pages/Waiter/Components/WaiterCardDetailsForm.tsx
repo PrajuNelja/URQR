@@ -11,6 +11,7 @@ import {
   sanitizeWaiterCardAuthCode,
   type WaiterCardFormDetails,
 } from "../Services/WaiterCardValidation";
+import { useWaiterTabletKeyboardField } from "../Hooks/useWaiterTabletKeyboard";
 
 export interface WaiterCardDetailsFormProps {
   testIdPrefix: "waiter-mobile" | "waiter";
@@ -31,6 +32,98 @@ export function WaiterCardDetailsForm({
 }: WaiterCardDetailsFormProps) {
   const idBase = useId();
   const [cardNumberFocused, setCardNumberFocused] = useState(false);
+  const isTablet = testIdPrefix === "waiter";
+
+  const holderKeyboard = useWaiterTabletKeyboardField(
+    isTablet
+      ? {
+          id: "waiter-tablet-card-holder",
+          label: "Cardholder name",
+          onKeyPress: (key) =>
+            onChange({ ...cardDetails, holderName: cardDetails.holderName + key }),
+          onBackspace: () =>
+            onChange({
+              ...cardDetails,
+              holderName: cardDetails.holderName.slice(0, -1),
+            }),
+          onClear: () => onChange({ ...cardDetails, holderName: "" }),
+        }
+      : null,
+  );
+
+  const numberKeyboard = useWaiterTabletKeyboardField(
+    isTablet
+      ? {
+          id: "waiter-tablet-card-number",
+          label: "Card number",
+          onKeyPress: (key) => {
+            if (!/^\d$/.test(key)) return;
+            const rawDigits = extractWaiterCardDigits(
+              cardDetails.cardNumber + key,
+              16,
+            );
+            const autoNetwork = detectWaiterCardNetwork(rawDigits);
+            onChange({
+              ...cardDetails,
+              cardNumber: rawDigits,
+              ...(autoNetwork ? { network: autoNetwork } : {}),
+            });
+          },
+          onBackspace: () => {
+            const rawDigits = extractWaiterCardDigits(
+              cardDetails.cardNumber,
+              16,
+            ).slice(0, -1);
+            onChange({ ...cardDetails, cardNumber: rawDigits });
+          },
+          onClear: () => onChange({ ...cardDetails, cardNumber: "" }),
+        }
+      : null,
+  );
+
+  const expiryKeyboard = useWaiterTabletKeyboardField(
+    isTablet
+      ? {
+          id: "waiter-tablet-card-expiry",
+          label: "Card expiry",
+          onKeyPress: (key) => {
+            if (!/^\d$/.test(key)) return;
+            onChange({
+              ...cardDetails,
+              expiry: formatWaiterCardExpiry(cardDetails.expiry + key),
+            });
+          },
+          onBackspace: () => {
+            const digitsOnly = cardDetails.expiry.replace(/\D/g, "").slice(0, -1);
+            onChange({
+              ...cardDetails,
+              expiry: formatWaiterCardExpiry(digitsOnly),
+            });
+          },
+          onClear: () => onChange({ ...cardDetails, expiry: "" }),
+        }
+      : null,
+  );
+
+  const authKeyboard = useWaiterTabletKeyboardField(
+    isTablet
+      ? {
+          id: "waiter-tablet-card-auth",
+          label: "Card approval code",
+          onKeyPress: (key) =>
+            onChange({
+              ...cardDetails,
+              authCode: sanitizeWaiterCardAuthCode(cardDetails.authCode + key),
+            }),
+          onBackspace: () =>
+            onChange({
+              ...cardDetails,
+              authCode: cardDetails.authCode.slice(0, -1),
+            }),
+          onClear: () => onChange({ ...cardDetails, authCode: "" }),
+        }
+      : null,
+  );
 
   const digits = extractWaiterCardDigits(cardDetails.cardNumber, 16);
   const displayedCardNumber =
@@ -104,6 +197,8 @@ export function WaiterCardDetailsForm({
           type="text"
           autoComplete="off"
           value={cardDetails.holderName}
+          onFocus={holderKeyboard.open}
+          onClick={holderKeyboard.open}
           onChange={(e) =>
             onChange({ ...cardDetails, holderName: e.target.value })
           }
@@ -135,7 +230,11 @@ export function WaiterCardDetailsForm({
           autoComplete="off"
           maxLength={23}
           value={displayedCardNumber}
-          onFocus={() => setCardNumberFocused(true)}
+          onFocus={() => {
+            setCardNumberFocused(true);
+            numberKeyboard.open();
+          }}
+          onClick={numberKeyboard.open}
           onBlur={() => setCardNumberFocused(false)}
           onChange={(e) => {
             const rawDigits = extractWaiterCardDigits(e.target.value, 16);
@@ -167,6 +266,8 @@ export function WaiterCardDetailsForm({
             autoComplete="off"
             maxLength={5}
             value={cardDetails.expiry}
+            onFocus={expiryKeyboard.open}
+            onClick={expiryKeyboard.open}
             onChange={(e) =>
               onChange({
                 ...cardDetails,
@@ -192,6 +293,8 @@ export function WaiterCardDetailsForm({
             autoComplete="off"
             maxLength={12}
             value={cardDetails.authCode}
+            onFocus={authKeyboard.open}
+            onClick={authKeyboard.open}
             onChange={(e) =>
               onChange({
                 ...cardDetails,

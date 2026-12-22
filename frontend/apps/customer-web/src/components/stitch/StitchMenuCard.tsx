@@ -37,6 +37,7 @@ export function StitchMenuCard({
           <StitchDishThumb
             name={item.name}
             veg={item.veg}
+            imageUrl={item.imageUrl}
             className="h-full w-full"
           />
           <span
@@ -102,9 +103,9 @@ export function StitchMenuCard({
             type="button"
             aria-label={`Add ${item.name}`}
             onClick={() => onOpenDetail(item)}
-            className="urqr-focus ml-auto inline-flex min-h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full bg-[var(--urqr-primary)] px-2.5 py-1 text-[11px] font-semibold leading-[15px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)] sm:min-h-[32px] sm:px-3 sm:py-1.5 sm:text-[12px]"
+            className="urqr-focus ml-auto inline-flex min-h-[32px] shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full bg-[var(--urqr-primary)] px-3 py-1 text-[11.5px] font-bold leading-[15px] text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)] sm:min-h-[34px] sm:px-3.5 sm:py-1.5 sm:text-[12px]"
           >
-            <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
             <span>Add</span>
           </button>
         )}

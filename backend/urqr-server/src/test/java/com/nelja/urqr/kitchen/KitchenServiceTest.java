@@ -319,15 +319,25 @@ class KitchenServiceTest {
         jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-takeaway", "ORD-TW", KitchenStatus.READY.name(),
                 CREATED_AT, CREATED_AT.plusSeconds(1), null, "item-Soup", "Soup", 1,
                 "POS", null, null, null, null, null, "[]", "TAKEAWAY"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-other-chair", "ORD-OT", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(2), null, "item-Tea", "Tea", 1,
+                "QR_CUSTOMER", null, "T2", "Table 2", "ROYA2", null, "[]", "DINE_IN"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-null-chair", "ORD-NC", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(2), null, "item-Idli", "Idli", 1,
+                "POS", null, "T1", "Table 1", null, null, "[]", "DINE_IN"));
         jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-dinein", "ORD-DI", KitchenStatus.READY.name(),
-                CREATED_AT, CREATED_AT.plusSeconds(2), null, "item-Rice", "Rice", 1,
+                CREATED_AT, CREATED_AT.plusSeconds(3), null, "item-Rice", "Rice", 1,
                 "POS", null, "T1", "Table 1", "ROYA1", null, "[]", "DINE_IN"));
+        jdbc.ticketRows.add(new TicketRow(HOTEL_A, "order-table-only", "ORD-TABLE", KitchenStatus.READY.name(),
+                CREATED_AT, CREATED_AT.plusSeconds(3), null, "item-Salad", "Salad", 1,
+                "POS", null, "T2", "Table 2", null, null, "[]", "DINE_IN"));
 
         List<KitchenOrderTicketDto> tickets = service.listForWaiter(HOTEL_A, "waiter-1", null, null, null, false);
 
         assertEquals(1, tickets.size());
         assertEquals("order-dinein", tickets.get(0).id());
         assertEquals("DINE_IN", tickets.get(0).orderType());
+        assertTrue(tickets.stream().noneMatch(ticket -> "order-table-only".equals(ticket.id())));
     }
 
     @Test
@@ -360,6 +370,22 @@ class KitchenServiceTest {
         assertEquals(KitchenStatus.READY, dineInResult.kitchenStatus());
         assertTrue(jdbc.updates.stream().anyMatch(call ->
                 call.sql().contains("UPDATE pos_order") && "READY".equals(call.args()[0])));
+    }
+
+    @Test
+    void listForCookEnforcesAssignedStationAndRejectsOtherStations() {
+        jdbc.cookStations.put("cook-grill", "GRILL");
+        jdbc.ticketRows.add(row(HOTEL_A, "order-grill", "ORD-G", KitchenStatus.QUEUED, "Paneer Tikka", 1));
+
+        List<KitchenOrderTicketDto> tickets = service.listForCook(
+                HOTEL_A, "cook-grill", null, null, null, false, "GRILL");
+
+        assertEquals(1, tickets.size());
+        assertTrue(jdbc.lastTicketSql.contains("m.kitchen_station = ? OR m.kitchen_station = 'ALL'"));
+
+        ResponseStatusException forbidden = assertThrows(ResponseStatusException.class,
+                () -> service.listForCook(HOTEL_A, "cook-grill", "BEVERAGES", null, null, false, "GRILL"));
+        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
     }
 
     static TicketRow row(String hotelId, String orderId, String orderNumber, KitchenStatus status,
@@ -415,6 +441,7 @@ class KitchenServiceTest {
         final List<LockedOrderRow> lockedOrders = new ArrayList<>();
         final List<TicketRow> ticketRows = new ArrayList<>();
         final List<String> assignedChairCodes = new ArrayList<>();
+        final Map<String, String> cookStations = new HashMap<>();
         final List<UpdateCall> updates = new ArrayList<>();
         String lastLockSql;
         Object[] lastLockArgs;
@@ -486,6 +513,11 @@ class KitchenServiceTest {
         @Override
         @SuppressWarnings("unchecked")
         public <T> List<T> queryForList(String sql, Class<T> elementType, Object... args) {
+            if (sql.contains("SELECT kitchen_station FROM staff_user")) {
+                String cookId = args.length >= 2 ? (String) args[1] : null;
+                String station = cookId == null ? null : cookStations.get(cookId);
+                return station == null ? List.of() : (List<T>) List.of(station);
+            }
             if (sql.contains("SELECT chair_code FROM dining_chair")) {
                 return (List<T>) List.copyOf(assignedChairCodes);
             }
@@ -520,7 +552,7 @@ class KitchenServiceTest {
         private static CachedRowSet resultSet(List<TicketRow> rows) throws SQLException {
             CachedRowSet result = RowSetProvider.newFactory().createCachedRowSet();
             RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
-            metadata.setColumnCount(22);
+            metadata.setColumnCount(23);
             setColumn(metadata, 1, "id", Types.VARCHAR);
             setColumn(metadata, 2, "order_number", Types.VARCHAR);
             setColumn(metadata, 3, "kitchen_status", Types.VARCHAR);
@@ -543,6 +575,7 @@ class KitchenServiceTest {
             setColumn(metadata, 20, "round_number", Types.INTEGER);
             setColumn(metadata, 21, "chair_code", Types.VARCHAR);
             setColumn(metadata, 22, "order_type", Types.VARCHAR);
+            setColumn(metadata, 23, "image_url", Types.VARCHAR);
             result.setMetaData(metadata);
             for (TicketRow row : rows) {
                 result.moveToInsertRow();
@@ -570,6 +603,7 @@ class KitchenServiceTest {
                 result.updateInt(20, 1);
                 putString(result, 21, row.chairCode());
                 putString(result, 22, row.orderType());
+                putString(result, 23, null);
                 result.insertRow();
             }
             result.moveToCurrentRow();

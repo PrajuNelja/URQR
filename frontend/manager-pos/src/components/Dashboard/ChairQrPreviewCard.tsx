@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Printer, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
 import { Button } from "../Buttons/Button";
+import { isTauriRuntime } from "../../lib/bridge/bridgeClient";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 
 const DEFAULT_BRIDGE_WS_URL =
@@ -113,6 +114,49 @@ export function ChairQrPreviewCard({
   const { hotelName } = useHotelProfile();
   const [copied, setCopied] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const qrCardPrintRef = useRef<HTMLDivElement | null>(null);
+
+  const openBrowserQrPrint = (): boolean => {
+    if (!chairCode || !absoluteQrUrl || typeof window === "undefined") return false;
+    const qrMarkup = qrCardPrintRef.current?.innerHTML ?? "";
+    const win = window.open("", "_blank", "width=520,height=640");
+    if (!win) {
+      window.print();
+      return true;
+    }
+    const esc = (v: string) =>
+      v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <title>URQR — Chair ${esc(chairCode)} QR</title>
+  <style>
+    @page { size: A6 portrait; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; color: #2B1F17; background: #fff; display: flex; justify-content: center; }
+    .sticker { width: 100%; max-width: 320px; border: 1.5px solid #D5C5AA; border-radius: 16px; padding: 20px; text-align: center; background: #FAF3E6; }
+    .hotel { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8B5E3C; margin: 0 0 6px; }
+    .chair { font-size: 22px; font-weight: 800; color: #3B2A1E; margin: 0 0 14px; }
+    .qr-box { display: inline-flex; padding: 12px; background: #fff; border: 1px solid #E4D8C3; border-radius: 12px; }
+    .url { margin: 12px 0 0; font-size: 9.5px; font-family: ui-monospace, monospace; color: #5C3D26; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="sticker">
+    ${hotelName ? `<p class="hotel">${esc(hotelName)}</p>` : ""}
+    <p class="chair">Chair ${esc(chairCode)}</p>
+    <div class="qr-box">${qrMarkup}</div>
+    <p class="url">${esc(absoluteQrUrl)}</p>
+  </div>
+</body>
+</html>`);
+    win.document.close();
+    win.focus();
+    window.setTimeout(() => {
+      win.print();
+    }, 50);
+    return true;
+  };
 
   const handleCopy = async () => {
     if (!absoluteQrUrl) return;
@@ -146,8 +190,19 @@ export function ChairQrPreviewCard({
       tableLabel: chairCode,
     });
     setPrinting(false);
+    if (result.success) {
+      onFeedback({ kind: "success", text: result.message });
+      return;
+    }
+    if (!isTauriRuntime() && import.meta.env.MODE !== "test" && openBrowserQrPrint()) {
+      onFeedback({
+        kind: "success",
+        text: `Opened browser print dialog for Chair ${chairCode}.`,
+      });
+      return;
+    }
     onFeedback({
-      kind: result.success ? "success" : "error",
+      kind: "error",
       text: result.message,
     });
   };
@@ -173,7 +228,10 @@ export function ChairQrPreviewCard({
               Chair {chairCode}
             </p>
 
-            <div className="rounded-xl bg-white p-3 border border-[#E4D8C3] shadow-[0_2px_8px_rgba(59,42,30,0.06)] mt-0.5">
+            <div
+              ref={qrCardPrintRef}
+              className="rounded-xl bg-white p-3 border border-[#E4D8C3] shadow-[0_2px_8px_rgba(59,42,30,0.06)] mt-0.5"
+            >
               <QRCodeSVG
                 value={absoluteQrUrl}
                 size={176}
@@ -242,7 +300,7 @@ export function ChairQrPreviewCard({
             {chairCode ? `No QR cached for ${chairCode}` : "No QR selected"}
           </p>
           <p className="text-[11px] text-[#7A6A5A]">
-            Click <strong>Rotate QR</strong> on any chair
+            Click <strong>View QR</strong> on any chair
           </p>
         </div>
       )}

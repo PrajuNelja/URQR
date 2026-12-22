@@ -237,7 +237,7 @@ export function TablesTrackerPage({
     <>
       <div
         data-testid="pos-tables-tracker-page"
-        className="flex flex-col w-full min-w-0 max-w-full overflow-x-hidden px-[16px] sm:px-[24px] py-5 gap-5 bg-[#FAF3E6] dark:bg-[#1B1511] text-[#2B1F17] dark:text-[#F5EEE0] min-h-full"
+        className="flex flex-col w-full min-w-0 max-w-full overflow-x-hidden px-6 py-5 gap-5 bg-[#FAF3E6] dark:bg-[#1B1511] text-[#2B1F17] dark:text-[#F5EEE0] min-h-full"
       >
         {/* Manager Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -265,7 +265,7 @@ export function TablesTrackerPage({
             leftIcon={<QrCode size={16} className="w-[16px] h-[16px]" aria-hidden="true" />}
             className="!h-10 !rounded-lg !bg-[#5C3D26] hover:!bg-[#4A301E] shrink-0"
           >
-            Manage Chairs &amp; QR
+            Manage Chairs
           </Button>
         </div>
 
@@ -340,7 +340,7 @@ export function TablesTrackerPage({
               No chairs match your current filter.
             </p>
             <p className="mt-1 text-xs text-[#7A6A5A] dark:text-[#BFAEA0]">
-              Create or activate chairs in Manage Chairs &amp; QR, or adjust the status filter.
+              Create or activate chairs in Manage Chairs, or adjust the status filter.
             </p>
           </div>
         ) : (

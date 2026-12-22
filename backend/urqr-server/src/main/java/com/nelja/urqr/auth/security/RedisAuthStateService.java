@@ -17,6 +17,7 @@ public class RedisAuthStateService {
     private static final String HOTEL_STAFF_INDEX_PREFIX = "urqr:authz:hotel-staff:";
     private static final String HOTEL_TOKEN_INDEX_PREFIX = "urqr:auth:hotel-tokens:";
     private static final String STAFF_TOKEN_INDEX_PREFIX = "urqr:auth:staff-tokens:";
+    private static final String PROPERTY_ADMIN_TOKEN_INDEX_PREFIX = "urqr:auth:property-admin-tokens:";
     private static final Duration INDEX_TTL = Duration.ofDays(8);
 
     private final StringRedisTemplate redis;
@@ -48,6 +49,10 @@ public class RedisAuthStateService {
                 redis.opsForSet().add(userIndex, tokenId);
                 redis.expire(userIndex, INDEX_TTL);
             }
+        } else if (userId != null) {
+            String ownerIndex = propertyAdminTokenIndexKey(userId);
+            redis.opsForSet().add(ownerIndex, tokenId);
+            redis.expire(ownerIndex, INDEX_TTL);
         }
     }
 
@@ -114,6 +119,23 @@ public class RedisAuthStateService {
         });
     }
 
+    public void revokePropertyAdminTokens(String adminId) {
+        afterCommit(() -> {
+            String index = propertyAdminTokenIndexKey(adminId);
+            Set<String> tokenIds = redis.opsForSet().members(index);
+            if (tokenIds != null && !tokenIds.isEmpty()) {
+                redis.delete(tokenIds.stream().map(id -> TOKEN_PREFIX + id).toList());
+            }
+            redis.delete(index);
+        });
+    }
+
+    public void revokeToken(String tokenId) {
+        if (tokenId != null && !tokenId.isBlank()) {
+            redis.delete(TOKEN_PREFIX + tokenId);
+        }
+    }
+
     private static String staffAuthzKey(String hotelId, String userId) {
         return STAFF_AUTHZ_PREFIX + hotelId + ":" + userId;
     }
@@ -128,6 +150,10 @@ public class RedisAuthStateService {
 
     private static String staffTokenIndexKey(String hotelId, String userId) {
         return STAFF_TOKEN_INDEX_PREFIX + hotelId + ":" + userId;
+    }
+
+    private static String propertyAdminTokenIndexKey(String adminId) {
+        return PROPERTY_ADMIN_TOKEN_INDEX_PREFIX + adminId;
     }
 
     private static void afterCommit(Runnable action) {

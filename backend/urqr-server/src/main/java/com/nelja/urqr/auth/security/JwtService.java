@@ -28,6 +28,7 @@ public class JwtService {
                 .expiresAt(now.plusSeconds(ttlMinutes*60)).subject(user.username())
                 .claim("token_type", "access")
                 .claim("uid",user.staffId()).claim("hotel_id",user.hotelId())
+                .claim("kitchen_station", normalizedStation(user.kitchenStation()))
                 .claim("roles", List.of(user.role())).build();
         return encode(claims);
     }
@@ -38,6 +39,7 @@ public class JwtService {
                 .claim("token_type", "refresh")
                 .claim("uid", user.staffId())
                 .claim("hotel_id", user.hotelId())
+                .claim("kitchen_station", normalizedStation(user.kitchenStation()))
                 .claim("roles", List.of(user.role())).build();
         return encode(claims);
     }
@@ -59,6 +61,32 @@ public class JwtService {
                 .claim("roles", List.of("PLATFORM_ADMIN")).build();
         return encode(claims);
     }
+
+    /** Issue access token for a multi-hotel owner; intentionally omits {@code hotel_id}. */
+    public String issuePropertyAdmin(String adminId, String username, String hotelGroupId) {
+        Instant now = Instant.now();
+        var claims = JwtClaimsSet.builder().id(UUID.randomUUID().toString()).issuer("urqr-server").issuedAt(now)
+                .expiresAt(now.plusSeconds(ttlMinutes * 60)).subject(username)
+                .claim("token_type", "access")
+                .claim("principal_type", "PROPERTY_ADMIN")
+                .claim("uid", adminId)
+                .claim("hotel_group_id", hotelGroupId)
+                .claim("roles", List.of("PROPERTY_ADMIN")).build();
+        return encode(claims);
+    }
+
+    /** Issue refresh token for a multi-hotel owner; intentionally omits {@code hotel_id}. */
+    public String issuePropertyAdminRefresh(String adminId, String username, String hotelGroupId) {
+        Instant now = Instant.now();
+        var claims = JwtClaimsSet.builder().id(UUID.randomUUID().toString()).issuer("urqr-server").issuedAt(now)
+                .expiresAt(now.plusSeconds(REFRESH_TTL_SECONDS)).subject(username)
+                .claim("token_type", "refresh")
+                .claim("principal_type", "PROPERTY_ADMIN")
+                .claim("uid", adminId)
+                .claim("hotel_group_id", hotelGroupId)
+                .claim("roles", List.of("PROPERTY_ADMIN")).build();
+        return encode(claims);
+    }
     private String encode(JwtClaimsSet claims) {
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
         var token = encoder.encode(JwtEncoderParameters.from(header, claims));
@@ -71,4 +99,9 @@ public class JwtService {
     }
     public Instant expiresAt(){return Instant.now().plusSeconds(ttlMinutes*60);}
     public Instant refreshExpiresAt(){return Instant.now().plusSeconds(REFRESH_TTL_SECONDS);}
+
+    private static String normalizedStation(String station) {
+        if (station == null || station.isBlank()) return "ALL";
+        return station.trim().toUpperCase(java.util.Locale.ROOT);
+    }
 }

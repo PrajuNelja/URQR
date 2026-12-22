@@ -80,7 +80,7 @@ export function WaiterTabletRightDrawer({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-[#2B1F17]/45 backdrop-blur-xs z-40 transition-opacity"
+        className="fixed top-[var(--pos-network-banner-height,0px)] bottom-0 inset-x-0 bg-[#2B1F17]/45 backdrop-blur-xs z-40 transition-opacity"
       />
       <aside
         role="dialog"
@@ -91,7 +91,7 @@ export function WaiterTabletRightDrawer({
             ? "waiter-ready-drawer"
             : "waiter-calls-section"
         }
-        className="fixed inset-y-0 right-0 z-50 w-full sm:max-w-lg bg-[#FFFDF9] dark:bg-[#251D17] shadow-2xl border-l border-[#E6DEC8] dark:border-[#43352A] flex flex-col"
+        className="fixed top-[var(--pos-network-banner-height,0px)] bottom-0 right-0 z-50 w-full sm:max-w-lg bg-[#FFFDF9] dark:bg-[#251D17] shadow-2xl border-l border-[#E6DEC8] dark:border-[#43352A] flex flex-col"
       >
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -287,14 +287,16 @@ export function WaiterTabletRightDrawer({
           ) : isCallsError ? (
             <div
               role="alert"
-              className="rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] p-6 text-center text-sm text-[#92400E]"
+              className="inline-flex w-fit max-w-full flex-wrap items-center gap-1.5 mx-auto rounded-full border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-1 text-[11px] font-semibold text-[#92400E]"
             >
-              Customer calls could not be loaded.{" "}
-              {extractWaiterApiErrorMessage(callsError)}
+              <span>
+                Customer calls could not be loaded.{" "}
+                {extractWaiterApiErrorMessage(callsError)}
+              </span>
               <button
                 type="button"
                 onClick={onRetryCalls}
-                className="ml-2 font-bold underline"
+                className="font-bold underline cursor-pointer"
               >
                 Retry
               </button>
@@ -452,6 +454,7 @@ export function WaiterTabletRightDrawer({
 
                       <button
                         type="button"
+                        data-testid={`waiter-attend-call-${call.id}`}
                         disabled={isAttendingCall}
                         onClick={() => {
                           onAttendCall(call.id);

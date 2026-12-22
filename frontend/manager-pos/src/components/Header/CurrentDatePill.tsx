@@ -5,13 +5,14 @@ interface CurrentDatePillProps {
   className?: string;
 }
 
-const formatDate = (date: Date) =>
-  new Intl.DateTimeFormat("en-IN", {
-    weekday: "short",
-    day: "2-digit",
+const formatDate = (date: Date) => {
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = new Intl.DateTimeFormat("en-IN", {
     month: "short",
-    year: "numeric",
   }).format(date);
+
+  return `${day}, ${month}`;
+};
 
 const getLocalDate = (date: Date) => {
   const year = date.getFullYear();

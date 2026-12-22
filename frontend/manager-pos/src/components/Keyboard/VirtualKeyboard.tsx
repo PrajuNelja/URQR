@@ -49,11 +49,11 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
   // Highlight state (border change and scale)
   const keyActive = "border-accent-gold bg-[#EBE7DF] scale-95";
 
-  const keyChar = (key: string) => `${keyBase} flex-1 min-w-[32px] h-[46px] text-sm hover:bg-[#EBE7DF] ${activeKey === key ? keyActive : ""}`;
-  const keySpecial = (key: string, width: string) => `${keyBase} ${width} h-[46px] text-text-muted hover:text-primary hover:bg-[#EBE7DF] ${activeKey === key ? keyActive : ""}`;
+  const keyChar = (key: string) => `${keyBase} flex-1 min-w-[26px] md:min-w-[32px] h-[40px] md:h-[46px] text-xs md:text-sm hover:bg-[#EBE7DF] ${activeKey === key ? keyActive : ""}`;
+  const keySpecial = (key: string, width: string) => `${keyBase} ${width} h-[40px] md:h-[46px] text-text-muted hover:text-primary hover:bg-[#EBE7DF] ${activeKey === key ? keyActive : ""}`;
   
   // NO SHADOW on the done button
-  const keyAction = (key: string) => `flex items-center justify-center rounded-lg bg-[#7A4E25] text-white font-sans font-semibold transition-all duration-150 h-[46px] ${activeKey === key ? "scale-95 brightness-90" : "hover:bg-[#68411E]"}`;
+  const keyAction = (key: string) => `flex items-center justify-center rounded-lg bg-[#7A4E25] text-white font-sans font-semibold transition-all duration-150 h-[40px] md:h-[46px] ${activeKey === key ? "scale-95 brightness-90" : "hover:bg-[#68411E]"}`;
 
   return (
     // NO SHADOW on the main keyboard wrapper
@@ -126,7 +126,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
                 ,
               </button>
 
-              <button type="button" onClick={() => handleKeyAction("space")} className={`${keyChar("space")} flex-[2]`}>
+              <button type="button" onClick={() => handleKeyAction("space", () => onKeyPress(" "))} className={`${keyChar("space")} flex-[2]`}>
                 Space
               </button>
 
@@ -137,7 +137,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
               <button 
                 type="button" 
                 onClick={() => handleKeyAction("enter", onEnter)} 
-                className={`${keyAction("enter")} w-[160px] gap-1.5`}
+                className={`${keyAction("enter")} w-[124px] md:w-[160px] gap-1.5`}
               >
                 <Keyboard size={16} />
                 <span className="text-[11px]">Done / Hide Keyboard</span>
@@ -194,7 +194,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
                 ,
               </button>
 
-              <button type="button" onClick={() => handleKeyAction("space")} className={`${keyChar("space")} flex-[2]`}>
+              <button type="button" onClick={() => handleKeyAction("space", () => onKeyPress(" "))} className={`${keyChar("space")} flex-[2]`}>
                 Space
               </button>
 
@@ -205,7 +205,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = ({
               <button 
                 type="button" 
                 onClick={() => handleKeyAction("enter", onEnter)} 
-                className={`${keyAction("enter")} w-[160px] gap-1.5`}
+                className={`${keyAction("enter")} w-[124px] md:w-[160px] gap-1.5`}
               >
                 <Keyboard size={16} />
                 <span className="text-[11px]">Done / Hide Keyboard</span>

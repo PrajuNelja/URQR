@@ -16,6 +16,12 @@ export interface BillTaxBreakdownItem {
   vatPaise?: number | null;
 }
 
+export interface BillTaxOrderGroup {
+  orderId: string;
+  orderNumber: string;
+  items: BillTaxBreakdownItem[];
+}
+
 export interface BillTaxBreakdownCardProps {
   subtotalPaise: number;
   discountPaise?: number;
@@ -24,13 +30,67 @@ export interface BillTaxBreakdownCardProps {
   taxPaise: number;
   totalPaise: number;
   items?: BillTaxBreakdownItem[];
+  orderGroups?: BillTaxOrderGroup[];
   orderNumber?: string;
   expanded: boolean;
   onToggle: () => void;
 }
 
+function BreakdownItemsTable({
+  orderLabel,
+  orderNumber,
+  items,
+  startIdx,
+}: {
+  orderLabel?: string;
+  orderNumber?: string;
+  items: BillTaxBreakdownItem[];
+  startIdx: number;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5 rounded-[10px] border border-[var(--urqr-border)]/80 bg-[var(--urqr-surface-alt)]/55 p-2.5">
+      {orderNumber || orderLabel ? (
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-dashed border-[var(--urqr-border)] pb-1">
+          {orderLabel ? (
+            <span className="inline-flex items-center rounded bg-[var(--urqr-primary)]/12 px-1.5 py-0.5 text-[10px] font-bold text-[var(--urqr-primary-active)]">
+              {orderLabel}
+            </span>
+          ) : null}
+          {orderNumber ? (
+            <span className="min-w-0 break-all font-[var(--urqr-font-mono)] text-[11px] font-medium text-[var(--urqr-text-muted)]">
+              Order #{orderNumber}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem_minmax(4.5rem,auto)] items-center gap-2 border-b border-[var(--urqr-border)]/60 pb-1 text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--urqr-text-muted)]">
+        <span>Item</span>
+        <span className="text-center">Qty</span>
+        <span className="text-right">Amount</span>
+      </div>
+      {items.map((item, idx) => (
+        <div
+          key={item.id ?? `${item.menuItemId}-${startIdx + idx}`}
+          data-testid={`bill-breakdown-item-${startIdx + idx}`}
+          className="grid grid-cols-[minmax(0,1fr)_3.25rem_minmax(4.5rem,auto)] items-start gap-2 text-[12px]"
+        >
+          <span className="min-w-0 break-words leading-snug text-[var(--urqr-text)]">
+            {item.name}
+          </span>
+          <span className="text-center font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+            {item.quantity}
+          </span>
+          <span className="whitespace-nowrap text-right font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
+            {formatINR(getOrderLineBasePaise(item))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
- * Reusable collapsible Bill & Tax Breakdown card with clear itemized prices and non-duplicated GST rows.
+ * Reusable collapsible Bill & Tax Breakdown card with per-order headers, itemized prices, and GST rows.
  */
 export function BillTaxBreakdownCard({
   subtotalPaise,
@@ -40,10 +100,19 @@ export function BillTaxBreakdownCard({
   taxPaise,
   totalPaise,
   items = [],
+  orderGroups = [],
   orderNumber,
   expanded,
   onToggle,
 }: BillTaxBreakdownCardProps) {
+  const normalizedGroups = orderGroups
+    .map((group, idx) => ({
+      orderId: group.orderId,
+      orderNumber: group.orderNumber,
+      orderLabel: orderGroups.length > 1 ? `Order ${idx + 1}` : undefined,
+      items: group.items.filter((item) => item.kitchenStatus !== "CANCELLED"),
+    }))
+    .filter((group) => group.items.length > 0);
   const activeItems = items.filter((item) => item.kitchenStatus !== "CANCELLED");
   const taxablePaise = Math.max(0, subtotalPaise - discountPaise);
   const otherTaxPaise = Math.max(0, taxPaise - cgstPaise - sgstPaise);
@@ -75,26 +144,30 @@ export function BillTaxBreakdownCard({
 
       {expanded ? (
         <div className="flex flex-col gap-2 text-[13px] leading-[20px]">
-          {activeItems.length > 0 ? (
-            <div className="flex flex-col gap-1 border-b border-dashed border-[var(--urqr-border)] pb-2">
-              {orderNumber ? (
-                <span className="font-[var(--urqr-font-mono)] text-[11px] font-medium text-[var(--urqr-text-muted)]">
-                  Order #{orderNumber}
-                </span>
-              ) : null}
-              {activeItems.map((item, idx) => (
-                <div
-                  key={item.id ?? `${item.menuItemId}-${idx}`}
-                  className="flex items-center justify-between gap-2 text-[12px]"
-                >
-                  <span className="min-w-0 truncate text-[var(--urqr-text)]">
-                    {item.quantity}× {item.name}
-                  </span>
-                  <span className="shrink-0 font-[var(--urqr-font-mono)] font-medium tabular-nums text-[var(--urqr-text)]">
-                    {formatINR(getOrderLineBasePaise(item))}
-                  </span>
-                </div>
-              ))}
+          {normalizedGroups.length > 0 ? (
+            <div className="flex flex-col gap-2 border-b border-dashed border-[var(--urqr-border)] pb-2.5">
+              {normalizedGroups.map((group, gIdx) => {
+                const startIdx = normalizedGroups
+                  .slice(0, gIdx)
+                  .reduce((acc, g) => acc + g.items.length, 0);
+                return (
+                  <BreakdownItemsTable
+                    key={group.orderId || `${group.orderNumber}-${gIdx}`}
+                    orderLabel={group.orderLabel}
+                    orderNumber={group.orderNumber}
+                    items={group.items}
+                    startIdx={startIdx}
+                  />
+                );
+              })}
+            </div>
+          ) : activeItems.length > 0 ? (
+            <div className="border-b border-dashed border-[var(--urqr-border)] pb-2.5">
+              <BreakdownItemsTable
+                orderNumber={orderNumber}
+                items={activeItems}
+                startIdx={0}
+              />
             </div>
           ) : null}
 

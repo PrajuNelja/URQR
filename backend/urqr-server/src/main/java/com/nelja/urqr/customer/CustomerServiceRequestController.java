@@ -60,6 +60,14 @@ public class CustomerServiceRequestController {
         return requests.createForChair(chairCode, secret, request);
     }
 
+    @GetMapping("/public/h/{hotelCode}/t/{tableCode}/service-requests")
+    @Operation(summary = "List customer service requests for the active table visit")
+    public List<ServiceRequestResponse> listForTable(@PathVariable String hotelCode, @PathVariable String tableCode,
+            @RequestParam(name = "qr_token", required = false) String qrToken) {
+        tableOrdering.requireEnabled();
+        return requests.listForTable(hotelCode, tableCode, qrToken);
+    }
+
     @GetMapping("/public/h/{hotelCode}/t/{tableCode}/service-requests/{requestId}")
     @Operation(summary = "Check whether a customer table call has been attended by a waiter")
     public ServiceRequestResponse statusForTable(@PathVariable String hotelCode, @PathVariable String tableCode,
@@ -67,6 +75,13 @@ public class CustomerServiceRequestController {
             @RequestParam(name = "qr_token", required = false) String qrToken) {
         tableOrdering.requireEnabled();
         return requests.getForTable(hotelCode, tableCode, qrToken, requestId);
+    }
+
+    @GetMapping("/public/c/{chairCode}/service-requests")
+    @Operation(summary = "List customer service requests for the active chair session until vacate")
+    public List<ServiceRequestResponse> listForChair(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret) {
+        return requests.listForChair(chairCode, secret);
     }
 
     @GetMapping("/public/c/{chairCode}/service-requests/{requestId}")
@@ -81,13 +96,14 @@ public class CustomerServiceRequestController {
     @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
     @Operation(summary = "List active customer table and chair calls for the signed-in hotel")
     public List<ServiceRequestResponse> activeCalls(@AuthenticationPrincipal Jwt jwt) {
-        return requests.activeCalls(currentHotel.hotelId(jwt));
+        return requests.activeCalls(currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt));
     }
 
     @PatchMapping("/waiter/customer-calls/{requestId}/attend")
     @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
     @Operation(summary = "Mark a customer table or chair call as attended")
     public ServiceRequestResponse attend(@AuthenticationPrincipal Jwt jwt, @PathVariable String requestId) {
-        return requests.attend(currentHotel.hotelId(jwt), currentHotel.userId(jwt), requestId);
+        return requests.attend(
+                currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt), requestId);
     }
 }
