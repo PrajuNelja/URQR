@@ -11,12 +11,12 @@ import { KitchenBanners } from "./Components/KitchenBanners";
 import { KitchenColumn } from "./Components/KitchenColumn";
 import { UtensilsIcon } from "./Components/KitchenIcons";
 import { KitchenSkeleton } from "./Components/KitchenSkeleton";
-import { KitchenToast } from "./Components/KitchenToast";
 import { useAuthStore } from "../../lib/authStore";
 import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
 import { KitchenPosHeader } from "./Components/KitchenPosHeader";
+import { KitchenCookProfileDialog } from "./Components/KitchenCookProfileDialog";
 import { KitchenPosLogoutDialog } from "./Components/KitchenPosLogoutDialog";
 import { KitchenPosMenuView } from "./Components/KitchenPosMenuView";
 import {
@@ -29,6 +29,7 @@ import {
 import { useKitchenBoard } from "./Hooks/useKitchenBoard";
 import { useKitchenPosMenu } from "./Hooks/useKitchenPosMenu";
 import { useKitchenRealtime } from "./Hooks/useKitchenRealtime";
+import { primeKitchenAudio } from "./Hooks/kitchenChime";
 
 import "./KitchenPos.css";
 
@@ -80,6 +81,7 @@ export function KitchenBoardPage({
   const hotelName = layoutContext?.hotelName ?? "Grand Horizon Hotel & Restaurant";
   const accessToken = useAuthStore((state) => state.accessToken);
   const userName = useAuthStore((state) => state.user?.name) ?? "Kitchen Staff";
+  const userEmail = userName.includes("@") ? userName : null;
   const userRole = useAuthStore((state) => state.user?.role);
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const normalizedRole = userRole?.trim().toUpperCase();
@@ -92,6 +94,7 @@ export function KitchenBoardPage({
     normalizedRole === "ROLE_MANAGER";
   const [activeScreen, setActiveScreen] = useState<"kitchen" | "menu">("kitchen");
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
 
@@ -116,16 +119,14 @@ export function KitchenBoardPage({
     transitionTicket,
     advanceItem,
     updatingItemKeys,
-    undoLastCompleted,
     updatingTicketIds,
     errorMessage: boardErrorMessage,
     clearError,
-    toast,
-    dismissToast,
   } = useKitchenBoard({
     initialTickets,
     initialCancelledAlert,
     enableApi,
+    soundEnabled,
     onFetchOrders,
     onUpdateStatus,
     onUpdateItemStatus,
@@ -206,7 +207,6 @@ export function KitchenBoardPage({
         <div className={`kds-screen${activeScreen === "menu" ? " menu-screen" : ""}`}>
           <KitchenPosHeader
             hotelName={hotelName}
-            username={userName}
             role={userRole ?? "COOK"}
             activeScreen={activeScreen}
             station={selectedStation}
@@ -214,8 +214,12 @@ export function KitchenBoardPage({
             isConnected={isRealtimeConnected}
             soundEnabled={soundEnabled}
             onScreenChange={setActiveScreen}
-            onToggleSound={() => setSoundEnabled((prev) => !prev)}
+            onToggleSound={() => {
+              primeKitchenAudio();
+              setSoundEnabled((prev) => !prev);
+            }}
             onRefresh={() => void syncTickets()}
+            onOpenProfile={() => setProfileOpen(true)}
             onLogout={() => setLogoutOpen(true)}
           />
 
@@ -368,13 +372,6 @@ export function KitchenBoardPage({
               )}
             </div>
           )}
-
-          {/* Live Action & 4.5s Undo Toast */}
-          <KitchenToast
-            toast={toast}
-            onUndo={undoLastCompleted}
-            onDismiss={dismissToast}
-          />
         </div>
 
         <KitchenPosLogoutDialog
@@ -382,41 +379,49 @@ export function KitchenBoardPage({
           onCancel={() => setLogoutOpen(false)}
           onConfirm={handleConfirmLogout}
         />
-      </div>
+        <KitchenCookProfileDialog
+          open={profileOpen}
+          onClose={() => setProfileOpen(false)}
+          userName={userName}
+          userEmail={userEmail}
+          role={userRole ?? "COOK"}
+        />
 
-      {isKeyboardOpen && (
-        <div
-          className="dashboard-keyboard-dock"
-          role="region"
-          aria-label="Kitchen touch keyboard"
-        >
-          <VirtualKeyboard
-            isOpen={isKeyboardOpen}
-            onKeyPress={(key) => {
-              if (activeScreen === "menu") {
-                menu.setSearch((prev) => prev + key);
-              } else {
-                setSearchQuery((prev) => prev + key);
-              }
-            }}
-            onBackspace={() => {
-              if (activeScreen === "menu") {
-                menu.setSearch((prev) => prev.slice(0, -1));
-              } else {
-                setSearchQuery((prev) => prev.slice(0, -1));
-              }
-            }}
-            onClear={() => {
-              if (activeScreen === "menu") {
-                menu.setSearch("");
-              } else {
-                clearSearch();
-              }
-            }}
-            onEnter={() => setIsKeyboardOpen(false)}
-          />
-        </div>
-      )}
+        {isKeyboardOpen && (
+          <div
+            className="dashboard-keyboard-dock fixed inset-x-4 bottom-3.5 z-[60] max-w-[900px] mx-auto"
+            role="region"
+            aria-label="Kitchen touch keyboard"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <VirtualKeyboard
+              isOpen={isKeyboardOpen}
+              onKeyPress={(key) => {
+                if (activeScreen === "menu") {
+                  menu.setSearch((prev) => prev + key);
+                } else {
+                  setSearchQuery((prev) => prev + key);
+                }
+              }}
+              onBackspace={() => {
+                if (activeScreen === "menu") {
+                  menu.setSearch((prev) => prev.slice(0, -1));
+                } else {
+                  setSearchQuery((prev) => prev.slice(0, -1));
+                }
+              }}
+              onClear={() => {
+                if (activeScreen === "menu") {
+                  menu.setSearch("");
+                } else {
+                  clearSearch();
+                }
+              }}
+              onEnter={() => setIsKeyboardOpen(false)}
+            />
+          </div>
+        )}
+      </div>
     </>
   );
 }

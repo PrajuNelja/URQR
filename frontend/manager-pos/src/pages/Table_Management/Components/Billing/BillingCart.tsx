@@ -1,6 +1,4 @@
 
-import { useEffect, useRef, useState } from "react";
-
 import { PosIcon } from "../../../../components/Icons/PosIcon";
 import { Card } from "../../../../components/DataCard/Card";
 import { CartItemRow } from "../../../../components/Cart/CartItemRow";
@@ -25,14 +23,6 @@ interface BillingCartProps {
   orderContextSlot?: React.ReactNode;
 }
 
-// Temporary 4-digit order reference
-
-const generateOrderId = (): string => {
-  return String(
-    Math.floor(1000 + Math.random() * 9000)
-  );
-};
-
 export function BillingCart({
   items,
   updateQuantity,
@@ -43,34 +33,14 @@ export function BillingCart({
   orderContextSlot,
 }: BillingCartProps) {
 
-  const [temporaryOrderId, setTemporaryOrderId] =
-    useState<string>(generateOrderId);
-
-  const previouslyHadItems =
-    useRef(items.length > 0);
-
-  useEffect(() => {
-    if (
-      previouslyHadItems.current &&
-      items.length === 0
-    ) {
-      setTemporaryOrderId(generateOrderId());
-    }
-
-    previouslyHadItems.current =
-      items.length > 0;
-
-  }, [items.length]);
-
   const hasBackendOrderId =
     orderId !== null &&
     orderId !== undefined &&
     String(orderId).trim() !== "";
 
-  const displayedOrderId =
-    hasBackendOrderId
-      ? String(orderId).trim().replace(/^#/, "")
-      : temporaryOrderId;
+  const displayedOrderId = hasBackendOrderId
+    ? String(orderId).trim().replace(/^#/, "")
+    : null;
 
   const totalUnits = items.reduce(
     (sum, item) => sum + item.quantity,
@@ -110,16 +80,14 @@ export function BillingCart({
 
         </div>
 
-        <span
-          className="urqr-billing-order-id"
-          title={
-            hasBackendOrderId
-              ? "Order ID from backend"
-              : "Temporary order ID"
-          }
-        >
-          Order #{displayedOrderId}
-        </span>
+        {displayedOrderId && (
+          <span
+            className="urqr-billing-order-id"
+            title="Order ID from backend"
+          >
+            Order #{displayedOrderId}
+          </span>
+        )}
 
       </div>
 

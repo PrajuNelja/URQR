@@ -134,8 +134,8 @@ public class StaffUserController {
         }
         boolean passwordChanged = request.password() != null && !request.password().isBlank();
         if (request.password() != null && !request.password().isBlank()) {
-            if (request.password().length() < 12) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must be at least 12 characters");
+            if (request.password().length() < 8) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters");
             }
             user.setPasswordHash(encoder.encode(request.password()));
         }

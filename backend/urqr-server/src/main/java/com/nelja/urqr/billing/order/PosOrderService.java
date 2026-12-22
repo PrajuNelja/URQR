@@ -354,17 +354,26 @@ public class PosOrderService {
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView cancel(String hotelId, String userId, String id, String reason, boolean refundConfirmed) {
-        return cancelInternal(hotelId, userId, id, reason, refundConfirmed, false);
+        return cancel(hotelId, userId, id, reason, refundConfirmed, false);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public OrderView cancel(String hotelId, String userId, String id, String reason, boolean refundConfirmed, boolean noRefund) {
+        return cancelInternal(hotelId, userId, id, reason, refundConfirmed, noRefund, false);
     }
 
     @Transactional
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView cancelByWaiter(String hotelId, String userId, String id, String reason) {
-        return cancelInternal(hotelId, userId, id, reason, false, true);
+        return cancelInternal(hotelId, userId, id, reason, false, false, true);
     }
 
     private OrderView cancelInternal(String hotelId, String userId, String id, String reason,
-            boolean refundConfirmed, boolean waiterCancellation) {
+            boolean refundConfirmed, boolean noRefund, boolean waiterCancellation) {
+        if (refundConfirmed && noRefund) {
+            throw bad("Cannot both confirm refund and choose no refund");
+        }
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
         if (waiterCancellation) waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, id);
         assertNoActiveGroupedPayment(hotelId, id, true);
@@ -415,13 +424,16 @@ public class PosOrderService {
             }
             order.cancel(reason);
         } else if (orderPayments.isEmpty()) {
-            if (order.getStatus() != OrderStatus.OPEN || order.getPaymentStatus() != PaymentStatus.UNPAID) {
+            boolean zeroTotalPaid = order.getGrandTotal() != null
+                    && order.getGrandTotal().signum() == 0
+                    && order.getPaymentStatus() == PaymentStatus.PAID;
+            if (!zeroTotalPaid && (order.getStatus() != OrderStatus.OPEN || order.getPaymentStatus() != PaymentStatus.UNPAID)) {
                 throw conflict("Order payment state does not match its payment records");
             }
             if (refundConfirmed) {
                 throw bad("Refund confirmation is not valid when no payment was recorded");
             }
-            order.cancel(reason);
+            order.cancel(reason, BigDecimal.ZERO.setScale(2), null, Instant.now());
         } else if (alreadyGatewayRefunded) {
             Instant refundedAt = order.getRefundConfirmedAt() != null ? order.getRefundConfirmedAt() : Instant.now();
             order.cancel(reason, recordedTotal, userId, refundedAt);
@@ -431,27 +443,29 @@ public class PosOrderService {
                             && payment.getReferenceNo() != null
                             && (payment.getReferenceNo().startsWith("pay_")
                             || payment.getReferenceNo().startsWith("dev_pay_")));
-            if (hasGatewayCapture) {
+            if (hasGatewayCapture && !noRefund) {
                 throw conflict("Online gateway-captured payments must be refunded through the payment gateway before cancelling the order");
             }
             boolean partialPayment = order.getStatus() == OrderStatus.OPEN
                     && order.getPaymentStatus() == PaymentStatus.PARTIAL
                     && recordedTotal.signum() > 0
                     && recordedTotal.compareTo(order.getGrandTotal()) < 0;
-            boolean fullPayment = order.getStatus() == OrderStatus.COMPLETED
+            boolean fullPayment = (order.getStatus() == OrderStatus.COMPLETED || order.getStatus() == OrderStatus.OPEN)
                     && order.getPaymentStatus() == PaymentStatus.PAID
                     && recordedTotal.compareTo(order.getGrandTotal()) == 0;
             if (!partialPayment && !fullPayment) {
                 throw conflict("Order payment state does not match its payment records");
             }
-            if (!refundConfirmed) {
+            if (refundConfirmed) {
+                Instant refundedAt = Instant.now();
+                orderPayments.forEach(payment -> payment.markRefunded(refundedAt));
+                payments.saveAll(orderPayments);
+                order.cancel(reason, recordedTotal, userId, refundedAt);
+            } else if (noRefund) {
+                order.cancel(reason, BigDecimal.ZERO.setScale(2), null, Instant.now());
+            } else {
                 throw bad("Manager must confirm the manual refund before cancelling a paid order");
             }
-
-            Instant refundedAt = Instant.now();
-            orderPayments.forEach(payment -> payment.markRefunded(refundedAt));
-            payments.saveAll(orderPayments);
-            order.cancel(reason, recordedTotal, userId, refundedAt);
         }
 
         orders.save(order);
@@ -474,10 +488,31 @@ public class PosOrderService {
         }
         String afterStatus = order.getRefundStatus() == RefundStatus.REFUNDED
                 ? "CANCELLED; REFUNDED " + order.getRefundedAmount().toPlainString() + ": " + reason.trim()
-                : "CANCELLED: " + reason.trim();
+                : noRefund && !orderPayments.isEmpty()
+                        ? "CANCELLED (NO REFUND): " + reason.trim()
+                        : "CANCELLED: " + reason.trim();
         audit.record(hotelId, userId, "ORDER_CANCELLED", "Order", id.toString(), previousStatus.name(), afterStatus);
-        outbox.enqueue(hotelId, "ORDER_STATUS_CHANGED", "Order", id,
-                Map.of("orderId", id, "status", OrderStatus.CANCELLED.name(), "reason", reason.trim()));
+        java.util.Map<String, Object> statusPayload = new java.util.LinkedHashMap<>();
+        statusPayload.put("orderId", id);
+        statusPayload.put("orderNumber", order.getOrderNumber());
+        statusPayload.put("status", OrderStatus.CANCELLED.name());
+        statusPayload.put("reason", reason.trim());
+        statusPayload.put("grandTotal", order.getGrandTotal());
+        statusPayload.put("cancelledBy", "Manager");
+        if (order.getChairId() != null) {
+            statusPayload.put("chairId", order.getChairId());
+        }
+        String resolvedChairCode = order.getChairCode();
+        if ((resolvedChairCode == null || resolvedChairCode.isBlank()) && order.getChairId() != null) {
+            resolvedChairCode = jdbc.query(
+                    "SELECT chair_code FROM dining_chair WHERE hotel_id = ? AND id = ?",
+                    rs -> rs.next() ? rs.getString("chair_code") : null,
+                    hotelId, order.getChairId());
+        }
+        if (resolvedChairCode != null && !resolvedChairCode.isBlank()) {
+            statusPayload.put("chairCode", resolvedChairCode);
+        }
+        outbox.enqueue(hotelId, "ORDER_STATUS_CHANGED", "Order", id, statusPayload);
         if ("QUEUED".equals(kitchenStatus) || "PREPARING".equals(kitchenStatus)
                 || "READY".equals(kitchenStatus)) {
             outbox.enqueue(hotelId, "KITCHEN_ORDER_CANCELLED", "Order", id,

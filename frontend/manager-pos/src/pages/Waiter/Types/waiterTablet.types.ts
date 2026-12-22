@@ -171,6 +171,15 @@ export interface WaiterFloorPageProps {
   onLogout?: () => void;
 }
 
+export interface WaiterChairCancellationNotice {
+  orderId: string;
+  orderNumber: string;
+  chairCode: string;
+  reason?: string | null;
+  cancelledAmount: number;
+  cancelledAt: string;
+}
+
 export interface WaiterMenuViewProps {
   tables: LiveTableStatusDto[];
   initialTableCode: string | null;
@@ -187,6 +196,8 @@ export interface WaiterOrderSheetProps {
   occupiedChairs?: number;
   occupiedChairIndexes?: number[];
   activeCall?: CustomerCallItem | null;
+  chairCancellations?: WaiterChairCancellationNotice[];
+  onDismissCancellation?: (orderId: string) => void;
   onClose: () => void;
   onOpenFullMenu?: (tableCode: string) => void;
   onAdjustChairs?: (tableCode: string, delta: number) => void;

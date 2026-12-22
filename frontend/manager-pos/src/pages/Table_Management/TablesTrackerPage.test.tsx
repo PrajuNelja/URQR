@@ -483,4 +483,65 @@ describe("TablesTrackerPage (Chair-Centric Manager Floor)", () => {
       undefined,
     );
   });
+
+  it("falls back cleanly to GET /chairs + GET /orders when GET /chairs/live returns 500 INTERNAL_ERROR", async () => {
+    vi.mocked(chairsApi.getLiveChairs).mockRestore();
+    vi.mocked(chairsApi.getChairs).mockRestore();
+    const axiosError500 = Object.assign(new Error("Internal Server Error"), {
+      isAxiosError: true,
+      response: {
+        status: 500,
+        data: { code: "INTERNAL_ERROR", message: "An unexpected error occurred" },
+      },
+    });
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url === "/chairs/live") {
+        throw axiosError500;
+      }
+      if (url === "/chairs") {
+        return {
+          data: [
+            {
+              id: "ch-fb-1",
+              chairCode: "GRHA1",
+              active: true,
+              assignedWaiterId: null,
+              qrUrl: null,
+            },
+          ],
+        };
+      }
+      if (url === "/orders") {
+        return {
+          data: {
+            content: [
+              {
+                id: "ord-fb-1",
+                orderNumber: "ORD-FB-1",
+                chairCode: "GRHA1",
+                orderSource: "WAITER",
+                status: "OPEN",
+                paymentStatus: "UNPAID",
+                kitchenStatus: "PREPARING",
+                grandTotal: 315,
+                paidAmount: 0,
+                balanceDue: 315,
+                updatedAt: TIMESTAMP,
+                items: [{ quantity: 2, kitchenStatus: "QUEUED" }],
+              },
+            ],
+          },
+        };
+      }
+      return { data: [] };
+    });
+
+    render(<TablesTrackerPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const card = await screen.findByTestId("pos-chair-card-GRHA1");
+    expect(card.textContent).toContain("315");
+    expect(screen.queryByText("An unexpected error occurred")).toBeNull();
+  });
 });

@@ -103,14 +103,153 @@ export async function getChairs(signal?: AbortSignal): Promise<ChairResponse[]> 
   return ChairResponseListSchema.parse(response.data);
 }
 
+function isLiveChairsEndpointFallbackError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false;
+  const status = error.response?.status;
+  if (status === 404) return true;
+  if (status === 500) {
+    const code = (error.response?.data as { code?: unknown } | undefined)?.code;
+    return code === "INTERNAL_ERROR" || code === undefined;
+  }
+  return false;
+}
+
 /**
  * List active chairs with their latest live order status (`GET /api/v1/chairs/live`).
+ * Falls back cleanly to combining `GET /chairs` + `GET /orders` if `/chairs/live` fails
+ * with 404/500 against an older backend binary.
  */
 export async function getLiveChairs(
   signal?: AbortSignal,
 ): Promise<LiveChairStatusDto[]> {
-  const response = await apiClient.get<unknown>("/chairs/live", { signal });
-  return LiveChairStatusListSchema.parse(response.data);
+  try {
+    const response = await apiClient.get<unknown>("/chairs/live", { signal });
+    return LiveChairStatusListSchema.parse(response.data);
+  } catch (error) {
+    if (!isLiveChairsEndpointFallbackError(error)) {
+      throw error;
+    }
+    const chairs = await getChairs(signal);
+    const ordersRes = await apiClient
+      .get<{ content?: Array<{
+        id: string;
+        orderNumber: string;
+        status: string;
+        paymentStatus: string;
+        kitchenStatus?: string | null;
+        orderSource?: string | null;
+        chairCode?: string | null;
+        tableCode?: string | null;
+        grandTotal: number;
+        paidAmount?: number;
+        balanceDue?: number | null;
+        updatedAt?: string;
+        items?: Array<{ quantity: number; kitchenStatus?: string | null }>;
+      }> }>("/orders", {
+        params: { status: "OPEN", page: 0, size: 100 },
+        signal,
+      })
+      .catch(() => null);
+
+    const openOrders = ordersRes?.data?.content ?? [];
+    const byChair = new Map<string, typeof openOrders>();
+    for (const order of openOrders) {
+      if (order.status === "CANCELLED" || order.paymentStatus === "PAID") continue;
+      const code = (order.chairCode ?? order.tableCode)?.trim();
+      if (!code) continue;
+      const list = byChair.get(code) ?? [];
+      list.push(order);
+      byChair.set(code, list);
+    }
+
+    return chairs
+      .filter((chair) => chair.active)
+      .map((chair) => {
+        const activeOrders = byChair.get(chair.chairCode) ?? [];
+        const latestOrder = activeOrders[0] ?? null;
+        const grandTotal = activeOrders.length
+          ? Number(activeOrders.reduce((s, o) => s + o.grandTotal, 0).toFixed(2))
+          : null;
+        const balanceDue = activeOrders.length
+          ? Number(
+              activeOrders
+                .reduce(
+                  (s, o) =>
+                    s +
+                    (o.balanceDue ??
+                      Math.max(0, Number((o.grandTotal - (o.paidAmount ?? 0)).toFixed(2)))),
+                  0,
+                )
+                .toFixed(2),
+            )
+          : null;
+        const hasReady = activeOrders.some((o) => o.kitchenStatus === "READY");
+        const hasCooking = activeOrders.some(
+          (o) => o.kitchenStatus === "QUEUED" || o.kitchenStatus === "PREPARING",
+        );
+        const floorState: LiveChairStatusDto["floorState"] =
+          activeOrders.length === 0
+            ? "FREE"
+            : hasReady
+              ? "READY"
+              : hasCooking
+                ? "COOKING"
+                : (balanceDue ?? 0) > 0
+                  ? "BILL_DUE"
+                  : "VACATE_PENDING";
+        const itemCount = activeOrders.reduce(
+          (sum, o) =>
+            sum +
+            (o.items ?? []).reduce(
+              (lineSum, item) =>
+                item.kitchenStatus === "CANCELLED" ? lineSum : lineSum + item.quantity,
+              0,
+            ),
+          0,
+        );
+        const rawKitchenStatus = hasReady
+          ? "READY"
+          : activeOrders.some((o) => o.kitchenStatus === "PREPARING")
+            ? "PREPARING"
+            : activeOrders.some((o) => o.kitchenStatus === "QUEUED")
+              ? "QUEUED"
+              : latestOrder?.kitchenStatus?.trim().toUpperCase() ?? null;
+        const kitchenStatus: LiveChairStatusDto["kitchenStatus"] =
+          rawKitchenStatus === "COOKING"
+            ? "PREPARING"
+            : rawKitchenStatus === "QUEUED" ||
+                rawKitchenStatus === "PREPARING" ||
+                rawKitchenStatus === "READY" ||
+                rawKitchenStatus === "SERVED" ||
+                rawKitchenStatus === "CANCELLED"
+              ? rawKitchenStatus
+              : null;
+        const paymentStatus =
+          activeOrders.length === 0
+            ? null
+            : activeOrders.some(
+                  (o) => o.paymentStatus === "PARTIAL" || (o.paidAmount ?? 0) > 0,
+                )
+              ? "PARTIAL"
+              : "UNPAID";
+
+        return LiveChairStatusSchema.parse({
+          chairId: chair.id,
+          chairCode: chair.chairCode,
+          active: chair.active,
+          floorState,
+          activeOrderId: latestOrder?.id ?? null,
+          orderNumber: latestOrder?.orderNumber ?? null,
+          orderSource: latestOrder?.orderSource ?? null,
+          kitchenStatus,
+          paymentStatus,
+          itemCount,
+          grandTotal,
+          balanceDue,
+          updatedAt: latestOrder?.updatedAt ?? chair.updatedAt,
+        });
+      });
+  }
 }
 
 /**

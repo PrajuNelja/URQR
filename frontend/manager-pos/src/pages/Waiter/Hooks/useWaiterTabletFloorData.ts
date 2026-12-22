@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuthStore } from "../../../lib/authStore";
-import { useCentrifugoStore } from "../../../lib/centrifugo/centrifugoStore";
+import {
+  useCentrifugoStore,
+  type OrderCreatedEvent,
+} from "../../../lib/centrifugo/centrifugoStore";
 import { updateKitchenItemStatus } from "../../Kitchen/kitchenApi";
 import { useKitchenRealtime } from "../../Kitchen/Hooks/useKitchenRealtime";
+import { getOrders } from "../../Table_Management/Components/Dashboard/ordersApi";
 import { useCentrifugo } from "../../Table_Management/Hooks/useCentrifugo";
 import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import {
@@ -35,8 +39,45 @@ import {
 import type {
   CustomerCallItem,
   FloorFilterTab,
+  LiveTableStatusDto,
+  WaiterChairCancellationNotice,
   WaiterKitchenTicket,
 } from "../Types/waiterTablet.types";
+
+const DISMISSED_CANCELS_STORAGE_PREFIX = "urqr_waiter_dismissed_cancels";
+const CANCEL_LOOKBACK_MS = 12 * 60 * 60 * 1000;
+
+function readDismissedCancelIds(tenantId: string | null): Set<string> {
+  try {
+    if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+      return new Set();
+    }
+    const raw = window.localStorage.getItem(
+      `${DISMISSED_CANCELS_STORAGE_PREFIX}:${tenantId ?? "anon"}`,
+    );
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((v): v is string => typeof v === "string"))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDismissedCancelIds(tenantId: string | null, ids: Set<string>): void {
+  try {
+    if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+      return;
+    }
+    window.localStorage.setItem(
+      `${DISMISSED_CANCELS_STORAGE_PREFIX}:${tenantId ?? "anon"}`,
+      JSON.stringify(Array.from(ids).slice(-100)),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export interface UseWaiterTabletFloorDataParams {
   enableRealtime: boolean;
@@ -63,6 +104,25 @@ export function useWaiterTabletFloorData({
     normalizedRole === "WAITER" || normalizedRole === "ROLE_WAITER";
 
   const invalidateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveTablesRef = useRef<LiveTableStatusDto[]>([]);
+  const [dismissedCancelIds, setDismissedCancelIds] = useState<Set<string>>(() =>
+    readDismissedCancelIds(tenantId),
+  );
+  const dismissedCancelIdsRef = useRef(dismissedCancelIds);
+  useEffect(() => {
+    dismissedCancelIdsRef.current = dismissedCancelIds;
+  }, [dismissedCancelIds]);
+  const [realtimeCancels, setRealtimeCancels] = useState<
+    WaiterChairCancellationNotice[]
+  >([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const flushWaiterInvalidation = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
@@ -71,6 +131,9 @@ export function useWaiterTabletFloorData({
     void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY });
     void queryClient.invalidateQueries({ queryKey: WAITER_CUSTOMER_CALLS_KEY });
+    void queryClient.invalidateQueries({
+      queryKey: ["waiter", "cancelled-orders"],
+    });
   }, [queryClient]);
 
   const invalidateWaiterQueries = useCallback(() => {
@@ -94,9 +157,53 @@ export function useWaiterTabletFloorData({
   const realtimeEnabled = Boolean(enableRealtime && accessToken && tenantId && isOnline);
   const isRealtimeConnected = isOnline && centrifugoStatus === "connected";
 
+  const handleRealtimeOrder = useCallback(
+    (event: OrderCreatedEvent) => {
+      if (
+        event.eventType?.toLowerCase() === "order.status_changed" &&
+        event.status?.toUpperCase() === "CANCELLED" &&
+        !dismissedCancelIdsRef.current.has(event.orderId)
+      ) {
+        const matchedTable = liveTablesRef.current.find(
+          (t) =>
+            (event.chairCode &&
+              t.tableCode.toUpperCase() === event.chairCode.toUpperCase()) ||
+            t.orderId === event.orderId,
+        );
+        const resolvedChairCode =
+          event.chairCode?.trim() ||
+          (typeof event.tableNumber === "string"
+            ? event.tableNumber.trim()
+            : undefined) ||
+          matchedTable?.tableCode;
+        if (resolvedChairCode) {
+          const notice: WaiterChairCancellationNotice = {
+            orderId: event.orderId,
+            orderNumber:
+              event.orderNumber || matchedTable?.orderNumber || event.orderId,
+            chairCode: resolvedChairCode,
+            reason: event.reason ?? null,
+            cancelledAmount:
+              event.totalAmount > 0
+                ? event.totalAmount
+                : matchedTable?.grandTotal ?? 0,
+            cancelledAt: event.createdAt ?? new Date().toISOString(),
+          };
+          setRealtimeCancels((prev) => [
+            notice,
+            ...prev.filter((entry) => entry.orderId !== notice.orderId),
+          ]);
+        }
+      }
+      invalidateWaiterQueries();
+    },
+    [invalidateWaiterQueries],
+  );
+
   useCentrifugo({
     enabled: realtimeEnabled,
-    onOrder: invalidateWaiterQueries,
+    onOrder: handleRealtimeOrder,
+    onOrderStatusChanged: handleRealtimeOrder,
   });
 
   useKitchenRealtime({
@@ -198,6 +305,74 @@ export function useWaiterTabletFloorData({
     [liveTablesQuery.data],
   );
 
+  useEffect(() => {
+    liveTablesRef.current = liveTables;
+  }, [liveTables]);
+
+  const cancelledOrdersQuery = useQuery({
+    queryKey: ["waiter", "cancelled-orders", tenantId ?? "anon"],
+    enabled: Boolean(accessToken && tenantId && isOnline),
+    queryFn: async ({ signal }) => {
+      try {
+        const res = await getOrders(
+          { status: "CANCELLED", page: 0, size: 40, sort: "updatedAt,desc" },
+          signal,
+        );
+        return res.content.filter((ord) => ord.status === "CANCELLED");
+      } catch {
+        return [];
+      }
+    },
+    staleTime: 2_000,
+    refetchInterval: realtimeEnabled ? 5_000 : false,
+  });
+
+  const dismissChairCancellation = useCallback(
+    (orderId: string) => {
+      setDismissedCancelIds((prev) => {
+        if (prev.has(orderId)) return prev;
+        const next = new Set(prev);
+        next.add(orderId);
+        writeDismissedCancelIds(tenantId, next);
+        return next;
+      });
+      setRealtimeCancels((prev) =>
+        prev.filter((entry) => entry.orderId !== orderId),
+      );
+    },
+    [tenantId],
+  );
+
+  const dismissChairCancellationsForChair = useCallback(
+    (chairCode: string) => {
+      const normalized = chairCode.trim().toUpperCase();
+      if (!normalized) return;
+      const toDismiss = new Set<string>();
+      for (const notice of realtimeCancels) {
+        if (notice.chairCode.trim().toUpperCase() === normalized) {
+          toDismiss.add(notice.orderId);
+        }
+      }
+      for (const ord of cancelledOrdersQuery.data ?? []) {
+        const code = (ord.chairCode ?? ord.tableCode ?? "").trim().toUpperCase();
+        if (code === normalized) {
+          toDismiss.add(ord.id);
+        }
+      }
+      if (toDismiss.size === 0) return;
+      setDismissedCancelIds((prev) => {
+        const next = new Set(prev);
+        toDismiss.forEach((id) => next.add(id));
+        writeDismissedCancelIds(tenantId, next);
+        return next;
+      });
+      setRealtimeCancels((prev) =>
+        prev.filter((entry) => entry.chairCode.trim().toUpperCase() !== normalized),
+      );
+    },
+    [cancelledOrdersQuery.data, realtimeCancels, tenantId],
+  );
+
   const assignedChairCodes = useMemo(() => {
     const set = new Set<string>();
     for (const table of liveTables) {
@@ -206,6 +381,61 @@ export function useWaiterTabletFloorData({
     }
     return set;
   }, [liveTables]);
+
+  const cancellationsByChairCode = useMemo(() => {
+    const map = new Map<string, WaiterChairCancellationNotice[]>();
+    const seenIds = new Set<string>();
+    const restrictToAssigned = isWaiterRole && liveTables.length > 0;
+    const cutoffMs = nowMs - CANCEL_LOOKBACK_MS;
+
+    const pushNotice = (notice: WaiterChairCancellationNotice) => {
+      if (dismissedCancelIds.has(notice.orderId) || seenIds.has(notice.orderId)) {
+        return;
+      }
+      const normalizedChair = notice.chairCode.trim().toUpperCase();
+      if (!normalizedChair) return;
+      if (restrictToAssigned && !assignedChairCodes.has(normalizedChair)) {
+        return;
+      }
+      const ts = Date.parse(notice.cancelledAt);
+      if (Number.isFinite(ts) && ts < cutoffMs) {
+        return;
+      }
+      const matchingTable = liveTables.find(
+        (t) => t.tableCode.trim().toUpperCase() === normalizedChair,
+      );
+      const mapKey = matchingTable?.tableCode ?? notice.chairCode;
+      seenIds.add(notice.orderId);
+      const existing = map.get(mapKey) ?? [];
+      existing.push(notice);
+      map.set(mapKey, existing);
+    };
+
+    for (const notice of realtimeCancels) {
+      pushNotice(notice);
+    }
+    for (const ord of cancelledOrdersQuery.data ?? []) {
+      const rawChair = (ord.chairCode ?? ord.tableCode ?? "").trim();
+      if (!rawChair || ord.status !== "CANCELLED") continue;
+      pushNotice({
+        orderId: ord.id,
+        orderNumber: ord.orderNumber,
+        chairCode: rawChair,
+        reason: ord.cancelReason ?? null,
+        cancelledAmount: ord.grandTotal,
+        cancelledAt: ord.updatedAt || ord.createdAt,
+      });
+    }
+    return map;
+  }, [
+    assignedChairCodes,
+    cancelledOrdersQuery.data,
+    dismissedCancelIds,
+    isWaiterRole,
+    liveTables,
+    nowMs,
+    realtimeCancels,
+  ]);
 
   const { customerCalls, callIdsByPrimaryId } = useMemo(() => {
     const dedupedByKey = new Map<string, CustomerCallItem>();
@@ -444,6 +674,9 @@ export function useWaiterTabletFloorData({
     readyTicketsQuery,
     customerCallsQuery,
     customerCalls,
+    cancellationsByChairCode,
+    dismissChairCancellation,
+    dismissChairCancellationsForChair,
     liveTables,
     readyTickets,
     readyItemCount,

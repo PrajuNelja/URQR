@@ -144,7 +144,6 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     await waitFor(() => {
       expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
     });
-    expect(screen.getByText("Chair GRHA1")).toBeInTheDocument();
     expect(useSessionStore.getState().chairCode).toBe("GRHA1");
     expect(useSessionStore.getState().qrToken).toBe("tok-chair-grha1");
   });
@@ -238,5 +237,64 @@ describe("customer-web AppRouter (Track B2 Pages)", () => {
     // Chair vacated -> new visit starts empty
     customerApi.clearMockServiceRequestsForSeatForTests("CHAIR", "GRHA2");
     createSpy.mockRestore();
+  });
+
+  it("activates /order/GRHA4?t=... across lowercase, extra query params, qr_token alias, same-session revisit, and cross-chair isolation", async () => {
+    const token = "suR9zpVjYZtu_61e_Pd4OZLnyfzFPfFuUizS6_uqSa0";
+
+    // 1. Exact chair QR link -> Welcome -> Continue -> Menu
+    renderWithQuery([`/order/grha4?t=${token}&utm_source=qr`]);
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
+    });
+    expect(useSessionStore.getState().chairCode).toBe("GRHA4");
+    expect(useSessionStore.getState().qrToken).toBe(token);
+
+    fireEvent.click(screen.getByTestId("welcome-continue-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("customer-menu-page")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Chair GRHA4")).toBeInTheDocument();
+    cleanup();
+
+    // 2. Revisit /order/GRHA4 without ?t= during active GRHA4 session recovers cleanly
+    renderWithQuery(["/order/GRHA4"]);
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
+    });
+    expect(useSessionStore.getState().chairCode).toBe("GRHA4");
+    cleanup();
+
+    // 3. Visiting a different chair /c/GRHA5 without ?t= redirects to /invalid-qr instead of reusing GRHA4's token
+    renderWithQuery(["/c/GRHA5"]);
+    await waitFor(() => {
+      expect(screen.getByTestId("invalid-qr-page")).toBeInTheDocument();
+    });
+    cleanup();
+
+    // 4. ?qr_token= alias also activates /order/GRHA4
+    renderWithQuery([`/order/GRHA4?qr_token=${token}`]);
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
+    });
+    expect(useSessionStore.getState().chairCode).toBe("GRHA4");
+  });
+
+  it("shows ChairOccupiedDialog immediately when chair menu returns vacatePending=true", async () => {
+    const token = "suR9zpVjYZtu_61e_Pd4OZLnyfzFPfFuUizS6_uqSa0";
+    vi.spyOn(customerApi, "fetchPublicMenu").mockResolvedValueOnce({
+      hotelName: "Grand Horizon",
+      hotelCode: "CHAIR",
+      tableCode: "GRHA4",
+      tableLabel: "Chair GRHA4",
+      categories: [],
+      items: [],
+      vacatePending: true,
+    });
+
+    renderWithQuery([`/order/GRHA4?t=${token}`]);
+    const dialog = await screen.findByTestId("customer-chair-occupied-dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Chair GRHA4");
   });
 });

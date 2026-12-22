@@ -12,6 +12,7 @@ import type {
   CustomerCallItem,
   FloorFilterTab,
   LiveTableStatusDto,
+  WaiterChairCancellationNotice,
 } from "../Types/waiterTablet.types";
 import { useWaiterTabletKeyboardField } from "../Hooks/useWaiterTabletKeyboard";
 
@@ -24,6 +25,7 @@ export interface WaiterTabletFloorGridProps {
   filteredTables: LiveTableStatusDto[];
   selectedTableCode: string | null;
   callsByTableCode: Map<string, CustomerCallItem>;
+  cancellationsByChairCode?: Map<string, WaiterChairCancellationNotice[]>;
   isPending: boolean;
   isError: boolean;
   error: unknown;
@@ -40,6 +42,7 @@ export function WaiterTabletFloorGrid({
   filteredTables,
   selectedTableCode,
   callsByTableCode,
+  cancellationsByChairCode,
   isPending,
   isError,
   error,
@@ -57,7 +60,7 @@ export function WaiterTabletFloorGrid({
   return (
     <div className="space-y-[14px] sm:space-y-[16px]">
       {/* Filter Pills + Search Row */}
-      <div className="flex flex-col md:flex-row md:flex-nowrap md:items-center md:justify-between gap-2 lg:gap-3">
+      <div className="flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap md:items-center md:justify-between gap-2 lg:gap-3">
         <div
           role="group"
           aria-label="Filter tables by floor status"
@@ -71,7 +74,7 @@ export function WaiterTabletFloorGrid({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onFilterTabChange(tab.key)}
-                className={`px-2 md:px-2 lg:px-3 xl:px-3.5 py-1 md:py-1 lg:py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-xs xl:text-[13px] 2xl:text-sm font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                className={`px-2 md:px-2.5 lg:px-3 xl:px-3.5 py-1 md:py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-xs xl:text-[13px] 2xl:text-sm font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
                   isActive
                     ? "bg-[#8A5634] text-[#FFFDF9]"
                     : "bg-[#FAF3E6] dark:bg-[#2E241C] text-[#78695B] dark:text-[#E6D8C8] hover:bg-[#F5ECE4] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A]"
@@ -83,30 +86,31 @@ export function WaiterTabletFloorGrid({
           })}
         </div>
 
-        <div className="w-full md:w-[168px] lg:w-[220px] xl:w-[260px] 2xl:w-[290px] shrink-0">
-          <div className="relative w-full">
+        <div className="w-full md:w-[240px] lg:w-[255px] xl:w-[285px] 2xl:w-[320px] shrink-0">
+          <div className="flex items-center gap-2 w-full px-3 py-1.5 lg:py-2 xl:py-2.5 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] focus-within:border-[#8A5634]">
             <Search
-              size={14}
-              className="pointer-events-none absolute left-2.5 lg:left-3 top-1/2 -translate-y-1/2 w-[13px] h-[13px] lg:w-[15px] lg:h-[15px] text-[#78695B]"
+              size={15}
+              className="shrink-0 w-[14px] h-[14px] lg:w-[15px] lg:h-[15px] text-[#78695B]"
               aria-hidden="true"
             />
             <input
               type="text"
-              inputMode="search"
+              inputMode="none"
               value={searchQuery}
+              onPointerDown={keyboard.open}
               onFocus={keyboard.open}
               onClick={keyboard.open}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Chair or order #..."
               aria-label="Search tables by code or order number"
-              className="w-full py-1.5 lg:py-2 xl:py-2.5 pl-[30px] lg:pl-[34px] pr-14 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-[11px] lg:text-xs xl:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:border-[#8A5634] focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent border-0 p-0 text-xs lg:text-[13px] xl:text-sm text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Clear chair search"
-                className="absolute right-8 top-1/2 -translate-y-1/2 text-[#78695B] cursor-pointer"
+                className="shrink-0 p-0.5 text-[#78695B] hover:text-[#2B1F17] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -117,7 +121,7 @@ export function WaiterTabletFloorGrid({
               onClick={keyboard.toggle}
               aria-label="Toggle touch keyboard for chair search"
               aria-pressed={keyboard.isActive}
-              className={`absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-colors cursor-pointer ${
+              className={`shrink-0 p-0.5 rounded transition-colors cursor-pointer ${
                 keyboard.isActive
                   ? "text-[#8A5634]"
                   : "text-[#78695B] hover:text-[#2B1F17]"
@@ -145,14 +149,14 @@ export function WaiterTabletFloorGrid({
             ))}
           </div>
         ) : isError ? (
-          <div className="inline-flex w-fit max-w-full flex-wrap items-center gap-2 mx-auto rounded-full border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-1 text-center">
-            <p className="text-[11px] font-semibold text-[#92400E]">
+          <div className="flex w-full min-w-0 items-start justify-between gap-2 rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2 text-left">
+            <p className="text-[11px] font-semibold text-[#92400E] min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
               {extractWaiterApiErrorMessage(error, "Unable to load live chairs.")}
             </p>
             <button
               type="button"
               onClick={onRetry}
-              className="text-[11px] font-bold underline text-[#8A5634] cursor-pointer"
+              className="text-[11px] font-bold underline text-[#8A5634] cursor-pointer shrink-0"
             >
               Retry
             </button>
@@ -187,6 +191,9 @@ export function WaiterTabletFloorGrid({
                   ? rawCallMeta
                   : null;
               const showActiveCall = Boolean(activeCall && callMeta);
+              const chairCancellations =
+                cancellationsByChairCode?.get(table.tableCode) ?? [];
+              const hasCancellationNotice = chairCancellations.length > 0;
               const iconColorClass =
                 showActiveCall && callMeta
                   ? callMeta.floorIconClass
@@ -208,9 +215,11 @@ export function WaiterTabletFloorGrid({
                   aria-pressed={isSelected}
                   onClick={() => onSelectChair(table.tableCode)}
                   className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border shadow-xs hover:shadow-md active:scale-[0.99] transition-all text-left flex flex-col justify-between min-w-0 ${
-                    showActiveCall && callMeta
-                      ? callMeta.floorCardClass
-                      : stateMeta.cardAccentClass
+                    hasCancellationNotice
+                      ? "border-[#DC2626]/70 ring-1 ring-[#DC2626]/20"
+                      : showActiveCall && callMeta
+                        ? callMeta.floorCardClass
+                        : stateMeta.cardAccentClass
                   } ${
                     isSelected
                       ? "ring-2 ring-[#8A5634] ring-offset-2 ring-offset-[#FAF3E6]"
@@ -233,6 +242,14 @@ export function WaiterTabletFloorGrid({
                           }`}
                         >
                           {callMeta.floorPillLabel}
+                        </span>
+                      )}
+                      {hasCancellationNotice && (
+                        <span
+                          data-testid={`waiter-chair-cancelled-pill-${table.tableCode}`}
+                          className="px-1 lg:px-1.5 py-0.5 rounded bg-[#B91C1C] text-[#FFFDF9] text-[8px] lg:text-[9px] xl:text-[10px] font-extrabold uppercase tracking-wider shrink-0 leading-none"
+                        >
+                          Cancelled
                         </span>
                       )}
                       {!isFree && table.orderSource === "QR_CUSTOMER" && (

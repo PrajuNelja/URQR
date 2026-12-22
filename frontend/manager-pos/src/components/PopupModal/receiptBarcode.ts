@@ -1,3 +1,26 @@
+export function formatReceiptOrderType(
+  orderTypeLabel?: string,
+  chairCode?: string,
+): string {
+  const normalized = orderTypeLabel?.trim().toLowerCase() ?? "";
+  if (normalized === "takeaway" || normalized === "parcel") {
+    return "Takeaway";
+  }
+  const baseLabel = orderTypeLabel?.trim() || "Dine In";
+  const cleanChair = chairCode?.trim();
+  if (!cleanChair) return baseLabel;
+  const chairDisplay = /^chair\b/i.test(cleanChair)
+    ? cleanChair
+    : `Chair ${cleanChair}`;
+  return `${baseLabel} · ${chairDisplay}`;
+}
+
+export function formatReceiptOrderNumberToken(orderNo: string): string {
+  const trimmed = orderNo.trim();
+  if (!trimmed) return "";
+  return trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+}
+
 export interface ReceiptBarcodeInput {
   hotelName: string;
   billNumber: string;

@@ -1,6 +1,5 @@
 import { useContext, useEffect, useRef } from "react";
 import { QueryClientContext, type QueryClient } from "@tanstack/react-query";
-import { useNotification } from "../../../components/Notification/useNotification";
 import { useAuthStore } from "../../../lib/authStore";
 import {
   centrifugoClient,
@@ -194,7 +193,6 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
     (state) => state.lastOrderStatusChange,
   );
   const unreadCount = useCentrifugoStore((state) => state.unreadCount);
-  const notification = useNotification();
 
   const callbacksRef = useRef<ConsumerCallbacks>({
     onOrder,
@@ -213,11 +211,6 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
       queryClient,
     };
   }, [onOrder, onOrderPaid, onOrderStatusChanged, onCatalogUpdated, queryClient]);
-
-  const notificationRef = useRef(notification);
-  useEffect(() => {
-    notificationRef.current = notification;
-  }, [notification]);
 
   const isAuthenticated = Boolean(enabled && accessToken && tenantId);
   const ordersChannel =
@@ -251,10 +244,6 @@ export function useCentrifugo(options: UseCentrifugoOptions = {}): UseCentrifugo
       onCatalogUpdated: (event) =>
         callbacksRef.current.onCatalogUpdated?.(event),
       queryClient,
-    });
-
-    centrifugoClient.setToastHandler((message, type = "info") => {
-      notificationRef.current.notify(message, type);
     });
 
     ensureSharedConnection(tenantId, accessToken, channelMode);

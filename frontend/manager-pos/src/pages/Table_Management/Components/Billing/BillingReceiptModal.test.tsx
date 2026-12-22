@@ -562,11 +562,80 @@ describe("BillingReceiptModal payment method display", () => {
       expect(writtenHtml).toContain("SGST (2.5%)");
       expect(writtenHtml).not.toContain("Cash Tendered");
       expect(writtenHtml).not.toContain("Change Due");
+      expect(writtenHtml).not.toContain("Chair / Table");
+      expect(writtenHtml).toContain("urqr-receipt-paper");
     } finally {
       vi.unstubAllEnvs();
       styleEl.remove();
       linkEl.remove();
       openSpy.mockRestore();
     }
+  });
+
+  it("renders Dine In · Chair <chair> inside Order Type without a Chair / Table row across Receipt and LiveBillingReceipt", () => {
+    const { rerender } = render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            orderType: "DINE_IN",
+            chairCode: "C-12",
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Dine In · Chair C-12")).toBeTruthy();
+    expect(screen.queryByText("Chair / Table")).toBeNull();
+
+    rerender(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            orderType: "DINE_IN",
+            chairCode: "GRHA1",
+            backendReceipt: {
+              id: "rcp-di-1",
+              receiptNumber: "RCP-DI-1",
+              orderId: "order-di-1",
+              createdAt: "2026-12-22T11:00:00Z",
+              snapshot: {
+                hotelName: "Grand Horizon Hotel & Restaurant",
+                currency: "INR",
+                receiptDetails: { address: "MG Road" },
+                orderNumber: "ORD-DI-1",
+                orderType: "DINE_IN",
+                chairCode: "GRHA1",
+                items: [
+                  {
+                    name: "Filter Coffee",
+                    price: 60,
+                    quantity: 1,
+                    discount: 0,
+                    cgst: 1.5,
+                    sgst: 1.5,
+                    vat: 0,
+                    lineTotal: 63,
+                  },
+                ],
+                subtotal: 60,
+                discountTotal: 0,
+                taxTotal: 3,
+                grandTotal: 63,
+                paidAt: "2026-12-22T11:00:00Z",
+              },
+            },
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Dine In · Chair GRHA1")).toBeTruthy();
+    expect(screen.queryByText("Chair / Table")).toBeNull();
   });
 });

@@ -156,6 +156,19 @@ class OrderControllerTest {
     }
 
     @Test
+    void cancelDelegatesExplicitNoRefundToSixArgServiceMethod() {
+        when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
+        when(tenant.userId(jwt)).thenReturn(USER_ID);
+        when(service.cancel(HOTEL_ID, USER_ID, ORDER_ID, "No refund policy", false, true)).thenReturn(orderView);
+
+        OrderController.CancelRequest cancelRequest = new OrderController.CancelRequest("No refund policy", false, true);
+        PosOrderService.OrderView result = controller.cancel(jwt, ORDER_ID, cancelRequest);
+
+        assertNotNull(result);
+        verify(service).cancel(HOTEL_ID, USER_ID, ORDER_ID, "No refund policy", false, true);
+    }
+
+    @Test
     void billDelegatesToService() {
         when(tenant.hotelId(jwt)).thenReturn(HOTEL_ID);
         when(service.bill(HOTEL_ID, ORDER_ID)).thenReturn(orderView);

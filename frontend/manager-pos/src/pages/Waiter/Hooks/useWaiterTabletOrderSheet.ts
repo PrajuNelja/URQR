@@ -165,7 +165,10 @@ export function useWaiterTabletOrderSheet({
     refetchInterval: table?.tableCode && isOnline ? 2_000 : false,
   });
 
-  const existingOrder = orderDetailQuery.data;
+  const existingOrder =
+    orderDetailQuery.data?.status === "CANCELLED"
+      ? undefined
+      : orderDetailQuery.data;
   const resolvedPaymentStatus =
     existingOrder?.paymentStatus ?? table?.paymentStatus ?? null;
   const resolvedKitchenStatus =
@@ -174,7 +177,9 @@ export function useWaiterTabletOrderSheet({
   const existingLines =
     existingOrder?.items && existingOrder.items.length > 0
       ? existingOrder.items
-      : (table?.items ?? []).map((line, index) => ({
+      : table?.orderStatus === "CANCELLED" || table?.floorState === "FREE"
+        ? []
+        : (table?.items ?? []).map((line, index) => ({
         id: line.id ?? `${table?.tableCode ?? "tbl"}-line-${index}`,
         menuItemId: line.menuItemId ?? null,
         name: line.name,
@@ -201,7 +206,10 @@ export function useWaiterTabletOrderSheet({
   );
 
   const tableOrders = useMemo(
-    () => tableOrdersQuery.data ?? [],
+    () =>
+      (tableOrdersQuery.data ?? []).filter(
+        (order) => order.status !== "CANCELLED",
+      ),
     [tableOrdersQuery.data],
   );
   const outstandingOrders = useMemo(
@@ -392,11 +400,11 @@ export function useWaiterTabletOrderSheet({
   };
 
   const serveItemMutation = useMutation({
-    mutationFn: ({ ticketId, itemId }: { ticketId: string; itemId: string }) => {
+    mutationFn: async ({ ticketId, itemId }: { ticketId: string; itemId: string }) => {
       if (!isOnline || (typeof navigator !== "undefined" && !navigator.onLine)) {
         throw new Error("Offline — serving updates are paused until back online.");
       }
-      return updateKitchenItemStatus(ticketId, itemId, "SERVED");
+      return (await updateKitchenItemStatus(ticketId, itemId, "SERVED")) as WaiterKitchenTicket;
     },
     onSuccess: async (ticket, variables) => {
       rememberServedTickets([ticket]);
@@ -429,11 +437,11 @@ export function useWaiterTabletOrderSheet({
       }
       const updatedTickets = new Map<string, WaiterKitchenTicket>();
       for (const item of request.items) {
-        const updatedTicket = await updateKitchenItemStatus(
+        const updatedTicket = (await updateKitchenItemStatus(
           item.ticketId,
           item.itemId,
           "SERVED",
-        );
+        )) as WaiterKitchenTicket;
         updatedTickets.set(updatedTicket.id, updatedTicket);
       }
       return Array.from(updatedTickets.values());

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { KitchenBoard } from "./Components/KitchenBoard";
 import { KitchenHeader } from "./Components/KitchenHeader";
+import { KitchenProfileDialog } from "./Components/KitchenProfileDialog";
 import { KitchenLoginOverlay } from "./Components/KitchenLoginOverlay";
 import { KitchenTouchKeyboard } from "./Components/KitchenTouchKeyboard";
 import { LogoutConfirmation } from "./Components/LogoutConfirmation";
@@ -10,7 +11,7 @@ import { useKitchenBoard } from "./Hooks/useKitchenBoard";
 import { useKitchenMenu } from "./Hooks/useKitchenMenu";
 import { useKitchenSession } from "./Hooks/useKitchenSession";
 import { useToast } from "./Hooks/useToast";
-import { playKitchenChime, type KitchenStation } from "./Config/kitchenConfig";
+import { playKitchenChime, primeKitchenAudio, type KitchenStation } from "./Config/kitchenConfig";
 
 export default function Kitchen() {
   const { session, signIn, signOut, isSigningIn, loginError } = useKitchenSession();
@@ -18,6 +19,7 @@ export default function Kitchen() {
   const [activeScreen, setActiveScreen] = useState<"kitchen" | "menu">("kitchen");
   const [station, setStation] = useState<KitchenStation>("ALL");
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(() =>
@@ -33,7 +35,7 @@ export default function Kitchen() {
       window.removeEventListener("offline", goOffline);
     };
   }, []);
-  const board = useKitchenBoard(Boolean(session), showToast, soundEnabled, station, isOnline);
+  const board = useKitchenBoard(Boolean(session), showToast, soundEnabled, station, isOnline, session?.hotelId, session?.role);
   const menu = useKitchenMenu({ enabled: Boolean(session), isOnline, showToast });
 
   const handleSignIn = async (username: string, password: string) => {
@@ -74,8 +76,12 @@ export default function Kitchen() {
               if (nextScreen !== "menu") setIsKeyboardOpen(false);
               setActiveScreen(nextScreen);
             }}
-            onToggleSound={() => setSoundEnabled((enabled) => !enabled)}
+            onToggleSound={() => {
+              primeKitchenAudio();
+              setSoundEnabled((enabled) => !enabled);
+            }}
             onRefresh={board.refresh}
+            onOpenProfile={() => setProfileOpen(true)}
             onLogout={() => setLogoutOpen(true)}
           />
           {activeScreen === "kitchen" ? (
@@ -94,6 +100,11 @@ export default function Kitchen() {
               onAdvanceItem={board.advanceItem}
               onAdvanceTicket={board.advanceTicket}
               onVanishItem={board.vanishCancelledItem}
+              onVanishAll={board.vanishAllCancelledItems}
+              searchQuery={board.searchQuery}
+              onSearchQueryChange={board.setSearchQuery}
+              cancelledAlert={board.cancelledAlert}
+              onDismissCancelledAlert={board.dismissCancelledAlert}
             />
           ) : (
             <MenuManagement
@@ -131,6 +142,7 @@ export default function Kitchen() {
         onCancel={() => setLogoutOpen(false)}
         onConfirm={() => void handleLogout()}
       />
+      {profileOpen && session && <KitchenProfileDialog session={session} onClose={() => setProfileOpen(false)} />}
     </div>
   );
 }
