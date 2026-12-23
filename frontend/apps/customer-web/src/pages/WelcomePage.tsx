@@ -9,6 +9,7 @@ import { customerQueryKeys } from "../lib/queryClient";
 import { useCartStore } from "../stores/cartStore";
 import {
   CHAIR_ROUTE_SENTINEL,
+  formatCustomerSeatLabel,
   useSessionStore,
 } from "../stores/sessionStore";
 
@@ -87,6 +88,11 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
 
   const displayHotelName =
     menu?.hotelName || storedHotelName || "Grand Horizon";
+  const displayTable = formatCustomerSeatLabel({
+    hotelCode,
+    tableCode: menu?.tableCode || tableCode,
+    tableLabel: menu?.tableLabel,
+  });
   const goToMenu = (saveName: boolean) => {
     const cleanName = saveName ? guestName.trim() : "";
     setCustomerName(cleanName);
@@ -134,7 +140,30 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
             tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col justify-start gap-4 overflow-y-auto overscroll-y-contain px-4 py-4"
           >
-            {/* 2. Welcome Title */}
+            {/* 2. Featured Dish Hero */}
+            <section aria-label="Featured culinary presentation" className="w-full">
+              <div className="relative aspect-[16/10] max-h-[240px] w-full overflow-hidden rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]">
+                <img
+                  src="/images/dishes/main.webp"
+                  alt={`${displayHotelName} featured dish`}
+                  width={720}
+                  height={480}
+                  loading="eager"
+                  decoding="async"
+                  className="block h-full w-full object-cover object-center"
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-[#3B2A1E]/75 via-[#3B2A1E]/35 to-transparent px-4 pb-3.5 pt-8 text-white">
+                  <span className="inline-flex items-center rounded-full bg-white/20 px-3 py-1 text-[11px] font-medium backdrop-blur-sm">
+                    {displayTable}
+                  </span>
+                  <span className="text-[11px] font-medium text-white/90">
+                    Scan · Browse · Order
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* 3. Welcome Title */}
             <section
               aria-labelledby="welcome-heading"
               className="flex flex-col items-center px-1 pt-1 text-center"
@@ -147,7 +176,7 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
               </h1>
             </section>
 
-            {/* 3. Customer Name Input */}
+            {/* 4. Customer Name Input */}
             <div className="flex flex-col gap-2">
               <label
                 htmlFor="welcome-customer-name"
@@ -169,7 +198,7 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
             </div>
           </main>
 
-            {/* 4. Fixed Action Buttons Footer */}
+            {/* 5. Fixed Action Buttons Footer */}
           <footer className="z-20 flex shrink-0 flex-col items-center gap-1.5 border-t border-[var(--urqr-border)] bg-[var(--urqr-bg)]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm">
             <button
               type="submit"
