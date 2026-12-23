@@ -30,6 +30,7 @@ import {
   type OrderView,
 } from "../../pages/Table_Management/Types/Orders";
 import { Receipt } from "../PopupModal/Receipt";
+import { printReceiptElement } from "../PopupModal/printReceiptHtml";
 import {
   getOrderDetailQueryKey,
   getOrdersErrorMessage,
@@ -132,6 +133,9 @@ export function DashboardOrderDrawer({
   const normalizedRole = userRole?.trim().toUpperCase();
   const isManager =
     normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER";
+  const isWaiter =
+    normalizedRole === "WAITER" || normalizedRole === "ROLE_WAITER";
+  const canVacateRole = isManager || isWaiter;
   const isOnline = useNetworkStatus();
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
@@ -218,12 +222,6 @@ export function DashboardOrderDrawer({
         }
       : fetchedOrder;
   const shouldRender = isOpen || rendered;
-  const canShowCancelOrder =
-    Boolean(order) &&
-    isManager &&
-    !chairCode &&
-    !isCombinedSession &&
-    order?.status !== "CANCELLED";
   const isDineInOrder = Boolean(
     chairCode || order?.chairCode || order?.tableCode,
   );
@@ -345,6 +343,27 @@ export function DashboardOrderDrawer({
   const matchedLiveChair = targetChairCode
     ? liveChairsQuery.data?.find((c) => c.chairCode === targetChairCode)
     : undefined;
+  const isServedAndPaid =
+    Boolean(order) &&
+    order?.paymentStatus === "PAID" &&
+    order?.kitchenStatus?.toUpperCase() === "SERVED";
+  const isChairVacatedForOrder = Boolean(
+    order?.vacatedAt ||
+      (targetChairCode &&
+        order?.status === "COMPLETED" &&
+        isServedAndPaid &&
+        liveChairsQuery.isSuccess &&
+        matchedLiveChair &&
+        matchedLiveChair.activeOrderId !== order?.id),
+  );
+  const canShowCancelOrder =
+    Boolean(order) &&
+    isManager &&
+    !chairCode &&
+    !isCombinedSession &&
+    order?.status !== "CANCELLED" &&
+    !isServedAndPaid &&
+    !isChairVacatedForOrder;
   const effectiveChairFloorState =
     chairFloorState ?? matchedLiveChair?.floorState ?? null;
   const effectiveChairBalanceDue =
@@ -376,13 +395,25 @@ export function DashboardOrderDrawer({
     !matchedLiveChair?.activeOrderId ||
     !order?.id ||
     matchedLiveChair.activeOrderId === order.id;
-  const canVacateChair =
+  const canVacatePaidChair =
+    canVacateRole &&
     Boolean(targetChairCode) &&
     order?.paymentStatus === "PAID" &&
     isServed &&
     unpaidDrawerOrders.length === 0 &&
     effectiveChairFloorState === "VACATE_PENDING" &&
     chairMatchesOrder;
+  const canVacateCancelledChair =
+    canVacateRole &&
+    Boolean(targetChairCode) &&
+    order?.status === "CANCELLED" &&
+    !order?.vacatedAt &&
+    unpaidDrawerOrders.length === 0 &&
+    !isChairStillKitchenActive &&
+    (effectiveChairFloorState === null ||
+      effectiveChairFloorState === "FREE" ||
+      chairMatchesOrder);
+  const canVacateChair = canVacatePaidChair || canVacateCancelledChair;
   const hasOtherChairBalanceDue =
     Boolean(targetChairCode) &&
     order?.paymentStatus === "PAID" &&
@@ -409,6 +440,12 @@ export function DashboardOrderDrawer({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+        queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["pos", "orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["waiter", "cancelled-orders"] }),
+        ...(order?.id
+          ? [queryClient.invalidateQueries({ queryKey: getOrderDetailQueryKey(tenantId, order.id) })]
+          : []),
       ]);
       onVacated?.();
     },
@@ -801,115 +838,10 @@ export function DashboardOrderDrawer({
     readSnapshotDetail("paymentReference") ||
     undefined;
   const handlePrintDrawerReceipt = () => {
-    const contentEl = printableReceiptRef.current;
-    if (!contentEl || typeof window === "undefined") {
-      window.print();
-      return;
-    }
-    const win = window.open("", "_blank", "width=460,height=720");
-    if (!win) {
-      window.print();
-      return;
-    }
-    const safeOrderId = (
-      receiptPrimaryOrder?.orderNumber ?? order?.orderNumber ?? "Receipt"
-    ).replace(/[<>&"']/g, "");
-    const printClone = contentEl.cloneNode(true) as HTMLElement;
-    printClone.querySelectorAll('[data-print-hide="true"]').forEach((node) => node.remove());
-    const clonedHeadStyles = Array.from(
-      document.querySelectorAll<HTMLStyleElement | HTMLLinkElement>(
-        'style, link[rel="stylesheet"]',
-      ),
-    )
-      .map((node) => {
-        if (node.tagName.toLowerCase() === "link") {
-          const link = node as HTMLLinkElement;
-          const hrefAttr = link.getAttribute("href");
-          if (!hrefAttr) return "";
-          const resolvedHref = new URL(hrefAttr, window.location.href).href.replace(
-            /"/g,
-            "&quot;",
-          );
-          const media = link.media ? ` media="${link.media.replace(/"/g, "&quot;")}"` : "";
-          return `<link rel="stylesheet" href="${resolvedHref}"${media}>`;
-        }
-        return `<style>${node.textContent ?? ""}</style>`;
-      })
-      .join("\n  ");
-
-    win.document.write(`<!doctype html>
-<html>
-<head>
-  <title>URQR Receipt ${safeOrderId}</title>
-  ${clonedHeadStyles}
-  <style>
-    @page { size: 80mm auto; margin: 4mm; }
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0 !important;
-      padding: 0 !important;
-      background: #ffffff !important;
-      color: #111827 !important;
-      height: auto !important;
-      min-height: 0 !important;
-      overflow: visible !important;
-      visibility: visible !important;
-    }
-    .receipt-wrap {
-      width: 100%;
-      max-width: 400px;
-      margin: 0 auto;
-      padding: 12px;
-      background: #ffffff !important;
-      color: #111827 !important;
-      visibility: visible !important;
-    }
-    .receipt-wrap .urqr-receipt-paper {
-      width: 100% !important;
-      max-width: 100% !important;
-      padding: 4px 2px !important;
-    }
-    .receipt-wrap .hidden { display: block !important; }
-    .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
-    @media print {
-      html, body, body *, .receipt-wrap, .receipt-wrap * {
-        visibility: visible !important;
-      }
-      body { padding: 0 !important; background: #ffffff !important; color: #111827 !important; }
-      .receipt-wrap {
-        position: static !important;
-        width: 100% !important;
-        max-width: 80mm !important;
-        padding: 0 !important;
-        margin: 0 auto !important;
-        background: #ffffff !important;
-        color: #111827 !important;
-      }
-      .receipt-wrap .urqr-receipt-paper {
-        width: 100% !important;
-        max-width: 100% !important;
-        padding: 2px 1px !important;
-      }
-      .urqr-print-hide, [data-print-hide="true"] { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="receipt-wrap print-receipt">${printClone.innerHTML}</div>
-</body>
-</html>`);
-    win.document.close();
-    let printed = false;
-    const triggerPrint = () => {
-      if (printed || win.closed) return;
-      printed = true;
-      win.focus();
-      win.print();
-    };
-    win.addEventListener("load", () => {
-      window.setTimeout(triggerPrint, 80);
+    printReceiptElement(printableReceiptRef.current, {
+      orderLabel: receiptPrimaryOrder?.orderNumber ?? order?.orderNumber ?? "Receipt",
+      revealHiddenChildren: true,
     });
-    window.setTimeout(triggerPrint, 250);
   };
   const totalCgst = summaryOrders.reduce(
     (sum, ord) =>
@@ -1760,7 +1692,9 @@ export function DashboardOrderDrawer({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#284724]">
-                    Paid &amp; Served • Chair {targetChairCode}
+                    {canVacateCancelledChair
+                      ? `Order Cancelled • Chair ${targetChairCode}`
+                      : `Paid & Served • Chair ${targetChairCode}`}
                   </span>
                 </div>
                 {vacateError && (
