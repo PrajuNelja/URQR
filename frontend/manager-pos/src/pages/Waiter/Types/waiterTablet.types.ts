@@ -197,6 +197,7 @@ export interface WaiterOrderSheetProps {
   occupiedChairIndexes?: number[];
   activeCall?: CustomerCallItem | null;
   chairCancellations?: WaiterChairCancellationNotice[];
+  hasUnvacatedCancel?: boolean;
   onDismissCancellation?: (orderId: string) => void;
   onClose: () => void;
   onOpenFullMenu?: (tableCode: string) => void;

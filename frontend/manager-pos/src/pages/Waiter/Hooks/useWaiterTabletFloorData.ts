@@ -9,6 +9,7 @@ import {
 import { updateKitchenItemStatus } from "../../Kitchen/kitchenApi";
 import { useKitchenRealtime } from "../../Kitchen/Hooks/useKitchenRealtime";
 import { getOrders } from "../../Table_Management/Components/Dashboard/ordersApi";
+import type { OrderView } from "../../Table_Management/Types/Orders";
 import { useCentrifugo } from "../../Table_Management/Hooks/useCentrifugo";
 import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import {
@@ -115,6 +116,12 @@ export function useWaiterTabletFloorData({
   const [realtimeCancels, setRealtimeCancels] = useState<
     WaiterChairCancellationNotice[]
   >([]);
+  const [unvacatedRealtimeCancels, setUnvacatedRealtimeCancels] = useState<
+    Array<{ orderId: string; chairCode: string }>
+  >([]);
+  const [vacatedCancelledOrderIds, setVacatedCancelledOrderIds] = useState<
+    Set<string>
+  >(() => new Set());
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -193,6 +200,13 @@ export function useWaiterTabletFloorData({
             notice,
             ...prev.filter((entry) => entry.orderId !== notice.orderId),
           ]);
+          const normalizedChairKey = resolvedChairCode.trim().toUpperCase();
+          if (normalizedChairKey) {
+            setUnvacatedRealtimeCancels((prev) => [
+              { orderId: notice.orderId, chairCode: normalizedChairKey },
+              ...prev.filter((entry) => entry.orderId !== notice.orderId),
+            ]);
+          }
         }
       }
       invalidateWaiterQueries();
@@ -347,30 +361,60 @@ export function useWaiterTabletFloorData({
     (chairCode: string) => {
       const normalized = chairCode.trim().toUpperCase();
       if (!normalized) return;
-      const toDismiss = new Set<string>();
+      const nowIso = new Date().toISOString();
+      const vacatedIds = new Set<string>();
+      for (const entry of unvacatedRealtimeCancels) {
+        if (entry.chairCode.trim().toUpperCase() === normalized) {
+          vacatedIds.add(entry.orderId);
+        }
+      }
       for (const notice of realtimeCancels) {
         if (notice.chairCode.trim().toUpperCase() === normalized) {
-          toDismiss.add(notice.orderId);
+          vacatedIds.add(notice.orderId);
         }
       }
       for (const ord of cancelledOrdersQuery.data ?? []) {
         const code = (ord.chairCode ?? ord.tableCode ?? "").trim().toUpperCase();
         if (code === normalized) {
-          toDismiss.add(ord.id);
+          vacatedIds.add(ord.id);
         }
       }
-      if (toDismiss.size === 0) return;
-      setDismissedCancelIds((prev) => {
-        const next = new Set(prev);
-        toDismiss.forEach((id) => next.add(id));
-        writeDismissedCancelIds(tenantId, next);
-        return next;
-      });
+      setUnvacatedRealtimeCancels((prev) =>
+        prev.filter((entry) => entry.chairCode.trim().toUpperCase() !== normalized),
+      );
       setRealtimeCancels((prev) =>
         prev.filter((entry) => entry.chairCode.trim().toUpperCase() !== normalized),
       );
+      queryClient.setQueriesData<OrderView[]>(
+        { queryKey: ["waiter", "cancelled-orders"] },
+        (current) =>
+          current?.map((ord) => {
+            const code = (ord.chairCode ?? ord.tableCode ?? "").trim().toUpperCase();
+            return code === normalized && !ord.vacatedAt
+              ? { ...ord, vacatedAt: nowIso }
+              : ord;
+          }),
+      );
+      if (vacatedIds.size === 0) return;
+      setVacatedCancelledOrderIds((prev) => {
+        const next = new Set(prev);
+        vacatedIds.forEach((id) => next.add(id));
+        return next;
+      });
+      setDismissedCancelIds((prev) => {
+        const next = new Set(prev);
+        vacatedIds.forEach((id) => next.add(id));
+        writeDismissedCancelIds(tenantId, next);
+        return next;
+      });
     },
-    [cancelledOrdersQuery.data, realtimeCancels, tenantId],
+    [
+      cancelledOrdersQuery.data,
+      queryClient,
+      realtimeCancels,
+      tenantId,
+      unvacatedRealtimeCancels,
+    ],
   );
 
   const assignedChairCodes = useMemo(() => {
@@ -382,6 +426,16 @@ export function useWaiterTabletFloorData({
     return set;
   }, [liveTables]);
 
+  const serverVacatedOrderIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const ord of cancelledOrdersQuery.data ?? []) {
+      if (ord.status === "CANCELLED" && Boolean(ord.vacatedAt)) {
+        set.add(ord.id);
+      }
+    }
+    return set;
+  }, [cancelledOrdersQuery.data]);
+
   const cancellationsByChairCode = useMemo(() => {
     const map = new Map<string, WaiterChairCancellationNotice[]>();
     const seenIds = new Set<string>();
@@ -389,7 +443,12 @@ export function useWaiterTabletFloorData({
     const cutoffMs = nowMs - CANCEL_LOOKBACK_MS;
 
     const pushNotice = (notice: WaiterChairCancellationNotice) => {
-      if (dismissedCancelIds.has(notice.orderId) || seenIds.has(notice.orderId)) {
+      if (
+        dismissedCancelIds.has(notice.orderId) ||
+        vacatedCancelledOrderIds.has(notice.orderId) ||
+        serverVacatedOrderIds.has(notice.orderId) ||
+        seenIds.has(notice.orderId)
+      ) {
         return;
       }
       const normalizedChair = notice.chairCode.trim().toUpperCase();
@@ -416,7 +475,9 @@ export function useWaiterTabletFloorData({
     }
     for (const ord of cancelledOrdersQuery.data ?? []) {
       const rawChair = (ord.chairCode ?? ord.tableCode ?? "").trim();
-      if (!rawChair || ord.status !== "CANCELLED") continue;
+      if (!rawChair || ord.status !== "CANCELLED" || Boolean(ord.vacatedAt)) {
+        continue;
+      }
       pushNotice({
         orderId: ord.id,
         orderNumber: ord.orderNumber,
@@ -435,6 +496,69 @@ export function useWaiterTabletFloorData({
     liveTables,
     nowMs,
     realtimeCancels,
+    serverVacatedOrderIds,
+    vacatedCancelledOrderIds,
+  ]);
+
+  const unvacatedCancelledChairCodes = useMemo(() => {
+    const set = new Set<string>();
+    const restrictToAssigned = isWaiterRole && liveTables.length > 0;
+    const cutoffMs = nowMs - CANCEL_LOOKBACK_MS;
+
+    for (const entry of unvacatedRealtimeCancels) {
+      if (
+        vacatedCancelledOrderIds.has(entry.orderId) ||
+        serverVacatedOrderIds.has(entry.orderId)
+      ) {
+        continue;
+      }
+      const code = entry.chairCode.trim().toUpperCase();
+      if (code && (!restrictToAssigned || assignedChairCodes.has(code))) {
+        set.add(code);
+      }
+    }
+    for (const notice of realtimeCancels) {
+      if (
+        vacatedCancelledOrderIds.has(notice.orderId) ||
+        serverVacatedOrderIds.has(notice.orderId)
+      ) {
+        continue;
+      }
+      const code = notice.chairCode.trim().toUpperCase();
+      if (code && (!restrictToAssigned || assignedChairCodes.has(code))) {
+        set.add(code);
+      }
+    }
+    for (const ord of cancelledOrdersQuery.data ?? []) {
+      const rawChair = (ord.chairCode ?? ord.tableCode ?? "").trim().toUpperCase();
+      if (
+        !rawChair ||
+        ord.status !== "CANCELLED" ||
+        Boolean(ord.vacatedAt) ||
+        vacatedCancelledOrderIds.has(ord.id)
+      ) {
+        continue;
+      }
+      if (restrictToAssigned && !assignedChairCodes.has(rawChair)) {
+        continue;
+      }
+      const ts = Date.parse(ord.updatedAt || ord.createdAt);
+      if (Number.isFinite(ts) && ts < cutoffMs) {
+        continue;
+      }
+      set.add(rawChair);
+    }
+    return set;
+  }, [
+    assignedChairCodes,
+    cancelledOrdersQuery.data,
+    isWaiterRole,
+    liveTables.length,
+    nowMs,
+    realtimeCancels,
+    serverVacatedOrderIds,
+    unvacatedRealtimeCancels,
+    vacatedCancelledOrderIds,
   ]);
 
   const { customerCalls, callIdsByPrimaryId } = useMemo(() => {
@@ -675,6 +799,7 @@ export function useWaiterTabletFloorData({
     customerCallsQuery,
     customerCalls,
     cancellationsByChairCode,
+    unvacatedCancelledChairCodes,
     dismissChairCancellation,
     dismissChairCancellationsForChair,
     liveTables,
