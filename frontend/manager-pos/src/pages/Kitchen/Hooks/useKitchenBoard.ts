@@ -60,13 +60,13 @@ function storeParcelReadySnapshot(
 ): void {
   if (typeof window === "undefined") return;
   const readyItems = ticket.items
-    .filter((item) => ["READY", "SERVED"].includes(item.kitchenStatus ?? ticket.kitchenStatus))
+    .filter((item) => (item.kitchenStatus as string | undefined) !== "CANCELLED")
     .map((item) => ({ ...item, kitchenStatus: "READY" as const }));
   if (readyItems.length === 0) return;
   try {
     const snapshots = readParcelReadySnapshots(tenantId, station);
     const pickupHoldItemIds = ticket.items.flatMap((item) =>
-      (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED"
+      (ticket.kitchenStatus === "SERVED" || (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED")
         ? [item.uiKey ?? item.id].filter((id): id is string => Boolean(id))
         : [],
     );
@@ -382,30 +382,37 @@ function restoreParcelReadySnapshots(
     const index = restored.findIndex((ticket) => ticket.id === ticketId);
     const ticket = index >= 0 ? restored[index] : undefined;
     if (ticket && ticket.kitchenStatus !== "READY" && ticket.kitchenStatus !== "SERVED") continue;
-    const heldItemIds: string[] = [];
-    const currentItemsById = new Map(ticket?.items.filter((item) => item.id).map((item) => [item.id!, item] as const) ?? []);
-    const heldItems = snapshot.ticket.items.flatMap((savedItem) => {
-      const currentItem = savedItem.id ? currentItemsById.get(savedItem.id) : undefined;
-      if (currentItem && currentItem.kitchenStatus !== "SERVED") return [];
-      const heldItemKey = savedItem.uiKey ?? savedItem.id;
-      if (heldItemKey && (currentItem?.kitchenStatus === "SERVED" || !ticket)) {
-        heldItemIds.push(heldItemKey);
-      }
-      return [{ ...savedItem, kitchenStatus: "READY" as const }];
-    });
-    if (heldItems.length === 0) continue;
+    const currentItems = ticket?.items ?? [];
+    const currentItemIds = new Set(currentItems.flatMap((item) => item.id ? [item.id] : []));
+    const savedItems = currentItems.length === 0
+      ? snapshot.ticket.items
+      : snapshot.ticket.items.filter((item) => item.id && !currentItemIds.has(item.id));
+    const sourceParcelItems = [...currentItems, ...savedItems];
+    const parcelItems = sourceParcelItems.map((item) => (item.kitchenStatus as string | undefined) === "CANCELLED"
+      ? item
+      : { ...item, kitchenStatus: "READY" as const });
+    if (parcelItems.length === 0) continue;
+    const heldItemIds = new Set([
+      ...(ticket?.parcelPickupHoldItemIds ?? []),
+      ...(snapshot.ticket.parcelPickupHoldItemIds ?? []),
+      ...sourceParcelItems.flatMap((item) => {
+        const key = item.uiKey ?? item.id;
+        return key && (ticket?.kitchenStatus === "SERVED" || item.kitchenStatus === "SERVED") ? [key] : [];
+      }),
+    ]);
     if (ticket) {
       restored[index] = {
         ...ticket,
-        items: [...ticket.items.filter((item) => item.kitchenStatus !== "SERVED"), ...heldItems],
+        items: parcelItems,
         parcelReadySince: snapshot.readySince,
-        parcelPickupHoldItemIds: heldItemIds,
+        parcelPickupHoldItemIds: [...heldItemIds],
       };
     } else {
       restored.push({
         ...snapshot.ticket,
+        items: parcelItems,
         parcelReadySince: snapshot.readySince,
-        parcelPickupHoldItemIds: heldItemIds,
+        parcelPickupHoldItemIds: [...heldItemIds],
       });
     }
   }
@@ -1685,25 +1692,42 @@ export function useKitchenBoard({
         ?? getParcelServerReadySince(ticket)
         ?? nowMs;
       if (nowMs - readySince >= PARCEL_READY_WINDOW_MS) return [];
-      if (ticket.kitchenStatus === "SERVED") {
-        const servedItems = ticket.items
-          .filter((item) => item.kitchenStatus === "SERVED")
-          .map((item) => ({ ...item, kitchenStatus: "READY" as const }));
-        const pickupHoldItemIds = servedItems.flatMap((item) => {
+      const snapshot = readParcelReadySnapshots(tenantId, selectedStation)[ticket.id];
+      const currentItemIds = new Set(ticket.items.flatMap((item) => item.id ? [item.id] : []));
+      const parcelItems = ticket.items.length > 0
+        ? [
+            ...ticket.items,
+            ...(snapshot?.ticket.items.filter((item) => item.id && !currentItemIds.has(item.id)) ?? []),
+          ]
+        : snapshot?.ticket.items ?? [];
+      const readyItems = parcelItems.map((item) => (item.kitchenStatus as string | undefined) === "CANCELLED"
+        ? item
+        : { ...item, kitchenStatus: "READY" as const });
+      const pickupHoldItemIds = new Set([
+        ...(ticket.parcelPickupHoldItemIds ?? []),
+        ...(snapshot?.ticket.parcelPickupHoldItemIds ?? []),
+        ...parcelItems.flatMap((item) => {
           const id = item.uiKey ?? item.id;
-          return id ? [id] : [];
-        });
+          return id && (ticket.kitchenStatus === "SERVED" || item.kitchenStatus === "SERVED") ? [id] : [];
+        }),
+      ]);
+      if (ticket.kitchenStatus === "SERVED") {
         return [{
           ...ticket,
           kitchenStatus: "READY" as const,
-          items: servedItems,
+          items: readyItems,
           parcelReadySince: readySince,
-          parcelPickupHoldItemIds: pickupHoldItemIds,
+          parcelPickupHoldItemIds: [...pickupHoldItemIds],
         }];
       }
-      return [{ ...ticket, parcelReadySince: readySince }];
+      return [{
+        ...ticket,
+        items: readyItems,
+        parcelReadySince: readySince,
+        ...(pickupHoldItemIds.size > 0 ? { parcelPickupHoldItemIds: [...pickupHoldItemIds] } : {}),
+      }];
     }),
-    [baseReadyColumnTickets, nowMs, parcelReadySinceByTicket],
+    [baseReadyColumnTickets, nowMs, parcelReadySinceByTicket, selectedStation, tenantId],
   );
 
   const activeCount = activeOrderCount;

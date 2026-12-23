@@ -120,11 +120,13 @@ function storeParcelReadySnapshot(station: KitchenStation, ticket: KitchenTicket
   try {
     const snapshots = readParcelReadySnapshots(station);
     const readyItems = ticket.items
-      .filter((item) => ["READY", "SERVED"].includes(item.kitchenStatus ?? ticket.kitchenStatus))
+      .filter((item) => item.kitchenStatus !== "CANCELLED")
       .map((item) => ({ ...item, kitchenStatus: "READY" as const }));
     if (readyItems.length === 0) return;
     const pickupHoldItemIds = ticket.items.flatMap((item) =>
-      (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED" && item.id ? [item.id] : [],
+      (ticket.kitchenStatus === "SERVED" || (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED") && item.id
+        ? [item.id]
+        : [],
     );
     snapshots[ticket.id] = {
       readySince,
@@ -362,42 +364,27 @@ export function useKitchenBoard(
         ?? getParcelReadySince(ticket.id)
         ?? snapshot?.readySince
         ?? getParcelServerReadySince(ticket);
-      let displayTicket: KitchenTicket = { ...ticket, parcelReadySince: readySince };
-      const servedItems = ticket.items.filter(
-        (item) => (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED",
-      );
-      if (servedItems.length > 0) {
-        const readyItems = ticket.items.map((item) =>
-          (item.kitchenStatus ?? ticket.kitchenStatus) === "SERVED"
-            ? { ...item, kitchenStatus: "READY" as const }
-            : item,
-        );
-        const pickupHoldItemIds = servedItems.flatMap((item) => item.id ? [item.id] : []);
-        displayTicket = {
-          ...ticket,
-          kitchenStatus: ticket.kitchenStatus === "SERVED" ? "READY" : ticket.kitchenStatus,
-          items: readyItems,
-          parcelReadySince: readySince,
-          parcelPickupHoldItemIds: pickupHoldItemIds,
-        };
-      } else if (snapshot && now - snapshot.readySince < PARCEL_READY_WINDOW_MS) {
-        const currentItemsById = new Map(ticket.items.filter((item) => item.id).map((item) => [item.id!, item] as const));
-        const heldItemIds: string[] = [];
-        const heldItems = snapshot.ticket.items.flatMap((savedItem) => {
-          const currentItem = savedItem.id ? currentItemsById.get(savedItem.id) : undefined;
-          if (currentItem && currentItem.kitchenStatus !== "SERVED") return [];
-          if (savedItem.id) heldItemIds.push(savedItem.id);
-          return [{ ...savedItem, kitchenStatus: "READY" as const }];
-        });
-        if (heldItems.length > 0) {
-          displayTicket = {
-            ...ticket,
-            items: [...ticket.items.filter((item) => item.kitchenStatus !== "SERVED"), ...heldItems],
-            parcelReadySince: snapshot.readySince,
-            parcelPickupHoldItemIds: heldItemIds,
-          };
-        }
-      }
+      const currentItemIds = new Set(ticket.items.flatMap((item) => item.id ? [item.id] : []));
+      const savedItems = ticket.items.length === 0
+        ? snapshot?.ticket.items ?? []
+        : snapshot?.ticket.items.filter((item) => item.id && !currentItemIds.has(item.id)) ?? [];
+      const parcelItems = [...ticket.items, ...savedItems];
+      const pickupHoldItemIds = new Set([
+        ...(ticket.parcelPickupHoldItemIds ?? []),
+        ...(snapshot?.ticket.parcelPickupHoldItemIds ?? []),
+        ...parcelItems.flatMap((item) =>
+          item.id && (ticket.kitchenStatus === "SERVED" || item.kitchenStatus === "SERVED") ? [item.id] : [],
+        ),
+      ]);
+      const displayTicket: KitchenTicket = {
+        ...ticket,
+        kitchenStatus: ticket.kitchenStatus === "SERVED" ? "READY" : ticket.kitchenStatus,
+        items: parcelItems.map((item) => item.kitchenStatus === "CANCELLED"
+          ? item
+          : { ...item, kitchenStatus: "READY" as const }),
+        parcelReadySince: readySince,
+        parcelPickupHoldItemIds: [...pickupHoldItemIds],
+      };
       if (readySince !== undefined && now - readySince >= PARCEL_READY_WINDOW_MS) {
         const items = displayTicket.items.filter((item) => (item.kitchenStatus ?? displayTicket.kitchenStatus) !== "READY");
         return items.length > 0 ? [{ ...displayTicket, items }] : [];
