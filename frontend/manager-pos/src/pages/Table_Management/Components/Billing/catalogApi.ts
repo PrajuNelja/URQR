@@ -47,6 +47,8 @@ export interface MenuItemDto {
   sgstRate?: number;
   vatRate?: number;
   imageUrl?: string | null;
+  vegetarian?: boolean;
+  dietaryType?: "ALL" | "VEG" | "NON_VEG";
   addons?: MenuItemAddonDto[];
 }
 
@@ -59,6 +61,7 @@ export interface MenuItemInput {
   sgstRate?: number;
   vatRate?: number;
   imageUrl?: string;
+  dietaryType?: "ALL" | "VEG" | "NON_VEG";
 }
 
 export class CatalogApiError extends Error {

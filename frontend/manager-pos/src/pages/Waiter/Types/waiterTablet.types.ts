@@ -124,6 +124,8 @@ export interface WaiterMenuItem {
   vatRate?: number;
   kitchenStation?: string | null;
   imageUrl?: string | null;
+  vegetarian?: boolean | null;
+  dietaryType?: string | null;
   veg?: boolean | null;
   isVeg?: boolean | null;
   addons?: WaiterMenuItemAddon[];
