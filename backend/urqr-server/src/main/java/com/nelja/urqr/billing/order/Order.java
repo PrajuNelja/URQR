@@ -87,6 +87,8 @@ public class Order {
     private String refundConfirmedBy;
     @Column(name = "refund_confirmed_at")
     private Instant refundConfirmedAt;
+    @Column(name = "vacated_at")
+    private Instant vacatedAt;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -131,6 +133,7 @@ public class Order {
     public String getCancelledFromStatus() { return cancelledFromStatus; }
     public String getRefundConfirmedBy() { return refundConfirmedBy; }
     public Instant getRefundConfirmedAt() { return refundConfirmedAt; }
+    public Instant getVacatedAt() { return vacatedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 

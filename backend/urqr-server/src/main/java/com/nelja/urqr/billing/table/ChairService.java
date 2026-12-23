@@ -354,7 +354,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                 UPDATE pos_order
                    SET vacated_at = NOW(), updated_at = NOW()
                  WHERE hotel_id = ? AND chair_id = ?
-                   AND status <> 'CANCELLED' AND vacated_at IS NULL
+                   AND vacated_at IS NULL
                 """, hotelId, chair.getId());
         jdbc.update("""
                 UPDATE customer_service_request

@@ -522,6 +522,46 @@ class PosOrderServiceTest {
     }
 
     @Test
+    void rejectCancelAfterChairVacated() {
+        String orderId = "GRA202612220050";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"), new BigDecimal("105.00"));
+        order.setPaymentStatus(PaymentStatus.PAID);
+        order.complete();
+        ReflectionTestUtils.setField(order, "vacatedAt", java.time.Instant.now());
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Late attempt", true));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(payments, org.mockito.Mockito.never()).saveAll(any());
+    }
+
+    @Test
+    void rejectCancelAfterOrderServedAndPaid() {
+        String orderId = "GRA202612220051";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        ReflectionTestUtils.setField(order, "id", orderId);
+        order.setTotals(new BigDecimal("100.00"), BigDecimal.ZERO, new BigDecimal("5.00"), new BigDecimal("105.00"));
+        order.setPaymentStatus(PaymentStatus.PAID);
+        order.complete();
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(jdbc.queryForObject(
+                "SELECT kitchen_status FROM pos_order WHERE id = ? AND hotel_id = ? FOR UPDATE",
+                String.class, orderId, HOTEL_ID)).thenReturn("SERVED");
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Late cancel after served and paid", true));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        verify(payments, org.mockito.Mockito.never()).saveAll(any());
+    }
+
+    @Test
     void waiterCannotCancelWholeOrderAfterKitchenStartsAnItem() {
         String orderId = "GRA202612140001";
         Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
