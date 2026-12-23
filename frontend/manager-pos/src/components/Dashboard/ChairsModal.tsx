@@ -18,7 +18,9 @@ import {
   extractChairApiErrorMessage,
   getChairWaiters,
   getChairs,
+  getChairQr,
   getHotelChairCode,
+  getLiveChairs,
   rotateChairQr,
   setChairStatus,
   setHotelChairCode,
@@ -94,6 +96,13 @@ export function ChairsModal({
     queryKey: CHAIR_WAITERS_KEY,
     enabled: isOpen && isManager,
     queryFn: ({ signal }) => getChairWaiters(signal),
+  });
+
+  const liveChairsQuery = useQuery({
+    queryKey: LIVE_CHAIRS_KEY,
+    enabled: isOpen && isManager,
+    queryFn: ({ signal }) => getLiveChairs(signal),
+    refetchInterval: 10_000,
   });
 
   const invalidateChairQueries = async () => {
@@ -221,6 +230,26 @@ export function ChairsModal({
     },
   });
 
+  const viewQrMutation = useMutation({
+    mutationFn: (chairCode: string) => getChairQr(chairCode),
+    onSuccess: (loaded) => {
+      if (loaded.qrUrl) {
+        setQrUrlsByCode((prev) => ({
+          ...prev,
+          [loaded.chairCode]: loaded.qrUrl!,
+        }));
+      }
+      setSelectedChairCode(loaded.chairCode);
+      setFeedback(null);
+    },
+    onError: (err) => {
+      setFeedback({
+        kind: "error",
+        text: extractChairApiErrorMessage(err, "Failed to load chair QR."),
+      });
+    },
+  });
+
   const rotateQrMutation = useMutation({
     mutationFn: (chairCode: string) => rotateChairQr(chairCode),
     onSuccess: async (updated) => {
@@ -233,14 +262,14 @@ export function ChairsModal({
       setSelectedChairCode(updated.chairCode);
       setFeedback({
         kind: "success",
-        text: `Loaded QR code for ${updated.chairCode}.`,
+        text: `Rotated QR code for ${updated.chairCode}.`,
       });
       await invalidateChairQueries();
     },
     onError: (err) => {
       setFeedback({
         kind: "error",
-        text: extractChairApiErrorMessage(err, "Failed to load chair QR."),
+        text: extractChairApiErrorMessage(err, "Failed to rotate chair QR."),
       });
     },
   });
@@ -253,13 +282,24 @@ export function ChairsModal({
 
   const chairs = useMemo(() => chairsQuery.data ?? [], [chairsQuery.data]);
   const waiters = useMemo(() => waitersQuery.data ?? [], [waitersQuery.data]);
+  const occupiedChairCodes = useMemo(
+    () =>
+      new Set(
+        (liveChairsQuery.data ?? [])
+          .filter((c) => c.floorState !== "FREE" || Boolean(c.activeOrderId))
+          .map((c) => c.chairCode.trim().toUpperCase()),
+      ),
+    [liveChairsQuery.data],
+  );
   const hotelChairCode = hotelChairCodeQuery.data ?? null;
   const assignedCount = useMemo(
     () => chairs.filter((c) => Boolean(c.assignedWaiterId)).length,
     [chairs],
   );
   const selectedQrUrl = selectedChairCode
-    ? qrUrlsByCode[selectedChairCode] ?? null
+    ? qrUrlsByCode[selectedChairCode] ??
+      chairs.find((c) => c.chairCode === selectedChairCode)?.qrUrl ??
+      null
     : null;
 
   const handlePrintAllActiveQrs = async () => {
@@ -277,9 +317,13 @@ export function ChairsModal({
       const nextMap: Record<string, string> = { ...qrUrlsByCode };
       for (const chair of activeChairs) {
         if (!nextMap[chair.chairCode]) {
-          const rotated = await rotateChairQr(chair.chairCode);
-          if (rotated.qrUrl) {
-            nextMap[chair.chairCode] = rotated.qrUrl;
+          if (chair.qrUrl) {
+            nextMap[chair.chairCode] = chair.qrUrl;
+          } else {
+            const loaded = await getChairQr(chair.chairCode);
+            if (loaded.qrUrl) {
+              nextMap[chair.chairCode] = loaded.qrUrl;
+            }
           }
         }
       }
@@ -688,6 +732,9 @@ export function ChairsModal({
                 <ul className="divide-y divide-[#E4D8C3] overflow-y-auto max-h-[280px] lg:max-h-none lg:flex-1 lg:min-h-0">
                   {chairs.map((chair: ChairResponse) => {
                     const isFocused = selectedChairCode === chair.chairCode;
+                    const isOccupied =
+                      chair.active &&
+                      occupiedChairCodes.has(chair.chairCode.trim().toUpperCase());
                     return (
                       <li
                         key={chair.id}
@@ -704,15 +751,28 @@ export function ChairsModal({
                           </span>
                           <button
                             type="button"
-                            disabled={statusMutation.isPending}
+                            data-testid={`chair-status-toggle-${chair.chairCode}`}
+                            disabled={statusMutation.isPending || isOccupied}
+                            title={
+                              isOccupied
+                                ? "Occupied chair cannot be made inactive until vacated"
+                                : chair.active
+                                  ? "Mark chair inactive"
+                                  : "Mark chair active"
+                            }
                             onClick={(e) => {
                               e.stopPropagation();
+                              if (isOccupied) return;
                               statusMutation.mutate({
                                 chairCode: chair.chairCode,
                                 active: !chair.active,
                               });
                             }}
-                            className={`inline-flex items-center justify-center h-6 px-2.5 rounded-full text-xs font-semibold border cursor-pointer transition-opacity hover:opacity-85 ${
+                            className={`inline-flex items-center justify-center h-6 px-2.5 rounded-full text-xs font-semibold border transition-opacity ${
+                              isOccupied
+                                ? "opacity-60 cursor-not-allowed"
+                                : "cursor-pointer hover:opacity-85"
+                            } ${
                               chair.active
                                 ? "bg-[#EBF5EC] text-[#2F6B3B] border-[#C5E2C8]"
                                 : "bg-[#F2ECE0] text-[#7A6A5A] border-[#D5C5AA]"
@@ -743,22 +803,52 @@ export function ChairsModal({
                           ))}
                         </select>
 
-                        <div className="flex flex-col gap-1.5 w-full">
+                        <div className="flex items-center gap-1.5 w-full">
                           <button
                             type="button"
+                            data-testid={`chair-view-qr-${chair.chairCode}`}
+                            disabled={viewQrMutation.isPending}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const cachedUrl = qrUrlsByCode[chair.chairCode] ?? chair.qrUrl;
+                              if (cachedUrl) {
+                                setQrUrlsByCode((prev) => ({
+                                  ...prev,
+                                  [chair.chairCode]: cachedUrl,
+                                }));
+                                setSelectedChairCode(chair.chairCode);
+                                setFeedback(null);
+                              } else {
+                                viewQrMutation.mutate(chair.chairCode);
+                              }
+                            }}
+                            className="h-9 flex-1 min-w-0 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] px-2.5 text-[13px] font-semibold text-[#3B2A1E] hover:bg-[#FAF3E6] hover:border-[#8B5E3C] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+                          >
+                            <QrCode size={14} className="shrink-0" aria-hidden="true" />
+                            <span>View</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`chair-rotate-qr-${chair.chairCode}`}
                             disabled={rotateQrMutation.isPending}
+                            aria-label={`Rotate QR for ${chair.chairCode}`}
+                            title="Rotate QR"
                             onClick={(e) => {
                               e.stopPropagation();
                               rotateQrMutation.mutate(chair.chairCode);
                             }}
-                            className="h-9 w-full rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] px-2.5 text-[13px] font-semibold text-[#3B2A1E] hover:bg-[#FAF3E6] hover:border-[#8B5E3C] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                            className="h-9 w-9 shrink-0 rounded-lg border border-[#D5C5AA] bg-[#FFFDF8] text-[#5C3D26] hover:bg-[#FAF3E6] hover:border-[#8B5E3C] inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
                           >
-                            {rotateQrMutation.isPending ? (
-                              <RefreshCw size={14} className="animate-spin shrink-0" aria-hidden="true" />
-                            ) : (
-                              <QrCode size={14} className="shrink-0" aria-hidden="true" />
-                            )}
-                            <span>View QR</span>
+                            <RefreshCw
+                              size={14}
+                              className={
+                                rotateQrMutation.isPending &&
+                                rotateQrMutation.variables === chair.chairCode
+                                  ? "animate-spin"
+                                  : ""
+                              }
+                              aria-hidden="true"
+                            />
                           </button>
                         </div>
                       </li>

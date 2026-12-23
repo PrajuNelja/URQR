@@ -1,0 +1,2 @@
+ALTER TABLE dining_chair
+    ADD COLUMN IF NOT EXISTS qr_url VARCHAR(255);

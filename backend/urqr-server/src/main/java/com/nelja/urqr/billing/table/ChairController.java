@@ -90,6 +90,13 @@ public class ChairController {
         return chairs.assign(currentHotel.hotelId(jwt), chairCode, request == null ? null : request.waiterId());
     }
 
+    @GetMapping("/chairs/{chairCode}/qr")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "View the existing chair QR URL without rotating it")
+    public ChairService.ChairResponse viewQr(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode) {
+        return chairs.getQr(currentHotel.hotelId(jwt), chairCode);
+    }
+
     @PostMapping("/chairs/{chairCode}/rotate-qr")
     @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Regenerate the chair secret and its QR URL")

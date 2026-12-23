@@ -38,6 +38,9 @@ public class DiningChair {
     @Column(name = "qr_token_hash", nullable = false, unique = true, length = 64)
     private String qrTokenHash;
 
+    @Column(name = "qr_url", length = 255)
+    private String qrUrl;
+
     @Column(name = "assigned_waiter_id", length = 96)
     private String assignedWaiterId;
 
@@ -74,6 +77,7 @@ public class DiningChair {
 
     public void assignTo(String waiterId) { assignedWaiterId = waiterId; }
     public void setActive(boolean active) { this.active = active; }
+    public void setQrUrl(String qrUrl) { this.qrUrl = qrUrl; }
     public void rotateQrTokenHash(String hash) {
         if (hash == null || !hash.matches("[a-f0-9]{64}")) {
             throw new IllegalArgumentException("QR token hash must be a SHA-256 hex digest");
@@ -87,6 +91,7 @@ public class DiningChair {
     public String getSectionCode() { return sectionCode; }
     public int getChairNumber() { return chairNumber; }
     public String getQrTokenHash() { return qrTokenHash; }
+    public String getQrUrl() { return qrUrl; }
     public String getAssignedWaiterId() { return assignedWaiterId; }
     public boolean isActive() { return active; }
     public Instant getCreatedAt() { return createdAt; }
