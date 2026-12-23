@@ -64,6 +64,7 @@ export const orderViewSchema = z.object({
   createdBy: z.string().nullable().optional(),
   cancelReason: z.string().nullable().optional(),
   cancelledAt: z.string().datetime({ offset: true }).nullable().optional(),
+  vacatedAt: z.string().datetime({ offset: true }).nullable().optional(),
   refundStatus: refundStatusSchema.optional(),
   refundedAmount: z.number().nonnegative().optional(),
   createdAt: z.string().datetime({ offset: true }),

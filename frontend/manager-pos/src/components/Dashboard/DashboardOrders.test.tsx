@@ -8,6 +8,7 @@ import { apiClient } from "../../lib/apiClient";
 import { useAuthStore } from "../../lib/authStore";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import * as ordersApi from "../../pages/Table_Management/Components/Dashboard/ordersApi";
+import * as chairsApi from "../../lib/chairsApi";
 import * as billingOrderApi from "../../pages/Table_Management/Components/Billing/orderApi";
 import * as networkHooks from "../../pages/Table_Management/Hooks/useNetworkStatus";
 import {
@@ -1212,5 +1213,196 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     });
     expect(within(drawer).getAllByText(/210\.00/).length).toBeGreaterThan(0);
     expect(within(drawer).queryByText(/525\.00/)).toBeNull();
+  });
+
+  it("renders windowed ellipsis pagination for 100+ pages without wrapping the record summary", async () => {
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    const pageRows = Array.from({ length: 10 }, (_, idx) => ({
+      ...sampleOrders[0],
+      id: `ord-page-${idx}`,
+      orderNumber: `ORD-PG-${idx}`,
+      chairCode: null,
+    }));
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: pageRows,
+      number: 0,
+      size: 10,
+      totalElements: 1090,
+      totalPages: 109,
+      first: true,
+      last: false,
+      empty: false,
+    });
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<DashboardOrdersTable />, { wrapper: createWrapper(client) });
+
+    await waitFor(() => {
+      expect(screen.getByText("1090")).toBeTruthy();
+    });
+    expect(screen.getByText("1–10")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "109" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "50" })).toBeNull();
+    expect(screen.getByText("…")).toBeTruthy();
+  });
+
+  it("hides Cancel Order once a served paid chair order has been vacated", async () => {
+    const vacatedOrder: OrderView = {
+      ...sampleOrders[0],
+      id: "ord-vacated-1",
+      orderNumber: "ORD-VAC-1",
+      chairCode: "GRHA1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      kitchenStatus: "SERVED",
+      vacatedAt: "2026-12-22T12:00:00Z",
+    };
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(vacatedOrder);
+    vi.spyOn(chairsApi, "getLiveChairs").mockResolvedValue([
+      {
+        chairId: "c-1",
+        chairCode: "GRHA1",
+        tableId: "t-1",
+        tableCode: "A",
+        tableLabel: "Zone A",
+        active: true,
+        floorState: "FREE",
+        activeOrderId: null,
+        orderNumber: null,
+        orderSource: null,
+        kitchenStatus: null,
+        paymentStatus: null,
+        itemCount: 0,
+        grandTotal: 0,
+        paidAmount: 0,
+        balanceDue: 0,
+        createdAt: null,
+        updatedAt: null,
+      },
+    ]);
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    useAuthStore.setState({ user: { id: "u-mgr", name: "Mgr", role: "MANAGER" } });
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ord-vacated-1"
+        chairCode="GRHA1"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() => {
+      expect(within(drawer).getByText("#ORD-VAC-1")).toBeTruthy();
+    });
+    expect(within(drawer).queryByTestId("drawer-cancel-btn")).toBeNull();
+  });
+
+  it("hides Cancel Order as soon as an order is SERVED and PAID even before chair vacating", async () => {
+    const servedPaidUnvacated: OrderView = {
+      ...sampleOrders[0],
+      id: "ord-served-paid-1",
+      orderNumber: "ORD-SRV-PAID-1",
+      chairCode: "GRHA1",
+      status: "COMPLETED",
+      paymentStatus: "PAID",
+      kitchenStatus: "SERVED",
+      vacatedAt: null,
+    };
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(servedPaidUnvacated);
+    vi.spyOn(chairsApi, "getLiveChairs").mockResolvedValue([
+      {
+        chairId: "c-1",
+        chairCode: "GRHA1",
+        tableId: "t-1",
+        tableCode: "A",
+        tableLabel: "Zone A",
+        active: true,
+        floorState: "VACATE_PENDING",
+        activeOrderId: "ord-served-paid-1",
+        orderNumber: "ORD-SRV-PAID-1",
+        orderSource: "WAITER",
+        kitchenStatus: "SERVED",
+        paymentStatus: "PAID",
+        itemCount: 1,
+        grandTotal: 210,
+        paidAmount: 210,
+        balanceDue: 0,
+        createdAt: null,
+        updatedAt: null,
+      },
+    ]);
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    useAuthStore.setState({ user: { id: "u-mgr", name: "Mgr", role: "MANAGER" } });
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ord-served-paid-1"
+        isOpen={true}
+        onClose={vi.fn()}
+        onCancelClick={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() => {
+      expect(within(drawer).getByText("#ORD-SRV-PAID-1")).toBeTruthy();
+    });
+    expect(within(drawer).queryByRole("button", { name: "Cancel Order" })).toBeNull();
+  });
+
+  it("allows MANAGER or WAITER to vacate an unvacated cancelled chair, but blocks CASHIER", async () => {
+    const cancelledUnvacated: OrderView = {
+      ...sampleOrders[0],
+      id: "ord-can-vac-1",
+      orderNumber: "ORD-CAN-VAC-1",
+      chairCode: "GRHA2",
+      status: "CANCELLED",
+      paymentStatus: "UNPAID",
+      vacatedAt: null,
+    };
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(cancelledUnvacated);
+    vi.spyOn(chairsApi, "getLiveChairs").mockResolvedValue([]);
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+
+    useAuthStore.setState({ user: { id: "u-cashier", name: "Cashier", role: "CASHIER" } });
+    const { rerender } = render(
+      <DashboardOrderDrawer
+        orderId="ord-can-vac-1"
+        chairCode="GRHA2"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    let drawer = await screen.findByRole("dialog");
+    await waitFor(() => {
+      expect(within(drawer).getByText("#ORD-CAN-VAC-1")).toBeTruthy();
+    });
+    expect(within(drawer).queryByRole("button", { name: /Vacate Chair/i })).toBeNull();
+
+    useAuthStore.setState({ user: { id: "u-mgr", name: "Mgr", role: "MANAGER" } });
+    rerender(
+      <DashboardOrderDrawer
+        orderId="ord-can-vac-1"
+        chairCode="GRHA2"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+    );
+    drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByRole("button", { name: /Vacate Chair/i })).toBeTruthy();
   });
 });

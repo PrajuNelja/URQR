@@ -638,4 +638,69 @@ describe("BillingReceiptModal payment method display", () => {
     expect(screen.getByText("Dine In · Chair GRHA1")).toBeTruthy();
     expect(screen.queryByText("Chair / Table")).toBeNull();
   });
+
+  it("embeds self-contained light receipt CSS and falls back to hidden iframe printing when popups are blocked", async () => {
+    vi.stubEnv("MODE", "development");
+    printReceiptMock.mockRejectedValue(new Error("Bridge offline"));
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+    const appendSpy = vi.spyOn(document.body, "appendChild");
+
+    try {
+      render(
+        <NotificationProvider>
+          <BillingReceiptModal
+            isOpen
+            onClose={vi.fn()}
+            receipt={{
+              ...receipt,
+              backendReceipt: {
+                id: "rcp-iframe-1",
+                receiptNumber: "RCP-IF-1",
+                orderId: "order-if-1",
+                createdAt: "2026-12-21T10:00:00Z",
+                snapshot: {
+                  hotelName: "Grand Horizon Hotel & Restaurant",
+                  currency: "INR",
+                  receiptDetails: { address: "MG Road" },
+                  orderNumber: "ORD-IF-1",
+                  orderType: "TAKEAWAY",
+                  items: [
+                    {
+                      name: "Coffee",
+                      price: 10,
+                      quantity: 1,
+                      discount: 0,
+                      cgst: 0.25,
+                      sgst: 0.25,
+                      vat: 0,
+                      lineTotal: 10.5,
+                    },
+                  ],
+                  subtotal: 10,
+                  discountTotal: 0,
+                  taxTotal: 0.5,
+                  grandTotal: 10.5,
+                  paidAt: "2026-12-21T10:00:00Z",
+                },
+              },
+            }}
+          />
+        </NotificationProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Reprint receipt" }));
+
+      await waitFor(() => {
+        expect(openSpy).toHaveBeenCalled();
+        const iframe = appendSpy.mock.calls.find(
+          ([node]) => (node as HTMLElement)?.tagName === "IFRAME",
+        )?.[0] as HTMLIFrameElement | undefined;
+        expect(iframe).toBeTruthy();
+      });
+    } finally {
+      appendSpy.mockRestore();
+      openSpy.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
 });

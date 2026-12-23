@@ -136,10 +136,12 @@ export function useWaiterTabletOrderSheet({
       return orders;
     },
     placeholderData: (prev) =>
-      prev ??
-      (table?.tableCode
-        ? readWaiterOfflineCache(tenantId).tableOrders?.[table.tableCode]
-        : undefined),
+      table?.floorState === "FREE" && !table?.orderId
+        ? []
+        : prev ??
+          (table?.tableCode
+            ? readWaiterOfflineCache(tenantId).tableOrders?.[table.tableCode]
+            : undefined),
     staleTime: 0,
     refetchOnMount: isOnline ? "always" : false,
     refetchOnWindowFocus: isOnline,

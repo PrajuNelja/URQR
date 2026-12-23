@@ -3369,4 +3369,134 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     const menuDishTitle = await within(sheet).findByRole("heading", { name: longItemName });
     expect(menuDishTitle.className).toContain("[overflow-wrap:anywhere]");
   });
+
+  it("dismisses chair cancel notification after waiter reads & closes it, while keeping Vacate Chair for unvacated cancelled chair", async () => {
+    const vacatedOrders: string[] = [];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url, config) => {
+      if (url === "/chairs/live") {
+        return {
+          data: [
+            {
+              chairId: "ch-can-1",
+              chairCode: "T01",
+              active: true,
+              floorState: "FREE",
+              activeOrderId: null,
+              orderNumber: null,
+              orderSource: null,
+              kitchenStatus: null,
+              paymentStatus: null,
+              itemCount: 0,
+              grandTotal: 0,
+              balanceDue: 0,
+              updatedAt: TIMESTAMP,
+            },
+          ],
+        };
+      }
+      if (url === "/kitchen/orders" || url === "/waiter/customer-calls") {
+        return { data: [] };
+      }
+      if (url === "/orders" && config?.params?.status === "CANCELLED") {
+        return {
+          data: {
+            content: [
+              {
+                id: "ord-can-read-1",
+                orderNumber: "ORD-CAN-READ-1",
+                chairCode: "T01",
+                tableCode: "T01",
+                orderSource: "WAITER",
+                status: "CANCELLED",
+                paymentStatus: "UNPAID",
+                kitchenStatus: "QUEUED",
+                subtotal: 240,
+                taxTotal: 10,
+                discountTotal: 0,
+                grandTotal: 250,
+                paidAmount: 0,
+                balanceDue: 0,
+                cancelReason: "Kitchen out of stock",
+                updatedAt: new Date().toISOString(),
+                createdAt: new Date().toISOString(),
+                vacatedAt: null,
+                items: [],
+              },
+            ],
+            totalPages: 1,
+            totalElements: 1,
+            number: 0,
+            size: 100,
+          },
+        };
+      }
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1 } };
+      }
+      return { data: [] };
+    });
+
+    vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
+      if (url === "/chairs/T01/vacate") {
+        vacatedOrders.push("T01");
+        return {
+          data: {
+            chairId: "ch-can-1",
+            chairCode: "T01",
+            active: true,
+            floorState: "FREE",
+            activeOrderId: null,
+            orderNumber: null,
+            orderSource: null,
+            kitchenStatus: null,
+            paymentStatus: null,
+            itemCount: 0,
+            grandTotal: 0,
+            balanceDue: 0,
+            updatedAt: TIMESTAMP,
+          },
+        };
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    render(<WaiterFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    // Chair card shows cancel alert initially
+    const cancelledPill = await screen.findByTestId("waiter-chair-cancelled-pill-T01");
+    expect(cancelledPill.textContent).toContain("Cancelled");
+
+    // Open chair -> banner is visible once and Vacate Chair is offered
+    fireEvent.click(await screen.findByTestId("waiter-table-card-T01"));
+    const sheet = await screen.findByTestId("waiter-order-sheet");
+    expect(await within(sheet).findByTestId("waiter-chair-cancelled-banner")).toBeInTheDocument();
+    expect(within(sheet).getByTestId("waiter-vacate-table-btn")).toBeInTheDocument();
+
+    // Close sheet after reading -> notification is marked read and disappears
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close table order sheet" }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("waiter-chair-cancelled-pill-T01")).toBeNull();
+    });
+
+    // Reopen chair -> notification stays gone, while Vacate Chair remains available until vacated
+    fireEvent.click(await screen.findByTestId("waiter-table-card-T01"));
+    const secondSheet = await screen.findByTestId("waiter-order-sheet");
+    expect(within(secondSheet).queryByTestId("waiter-chair-cancelled-banner")).toBeNull();
+    const vacateBtn = await within(secondSheet).findByTestId("waiter-vacate-table-btn");
+    fireEvent.click(vacateBtn);
+
+    await waitFor(() => {
+      expect(vacatedOrders).toEqual(["T01"]);
+    });
+
+    // After vacating cleanly into Free state, reopening the vacated chair must NOT show Vacate Chair
+    const freeCard = await screen.findByTestId("waiter-table-card-T01");
+    expect(freeCard.textContent).toContain("Free");
+    fireEvent.click(freeCard);
+    const reopenedFreeSheet = await screen.findByTestId("waiter-order-sheet");
+    expect(within(reopenedFreeSheet).queryByTestId("waiter-vacate-table-btn")).toBeNull();
+  });
 });

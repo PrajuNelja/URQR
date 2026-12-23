@@ -29,6 +29,7 @@ export function WaiterOrderSheet({
   occupiedChairs = 0,
   activeCall = null,
   chairCancellations = [],
+  hasUnvacatedCancel = false,
   onDismissCancellation,
   onClose,
   onVacateTable,
@@ -52,6 +53,33 @@ export function WaiterOrderSheet({
     openCompleteTablePayment,
     tableOrdersQuery,
   } = state;
+
+  const tableKey = table?.tableCode ?? null;
+  const noticeIdsKey = chairCancellations.map((c) => c.orderId).join("|");
+
+  // Waiter reads the chair cancellation notice once: auto-clear after viewing for 8s.
+  useEffect(() => {
+    if (!tableKey || chairCancellations.length === 0 || !onDismissCancellation) {
+      return;
+    }
+    const ids = chairCancellations.map((c) => c.orderId);
+    const timer = window.setTimeout(() => {
+      for (const id of ids) {
+        onDismissCancellation(id);
+      }
+    }, 8000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tableKey, noticeIdsKey, onDismissCancellation]);
+
+  const handleCloseAfterReading = () => {
+    if (onDismissCancellation && chairCancellations.length > 0) {
+      for (const notice of chairCancellations) {
+        onDismissCancellation(notice.orderId);
+      }
+    }
+    onClose();
+  };
 
   useEffect(() => {
     if (!autoOpenPaymentMode || !table || !tableOrdersQuery.isSuccess) return;
@@ -95,9 +123,13 @@ export function WaiterOrderSheet({
     state.serveAllMutation.isPending ||
     state.recordPaymentMutation.isPending;
   const isPaid =
-    state.tableOrdersQuery.isSuccess &&
-    (state.tableOrdersQuery.data?.length ?? 0) > 0 &&
-    state.outstandingOrders.length === 0;
+    table.floorState !== "FREE" &&
+    ((state.tableOrdersQuery.isSuccess &&
+      state.outstandingOrders.length === 0 &&
+      ((state.tableOrdersQuery.data?.length ?? 0) > 0 ||
+        state.resolvedPaymentStatus === "PAID" ||
+        occupiedChairs > 0)) ||
+      table.floorState === "VACATE_PENDING");
   const parsedCash = Number(state.cashTendered) || 0;
   const cashChange = Math.max(0, parsedCash - state.paymentTotal);
   const cashShort = Math.max(0, state.paymentTotal - parsedCash);
@@ -169,7 +201,7 @@ export function WaiterOrderSheet({
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleCloseAfterReading}
                 aria-label="Close table order sheet"
                 className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] dark:hover:bg-[#382A20] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer shadow-2xs"
               >
@@ -312,8 +344,9 @@ export function WaiterOrderSheet({
           {(state.submitError ||
             state.isOccupied ||
             ((isPaid ||
-              occupiedChairs > 0 ||
-              table.floorState === "VACATE_PENDING") &&
+              table.floorState === "VACATE_PENDING" ||
+              hasUnvacatedCancel ||
+              chairCancellations.length > 0) &&
               Boolean(onVacateTable))) && (
             <footer className="shrink-0 border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] px-3 sm:px-4 lg:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] space-y-2.5">
               {state.submitError && (
@@ -361,8 +394,9 @@ export function WaiterOrderSheet({
                   </button>
                 ) : (
                   (isPaid ||
-                    occupiedChairs > 0 ||
-                    table.floorState === "VACATE_PENDING") &&
+                    table.floorState === "VACATE_PENDING" ||
+                    hasUnvacatedCancel ||
+                    chairCancellations.length > 0) &&
                   onVacateTable && (
                     <button
                       type="button"

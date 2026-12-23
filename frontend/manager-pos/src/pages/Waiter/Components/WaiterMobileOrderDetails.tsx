@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   Armchair,
   ArrowLeft,
@@ -42,6 +43,7 @@ export interface WaiterMobileOrderDetailsProps {
   chair: LiveTableStatusDto;
   activeCall: CustomerCallItem | null;
   chairCancellations?: WaiterChairCancellationNotice[];
+  hasUnvacatedCancel?: boolean;
   onDismissCancellation?: (orderId: string) => void;
   groupedKitchenOrders: Array<{
     orderId: string;
@@ -122,6 +124,7 @@ export function WaiterMobileOrderDetails({
   chair,
   activeCall,
   chairCancellations = [],
+  hasUnvacatedCancel = false,
   onDismissCancellation,
   groupedKitchenOrders,
   existingLines,
@@ -217,6 +220,33 @@ export function WaiterMobileOrderDetails({
       : `#${orderNumber}`
     : null;
 
+  const chairKey = chair.tableCode;
+  const noticeIdsKey = chairCancellations.map((c) => c.orderId).join("|");
+
+  // Waiter reads the chair cancellation notice once: auto-clear after viewing for 8s.
+  useEffect(() => {
+    if (chairCancellations.length === 0 || !onDismissCancellation) {
+      return;
+    }
+    const ids = chairCancellations.map((c) => c.orderId);
+    const timer = window.setTimeout(() => {
+      for (const id of ids) {
+        onDismissCancellation(id);
+      }
+    }, 8000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chairKey, noticeIdsKey, onDismissCancellation]);
+
+  const handleBackAfterReading = () => {
+    if (onDismissCancellation && chairCancellations.length > 0) {
+      for (const notice of chairCancellations) {
+        onDismissCancellation(notice.orderId);
+      }
+    }
+    onBackToFloor();
+  };
+
   return (
     <section
       data-testid="waiter-mobile-order-details"
@@ -230,7 +260,7 @@ export function WaiterMobileOrderDetails({
             <button
               type="button"
               data-testid="waiter-mobile-order-back-btn"
-              onClick={onBackToFloor}
+              onClick={handleBackAfterReading}
               aria-label="Back to Floor"
               className="w-9 h-9 rounded-xl bg-[#FAF3E6] dark:bg-[#2E241C] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
             >
@@ -461,7 +491,11 @@ export function WaiterMobileOrderDetails({
               <span>Add Items</span>
             </button>
 
-            {(chair.floorState === "VACATE_PENDING" || (isPaid && outstandingOrderCount === 0)) && onVacate ? (
+            {(chair.floorState === "VACATE_PENDING" ||
+              (isPaid && outstandingOrderCount === 0) ||
+              (!isOccupied &&
+                (hasUnvacatedCancel || chairCancellations.length > 0))) &&
+            onVacate ? (
               <button
                 type="button"
                 data-testid="waiter-mobile-vacate-btn"

@@ -375,12 +375,27 @@ public class PosOrderService {
             throw bad("Cannot both confirm refund and choose no refund");
         }
         Order order = orders.findForUpdate(id, hotelId).orElseThrow(() -> missing("Order not found"));
+        if (order.getVacatedAt() != null) {
+            throw conflict("Completed order cannot be cancelled after the chair has been vacated");
+        }
         if (waiterCancellation) waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, id);
         assertNoActiveGroupedPayment(hotelId, id, true);
         String kitchenStatus = jdbc.queryForObject(
                 "SELECT kitchen_status FROM pos_order WHERE id = ? AND hotel_id = ? FOR UPDATE",
                 String.class, id, hotelId);
         List<OrderItem> lockedItems = lines.findAllForUpdate(hotelId, id);
+        boolean allActiveItemsServed = !lockedItems.isEmpty()
+                && lockedItems.stream()
+                        .filter(item -> !"CANCELLED".equalsIgnoreCase(item.getKitchenStatus()))
+                        .anyMatch(item -> "SERVED".equalsIgnoreCase(item.getKitchenStatus()))
+                && lockedItems.stream()
+                        .filter(item -> !"CANCELLED".equalsIgnoreCase(item.getKitchenStatus()))
+                        .allMatch(item -> "SERVED".equalsIgnoreCase(item.getKitchenStatus()));
+        if (!waiterCancellation
+                && order.getPaymentStatus() == PaymentStatus.PAID
+                && ("SERVED".equalsIgnoreCase(kitchenStatus) || allActiveItemsServed)) {
+            throw conflict("Orders that have already been served and paid cannot be cancelled");
+        }
         OrderStatus previousStatus = order.getStatus();
         if (waiterCancellation && order.getStatus() != OrderStatus.OPEN) {
             throw conflict("Waiters may only cancel open, unpaid orders");
@@ -1402,7 +1417,8 @@ public class PosOrderService {
                 paidAmount, balanceDue, chairCode,
                 feedback == null ? null : feedback.rating(),
                 feedback == null ? List.of() : feedback.tags(),
-                feedback == null ? null : feedback.createdAt());
+                feedback == null ? null : feedback.createdAt(),
+                order.getVacatedAt());
     }
 
     private Map<String, FeedbackSnapshot> loadFeedbackByOrderId(String hotelId, List<String> orderIds) {
@@ -1574,7 +1590,22 @@ public class PosOrderService {
             List<LineView> items, boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount,
             String tableId, String tableCode, String orderSource, String kitchenStatus,
             String customerName, String customerPhone, BigDecimal paidAmount, BigDecimal balanceDue,
-            String chairCode, Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+            String chairCode, Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt,
+            Instant vacatedAt) {
+        public OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
+                String paymentMethod,
+                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
+                String createdBy, String cancelReason, Instant cancelledAt, Instant createdAt, Instant updatedAt, UUID eventId,
+                List<LineView> items, boolean openCashDrawer, RefundStatus refundStatus, BigDecimal refundedAmount,
+                String tableId, String tableCode, String orderSource, String kitchenStatus,
+                String customerName, String customerPhone, BigDecimal paidAmount, BigDecimal balanceDue,
+                String chairCode, Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt) {
+            this(id, orderNumber, status, paymentStatus, paymentMethod, subtotal, discountTotal, taxTotal,
+                    grandTotal, createdBy, cancelReason, cancelledAt, createdAt, updatedAt, eventId, items,
+                    openCashDrawer, refundStatus, refundedAmount, tableId, tableCode, orderSource, kitchenStatus,
+                    customerName, customerPhone, paidAmount, balanceDue, chairCode, feedbackRating, feedbackTags,
+                    feedbackCreatedAt, null);
+        }
         public OrderView(String id, String orderNumber, OrderStatus status, PaymentStatus paymentStatus,
                 String paymentMethod,
                 BigDecimal subtotal, BigDecimal discountTotal, BigDecimal taxTotal, BigDecimal grandTotal,
