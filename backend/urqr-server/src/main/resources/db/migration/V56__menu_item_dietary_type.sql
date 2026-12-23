@@ -1,0 +1,2 @@
+ALTER TABLE menu_item
+    ADD COLUMN IF NOT EXISTS dietary_type VARCHAR(16);
