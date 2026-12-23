@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
   ArrowRight,
-  Filter,
   Keyboard,
   Search,
   ShoppingBag,
@@ -52,34 +51,67 @@ export interface WaiterTabletMenuCatalogProps {
   onUpdateQty: (item: WaiterMenuItem, delta: number) => void;
 }
 
-function renderDietaryIcon(mode: VegFilterMode) {
+function renderDietaryButtonIcon(mode: VegFilterMode) {
   if (mode === "all") {
     return (
-      <Filter
-        size={18}
-        className="w-[18px] h-[18px] shrink-0"
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
         aria-hidden="true"
-      />
+      >
+        <path d="M4 6H20 M7 12H17 M10 18H14" />
+      </svg>
     );
   }
-  const isVeg = mode === "veg";
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect
+        x="3"
+        y="3"
+        width="18"
+        height="18"
+        rx="4"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function renderDietaryOptionIndicator(mode: VegFilterMode) {
+  const borderClass =
+    mode === "veg"
+      ? "border-[#2A7B46]"
+      : mode === "nonveg"
+        ? "border-[#C53939]"
+        : "border-[#8A5634]";
+  const dotClass =
+    mode === "veg"
+      ? "bg-[#2A7B46]"
+      : mode === "nonveg"
+        ? "bg-[#C53939]"
+        : "bg-[#8A5634]";
   return (
     <span
       aria-hidden="true"
-      className={`w-[18px] h-[18px] rounded-[4px] border-[1.5px] flex items-center justify-center shrink-0 bg-[#FFFDF9] ${
-        isVeg ? "border-[#2A7B46]" : "border-[#C53939]"
-      }`}
+      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] border ${borderClass}`}
     >
-      <span
-        className={`w-2.5 h-2.5 rounded-full ${
-          isVeg ? "bg-[#2A7B46]" : "bg-[#C53939]"
-        }`}
-      />
+      <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
     </span>
   );
 }
 
 function isMenuItemVeg(item: WaiterMenuItem): boolean {
+  const normalizedType = item.dietaryType?.trim().toUpperCase();
+  if (normalizedType === "VEG") return true;
+  if (normalizedType === "NON_VEG" || normalizedType === "NON-VEG") return false;
+  if (typeof item.vegetarian === "boolean") return item.vegetarian;
   if (typeof item.veg === "boolean") return item.veg;
   if (typeof item.isVeg === "boolean") return item.isVeg;
   return inferDietaryTags(item.name, item.categoryName ?? undefined).includes("veg");
@@ -214,14 +246,14 @@ export function WaiterTabletMenuCatalog({
                     : "bg-[#FAF3E6] dark:bg-[#2E241C] border-[#E6DEC8] dark:border-[#43352A] text-[#2B1F17] dark:text-[#F5EEE0] hover:bg-[#F5ECE4]"
               }`}
             >
-              {renderDietaryIcon(vegFilter)}
+              {renderDietaryButtonIcon(vegFilter)}
             </button>
 
             {showFilterMenu && (
               <div
                 role="group"
                 aria-label="Dietary filter"
-                className="absolute right-0 mt-1.5 z-20 w-36 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] shadow-lg p-1 space-y-0.5"
+                className="absolute right-0 mt-1.5 z-20 w-[144px] rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] shadow-xl p-0.5 space-y-0.5"
               >
                 {(
                   [
@@ -240,14 +272,29 @@ export function WaiterTabletMenuCatalog({
                         onVegFilterChange(opt.key);
                         onCloseFilterMenu();
                       }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-xs inline-flex items-center gap-2 transition cursor-pointer ${
+                      className={`w-full text-left min-h-8 px-2 py-1 rounded-md text-xs inline-flex items-center gap-1.5 transition cursor-pointer ${
                         active
-                          ? "font-bold bg-[#8A5634] text-[#FFFDF9]"
-                          : "font-semibold text-[#78695B] dark:text-[#E6D8C8] hover:bg-[#FAF3E6] hover:text-[#2B1F17]"
+                          ? "font-semibold bg-[#FAF3E6] dark:bg-[#2E241C] text-[#2B1F17] dark:text-[#F5EEE0]"
+                          : "text-[#78695B] dark:text-[#E6D8C8] hover:bg-[#FAF3E6] dark:hover:bg-[#2E241C]"
                       }`}
                     >
-                      {renderDietaryIcon(opt.key)}
-                      <span>{opt.label}</span>
+                      {renderDietaryOptionIndicator(opt.key)}
+                      <span className="flex-1">{opt.label}</span>
+                      {active ? (
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M20 6L9 17l-5-5" />
+                        </svg>
+                      ) : null}
                     </button>
                   );
                 })}
