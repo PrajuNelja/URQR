@@ -21,6 +21,7 @@ import {
   convertINRInputToPaise,
   paiseToINRInput,
   type AllowedGstRate,
+  type ItemDietaryType,
   type ItemFormCategory,
   type ItemFormInitialValues,
   type ItemFormSubmitPayload,
@@ -232,6 +233,9 @@ export function ItemForm({
   const [categoryId, setCategoryId] = useState(
     initialValues?.categoryId ?? initialValues?.category ?? ""
   );
+  const [dietaryType, setDietaryType] = useState<string>(
+    initialValues?.dietaryType ?? ""
+  );
   const [available, setAvailable] = useState(initialValues?.available ?? true);
   const [discountPercent, setDiscountPercent] = useState(
     initialValues?.discountPercent !== undefined
@@ -274,6 +278,7 @@ export function ItemForm({
       initialValues?.vatRate !== undefined ? String(initialValues.vatRate) : "0"
     );
     setCategoryId(initialValues?.categoryId ?? initialValues?.category ?? "");
+    setDietaryType(initialValues?.dietaryType ?? "");
     setAvailable(initialValues?.available ?? true);
     setDiscountPercent(
       initialValues?.discountPercent !== undefined
@@ -300,6 +305,7 @@ export function ItemForm({
   const resolvedFormId = isReference ? "item-form" : generatedFormId;
   const gstSelectId = useId();
   const categorySelectId = useId();
+  const dietaryTypeSelectId = useId();
   const availabilityId = useId();
   const imageInputId = useId();
 
@@ -438,6 +444,7 @@ export function ItemForm({
             : {}),
           vatRate: parsedVatRate,
           categoryId: result.data.categoryId,
+          dietaryType: (dietaryType || "ALL") as ItemDietaryType,
           available: result.data.available,
           discountPercent:
             result.data.discountPercent === ""
@@ -503,7 +510,7 @@ export function ItemForm({
     compact?: boolean;
     selectClassName?: string;
   }) => (
-    <div className={FIELD_WRAPPER}>
+    <div className={`${FIELD_WRAPPER} min-w-0 w-full`}>
       <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
@@ -542,6 +549,16 @@ export function ItemForm({
   const categorySelectOptions = useMemo(
     () => [{ value: "", label: "Select category" }, ...categoryOptions],
     [categoryOptions]
+  );
+
+  const dietaryTypeSelectOptions = useMemo(
+    () => [
+      { value: "", label: "Select type" },
+      { value: "ALL", label: "All" },
+      { value: "VEG", label: "Veg" },
+      { value: "NON_VEG", label: "Non-Veg" },
+    ],
+    []
   );
 
   const gstSelectOptions = useMemo(
@@ -850,68 +867,89 @@ export function ItemForm({
 
       {imageUploadSection}
 
-      <InputField
-        label="Item Name"
-        name="name"
-        fieldSize="sm"
-        value={name}
-        onChange={(e) => {
-          setName(e.target.value);
-          if (fieldErrors.name) {
-            setFieldErrors((prev) => ({ ...prev, name: undefined }));
-          }
-        }}
-        placeholder="e.g. Paneer Tikka"
-        maxLength={160}
-        className="!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
-        error={fieldErrors.name}
-        disabled={isPending}
-        required
-      />
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_168px] gap-5 sm:gap-6 items-start">
+        <div className="min-w-0">
+          <InputField
+            label="Item Name"
+            name="name"
+            fieldSize="sm"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (fieldErrors.name) {
+                setFieldErrors((prev) => ({ ...prev, name: undefined }));
+              }
+            }}
+            placeholder="e.g. Paneer Tikka"
+            maxLength={160}
+            className="!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
+            error={fieldErrors.name}
+            disabled={isPending}
+            required
+          />
+        </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {renderSelectField({
-          id: categorySelectId,
-          name: "categoryId",
-          label: "Category",
-          value: categoryId,
-          onChange: (next) => {
-            setCategoryId(next);
-            if (fieldErrors.categoryId) {
-              setFieldErrors((prev) => ({ ...prev, categoryId: undefined }));
-            }
-          },
-          error: fieldErrors.categoryId,
-          options: categorySelectOptions,
-          compact: true,
-          selectClassName: "!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]",
-        })}
+        <div className="min-w-0">
+          {renderSelectField({
+            id: dietaryTypeSelectId,
+            name: "dietaryType",
+            label: "Type",
+            value: dietaryType,
+            onChange: setDietaryType,
+            options: dietaryTypeSelectOptions,
+            compact: true,
+            selectClassName: "!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]",
+          })}
+        </div>
+      </div>
 
-        <InputField
-          label="Price (₹)"
-          name="priceInr"
-          type="text"
-          inputMode="decimal"
-          fieldSize="sm"
-          value={priceInr}
-          onFocus={() => clearZeroOnFocus(priceInr, setPriceInr)}
-          onChange={(e) => {
-            setPriceInr(e.target.value);
-            if (fieldErrors.priceInr) {
-              setFieldErrors((prev) => ({ ...prev, priceInr: undefined }));
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 items-start">
+        <div className="min-w-0">
+          {renderSelectField({
+            id: categorySelectId,
+            name: "categoryId",
+            label: "Category",
+            value: categoryId,
+            onChange: (next) => {
+              setCategoryId(next);
+              if (fieldErrors.categoryId) {
+                setFieldErrors((prev) => ({ ...prev, categoryId: undefined }));
+              }
+            },
+            error: fieldErrors.categoryId,
+            options: categorySelectOptions,
+            compact: true,
+            selectClassName: "!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]",
+          })}
+        </div>
+
+        <div className="min-w-0">
+          <InputField
+            label="Price (₹)"
+            name="priceInr"
+            type="text"
+            inputMode="decimal"
+            fieldSize="sm"
+            value={priceInr}
+            onFocus={() => clearZeroOnFocus(priceInr, setPriceInr)}
+            onChange={(e) => {
+              setPriceInr(e.target.value);
+              if (fieldErrors.priceInr) {
+                setFieldErrors((prev) => ({ ...prev, priceInr: undefined }));
+              }
+            }}
+            placeholder="18.00"
+            leftIcon={
+              <span className="text-sm font-mono font-semibold text-text-secondary">
+                ₹
+              </span>
             }
-          }}
-          placeholder="18.00"
-          leftIcon={
-            <span className="text-sm font-mono font-semibold text-text-secondary">
-              ₹
-            </span>
-          }
-           className="font-mono !pl-6 !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
-          error={fieldErrors.priceInr}
-          disabled={isPending}
-          required
-        />
+            className="font-mono !pl-6 !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
+            error={fieldErrors.priceInr}
+            disabled={isPending}
+            required
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
@@ -1082,43 +1120,61 @@ export function ItemForm({
       {/* Product Image Upload Dropzone */}
       {imageUploadSection}
 
-      {/* Item Name */}
-      <InputField
-        label="Item Name *"
-        name="name"
-        value={name}
-        onChange={(e) => {
-          setName(e.target.value);
-          if (fieldErrors.name) {
-            setFieldErrors((prev) => ({ ...prev, name: undefined }));
-          }
-        }}
-        placeholder="e.g. Paneer Tikka"
-        maxLength={160}
-        error={fieldErrors.name}
-        disabled={isPending}
-        required
-      />
+      {/* Item Name & Type */}
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_180px] gap-5 sm:gap-6 items-start">
+        <div className="min-w-0">
+          <InputField
+            label="Item Name *"
+            name="name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (fieldErrors.name) {
+                setFieldErrors((prev) => ({ ...prev, name: undefined }));
+              }
+            }}
+            placeholder="e.g. Paneer Tikka"
+            maxLength={160}
+            error={fieldErrors.name}
+            disabled={isPending}
+            required
+          />
+        </div>
+
+        <div className="min-w-0">
+          {renderSelectField({
+            id: dietaryTypeSelectId,
+            name: "dietaryType",
+            label: "Type",
+            value: dietaryType,
+            onChange: setDietaryType,
+            options: dietaryTypeSelectOptions,
+          })}
+        </div>
+      </div>
 
       {/* Category & Price (₹) — matching specification order */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {renderSelectField({
-          id: categorySelectId,
-          name: "categoryId",
-          label: "Category *",
-          value: categoryId,
-          onChange: (next) => {
-            setCategoryId(next);
-            if (fieldErrors.categoryId) {
-              setFieldErrors((prev) => ({ ...prev, categoryId: undefined }));
-            }
-          },
-          error: fieldErrors.categoryId,
-          options: categorySelectOptions,
-        })}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 items-start">
+        <div className="min-w-0">
+          {renderSelectField({
+            id: categorySelectId,
+            name: "categoryId",
+            label: "Category *",
+            value: categoryId,
+            onChange: (next) => {
+              setCategoryId(next);
+              if (fieldErrors.categoryId) {
+                setFieldErrors((prev) => ({ ...prev, categoryId: undefined }));
+              }
+            },
+            error: fieldErrors.categoryId,
+            options: categorySelectOptions,
+          })}
+        </div>
 
-        <InputField
-          label="Price (₹) *"
+        <div className="min-w-0">
+          <InputField
+            label="Price (₹) *"
           name="priceInr"
           type="text"
           inputMode="decimal"
@@ -1140,7 +1196,8 @@ export function ItemForm({
           error={fieldErrors.priceInr}
           disabled={isPending}
           required
-        />
+          />
+        </div>
       </div>
 
       {/* GST Rate, Discount (%) & VAT (%) */}

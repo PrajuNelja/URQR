@@ -101,6 +101,22 @@ describe("StaffManagementPage", () => {
     expect(screen.queryByTestId("staff-edit-btn-usr-1")).toBeNull();
     expect(screen.getByTestId("staff-edit-btn-usr-2")).toBeTruthy();
 
+    // Separate role tables in order: Manager, Cook, Waiter; and Manager status is read-only (not toggleable)
+    const managerSection = screen.getByTestId("staff-section-manager");
+    const cookSection = screen.getByTestId("staff-section-cook");
+    const waiterSection = screen.getByTestId("staff-section-waiter");
+    expect(
+      Boolean(managerSection.compareDocumentPosition(cookSection) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    expect(
+      Boolean(cookSection.compareDocumentPosition(waiterSection) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    expect(within(managerSection).getByText("manager@urqr.test")).toBeTruthy();
+    expect(within(cookSection).getByText("cook1@urqr.test")).toBeTruthy();
+    expect(within(waiterSection).getByText("waiter1@urqr.test")).toBeTruthy();
+    expect(screen.queryByTestId("staff-status-btn-usr-1")).toBeNull();
+    expect(screen.getByTestId("staff-status-badge-usr-1").textContent).toContain("Active");
+
     // Filter by Cook
     fireEvent.click(screen.getByRole("tab", { name: /Cook \(1\)/i }));
     expect(screen.getByText("cook1@urqr.test")).toBeTruthy();

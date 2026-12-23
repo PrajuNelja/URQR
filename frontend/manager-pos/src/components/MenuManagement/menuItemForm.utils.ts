@@ -3,6 +3,7 @@ import { parseINRToPaise } from "../../lib/money";
 
 export const ALLOWED_GST_RATES = [0, 5, 12, 18] as const;
 export type AllowedGstRate = (typeof ALLOWED_GST_RATES)[number];
+export type ItemDietaryType = "ALL" | "VEG" | "NON_VEG";
 
 export interface ItemFormCategory extends Partial<Category> {
   id?: string;
@@ -30,6 +31,7 @@ export interface ItemFormInitialValues {
   vatRate?: number;
   categoryId?: string;
   category?: string;
+  dietaryType?: ItemDietaryType;
   available?: boolean;
   discountPercent?: number;
   imageUrl?: string;
@@ -50,6 +52,7 @@ export interface ItemFormSubmitPayload {
   sgstRate?: number;
   vatRate?: number;
   categoryId: string;
+  dietaryType?: ItemDietaryType;
   available: boolean;
   discountPercent: number;
   imageUrl?: string;
