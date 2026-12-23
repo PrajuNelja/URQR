@@ -53,7 +53,7 @@ public class PublicMenuCacheService {
                     ? true
                     : "NON_VEG".equals(normalizedType) || "ALL".equals(normalizedType)
                             ? false
-                            : com.nelja.urqr.billing.catalog.item.MenuDietaryClassifier.isVegetarian(
+                            : com.nelja.urqr.common.access.MenuDietaryClassifier.isVegetarian(
                                     rs.getString("category_name"), rs.getString("name"));
             String effectiveType = ("VEG".equals(normalizedType) || "NON_VEG".equals(normalizedType) || "ALL".equals(normalizedType))
                     ? normalizedType

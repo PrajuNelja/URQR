@@ -1,4 +1,4 @@
-package com.nelja.urqr.billing.catalog.item;
+package com.nelja.urqr.common.access;
 
 import java.util.Locale;
 import java.util.regex.Pattern;

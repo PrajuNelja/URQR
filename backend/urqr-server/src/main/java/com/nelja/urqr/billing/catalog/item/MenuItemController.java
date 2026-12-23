@@ -9,6 +9,7 @@ import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
 import com.nelja.urqr.billing.outbox.OutboxWriter;
 import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.common.access.MenuDietaryClassifier;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
 import com.nelja.urqr.billing.catalog.category.MenuCategory;
 import jakarta.validation.Valid;
