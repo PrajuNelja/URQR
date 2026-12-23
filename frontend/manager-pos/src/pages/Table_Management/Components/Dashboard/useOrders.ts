@@ -190,8 +190,9 @@ export function useOrdersList(options: UseOrdersListOptions) {
         },
         signal,
       ),
-    staleTime: 30 * 1000,
-    refetchOnWindowFocus: false,
+    staleTime: 10 * 1000,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
     retry: shouldRetryOrderQuery,
   });
 }
@@ -218,8 +219,9 @@ export function useOrderDetail(orderId: string | null, enabled: boolean) {
     queryKey: getOrderDetailQueryKey(tenantId, orderId),
     queryFn: ({ signal }) => getOrderById(orderId!, signal),
     enabled: enabled && Boolean(orderId),
-    staleTime: 30 * 1000,
-    refetchOnWindowFocus: false,
+    staleTime: 10 * 1000,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
     retry: shouldRetryOrderQuery,
   });
 }

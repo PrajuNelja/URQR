@@ -347,6 +347,12 @@ export function DashboardOrderDrawer({
     Boolean(order) &&
     order?.paymentStatus === "PAID" &&
     order?.kitchenStatus?.toUpperCase() === "SERVED";
+  const isTakeawayStartedPrep =
+    Boolean(order) &&
+    !isDineInOrder &&
+    ["PREPARING", "READY", "SERVED"].includes(
+      order?.kitchenStatus?.trim().toUpperCase() ?? "",
+    );
   const isChairVacatedForOrder = Boolean(
     order?.vacatedAt ||
       (targetChairCode &&
@@ -363,6 +369,7 @@ export function DashboardOrderDrawer({
     !isCombinedSession &&
     order?.status !== "CANCELLED" &&
     !isServedAndPaid &&
+    !isTakeawayStartedPrep &&
     !isChairVacatedForOrder;
   const effectiveChairFloorState =
     chairFloorState ?? matchedLiveChair?.floorState ?? null;
@@ -633,7 +640,13 @@ export function DashboardOrderDrawer({
   });
 
   const handleCancelClick = () => {
-    if (!order || !isManager || !isOnline || order.status === "CANCELLED") {
+    if (
+      !order ||
+      !isManager ||
+      !isOnline ||
+      order.status === "CANCELLED" ||
+      isTakeawayStartedPrep
+    ) {
       return;
     }
     onCancelClick?.(order);
