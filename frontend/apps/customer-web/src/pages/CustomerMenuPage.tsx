@@ -224,11 +224,14 @@ export function CustomerMenuPage({
       if (activeCategoryId !== "all" && item.categoryId !== activeCategoryId) {
         return false;
       }
-      if (foodFilter === "veg" && !item.veg) {
-        return false;
+      const itemType = item.dietaryType?.trim().toUpperCase();
+      if (foodFilter === "veg") {
+        if (itemType === "ALL" || itemType === "NON_VEG") return false;
+        if (itemType !== "VEG" && !item.veg) return false;
       }
-      if (foodFilter === "non-veg" && item.veg) {
-        return false;
+      if (foodFilter === "non-veg") {
+        if (itemType === "ALL" || itemType === "VEG") return false;
+        if (itemType !== "NON_VEG" && item.veg) return false;
       }
       if (needle) {
         const haystack = `${item.name} ${item.description ?? ""}`.toLowerCase();

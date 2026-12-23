@@ -40,18 +40,32 @@ public class PublicMenuCacheService {
                 """, (rs, row) -> new CustomerPublicApiService.CategoryResponse(
                 rs.getString("id"), rs.getString("name")), hotel.getId());
         List<CustomerPublicApiService.MenuItemResponse> items = jdbc.query("""
-                SELECT i.id, i.category_id, i.name, i.price, i.available, i.is_vegetarian, i.description,
+                SELECT i.id, i.category_id, c.name AS category_name, i.name, i.price, i.available, i.is_vegetarian, i.dietary_type, i.description,
                        i.cgst_rate, i.sgst_rate, i.image_url
                   FROM menu_item i
                   JOIN menu_category c ON c.hotel_id = i.hotel_id AND c.id = i.category_id
                  WHERE i.hotel_id = ? AND i.active = TRUE AND c.active = TRUE
                  ORDER BY c.name, i.name, i.id
-                """, (rs, row) -> new CustomerPublicApiService.MenuItemResponse(
-                rs.getString("id"), rs.getString("category_id"), rs.getString("name"),
-                toPaise(rs.getBigDecimal("price")), rs.getBigDecimal("cgst_rate"),
-                rs.getBigDecimal("sgst_rate"), rs.getBoolean("available"),
-                rs.getBoolean("is_vegetarian"), rs.getString("description"),
-                rs.getString("image_url"), List.of()), hotel.getId());
+                """, (rs, row) -> {
+            String rawType = rs.getString("dietary_type");
+            String normalizedType = rawType == null ? null : rawType.trim().toUpperCase(java.util.Locale.ROOT).replace('-', '_');
+            boolean veg = "VEG".equals(normalizedType)
+                    ? true
+                    : "NON_VEG".equals(normalizedType) || "ALL".equals(normalizedType)
+                            ? false
+                            : com.nelja.urqr.billing.catalog.item.MenuDietaryClassifier.isVegetarian(
+                                    rs.getString("category_name"), rs.getString("name"));
+            String effectiveType = ("VEG".equals(normalizedType) || "NON_VEG".equals(normalizedType) || "ALL".equals(normalizedType))
+                    ? normalizedType
+                    : (veg ? "VEG" : "NON_VEG");
+            return new CustomerPublicApiService.MenuItemResponse(
+                    rs.getString("id"), rs.getString("category_id"), rs.getString("name"),
+                    toPaise(rs.getBigDecimal("price")), rs.getBigDecimal("cgst_rate"),
+                    rs.getBigDecimal("sgst_rate"), rs.getBoolean("available"),
+                    veg,
+                    rs.getString("description"),
+                    rs.getString("image_url"), List.of(), effectiveType);
+        }, hotel.getId());
         if (!items.isEmpty()) {
             String placeholders = String.join(",", java.util.Collections.nCopies(items.size(), "?"));
             List<Object> parameters = new java.util.ArrayList<>();
@@ -76,7 +90,7 @@ public class PublicMenuCacheService {
             items = items.stream().map(item -> new CustomerPublicApiService.MenuItemResponse(
                     item.id(), item.categoryId(), item.name(), item.pricePaise(), item.cgstRate(), item.sgstRate(),
                     item.available(), item.veg(), item.description(), item.imageUrl(),
-                    List.copyOf(addonsByItem.getOrDefault(item.id(), List.of())))).toList();
+                    List.copyOf(addonsByItem.getOrDefault(item.id(), List.of())), item.dietaryType())).toList();
         }
         return new MenuSnapshot(hotel.getName(), categories, items);
     }
