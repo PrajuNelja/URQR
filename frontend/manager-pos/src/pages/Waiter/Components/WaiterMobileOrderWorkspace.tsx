@@ -17,6 +17,7 @@ export interface WaiterMobileOrderWorkspaceProps {
   liveTables: LiveTableStatusDto[];
   activeCall: CustomerCallItem | null;
   chairCancellations?: WaiterChairCancellationNotice[];
+  hasUnvacatedCancel?: boolean;
   onDismissCancellation?: (orderId: string) => void;
   activeSubView: "order" | "payment";
   autoOpenPaymentMode?: PaymentSettlementMode | "OPEN" | null;
@@ -25,7 +26,7 @@ export interface WaiterMobileOrderWorkspaceProps {
   onAddItems: () => void;
   onOpenPaymentScreen: () => void;
   onBackToOrderDetails: () => void;
-  onVacateChair: (chairCode: string) => void;
+  onVacateChair?: (chairCode: string) => void;
   onAttendCall: (callId: string) => void;
   onOrderSuccess: (message: string) => void;
 }
@@ -61,6 +62,7 @@ export function WaiterMobileOrderWorkspace({
   liveTables,
   activeCall,
   chairCancellations = [],
+  hasUnvacatedCancel = false,
   onDismissCancellation,
   activeSubView,
   autoOpenPaymentMode = null,
@@ -123,6 +125,7 @@ export function WaiterMobileOrderWorkspace({
     state.recordPaymentMutation.isPending;
 
   const isPaid =
+    resolvedChair.floorState !== "FREE" &&
     state.tableOrdersQuery.isSuccess &&
     (state.tableOrdersQuery.data?.length ?? 0) > 0 &&
     state.outstandingOrders.length === 0;
@@ -206,6 +209,7 @@ export function WaiterMobileOrderWorkspace({
       chair={resolvedChair}
       activeCall={activeCall}
       chairCancellations={chairCancellations}
+      hasUnvacatedCancel={hasUnvacatedCancel}
       onDismissCancellation={onDismissCancellation}
       groupedKitchenOrders={state.groupedKitchenOrders}
       existingLines={displayLines}
@@ -263,7 +267,11 @@ export function WaiterMobileOrderWorkspace({
         );
         onOpenPaymentScreen();
       }}
-      onVacate={() => void onVacateChair(resolvedChair.tableCode)}
+      onVacate={
+        onVacateChair
+          ? () => void onVacateChair(resolvedChair.tableCode)
+          : undefined
+      }
     />
   );
 }

@@ -25,7 +25,11 @@ import {
 } from "../Config/WaiterMobileConfig";
 import { useWaiterMobileFloorData } from "../Hooks/useWaiterMobileFloorData";
 import { useWaiterMobileNavigation } from "../Hooks/useWaiterMobileNavigation";
-import { WAITER_LIVE_TABLES_KEY } from "../Services/WaiterTabletApi";
+import {
+  WAITER_LIVE_TABLES_KEY,
+  WAITER_TABLE_ORDERS_KEY,
+} from "../Services/WaiterTabletApi";
+import { writeWaiterOfflineCache } from "../Services/WaiterOfflineCache";
 import { parseBillSettlementMode } from "../Services/WaiterTabletApiHelpers";
 import type {
   FloorFilterTab,
@@ -124,6 +128,7 @@ export function WaiterMobileFloorPage({
   const nav = useWaiterMobileNavigation(
     floorData.liveTables,
     floorData.readyTickets,
+    floorData.unvacatedCancelledChairCodes,
   );
 
   useEffect(() => {
@@ -147,8 +152,22 @@ export function WaiterMobileFloorPage({
     });
   };
 
+  const normalizedRole = (authUser?.role ?? "").trim().toUpperCase();
+  const canVacateRole =
+    normalizedRole === "MANAGER" ||
+    normalizedRole === "ROLE_MANAGER" ||
+    normalizedRole === "WAITER" ||
+    normalizedRole === "ROLE_WAITER";
+
   const handleVacateChair = useCallback(
     async (chairCode: string) => {
+      if (!canVacateRole) {
+        setToastMessage({
+          kind: "error",
+          text: "Only Manager or Waiter can vacate chairs.",
+        });
+        return;
+      }
       try {
         await vacateChair(chairCode);
       } catch (err) {
@@ -204,15 +223,21 @@ export function WaiterMobileFloorPage({
         saveTableChairMap(tenantId, next);
         return next;
       });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
-        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
-      ]);
+      queryClient.setQueryData([...WAITER_TABLE_ORDERS_KEY, chairCode], []);
+      writeWaiterOfflineCache(tenantId, { tableOrders: { [chairCode]: [] } });
       floorData.dismissChairCancellationsForChair(chairCode);
       nav.backToFloor();
       setToastMessage({ kind: "success", text: `Chair ${chairCode} vacated.` });
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
+        queryClient.invalidateQueries({
+          queryKey: ["waiter", "cancelled-orders"],
+        }),
+      ]);
     },
-    [floorData, nav, queryClient, tenantId],
+    [canVacateRole, floorData, nav, queryClient, tenantId],
   );
 
   const handleAttendCall = useCallback(
@@ -380,6 +405,9 @@ export function WaiterMobileFloorPage({
               chairCancellations={
                 floorData.cancellationsByChairCode.get(orderScreen.chairCode) ?? []
               }
+              hasUnvacatedCancel={floorData.unvacatedCancelledChairCodes.has(
+                orderScreen.chairCode.trim().toUpperCase(),
+              )}
               onDismissCancellation={floorData.dismissChairCancellation}
               activeSubView={orderScreen.view === "payment" ? "payment" : "order"}
               autoOpenPaymentMode={autoOpenPaymentMode}
@@ -391,7 +419,7 @@ export function WaiterMobileFloorPage({
               onAddItems={() => nav.openAddMoreItems(orderScreen.chairCode)}
               onOpenPaymentScreen={() => nav.openPayment(orderScreen.chairCode)}
               onBackToOrderDetails={nav.backFromPayment}
-              onVacateChair={handleVacateChair}
+              onVacateChair={canVacateRole ? handleVacateChair : undefined}
               onAttendCall={handleAttendCall}
               onOrderSuccess={(msg) => setToastMessage({ kind: "success", text: msg })}
             />
