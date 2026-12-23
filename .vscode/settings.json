@@ -1,5 +1,16 @@
 {
   "css.lint.unknownAtRules": "ignore",
   "workbench.localHistory.enabled": true,
-  "cspell.words": ["urqr"]
+  "cspell.words": ["urqr"],
+  "files.eol": "\n",
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "[java]": {
+    "editor.tabSize": 4,
+    "editor.defaultFormatter": "redhat.java"
+  },
+  "[go]": {
+    "editor.tabSize": 4,
+    "editor.insertSpaces": false
+  }
 }
