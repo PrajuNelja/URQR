@@ -15,6 +15,8 @@ export interface AdminAuthSession {
 }
 
 interface AdminAuthState extends AdminAuthSession {
+  globalSearch: string;
+  setGlobalSearch: (search: string) => void;
   setAuth: (payload: {
     accessToken: string;
     refreshToken?: string | null;
@@ -115,6 +117,8 @@ function persistSession(session: AdminAuthSession): void {
 
 export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
   ...readPersistedSession(),
+  globalSearch: "",
+  setGlobalSearch: (globalSearch) => set({ globalSearch }),
 
   setAuth: (payload) => {
     const claims = decodeJwtPayload(payload.accessToken);
@@ -190,7 +194,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => ({
 
   clearAuth: () => {
     persistSession(EMPTY_SESSION);
-    set(EMPTY_SESSION);
+    set({ ...EMPTY_SESSION, globalSearch: "" });
   },
 
   isAuthenticated: () => {

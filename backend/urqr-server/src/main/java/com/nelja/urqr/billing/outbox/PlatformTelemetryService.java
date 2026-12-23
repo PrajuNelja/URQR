@@ -18,11 +18,17 @@ public class PlatformTelemetryService {
     private final JdbcTemplate jdbc;
     private final HotelRlsContext rls;
     private final AuditService audit;
+    private final CentrifugoHealthIndicator centrifugoHealth;
 
-    public PlatformTelemetryService(JdbcTemplate jdbc, HotelRlsContext rls, AuditService audit) {
+    public PlatformTelemetryService(
+            JdbcTemplate jdbc,
+            HotelRlsContext rls,
+            AuditService audit,
+            CentrifugoHealthIndicator centrifugoHealth) {
         this.jdbc = jdbc;
         this.rls = rls;
         this.audit = audit;
+        this.centrifugoHealth = centrifugoHealth;
     }
 
     @Transactional(readOnly = true)
@@ -62,8 +68,9 @@ public class PlatformTelemetryService {
                  WHERE upper(device_type) = 'BRIDGE'
                 """, (rs, row) -> new BridgeCounts(rs.getLong("online_count"), rs.getLong("offline_count")));
         long hotelsOnline = hotels.stream().filter(hotel -> hotel.onlineDevices() > 0).count();
+        String centrifugoStatus = centrifugoHealth.health().getStatus().getCode();
         return new Telemetry(outbox.pending(), outbox.failed(), outbox.deadLetter(),
-                hotelsOnline, bridges.online(), bridges.offline(), hotels);
+                hotelsOnline, bridges.online(), bridges.offline(), centrifugoStatus, hotels);
     }
 
     @Transactional
@@ -101,6 +108,7 @@ public class PlatformTelemetryService {
 
     public record HotelDeviceCounts(String hotelId, long onlineDevices, long offlineDevices) { }
     public record Telemetry(long pendingOutbox, long failedOutbox, long deadLetterOutbox,
-            long hotelsOnline, long bridgesOnline, long bridgesOffline, List<HotelDeviceCounts> hotelDevices) { }
+            long hotelsOnline, long bridgesOnline, long bridgesOffline, String centrifugoStatus,
+            List<HotelDeviceCounts> hotelDevices) { }
     public record RetryResponse(UUID eventId, String hotelId, String state, int attempts, Instant nextAttemptAt) { }
 }

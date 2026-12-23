@@ -4,6 +4,10 @@ import axios from "axios";
 import { KeyRound, UserPlus, X } from "lucide-react";
 import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
 import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
+import {
+  ConfirmActionModal,
+  type ConfirmActionRequest,
+} from "../components/ConfirmActionModal";
 import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 import {
   createStaffUser,
@@ -58,6 +62,8 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
   const [newPassword, setNewPassword] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] =
+    useState<ConfirmActionRequest | null>(null);
   const resetModalRef = useRef<HTMLDivElement>(null);
 
   useModalFocusTrap(Boolean(resetTarget), resetModalRef, () => setResetTarget(null));
@@ -73,6 +79,17 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
         const normalized = r.name.toUpperCase();
         return normalized === "CASHIER" || normalized === "COOK" || normalized === "WAITER";
       });
+
+  const search = useAdminAuthStore((s) => s.globalSearch).trim().toLowerCase();
+  const filteredUsers = search
+    ? users.filter(
+        (u) =>
+          u.username.toLowerCase().includes(search) ||
+          u.role.toLowerCase().includes(search) ||
+          (u.kitchenStation?.toLowerCase().includes(search) ?? false) ||
+          u.status.toLowerCase().includes(search),
+      )
+    : users;
 
   const effectiveRoleId = roleId || allowedRoles[0]?.id || "";
   const selectedRoleName =
@@ -208,6 +225,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
 
       <form
         data-testid="create-staff-form"
+        autoComplete="off"
         onSubmit={handleCreateSubmit}
         className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4"
       >
@@ -221,8 +239,10 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
             </label>
             <input
               id="staff-email"
+              name="provision-staff-email"
               data-testid="staff-email-input"
               type="email"
+              autoComplete="off"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="cook.grill@hotel.in"
@@ -236,8 +256,10 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
             </label>
             <input
               id="staff-password"
+              name="provision-staff-password"
               data-testid="staff-password-input"
               type="password"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={ADMIN_COPY.staff.passwordPlaceholder}
@@ -337,7 +359,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
-              {users.map((user) => {
+              {filteredUsers.map((user) => {
                 const isActive = user.status === "ACTIVE";
                 const isCook = user.role.toUpperCase() === "COOK";
                 return (
@@ -402,9 +424,22 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
                         data-testid={`toggle-staff-status-${user.id}`}
                         disabled={toggleStatusMutation.isPending}
                         onClick={() =>
-                          toggleStatusMutation.mutate({
-                            userId: user.id,
-                            active: !isActive,
+                          setPendingConfirm({
+                            title: isActive
+                              ? `Suspend ${user.username}?`
+                              : `Activate ${user.username}?`,
+                            description: isActive
+                              ? `Suspending ${user.username} (${user.role}) will immediately revoke their active sessions and block POS/portal sign-in.`
+                              : `Activating ${user.username} (${user.role}) will restore their POS/portal sign-in access.`,
+                            confirmLabel: isActive
+                              ? ADMIN_COPY.staff.suspend
+                              : ADMIN_COPY.staff.activate,
+                            variant: isActive ? "danger" : "success",
+                            onConfirm: () =>
+                              toggleStatusMutation.mutate({
+                                userId: user.id,
+                                active: !isActive,
+                              }),
                           })
                         }
                         className={`h-8 px-2.5 rounded-lg text-xs font-bold cursor-pointer ${
@@ -449,6 +484,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
             </div>
 
             <form
+              autoComplete="off"
               onSubmit={handlePasswordResetSubmit}
               className="flex flex-col gap-3"
             >
@@ -457,8 +493,10 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
               </label>
               <input
                 id="reset-pwd-input"
+                name="reset-staff-password"
                 data-testid="reset-password-input"
                 type="password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder={ADMIN_COPY.staff.resetPasswordPlaceholder}
@@ -493,6 +531,11 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
           </div>
         </div>
       )}
+      <ConfirmActionModal
+        request={pendingConfirm}
+        onClose={() => setPendingConfirm(null)}
+        testId="staff-status-confirm-modal"
+      />
     </div>
   );
 }

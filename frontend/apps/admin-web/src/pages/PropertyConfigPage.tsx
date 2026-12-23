@@ -116,6 +116,9 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
       const sgst = Number(sgstRate);
       const vat = Number(vatRate);
       if (
+        !cgstRate.trim() ||
+        !sgstRate.trim() ||
+        !vatRate.trim() ||
         !Number.isFinite(cgst) ||
         !Number.isFinite(sgst) ||
         !Number.isFinite(vat) ||
@@ -181,6 +184,24 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
   };
 
   const queryError = settingsQuery.error ?? profileQuery.error;
+  const search = useAdminAuthStore((s) => s.globalSearch).trim().toLowerCase();
+  const matchesTax =
+    !search ||
+    "tax slab presets gst cgst sgst vat rates".includes(search) ||
+    cgstRate.toLowerCase().includes(search) ||
+    sgstRate.toLowerCase().includes(search) ||
+    vatRate.toLowerCase().includes(search);
+  const matchesProfile =
+    !search ||
+    "property profile name timezone currency cutoff".includes(search) ||
+    hotelName.toLowerCase().includes(search) ||
+    timezone.toLowerCase().includes(search) ||
+    (profileQuery.data?.currencyCode?.toLowerCase().includes(search) ?? false);
+  const matchesReceipt =
+    !search ||
+    "receipt header footer checkout self counter".includes(search) ||
+    receiptHeader.toLowerCase().includes(search) ||
+    receiptFooter.toLowerCase().includes(search);
 
   return (
     <div data-testid="layer2-config-page" className="flex flex-col gap-6 max-w-4xl">
@@ -207,7 +228,7 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
         onSubmit={handleSubmit}
         className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 flex flex-col gap-6"
       >
-        <section className="flex flex-col gap-3">
+        <section className={`flex flex-col gap-3 ${matchesTax ? "" : "opacity-40"}`}>
           <h2 className="text-sm font-bold text-[var(--urqr-text)]">
             Tax Slab Presets &amp; Rates (%)
           </h2>
@@ -238,10 +259,8 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
               <input
                 id="cgst-rate"
                 data-testid="config-cgst-input"
-                type="number"
-                step="0.01"
-                min="0"
-                max="28"
+                type="text"
+                inputMode="decimal"
                 value={cgstRate}
                 onChange={(e) => updateDraft({ cgstRate: e.target.value })}
                 className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-mono"
@@ -255,10 +274,8 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
               <input
                 id="sgst-rate"
                 data-testid="config-sgst-input"
-                type="number"
-                step="0.01"
-                min="0"
-                max="28"
+                type="text"
+                inputMode="decimal"
                 value={sgstRate}
                 onChange={(e) => updateDraft({ sgstRate: e.target.value })}
                 className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-mono"
@@ -272,10 +289,8 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
               <input
                 id="vat-rate"
                 data-testid="config-vat-input"
-                type="number"
-                step="0.01"
-                min="0"
-                max="28"
+                type="text"
+                inputMode="decimal"
                 value={vatRate}
                 onChange={(e) => updateDraft({ vatRate: e.target.value })}
                 className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-mono"
@@ -284,7 +299,7 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
           </div>
         </section>
 
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <section className={`grid grid-cols-1 sm:grid-cols-3 gap-4 ${matchesProfile ? "" : "opacity-40"}`}>
           <div className="flex flex-col gap-1">
             <label htmlFor="hotel-name" className="text-xs font-semibold">
               Property Name
@@ -329,7 +344,7 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
           </div>
         </section>
 
-        <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <section className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${matchesReceipt ? "" : "opacity-40"}`}>
           <div className="flex flex-col gap-1">
             <label htmlFor="receipt-header" className="text-xs font-semibold">
               Receipt Header

@@ -36,7 +36,7 @@ public class ChairController {
     }
 
     @PostMapping("/chairs/bulk")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create standalone QR chairs in bulk",
             description = "Each new chair is independent of dining tables and includes a one-time QR URL.")
@@ -47,7 +47,7 @@ public class ChairController {
     }
 
     @GetMapping("/chairs")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "List hotel chairs without exposing QR secrets")
     public java.util.List<ChairService.ChairResponse> list(@AuthenticationPrincipal Jwt jwt) {
         return chairs.list(currentHotel.hotelId(jwt));
@@ -74,7 +74,7 @@ public class ChairController {
     }
 
     @PostMapping("/chairs/assignments")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Assign or unassign a continuous chair-code range")
     public java.util.List<ChairService.ChairResponse> assignRange(@AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody RangeAssignmentRequest request) {
@@ -83,7 +83,7 @@ public class ChairController {
     }
 
     @PutMapping("/chairs/{chairCode}/assignment")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Assign one chair to a waiter or clear its assignment")
     public ChairService.ChairResponse assign(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode,
             @RequestBody AssignmentRequest request) {
@@ -98,14 +98,14 @@ public class ChairController {
     }
 
     @PostMapping("/chairs/{chairCode}/rotate-qr")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Regenerate the chair secret and its QR URL")
     public ChairService.ChairResponse rotateQr(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode) {
         return chairs.rotateQr(currentHotel.hotelId(jwt), chairCode);
     }
 
     @PatchMapping("/chairs/{chairCode}/status")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     @Operation(summary = "Activate or deactivate a chair")
     public ChairService.ChairResponse setStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable String chairCode,
             @Valid @RequestBody ChairStatusRequest request) {

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { Activity, AlertTriangle, Building2, CheckCircle2, KeyRound, Link2, Plus, Radio, Search, ShieldAlert, Unlink, UserPlus, X } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, BellPlus, Building2, Check, CheckCircle2, KeyRound, Link2, Plus, Radio, Search, ShieldAlert, Unlink, UserPlus, Users, X } from "lucide-react";
 import { useModalFocusTrap } from "../lib/useModalFocusTrap";
+import { PlatformHotelInspectorModal } from "../components/platform/PlatformHotelInspectorModal";
+import { PlatformOutboxDrawer } from "../components/platform/PlatformOutboxDrawer";
+import { ConfirmActionModal } from "../components/ConfirmActionModal";
 import {
   CreateWizardHotelRequestSchema,
   createGroupPropertyAdmin,
@@ -10,6 +14,8 @@ import {
   createPlatformHotelGroup,
   fetchActuatorHealth,
   fetchCentrifugoTelemetry,
+  fetchPlatformOverview,
+  fetchPlatformTelemetry,
   formatDeviceLastSeenAge,
   isDeviceStale,
   linkHotelToGroup,
@@ -25,6 +31,7 @@ import {
   updateGroupPropertyAdminStatus,
   updatePlatformHotelGroupStatus,
   type CreateWizardHotelResponse,
+  type PlatformHotelSummary,
   type PropertyAdminItem,
 } from "../lib/adminApi";
 import { adminQueryKeys } from "../lib/queryClient";
@@ -32,6 +39,7 @@ import { useAdminAuthStore } from "../stores/adminAuthStore";
 import { ADMIN_COPY } from "../lib/adminCopy";
 
 export function PlatformPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isPlatformAdmin = useAdminAuthStore((s) => s.isPlatformAdmin());
   const activeHotelId = useAdminAuthStore((s) => s.hotelId);
@@ -51,7 +59,7 @@ export function PlatformPage() {
     }
   };
 
-  const [search, setSearch] = useState("");
+  const search = useAdminAuthStore((s) => s.globalSearch);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<1 | 2>(1);
@@ -76,6 +84,8 @@ export function PlatformPage() {
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [newGroupName, setNewGroupName] = useState("");
   const [linkHotelId, setLinkHotelId] = useState("");
+  const [linkHotelSearch, setLinkHotelSearch] = useState("");
+  const [linkHotelOpen, setLinkHotelOpen] = useState(false);
   const [ownerUsername, setOwnerUsername] = useState("");
   const [ownerPassword, setOwnerPassword] = useState("");
   const [ownerFullName, setOwnerFullName] = useState("");
@@ -85,12 +95,44 @@ export function PlatformPage() {
   const [resetOwnerTarget, setResetOwnerTarget] = useState<PropertyAdminItem | null>(null);
   const [resetOwnerPassword, setResetOwnerPassword] = useState("");
   const [resetOwnerError, setResetOwnerError] = useState<string | null>(null);
+  const [inspectorHotel, setInspectorHotel] = useState<PlatformHotelSummary | null>(null);
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [outboxDrawerOpen, setOutboxDrawerOpen] = useState(false);
+  const [pendingStatusConfirm, setPendingStatusConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    isSuspend: boolean;
+    onConfirm: () => void;
+  } | null>(null);
 
   const wizardModalRef = useRef<HTMLDivElement>(null);
   const resetOwnerModalRef = useRef<HTMLDivElement>(null);
+  const linkHotelDropdownRef = useRef<HTMLDivElement>(null);
 
   useModalFocusTrap(wizardOpen, wizardModalRef, () => setWizardOpen(false));
   useModalFocusTrap(Boolean(resetOwnerTarget), resetOwnerModalRef, () => setResetOwnerTarget(null));
+
+  useEffect(() => {
+    if (!linkHotelOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        linkHotelDropdownRef.current &&
+        !linkHotelDropdownRef.current.contains(event.target as Node)
+      ) {
+        setLinkHotelOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLinkHotelOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [linkHotelOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -100,6 +142,8 @@ export function PlatformPage() {
   const hotelsQuery = useQuery({
     queryKey: adminQueryKeys.hotels(search, statusFilter, 0),
     enabled: isPlatformAdmin,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
     queryFn: () =>
       listPlatformHotels({ search, status: statusFilter, page: 0, size: 50 }),
   });
@@ -107,24 +151,48 @@ export function PlatformPage() {
   const healthQuery = useQuery({
     queryKey: adminQueryKeys.health(),
     enabled: isPlatformAdmin,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
     queryFn: fetchActuatorHealth,
   });
 
+  const telemetryQuery = useQuery({
+    queryKey: adminQueryKeys.platformTelemetry(),
+    enabled: isPlatformAdmin,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    queryFn: fetchPlatformTelemetry,
+  });
+
   const centrifugoQuery = useQuery({
-    queryKey: adminQueryKeys.centrifugo("PLATFORM_ADMIN", activeHotelId),
+    queryKey: [
+      ...adminQueryKeys.centrifugo("PLATFORM_ADMIN", activeHotelId),
+      telemetryQuery.data?.centrifugoStatus ?? null,
+    ],
     enabled: isPlatformAdmin,
     queryFn: () =>
       fetchCentrifugoTelemetry({
         role: "PLATFORM_ADMIN",
         hotelId: activeHotelId,
         health: healthQuery.data ?? null,
+        centrifugoStatus: telemetryQuery.data?.centrifugoStatus ?? null,
       }),
   });
 
   const devicesQuery = useQuery({
     queryKey: adminQueryKeys.devices("platform"),
     enabled: isPlatformAdmin,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
     queryFn: listDevices,
+  });
+
+  const overviewQuery = useQuery({
+    queryKey: adminQueryKeys.platformOverview(),
+    enabled: isPlatformAdmin,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    queryFn: fetchPlatformOverview,
   });
 
   const createHotelMutation = useMutation({
@@ -240,6 +308,8 @@ export function PlatformPage() {
       linkHotelToGroup(groupId, hotelId),
     onSuccess: () => {
       setLinkHotelId("");
+      setLinkHotelSearch("");
+      setLinkHotelOpen(false);
       setGroupError(null);
       setGroupFeedback("Hotel linked to group.");
       void queryClient.invalidateQueries({
@@ -379,6 +449,22 @@ export function PlatformPage() {
 
   const hotels = hotelsQuery.data?.content ?? [];
   const devices = devicesQuery.data ?? [];
+  const normalizedSearch = search.trim().toLowerCase();
+  const filteredDevices = normalizedSearch
+    ? devices.filter(
+        (d) =>
+          d.label.toLowerCase().includes(normalizedSearch) ||
+          d.hotelId.toLowerCase().includes(normalizedSearch) ||
+          d.deviceType.toLowerCase().includes(normalizedSearch),
+      )
+    : devices;
+  const filteredHotelGroups = normalizedSearch
+    ? hotelGroups.filter(
+        (g) =>
+          g.name.toLowerCase().includes(normalizedSearch) ||
+          g.id.toLowerCase().includes(normalizedSearch),
+      )
+    : hotelGroups;
   const onlineBridges = devices.filter((d) => d.bridgeOnline).length;
   const staleDevices = devices.filter((d) =>
     isDeviceStale(d.lastSeenAt, nowMs),
@@ -439,28 +525,71 @@ export function PlatformPage() {
 
   return (
     <div data-testid="layer1-platform-page" className="flex flex-col gap-6">
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-primary)]">
-            Layer 1 · Platform Super-Admin
-          </p>
-          <h1 className="text-2xl font-bold text-[var(--urqr-text)]">
-            Multi-Hotel Directory &amp; Global Health
-          </h1>
+      <header className="flex flex-col gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-primary)]">
+              Layer 1 · Platform Super-Admin
+            </p>
+            <h1 className="text-2xl font-bold text-[var(--urqr-text)]">
+              Multi-Hotel Directory &amp; Global Health
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="open-platform-broadcast-btn"
+              onClick={() => setBroadcastOpen(true)}
+              className="h-10 px-3.5 rounded-lg border border-[var(--urqr-border-strong)] bg-white hover:bg-[var(--urqr-surface-alt)] text-[var(--urqr-text)] text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <BellPlus className="w-4 h-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+              <span>Notify Hotels</span>
+            </button>
+            <button
+              type="button"
+              data-testid="open-create-hotel-wizard-btn"
+              onClick={() => {
+                resetWizard();
+                setWizardOpen(true);
+              }}
+              className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] hover:bg-[var(--urqr-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Onboard Hotel</span>
+            </button>
+          </div>
         </div>
 
-        <button
-          type="button"
-          data-testid="open-create-hotel-wizard-btn"
-          onClick={() => {
-            resetWizard();
-            setWizardOpen(true);
-          }}
-          className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] hover:bg-[var(--urqr-primary-hover)] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Create Hotel + Property Owner</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="#l1-hotels-section"
+            className="h-8 px-3 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] hover:border-[var(--urqr-primary)] text-xs font-semibold text-[var(--urqr-text)] inline-flex items-center gap-1.5"
+          >
+            <span>Multi-Hotel Directory</span>
+            <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
+              ({hotels.length})
+            </span>
+          </a>
+          <a
+            href="#l1-devices-section"
+            className="h-8 px-3 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] hover:border-[var(--urqr-primary)] text-xs font-semibold text-[var(--urqr-text)] inline-flex items-center gap-1.5"
+          >
+            <span>POS &amp; Bridge Heartbeats</span>
+            <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
+              ({filteredDevices.length})
+            </span>
+          </a>
+          <a
+            href="#l1-groups-section"
+            className="h-8 px-3 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] hover:border-[var(--urqr-primary)] text-xs font-semibold text-[var(--urqr-text)] inline-flex items-center gap-1.5"
+          >
+            <span>Hotel Groups &amp; Owners</span>
+            <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
+              ({hotelGroups.length})
+            </span>
+          </a>
+        </div>
       </header>
 
       {/* Global Outbox / System Health Panel */}
@@ -468,7 +597,7 @@ export function PlatformPage() {
         data-testid="global-health-panel"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
       >
-        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
+        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
               API &amp; Outbox Health
@@ -494,18 +623,43 @@ export function PlatformPage() {
           >
             {healthQuery.data?.status ?? "CHECKING"}
           </p>
-          {(healthQuery.data?.errorMessage ||
-            (healthQuery.data?.outboxPendingCount !== null &&
-              healthQuery.data?.outboxPendingCount !== undefined)) && (
-            <p
-              data-testid="platform-outbox-telemetry"
-              className="text-[11px] text-[var(--urqr-text-muted)]"
-            >
-              {healthQuery.data?.errorMessage
-                ? healthQuery.data.errorMessage
-                : `Outbox lag: ${healthQuery.data.outboxPendingCount} pending · ${healthQuery.data.outboxFailedCount ?? 0} failed`}
-            </p>
-          )}
+          {(() => {
+            const pendingCount =
+              telemetryQuery.data?.pendingOutbox ??
+              healthQuery.data?.outboxPendingCount ??
+              null;
+            const failedCount =
+              telemetryQuery.data?.failedOutbox ??
+              healthQuery.data?.outboxFailedCount ??
+              0;
+            const deadCount = telemetryQuery.data?.deadLetterOutbox ?? 0;
+            if (
+              !healthQuery.data?.errorMessage &&
+              (pendingCount === null || pendingCount === undefined)
+            ) {
+              return null;
+            }
+            return (
+              <p
+                data-testid="platform-outbox-telemetry"
+                className="text-[11px] text-[var(--urqr-text-muted)]"
+              >
+                {healthQuery.data?.errorMessage
+                  ? healthQuery.data.errorMessage
+                  : `Outbox lag: ${pendingCount} pending · ${failedCount} failed${
+                      deadCount > 0 ? ` · ${deadCount} dead` : ""
+                    }`}
+              </p>
+            );
+          })()}
+          <button
+            type="button"
+            data-testid="open-outbox-drawer-btn"
+            onClick={() => setOutboxDrawerOpen(true)}
+            className="mt-2 text-[11px] font-bold text-[var(--urqr-primary)] hover:underline cursor-pointer"
+          >
+            Manage Outbox &amp; Retry →
+          </button>
         </div>
 
         <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
@@ -549,6 +703,15 @@ export function PlatformPage() {
           <p className="mt-2 text-xl font-bold text-[var(--urqr-text)]">
             {hotels.length}
           </p>
+          {overviewQuery.data && (
+            <p
+              data-testid="platform-overview-summary"
+              className="text-[11px] text-[var(--urqr-text-muted)]"
+            >
+              {overviewQuery.data.orderCount} paid orders ·{" "}
+              {overviewQuery.data.activeChairs}/{overviewQuery.data.totalChairs} chairs
+            </p>
+          )}
         </div>
 
         <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
@@ -565,51 +728,39 @@ export function PlatformPage() {
       </section>
 
       {/* Multi-Hotel Directory */}
-      <section className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] overflow-hidden">
-        <div className="p-4 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]">
-          <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-            <div className="relative flex-1 min-w-0">
-              <Search
-                className="w-4 h-4 text-[var(--urqr-text-muted)] absolute left-3 top-1/2 -translate-y-1/2"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                data-testid="hotel-search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={ADMIN_COPY.platform.searchPlaceholder}
-                aria-label={ADMIN_COPY.platform.searchAria}
-                className="w-full h-10 pl-9 pr-3 rounded-lg border border-[var(--urqr-border-strong)] bg-white text-sm focus:placeholder-transparent"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1 sm:items-end">
-              <label
-                htmlFor="hotel-status-filter"
-                className="text-xs font-semibold text-[var(--urqr-text-secondary)]"
-              >
-                Status
-              </label>
-              <select
-                id="hotel-status-filter"
-                aria-label={ADMIN_COPY.platform.statusFilterAria}
-                data-testid="hotel-status-filter"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-9 sm:h-10 px-3 rounded-lg border border-[var(--urqr-border-strong)] bg-white text-xs font-semibold"
-              >
-                <option value="ALL">{ADMIN_COPY.platform.allStatuses}</option>
-                <option value="ACTIVE">{ADMIN_COPY.platform.activeOnly}</option>
-                <option value="INACTIVE">{ADMIN_COPY.platform.suspendedInactive}</option>
-              </select>
-            </div>
+      <section
+        id="l1-hotels-section"
+        className="scroll-mt-20 rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] overflow-hidden"
+      >
+        <div className="px-4 py-3 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-bold text-[var(--urqr-text)]">
+            Multi-Hotel Directory
+          </h2>
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="hotel-status-filter"
+              className="text-xs font-semibold text-[var(--urqr-text-secondary)]"
+            >
+              Status
+            </label>
+            <select
+              id="hotel-status-filter"
+              aria-label={ADMIN_COPY.platform.statusFilterAria}
+              data-testid="hotel-status-filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-9 px-3 rounded-lg border border-[var(--urqr-border-strong)] bg-white text-xs font-semibold"
+            >
+              <option value="ALL">{ADMIN_COPY.platform.allStatuses}</option>
+              <option value="ACTIVE">{ADMIN_COPY.platform.activeOnly}</option>
+              <option value="INACTIVE">{ADMIN_COPY.platform.suspendedInactive}</option>
+            </select>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="max-h-[380px] overflow-y-auto overflow-x-auto no-scrollbar">
           <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
+            <thead className="sticky top-0 z-10 bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
                 <th className="px-4 py-3">{ADMIN_COPY.platform.hotel}</th>
                 <th className="px-4 py-3">{ADMIN_COPY.platform.currencyTimezone}</th>
@@ -656,33 +807,61 @@ export function PlatformPage() {
                         {hotel.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right space-x-2">
-                      <button
-                        type="button"
-                        data-testid={`select-hotel-${hotel.hotelId}`}
-                        onClick={() => handleSelectActiveHotel(hotel.hotelId, hotel.name)}
-                        className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold hover:bg-[var(--urqr-surface-alt)] cursor-pointer"
-                      >
-                        {isSelected ? "Active Context" : "Select"}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`toggle-hotel-status-${hotel.hotelId}`}
-                        disabled={toggleStatusMutation.isPending}
-                        onClick={() =>
-                          toggleStatusMutation.mutate({
-                            hotelId: hotel.hotelId,
-                            active: !isActive,
-                          })
-                        }
-                        className={`h-8 px-2.5 rounded-lg text-xs font-bold cursor-pointer ${
-                          isActive
-                            ? "border border-[var(--urqr-error)]/30 text-[var(--urqr-error)] hover:bg-[var(--urqr-error-bg)]"
-                            : "bg-[var(--urqr-success)] text-white"
-                        }`}
-                      >
-                        {isActive ? ADMIN_COPY.platform.suspend : ADMIN_COPY.platform.activate}
-                      </button>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          data-testid={`inspect-hotel-${hotel.hotelId}`}
+                          onClick={() => setInspectorHotel(hotel)}
+                          className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold hover:bg-[var(--urqr-surface-alt)] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          <BarChart3 className="w-3.5 h-3.5 text-[var(--urqr-primary)]" aria-hidden="true" />
+                          <span>Insights / Msg</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`staff-hotel-${hotel.hotelId}`}
+                          onClick={() => {
+                            handleSelectActiveHotel(hotel.hotelId, hotel.name);
+                            void navigate({ to: "/admin-web/staff" });
+                          }}
+                          className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold hover:bg-[var(--urqr-surface-alt)] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                        >
+                          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Staff</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`toggle-hotel-status-${hotel.hotelId}`}
+                          disabled={toggleStatusMutation.isPending}
+                          onClick={() =>
+                            setPendingStatusConfirm({
+                              title: isActive
+                                ? `Suspend ${hotel.name}?`
+                                : `Activate ${hotel.name}?`,
+                              description: isActive
+                                ? `Suspending ${hotel.name} (${hotel.hotelId}) will immediately block staff logins and customer QR ordering for this property.`
+                                : `Activating ${hotel.name} (${hotel.hotelId}) will restore staff logins and customer QR ordering.`,
+                              confirmLabel: isActive
+                                ? ADMIN_COPY.platform.suspend
+                                : ADMIN_COPY.platform.activate,
+                              isSuspend: isActive,
+                              onConfirm: () =>
+                                toggleStatusMutation.mutate({
+                                  hotelId: hotel.hotelId,
+                                  active: !isActive,
+                                }),
+                            })
+                          }
+                          className={`h-8 w-[84px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center justify-center whitespace-nowrap cursor-pointer ${
+                            isActive
+                              ? "border border-[var(--urqr-error)]/30 text-[var(--urqr-error)] hover:bg-[var(--urqr-error-bg)]"
+                              : "bg-[var(--urqr-success)] text-white"
+                          }`}
+                        >
+                          {isActive ? ADMIN_COPY.platform.suspend : ADMIN_COPY.platform.activate}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -705,7 +884,10 @@ export function PlatformPage() {
       </section>
 
       {/* POS Terminal & urqr-bridge Stale Heartbeat Monitor */}
-      <section className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3">
+      <section
+        id="l1-devices-section"
+        className="scroll-mt-20 rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3"
+      >
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-[var(--urqr-text)]">
             POS Terminals &amp; urqr-bridge Heartbeats
@@ -717,12 +899,12 @@ export function PlatformPage() {
             </span>
           )}
         </div>
-        <div className="overflow-x-auto">
+        <div className="max-h-[340px] overflow-y-auto overflow-x-auto no-scrollbar rounded-lg border border-[var(--urqr-border)]">
           <table
             data-testid="platform-device-telemetry-table"
             className="w-full text-left text-xs"
           >
-            <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
+            <thead className="sticky top-0 z-10 bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
                 <th className="px-3 py-2.5">{ADMIN_COPY.platform.terminalHotel}</th>
                 <th className="px-3 py-2.5">{ADMIN_COPY.platform.terminalType}</th>
@@ -731,7 +913,7 @@ export function PlatformPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
-              {devices.map((device) => {
+              {filteredDevices.map((device) => {
                 const stale = isDeviceStale(device.lastSeenAt, nowMs);
                 return (
                   <tr
@@ -771,13 +953,15 @@ export function PlatformPage() {
                   </tr>
                 );
               })}
-              {devices.length === 0 && (
+              {filteredDevices.length === 0 && (
                 <tr>
                   <td
                     colSpan={4}
                     className="px-3 py-4 text-center text-[var(--urqr-text-muted)]"
                   >
-                    No active POS terminal heartbeats recorded.
+                    {normalizedSearch
+                      ? "No POS terminals match the current search."
+                      : "No active POS terminal heartbeats recorded."}
                   </td>
                 </tr>
               )}
@@ -788,17 +972,15 @@ export function PlatformPage() {
 
       {/* Hotel Groups & Property Owners (PLATFORM_ADMIN only) */}
       <section
+        id="l1-groups-section"
         data-testid="platform-hotel-groups-section"
-        className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex flex-col gap-4"
+        className="scroll-mt-20 rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex flex-col gap-4"
       >
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-[var(--urqr-text)]">
               Hotel Groups &amp; Property Owners (PROPERTY_ADMIN)
             </h2>
-            <p className="mt-1 text-xs text-[var(--urqr-text-secondary)]">
-              Only Nelja Platform Admins can group properties and provision multi-hotel Property Owners.
-            </p>
           </div>
           <form
             onSubmit={(e) => {
@@ -868,10 +1050,12 @@ export function PlatformPage() {
             onChange={(e) => setSelectedGroupId(e.target.value)}
             className="h-9 w-full max-w-full rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-xs font-semibold sm:w-auto sm:min-w-[280px]"
           >
-            {hotelGroups.length === 0 ? (
-              <option value="">No hotel groups created yet</option>
+            {filteredHotelGroups.length === 0 ? (
+              <option value="">
+                {normalizedSearch ? "No matching hotel groups" : "No hotel groups created yet"}
+              </option>
             ) : (
-              hotelGroups.map((g) => (
+              filteredHotelGroups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name} ({g.hotelCount} hotels · {g.status})
                 </option>
@@ -888,9 +1072,25 @@ export function PlatformPage() {
                 type="button"
                 data-testid="platform-toggle-group-status-btn"
                 onClick={() =>
-                  toggleGroupStatusMutation.mutate({
-                    groupId: activeGroup.id,
-                    status: nextStatus,
+                  setPendingStatusConfirm({
+                    title:
+                      activeGroup.status === "ACTIVE"
+                        ? `Suspend group "${activeGroup.name}"?`
+                        : `Activate group "${activeGroup.name}"?`,
+                    description:
+                      activeGroup.status === "ACTIVE"
+                        ? "Suspending this hotel group will revoke active Property Owner sessions for the group."
+                        : "Activating this hotel group will restore Property Owner access for the group.",
+                    confirmLabel:
+                      activeGroup.status === "ACTIVE"
+                        ? ADMIN_COPY.platform.suspendGroup
+                        : ADMIN_COPY.platform.activateGroup,
+                    isSuspend: activeGroup.status === "ACTIVE",
+                    onConfirm: () =>
+                      toggleGroupStatusMutation.mutate({
+                        groupId: activeGroup.id,
+                        status: nextStatus,
+                      }),
                   })
                 }
                 className="h-9 w-full px-3 rounded-lg border border-[var(--urqr-border-strong)] bg-white hover:bg-[var(--urqr-surface-alt)] text-xs font-semibold whitespace-nowrap cursor-pointer sm:w-auto"
@@ -902,13 +1102,14 @@ export function PlatformPage() {
         </div>
 
         {effectiveGroupId && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             {/* Linked Hotels */}
             <div className="rounded-lg border border-[var(--urqr-border)] p-3 flex flex-col gap-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-text-secondary)]">
                 Linked Hotels
               </h3>
               <form
+                autoComplete="off"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!linkHotelId) return;
@@ -920,27 +1121,113 @@ export function PlatformPage() {
                 className="flex flex-col gap-1.5"
               >
                 <label
-                  htmlFor="platform-link-hotel-select"
+                  htmlFor="platform-link-hotel-search"
                   className="text-xs font-semibold text-[var(--urqr-text-secondary)]"
                 >
                   Link a hotel
                 </label>
-                <div className="flex items-center gap-2">
-                  <select
-                    id="platform-link-hotel-select"
-                    aria-label="Select hotel to link"
-                    data-testid="platform-link-hotel-select"
-                    value={linkHotelId}
-                    onChange={(e) => setLinkHotelId(e.target.value)}
-                    className="h-9 min-w-0 flex-1 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2 text-xs font-mono"
-                  >
-                    <option value="">Link hotel...</option>
-                    {hotels.map((h) => (
-                      <option key={h.hotelId} value={h.hotelId}>
-                        {h.hotelId} · {h.name}
-                      </option>
-                    ))}
-                  </select>
+                <div ref={linkHotelDropdownRef} className="relative flex items-center gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <Search
+                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--urqr-text-muted)]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="platform-link-hotel-search"
+                      name="link-hotel-search"
+                      type="text"
+                      autoComplete="off"
+                      data-testid="platform-link-hotel-select"
+                      aria-label="Search hotel to link"
+                      aria-expanded={linkHotelOpen}
+                      value={linkHotelSearch}
+                      onFocus={() => setLinkHotelOpen(true)}
+                      onChange={(e) => {
+                        setLinkHotelSearch(e.target.value);
+                        setLinkHotelId("");
+                        setLinkHotelOpen(true);
+                      }}
+                      placeholder="Search hotel by name or code..."
+                      className="h-9 w-full rounded-lg border border-[var(--urqr-border-strong)] bg-white pl-8 pr-7 text-xs"
+                    />
+                    {linkHotelSearch && (
+                      <button
+                        type="button"
+                        aria-label="Clear selected hotel"
+                        onClick={() => {
+                          setLinkHotelSearch("");
+                          setLinkHotelId("");
+                          setLinkHotelOpen(true);
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--urqr-text-muted)] hover:text-[var(--urqr-text)] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+
+                    {linkHotelOpen && (() => {
+                      const linkedIds = new Set(
+                        (groupHotelsQuery.data ?? []).map((gh) => gh.hotelId),
+                      );
+                      const q = linkHotelSearch.trim().toLowerCase();
+                      const candidates = hotels.filter(
+                        (h) =>
+                          !linkedIds.has(h.hotelId) &&
+                          (!q ||
+                            h.name.toLowerCase().includes(q) ||
+                            h.hotelId.toLowerCase().includes(q)),
+                      );
+                      return (
+                        <div
+                          role="listbox"
+                          className="absolute left-0 right-0 z-30 mt-1 max-h-52 overflow-y-auto no-scrollbar rounded-lg border border-[var(--urqr-border-strong)] bg-white py-1 shadow-lg"
+                        >
+                          {candidates.length === 0 ? (
+                            <p className="px-3 py-2 text-xs text-[var(--urqr-text-muted)]">
+                              {q
+                                ? "No matching unlinked hotels."
+                                : "All hotels are already linked to this group."}
+                            </p>
+                          ) : (
+                            candidates.map((h) => {
+                              const selected = h.hotelId === linkHotelId;
+                              return (
+                                <button
+                                  key={h.hotelId}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={selected}
+                                  onClick={() => {
+                                    setLinkHotelId(h.hotelId);
+                                    setLinkHotelSearch(`${h.name} (${h.hotelId})`);
+                                    setLinkHotelOpen(false);
+                                  }}
+                                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--urqr-surface-alt)] ${
+                                    selected ? "bg-[var(--urqr-surface-alt)] font-bold" : ""
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    <span className="font-semibold text-[var(--urqr-text)]">
+                                      {h.name}
+                                    </span>{" "}
+                                    <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
+                                      · {h.hotelId}
+                                    </span>
+                                  </span>
+                                  {selected && (
+                                    <Check
+                                      className="w-3.5 h-3.5 shrink-0 text-[var(--urqr-primary)]"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
                   <button
                     type="submit"
                     data-testid="platform-link-hotel-btn"
@@ -964,16 +1251,23 @@ export function PlatformPage() {
                       </span>{" "}
                       <span className="font-semibold">{gh.name}</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        unlinkHotelMutation.mutate({
-                          groupId: effectiveGroupId,
-                          hotelId: gh.hotelId,
-                        })
-                      }
-                      className="h-7 px-2 rounded border border-[var(--urqr-border)] text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-[var(--urqr-error-bg)] text-[var(--urqr-error)] cursor-pointer"
-                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingStatusConfirm({
+                            title: `Unlink ${gh.name} from group?`,
+                            description: `Unlinking ${gh.name} (${gh.hotelId}) will remove Property Owner access to this hotel for the selected group.`,
+                            confirmLabel: "Unlink Hotel",
+                            isSuspend: true,
+                            onConfirm: () =>
+                              unlinkHotelMutation.mutate({
+                                groupId: effectiveGroupId,
+                                hotelId: gh.hotelId,
+                              }),
+                          })
+                        }
+                        className="h-7 px-2 rounded border border-[var(--urqr-border)] text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-[var(--urqr-error-bg)] text-[var(--urqr-error)] cursor-pointer"
+                      >
                       <Unlink className="w-3 h-3" aria-hidden="true" />
                       <span>Unlink</span>
                     </button>
@@ -993,6 +1287,7 @@ export function PlatformPage() {
                 Property Owners (PROPERTY_ADMIN)
               </h3>
               <form
+                autoComplete="off"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!ownerUsername.trim() || ownerPassword.length < 8) {
@@ -1013,7 +1308,7 @@ export function PlatformPage() {
                     },
                   });
                 }}
-                className="grid grid-cols-1 gap-3"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-3"
               >
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="platform-owner-username-input" className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
@@ -1021,7 +1316,9 @@ export function PlatformPage() {
                   </label>
                   <input
                     id="platform-owner-username-input"
+                    name="provision-owner-username"
                     type="text"
+                    autoComplete="off"
                     data-testid="platform-owner-username-input"
                     value={ownerUsername}
                     onChange={(e) => setOwnerUsername(e.target.value)}
@@ -1036,7 +1333,9 @@ export function PlatformPage() {
                   </label>
                   <input
                     id="platform-owner-password-input"
+                    name="provision-owner-password"
                     type="password"
+                    autoComplete="new-password"
                     data-testid="platform-owner-password-input"
                     value={ownerPassword}
                     onChange={(e) => setOwnerPassword(e.target.value)}
@@ -1051,7 +1350,9 @@ export function PlatformPage() {
                   </label>
                   <input
                     id="owner-full-name-input"
+                    name="provision-owner-full-name"
                     type="text"
+                    autoComplete="off"
                     value={ownerFullName}
                     onChange={(e) => setOwnerFullName(e.target.value)}
                     placeholder="Full name (optional)"
@@ -1065,7 +1366,9 @@ export function PlatformPage() {
                   </label>
                   <input
                     id="owner-email-input"
+                    name="provision-owner-email"
                     type="email"
+                    autoComplete="off"
                     value={ownerEmail}
                     onChange={(e) => setOwnerEmail(e.target.value)}
                     placeholder="Email (optional)"
@@ -1073,15 +1376,17 @@ export function PlatformPage() {
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  data-testid="platform-create-owner-btn"
-                  disabled={createOwnerMutation.isPending}
-                  className="h-9 w-full px-3 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 sm:w-auto sm:self-end"
-                >
-                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Add Property Owner</span>
-                </button>
+                <div className="sm:col-span-2 flex justify-end">
+                  <button
+                    type="submit"
+                    data-testid="platform-create-owner-btn"
+                    disabled={createOwnerMutation.isPending}
+                    className="h-9 w-full px-3.5 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 sm:w-auto"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Add Property Owner</span>
+                  </button>
+                </div>
               </form>
 
               <div className="divide-y divide-[var(--urqr-border)]">
@@ -1125,11 +1430,27 @@ export function PlatformPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          toggleOwnerStatusMutation.mutate({
-                            groupId: effectiveGroupId,
-                            adminId: owner.id,
-                            status:
-                              owner.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE",
+                          setPendingStatusConfirm({
+                            title:
+                              owner.status === "ACTIVE"
+                                ? `Suspend Property Owner "${owner.username}"?`
+                                : `Activate Property Owner "${owner.username}"?`,
+                            description:
+                              owner.status === "ACTIVE"
+                                ? "Suspending this Property Owner will immediately revoke their tokens and block sign-in."
+                                : "Activating this Property Owner will restore their group portal access.",
+                            confirmLabel:
+                              owner.status === "ACTIVE"
+                                ? ADMIN_COPY.platform.suspend
+                                : ADMIN_COPY.platform.activate,
+                            isSuspend: owner.status === "ACTIVE",
+                            onConfirm: () =>
+                              toggleOwnerStatusMutation.mutate({
+                                groupId: effectiveGroupId,
+                                adminId: owner.id,
+                                status:
+                                  owner.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE",
+                              }),
                           })
                         }
                         className="h-7 px-2 rounded border border-[var(--urqr-border)] text-[11px] font-semibold hover:bg-[var(--urqr-surface-alt)] cursor-pointer"
@@ -1160,7 +1481,7 @@ export function PlatformPage() {
           data-testid="create-hotel-wizard-modal"
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 shadow-xl">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto no-scrollbar rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 shadow-xl">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-lg font-bold text-[var(--urqr-text)]">
@@ -1299,11 +1620,11 @@ export function PlatformPage() {
                         </label>
                         <label className="flex flex-col gap-1 text-xs font-semibold">
                           Property Admin Username
-                          <input data-testid="property-admin-username-input" type="text" autoComplete="off" value={wizardOwnerUsername} onChange={(event) => setWizardOwnerUsername(event.target.value)} placeholder="owner@coastal.in" className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
+                          <input name="wizard-owner-username" data-testid="property-admin-username-input" type="text" autoComplete="off" value={wizardOwnerUsername} onChange={(event) => setWizardOwnerUsername(event.target.value)} placeholder="owner@coastal.in" className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
                         </label>
                         <label className="flex flex-col gap-1 text-xs font-semibold">
                           Initial Password (min 8 chars)
-                          <input data-testid="property-admin-password-input" type="password" autoComplete="new-password" value={wizardOwnerPassword} onChange={(event) => setWizardOwnerPassword(event.target.value)} className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
+                          <input name="wizard-owner-password" data-testid="property-admin-password-input" type="password" autoComplete="new-password" value={wizardOwnerPassword} onChange={(event) => setWizardOwnerPassword(event.target.value)} className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-normal" />
                         </label>
                         <label className="flex flex-col gap-1 text-xs font-semibold">
                           Owner Name (optional)
@@ -1429,6 +1750,7 @@ export function PlatformPage() {
             </div>
 
             <form
+              autoComplete="off"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (resetOwnerPassword.length < 8) {
@@ -1453,8 +1775,10 @@ export function PlatformPage() {
                 </label>
                 <input
                   id="reset-owner-password-input"
+                  name="reset-owner-password"
                   data-testid="reset-owner-password-input"
                   type="password"
+                  autoComplete="new-password"
                   value={resetOwnerPassword}
                   onChange={(e) => setResetOwnerPassword(e.target.value)}
                   placeholder="Enter new password"
@@ -1494,6 +1818,39 @@ export function PlatformPage() {
           </div>
         </div>
       )}
+
+      {(inspectorHotel || broadcastOpen) && (
+        <PlatformHotelInspectorModal
+          hotel={inspectorHotel}
+          broadcastOnly={broadcastOpen && !inspectorHotel}
+          onClose={() => {
+            setInspectorHotel(null);
+            setBroadcastOpen(false);
+          }}
+        />
+      )}
+
+      {outboxDrawerOpen && (
+        <PlatformOutboxDrawer onClose={() => setOutboxDrawerOpen(false)} />
+      )}
+
+      <ConfirmActionModal
+        request={
+          pendingStatusConfirm
+            ? {
+                title: pendingStatusConfirm.title,
+                description: pendingStatusConfirm.description,
+                confirmLabel: pendingStatusConfirm.confirmLabel,
+                variant: pendingStatusConfirm.isSuspend ? "danger" : "success",
+                onConfirm: pendingStatusConfirm.onConfirm,
+              }
+            : null
+        }
+        onClose={() => setPendingStatusConfirm(null)}
+        testId="platform-status-confirm-modal"
+        confirmTestId="confirm-status-toggle-btn"
+        cancelTestId="cancel-status-toggle-btn"
+      />
     </div>
   );
 }

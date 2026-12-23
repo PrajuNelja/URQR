@@ -22,6 +22,14 @@ export function clearTenantScopedQueries(client: QueryClient = adminQueryClient)
 export const adminQueryKeys = {
   hotels: (search: string, status: string, page: number) =>
     ["admin", "platform", "hotels", search, status, page] as const,
+  platformOverview: () => ["admin", "platform", "overview"] as const,
+  platformHotelAnalytics: (hotelId: string) =>
+    ["admin", "platform", "hotel-analytics", hotelId] as const,
+  platformHotelMessages: (hotelId: string) =>
+    ["admin", "platform", "messages", hotelId] as const,
+  platformTelemetry: () => ["admin", "platform", "telemetry"] as const,
+  platformAudit: (paramsKey: string) =>
+    ["admin", "platform", "audit", paramsKey] as const,
   health: () => ["admin", "platform", "health"] as const,
   centrifugo: (role: string, hotelId: string | null) =>
     ["admin", "centrifugo", role, hotelId ?? "all"] as const,
@@ -33,6 +41,9 @@ export const adminQueryKeys = {
   categories: (hotelId: string) => ["admin", "categories", hotelId] as const,
   menuItems: (hotelId: string) => ["admin", "menu-items", hotelId] as const,
   tables: (hotelId: string) => ["admin", "tables", hotelId] as const,
+  hotelChairCode: (hotelId: string) =>
+    ["admin", "hotel-chair-code", hotelId] as const,
+  chairs: (hotelId: string) => ["admin", "chairs", hotelId] as const,
   qrBatch: (hotelId: string) => ["admin", "qr-batch", hotelId] as const,
   devices: (scope: string) => ["admin", "devices", scope] as const,
   dailySales: (hotelId: string, date: string) =>
