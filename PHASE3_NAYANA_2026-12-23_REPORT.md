@@ -83,3 +83,23 @@ Completed manager/staff access controls, chair QR lifecycle improvements, dynami
 - **`customer-web`**: `tsc --noEmit`, `eslint`, `vitest run` (`1` file, `9` tests passed in `customerMenuPage.test.tsx`; earlier `2` files, `29` tests passed including `customerPaymentFlow.test.tsx`), and `vite build` passed.
 - **`manager-pos`**: `tsc --noEmit`, `eslint`, `vitest run` (`3` files, `50` tests passed across `ItemForm.test.tsx`, `WaiterMobileFloorPage.test.tsx`, `WaiterTabletFloorPage.test.tsx`; earlier `ChairsModal.test.tsx`, `DashboardOrders.test.tsx`, `StaffManagementPage.test.tsx`, `KitchenBoardPage.test.tsx` also passed), and `vite build` passed.
 - **Docker Backend (`urqr-server-api`)**: `mvn package` (`BUILD SUCCESS`) and live `GET /api/v1/public/c/GRHA2/menu` (`200 OK`) verified.
+
+---
+
+## 9. Follow-Up Updates (Responsive Resolutions, Add-on Pricing & Order Priority)
+- **Customer Web Responsive Fixes (`320px–440px+` phones & `600px–1480px` tablets)**:
+  - [StitchMenuCard.tsx](file:///c:/Users/User/URQR/frontend/apps/customer-web/src/components/stitch/StitchMenuCard.tsx) & [StitchQuantityStepper.tsx](file:///c:/Users/User/URQR/frontend/apps/customer-web/src/components/stitch/StitchQuantityStepper.tsx): Compacted `< 400px` card padding, price badge, `+ Add` button, and `menu-pill` stepper with `flex-nowrap` so **Price + `+ Add` / `− qty +` stepper** stay on one horizontal row on `360px` phones (Oppo Reno, Oppo Reno 15, Oppo A57, Samsung A36) and `320px` screens.
+  - [CustomerMenuPage.tsx](file:///c:/Users/User/URQR/frontend/apps/customer-web/src/pages/CustomerMenuPage.tsx) & [StitchStickyCartFooter.tsx](file:///c:/Users/User/URQR/frontend/apps/customer-web/src/components/stitch/StitchStickyCartFooter.tsx): Tightened `< 360px` padding/gaps (`px-2.5`, `gap-2`) to prevent horizontal overflow.
+- **Waiter & Kitchen `760px / 761px` Breakpoint & Resolution-Based Chair Grid**:
+  - [WaiterResponsivePage.tsx](file:///c:/Users/User/URQR/frontend/manager-pos/src/pages/Waiter/WaiterResponsivePage.tsx): Switched Mobile (`≤ 760px`) vs Tablet (`> 760px`).
+  - [WaiterTabletFloorPage.tsx](file:///c:/Users/User/URQR/frontend/manager-pos/src/pages/Waiter/Components/WaiterTabletFloorPage.tsx) & [WaiterTabletOrderSheet.tsx](file:///c:/Users/User/URQR/frontend/manager-pos/src/pages/Waiter/Components/WaiterTabletOrderSheet.tsx): Updated `md:` (`768px`) classes to `min-[761px]:` so the 50/50 split activates at `761px+`.
+  - [WaiterTabletFloorGrid.tsx](file:///c:/Users/User/URQR/frontend/manager-pos/src/pages/Waiter/Components/WaiterTabletFloorGrid.tsx): Scaled chairs per row by width (`4` at `761px–1023px`, `5` at `1024px–1279px`, `6` at `1280px–1439px`, `7` at `1440px+`), while Waiter Mobile keeps `2` chairs per row (`grid-cols-2`).
+  - [KitchenPos.css](file:///c:/Users/User/URQR/frontend/manager-pos/src/pages/Kitchen/KitchenPos.css): Aligned `@media (min-width: 761px)` (with `--s: clamp(0.528px, 0.069444vw, 1.3333px)`) and `@media (max-width: 760px)`.
+- **Add-on Unit Price Display Fix**:
+  - [ItemDetailSheet.tsx](file:///c:/Users/User/URQR/frontend/apps/customer-web/src/components/ItemDetailSheet.tsx): Kept header unit price fixed at `formatINR(item.pricePaise)` regardless of add-ons; only the bottom **Add** button shows `grandTotalPaise` (items + add-ons).
+- **Chronological Order Numbering + Newest-First Display**:
+  - [money.ts](file:///c:/Users/User/URQR/frontend/apps/customer-web/src/lib/money.ts), [useActiveTableOrders.ts](file:///c:/Users/User/URQR/frontend/apps/customer-web/src/lib/useActiveTableOrders.ts), & [OrderTrackingPage.tsx](file:///c:/Users/User/URQR/frontend/apps/customer-web/src/pages/OrderTrackingPage.tsx): Added `compareOrdersChronologically` so `Order 1` is always the first order placed (`createdAt ASC`), and rendered rounds newest-first from top to bottom (`Order 5` → `Order 1`).
+- **Post-Update Verification**:
+  - **`customer-web`**: `tsc --noEmit`, `eslint`, `vitest run` (`3` files, `40` tests passed), `vite build` passed.
+  - **`manager-pos`**: `tsc --noEmit`, `eslint`, `vitest run` (`2` files, `36` tests passed across `WaiterMobileFloorPage.test.tsx` & `WaiterTabletFloorPage.test.tsx`; earlier `KitchenBoardPage.test.tsx` `18/18` passed), `vite build` passed.
+

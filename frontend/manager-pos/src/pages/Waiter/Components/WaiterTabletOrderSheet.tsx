@@ -190,12 +190,12 @@ export function WaiterOrderSheet({
     <section
       data-testid="waiter-order-sheet"
       aria-label={`Chair workspace for ${table.tableCode}`}
-      className="min-w-0 md:flex-1 md:min-h-0 md:flex md:flex-col"
+      className="min-w-0 min-[761px]:flex-1 min-[761px]:min-h-0 min-[761px]:flex min-[761px]:flex-col"
     >
       {/* 2-Column 50% / 50% Split Workspace: Left 50% Chair Order | Right 50% Menu Items, Cart, or Payment */}
-      <div className="grid grid-cols-1 md:grid-cols-12 md:grid-rows-[minmax(0,1fr)] gap-3.5 lg:gap-5 items-start md:items-stretch md:flex-1 md:min-h-0">
+      <div className="grid grid-cols-1 min-[761px]:grid-cols-12 min-[761px]:grid-rows-[minmax(0,1fr)] gap-3.5 lg:gap-5 items-start min-[761px]:items-stretch min-[761px]:flex-1 min-[761px]:min-h-0">
         {/* LEFT COLUMN — Sticky / Fixed 50% Order Details */}
-        <div className="md:col-span-6 md:sticky md:top-0 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col md:h-full md:min-h-0 shadow-xs">
+        <div className="min-[761px]:col-span-6 min-[761px]:sticky min-[761px]:top-0 bg-[#FFFDF9] dark:bg-[#251D17] text-[#2B1F17] dark:text-[#F5EEE0] rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] overflow-hidden flex flex-col min-[761px]:h-full min-[761px]:min-h-0 shadow-xs">
           {/* Pinned Chair Header (single non-wrapping row so status badge stays aligned on top) */}
           <div className="shrink-0 px-3 lg:px-4 py-3 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-b border-[#E6DEC8] dark:border-[#43352A] flex flex-nowrap items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -415,9 +415,9 @@ export function WaiterOrderSheet({
         </div>
 
         {/* RIGHT COLUMN — 50% Menu Items Screen, KOT Cart Screen, OR Payment Screen */}
-        <div className="md:col-span-6 min-w-0 md:h-full md:min-h-0 flex flex-col">
+        <div className="min-[761px]:col-span-6 min-w-0 min-[761px]:h-full min-[761px]:min-h-0 flex flex-col">
           {state.showPaymentModal && state.paymentOrders.length > 0 ? (
-            <div className="md:flex-1 md:min-h-0 md:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            <div className="min-[761px]:flex-1 min-[761px]:min-h-0 min-[761px]:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               <WaiterTabletPaymentPanel
                 tableCode={table.tableCode}
                 paymentOrders={state.paymentOrders}
