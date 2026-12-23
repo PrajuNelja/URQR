@@ -245,19 +245,15 @@ class PaymentSwaggerHttpEndToEndTest {
         assertEquals("COMPLETED", paidBeforeManagerAction.path("status").asText());
         assertEquals("NONE", paidBeforeManagerAction.path("refundStatus").asText());
 
-        JsonNode cancelledPaid = postJson(base, "/api/v1/orders/" + paidOrderId + "/cancel", managerToken,
-                Map.of("reason", "Wrong order paid at counter", "refundConfirmed", true), 200);
-        assertEquals("CANCELLED", cancelledPaid.path("status").asText());
-        assertEquals("PAID", cancelledPaid.path("paymentStatus").asText());
-        assertEquals("REFUNDED", cancelledPaid.path("refundStatus").asText());
-        assertEquals(105.00, cancelledPaid.path("refundedAmount").asDouble(), 0.001);
-        assertRefundStatus(hotelId, paidOrderId, "REFUNDED", new BigDecimal("105.00"));
+        JsonNode rejectedPaidCancel = postJson(base, "/api/v1/orders/" + paidOrderId + "/cancel", managerToken,
+                Map.of("reason", "Wrong order paid at counter", "refundConfirmed", true), 409);
+        assertEquals("Orders that have already been served and paid cannot be cancelled",
+                rejectedPaidCancel.path("message").asText());
 
-        JsonNode cancelledReceipt = getJson(base, "/api/v1/orders/" + paidOrderId + "/receipt", managerToken);
-        assertEquals("CANCELLED", cancelledReceipt.path("orderStatus").asText());
-        assertEquals("REFUNDED", cancelledReceipt.path("refundStatus").asText());
-        assertEquals(105.00, cancelledReceipt.path("refundedAmount").asDouble(), 0.001);
-        assertEquals(105.00, cancelledReceipt.path("snapshot").path("grandTotal").asDouble(), 0.001);
+        JsonNode afterRejectedCancel = getJson(base, "/api/v1/orders/" + paidOrderId, managerToken);
+        assertEquals("COMPLETED", afterRejectedCancel.path("status").asText());
+        assertEquals("PAID", afterRejectedCancel.path("paymentStatus").asText());
+        assertEquals("NONE", afterRejectedCancel.path("refundStatus").asText());
 
         java.time.ZoneId ist = java.time.ZoneId.of("Asia/Kolkata");
         java.time.LocalDate businessDate = java.time.LocalTime.now(ist)
@@ -266,9 +262,11 @@ class PaymentSwaggerHttpEndToEndTest {
                 : java.time.LocalDate.now(ist);
         String salesDate = businessDate.toString();
         JsonNode dailySales = getJson(base, "/api/v1/reports/daily-sales?date=" + salesDate, managerToken);
-        assertEquals(2, dailySales.path("cancelledOrders").asInt());
-        assertEquals(145.00, dailySales.path("refundedAmount").asDouble(), 0.001);
-        assertEquals(315.00, dailySales.path("totalPayments").asDouble(), 0.001);
+        assertEquals(1, dailySales.path("cancelledOrders").asInt());
+        assertEquals(40.00, dailySales.path("refundedAmount").asDouble(), 0.001);
+        assertEquals(420.00, dailySales.path("totalPayments").asDouble(), 0.001);
+
+        vacateChair(base, chairQr.chairCode(), waiterToken);
 
         String qrOrdersPath = chairQr.orderPath();
         JsonNode qrOrder = postJson(base, qrOrdersPath, null, Map.of(
