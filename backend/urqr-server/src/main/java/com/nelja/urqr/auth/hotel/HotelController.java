@@ -43,7 +43,7 @@ public class HotelController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public HotelResponse get(@AuthenticationPrincipal Jwt jwt) {
         return hotels.getCurrentHotel(tenant.hotelId(jwt));
     }

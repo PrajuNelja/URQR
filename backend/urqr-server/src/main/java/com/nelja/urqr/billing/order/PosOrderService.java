@@ -396,6 +396,19 @@ public class PosOrderService {
                 && ("SERVED".equalsIgnoreCase(kitchenStatus) || allActiveItemsServed)) {
             throw conflict("Orders that have already been served and paid cannot be cancelled");
         }
+        boolean isTakeawayOrder = order.getChairId() == null && order.getTableId() == null;
+        boolean takeawayStartedPrep = isTakeawayOrder && (
+                "PREPARING".equalsIgnoreCase(kitchenStatus)
+                || "READY".equalsIgnoreCase(kitchenStatus)
+                || "SERVED".equalsIgnoreCase(kitchenStatus)
+                || lockedItems.stream()
+                        .filter(item -> !"CANCELLED".equalsIgnoreCase(item.getKitchenStatus()))
+                        .anyMatch(item -> "PREPARING".equalsIgnoreCase(item.getKitchenStatus())
+                                || "READY".equalsIgnoreCase(item.getKitchenStatus())
+                                || "SERVED".equalsIgnoreCase(item.getKitchenStatus())));
+        if (takeawayStartedPrep) {
+            throw conflict("Takeaway orders cannot be cancelled once kitchen preparation has started");
+        }
         OrderStatus previousStatus = order.getStatus();
         if (waiterCancellation && order.getStatus() != OrderStatus.OPEN) {
             throw conflict("Waiters may only cancel open, unpaid orders");

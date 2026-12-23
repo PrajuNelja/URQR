@@ -153,6 +153,12 @@ public class StaffUserController {
         String hotelId = tenant.hotelId(jwt);
         StaffUser user = findUser(id, hotelId);
         Role role = findRole(user.getRoleId(), hotelId);
+        String principalType = jwt.getClaimAsString("principal_type");
+        boolean isAdmin = "PROPERTY_ADMIN".equals(principalType) || "PLATFORM_ADMIN".equals(principalType);
+        if (!isAdmin && HotelStaffRole.MANAGER.name().equals(role.getName())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Managers cannot activate or suspend Manager accounts");
+        }
         if (!request.active() && user.isActive() && HotelStaffRole.MANAGER.name().equals(role.getName())
                 && users.countByHotelIdAndRoleIdAndStatus(hotelId, role.getId(), "ACTIVE") <= 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The last active manager cannot be deactivated");
